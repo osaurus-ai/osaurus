@@ -111,7 +111,9 @@ enum SyncHostPaths {
             }
             guard
                 let encoded = try? JSONSerialization.data(
-                    withJSONObject: JSONCanonicalization.shortestFractions(stripped), options: .osaurusCanonical)
+                    withJSONObject: JSONCanonicalization.shortestFractions(stripped),
+                    options: .osaurusCanonical
+                )
             else { return result }
             return String(decoding: encoded, as: UTF8.self)
         }

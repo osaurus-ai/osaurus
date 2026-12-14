@@ -20,7 +20,12 @@ private struct GrantedScreenRecording: ScreenshotPermissionChecking {
 
 private struct FixedScreenshot: ScreenshotImageCapturing {
     func capture(includeCursor: Bool) async throws -> ScreenshotImage {
-        ScreenshotImage(pngData: Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), width: 2, height: 2, displayID: 1)
+        ScreenshotImage(
+            pngData: Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+            width: 2,
+            height: 2,
+            displayID: 1
+        )
     }
 }
 
@@ -84,10 +89,15 @@ struct SyncHostPathsTests {
         let imageResult = ToolEnvelope.success(tool: "image", text: image.enrichedToolResult)
         let fox = try generatedImage(named: "fox.png")
         let screenshot = try await ScreenshotCaptureService(
-            permissionChecker: GrantedScreenRecording(), capturer: FixedScreenshot()
+            permissionChecker: GrantedScreenRecording(),
+            capturer: FixedScreenshot()
         ).capture(options: ScreenshotCaptureOptions(contextId: contextId, description: "Screenshot captured from chat"))
         let calls = [
-            ToolCall(id: "call_share", type: "function", function: ToolCallFunction(name: "share_artifact", arguments: "{}")),
+            ToolCall(
+                id: "call_share",
+                type: "function",
+                function: ToolCallFunction(name: "share_artifact", arguments: "{}")
+            ),
             ToolCall(id: "call_image", type: "function", function: ToolCallFunction(name: "image", arguments: "{}")),
         ]
         let at = { (seconds: Double) in Date(timeIntervalSince1970: 1_767_225_600 + seconds) }
@@ -99,15 +109,20 @@ struct SyncHostPathsTests {
             turns: [
                 ChatTurnData(role: .user, content: "Share the report and draw a fox.", createdAt: at(0)),
                 ChatTurnData(
-                    role: .assistant, content: "", toolCalls: calls,
-                    toolResults: ["call_share": shareResult, "call_image": imageResult], createdAt: at(1)),
+                    role: .assistant,
+                    content: "",
+                    toolCalls: calls,
+                    toolResults: ["call_share": shareResult, "call_image": imageResult],
+                    createdAt: at(1)
+                ),
                 ChatTurnData(role: .tool, content: shareResult, toolCallId: "call_share", createdAt: at(2)),
                 ChatTurnData(role: .tool, content: imageResult, toolCallId: "call_image", createdAt: at(3)),
                 ChatTurnData(
                     role: .assistant,
                     content: "Here it is.\n\n![a fox](\(fox.absoluteString))",
                     sharedArtifacts: [shared.artifact],
-                    createdAt: at(4)),
+                    createdAt: at(4)
+                ),
                 ChatTurnData(role: .assistant, content: "", sharedArtifacts: [screenshot.artifact], createdAt: at(5)),
             ],
             source: .chat
@@ -148,7 +163,11 @@ struct SyncHostPathsTests {
         try await ChatHistoryTestStorage.run {
             let core = try SyncService.shared.open()
             let source = try makeSource()
-            defer { try? FileManager.default.removeItem(at: source.folder.deletingLastPathComponent().deletingLastPathComponent()) }
+            defer {
+                try? FileManager.default.removeItem(
+                    at: source.folder.deletingLastPathComponent().deletingLastPathComponent()
+                )
+            }
             let session = try await sessionWithFiles(source)
             try SyncConversationStore.shared.saveSession(session)
             let scope = try #require(SyncConversationStore.shared.scope(forSession: session.id))
@@ -193,13 +212,15 @@ struct SyncHostPathsTests {
             let link = "file:///generated-images/fox.png"
             #expect(synced[4].content == "Here it is.\n\n![a fox](\(link))")
             let detail = try #require(
-                SyncConversationMapper.parseObject(synced[4].appData(SyncConversationMapper.turnDetailNamespace)?.bytes))
+                SyncConversationMapper.parseObject(synced[4].appData(SyncConversationMapper.turnDetailNamespace)?.bytes)
+            )
             let files = try #require(detail["files"] as? [JSONObject])
             let image = try #require(files.first { $0["kind"] as? String == "generatedImage" })
             #expect(image["link"] as? String == link)
             #expect(image["blob"] != nil)
             let screenshotDetail = try #require(
-                SyncConversationMapper.parseObject(synced[5].appData(SyncConversationMapper.turnDetailNamespace)?.bytes))
+                SyncConversationMapper.parseObject(synced[5].appData(SyncConversationMapper.turnDetailNamespace)?.bytes)
+            )
             let screenshotFiles = try #require(screenshotDetail["files"] as? [JSONObject])
             #expect(screenshotFiles.first?["blob"] != nil)
             #expect(screenshotFiles.first?["filename"] as? String == session.turns[5].sharedArtifacts[0].filename)
@@ -213,7 +234,11 @@ struct SyncHostPathsTests {
         try await ChatHistoryTestStorage.run {
             let core = try SyncService.shared.open()
             let source = try makeSource()
-            defer { try? FileManager.default.removeItem(at: source.folder.deletingLastPathComponent().deletingLastPathComponent()) }
+            defer {
+                try? FileManager.default.removeItem(
+                    at: source.folder.deletingLastPathComponent().deletingLastPathComponent()
+                )
+            }
             let session = try await sessionWithFiles(source)
             let store = SyncConversationStore.shared
             try store.saveSession(session)
@@ -223,10 +248,13 @@ struct SyncHostPathsTests {
             let loaded = try #require(store.loadSession(id: session.id))
             #expect(loaded.turns.map(\.content) == session.turns.map(\.content))
             #expect(loaded.turns.map(\.toolResults) == session.turns.map(\.toolResults))
-            #expect(loaded.turns.map { $0.sharedArtifacts.map(\.id) } == session.turns.map { $0.sharedArtifacts.map(\.id) })
+            #expect(
+                loaded.turns.map { $0.sharedArtifacts.map(\.id) } == session.turns.map { $0.sharedArtifacts.map(\.id) }
+            )
             #expect(
                 loaded.turns.map { $0.sharedArtifacts.map(\.hostPath) }
-                    == session.turns.map { $0.sharedArtifacts.map(\.hostPath) })
+                    == session.turns.map { $0.sharedArtifacts.map(\.hostPath) }
+            )
             #expect(session.turns[5].sharedArtifacts.allSatisfy { !$0.hostPath.isEmpty })
 
             // Saving it again writes nothing.
@@ -242,7 +270,11 @@ struct SyncHostPathsTests {
         try await ChatHistoryTestStorage.run {
             _ = try SyncService.shared.open()
             let source = try makeSource()
-            defer { try? FileManager.default.removeItem(at: source.folder.deletingLastPathComponent().deletingLastPathComponent()) }
+            defer {
+                try? FileManager.default.removeItem(
+                    at: source.folder.deletingLastPathComponent().deletingLastPathComponent()
+                )
+            }
             let session = try await sessionWithFiles(source)
             let store = SyncConversationStore.shared
             try store.saveSession(session)
@@ -265,7 +297,11 @@ struct SyncHostPathsTests {
         try await ChatHistoryTestStorage.run {
             let core = try SyncService.shared.open()
             let source = try makeSource()
-            defer { try? FileManager.default.removeItem(at: source.folder.deletingLastPathComponent().deletingLastPathComponent()) }
+            defer {
+                try? FileManager.default.removeItem(
+                    at: source.folder.deletingLastPathComponent().deletingLastPathComponent()
+                )
+            }
             var session = try await sessionWithFiles(source)
             let old = session.turns[4]
             session.turns = [session.turns[0]]
@@ -281,15 +317,26 @@ struct SyncHostPathsTests {
             _ = try core.sendMessage(
                 scope: scope,
                 message: OutgoingMessage(
-                    role: .assistant, content: old.content, attachments: [], replyTo: nil, asAgent: nil,
-                    toolCallId: nil, toolName: nil,
+                    role: .assistant,
+                    content: old.content,
+                    attachments: [],
+                    replyTo: nil,
+                    asAgent: nil,
+                    toolCallId: nil,
+                    toolName: nil,
                     appData: [
                         AppDataWrite(
-                            namespace: SyncConversationMapper.turnNamespace, bytes: try SyncConversationMapper.serialize(object))
-                    ]))
+                            namespace: SyncConversationMapper.turnNamespace,
+                            bytes: try SyncConversationMapper.serialize(object)
+                        )
+                    ]
+                )
+            )
             let written = try #require(try messages(core, scope).last)
             let oldAppData = String(
-                decoding: written.appData(SyncConversationMapper.turnNamespace)?.bytes ?? Data(), as: UTF8.self)
+                decoding: written.appData(SyncConversationMapper.turnNamespace)?.bytes ?? Data(),
+                as: UTF8.self
+            )
             #expect(needles(source).contains { oldAppData.contains($0) })
             #expect(needles(source).contains { written.content.contains($0) })
 
@@ -311,19 +358,24 @@ struct SyncHostPathsTests {
 
     @Test
     func plainAndEnvelopeMarkersLoseTheirPaths() {
-        let metadata = #"{"context_id":"C1","file_size":3,"filename":"a.png","host_path":"/Users/me/.osaurus/artifacts/C1/a.png","mime_type":"image/png","path":"/Users/me/Desktop/a.png"}"#
+        let metadata =
+            #"{"context_id":"C1","file_size":3,"filename":"a.png","host_path":"/Users/me/.osaurus/artifacts/C1/a.png","mime_type":"image/png","path":"/Users/me/Desktop/a.png"}"#
         let plain = "Shared.\n" + SharedArtifact.startMarker + metadata + SharedArtifact.endMarker
         let stripped = SyncHostPaths.withoutMarkerPaths(plain)
-        #expect(stripped == "Shared.\n" + SharedArtifact.startMarker
-            + #"{"context_id":"C1","file_size":3,"filename":"a.png","mime_type":"image/png"}"#
-            + SharedArtifact.endMarker)
+        #expect(
+            stripped == "Shared.\n" + SharedArtifact.startMarker
+                + #"{"context_id":"C1","file_size":3,"filename":"a.png","mime_type":"image/png"}"#
+                + SharedArtifact.endMarker
+        )
         #expect(SyncHostPaths.withoutMarkerPaths(stripped) == stripped)
 
         let envelope = ToolEnvelope.success(tool: "share_artifact", text: plain)
         let fromEnvelope = SyncHostPaths.withoutMarkerPaths(envelope)
         #expect(!fromEnvelope.contains("/Users/me"))
         #expect(fromEnvelope.hasPrefix(#"{"ok":true,"#))
-        #expect(ToolEnvelope.successPayload(fromEnvelope).flatMap { ($0 as? [String: Any])?["text"] as? String } == stripped)
+        #expect(
+            ToolEnvelope.successPayload(fromEnvelope).flatMap { ($0 as? [String: Any])?["text"] as? String } == stripped
+        )
         #expect(SyncHostPaths.withoutMarkerPaths(fromEnvelope) == fromEnvelope)
 
         let unrelated = ToolEnvelope.success(tool: "file_read", text: "path: /Users/me/notes.txt")
