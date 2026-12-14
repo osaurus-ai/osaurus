@@ -279,11 +279,15 @@ The upgrade is one-way, so what matters is which devices can still join or sync 
   Store before a Mac release offers the upgrade, and Mac release builds don't offer it until
   osaurus-sync #41 ships. Release notes say the upgrade can't be undone,
   to update the iPhone first, and not to go back to an earlier build.
+- **Beta, and no going back.** The upgrade card, its confirmation and the iPhone's version 2
+  screens label account version 2 Beta. Release notes for every build that offers the upgrade
+  carry the line "Do not go back to an earlier build after upgrading.", and so does the in-app
+  guide (`guide-sync.md`, Account security upgrade).
 
 ### Upgrade
 
-On a version 1 account with the switch on, the Devices page shows **Upgrade Account Security**
-(`SyncUpgradeCard`).
+On a version 1 account with the switch on, the Devices page shows **Upgrade Account Security
+(Beta)** (`SyncUpgradeCard`); its confirmation says account version 2 is in beta.
 
 - **Blockers.** While `upgradeBlockers()` lists devices, the card is **Update Osaurus on These
   Devices First**, one row per device with when it was last seen. A device never seen, or not

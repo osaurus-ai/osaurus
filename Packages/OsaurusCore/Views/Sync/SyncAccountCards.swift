@@ -55,7 +55,7 @@ struct SyncUpgradeCard: View {
     private var ready: some View {
         SettingsCallout(
             icon: "lock.shield.fill",
-            title: "Upgrade Account Security",
+            title: "Upgrade Account Security (Beta)",
             message: OsaurusIdentity.existsCached()
                 ? "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down; your Osaurus recovery phrase restores sync too. Nothing is paired again and no chat moves."
                 : "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down, and the old one stops working. Nothing is paired again and no chat moves.",
@@ -70,7 +70,7 @@ struct SyncUpgradeCard: View {
         guard
             SyncAccountActions.confirm(
                 L("Upgrade your sync account?"),
-                L("Your devices move to the new account version, which can't be undone. Devices that are offline get it when they next connect. After 30 days, versions of Osaurus from before the upgrade stop syncing."),
+                L("Account version 2 is in beta. Your devices move to it, which can't be undone. Devices that are offline get it when they next connect. After 30 days, versions of Osaurus from before the upgrade stop syncing."),
                 action: L("Upgrade")
             )
         else { return }
