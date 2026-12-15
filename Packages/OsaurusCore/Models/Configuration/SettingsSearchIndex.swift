@@ -857,6 +857,18 @@ public enum SettingsSearchIndex {
             keywords: ["restore sync", "recover chats", "restored backup", "enter recovery phrase"]
         ),
         .init(
+            id: "settings.sync.reimportEarlierChats",
+            tab: .syncAdvanced,
+            section: "Recovery",
+            title: "Copy Earlier Chats Again",
+            keywords: [
+                "chat history empty", "chats missing", "missing chats", "lost chats", "chats disappeared",
+                "import chat history", "reimport", "old chat history", "chat-history folder", "restore old chats",
+            ],
+            disambiguation:
+                "Shown when this Mac still has the chat history from before sync (~/.osaurus/chat-history). Copies those chats back in; chats already here and chats you deleted are skipped. Chats made after the move to sync aren't in it: Restore From Phrase or the Devices page brings those back."
+        ),
+        .init(
             id: "settings.sync.changePhrase",
             tab: .syncAdvanced,
             section: "Recovery",

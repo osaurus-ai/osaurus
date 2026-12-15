@@ -204,6 +204,9 @@ final class SyncStatusModel: ObservableObject {
             if includeStorage { self.storage = snapshot.storage }
             self.recoveryAvailable = snapshot.recoveryAvailable
             self.waitingDatabases = snapshot.waitingDatabases
+            if !snapshot.waitingDatabases.isEmpty {
+                CrashReportingService.recordSyncStoreProblem(.setAside(count: snapshot.waitingDatabases.count))
+            }
             self.revoked = snapshot.devices.contains { $0.isSelf && $0.revoked }
             self.updateAnywhereHint(now: Date())
         }

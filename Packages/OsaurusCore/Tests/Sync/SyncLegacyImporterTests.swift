@@ -159,6 +159,39 @@ struct SyncLegacyImporterTests {
         }
     }
 
+    /// Copy Earlier Chats Again: a chat that went missing from the sync store
+    /// after the first import (a database set aside) comes back; one still
+    /// there isn't duplicated, and one the user deleted stays deleted.
+    @Test
+    func reopeningTheLedgerCopiesMissingChatsAgainAndKeepsDeletedOnesDeleted() async throws {
+        try await withLegacy { legacy, store in
+            let lost = session("Lost", daysAgo: 1)
+            let deleted = session("Deleted", daysAgo: 2)
+            let kept = session("Kept", daysAgo: 3)
+            for item in [lost, deleted, kept] { try legacy.seedForTesting(item) }
+            _ = await SyncLegacyImporter.importAll(legacy: legacy, store: store, memory: MemoryDatabase())
+            try store.deleteSession(id: deleted.id)
+            try store.deleteSession(id: lost.id)
+            var ledger = SyncLegacyImporter.Ledger.load()
+            ledger.deleted = [deleted.id]
+            try JSONEncoder().encode(ledger).write(to: SyncLegacyImporter.Ledger.url)
+            #expect(SyncLegacyImporter.Ledger.load().isFinished)
+
+            SyncLegacyImporter.Ledger.reopen()
+            let reopened = SyncLegacyImporter.Ledger.load()
+            #expect(!reopened.isFinished)
+            #expect(reopened.imported.isEmpty)
+            #expect(reopened.deleted == [deleted.id])
+
+            let outcome = await SyncLegacyImporter.importAll(legacy: legacy, store: store, memory: MemoryDatabase())
+            #expect(outcome == .init(imported: 1, failed: 0))
+            #expect(store.loadSession(id: lost.id)?.turns.map(\.content) == ["Lost 0", "Lost 1"])
+            #expect(store.loadSession(id: deleted.id) == nil)
+            #expect(store.loadAllMetadata().count == 2)
+            #expect(SyncLegacyImporter.Ledger.load().isFinished)
+        }
+    }
+
     @Test
     func anImportInterruptedBeforeItsLedgerWriteDoesNotDuplicate() async throws {
         try await withLegacy { legacy, store in

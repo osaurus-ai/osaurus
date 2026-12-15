@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld chats copied from before sync" : {
+
+    },
+    "Copies the chats saved before sync from this Mac's old chat history into your chats again. Chats already here, and chats you deleted, are skipped." : {
+
+    },
+    "Copy Again" : {
+
+    },
+    "Copy Earlier Chats Again" : {
+
+    },
+    "Nothing was deleted. Open Data & Storage to retry." : {
+
+    },
+    "Nothing was deleted. Open Devices to unlock them." : {
+
+    },
     "Scroll Bars" : {
       "localizations" : {
         "de" : {
@@ -56,6 +74,9 @@
           }
         }
       }
+    },
+    "Some chats are waiting for a recovery phrase" : {
+
     },
     "When Scrolling" : {
       "localizations" : {
@@ -3286,6 +3307,9 @@
           }
         }
       }
+    },
+    "Your chats couldn't be opened" : {
+
     },
     "Your sync account can get its security upgrade once every device runs the latest Osaurus and has connected since. A device you haven't used in 30 days can be removed instead." : {
       "localizations" : {

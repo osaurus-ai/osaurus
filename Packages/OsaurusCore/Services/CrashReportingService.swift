@@ -18,6 +18,7 @@ import Foundation
 import MLX
 import MLXLMCommon
 import Sentry
+import os
 
 @MainActor
 public final class CrashReportingService {
@@ -251,6 +252,62 @@ public final class CrashReportingService {
         event.tags = ["gpu.failure": "impacting_interactivity", "gpu.stage": report.stage]
         event.context = ["gpu_generation_failure": report.context, "gpu_memory_snapshot": memory]
         return event
+    }
+
+    // MARK: - Sync store problems
+
+    /// Why the chat list can come up empty while every other store is fine.
+    enum SyncStoreProblem: Equatable, Sendable {
+        /// The sync store didn't open; `code` is the `SyncErrorCode`, nil for
+        /// an error that isn't a `SyncError`.
+        case openFailed(code: UInt32?, afterNewerBuild: Bool)
+        /// Databases of chats set aside to wait for a recovery phrase.
+        case setAside(count: Int)
+
+        var reportKey: String {
+            switch self {
+            case let .openFailed(code, _): "open-failed-\(code.map(String.init) ?? "other")"
+            case .setAside: "set-aside"
+            }
+        }
+    }
+
+    /// Reports `problem` once per launch for each kind and error code: a
+    /// failed open retries and the status model refreshes every few seconds.
+    /// Error codes and counts only, never paths, messages or account details.
+    nonisolated static func recordSyncStoreProblem(_ problem: SyncStoreProblem) {
+        guard SentrySDK.isEnabled else { return }
+        let isNew = reportedSyncStoreProblems.withLock { $0.insert(problem.reportKey).inserted }
+        guard isNew else { return }
+        breadcrumbQueue.async {
+            guard SentrySDK.isEnabled else { return }
+            SentrySDK.capture(event: makeSyncStoreProblemEvent(problem))
+        }
+    }
+
+    private nonisolated static let reportedSyncStoreProblems = OSAllocatedUnfairLock(initialState: Set<String>())
+
+    nonisolated static func makeSyncStoreProblemEvent(_ problem: SyncStoreProblem) -> Event {
+        switch problem {
+        case let .openFailed(code, afterNewerBuild):
+            let codeTag = code.map(String.init) ?? "other"
+            let event = Event(level: .error)
+            event.message = SentryMessage(formatted: "Sync store failed to open: code \(codeTag)")
+            event.fingerprint = ["sync-store-problem", "open-failed", codeTag]
+            event.tags = [
+                "sync.problem": "open_failed",
+                "sync.error_code": codeTag,
+                "sync.after_newer_build": afterNewerBuild ? "yes" : "no",
+            ]
+            return event
+        case let .setAside(count):
+            let event = Event(level: .warning)
+            event.message = SentryMessage(formatted: "Sync databases set aside for a recovery phrase")
+            event.fingerprint = ["sync-store-problem", "set-aside"]
+            event.tags = ["sync.problem": "set_aside"]
+            event.context = ["sync_set_aside": ["databases": count]]
+            return event
+        }
     }
 
     // MARK: - Main-thread stall reporting
