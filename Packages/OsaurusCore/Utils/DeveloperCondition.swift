@@ -11,7 +11,7 @@ import Foundation
 public enum DeveloperCondition: CaseIterable, Sendable {
     /// The Developer Tools switch in the Settings sidebar is on.
     case developerSwitch
-    /// Built from Xcode (`DEBUG`). Required for the whole Developer menu.
+    /// Built from Xcode (`DEBUG`).
     case developmentBuild
     /// A nightly build (`1.0.18-nightly.4312`).
     case nightlyBuild

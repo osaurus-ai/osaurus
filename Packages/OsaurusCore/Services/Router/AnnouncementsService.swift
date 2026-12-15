@@ -251,16 +251,18 @@ final class AnnouncementsService: ObservableObject {
         defaults.set(true, forKey: Self.seenDefaultsKey(for: slug))
     }
 
-    /// Osaurus ▸ Developer ▸ "Reset Announcements & Fetch": forget every seen
-    /// flag for the currently cached slugs and allow an immediate refetch, so
-    /// the normal eligibility/presentation path can run on demand.
-    func resetForDebugTesting() {
-        for announcement in announcements {
-            defaults.removeObject(forKey: Self.seenDefaultsKey(for: announcement.slug))
+    #if DEBUG
+        /// Developer-menu "Reset Announcements & Fetch": forget every seen flag for
+        /// the currently cached slugs and allow an immediate refetch, so the
+        /// normal eligibility/presentation path can run on demand.
+        func resetForDebugTesting() {
+            for announcement in announcements {
+                defaults.removeObject(forKey: Self.seenDefaultsKey(for: announcement.slug))
+            }
+            retryNotBefore = nil
+            lastAttemptAt = nil
+            lastFetchedAt = nil
+            isPresenting = false
         }
-        retryNotBefore = nil
-        lastAttemptAt = nil
-        lastFetchedAt = nil
-        isPresenting = false
-    }
+    #endif
 }

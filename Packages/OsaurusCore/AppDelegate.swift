@@ -1564,60 +1564,62 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
     // MARK: - Developer Menu (Osaurus ▸ Developer)
 
-    func developerResetOnboarding() {
-        OnboardingService.shared.resetOnboarding()
-        showOnboardingWindow(forceFresh: true)
-    }
-
-    func developerReplayOnboarding() {
-        showOnboardingWindow(forceFresh: true)
-    }
-
-    /// Forget the seen flags of every cached announcement, force an
-    /// immediate refetch (bypassing the launch/activation throttles),
-    /// and run the normal eligibility/presentation path — including all
-    /// onboarding/modal/active-work deferrals — so the debug run
-    /// exercises the production coordination against the configured
-    /// router (point `ai.osaurus.router.baseURL` at staging to test a
-    /// draft campaign). Dismissing re-persists seen; pick this item
-    /// again to test another pass.
-    func developerResetAnnouncements() {
-        Task { @MainActor [weak self] in
-            let service = AnnouncementsService.shared
-            service.resetForDebugTesting()
-            await service.refreshIfDue(trigger: .debug)
-            // Seen flags of slugs that only arrived with this fetch.
-            service.resetForDebugTesting()
-            guard let self else { return }
-            self.debugReportAnnouncementDeferral(
-                self.presentAnnouncementIfEligible(), cached: service.announcements.count)
+    #if DEBUG
+        func developerResetOnboarding() {
+            OnboardingService.shared.resetOnboarding()
+            showOnboardingWindow(forceFresh: true)
         }
-    }
 
-    /// The production presenter defers silently by design (the next
-    /// activation rechecks). For the menu test item that reads as
-    /// "nothing happened", so name the gate in a toast + log. The
-    /// flags stay cleared, so fixing the blocker and picking the item
-    /// again (or just re-activating the app) shows the dialog.
-    private func debugReportAnnouncementDeferral(_ reason: String?, cached: Int) {
-        guard let reason else { return }
-        NSLog("[Announcements] dialog deferred: \(reason) (\(cached) cached)")
-        ToastManager.shared.warning(
-            "Announcement deferred",
-            message: "\(reason) — \(cached) live on the router. Resolve it and pick the menu item again, or re-activate the app.",
-            timeout: 8
-        )
-    }
+        func developerReplayOnboarding() {
+            showOnboardingWindow(forceFresh: true)
+        }
 
-    /// Clear the import prompt's seen flag and run the normal
-    /// eligibility/presentation path — including the modal/alert
-    /// deferrals — without requiring a fresh install or a full
-    /// onboarding pass. Dismissing re-persists seen; pick this item
-    /// again to test another pass.
-    func developerResetImportHistoryPrompt() {
-        ImportHistoryPromptGate.shared.resetForDebugTesting()
-        presentImportHistoryPromptIfEligible()
-    }
+        /// Forget the seen flags of every cached announcement, force an
+        /// immediate refetch (bypassing the launch/activation throttles),
+        /// and run the normal eligibility/presentation path — including all
+        /// onboarding/modal/active-work deferrals — so the debug run
+        /// exercises the production coordination against the configured
+        /// router (point `ai.osaurus.router.baseURL` at staging to test a
+        /// draft campaign). Dismissing re-persists seen; pick this item
+        /// again to test another pass.
+        func developerResetAnnouncements() {
+            Task { @MainActor [weak self] in
+                let service = AnnouncementsService.shared
+                service.resetForDebugTesting()
+                await service.refreshIfDue(trigger: .debug)
+                // Seen flags of slugs that only arrived with this fetch.
+                service.resetForDebugTesting()
+                guard let self else { return }
+                self.debugReportAnnouncementDeferral(
+                    self.presentAnnouncementIfEligible(), cached: service.announcements.count)
+            }
+        }
+
+        /// The production presenter defers silently by design (the next
+        /// activation rechecks). For the menu test item that reads as
+        /// "nothing happened", so name the gate in a toast + log. The
+        /// flags stay cleared, so fixing the blocker and picking the item
+        /// again (or just re-activating the app) shows the dialog.
+        private func debugReportAnnouncementDeferral(_ reason: String?, cached: Int) {
+            guard let reason else { return }
+            NSLog("[Announcements] dialog deferred: \(reason) (\(cached) cached)")
+            ToastManager.shared.warning(
+                "Announcement deferred",
+                message: "\(reason) — \(cached) live on the router. Resolve it and pick the menu item again, or re-activate the app.",
+                timeout: 8
+            )
+        }
+
+        /// Clear the import prompt's seen flag and run the normal
+        /// eligibility/presentation path — including the modal/alert
+        /// deferrals — without requiring a fresh install or a full
+        /// onboarding pass. Dismissing re-persists seen; pick this item
+        /// again to test another pass.
+        func developerResetImportHistoryPrompt() {
+            ImportHistoryPromptGate.shared.resetForDebugTesting()
+            presentImportHistoryPromptIfEligible()
+        }
+    #endif
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Defer termination so in-flight inference tasks and MLX GPU resources are

@@ -3,8 +3,9 @@
 The Developer submenu in the Osaurus (app) menu holds tools for testing
 Osaurus itself: resetting onboarding, replaying announcements, and similar.
 It appears in every development build (run from Xcode), whatever the
-**Developer Tools** switch in the Settings sidebar says. Release, beta and
-nightly builds never show it.
+**Developer Tools** switch in the Settings sidebar says. Design-inspector
+builds show it with only Live Design Inspector. Release, beta and nightly
+builds never show it.
 
 Code: `DeveloperMenu` in
 `Packages/OsaurusCore/Views/Common/AppMenus.swift`. Conditions:
@@ -12,8 +13,9 @@ Code: `DeveloperMenu` in
 
 ## Conditions
 
-The whole menu needs **Development build only**. An item can add one more
-condition on top.
+The menu appears when **Development build only** or **Design-inspector
+build** is true. Development-build items are compiled only with `DEBUG`, so
+release builds don't carry them. An item can add one more condition on top.
 
 | Condition | `DeveloperCondition` case | True when |
 |---|---|---|
@@ -24,28 +26,28 @@ condition on top.
 | Design-inspector build | `.designInspectorBuild` | Built with `OSAURUS_DESIGN_INSPECTOR`, which uses its own app identity and isolated data. |
 
 Check a condition with `DeveloperCondition.nightlyBuild.isMet`. Don't read
-`#if DEBUG`, the version string or the update channel directly in menu code,
-so every gated item stays listed here.
+the version string or the update channel directly in menu code, so every
+gated item stays listed here. The one exception is `#if DEBUG`, which keeps
+development-only code out of release builds.
 
 ## Current items
 
-| Item | Extra condition |
+| Item | Condition |
 |---|---|
-| Reset Onboarding | None |
-| Replay Onboarding Intro | None |
-| Onboarding Pace ▸ (1×, 0.25×) | None |
-| Onboarding Scene ▸ (Clock, Morning, Day, Evening, Night) | None |
-| Reset Announcements & Fetch | None |
-| Reset & Test Import History Prompt | None |
+| Reset Onboarding | Development build |
+| Replay Onboarding Intro | Development build |
+| Onboarding Pace ▸ (1×, 0.25×) | Development build |
+| Onboarding Scene ▸ (Clock, Morning, Day, Evening, Night) | Development build |
+| Reset Announcements & Fetch | Development build |
+| Reset & Test Import History Prompt | Development build |
 | Live Design Inspector (⌃⌥⌘D) | Design-inspector build |
 
 ## Adding an item
 
-1. Add the action to `DeveloperMenu`. The action itself must compile in
-   every build: don't wrap it in `#if DEBUG`, because the menu already checks
-   `.developmentBuild`.
-2. Wrap the item in `if DeveloperCondition.<case>.isMet` when it needs more
-   than a development build. If no case fits, add one to `DeveloperCondition` and a
+1. Add the item to `DeveloperMenu`. A development-build item goes inside
+   the menu's `#if DEBUG` block, and so does the code it calls.
+2. Wrap the item in `if DeveloperCondition.<case>.isMet` when it needs
+   another condition. If no case fits, add one to `DeveloperCondition` and a
    row to the conditions table.
 3. Give it an icon from `AppMenuSymbol` and a `MenuLabel`.
 4. Titles stay in English, because these are testing tools. Anything meant

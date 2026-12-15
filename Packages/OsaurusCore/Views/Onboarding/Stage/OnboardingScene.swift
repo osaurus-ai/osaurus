@@ -20,13 +20,17 @@ enum OnboardingScene: String, CaseIterable, Sendable {
         }
     }
 
-    /// Osaurus ▸ Developer ▸ Onboarding can pin the hour to preview every scene.
-    static let hourOverrideKey = "onboardingSceneHourOverride"
+    #if DEBUG
+        /// Debug builds can pin the hour to preview every scene.
+        static let hourOverrideKey = "onboardingSceneHourOverride"
+    #endif
 
     static func current(now: Date = Date(), calendar: Calendar = .current) -> OnboardingScene {
-        if let hour = UserDefaults.standard.object(forKey: hourOverrideKey) as? Int {
-            return forHour(hour)
-        }
+        #if DEBUG
+            if let hour = UserDefaults.standard.object(forKey: hourOverrideKey) as? Int {
+                return forHour(hour)
+            }
+        #endif
         return forHour(calendar.component(.hour, from: now))
     }
 
@@ -46,14 +50,18 @@ enum OnboardingScene: String, CaseIterable, Sendable {
     var greeting: String { salutation + "." }
 }
 
-/// Pacing for the onboarding choreography. Osaurus ▸ Developer ▸ Onboarding
-/// can slow every beat down to inspect it.
+/// Pacing for the onboarding choreography. Debug builds can slow every
+/// beat down to inspect it.
 enum OnboardingChoreography {
-    static let speedKey = "onboardingChoreographySpeed"
-    static var speed: Double {
-        let stored = UserDefaults.standard.double(forKey: speedKey)
-        return stored > 0 ? stored : 1
-    }
+    #if DEBUG
+        static let speedKey = "onboardingChoreographySpeed"
+        static var speed: Double {
+            let stored = UserDefaults.standard.double(forKey: speedKey)
+            return stored > 0 ? stored : 1
+        }
+    #else
+        static let speed: Double = 1
+    #endif
 
     /// `seconds` at the current pace.
     static func time(_ seconds: Double) -> Double { seconds / speed }

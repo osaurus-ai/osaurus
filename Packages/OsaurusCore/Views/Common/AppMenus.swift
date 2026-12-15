@@ -103,53 +103,60 @@ public struct InstanceMenu: View {
 
 // MARK: - Developer
 
-/// Osaurus ▸ Developer. Shown in every development build and never in other
-/// builds; each item may add a condition of its own (see
+/// Osaurus ▸ Developer. Shown in every development build, and in
+/// design-inspector builds with only Live Design Inspector; never in other
+/// builds. Each item may add a condition of its own (see
 /// docs/DEVELOPER_MENU.md). Item titles stay in English: these are tools for
 /// testing Osaurus.
 public struct DeveloperMenu: View {
-    @AppStorage(OnboardingChoreography.speedKey) private var pace: Double = 1
-    @AppStorage(OnboardingScene.hourOverrideKey) private var sceneHour: Int?
+    #if DEBUG
+        @AppStorage(OnboardingChoreography.speedKey) private var pace: Double = 1
+        @AppStorage(OnboardingScene.hourOverrideKey) private var sceneHour: Int?
+    #endif
 
     public init() {}
 
     public var body: some View {
-        if DeveloperCondition.developmentBuild.isMet {
+        if DeveloperCondition.developmentBuild.isMet || DeveloperCondition.designInspectorBuild.isMet {
             Menu {
-                developerButton("Reset Onboarding", AppMenuSymbol.resetOnboarding) {
-                    AppDelegate.shared?.developerResetOnboarding()
-                }
-                developerButton("Replay Onboarding Intro", AppMenuSymbol.replayOnboarding) {
-                    AppDelegate.shared?.developerReplayOnboarding()
-                }
-                Menu {
-                    paceToggle("1×", 1)
-                    paceToggle("0.25×", 0.25)
-                } label: {
-                    MenuLabel("Onboarding Pace", AppMenuSymbol.onboardingPace)
-                }
-                Menu {
-                    sceneToggle("Clock", nil)
+                #if DEBUG
+                    developerButton("Reset Onboarding", AppMenuSymbol.resetOnboarding) {
+                        AppDelegate.shared?.developerResetOnboarding()
+                    }
+                    developerButton("Replay Onboarding Intro", AppMenuSymbol.replayOnboarding) {
+                        AppDelegate.shared?.developerReplayOnboarding()
+                    }
+                    Menu {
+                        paceToggle("1×", 1)
+                        paceToggle("0.25×", 0.25)
+                    } label: {
+                        MenuLabel("Onboarding Pace", AppMenuSymbol.onboardingPace)
+                    }
+                    Menu {
+                        sceneToggle("Clock", nil)
+                        Divider()
+                        sceneToggle("Morning", 8)
+                        sceneToggle("Day", 13)
+                        sceneToggle("Evening", 19)
+                        sceneToggle("Night", 23)
+                    } label: {
+                        MenuLabel("Onboarding Scene", AppMenuSymbol.onboardingScene)
+                    }
+
                     Divider()
-                    sceneToggle("Morning", 8)
-                    sceneToggle("Day", 13)
-                    sceneToggle("Evening", 19)
-                    sceneToggle("Night", 23)
-                } label: {
-                    MenuLabel("Onboarding Scene", AppMenuSymbol.onboardingScene)
-                }
 
-                Divider()
-
-                developerButton("Reset Announcements & Fetch", AppMenuSymbol.announcements) {
-                    AppDelegate.shared?.developerResetAnnouncements()
-                }
-                developerButton("Reset & Test Import History Prompt", AppMenuSymbol.importHistory) {
-                    AppDelegate.shared?.developerResetImportHistoryPrompt()
-                }
+                    developerButton("Reset Announcements & Fetch", AppMenuSymbol.announcements) {
+                        AppDelegate.shared?.developerResetAnnouncements()
+                    }
+                    developerButton("Reset & Test Import History Prompt", AppMenuSymbol.importHistory) {
+                        AppDelegate.shared?.developerResetImportHistoryPrompt()
+                    }
+                #endif
 
                 if DeveloperCondition.designInspectorBuild.isMet {
-                    Divider()
+                    #if DEBUG
+                        Divider()
+                    #endif
                     developerButton("Live Design Inspector", AppMenuSymbol.designInspector) {
                         DevelopmentDesignInspector.show()
                     }
@@ -171,17 +178,19 @@ public struct DeveloperMenu: View {
         }
     }
 
-    private func paceToggle(_ title: String, _ value: Double) -> some View {
-        Toggle(isOn: Binding(get: { pace == value }, set: { if $0 { pace = value } })) {
-            Text(verbatim: title)
+    #if DEBUG
+        private func paceToggle(_ title: String, _ value: Double) -> some View {
+            Toggle(isOn: Binding(get: { pace == value }, set: { if $0 { pace = value } })) {
+                Text(verbatim: title)
+            }
+            .settingsCheckbox()
         }
-        .settingsCheckbox()
-    }
 
-    private func sceneToggle(_ title: String, _ hour: Int?) -> some View {
-        Toggle(isOn: Binding(get: { sceneHour == hour }, set: { if $0 { sceneHour = hour } })) {
-            Text(verbatim: title)
+        private func sceneToggle(_ title: String, _ hour: Int?) -> some View {
+            Toggle(isOn: Binding(get: { sceneHour == hour }, set: { if $0 { sceneHour = hour } })) {
+                Text(verbatim: title)
+            }
+            .settingsCheckbox()
         }
-        .settingsCheckbox()
-    }
+    #endif
 }
