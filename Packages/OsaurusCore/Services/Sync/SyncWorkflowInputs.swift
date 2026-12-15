@@ -125,6 +125,32 @@ enum SyncWorkflowInputs {
         return .success(out)
     }
 
+    /// The files a phone attached for a draft's test (Architect Test, `tryWorkflowDraft`), saved under the
+    /// draft's own `phone-inputs`, by field key. Only `file` fields, only from a device of the person's; nothing
+    /// else is filled here (the test's folder fields are paths this Mac listed, `WorkflowDialogAttention`).
+    static func attached(
+        _ files: [String: FileRef]?,
+        fields: [DialogField],
+        draftId: UUID,
+        device: String?
+    ) async -> Result<[String: String], Failure> {
+        let files = files ?? [:]
+        guard !files.isEmpty else { return .success([:]) }
+        for key in files.keys where !fields.contains(where: { $0.key == key && $0.type == .file }) {
+            return .failure(.invalidInput("A file was sent for a field that doesn't take one."))
+        }
+        guard let device else { return .failure(.invalidInput("A file can only come from a device of yours.")) }
+        let inUse = foldersInUse(workflowId: draftId)
+        var out: [String: String] = [:]
+        for (key, ref) in files.sorted(by: { $0.key < $1.key }) {
+            switch await receive(ref, workflowId: draftId, device: device, inUse: inUse) {
+            case .success(let path): out[key] = path
+            case .failure(let failure): return .failure(failure)
+            }
+        }
+        return .success(out)
+    }
+
     // MARK: Receiving
 
     /// Saves the attachment `ref` names into a new folder under the workflow's `phone-inputs`, once it has

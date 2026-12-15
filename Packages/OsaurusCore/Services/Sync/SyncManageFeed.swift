@@ -148,6 +148,25 @@ final class SyncManageFeed {
             .receive(on: DispatchQueue.main)
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
             .store(in: &cancellables)
+        // The Privacy Filter page's switches (`privacy_settings`): the filter's saves, and the encrypted-chat
+        // switch, a UserDefaults key the Mac's toggles write directly. Every UserDefaults save in the app posts, so
+        // only that one switch is read then, and only its change republishes: reading the whole configuration on
+        // each (a file check and a fresh install's defaults, uncached) was work on main for every save.
+        // No closure before `receive(on:)`: UserDefaults posts on whichever thread saved, and a closure here is
+        // main-actor isolated, so running it there trips the isolation check (crashed on a background save).
+        NotificationCenter.default.publisher(for: .privacyFilterConfigurationChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .map { _ in OsaurusRouter.isEncryptedChatEnabled }
+            // From the switch as it is now, so the first save that flips it counts.
+            .prepend(OsaurusRouter.isEncryptedChatEnabled)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
+            .store(in: &cancellables)
         observeTasks()
         SyncWorkflowRunsFeed.shared.start()
         // Workflow notifications (`workflow_push`): an iPhone that leaves the account gets none.
@@ -221,7 +240,8 @@ final class SyncManageFeed {
         pushRegistered: [String] = [],
         call: SyncDeviceFeedContract.CallState? = nil,
         callbacks: [SyncDeviceFeedContract.ArrangedCall]? = nil,
-        drafts: [SyncDeviceFeedContract.ManagedDraft]? = nil
+        drafts: [SyncDeviceFeedContract.ManagedDraft]? = nil,
+        privacy: SyncDeviceFeedContract.PrivacySettings? = nil
     ) -> SyncDeviceFeedContract.ManageState {
         let manager = AgentManager.shared
         let listed = agents.filter(SyncHostRunner.canHost).map { agent -> SyncDeviceFeedContract.ManagedAgent in
@@ -264,6 +284,7 @@ final class SyncManageFeed {
                 )
             },
             drafts: drafts,
+            privacy: privacy,
             updatedMs: SyncHostedRunContract.nowMs()
         )
     }
@@ -345,7 +366,8 @@ final class SyncManageFeed {
                 history: AgentCallPolicy.shared.history,
                 workingSessions: SyncAgentCalls.workingSessions()
             ),
-            drafts: SyncWorkflowDrafts.managed(WorkflowDraftStore.shared.libraryDrafts)
+            drafts: SyncWorkflowDrafts.managed(WorkflowDraftStore.shared.libraryDrafts),
+            privacy: SyncPrivacySettings.current()
         )
         Task.detached(priority: .utility) {
             do {
@@ -553,6 +575,17 @@ final class SyncManageFeed {
                     let started = Date()
                     let result = await Self.perform(request, device: source.device)
                     Self.record(request, result: result, deviceLabel: deviceLabel, started: started)
+                    // Which request took how long, and how long it waited since the phone sent it (its clock):
+                    // the phone gives up after 30 s, and the requests here run one after another, so a slow one
+                    // makes every one behind it late ("Couldn't set the agent's model", timedOut).
+                    let tookMs = Int64(Date().timeIntervalSince(started) * 1000)
+                    let waitedMs = SyncHostedRunContract.nowMs() - tookMs - request.requestedMs
+                    ArchitectParityLog.write(
+                        "manage",
+                        [
+                            ("op", request.op.rawValue), ("ok", result.ok), ("error", result.error),
+                            ("waitedMs", waitedMs), ("tookMs", tookMs), ("device", source.device),
+                        ])
                     return result
                 }
             )
@@ -580,6 +613,9 @@ final class SyncManageFeed {
                         )
                         core.syncNow()
                     }
+                    // When the answers above were handed to sync: a batch's answers all go together, after its
+                    // last request.
+                    ArchitectParityLog.write("manage-answered", [("results", snapshot.results.count)])
                 } catch {
                     Self.log.error("results write failed: \(error.syncLogDetail, privacy: .public)")
                 }
@@ -821,6 +857,34 @@ final class SyncManageFeed {
             case .success: return answered(["workflowId": request.workflowId ?? ""])
             case .failure(let failure): return publishFailure(failure)
             }
+        case .setPrivacy:
+            let change = SyncPrivacySettings.Change(
+                enabled: request.privacyEnabled,
+                skipCodeBlocks: request.skipCodeBlocks,
+                encryptedChat: request.encryptedChat
+            )
+            guard !change.isEmpty else {
+                return failed("bad_request", "Expected privacyEnabled, skipCodeBlocks or encryptedChat")
+            }
+            switch SyncPrivacySettings.request(change, device: device, deviceName: Self.deviceName(device)) {
+            case .applied(let settings):
+                return answered(settings)
+            case .confirmOnMac:
+                return failed(
+                    "confirm_on_mac",
+                    "Your Desktop is asking whether to allow this. Confirm it on your Desktop to finish; the switch "
+                        + "here changes once it's done."
+                )
+            case .refused:
+                return failed(
+                    "admin_required",
+                    "Only an Admin device can turn privacy protections off. This device is a Member of your "
+                        + "account; change it on your Desktop instead."
+                )
+            }
+        case .forgetRedactions:
+            await SyncPrivacySettings.forgetRedactions()
+            return done()
         case .cancelWorkflowRun:
             guard let runID = request.runId.flatMap(UUID.init(uuidString:)) else {
                 return failed("bad_request", "Expected runId")
@@ -879,8 +943,22 @@ final class SyncManageFeed {
             case .failure(let failure): return draftFailure(failure)
             }
         case .tryWorkflowDraft:
+            // Files the phone attached for file fields (`workflow_file_inputs`), saved here before the test starts.
+            var paths: [String: String] = [:]
+            if let files = request.files, !files.isEmpty {
+                let found = SyncWorkflowDrafts.draft(sessionId: request.sessionId, draftId: request.draftId)
+                guard case .success(let draft) = found else {
+                    return failed("draft_not_found", "That draft isn't on this Mac any more.")
+                }
+                let fields = WorkflowFormFields.fields(fromInputSchema: draft.definition.inputSchema)
+                switch await SyncWorkflowInputs.attached(files, fields: fields, draftId: draft.id, device: device) {
+                case .success(let saved): paths = saved
+                case .failure(.invalidInput(let reason)): return failed("invalid_input", reason)
+                }
+            }
             switch SyncWorkflowDrafts.tryDraft(
-                sessionId: request.sessionId, draftId: request.draftId, input: request.input, device: device)
+                sessionId: request.sessionId, draftId: request.draftId, input: request.input, paths: paths,
+                device: device)
             {
             case .success(let runId): return answered(["runId": runId.uuidString.lowercased()])
             case .failure(let failure): return draftFailure(failure)
@@ -990,15 +1068,74 @@ final class SyncManageFeed {
             case .failure(let failure): return setupFailure(failure)
             }
         case .listMacFolder:
-            switch SyncMacFolders.list(path: request.path, device: device) {
+            // Off the main actor: a protected folder's first read waits on the system's prompt (`SyncMacFolders`).
+            let mayPrompt = SyncRequester.resolve(device)?.isTrusted == true
+            switch await SyncMacFolders.list(
+                path: request.path,
+                offset: request.offset ?? 0,
+                device: device,
+                mayPrompt: mayPrompt
+            )
+            {
             case .success(let listing):
-                // To lay beside a refused start (`start-refused`): which folder was listed, to which device.
-                ArchitectParityLog.write(
-                    "folder-listed",
-                    [("path", listing.path ?? "places"), ("entries", listing.entries.count), ("device", device)])
+                // To lay beside a refused start (`start-refused`): which folder was listed, to which device. Debug
+                // only, as the log is: its fields cost a disk check and a string per listing.
+                #if DEBUG
+                    let access = listing.entries.map { "\($0.name)=\($0.access ?? "open")" }
+                    ArchitectParityLog.write(
+                        "folder-listed",
+                        [
+                            ("path", listing.path ?? "places"), ("entries", listing.entries.count),
+                            ("offset", request.offset ?? 0), ("total", listing.total), ("device", device),
+                            ("access", access.joined(separator: ",")),
+                            ("fullDisk", listing.path == nil ? SyncMacFolders.hasFullDiskAccess() : nil),
+                        ])
+                #endif
                 return answered(listing)
             case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
             case .failure(.notFound): return failed("folder_not_found", "That folder isn't on this Mac any more.")
+            case .failure(.notPermitted(let place)):
+                ArchitectParityLog.write("folder-refused", [("place", place), ("device", device)])
+                // Files & Folders only holds Desktop, Documents and Downloads: any other refusal is the folder's own
+                // permissions, which no switch there changes.
+                guard SyncMacFolders.protectedPlaces.contains(place) else {
+                    return failed(
+                        "not_permitted",
+                        "Osaurus can't open this folder. Check who may read it in its Get Info window on your Desktop.")
+                }
+                return failed(
+                    "not_permitted",
+                    "Osaurus isn't allowed to open your \(place) folder. Turn on \(place) Folder for Osaurus in System "
+                        + "Settings, Privacy & Security, Files & Folders.")
+            case .failure(.waitingForPermission(let place)):
+                ArchitectParityLog.write("folder-waiting", [("place", place), ("device", device)])
+                // On the Mac too: the person may be holding the phone, the prompt behind them. Once a while, as the
+                // phone asks again every few seconds.
+                if SyncMacFolders.shouldAnnounce(place) {
+                    ToastManager.shared.info(
+                        L("Your iPhone wants to open \(place)"),
+                        message: L("Click Allow in the macOS prompt so Osaurus can list it."))
+                }
+                return failed(
+                    "waiting_for_permission",
+                    "Your Desktop is asking whether Osaurus may open \(place). Click Allow on your Desktop.")
+            case .failure(.stillReading(let name)):
+                return failed("still_reading", "\(name) is still being read on your Desktop.")
+            case .failure(.needsConfirmation(let place)):
+                // A Member device: the person at the Mac allows the system's prompt first. Answered as a wait, which
+                // the phone already asks again on, until it's allowed and the read begins.
+                if Self.declinedToOpen(place, device: device) {
+                    return failed(
+                        "not_permitted",
+                        "Your Desktop didn't let this device open \(place). Try again in a few minutes, or open it "
+                            + "from an Admin device."
+                    )
+                }
+                Self.askToOpen(place, device: device)
+                return failed(
+                    "waiting_for_permission",
+                    "Your Desktop is asking whether this device may open \(place). Click Allow on your Desktop."
+                )
             }
         case .workflowFile:
             let source: SyncWorkflowFile.Source
@@ -1144,13 +1281,52 @@ final class SyncManageFeed {
                 .setWorkflowDraftStepBypassed, .deleteWorkflowDraftStep, .testWorkflowDraftFromStep,
                 .workflowModelChoices, .setWorkflowModel, .workflowSecretSealKey, .setWorkflowSecret,
                 .retryWorkflowRun, .setWorkflowFolder, .workflowDraftSetup, .cancelWorkflowRun, .workflowPublishForm,
-                .publishWorkflow, .setWorkflowVisibility, .editWorkflowListing, .unpublishWorkflow, .unsupported:
+                .publishWorkflow, .setWorkflowVisibility, .editWorkflowListing, .unpublishWorkflow, .setPrivacy,
+                .forgetRedactions, .unsupported:
                 return done()
             }
             return done(agentId: agentId)
         } catch {
             return failed(error)
         }
+    }
+
+    /// The name the Mac shows for `device`, as its Devices list does.
+    static func deviceName(_ device: String?) -> String {
+        device.flatMap { SyncDeviceFeedContract.deviceNames(SyncService.shared.devices)[$0] } ?? L("Your iPhone")
+    }
+
+    /// Folders the person at this Mac didn't let a device open, by `folderKey`, and when: answered refused for a
+    /// while instead of asked again, as the phone asks every few seconds while it waits.
+    private static var declinedOpens: [String: Date] = [:]
+    static let declinedOpenFor: TimeInterval = 10 * 60
+
+    static func folderKey(_ place: String, device: String?) -> String { "folder:\(device ?? ""):\(place)" }
+
+    static func declinedToOpen(_ place: String, device: String?, now: Date = Date()) -> Bool {
+        declinedOpens = declinedOpens.filter { now.timeIntervalSince($0.value) < declinedOpenFor }
+        return declinedOpens[folderKey(place, device: device)] != nil
+    }
+
+    /// Asks the person at this Mac whether `device`, a Member, may open `place`, which raises macOS's prompt.
+    /// Once while it's up.
+    static func askToOpen(_ place: String, device: String?) {
+        let key = folderKey(place, device: device)
+        guard !SyncMacConfirmation.isAsking(key) else { return }
+        let name = deviceName(device)
+        SyncMacConfirmation.ask(
+            .init(
+                key: key,
+                title: L("Let \(name) open your \(place) folder?"),
+                message: L(
+                    "macOS will then ask whether Osaurus may open \(place). \(name) can list what's in it to pick a file or folder for a workflow."
+                ),
+                allowTitle: L("Allow"),
+                cancelTitle: L("Don't Allow"),
+                onAllow: { SyncMacFolders.allowPrompt(place) },
+                onDecline: { declinedOpens[key] = Date() }
+            )
+        )
     }
 
     /// Whether `op` is taken only from a request this user's own device signed. Deny by default: every op needs a

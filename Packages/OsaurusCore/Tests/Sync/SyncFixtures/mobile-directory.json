@@ -65,8 +65,11 @@
           "workflow_setup",
           "workflow_recovery",
           "mac_paths",
+          "mac_paths_paged",
+          "workflow_test_file_inputs",
           "workflow_cancel",
-          "workflow_publish"
+          "workflow_publish",
+          "privacy_settings"
         ],
         "build": "0.25.31 (1234)",
         "presence": {

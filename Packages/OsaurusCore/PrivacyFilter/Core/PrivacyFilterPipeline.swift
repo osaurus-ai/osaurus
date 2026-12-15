@@ -520,6 +520,7 @@ enum PrivacyFilterPipeline {
             let result = try await detectReviewAndScrub(
                 messages: messages,
                 scopeId: scopeId,
+                sessionId: sessionId,
                 providerId: providerId,
                 config: config,
                 ruleset: ruleset,
@@ -576,9 +577,43 @@ enum PrivacyFilterPipeline {
         return originals
     }
 
+    /// Ids in `messages` that name this Desktop's own workflow runs and drafts, uppercased: Osaurus writes them
+    /// (the Architect's note of a test run from the panel or the iPhone, "run 5388595A-…"), and the classifier read
+    /// them as secrets. Only an id a record here has: a key that merely looks like one is still caught.
+    static func appRecordIds(in messages: [ChatMessage]) async -> Set<String> {
+        let uuid = #/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/#
+        let candidates = Set(
+            messages.scrubbableTexts().flatMap { text in
+                text.matches(of: uuid).compactMap { UUID(uuidString: String($0.output)) }
+            })
+        guard !candidates.isEmpty else { return [] }
+        // From memory only (the drafts, their tests, the runs going now): never a database read on the main actor.
+        let known = await MainActor.run {
+            let drafts = WorkflowDraftStore.shared.drafts
+            var ids = Set(drafts.keys).union(WorkflowRunStore.shared.live.keys)
+            for draft in drafts.values { ids.formUnion(draft.testRunIDs) }
+            return candidates.intersection(ids)
+        }
+        return Set(known.map(\.uuidString))
+    }
+
+    /// The step ids (`fetch`, `rewrite`) of the draft this chat builds, the first of `sessionIds` that has one:
+    /// Osaurus's own names for its steps, in the draft's test results and the model's edits. The classifier read the
+    /// word `fetch` as a person and held the Architect's test for review. Blanked in tool arguments and results only
+    /// (`ChatMessage.blankingStepIds`), never exempted: the same word the person typed is still found. Another
+    /// draft's steps are nothing to this chat. From memory only: never a database read on main.
+    static func draftStepIds(sessionIds: [String?]) async -> Set<String> {
+        await MainActor.run {
+            let store = WorkflowDraftStore.shared
+            guard let draft = sessionIds.lazy.compactMap({ store.draft(forSession: $0) }).first else { return [] }
+            return Set(draft.definition.nodes.map(\.id).filter { !$0.isEmpty })
+        }
+    }
+
     private static func detectReviewAndScrub(
         messages: [ChatMessage],
         scopeId: String,
+        sessionId: String?,
         providerId: UUID,
         config: PrivacyFilterConfiguration,
         ruleset: RegexEntityDetector.EffectiveRuleSet,
@@ -600,8 +635,12 @@ enum PrivacyFilterPipeline {
         // Never Redact list + conversation-wide "never redact this
         // category": dropped before review, exempt from the leak scan.
         let userRuleOriginals = relaxed ? Self.userRuleOriginals(in: messages, ruleset: ruleset) : []
+        let appIds = await Self.appRecordIds(in: messages)
+        let stepIds = await Self.draftStepIds(
+            sessionIds: [ChatExecutionContext.currentSessionId, sessionId, scopeId])
         let isExempt: @Sendable (String, EntityCategory) -> Bool = { original, category in
             categoryDecisions[category] == .neverRedact || config.isNeverRedacted(original)
+                || appIds.contains(original.uppercased())
                 || (relaxed && PrivacyFilterConfiguration.confidentialRelaxedCategories.contains(category)
                     && !userRuleOriginals.contains(original))
         }
@@ -617,7 +656,7 @@ enum PrivacyFilterPipeline {
         // never saw, and the `applyingScrub` pass below can only
         // substitute originals the map knows.
         let turnStart = messages.latestUserTurnStart
-        let allSegments = messages.originSegments()
+        let allSegments = messages.originSegments(stepIds: stepIds)
         let allDigests = allSegments.map { RedactionMap.segmentDigest($0.text) }
         let alreadyScanned = await map.scanned(among: allDigests)
         var segments: [(text: String, origin: PrivacySegmentOrigin)] = []
@@ -956,7 +995,8 @@ enum PrivacyFilterPipeline {
             ignoreOriginals: skippedOriginals,
             dirtyIndices: scopedDirtyIndices,
             skipCodeBlocks: config.skipCodeBlocks,
-            exempt: isExempt
+            exempt: isExempt,
+            stepIds: stepIds
         )
 
         // Per-original assertion: every APPROVED entity should be
@@ -1073,21 +1113,15 @@ enum PrivacyFilterPipeline {
         ignoreOriginals: Set<String> = [],
         dirtyIndices: Set<Int>? = nil,
         skipCodeBlocks: Bool = false,
-        exempt: ((String, EntityCategory) -> Bool)? = nil
+        exempt: ((String, EntityCategory) -> Bool)? = nil,
+        stepIds: Set<String> = []
     ) -> [EntityCategory: Int] {
         var counts: [EntityCategory: Int] = [:]
-        let scoped: [ChatMessage]
-        if let dirtyIndices, !dirtyIndices.isEmpty {
-            scoped = messages.enumerated()
-                .filter { dirtyIndices.contains($0.offset) }
-                .map(\.element)
-        } else if dirtyIndices != nil {
-            // Explicit empty set: nothing changed → nothing to scan.
-            return [:]
-        } else {
-            scoped = messages
-        }
-        for text in scoped.scrubbableTexts() {
+        // Explicit empty set: nothing changed → nothing to scan.
+        if let dirtyIndices, dirtyIndices.isEmpty { return [:] }
+        // Read as detection read them: which call each result answers is told from the whole list, which the changed
+        // messages can leave the call out of, so a test result is read framed (`unframedTestResult`), not raw.
+        for text in messages.scrubbableTexts(only: dirtyIndices, stepIds: stepIds) {
             if text.isEmpty { continue }
             let scanText = skipCodeBlocks ? CodeBlockMasker.mask(text).masked : text
             // Mirror detection's injected-block skip for the same reason

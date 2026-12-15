@@ -235,4 +235,116 @@ struct PrivacyReviewServiceTests {
         for _ in 0 ..< 10 where service.isAwaitingReview(scopeId: scope) { await Task.yield() }
         #expect(!service.isAwaitingReview(scopeId: scope))
     }
+
+    // MARK: - A phone's review, shown on the Mac too
+
+    /// A review handed to the phone also opens in the Mac window that holds its chat; answering it there settles
+    /// the phone's.
+    @Test func phoneReview_opensInTheWindowHoldingItsChat_andAnswersThere() async throws {
+        let guard_ = await acquirePrivacyStoreSandbox("PrivacyReviewServiceTests")
+        defer { guard_.release() }
+
+        let service = PrivacyReviewService.shared
+        PrivacyFilterStore.save(PrivacyFilterConfiguration())
+        let scope = UUID().uuidString
+
+        var other: RedactionReviewState?
+        let otherToken = service.registerPresenter(owns: { _ in false }) { other = $0 }
+        defer { service.unregisterPresenter(otherToken) }
+        var presented: RedactionReviewState?
+        let token = service.registerPresenter(owns: { $0 == scope }) { presented = $0 }
+        defer { service.unregisterPresenter(token) }
+
+        let detection = await Self.makeDetection("Grace")
+        let reviewTask = Task<PrivacyReviewOutcome, Never> {
+            await service.review(
+                detections: [detection],
+                sessionId: scope,
+                allowInteractive: false,
+                allowRemote: true
+            )
+        }
+        for _ in 0 ..< 20 where presented == nil { await Task.yield() }
+
+        let shown = try #require(presented)
+        #expect(other == nil)
+        #expect(service.remoteReviews.map(\.id) == [shown.id])
+
+        shown.confirm()
+        guard case .approved = await reviewTask.value else {
+            Issue.record("answering on the Mac should approve the phone's review")
+            return
+        }
+        for _ in 0 ..< 10 where !service.remoteReviews.isEmpty { await Task.yield() }
+        #expect(service.remoteReviews.isEmpty)
+    }
+
+    /// Answered on the phone, the Mac's copy is resolved, which closes its sheet.
+    @Test func phoneReview_answeredOnThePhone_resolvesTheMacsCopy() async throws {
+        let guard_ = await acquirePrivacyStoreSandbox("PrivacyReviewServiceTests")
+        defer { guard_.release() }
+
+        let service = PrivacyReviewService.shared
+        PrivacyFilterStore.save(PrivacyFilterConfiguration())
+        let scope = UUID().uuidString
+
+        var presented: RedactionReviewState?
+        let token = service.registerPresenter(owns: { $0 == scope }) { presented = $0 }
+        defer { service.unregisterPresenter(token) }
+
+        let detection = await Self.makeDetection("Heidi")
+        let reviewTask = Task<PrivacyReviewOutcome, Never> {
+            await service.review(
+                detections: [detection],
+                sessionId: scope,
+                allowInteractive: false,
+                allowRemote: true
+            )
+        }
+        for _ in 0 ..< 20 where presented == nil { await Task.yield() }
+        let state = try #require(presented)
+        #expect(!state.resolved)
+
+        #expect(service.resolveRemotely(id: state.id, redactedIds: Set(state.entities.map(\.id))))
+        _ = await reviewTask.value
+        #expect(state.resolved)
+    }
+
+    /// A window opened after the phone's review was parked (its toast clicked) is shown it on registering.
+    @Test func phoneReview_shownToAWindowOpenedLater() async {
+        let guard_ = await acquirePrivacyStoreSandbox("PrivacyReviewServiceTests")
+        defer { guard_.release() }
+
+        let service = PrivacyReviewService.shared
+        PrivacyFilterStore.save(PrivacyFilterConfiguration())
+        let scope = UUID().uuidString
+
+        let detection = await Self.makeDetection("Ivan")
+        let reviewTask = Task<PrivacyReviewOutcome, Never> {
+            await service.review(
+                detections: [detection],
+                sessionId: scope,
+                allowInteractive: false,
+                allowRemote: true
+            )
+        }
+        for _ in 0 ..< 20 where !service.remoteReviews.contains(where: { $0.sessionId == scope }) {
+            await Task.yield()
+        }
+
+        var unrelated: RedactionReviewState?
+        let unrelatedToken = service.registerPresenter(owns: { _ in false }) { unrelated = $0 }
+        defer { service.unregisterPresenter(unrelatedToken) }
+        var presented: RedactionReviewState?
+        let token = service.registerPresenter(owns: { $0 == scope }) { presented = $0 }
+        defer { service.unregisterPresenter(token) }
+
+        #expect(unrelated == nil)
+        #expect(presented?.sessionId == scope)
+        presented?.cancel()
+        guard case .canceled = await reviewTask.value else {
+            Issue.record("cancelling on the Mac should cancel the phone's review")
+            return
+        }
+    }
 }

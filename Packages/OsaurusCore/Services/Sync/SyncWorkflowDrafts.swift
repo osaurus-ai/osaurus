@@ -614,9 +614,11 @@ final class SyncWorkflowDrafts {
 
     /// Try It, as the Mac's living preview tries it: one test run on `input`. The phone's fields come from the
     /// phone; a file or folder only as a path this Mac listed to it (`mac_paths`), else as the form starts it.
-    static func tryDraft(sessionId: String?, draftId: String?, input: JSONValue?, device: String? = nil)
-        -> Result<UUID, RequestFailure>
-    {
+    /// `paths`: files the phone attached for file fields, saved on this Mac (`SyncWorkflowInputs.attached`).
+    static func tryDraft(
+        sessionId: String?, draftId: String?, input: JSONValue?, paths: [String: String] = [:],
+        device: String? = nil
+    ) -> Result<UUID, RequestFailure> {
         let draft: WorkflowDraft
         switch Self.draft(sessionId: sessionId, draftId: draftId) {
         case .success(let found): draft = found
@@ -630,8 +632,9 @@ final class SyncWorkflowDrafts {
         }
         let schema = draft.definition.inputSchema
         let fields = WorkflowFormFields.fields(fromInputSchema: schema)
-        let values = WorkflowDialogAttention.phoneValues(
+        var values = WorkflowDialogAttention.phoneValues(
             input?.objectValue ?? [:], fields: fields, prefill: [:], device: device)
+        for (key, path) in paths { values[key] = .string(path) }
         let value = JSONValue.object(values)
         let problems = JSONSchemaValidator.validate(value, against: schema)
         guard problems.isEmpty else {
