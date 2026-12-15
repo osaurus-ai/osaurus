@@ -84355,7 +84355,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "从工作区积分中扣费"
+            "value" : "从工作区额度中扣费"
           }
         },
         "zh-Hant" : {
@@ -130335,7 +130335,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "磁盤 L2 逐出次數 / 逐出資料量"
+            "value" : "磁碟 L2 逐出次數 / 逐出資料量"
           }
         }
       }
@@ -130370,7 +130370,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "磁盤 L2 寫入失敗次數"
+            "value" : "磁碟 L2 寫入失敗次數"
           }
         }
       }
@@ -130439,7 +130439,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "磁盤 L2 快取壓力"
+            "value" : "磁碟 L2 快取壓力"
           }
         }
       }
@@ -130474,7 +130474,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "磁盤 L2 配額檢查次數 / 上次耗時"
+            "value" : "磁碟 L2 配額檢查次數 / 上次耗時"
           }
         }
       }
@@ -130509,7 +130509,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "磁盤 L2 已用容量 / 上限"
+            "value" : "磁碟 L2 已用容量 / 上限"
           }
         }
       }
@@ -159092,13 +159092,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "生成加密身份，并安全地存储在 iCloud 钥匙串和安全隔区中。"
+            "value" : "生成一个加密身份，安全存储在 iCloud 钥匙串和安全隔区中。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "產生加密身分，並安全地儲存在 iCloud 鑰匙圈和安全隔離區中。"
+            "value" : "產生加密身分，安全儲存在 iCloud 鑰匙圈與安全隔離區中。"
           }
         }
       }
@@ -197190,13 +197190,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "遮蔽功能在设备上运行，使用 OCR + 隐私过滤器（你配置的规则加上设备上的姓名/地址/日期/密钥识别模型）。检测并不完美 — 可能会遗漏 OCR 无法读取或模型无法识别的文本 — 因此「仅遮蔽敏感文本」在隐私和模型获取更多上下文之间做了权衡。截图还需要屏幕录制权限；没有该权限智能体只能使用辅助功能文本。"
+            "value" : "脱敏在设备本地运行，结合 OCR 与隐私过滤器（你配置的规则，以及用于识别姓名、地址、日期和密钥的本地模型）。检测并非万无一失——可能会漏掉 OCR 无法读取或模型无法识别的文字——因此“仅对检测到的敏感文本脱敏”是在隐私保护与让模型获取更多上下文之间做出的权衡。截图还需要屏幕录制权限；未授权时，智能体只能读取辅助功能文本。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "遮蔽功能在裝置上運行，使用 OCR + 隱私過濾器（您配置的規則加上裝置上的姓名/地址/日期/金鑰識別模型）。檢測並不完美 — 可能會遺漏 OCR 無法讀取或模型無法識別的文本 — 因此「僅遮蔽敏感文字」在隱私和模型取得更多上下文之間做了權衡。螢幕截圖還需要螢幕錄製權限；沒有該權限代理只能使用輔助功能文字。"
+            "value" : "遮蔽功能在裝置本機執行，結合 OCR 與隱私過濾器（你設定的規則，以及用來辨識姓名、地址、日期與金鑰的本機模型）。偵測並非萬無一失——可能會遺漏 OCR 無法讀取或模型無法辨識的文字——因此「僅遮蔽敏感文字」是在隱私與讓模型取得更多上下文之間所做的權衡。螢幕截圖還需要螢幕錄製權限；若未授權，代理只能使用輔助使用文字。"
           }
         }
       }
@@ -234484,7 +234484,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "打開「洞察」"
+            "value" : "開啟「洞察」"
           }
         }
       }
@@ -235020,7 +235020,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "打開「提供商」"
+            "value" : "開啟「提供商」"
           }
         }
       }
@@ -235665,7 +235665,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "打開「設定」"
+            "value" : "開啟「設定」"
           }
         }
       }
@@ -235736,7 +235736,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "打開「技能」"
+            "value" : "開啟「技能」"
           }
         }
       }
@@ -312108,13 +312108,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "设置你的 Osaurus 账户 ID"
+            "value" : "设置你的 Osaurus ID"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "設定你的 Osaurus 帳戶 ID"
+            "value" : "設定你的 Osaurus ID"
           }
         }
       }
@@ -334535,13 +334535,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点击「刷新」即可查看将要共享的内容。"
+            "value" : "点击“刷新”即可查看将要共享的内容。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點按「刷新」即可查看將要共享的內容。"
+            "value" : "點按「重新整理」即可查看將要共享的內容。"
           }
         }
       }
@@ -384262,13 +384262,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭时，即使并发会话数更高，Osaurus 也会将每个本地模型限制为一个活动任务。远程任务仍可重叠，而面向不同本地模型的任务仍按模型驻留串行执行。"
+            "value" : "关闭时，即使“并发会话数”设得更高，Osaurus 也会将每个本地模型限制为同时只执行一个任务。远程任务仍可并发，不同本地模型的任务则受模型驻留策略限制，仍会串行执行。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "關閉時，即使並行工作階段數更高，Osaurus 也會將每個本機模型限制為一個進行中的工作。遠端工作仍可重疊，而指向不同本機模型的工作仍依模型駐留循序執行。"
+            "value" : "關閉時，即使「並行工作階段數」設得更高，Osaurus 也會將每個本機模型限制為同時只執行一項工作。遠端工作仍可並行，不同本機模型的工作則受模型駐留原則限制，仍會循序執行。"
           }
         }
       }
