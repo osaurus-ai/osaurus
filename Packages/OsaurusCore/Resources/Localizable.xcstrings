@@ -348650,6 +348650,47 @@
     "this agent" : {
 
     },
+    "This action can't be undone. Changes can't be restored from File Changes. Too large to snapshot: %@" : {
+      "comment" : "Tool approval warning. The placeholder contains one or more folder paths.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Aktion kann nicht rückgängig gemacht werden. Änderungen können nicht über „Dateiänderungen“ wiederhergestellt werden. Zu groß für einen Schnappschuss: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この操作は取り消せません。「ファイルの変更」から変更を復元することはできません。サイズが大きすぎてスナップショットを作成できません：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 작업은 실행 취소할 수 없습니다. 파일 변경 사항에서 변경 내용을 복원할 수 없습니다. 크기가 너무 커서 스냅샷을 만들 수 없습니다: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Это действие нельзя отменить. Восстановить данные через раздел «Изменения файлов» не получится. Слишком большой объём для создания снимка: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此操作无法撤销。你无法通过“文件更改”恢复这些更改。以下文件夹过大，无法创建快照：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此操作無法復原。你無法透過「檔案更改」還原這些更改。以下資料夾過大，無法建立快照：%@"
+          }
+        }
+      }
+    },
     "This agent" : {
 
     },
