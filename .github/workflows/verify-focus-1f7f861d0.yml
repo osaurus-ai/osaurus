@@ -9,11 +9,11 @@ jobs:
   verify:
     name: make ${{ matrix.target }}
     runs-on: macos-26
-    timeout-minutes: 240
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
-        target: [test]
+        target: [app, test]
     env:
       OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS: "1"
       OSAURUS_TEST_ROOT: /tmp/osaurus-core-tests
@@ -33,14 +33,27 @@ jobs:
           test "$(git rev-parse HEAD)" = 1f7f861d0cad881b1a621b46f97ee62030acfd9a
           xcodebuild -version
           swift --version
+      - name: Full arm64 Release application and helpers with the archive configuration
+        if: matrix.target == 'app'
+        run: |
+          xcodebuild -downloadComponent MetalToolchain
+          make app XCODEBUILD_FLAGS="-xcconfig scripts/build/release_archive.xcconfig ARCHS=arm64 VALID_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO -skipPackagePluginValidation -skipMacroValidation"
+          app=build/DerivedData/Build/Products/Release/osaurus.app/Contents
+          test -x "$app/MacOS/osaurus"
+          test -x "$app/Helpers/osaurus"
+          test -x "$app/Helpers/osaurus-plugin-host"
+          test -x "$app/Helpers/osaurus-js-host"
+          test -s "$app/Resources/SandboxRuntime/vmlinux"
       - name: Download matching Xcode products from the PR
+        if: matrix.target == 'test'
         uses: actions/download-artifact@v5
         with:
           github-token: ${{ github.token }}
           run-id: 49595899959
           artifact-ids: 16910643214
           path: ${{ runner.temp }}/pr-build
-      - name: Provision the Xcode-built MLX library for SwiftPM
+      - name: Provision the Xcode-built MLX library and compile SwiftPM string resources
+        if: matrix.target == 'test'
         run: |
           python3 - <<'PY'
           import hashlib, os, pathlib, tarfile
@@ -57,6 +70,12 @@ jobs:
           PY
           swift build --package-path Packages/OsaurusCore --build-tests
           bin=$(swift build --package-path Packages/OsaurusCore --show-bin-path)
+          catalog=$(find "$bin/OsaurusCore_OsaurusCore.bundle" -name Localizable.xcstrings -type f)
+          test -s "$catalog"
+          resources=$(dirname "$catalog")
+          xcrun xcstringstool compile "$catalog" --output-directory "$resources"
+          test -s "$resources/en.lproj/Localizable.stringsdict"
+          test -s "$resources/ko.lproj/Localizable.strings"
           for dir in "$bin" "$bin"/*.xctest/Contents/MacOS "$bin"/*.xctest/Contents/Resources; do
             if [ -d "$dir" ]; then
               cp -v "$RUNNER_TEMP/mlx.metallib" "$dir/mlx.metallib"
@@ -64,6 +83,7 @@ jobs:
             fi
           done
       - name: Full make test (serialize Swift Testing on the hosted runner)
+        if: matrix.target == 'test'
         run: |
           sed 's|swift test --package-path Packages/OsaurusCore$|& --no-parallel|' Makefile > "$RUNNER_TEMP/serial.mk"
           make test -f "$RUNNER_TEMP/serial.mk"
