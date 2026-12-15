@@ -2420,12 +2420,33 @@ SettingsIconTile(icon: info.icon, size: 32)
             .split(whereSeparator: { $0 == " " || $0 == "," })
             .map { String($0).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+        let templateScopes = activeTemplate?.oauthScopes ?? []
         let templatePort = activeTemplate?.oauthFixedLoopbackPort
 
-        let anyManual = !auth.isEmpty || !token.isEmpty || !clientId.isEmpty || !scopes.isEmpty
-        guard anyManual || oauthConfig != nil || templatePort != nil else { return nil }
+        let anyManual = !auth.isEmpty
+            || !token.isEmpty
+            || !clientId.isEmpty
+            || !scopes.isEmpty
+
+        guard anyManual
+            || oauthConfig != nil
+            || templatePort != nil
+            || !templateScopes.isEmpty
+        else {
+            return nil
+        }
 
         var merged = oauthConfig ?? MCPOAuthConfig()
+
+        if !auth.isEmpty { merged.authorizationEndpoint = auth }
+        if !token.isEmpty { merged.tokenEndpoint = token }
+        if !clientId.isEmpty { merged.clientId = clientId }
+
+        if !scopes.isEmpty {
+            merged.scopes = scopes
+        } else if merged.scopes.isEmpty {
+            merged.scopes = templateScopes
+        }
         if !auth.isEmpty { merged.authorizationEndpoint = auth }
         if !token.isEmpty { merged.tokenEndpoint = token }
         if !clientId.isEmpty { merged.clientId = clientId }
