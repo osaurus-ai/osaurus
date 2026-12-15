@@ -186,6 +186,7 @@ struct SyncRouterLinkTests {
         }
     }
 
+    @MainActor
     private final class Account {
         var version: UInt32 = 2
         var root: String? = "root1"
