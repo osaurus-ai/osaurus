@@ -99,7 +99,7 @@ struct SyncRouterLinkTests {
     @Test
     func unlinksComeFirstAndOnlyWhenTheyCanBeSent() {
         let target = SyncRouterLink.Target(root: "new", devices: ["mac"])
-        let linked = SyncRouterLink.Linked(root: "new", wallet: "0xa", devices: ["mac"])
+        let linked = SyncRouterLink.Linked(root: "new", wallet: "0xa", devices: ["mac"], at: Date())
         #expect(
             SyncRouterLink.nextStep(
                 target: target,
@@ -157,12 +157,19 @@ struct SyncRouterLinkTests {
         private let lock = NSLock()
         private var _calls: [String] = []
         private var _failing = false
+        private var _keyUnreadable = false
         /// Runs while a link is in flight, before it lands.
         var duringLink: (@MainActor @Sendable () -> Void)?
         var calls: [String] { lock.withLock { _calls } }
         var failing: Bool {
             get { lock.withLock { _failing } }
             set { lock.withLock { _failing = newValue } }
+        }
+
+        /// The wallet key can't be read: a link throws before it is sent.
+        var keyUnreadable: Bool {
+            get { lock.withLock { _keyUnreadable } }
+            set { lock.withLock { _keyUnreadable = newValue } }
         }
 
         func record(_ call: String) throws {
@@ -175,6 +182,7 @@ struct SyncRouterLinkTests {
         var api: SyncRouterLink.API {
             SyncRouterLink.API(
                 link: { root, devices, device in
+                    if self.keyUnreadable { throw OsaurusIdentityError.keychainReadFailed }
                     _ = try device("PUT", "/sync/link", Data())
                     if let duringLink = self.duringLink { await duringLink() }
                     try self.record("link \(root) \(devices.joined(separator: ","))")
@@ -196,6 +204,7 @@ struct SyncRouterLinkTests {
         var devices: [Device] = [SyncRouterLinkTests.mac, SyncRouterLinkTests.phone]
         var identity = true
         var published = 0
+        var now = Date(timeIntervalSince1970: 1_000_000)
     }
 
     private func link(_ router: Router, _ account: Account, defaults: UserDefaults) -> SyncRouterLink {
@@ -211,7 +220,8 @@ struct SyncRouterLinkTests {
                 )
             },
             identityExists: { account.identity },
-            publishedChanged: { account.published += 1 }
+            publishedChanged: { account.published += 1 },
+            now: { account.now }
         )
     }
 
@@ -435,6 +445,160 @@ struct SyncRouterLinkTests {
         let link = link(router, account, defaults: freshDefaults())
         #expect(await link.drain() == false)
         #expect(router.calls.isEmpty)
+    }
+
+    // MARK: - Re-linking once a day
+
+    private static let day: TimeInterval = 24 * 60 * 60
+
+    @Test
+    func aLinkIsSentAgainOnceItIsADayOld() {
+        let at = Date(timeIntervalSince1970: 1_000_000)
+        let target = SyncRouterLink.Target(root: "r", devices: ["mac"])
+        let linked = SyncRouterLink.Linked(root: "r", wallet: "0xa", devices: ["mac"], at: at)
+        func step(_ linked: SyncRouterLink.Linked, after: TimeInterval, mayRelink: Bool = true) -> SyncRouterLink.Step {
+            SyncRouterLink.nextStep(
+                target: target,
+                linked: linked,
+                pendingUnlinks: [],
+                identityExists: true,
+                currentRoot: "r",
+                now: at.addingTimeInterval(after),
+                mayRelink: mayRelink
+            )
+        }
+        #expect(step(linked, after: Self.day - 60) == .idle)
+        #expect(step(linked, after: Self.day) == .link(target))
+        #expect(step(linked, after: Self.day + 3600, mayRelink: false) == .idle)
+        #expect(step(linked, after: -60) == .link(target), "a clock set back")
+        var undated = linked
+        undated.at = nil
+        #expect(step(undated, after: 0) == .link(target), "landed before links had a time")
+    }
+
+    @Test
+    func theRelinkTimerRunsOnlyForWhatShouldStayLinked() {
+        let at = Date(timeIntervalSince1970: 1_000_000)
+        let target = SyncRouterLink.Target(root: "r", devices: ["mac"])
+        let linked = SyncRouterLink.Linked(root: "r", wallet: "0xa", devices: ["mac"], at: at)
+        func delay(
+            _ linked: SyncRouterLink.Linked?,
+            _ target: SyncRouterLink.Target?,
+            after: TimeInterval,
+            pausedFor: TimeInterval? = nil
+        ) -> TimeInterval? {
+            let now = at.addingTimeInterval(after)
+            return SyncRouterLink.relinkDelay(
+                linked: linked,
+                target: target,
+                pausedUntil: pausedFor.map { now.addingTimeInterval($0) },
+                now: now
+            )
+        }
+        #expect(delay(linked, target, after: 3600) == Self.day - 3600)
+        #expect(delay(linked, target, after: Self.day + 3600) == SyncRouterLink.minRelinkWait)
+        #expect(delay(linked, target, after: Self.day + 3600, pausedFor: Self.day) == Self.day)
+        #expect(delay(linked, nil, after: 0) == nil, "version 1, no Osaurus ID, or not an admin")
+        #expect(delay(nil, target, after: 0) == nil, "not linked")
+        #expect(delay(linked, .init(root: "r", devices: ["mac", "phone"]), after: 0) == nil, "a link is due anyway")
+    }
+
+    @Test
+    func relinksADayAfterItLandedAndNotBefore() async {
+        let router = Router()
+        let account = Account()
+        let defaults = freshDefaults()
+        let link = link(router, account, defaults: defaults)
+        #expect(await link.drain() == false)
+
+        account.now += Self.day - 60
+        #expect(await link.drain() == false)
+        #expect(router.calls.count == 1)
+
+        account.now += 60
+        #expect(await link.drain() == false)
+        #expect(router.calls == ["link root1 mac,phone", "link root1 mac,phone"])
+        #expect(link.linked?.at == account.now)
+        #expect(link.published == SyncDeviceFeedContract.RouterLink(address: "0xabc", root: "root1"))
+
+        // At launch, a link a day old is sent again.
+        account.now += Self.day + 60
+        let relaunched = self.link(router, account, defaults: defaults)
+        #expect(await relaunched.drain() == false)
+        #expect(router.calls.count == 3)
+        #expect(await relaunched.drain() == false)
+        #expect(router.calls.count == 3)
+    }
+
+    @Test
+    func noRelinkOnVersion1UnlinkedOrWithoutAnOsaurusID() async {
+        let router = Router()
+        let account = Account()
+        account.version = 1
+        let v1 = link(router, account, defaults: freshDefaults())
+        #expect(await v1.drain() == false)
+        account.now += 2 * Self.day
+        #expect(await v1.drain() == false)
+        #expect(router.calls.isEmpty)
+
+        account.version = 2
+        let link = link(router, account, defaults: freshDefaults())
+        #expect(await link.drain() == false)
+        #expect(router.calls.count == 1)
+
+        // No Osaurus ID read: nothing is sent, nor taken off.
+        account.identity = false
+        account.now += 2 * Self.day
+        #expect(await link.drain() == false)
+        #expect(router.calls.count == 1)
+
+        // Signed out, so unlinked: nothing more.
+        link.forgetLinkedWallet()
+        #expect(await link.drain() == false)
+        account.now += 2 * Self.day
+        #expect(await link.drain() == false)
+        #expect(router.calls == ["link root1 mac,phone", "unlink-device root1"])
+    }
+
+    @Test
+    func aRelinkThatCantReadTheWalletKeyWaitsADayInsteadOfRetrying() async {
+        let router = Router()
+        let account = Account()
+        let link = link(router, account, defaults: freshDefaults())
+        #expect(await link.drain() == false)
+
+        account.now += Self.day
+        router.keyUnreadable = true
+        #expect(await link.drain() == false, "no retry on a timer")
+        account.now += 3600
+        #expect(await link.drain() == false)
+        #expect(router.calls.count == 1)
+        #expect(link.published != nil, "what landed stays")
+
+        // A change to the account still links at once.
+        router.keyUnreadable = false
+        account.devices = [Self.mac]
+        #expect(await link.drain() == false)
+        #expect(router.calls.last == "link root1 mac")
+    }
+
+    @Test
+    func aRelinkThatCantReadTheWalletKeyTriesAgainADayLater() async {
+        let router = Router()
+        let account = Account()
+        let link = link(router, account, defaults: freshDefaults())
+        #expect(await link.drain() == false)
+
+        account.now += Self.day
+        router.keyUnreadable = true
+        #expect(await link.drain() == false)
+        router.keyUnreadable = false
+        account.now += Self.day - 60
+        #expect(await link.drain() == false)
+        #expect(router.calls.count == 1)
+        account.now += 60
+        #expect(await link.drain() == false)
+        #expect(router.calls.count == 2)
     }
 
     // MARK: - The device signature

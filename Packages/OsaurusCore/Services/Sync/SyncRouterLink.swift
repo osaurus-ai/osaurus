@@ -12,6 +12,7 @@
 //  key, and lists the account's devices: one removed from the account is
 //  refused by the router once the next link lands, and its push tokens are
 //  signed out. The Mac sends it whenever what it would send changes, and
+//  again once what landed is a day old (at launch, or on a timer), and
 //  keeps retrying until it lands; what landed last is kept across launches.
 //  Signing out of Osaurus ID, or the account root changing, queues
 //  `DELETE /sync/link` for the old link, retried the same way.
@@ -93,12 +94,13 @@ final class SyncRouterLink {
         )
     }
 
-    /// What landed last: the account root, the wallet it acts as, and the
-    /// devices listed (sorted).
+    /// What landed last: the account root, the wallet it acts as, the
+    /// devices listed (sorted), and when.
     struct Linked: Codable, Equatable, Sendable {
         var root: String
         var wallet: String
         var devices: [String]
+        var at: Date?
     }
 
     /// What should be linked now.
@@ -122,6 +124,12 @@ final class SyncRouterLink {
     nonisolated static let retryDelays: [Duration] = [
         .seconds(30), .seconds(120), .seconds(600), .seconds(1800), .seconds(3600),
     ]
+    /// A link is sent again once it is this old, though nothing changed: a
+    /// removed or demoted admin Mac's grant chain still verifies, so it can
+    /// move the link to its own Osaurus ID, and the router doesn't say so.
+    nonisolated static let relinkAfter: TimeInterval = 24 * 60 * 60
+    /// The shortest wait before a timed re-link.
+    nonisolated static let minRelinkWait: TimeInterval = 60
 
     private static let log = Logger(subsystem: "ai.osaurus", category: "sync.router-link")
 
@@ -138,26 +146,34 @@ final class SyncRouterLink {
     private let snapshot: @MainActor () async -> Snapshot?
     private let identityExists: @MainActor () -> Bool
     private let publishedChanged: @MainActor () -> Void
+    private let now: @MainActor () -> Date
     private var observers: [NSObjectProtocol] = []
     private var running: Task<Void, Never>?
     private var retry: Task<Void, Never>?
+    private var relink: Task<Void, Never>?
     private var failures = 0
     private var dirty = false
     /// Bumped by `forgetLinkedWallet`: a link sent before is another wallet's.
     private var identityGeneration = 0
+    /// What the last pass would link.
+    private var lastTarget: Target?
+    /// Timed re-links wait until then: the last one couldn't read the wallet key.
+    private var relinksPausedUntil: Date?
 
     init(
         defaults: UserDefaults = .standard,
         api: API = .live,
         snapshot: @escaping @MainActor () async -> Snapshot? = { await SyncRouterLink.liveSnapshot() },
         identityExists: @escaping @MainActor () -> Bool = { OsaurusIdentity.existsCached() },
-        publishedChanged: @escaping @MainActor () -> Void = { SyncManageFeed.shared.schedulePublish() }
+        publishedChanged: @escaping @MainActor () -> Void = { SyncManageFeed.shared.schedulePublish() },
+        now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.defaults = defaults
         self.api = api
         self.snapshot = snapshot
         self.identityExists = identityExists
         self.publishedChanged = publishedChanged
+        self.now = now
     }
 
     // MARK: Rules
@@ -180,21 +196,56 @@ final class SyncRouterLink {
 
     /// The next request: queued unlinks first (as the wallet while there is
     /// one, else only for the current root, with this Mac's device key), then
-    /// a link when the target differs from what landed.
+    /// a link when the target differs from what landed, or (`mayRelink`) when
+    /// what landed is `relinkAfter` old.
     nonisolated static func nextStep(
         target: Target?,
         linked: Linked?,
         pendingUnlinks: [String],
         identityExists: Bool,
-        currentRoot: String?
+        currentRoot: String?,
+        now: Date = Date(),
+        mayRelink: Bool = true
     ) -> Step {
         for root in pendingUnlinks {
             if identityExists { return .unlink(root: root, byDevice: false) }
             if root == currentRoot { return .unlink(root: root, byDevice: true) }
         }
         guard let target else { return .idle }
-        if let linked, linked.root == target.root, linked.devices == target.devices { return .idle }
+        if let linked, linked.root == target.root, linked.devices == target.devices {
+            return mayRelink && !isFresh(linked, now: now) ? .link(target) : .idle
+        }
         return .link(target)
+    }
+
+    /// Whether `linked` landed less than `relinkAfter` ago. A clock set back
+    /// past it, or no time recorded, counts as old.
+    nonisolated static func isFresh(_ linked: Linked, now: Date) -> Bool {
+        guard let at = linked.at else { return false }
+        let age = now.timeIntervalSince(at)
+        return age >= 0 && age < relinkAfter
+    }
+
+    /// How long until `linked` is sent again, when it is what should be
+    /// linked (`target`); nil when it isn't, or nothing landed.
+    nonisolated static func relinkDelay(
+        linked: Linked?,
+        target: Target?,
+        pausedUntil: Date?,
+        now: Date
+    ) -> TimeInterval? {
+        guard let linked, let target, linked.root == target.root, linked.devices == target.devices else {
+            return nil
+        }
+        var due = isFresh(linked, now: now) ? (linked.at ?? now).addingTimeInterval(relinkAfter) : now
+        if let pausedUntil, pausedUntil > due { due = pausedUntil }
+        return max(due.timeIntervalSince(now), minRelinkWait)
+    }
+
+    /// Whether `step` sends again what already landed.
+    nonisolated static func isRelink(_ step: Step, linked: Linked?) -> Bool {
+        guard case .link(let target) = step, let linked else { return false }
+        return linked.root == target.root && linked.devices == target.devices
     }
 
     /// What `linked` leaves to unlink: a link to another root, once the
@@ -301,8 +352,14 @@ final class SyncRouterLink {
         }
         retry?.cancel()
         retry = nil
+        relink?.cancel()
+        relink = nil
         running = Task { @MainActor [weak self] in
-            if await self?.drain() == true { self?.scheduleRetry() }
+            if await self?.drain() == true {
+                self?.scheduleRetry()
+            } else {
+                self?.scheduleRelink()
+            }
             self?.running = nil
             if self?.dirty == true {
                 self?.dirty = false
@@ -315,7 +372,10 @@ final class SyncRouterLink {
     @discardableResult
     func drain() async -> Bool {
         while !Task.isCancelled {
-            guard let snapshot = await snapshot() else { return false }
+            guard let snapshot = await snapshot() else {
+                lastTarget = nil
+                return false
+            }
             if currentRoot != snapshot.root {
                 currentRoot = snapshot.root
                 publishedChanged()
@@ -336,24 +396,36 @@ final class SyncRouterLink {
             pendingUnlinks = pendingUnlinks.filter {
                 Self.sendable([$0], identityExists: identityExists, currentRoot: snapshot.root).count == 1
             }
+            lastTarget = target
+            let now = self.now()
             let step = Self.nextStep(
                 target: target,
                 linked: linked,
                 pendingUnlinks: pendingUnlinks,
                 identityExists: identityExists,
-                currentRoot: snapshot.root
+                currentRoot: snapshot.root,
+                now: now,
+                mayRelink: relinksPausedUntil.map { now >= $0 } ?? true
             )
             guard step != .idle else {
                 failures = 0
                 return false
             }
+            let relinking = Self.isRelink(step, linked: linked)
             do {
                 try await perform(step, device: snapshot.signer)
                 failures = 0
+                if relinking { relinksPausedUntil = nil }
             } catch {
                 Self.log.notice(
                     "router link: \(String(describing: step), privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
                 )
+                if relinking, error is OsaurusIdentityError {
+                    // The wallet key couldn't be read for a re-link nothing else asked for. Retrying on a
+                    // timer could bring up the keychain's access dialog each time: wait a day, or a relaunch.
+                    relinksPausedUntil = now.addingTimeInterval(Self.relinkAfter)
+                    return false
+                }
                 return true
             }
         }
@@ -388,8 +460,29 @@ final class SyncRouterLink {
                 if !identityExists(), !pendingUnlinks.contains(target.root) { pendingUnlinks.append(target.root) }
                 return
             }
-            linked = Linked(root: target.root, wallet: wallet.lowercased(), devices: target.devices)
-            publishedChanged()
+            let before = published
+            linked = Linked(root: target.root, wallet: wallet.lowercased(), devices: target.devices, at: now())
+            if published != before { publishedChanged() }
+        }
+    }
+
+    /// Sends the link again once it is `relinkAfter` old.
+    private func scheduleRelink() {
+        relink?.cancel()
+        relink = nil
+        guard
+            let delay = Self.relinkDelay(
+                linked: linked,
+                target: lastTarget,
+                pausedUntil: relinksPausedUntil,
+                now: now()
+            )
+        else { return }
+        relink = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.relink = nil
+            self?.refresh()
         }
     }
 
