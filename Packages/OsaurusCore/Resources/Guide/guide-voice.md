@@ -21,7 +21,9 @@ Off by default. Enable **Wake Word** (Voice → Wake Word) to listen for a custo
 
 ## Dictation anywhere
 
-Voice → Transcription → **Enable Transcription Mode** turns on system-wide dictation into any app via a global hotkey (needs Accessibility permission). An overlay shows **Listening** / **Processing**, with **Stop and insert** to finish early; Esc cancels. The same tab holds the hotkey and the Stop Behavior & Cleanup controls shared with chat voice input.
+Settings → Voice → Transcription → **Enable Transcription Mode** turns on system-wide dictation (requires Accessibility permission). Choose a shortcut different from **Global Hotkey** in Settings → General → Startup. The same tab holds the Stop Behavior & Cleanup controls shared with chat voice input.
+
+Focus a text field and press the dictation shortcut. While the overlay says **Listening**, choose **Stop and insert** to finish early, or press Escape to discard the recording without inserting text. Escape works inside Osaurus and in other apps. While dictation is listening, Escape cancels dictation first, even if a chat is generating a reply.
 
 ## Text-to-speech
 
