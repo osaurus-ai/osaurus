@@ -82,9 +82,9 @@ final class SyncRouterLink {
 
     struct API: Sendable {
         /// Links `root` with `devices`; returns the wallet address it linked.
-        var link: @Sendable (_ root: String, _ devices: [String], _ device: DeviceSigner) async throws -> String
+        var link: @Sendable (_ root: String, _ devices: [String], _ device: @escaping DeviceSigner) async throws -> String
         var unlinkWithWallet: @Sendable (_ root: String) async throws -> Void
-        var unlinkWithDevice: @Sendable (_ root: String, _ device: DeviceSigner) async throws -> Void
+        var unlinkWithDevice: @Sendable (_ root: String, _ device: @escaping DeviceSigner) async throws -> Void
 
         static let live = API(
             link: { try await OsaurusRouterAPIClient.shared.linkSyncAccount(root: $0, devices: $1, device: $2) },
