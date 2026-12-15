@@ -41,6 +41,7 @@ struct AppMenuTests {
         }
         #expect(bare.isEmpty, "Menu items without an icon: \(bare)")
         #expect(!lines.contains { $0.hasPrefix("Button(\"") || $0.hasPrefix("Button(L") })
+        #expect(lines.contains(".labelStyle(.titleAndIcon)"), "macOS 27 hides menu symbols without it")
     }
 
     @Test func helpLinksAreHTTPSOnOsaurusHosts() {

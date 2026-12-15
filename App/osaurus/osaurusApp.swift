@@ -644,7 +644,8 @@ private struct AppearanceMenuItems: View {
 // MARK: - Menu Label
 
 /// A menu item's title with its SF Symbol. macOS 26 and later draws the
-/// symbol; earlier versions show the title alone.
+/// symbol; earlier versions show the title alone. macOS 27 hides menu
+/// symbols unless the label style asks for the icon.
 private struct MenuLabel: View {
     let title: String
     let symbol: String
@@ -660,6 +661,7 @@ private struct MenuLabel: View {
         } icon: {
             Image(systemName: symbol)
         }
+        .labelStyle(.titleAndIcon)
     }
 }
 
