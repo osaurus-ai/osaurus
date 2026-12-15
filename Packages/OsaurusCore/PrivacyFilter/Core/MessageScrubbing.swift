@@ -276,12 +276,13 @@ extension ChatMessage {
     }
 
     /// `text` with each of `stepIds` blanked where it stands alone, spaces in its place so what's left stands as
-    /// written: between spaces, quotes, brackets, commas or semicolons (a sentence's closing `.`, `:`, `!` or `?`
-    /// too), or as the step of a `{{nodes.<id>…}}` reference. As written only: the same word in other casing is still
-    /// found. Never inside `prefetch` or `fetch_all`, nor any part of an address, domain, URL, path or number
-    /// (`jane@acme.com`, `fetch.example.com`, `\/Users\/jane`, `C:\Users\jane`, `?q=jane`, `bob@café.jane`): none of
-    /// those characters is a delimiter here, and blanking there would hide the rest from detection. Only slugs with a
-    /// letter are blanked, so a phone number's digits never are.
+    /// written: between spaces, double quotes, backticks, brackets, commas or semicolons (a sentence's closing `.`,
+    /// `:`, `!` or `?` too), or as the step of a `{{nodes.<id>…}}` reference. As written only: the same word in other
+    /// casing is still found. Never inside `prefetch` or `fetch_all`, nor any part of an address, domain, URL, path or
+    /// number (`jane@acme.com`, `"jane"@acme.com`, `fetch.example.com`, `\/Users\/jane`, `C:\Users\jane`, `?q=jane`,
+    /// `bob@café.jane`): none of those characters is a delimiter here, and blanking there would hide the rest from
+    /// detection. A word of a folder name with spaces in it is blanked as any word; the rest of the path is scanned.
+    /// Only slugs with a letter are blanked, so a phone number's digits never are.
     static func blankingStepIds(_ text: String, _ stepIds: Set<String>) -> String {
         guard !stepIds.isEmpty, !text.isEmpty else { return text }
         let present = stepIds.filter {
@@ -291,7 +292,7 @@ extension ChatMessage {
         let alternation = present.sorted { $0.count > $1.count }
             .map { NSRegularExpression.escapedPattern(for: $0) }
             .joined(separator: "|")
-        let standalone = #"(?<![^\s"(\[,;])(?:"# + alternation + #")(?=[\s")\],;]|[.:!?](?![^\s"])|$)"#
+        let standalone = #"(?<![^\s"`(\[,;])(?:"# + alternation + #")(?![`"]@)(?=[\s"`)\],;]|[.:!?](?![^\s"`])|$)"#
         let reference = #"(?<=\{\{nodes\.|\{\{ nodes\.)(?:"# + alternation + #")(?=[.}\s])"#
         guard let regex = try? NSRegularExpression(pattern: standalone + "|" + reference) else { return text }
         let ns = NSMutableString(string: text)
