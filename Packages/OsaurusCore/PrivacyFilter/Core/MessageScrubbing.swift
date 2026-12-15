@@ -275,21 +275,25 @@ extension ChatMessage {
         value.range(of: #"^[A-Za-z0-9._:/+-]{1,200}$"#, options: .regularExpression) != nil
     }
 
-    /// `text` with each of `stepIds` blanked where it stands as a whole word (not inside `prefetch` or
-    /// `fetch_all`), spaces in its place so what's left stands as written. As written only: the same word in other
-    /// casing is still found. Never part of an address, domain or path (`jane@acme.com`, `fetch.example.com`,
-    /// `acme.com/fetch`): blanking it there would hide the rest from detection.
+    /// `text` with each of `stepIds` blanked where it stands alone, spaces in its place so what's left stands as
+    /// written: between spaces, quotes, brackets, commas or semicolons (a sentence's closing `.`, `:`, `!` or `?`
+    /// too), or as the step of a `{{nodes.<id>…}}` reference. As written only: the same word in other casing is still
+    /// found. Never inside `prefetch` or `fetch_all`, nor any part of an address, domain, URL, path or number
+    /// (`jane@acme.com`, `fetch.example.com`, `\/Users\/jane`, `C:\Users\jane`, `?q=jane`, `bob@café.jane`): none of
+    /// those characters is a delimiter here, and blanking there would hide the rest from detection. Only slugs with a
+    /// letter are blanked, so a phone number's digits never are.
     static func blankingStepIds(_ text: String, _ stepIds: Set<String>) -> String {
         guard !stepIds.isEmpty, !text.isEmpty else { return text }
-        let present = stepIds.filter { !$0.isEmpty && text.contains($0) }
+        let present = stepIds.filter {
+            isStepSlug($0) && $0.contains(where: { $0.isASCII && $0.isLetter }) && text.contains($0)
+        }
         guard !present.isEmpty else { return text }
         let alternation = present.sorted { $0.count > $1.count }
             .map { NSRegularExpression.escapedPattern(for: $0) }
             .joined(separator: "|")
-        let before = #"(?<![A-Za-z0-9_\-@%+])(?<![A-Za-z0-9][./:])"#
-        let after = #"(?![A-Za-z0-9_\-@%+])(?![./:][A-Za-z0-9])"#
-        let pattern = before + "(?:" + alternation + ")" + after
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let standalone = #"(?<![^\s"(\[,;])(?:"# + alternation + #")(?=[\s")\],;]|[.:!?](?![^\s"])|$)"#
+        let reference = #"(?<=\{\{nodes\.|\{\{ nodes\.)(?:"# + alternation + #")(?=[.}\s])"#
+        guard let regex = try? NSRegularExpression(pattern: standalone + "|" + reference) else { return text }
         let ns = NSMutableString(string: text)
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
             ns.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))

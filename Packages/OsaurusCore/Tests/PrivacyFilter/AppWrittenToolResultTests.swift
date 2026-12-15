@@ -330,10 +330,26 @@ struct WorkflowAgentStepPrivacyTests {
         #expect(blanked == "      prefetch fetch_all Fetch \"     \"")
     }
 
-    @Test func stepIdsInAddressesDomainsAndPathsAreLeftToDetection() {
-        let text = "jane@acme.com mail.jane acme.com/fetch fetch.example.com jane. jane"
-        let blanked = ChatMessage.blankingStepIds(text, ["jane", "fetch"])
-        #expect(blanked == "jane@acme.com mail.jane acme.com/fetch fetch.example.com     .     ")
+    @Test(arguments: [
+        "jane@acme.com", "bob@jane.acme.com", "o'brien@acme.com", "jane+tag@x.io", "jane%40acme.com", "{jane}@x.com",
+        "mail.jane", "acme.com/fetch", "fetch.example.com", "bob@café.jane", "janeé@acme.com",
+        #"{"path":"\/Users\/jane\/Documents\/tax.pdf"}"#, #""https:\/\/acme.com\/fetch""#, #"C:\Users\jane\notes.txt"#,
+        "?q=jane&x=1", "/#jane", "/~jane", "http://jane/", "smb://jane", "mailto:jane", "~/jane",
+        "(555) 123-4567", "+1 555 123 4567",
+    ])
+    func stepIdsInAddressesDomainsPathsAndNumbersAreLeftToDetection(text: String) {
+        #expect(ChatMessage.blankingStepIds(text, ["jane", "fetch", "brien", "555"]) == text)
+    }
+
+    @Test func stepIdsStandingAloneOrInAReferenceAreBlanked() {
+        let ids: Set<String> = ["jane", "fetch"]
+        #expect(
+            ChatMessage.blankingStepIds("jane. (fetch), [fetch]; fetch: done!", ids)
+                == "    . (     ), [     ];      : done!")
+        #expect(ChatMessage.blankingStepIds(#"["fetch","jane"]"#, ids) == #"["     ","    "]"#)
+        #expect(
+            ChatMessage.blankingStepIds(#"{"a":"{{nodes.fetch.output.y}}","b":"{{ nodes.fetch }}"}"#, ids)
+                == #"{"a":"{{nodes.     .output.y}}","b":"{{ nodes.      }}"}"#)
     }
 
     @MainActor
