@@ -277,6 +277,37 @@ struct SyncRouterLinkTests {
     }
 
     @Test
+    func aPassThatMisreadsTheAccountKeepsTheLink() async {
+        let router = Router()
+        let account = Account()
+        let link = link(router, account, defaults: freshDefaults())
+        #expect(await link.drain() == false)
+        let landed = link.published
+
+        // A cold existence cache, a failed device list read, an unreadable root: no unlink.
+        account.identity = false
+        #expect(await link.drain() == false)
+        account.identity = true
+        account.devices = []
+        #expect(await link.drain() == false)
+        account.devices = [Self.mac, Self.phone]
+        account.root = nil
+        #expect(await link.drain() == false)
+        account.root = "root1"
+        #expect(await link.drain() == false)
+
+        #expect(router.calls == ["link root1 mac,phone"])
+        #expect(link.pendingUnlinks.isEmpty)
+        #expect(link.published == landed)
+
+        // Signing out still unlinks.
+        account.identity = false
+        link.forgetLinkedWallet()
+        #expect(await link.drain() == false)
+        #expect(router.calls.last == "unlink-device root1")
+    }
+
+    @Test
     func anUnlinkTheRouterRefusesForGoodIsDropped() async {
         let router = Router()
         let account = Account()
