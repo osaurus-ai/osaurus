@@ -92,8 +92,9 @@ final class RouterCreditAcquisitionCoordinator {
         guard blocksGeneralSignedRequests else { return true }
         guard let path = pathAndQuery.split(separator: "?", maxSplits: 1).first.map(String.init)
         else { return false }
+        // Linking the Sync account never counts as the first action on the router.
         return path == "/credits/redeem" || path == "/credits/welcome/claim"
-            || Self.isSupportPath(path)
+            || Self.isSupportPath(path) || path == OsaurusRouterAPIClient.syncLinkPath
     }
 
     /// `/support` or anything under `/support/`. A prefix match on the bare

@@ -1,0 +1,410 @@
+//
+//  SyncRouterLink.swift
+//  osaurus
+//
+//  Links this Mac's Osaurus Sync account (version 2) to its Osaurus ID on
+//  the Osaurus Router, so the account's iPhones use Help and push
+//  notifications signed with their own Sync device keys, as this Osaurus
+//  ID, with no copy of the Osaurus ID on the phone (osaurus-router
+//  docs/sync-device-auth.md).
+//
+//  `PUT /sync/link` is signed by the wallet and by this Mac's admin device
+//  key, and lists the account's devices: one removed from the account is
+//  refused by the router once the next link lands, and its push tokens are
+//  signed out. The Mac sends it whenever what it would send changes, and
+//  keeps retrying until it lands; what landed last is kept across launches.
+//  Signing out of Osaurus ID, or the account root changing, queues
+//  `DELETE /sync/link` for the old link, retried the same way.
+//
+
+import Foundation
+import OsaurusSync
+import os
+
+/// A router request signed with this device's Sync key: the core's version 2
+/// push send request carrying a router request marker and a claim of the
+/// request, which the router checks against the request and the device's
+/// grant chain. The core refuses on a device removed from its account.
+enum SyncRouterDeviceAuth {
+    static let header = "x-sync-device-auth"
+    static let marker = Data("osaurus-router/request/v1".utf8)
+
+    struct Claim: Codable, Equatable {
+        var v = 1
+        var aud: String
+        var method: String
+        var path: String
+        var bodySha256: String
+
+        private enum CodingKeys: String, CodingKey {
+            case v, aud, method, path
+            case bodySha256 = "body_sha256"
+        }
+    }
+
+    static func claim(audience: String, method: String, pathAndQuery: String, body: Data) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(
+            Claim(
+                aud: audience,
+                method: method.uppercased(),
+                path: pathAndQuery,
+                bodySha256: OsaurusRouterAuthSigner.sha256Hex(body)
+            )
+        )
+    }
+
+    /// The header value for a request to `audience` (the router's host).
+    static func value(core: SyncCore, audience: String, method: String, pathAndQuery: String, body: Data) throws
+        -> String
+    {
+        let payload = try claim(audience: audience, method: method, pathAndQuery: pathAndQuery, body: body)
+        return try core.pushSendRequest(grant: marker, kind: .alert, collapseId: nil, payload: payload)
+            .base64EncodedString()
+    }
+}
+
+/// `PUT /sync/link`'s body: `wallet` is the one signing.
+struct OsaurusRouterSyncLinkBody: Encodable, Equatable, Sendable {
+    var root: String
+    var wallet: String
+    var devices: [String]
+}
+
+@MainActor
+final class SyncRouterLink {
+    static let shared = SyncRouterLink()
+
+    /// Signs one router request with this device's Sync key: method, path
+    /// and query, body.
+    typealias DeviceSigner = @Sendable (_ method: String, _ pathAndQuery: String, _ body: Data) throws -> String
+
+    struct API: Sendable {
+        /// Links `root` with `devices`; returns the wallet address it linked.
+        var link: @Sendable (_ root: String, _ devices: [String], _ device: DeviceSigner) async throws -> String
+        var unlinkWithWallet: @Sendable (_ root: String) async throws -> Void
+        var unlinkWithDevice: @Sendable (_ root: String, _ device: DeviceSigner) async throws -> Void
+
+        static let live = API(
+            link: { try await OsaurusRouterAPIClient.shared.linkSyncAccount(root: $0, devices: $1, device: $2) },
+            unlinkWithWallet: { try await OsaurusRouterAPIClient.shared.unlinkSyncAccount(root: $0, device: nil) },
+            unlinkWithDevice: { try await OsaurusRouterAPIClient.shared.unlinkSyncAccount(root: $0, device: $1) }
+        )
+    }
+
+    /// What landed last: the account root, the wallet it acts as, and the
+    /// devices listed (sorted).
+    struct Linked: Codable, Equatable, Sendable {
+        var root: String
+        var wallet: String
+        var devices: [String]
+    }
+
+    /// What should be linked now.
+    struct Target: Equatable, Sendable {
+        var root: String
+        var devices: [String]
+    }
+
+    enum Step: Equatable, Sendable {
+        case idle
+        /// Unlink `root` as the wallet, or (`byDevice`) with this Mac's device key.
+        case unlink(root: String, byDevice: Bool)
+        case link(Target)
+    }
+
+    /// The router lists at most this many devices per account.
+    nonisolated static let maxDevices = 64
+    nonisolated static let linkedKey = "SyncRouterLink.linked"
+    nonisolated static let pendingUnlinksKey = "SyncRouterLink.pendingUnlinks"
+    /// Waits after a failed attempt, the last repeating.
+    nonisolated static let retryDelays: [Duration] = [
+        .seconds(30), .seconds(120), .seconds(600), .seconds(1800), .seconds(3600),
+    ]
+
+    private static let log = Logger(subsystem: "ai.osaurus", category: "sync.router-link")
+
+    /// The account as it is now, and a signer for this Mac's device key.
+    struct Snapshot: @unchecked Sendable {
+        var version: UInt32
+        var root: String?
+        var devices: [Device]
+        var signer: DeviceSigner
+    }
+
+    private let defaults: UserDefaults
+    private let api: API
+    private let snapshot: @MainActor () async -> Snapshot?
+    private let identityExists: @MainActor () -> Bool
+    private let publishedChanged: @MainActor () -> Void
+    private var observers: [NSObjectProtocol] = []
+    private var running: Task<Void, Never>?
+    private var retry: Task<Void, Never>?
+    private var failures = 0
+    private var dirty = false
+
+    init(
+        defaults: UserDefaults = .standard,
+        api: API = .live,
+        snapshot: @escaping @MainActor () async -> Snapshot? = { await SyncRouterLink.liveSnapshot() },
+        identityExists: @escaping @MainActor () -> Bool = { OsaurusIdentity.existsCached() },
+        publishedChanged: @escaping @MainActor () -> Void = { SyncManageFeed.shared.schedulePublish() }
+    ) {
+        self.defaults = defaults
+        self.api = api
+        self.snapshot = snapshot
+        self.identityExists = identityExists
+        self.publishedChanged = publishedChanged
+    }
+
+    // MARK: Rules
+
+    /// What to link: version 2, an Osaurus ID on this Mac, and this Mac an
+    /// admin still in its account. Lists the devices still in it (none
+    /// pending), this Mac first if they must be cut to `maxDevices`.
+    nonisolated static func target(
+        accountVersion: UInt32,
+        root: String?,
+        devices: [Device],
+        identityExists: Bool
+    ) -> Target? {
+        guard accountVersion >= 2, identityExists, let root, !root.isEmpty else { return nil }
+        guard let me = devices.first(where: \.isSelf), !me.revoked, !me.pending, me.role == .admin else { return nil }
+        let others = devices.filter { !$0.isSelf && !$0.revoked && !$0.pending }.map(\.id).sorted()
+        let listed = Array(([me.id] + others.filter { $0 != me.id }).prefix(maxDevices))
+        return Target(root: root, devices: Array(Set(listed)).sorted())
+    }
+
+    /// The next request: queued unlinks first (as the wallet while there is
+    /// one, else only for the current root, with this Mac's device key), then
+    /// a link when the target differs from what landed.
+    nonisolated static func nextStep(
+        target: Target?,
+        linked: Linked?,
+        pendingUnlinks: [String],
+        identityExists: Bool,
+        currentRoot: String?
+    ) -> Step {
+        for root in pendingUnlinks {
+            if identityExists { return .unlink(root: root, byDevice: false) }
+            if root == currentRoot { return .unlink(root: root, byDevice: true) }
+        }
+        guard let target else { return .idle }
+        if let linked, linked.root == target.root, linked.devices == target.devices { return .idle }
+        return .link(target)
+    }
+
+    /// What `linked` leaves to unlink once the target is `target`: a link to
+    /// another root (the root changed), or any when nothing should be linked.
+    nonisolated static func staleRoot(linked: Linked?, target: Target?) -> String? {
+        guard let linked else { return nil }
+        if let target, target.root == linked.root { return nil }
+        return linked.root
+    }
+
+    /// Unlinks that can still be sent: the wallet's for any root, the device's only for its own.
+    nonisolated static func sendable(_ pending: [String], identityExists: Bool, currentRoot: String?) -> [String] {
+        identityExists ? pending : pending.filter { $0 == currentRoot }
+    }
+
+    // MARK: State
+
+    var linked: Linked? {
+        get { defaults.data(forKey: Self.linkedKey).flatMap { try? JSONDecoder().decode(Linked.self, from: $0) } }
+        set {
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: Self.linkedKey)
+            } else {
+                defaults.removeObject(forKey: Self.linkedKey)
+            }
+        }
+    }
+
+    var pendingUnlinks: [String] {
+        get { defaults.stringArray(forKey: Self.pendingUnlinksKey) ?? [] }
+        set {
+            if newValue.isEmpty {
+                defaults.removeObject(forKey: Self.pendingUnlinksKey)
+            } else {
+                defaults.set(newValue, forKey: Self.pendingUnlinksKey)
+            }
+        }
+    }
+
+    /// The link the account's iPhones are told about (`router_link`): the
+    /// wallet this account's devices act as, for the account as last read.
+    var published: SyncDeviceFeedContract.RouterLink? {
+        guard let linked, let currentRoot, linked.root == currentRoot else { return nil }
+        return SyncDeviceFeedContract.RouterLink(address: linked.wallet, root: linked.root)
+    }
+
+    /// The account root as the last pass read it.
+    private(set) var currentRoot: String?
+
+    // MARK: Running
+
+    func start() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        for name in [
+            SyncService.didOpenNotification, SyncService.devicesDidChangeNotification,
+            SyncService.didReplaceIdentityNotification,
+        ] {
+            observers.append(
+                center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { SyncRouterLink.shared.refresh() }
+                }
+            )
+        }
+        observers.append(
+            center.addObserver(forName: .osaurusIdentityChanged, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { SyncRouterLink.shared.identityChanged() }
+            }
+        )
+        refresh()
+    }
+
+    func identityChanged() {
+        forgetLinkedWallet()
+        refresh()
+    }
+
+    /// Another Osaurus ID, or none: whatever landed was another wallet's.
+    /// With none left, its link is queued to come off; with another, the
+    /// next link moves it.
+    func forgetLinkedWallet() {
+        if let linked {
+            if !identityExists(), !pendingUnlinks.contains(linked.root) {
+                pendingUnlinks.append(linked.root)
+            }
+            self.linked = nil
+            publishedChanged()
+        }
+    }
+
+    /// Works out what to send and sends it, one request at a time, until
+    /// nothing is left or a request fails (then retried after a wait).
+    func refresh() {
+        guard running == nil else {
+            dirty = true
+            return
+        }
+        retry?.cancel()
+        retry = nil
+        running = Task { @MainActor [weak self] in
+            if await self?.drain() == true { self?.scheduleRetry() }
+            self?.running = nil
+            if self?.dirty == true {
+                self?.dirty = false
+                self?.refresh()
+            }
+        }
+    }
+
+    /// One pass: sends until nothing is left or a request fails. Returns whether it failed.
+    @discardableResult
+    func drain() async -> Bool {
+        while !Task.isCancelled {
+            guard let snapshot = await snapshot() else { return false }
+            if currentRoot != snapshot.root {
+                currentRoot = snapshot.root
+                publishedChanged()
+            }
+            let identityExists = identityExists()
+            let target = Self.target(
+                accountVersion: snapshot.version,
+                root: snapshot.root,
+                devices: snapshot.devices,
+                identityExists: identityExists
+            )
+            if let stale = Self.staleRoot(linked: linked, target: target) {
+                if !pendingUnlinks.contains(stale) { pendingUnlinks.append(stale) }
+                linked = nil
+                publishedChanged()
+            }
+            // An unlink that can never be sent (another root's, with no wallet left) is dropped.
+            pendingUnlinks = pendingUnlinks.filter {
+                Self.sendable([$0], identityExists: identityExists, currentRoot: snapshot.root).count == 1
+            }
+            let step = Self.nextStep(
+                target: target,
+                linked: linked,
+                pendingUnlinks: pendingUnlinks,
+                identityExists: identityExists,
+                currentRoot: snapshot.root
+            )
+            guard step != .idle else {
+                failures = 0
+                return false
+            }
+            do {
+                try await perform(step, device: snapshot.signer)
+                failures = 0
+            } catch {
+                Self.log.notice(
+                    "router link: \(String(describing: step), privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
+                )
+                return true
+            }
+        }
+        return false
+    }
+
+    private func perform(_ step: Step, device: @escaping DeviceSigner) async throws {
+        switch step {
+        case .idle:
+            return
+        case .unlink(let root, let byDevice):
+            do {
+                if byDevice {
+                    try await api.unlinkWithDevice(root, device)
+                } else {
+                    try await api.unlinkWithWallet(root)
+                }
+            } catch OsaurusRouterAPIError.server(_, _, let status) where status == 400 || status == 403 {
+                // Refused for good (this Mac no longer on the account's list): retrying can't help.
+            }
+            pendingUnlinks.removeAll { $0 == root }
+        case .link(let target):
+            let wallet = try await api.link(target.root, target.devices, device)
+            linked = Linked(root: target.root, wallet: wallet.lowercased(), devices: target.devices)
+            publishedChanged()
+        }
+    }
+
+    private func scheduleRetry() {
+        let delay = Self.retryDelays[min(failures, Self.retryDelays.count - 1)]
+        failures += 1
+        retry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.retry = nil
+            self?.refresh()
+        }
+    }
+
+    /// The open core's account. Off the main thread: the core's calls wait on its lock.
+    static func liveSnapshot() async -> Snapshot? {
+        guard let core = SyncService.shared.core else { return nil }
+        let audience = OsaurusRouter.defaultBaseURL.host ?? "router.osaurus.ai"
+        let signer: DeviceSigner = { method, path, body in
+            try SyncRouterDeviceAuth.value(
+                core: core,
+                audience: audience,
+                method: method,
+                pathAndQuery: path,
+                body: body
+            )
+        }
+        return await Task.detached(priority: .utility) {
+            guard let version = try? core.accountVersion() else { return nil }
+            return Snapshot(
+                version: version,
+                root: try? core.userKey(),
+                devices: (try? core.devices()) ?? [],
+                signer: signer
+            )
+        }.value
+    }
+}

@@ -104,6 +104,7 @@ final class ChatSessionsManager: ObservableObject {
             SyncStatusModel.shared.start()
             SyncAccountModel.shared.start()
             SyncWalletLink.start()
+            SyncRouterLink.shared.start()
             SyncAgentDirectory.shared.start()
             SyncHostRunner.shared.start()
             HostContinuationInbox.shared.start()

@@ -241,7 +241,8 @@ final class SyncManageFeed {
         call: SyncDeviceFeedContract.CallState? = nil,
         callbacks: [SyncDeviceFeedContract.ArrangedCall]? = nil,
         drafts: [SyncDeviceFeedContract.ManagedDraft]? = nil,
-        privacy: SyncDeviceFeedContract.PrivacySettings? = nil
+        privacy: SyncDeviceFeedContract.PrivacySettings? = nil,
+        routerLink: SyncDeviceFeedContract.RouterLink? = nil
     ) -> SyncDeviceFeedContract.ManageState {
         let manager = AgentManager.shared
         let listed = agents.filter(SyncHostRunner.canHost).map { agent -> SyncDeviceFeedContract.ManagedAgent in
@@ -285,6 +286,7 @@ final class SyncManageFeed {
             },
             drafts: drafts,
             privacy: privacy,
+            routerLink: routerLink,
             updatedMs: SyncHostedRunContract.nowMs()
         )
     }
@@ -367,7 +369,8 @@ final class SyncManageFeed {
                 workingSessions: SyncAgentCalls.workingSessions()
             ),
             drafts: SyncWorkflowDrafts.managed(WorkflowDraftStore.shared.libraryDrafts),
-            privacy: SyncPrivacySettings.current()
+            privacy: SyncPrivacySettings.current(),
+            routerLink: SyncRouterLink.shared.published
         )
         Task.detached(priority: .utility) {
             do {

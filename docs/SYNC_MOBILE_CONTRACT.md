@@ -81,6 +81,7 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `workflow_cancel` | the `cancelWorkflowRun` op: the iPhone's Stop on a run page (§5.4) |
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
 | `privacy_settings` | `privacy` in the manage state (the Privacy Filter page's switches: `enabled`, `skipCodeBlocks`, `encryptedChat`), the `setPrivacy` and `forgetRedactions` ops (§5.1). Turning a protection off waits for the Mac (`confirm_on_mac`), and a Member device can't (`admin_required`) |
+| `router_link` | `routerLink` in the manage state (§5): on a version 2 account, the Osaurus ID this Mac linked the account to on the Osaurus Router, `{address, root}`. The account's iPhones sign Help and push registration with their Sync device key (`pushSendRequest`, osaurus-router `docs/sync-device-auth.md`) and act as `address`; absent while it isn't linked (no Osaurus ID on the Mac, or not linked yet) |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
   NOT expect a v2 record from a Mac whose directory doesn't list its flag. A directory without
@@ -652,6 +653,9 @@ writes `ai.osaurus.manage-state/1` when its agents, models, workspaces or filter
 ```
 
 - `models` lists chat models only. The models message (§5.2) has the full picker.
+- `routerLink` (`router_link`) is `{address, root}` once this Mac linked the account `root` to its Osaurus ID
+  `address` on the Osaurus Router; absent otherwise. Read it only signed by the Mac. An iPhone holding a copy of
+  an Osaurus ID whose address equals it may delete that copy: the Mac has the same one.
 - `settings.temperature` and `max_tokens` are present only when set.
 - `workspaceAgents` lists teammates' agents shared into the user's workspaces, not the user's
   own (§3.5).
