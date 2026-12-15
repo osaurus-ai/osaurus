@@ -157,6 +157,8 @@ struct SyncRouterLinkTests {
         private let lock = NSLock()
         private var _calls: [String] = []
         private var _failing = false
+        /// Runs while a link is in flight, before it lands.
+        var duringLink: (@MainActor @Sendable () -> Void)?
         var calls: [String] { lock.withLock { _calls } }
         var failing: Bool {
             get { lock.withLock { _failing } }
@@ -174,6 +176,7 @@ struct SyncRouterLinkTests {
             SyncRouterLink.API(
                 link: { root, devices, device in
                     _ = try device("PUT", "/sync/link", Data())
+                    if let duringLink = self.duringLink { await duringLink() }
                     try self.record("link \(root) \(devices.joined(separator: ","))")
                     return "0xABC"
                 },
@@ -305,6 +308,41 @@ struct SyncRouterLinkTests {
         link.forgetLinkedWallet()
         #expect(await link.drain() == false)
         #expect(router.calls.last == "unlink-device root1")
+    }
+
+    @Test
+    func signingOutWhileTheFirstLinkIsInFlightUnlinksIt() async {
+        let router = Router()
+        let account = Account()
+        let link = link(router, account, defaults: freshDefaults())
+        router.duringLink = {
+            router.duringLink = nil
+            account.identity = false
+            link.forgetLinkedWallet()
+        }
+        #expect(await link.drain() == false)
+        #expect(router.calls == ["link root1 mac,phone", "unlink-device root1"])
+        #expect(link.linked == nil)
+        #expect(link.pendingUnlinks.isEmpty)
+        #expect(link.published == nil)
+    }
+
+    @Test
+    func signingOutWhileARelinkIsInFlightLeavesNothingPublished() async {
+        let router = Router()
+        let account = Account()
+        let link = link(router, account, defaults: freshDefaults())
+        #expect(await link.drain() == false)
+        account.devices = [Self.mac]
+        router.duringLink = {
+            router.duringLink = nil
+            account.identity = false
+            link.forgetLinkedWallet()
+        }
+        #expect(await link.drain() == false)
+        #expect(router.calls == ["link root1 mac,phone", "link root1 mac", "unlink-device root1"])
+        #expect(link.linked == nil)
+        #expect(link.published == nil)
     }
 
     @Test

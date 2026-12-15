@@ -143,6 +143,8 @@ final class SyncRouterLink {
     private var retry: Task<Void, Never>?
     private var failures = 0
     private var dirty = false
+    /// Bumped by `forgetLinkedWallet`: a link sent before is another wallet's.
+    private var identityGeneration = 0
 
     init(
         defaults: UserDefaults = .standard,
@@ -280,6 +282,7 @@ final class SyncRouterLink {
     /// With none left, its link is queued to come off; with another, the
     /// next link moves it.
     func forgetLinkedWallet() {
+        identityGeneration += 1
         if let linked {
             if !identityExists(), !pendingUnlinks.contains(linked.root) {
                 pendingUnlinks.append(linked.root)
@@ -372,8 +375,19 @@ final class SyncRouterLink {
                 // Refused for good (this Mac no longer on the account's list): retrying can't help.
             }
             pendingUnlinks.removeAll { $0 == root }
+            if linked?.root == root {
+                linked = nil
+                publishedChanged()
+            }
         case .link(let target):
+            let generation = identityGeneration
             let wallet = try await api.link(target.root, target.devices, device)
+            guard generation == identityGeneration else {
+                // The Osaurus ID changed while it was in flight: with none left, it comes off;
+                // with another, the next link moves it.
+                if !identityExists(), !pendingUnlinks.contains(target.root) { pendingUnlinks.append(target.root) }
+                return
+            }
             linked = Linked(root: target.root, wallet: wallet.lowercased(), devices: target.devices)
             publishedChanged()
         }
