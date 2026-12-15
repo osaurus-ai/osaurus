@@ -65,10 +65,15 @@ struct CloudModelBrowserDialog: View {
                 if rows.isEmpty {
                     emptyState
                 } else {
-                    ScrollView {
-                        table(rows: rows, kind: kind)
-                            .padding(.horizontal, theme.space.s20)
-                            .padding(.bottom, theme.space.s20)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            table(rows: rows, kind: kind)
+                                .padding(.horizontal, theme.space.s20)
+                                .padding(.bottom, theme.space.s20)
+                        }
+                        .onChange(of: highlighted) { _, id in
+                            if let id { proxy.scrollTo(id) }
+                        }
                     }
                 }
             } else {
@@ -78,12 +83,6 @@ struct CloudModelBrowserDialog: View {
         .fittedSheetFrame(width: 1040, height: 800)
         .background(theme.surface.canvas)
         .preferredColorScheme(theme.isDark ? .dark : .light)
-        .onExitCommand(perform: onDismiss)
-        .onKeyPress(.return) {
-            guard let highlighted, rows.contains(where: { $0.id == highlighted }) else { return .ignored }
-            pick(highlighted)
-            return .handled
-        }
         .task {
             // Opening the compact picker already refreshes connected providers
             // and publishes its catalog. Do not repeat that work during this
@@ -219,17 +218,10 @@ struct CloudModelBrowserDialog: View {
             sort: $sort,
             selection: Binding(
                 get: { highlighted ?? selectedModel },
-                set: { id in
-                    guard let id else { return }
-                    // Arrow keys move the highlight; a click picks the row.
-                    if NSApp.currentEvent?.type == .keyDown {
-                        highlighted = id
-                    } else {
-                        pick(id)
-                    }
-                }
+                set: { highlighted = $0 }
             ),
-            rowActionLabel: "Use this model"
+            rowActionLabel: "Use this model",
+            onActivate: { pick($0) }
         ) { model, column in
             CloudModelBrowserCell(
                 model: model,

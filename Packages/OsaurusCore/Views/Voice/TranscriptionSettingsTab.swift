@@ -44,9 +44,20 @@ struct TranscriptionSettingsTab: View {
     }
 
     private func saveSettings() {
-        TranscriptionConfigurationStore.save(
-            TranscriptionConfiguration(transcriptionModeEnabled: transcriptionEnabled, hotkey: hotkey)
-        )
+        let previous = TranscriptionConfigurationStore.load()
+        guard previous.hotkey != hotkey || previous.transcriptionModeEnabled != transcriptionEnabled else { return }
+        let next = TranscriptionConfiguration(transcriptionModeEnabled: transcriptionEnabled, hotkey: hotkey)
+        if let hotkey, (transcriptionEnabled || hotkey != previous.hotkey),
+            !hotkey.canAssign(alongside: ChatConfigurationStore.load().hotkey) {
+            ToastManager.shared.error(L("Shortcut unavailable"), message: hotkey.displayString)
+            loadSettings()
+            return
+        }
+        guard transcriptionService.applyHotkey(next) else {
+            loadSettings()
+            return
+        }
+        TranscriptionConfigurationStore.save(next)
     }
 
     private func loadVoiceSettings() {

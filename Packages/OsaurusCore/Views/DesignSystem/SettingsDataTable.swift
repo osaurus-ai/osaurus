@@ -120,6 +120,7 @@ struct SettingsDataTable<Row: Identifiable, SortKey: Hashable, Cell: View>: View
     var isLoading: Bool
     /// Catalog key read by VoiceOver for a row's open action.
     var rowActionLabel: String
+    var onActivate: ((Row.ID) -> Void)?
     @ViewBuilder let cell: (Row, SettingsDataTableColumn<SortKey>) -> Cell
 
     @State private var width: CGFloat = 0
@@ -133,6 +134,7 @@ struct SettingsDataTable<Row: Identifiable, SortKey: Hashable, Cell: View>: View
         selection: Binding<Row.ID?>,
         isLoading: Bool = false,
         rowActionLabel: String = "Show details",
+        onActivate: ((Row.ID) -> Void)? = nil,
         @ViewBuilder cell: @escaping (Row, SettingsDataTableColumn<SortKey>) -> Cell
     ) {
         self.columns = columns
@@ -142,6 +144,7 @@ struct SettingsDataTable<Row: Identifiable, SortKey: Hashable, Cell: View>: View
         self._selection = selection
         self.isLoading = isLoading
         self.rowActionLabel = rowActionLabel
+        self.onActivate = onActivate
         self.cell = cell
     }
 
@@ -172,8 +175,8 @@ struct SettingsDataTable<Row: Identifiable, SortKey: Hashable, Cell: View>: View
                             isSelected: selection == row.id,
                             actionLabel: rowActionLabel,
                             action: {
-                                selection = row.id
                                 isFocused = true
+                                activate(row.id)
                             }
                         ) {
                             cells(for: row, visible)
@@ -193,9 +196,21 @@ struct SettingsDataTable<Row: Identifiable, SortKey: Hashable, Cell: View>: View
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .focusable()
         .focused($isFocused)
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) { moveSelection(by: -1) }
-        .onKeyPress(.downArrow) { moveSelection(by: 1) }
+        .defaultFocus($isFocused, true)
+        .onKeyPress(keys: [.upArrow, .downArrow, .home, .end]) { press in
+            guard isFocused, press.isUnmodified, !rows.isEmpty else { return .ignored }
+            if press.key == .home || press.key == .end {
+                selection = press.key == .home ? rows.first?.id : rows.last?.id
+                return .handled
+            }
+            return moveSelection(by: press.key == .upArrow ? -1 : 1)
+        }
+        .onKeyPress(keys: [.return, .space]) { press in
+            guard isFocused, press.isUnmodified, let selection,
+                rows.contains(where: { $0.id == selection }) else { return .ignored }
+            if press.phase == .down { activate(selection) }
+            return .handled
+        }
     }
 
     // MARK: Header
@@ -290,6 +305,10 @@ struct SettingsDataTable<Row: Identifiable, SortKey: Hashable, Cell: View>: View
         .padding(.horizontal, theme.space.s12)
         .padding(.vertical, theme.space.s16)
         .settingsShimmer(delay: Double(index) * 0.1)
+    }
+
+    private func activate(_ id: Row.ID) {
+        if let onActivate { onActivate(id) } else { selection = id }
     }
 
     private func moveSelection(by step: Int) -> KeyPress.Result {

@@ -474,10 +474,16 @@ enum ConfigPlanner {
                 section.contextLengthCap, 2_048...4_194_304, "chat.context_length_cap", &issues)
         }
         if let section = document.app, case .value(let text) = section.hotkey,
-            case .failure(let error) = HotkeyText.parse(text),
             text != ConfigExporter.currentHotkeyText()
         {
-            issues.append("app.hotkey: \(error.message)")
+            switch HotkeyText.parse(text) {
+            case .failure(let error):
+                issues.append("app.hotkey: \(error.message)")
+            case .success(let key):
+                if !key.canAssign(alongside: TranscriptionConfigurationStore.load().hotkey) {
+                    issues.append("app.hotkey: reserved shortcut or already assigned to dictation")
+                }
+            }
         }
 
         if let agents = document.agents {

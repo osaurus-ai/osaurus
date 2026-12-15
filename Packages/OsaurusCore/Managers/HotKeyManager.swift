@@ -10,11 +10,17 @@ import Carbon.HIToolbox
 
 @MainActor
 final class HotKeyManager {
-    static let shared = HotKeyManager()
+    static let shared = HotKeyManager(signature: 0x4F53_5553, id: 100)
 
+    private let identifier: EventHotKeyID
+    private var registered: Hotkey?
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
     private var action: (() -> Void)?
+
+    init(signature: OSType, id: UInt32) {
+        identifier = EventHotKeyID(signature: signature, id: id)
+    }
 
     func unregister() {
         if let hotKeyRef {
@@ -26,29 +32,50 @@ final class HotKeyManager {
             self.eventHandlerRef = nil
         }
         action = nil
+        registered = nil
     }
 
     // MARK: - Generic registration using Chat Hotkey model
-    func register(hotkey: Hotkey?, handler: @escaping () -> Void) {
-        unregister()
-        guard let hotkey else { return }
-        action = handler
-
-        var hotKeyID = EventHotKeyID()
-        hotKeyID.signature = OSType(0x4F53_5553)  // 'OSUS'
-        hotKeyID.id = UInt32(100)
+    /// Acquire the new binding before releasing the working one. A failed
+    /// change must not silently disable the previous shortcut.
+    @discardableResult
+    func register(hotkey: Hotkey?, handler: @escaping () -> Void) -> Bool {
+        guard let hotkey else {
+            unregister()
+            return true
+        }
+        if hotkey.matches(registered) {
+            action = handler
+            return true
+        }
 
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(
             hotkey.keyCode,
             hotkey.carbonModifiers,
-            hotKeyID,
+            identifier,
             GetEventDispatcherTarget(),
             UInt32(0),
             &ref
         )
-        if status == noErr { hotKeyRef = ref }
+        guard status == noErr, let ref else { return registrationFailed(hotkey) }
+        if eventHandlerRef == nil, !installHandler() {
+            UnregisterEventHotKey(ref)
+            return registrationFailed(hotkey)
+        }
+        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        hotKeyRef = ref
+        registered = hotkey
+        action = handler
+        return true
+    }
 
+    private func registrationFailed(_ hotkey: Hotkey) -> Bool {
+        ToastManager.shared.error(L("Shortcut unavailable"), message: hotkey.displayString)
+        return false
+    }
+
+    private func installHandler() -> Bool {
         var eventSpec = EventTypeSpec(
             eventClass: OSType(UInt32(kEventClassKeyboard)),
             eventKind: UInt32(kEventHotKeyPressed)
@@ -67,14 +94,14 @@ final class HotKeyManager {
                 nil,
                 &hkID
             )
-            if err == noErr && hkID.signature == OSType(0x4F53_5553) {
-                if let userData {
-                    let manager = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
-                    Task { @MainActor in manager.action?() }
-                }
+            guard err == noErr, let userData else { return OSStatus(eventNotHandledErr) }
+            let manager = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
+            return MainActor.assumeIsolated {
+                guard hkID.signature == manager.identifier.signature, hkID.id == manager.identifier.id
+                else { return OSStatus(eventNotHandledErr) }
+                manager.action?()
                 return noErr
             }
-            return OSStatus(eventNotHandledErr)
         }
         var refHandler: EventHandlerRef?
         let installStatus = InstallEventHandler(
@@ -85,6 +112,8 @@ final class HotKeyManager {
             selfPtr,
             &refHandler
         )
-        if installStatus == noErr { eventHandlerRef = refHandler }
+        guard installStatus == noErr else { return false }
+        eventHandlerRef = refHandler
+        return true
     }
 }

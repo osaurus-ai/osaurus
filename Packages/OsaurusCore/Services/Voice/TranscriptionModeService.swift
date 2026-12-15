@@ -47,6 +47,7 @@ public final class TranscriptionModeService: ObservableObject {
 
     private var configCancellables = Set<AnyCancellable>()
     private var escKeyMonitor: Any?
+    private var localEscKeyMonitor: Any?
 
     /// Shared chat voice-input settings; Transcription Mode reuses its
     /// stop-mode / pause-duration so both behave the same way.
@@ -202,16 +203,12 @@ public final class TranscriptionModeService: ObservableObject {
     }
 
     private func registerHotkeyIfNeeded() {
-        if isEnabled, let hotkey = configuration.hotkey {
-            hotkeyManager.register(hotkey: hotkey) { [weak self] in
-                Task { @MainActor in
-                    self?.toggle()
-                }
-            }
-            print("[TranscriptionMode] Hotkey registered: \(hotkey.displayString)")
-        } else {
-            hotkeyManager.unregister()
-            print("[TranscriptionMode] Hotkey unregistered")
+        _ = applyHotkey(configuration)
+    }
+
+    func applyHotkey(_ config: TranscriptionConfiguration) -> Bool {
+        hotkeyManager.register(hotkey: config.transcriptionModeEnabled ? config.hotkey : nil) { [weak self] in
+            Task { @MainActor in self?.toggle() }
         }
     }
 
@@ -316,15 +313,25 @@ public final class TranscriptionModeService: ObservableObject {
         stopEscKeyMonitoring()
 
         escKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 {  // Esc
+            if event.isPlainEscape, !event.isARepeat {
                 Task { @MainActor in
                     self?.stopTranscription(discard: true)
                 }
             }
         }
+        // Global monitors do not receive keys delivered to this process.
+        localEscKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.isPlainEscape, event.window?.hasActiveIMEComposition != true else { return event }
+            if !event.isARepeat { self?.stopTranscription(discard: true) }
+            return nil
+        }
     }
 
     private func stopEscKeyMonitoring() {
+        if let localEscKeyMonitor {
+            NSEvent.removeMonitor(localEscKeyMonitor)
+            self.localEscKeyMonitor = nil
+        }
         if let monitor = escKeyMonitor {
             NSEvent.removeMonitor(monitor)
             escKeyMonitor = nil

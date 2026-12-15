@@ -346,13 +346,11 @@ public enum ProviderCredentialPromptService {
         // and capturing plain Return at this level would interfere
         // with text-field commit semantics.
         nonisolated(unsafe) let onEsc = resolve
-        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 {  // Escape
-                if event.window?.hasActiveIMEComposition == true { return event }
-                onEsc(.cancelled)
-                return nil
-            }
-            return event
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak panel] event in
+            guard event.isPlainEscape, let panel, event.window === panel, panel.isKeyWindow,
+                !panel.hasActiveIMEComposition else { return event }
+            if !event.isARepeat { onEsc(.cancelled) }
+            return nil
         }
 
         NSApp.activate(ignoringOtherApps: true)

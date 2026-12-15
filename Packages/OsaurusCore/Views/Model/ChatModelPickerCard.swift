@@ -581,9 +581,16 @@ struct ChatModelPickerCard: View {
                 keyboardNavigation = true
                 return .ignored
             }
-            .onMoveCommand { direction in
+            .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+                guard press.isUnmodified, focus != "search" else { return .ignored }
                 keyboardNavigation = true
-                moveFocus(direction)
+                switch press.key {
+                case .upArrow: moveFocus(.up)
+                case .downArrow: moveFocus(.down)
+                case .leftArrow: moveFocus(.left)
+                default: moveFocus(.right)
+                }
+                return .handled
             }
             .accessibilityIdentifier(optionsOnly ? "chat-model-options" : "chat-model-picker")
     }
@@ -748,6 +755,11 @@ struct ChatModelPickerCard: View {
                     onFocusChange: { focused in
                         if focused { focus = "search" }
                         else if focus == "search" { focus = nil }
+                    }, onMove: { delta in
+                        let results = harnessOptions.map(\.id) + models.map { "model:\($0.id)" }
+                        guard let target = delta > 0 ? results.first : results.last else { return }
+                        keyboardNavigation = true
+                        focus = target
                     })
                     .nativeCatalogTarget(["background", "border", "foreground", "placeholder", "text", "radius", "paddingX", "paddingY", "borderWidth"].map { "component.library.26.elements.input." + $0 }, "Model search field")
                     .padding(.bottom, ModelPickerInspectionStyle.metric("elements.layout.searchResultsGap", theme.space.s8, theme))
@@ -911,9 +923,10 @@ struct ChatModelPickerCard: View {
                 Rectangle().fill(theme.text.secondary).frame(height: 1).offset(y: theme.space.s2)
             }
         }
-        .onKeyPress(.return) {
-            guard inspectorEnabled else { return .ignored }
-            favorites.toggle(model.favoriteKey); return .handled
+        .onKeyPress(keys: [.return, .space]) { key in
+            guard inspectorEnabled, key.isUnmodified else { return .ignored }
+            if key.phase == .down { favorites.toggle(model.favoriteKey) }
+            return .handled
         }
         // Lines the star up with the row's trailing checkmark slot.
         .padding(.trailing, theme.space.s12)
@@ -1111,18 +1124,18 @@ struct ChatModelPickerCard: View {
 
     private func moveFocus(_ direction: MoveCommandDirection) {
         guard focus != "search" else { return }
-        let columns = focusColumns
-        let column = columns.firstIndex { $0.contains(focus ?? "") } ?? 0
-        let row = columns[column].firstIndex(of: focus ?? "") ?? 0
+        let columns = focusColumns.filter { !$0.isEmpty }
+        guard let focus, let column = columns.firstIndex(where: { $0.contains(focus) }),
+            let row = columns[column].firstIndex(of: focus) else { return }
         let logicalDirection: MoveCommandDirection
         if layoutDirection == .rightToLeft && direction == .left { logicalDirection = .right }
         else if layoutDirection == .rightToLeft && direction == .right { logicalDirection = .left }
         else { logicalDirection = direction }
         switch logicalDirection {
-        case .up: if !columns[column].isEmpty { focus = columns[column][max(0, row - 1)] }
-        case .down: if !columns[column].isEmpty { focus = columns[column][min(columns[column].count - 1, row + 1)] }
-        case .left: focus = columns[max(0, column - 1)].first
-        case .right: focus = columns[min(columns.count - 1, column + 1)].first
+        case .up: self.focus = columns[column][max(0, row - 1)]
+        case .down: self.focus = columns[column][min(columns[column].count - 1, row + 1)]
+        case .left where column > 0: self.focus = columns[column - 1].first
+        case .right where column + 1 < columns.count: self.focus = columns[column + 1].first
         default: break
         }
     }
@@ -1263,9 +1276,10 @@ private struct ChatPickerRow<Icon: View>: View {
         .focusable()
         .focusEffectDisabled()
         .onHover { self.hovered = $0 }
-        .onKeyPress(.return) {
-            guard inspectorEnabled else { return .ignored }
-            action(); return .handled
+        .onKeyPress(keys: [.return, .space]) { key in
+            guard inspectorEnabled, key.isUnmodified else { return .ignored }
+            if key.phase == .down { action() }
+            return .handled
         }
         .accessibilityValue([selected ? L("Selected") : nil, tag?.label].compactMap { $0 }.joined(separator: ", "))
         .help(help ?? title)

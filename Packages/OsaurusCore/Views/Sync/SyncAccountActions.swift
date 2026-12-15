@@ -54,7 +54,7 @@ enum SyncAccountActions {
         }
     }
 
-    /// Account version 1. Changing the phrase is the default: a removed
+    /// Account version 1. Changing the phrase is recommended: a removed
     /// device that wasn't wiped still holds the account secret.
     private static func removeAndRotate(_ device: Device, model: SyncStatusModel) async throws -> RemovalOutcome? {
         let alert = rotationAlert(for: device, walletLinked: model.configuration.walletLinked)
@@ -84,9 +84,9 @@ enum SyncAccountActions {
             phraseNote
         )
         alert.alertStyle = .warning
-        alert.addButton(withTitle: L("Remove and Change Phrase"))
-        alert.addButton(withTitle: L("Cancel"))
-        alert.addButton(withTitle: L("Remove Only"))
+        alert.addButton(withTitle: L("Remove and Change Phrase")).keyEquivalent = ""
+        alert.addButton(withTitle: L("Cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: L("Remove Only")).keyEquivalent = ""
         return alert
     }
 
@@ -117,8 +117,10 @@ enum SyncAccountActions {
         }
         alert.informativeText = message
         alert.alertStyle = .warning
-        alert.addButton(withTitle: L("Remove")).hasDestructiveAction = true
-        alert.addButton(withTitle: L("Cancel"))
+        let remove = alert.addButton(withTitle: L("Remove"))
+        remove.hasDestructiveAction = true
+        remove.keyEquivalent = ""
+        alert.addButton(withTitle: L("Cancel")).keyEquivalent = "\u{1b}"
         return alert
     }
 

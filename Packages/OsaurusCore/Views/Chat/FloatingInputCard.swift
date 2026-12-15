@@ -244,6 +244,7 @@ struct FloatingInputCard: View {
         onSend: @escaping (String?) -> Void,
         onStop: @escaping () -> Void,
         focusTrigger: Int = 0,
+        focusController: TextViewFocusController? = nil,
         agentId: UUID? = nil,
         windowId: UUID? = nil,
         isCompact: Bool = false,
@@ -309,6 +310,7 @@ struct FloatingInputCard: View {
         self.onStop = onStop
         self.focusTrigger = focusTrigger
         self.agentId = agentId
+        _textViewFocusController = StateObject(wrappedValue: focusController ?? TextViewFocusController())
         self.windowId = windowId
         self.isCompact = isCompact
         self.isEmptyChat = isEmptyChat
@@ -405,6 +407,7 @@ struct FloatingInputCard: View {
 
     /// Highlighted row in the "@" file completion popup.
     @State private var atSelectedIndex: Int = 0
+    @State private var dismissedAtQuery: String?
     /// Filesystem entries for the current "@" query. Populated off the main
     /// actor by `atMenuTask` so directory enumeration never blocks the UI.
     @State private var atMenuItems: [AtFileItem] = []
@@ -479,7 +482,7 @@ struct FloatingInputCard: View {
     /// first results for a new query are loading (avoids an empty flash).
     /// Never shown at the same time as the slash popup.
     private var showAtPopup: Bool {
-        guard activeAtQuery != nil, !showSlashPopup else { return false }
+        guard let query = activeAtQuery, query != dismissedAtQuery, !showSlashPopup else { return false }
         if !atMenuItems.isEmpty { return true }
         switch atMenuStatus {
         case .denied: return true
@@ -522,7 +525,7 @@ struct FloatingInputCard: View {
     /// Keeps focus in the input through the send/queue state cascade.
     /// `syncAndSend` and `sendNowButton` arm `lockFocus(for:)` before
     /// the mutations that would otherwise let AppKit blur the field.
-    @StateObject private var textViewFocusController = TextViewFocusController()
+    @StateObject private var textViewFocusController: TextViewFocusController
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var componentEnabled
     private var composerTheme: any ThemeProtocol {
@@ -965,7 +968,7 @@ struct FloatingInputCard: View {
                 }
         }
         .anchoredCard(isPresented: Binding(get: { showSlashPopup }, set: { presented in
-            if !presented { dismissedSlashQuery = activeSlashQuery; syncPopupVisibility() }
+            if !presented { dismissedSlashQuery = activeSlashQuery }
         }), size: CGSize(width: 0, height: slashMenuHeight),
             alignment: .leading, constrainToWindow: true, takesFocus: false,
             shadowPadding: 18, gap: 4, accessibilityLabel: L("Commands")) {
@@ -1009,9 +1012,10 @@ struct FloatingInputCard: View {
             if dismissedSlashQuery != nil, activeSlashQuery != dismissedSlashQuery {
                 dismissedSlashQuery = nil
             }
+            if dismissedAtQuery != nil, activeAtQuery != dismissedAtQuery {
+                dismissedAtQuery = nil
+            }
             // Re-list the "@" menu off the main actor for the new query.
-            // (folds in the registry sync so it costs no extra body chain
-            // link — the whole chain is at the type-checker's limit.)
             refreshAtMenu()
         }
     }
@@ -1229,13 +1233,9 @@ struct FloatingInputCard: View {
             }
             .onChange(of: showSlashPopup) { _, _ in
                 if showSlashPopup { slashMenuHeight = 0 }
-                // Keep registry in sync so the global key monitor can suppress
-                // Escape from closing the window while either popup is open.
-                syncPopupVisibility()
             }
             .onDisappear {
                 atMenuTask?.cancel()
-                SlashCommandRegistry.shared.isPopupVisible = false
             }
             .onChange(of: focusTrigger) { _, _ in
                 isFocused = true
@@ -2035,7 +2035,8 @@ extension FloatingInputCard {
     // MARK: - Input History (terminal-style Up/Down recall)
 
     private func handleHistoryArrowUp() -> Bool {
-        guard let provider = inputHistoryProvider, caretIsOnFirstLine else { return false }
+        guard let provider = inputHistoryProvider,
+            textViewFocusController.textView?.isAtHistoryBoundary(up: true) == true else { return false }
         guard
             let result = ChatInputHistory.recall(
                 state: inputHistoryState,
@@ -2049,7 +2050,8 @@ extension FloatingInputCard {
     }
 
     private func handleHistoryArrowDown() -> Bool {
-        guard inputHistoryState.index != nil, caretIsOnLastLine else { return false }
+        guard inputHistoryState.index != nil,
+            textViewFocusController.textView?.isAtHistoryBoundary(up: false) == true else { return false }
         guard
             let result = ChatInputHistory.advance(
                 state: inputHistoryState,
@@ -2072,27 +2074,6 @@ extension FloatingInputCard {
             tv.setSelectedRange(NSRange(location: end, length: 0))
             tv.scrollRangeToVisible(NSRange(location: end, length: 0))
         }
-    }
-
-    /// True when the caret is a plain insertion point on the first line of
-    /// the composer. History recall only triggers there, so Up still moves
-    /// the caret inside a multi-line draft.
-    private var caretIsOnFirstLine: Bool {
-        guard let tv = textViewFocusController.textView else { return false }
-        let range = tv.selectedRange()
-        guard range.length == 0 else { return false }
-        let ns = tv.string as NSString
-        return !ns.substring(to: min(range.location, ns.length)).contains("\n")
-    }
-
-    /// True when the caret is a plain insertion point on the last line of
-    /// the composer. Walking history forward only triggers there.
-    private var caretIsOnLastLine: Bool {
-        guard let tv = textViewFocusController.textView else { return false }
-        let range = tv.selectedRange()
-        guard range.length == 0 else { return false }
-        let ns = tv.string as NSString
-        return !ns.substring(from: min(range.location, ns.length)).contains("\n")
     }
 
     // MARK: - Slash Commands
@@ -2166,7 +2147,6 @@ extension FloatingInputCard {
             atMenuItems = []
             atMenuStatus = .ok
             atMenuLoading = false
-            syncPopupVisibility()
             return
         }
         // Only treat this as a blocking "load" when we have nothing to show yet;
@@ -2184,7 +2164,6 @@ extension FloatingInputCard {
             atMenuStatus = result.status
             atMenuDirectory = result.directory
             atMenuLoading = false
-            syncPopupVisibility()
         }
     }
 
@@ -2211,14 +2190,6 @@ extension FloatingInputCard {
         }
     }
 
-    /// Mirror whether either completion popup is showing into the shared
-    /// registry so the global key monitor can suppress Escape (which would
-    /// otherwise close the window) while a popup is open. Folded into
-    /// `refreshAtMenu` and the slash `onChange` so it adds no body chain link.
-    private func syncPopupVisibility() {
-        SlashCommandRegistry.shared.isPopupVisible = showSlashPopup || showAtPopup
-    }
-
     // MARK: - Input Key Handling
 
     /// Return/Enter in the text field: apply the highlighted popup entry when a
@@ -2226,11 +2197,11 @@ extension FloatingInputCard {
     private func handleInputCommit() {
         if showSlashPopup {
             let cmds = slashFilteredCommands
-            if slashSelectedIndex < cmds.count {
+            if cmds.indices.contains(slashSelectedIndex) {
                 applySlashCommand(cmds[slashSelectedIndex])
             }
         } else if showAtPopup {
-            if atSelectedIndex < atMenuItems.count {
+            if atMenuItems.indices.contains(atSelectedIndex) {
                 applyAtItem(atMenuItems[atSelectedIndex])
             }
         } else {
@@ -2254,28 +2225,24 @@ extension FloatingInputCard {
     /// Down arrow: move the open popup's selection, else navigate input history.
     private func handleInputArrowDown() -> Bool {
         if showSlashPopup {
-            slashSelectedIndex = min(slashFilteredCommands.count - 1, slashSelectedIndex + 1)
+            slashSelectedIndex = max(0, min(slashFilteredCommands.count - 1, slashSelectedIndex + 1))
             return true
         }
         if showAtPopup {
-            atSelectedIndex = min(atMenuItems.count - 1, atSelectedIndex + 1)
+            atSelectedIndex = max(0, min(atMenuItems.count - 1, atSelectedIndex + 1))
             return true
         }
         return handleHistoryArrowDown()
     }
 
-    /// Escape while a popup is open: dismiss just the popup. The typed text
-    /// (including the slash/"@" token) is left intact; the "@" menu removes
-    /// only its token so surrounding text survives.
+    /// Dismiss completion without rewriting any part of the draft.
     private func handlePopupEscape() -> Bool {
         if showSlashPopup {
             dismissedSlashQuery = activeSlashQuery
             return true
         }
         if showAtPopup {
-            let newText = replacingAtToken(with: "")
-            localText = newText
-            text = newText
+            dismissedAtQuery = activeAtQuery
             return true
         }
         return false
@@ -7595,7 +7562,8 @@ class PasteMonitorView: NSView {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self = self, self.ownsPaste(in: event.window) else { return event }
                 // Check for Cmd+V
-                if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "v" {
+                if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+                    event.charactersIgnoringModifiers?.lowercased() == "v" {
                     if self.handlePasteIfImage() {
                         return nil  // Consume the event
                     }
@@ -9164,6 +9132,8 @@ struct SendButton: View {
             .assignedSettingsIconButtonStyle(size: .small, role: isStopping ? .primary : .brand)
             .disabled(!canSend)
             .accessibilityLabel(Text(isStopping ? "Stop" : "Send", bundle: .module))
+            .help(Text(isStopping ? "Stop (Esc or ⌘.)" : "Send (Return)", bundle: .module))
+            .allowsWindowActivationEvents(false)
     }
 }
 
@@ -9175,6 +9145,7 @@ struct StopButton: View {
 
     var body: some View {
         SettingsButton(.destructive, "Stop", icon: "stop.fill", size: .compact, action: action)
+            .help(Text("Stop (Esc or ⌘.)", bundle: .module))
             .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
 }
@@ -9200,6 +9171,7 @@ private struct SendQueueButton: View {
             .assignedSettingsIconButtonStyle(size: .small, role: .secondary)
             .disabled(!canSend)
             .localizedHelp("Queue message · sent when current run finishes")
+            .allowsWindowActivationEvents(false)
             .accessibilityLabel(Text("Queue message", bundle: .module))
             .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
@@ -9221,6 +9193,7 @@ private struct SendNowButton: View {
         Button(action: action) { Image(systemName: "bolt.fill") }
             .assignedSettingsIconButtonStyle(size: .small, role: .brand)
             .localizedHelp("Send now · interrupts current run")
+            .allowsWindowActivationEvents(false)
             .accessibilityLabel(Text("Send now", bundle: .module))
             .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }

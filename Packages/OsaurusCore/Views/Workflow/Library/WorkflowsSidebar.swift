@@ -457,13 +457,13 @@ struct WorkflowsSidebarWorkflowRow: View {
     /// The bolt's popover; its argument closes it.
     let automatePopover: (_ close: @escaping () -> Void) -> AnyView?
     @State private var isHovered = false
+    @State private var containsFocus = false
+    @FocusState private var runFocused: Bool
     @State private var showsAutomate = false
     /// The presenter keeps a card hidden until it has a height.
     @State private var automateHeight: CGFloat = 0
 
-    /// Run and Automate only where the pointer is, so the list reads as
-    /// names and states, and a selected row keeps its whole subtitle.
-    private var showsActions: Bool { isHovered || showsAutomate }
+    private var showsActions: Bool { isHovered || containsFocus || runFocused || showsAutomate }
 
     var body: some View {
         WorkflowLiveRunReader(workflowID: row.workflowID) { going in
@@ -509,6 +509,7 @@ struct WorkflowsSidebarWorkflowRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .help(row.name)
+            .navigatorKeyboardRow(activate: onOpen)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { onOpen() }
@@ -522,6 +523,7 @@ struct WorkflowsSidebarWorkflowRow: View {
         .sidebarRowChrome(isSelected: isSelected, isHovered: isHovered)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
+        .onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
     }
 
@@ -535,6 +537,7 @@ struct WorkflowsSidebarWorkflowRow: View {
         HStack(spacing: theme.space.s8) {
             if row.canAutomate {
                 SidebarRowActionButton(icon: "bolt", help: "Automate") { showsAutomate.toggle() }
+                    .assignedBaseKeyboardButton(41) { showsAutomate.toggle() }
                     .accessibilityLabel(Text("Automate \(row.name)", bundle: .module))
                     .anchoredCard(
                         isPresented: $showsAutomate,
@@ -546,6 +549,8 @@ struct WorkflowsSidebarWorkflowRow: View {
                     }
             }
             SettingsIconButton("play", help: "Run now", size: .extraExtraSmall, role: .secondary, action: onRun)
+                .focused($runFocused)
+                .allowsWindowActivationEvents(false)
                 .accessibilityLabel(Text("Run \(row.name) now", bundle: .module))
         }
         .transition(.opacity)

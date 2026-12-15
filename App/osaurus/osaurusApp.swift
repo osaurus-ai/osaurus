@@ -71,6 +71,18 @@ struct osaurusApp: SwiftUI.App {
     }
 }
 
+/// Keep command validation out of the app's high-level scene body.
+private struct WindowShortcut: ViewModifier {
+    @ObservedObject private var availability = WindowShortcutAvailability.shared
+    let command: AppShortcut
+
+    func body(content: Content) -> some View {
+        content
+            .keyboardShortcut(command.keys.keyboardShortcut)
+            .disabled(!availability.enabled.contains(command))
+    }
+}
+
 // MARK: - Menu Commands
 
 private extension osaurusApp {
@@ -122,7 +134,7 @@ private extension osaurusApp {
             } label: {
                 Text(verbatim: AppShortcut.reopenClosedTab.title)
             }
-            .keyboardShortcut(shortcut(.reopenClosedTab))
+            .modifier(WindowShortcut(command: .reopenClosedTab))
         }
     }
 
@@ -145,21 +157,21 @@ private extension osaurusApp {
                 } label: {
                     Text(verbatim: AppShortcut.find.title)
                 }
-                .keyboardShortcut(shortcut(.find))
+                .modifier(WindowShortcut(command: .find))
 
                 Button {
                     Task { @MainActor in ChatWindowManager.shared.stepFindInFocusedWindow(by: 1) }
                 } label: {
                     Text(verbatim: AppShortcut.findNext.title)
                 }
-                .keyboardShortcut(shortcut(.findNext))
+                .modifier(WindowShortcut(command: .findNext))
 
                 Button {
                     Task { @MainActor in ChatWindowManager.shared.stepFindInFocusedWindow(by: -1) }
                 } label: {
                     Text(verbatim: AppShortcut.findPrevious.title)
                 }
-                .keyboardShortcut(shortcut(.findPrevious))
+                .modifier(WindowShortcut(command: .findPrevious))
 
                 Divider()
 
@@ -168,7 +180,7 @@ private extension osaurusApp {
                 } label: {
                     Text(verbatim: AppShortcut.searchChats.title)
                 }
-                .keyboardShortcut(shortcut(.searchChats))
+                .modifier(WindowShortcut(command: .searchChats))
             } label: {
                 Text(verbatim: LCached("Find"))
             }
@@ -228,14 +240,14 @@ private extension osaurusApp {
             } label: {
                 Text(verbatim: AppShortcut.toggleSidebar.title)
             }
-            .keyboardShortcut(shortcut(.toggleSidebar))
+            .modifier(WindowShortcut(command: .toggleSidebar))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.toggleContextPanelInFocusedWindow() }
             } label: {
                 Text(verbatim: AppShortcut.toggleContextPanel.title)
             }
-            .keyboardShortcut(shortcut(.toggleContextPanel))
+            .modifier(WindowShortcut(command: .toggleContextPanel))
 
             Divider()
 
@@ -244,7 +256,7 @@ private extension osaurusApp {
             } label: {
                 Text(verbatim: AppShortcut.back.title)
             }
-            .keyboardShortcut(shortcut(.back))
+            .modifier(WindowShortcut(command: .back))
 
             Divider()
 
@@ -266,14 +278,14 @@ private extension osaurusApp {
             } label: {
                 Text(verbatim: AppShortcut.stopGenerating.title)
             }
-            .keyboardShortcut(shortcut(.stopGenerating))
+            .modifier(WindowShortcut(command: .stopGenerating))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.focusMessageFieldInFocusedWindow() }
             } label: {
                 Text(verbatim: AppShortcut.focusMessageField.title)
             }
-            .keyboardShortcut(shortcut(.focusMessageField))
+            .modifier(WindowShortcut(command: .focusMessageField))
 
             Divider()
 
@@ -282,14 +294,14 @@ private extension osaurusApp {
             } label: {
                 Text(verbatim: AppShortcut.nextAgent.title)
             }
-            .keyboardShortcut(shortcut(.nextAgent))
+            .modifier(WindowShortcut(command: .nextAgent))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.cycleAgentInFocusedWindow(offset: -1) }
             } label: {
                 Text(verbatim: AppShortcut.previousAgent.title)
             }
-            .keyboardShortcut(shortcut(.previousAgent))
+            .modifier(WindowShortcut(command: .previousAgent))
 
             Divider()
 
@@ -307,14 +319,14 @@ private extension osaurusApp {
             } label: {
                 Text(verbatim: AppShortcut.showNextTab.title)
             }
-            .keyboardShortcut(shortcut(.showNextTab))
+            .modifier(WindowShortcut(command: .showNextTab))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.selectAdjacentTabInFocusedWindow(offset: -1) }
             } label: {
                 Text(verbatim: AppShortcut.showPreviousTab.title)
             }
-            .keyboardShortcut(shortcut(.showPreviousTab))
+            .modifier(WindowShortcut(command: .showPreviousTab))
 
             Divider()
             Button {

@@ -164,6 +164,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                     .primary, "Run Now", icon: "play.fill", help: AppShortcut.runWorkflow.help(L("Run now"))
                 ) { onRun(workflow) }
                     .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
+                    .allowsWindowActivationEvents(false)
             }
             HStack(spacing: theme.space.s0) {
                 actionMenu(workflow)
@@ -817,6 +818,7 @@ private struct WorkflowRecentRuns: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if !needsSetup {
                 SettingsButton(.secondary, "Try It Now", icon: "play.fill", size: .small, action: onRun)
+                    .allowsWindowActivationEvents(false)
             }
         }
         .padding(.horizontal, theme.space.s16)

@@ -230,6 +230,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
     let onDelete: ((UUID) -> Void)?
     let onSpeak: ((UUID) -> Void)?
     var onFollowUpTap: ((String) -> Void)? = nil
+    var suggestionTarget: SuggestionDraftTarget? = nil
     let onDeleteMessage: ((UUID) -> Void)?
 
     // Inline editing state
@@ -438,6 +439,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             onUserImagePreview: onUserImagePreview,
             onImagePreviewImage: onImagePreviewImage,
@@ -506,6 +508,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             onUserImagePreview: onUserImagePreview,
             onImagePreviewImage: onImagePreviewImage,

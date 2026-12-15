@@ -179,6 +179,7 @@ private struct SpacesSidebarRow: View {
     let onMove: ((Int) -> Void)?
     let onDelete: () -> Void
     @State private var isHovered = false
+    @State private var containsFocus = false
 
     var body: some View {
         let count = space.entries.count
@@ -198,13 +199,14 @@ private struct SpacesSidebarRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .navigatorKeyboardRow(activate: onOpen)
             ZStack(alignment: .trailing) {
                 if count > 0 {
                     Text(verbatim: "\(count)")
                         .textStyle(.caption)
                         .monospacedDigit()
                         .foregroundStyle(theme.text.tertiary)
-                        .opacity(isHovered ? 0 : 1)
+                        .opacity(isHovered || containsFocus ? 0 : 1)
                         .accessibilityHidden(true)
                 }
                 AssignedActionMenu(accessibilityLabel: L("More actions")) {
@@ -215,8 +217,8 @@ private struct SpacesSidebarRow: View {
                 .buttonStyle(SettingsIconButtonStyle(size: .extraSmall, role: .tertiary))
                 .frame(width: control, height: control)
                 .help(L("More actions"))
-                .opacity(isHovered ? 1 : 0)
-                .allowsHitTesting(isHovered)
+                .opacity(isHovered || containsFocus ? 1 : 0)
+                .allowsHitTesting(isHovered || containsFocus)
             }
             .padding(.leading, theme.space.s4)
             .padding(.trailing, NavigatorRowMetrics.trailingInset)
@@ -225,6 +227,7 @@ private struct SpacesSidebarRow: View {
         .sidebarRowChrome(isSelected: isSelected, isHovered: isHovered, compactChatStyle: true)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
+        .onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         .onHover { isHovered = $0 }
         .help(Text(verbatim: "\(space.name) · \(SpacesSidebar.countLine(count))"))
         .assignedContextMenu { menuItems }
