@@ -196,13 +196,16 @@ final class SyncRouterLink {
     }
 
     /// What `linked` leaves to unlink: a link to another root, once the
-    /// account's root reads as a different one. Nothing else in a pass does:
-    /// no Osaurus ID read (the existence cache is cold or a keychain query
+    /// account's root reads as a different one, or this one once the account
+    /// lists this Mac as removed or a member. Nothing else in a pass does: no
+    /// Osaurus ID read (the existence cache is cold or a keychain query
     /// failed) or no device list can be a passing misread, and an unlink
     /// signs out every device's push tokens. Signing out of Osaurus ID
     /// unlinks through `forgetLinkedWallet`.
-    nonisolated static func staleRoot(linked: Linked?, root: String?) -> String? {
-        guard let linked, let root, !root.isEmpty, root != linked.root else { return nil }
+    nonisolated static func staleRoot(linked: Linked?, root: String?, devices: [Device]) -> String? {
+        guard let linked, let root, !root.isEmpty else { return nil }
+        if root != linked.root { return linked.root }
+        guard let me = devices.first(where: \.isSelf), me.revoked || me.role == .member else { return nil }
         return linked.root
     }
 
@@ -321,7 +324,7 @@ final class SyncRouterLink {
                 devices: snapshot.devices,
                 identityExists: identityExists
             )
-            if let stale = Self.staleRoot(linked: linked, root: snapshot.root) {
+            if let stale = Self.staleRoot(linked: linked, root: snapshot.root, devices: snapshot.devices) {
                 if !pendingUnlinks.contains(stale) { pendingUnlinks.append(stale) }
                 linked = nil
                 publishedChanged()

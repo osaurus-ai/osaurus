@@ -308,6 +308,18 @@ struct SyncRouterLinkTests {
     }
 
     @Test
+    func aMacRemovedFromTheAccountUnlinks() async {
+        let router = Router()
+        let account = Account()
+        let link = link(router, account, defaults: freshDefaults())
+        #expect(await link.drain() == false)
+        account.devices = [Self.device("mac", isSelf: true, role: .admin, revoked: true), Self.phone]
+        #expect(await link.drain() == false)
+        #expect(router.calls == ["link root1 mac,phone", "unlink-wallet root1"])
+        #expect(link.published == nil)
+    }
+
+    @Test
     func anUnlinkTheRouterRefusesForGoodIsDropped() async {
         let router = Router()
         let account = Account()
