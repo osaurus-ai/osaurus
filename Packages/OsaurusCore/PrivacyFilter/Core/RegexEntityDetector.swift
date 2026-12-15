@@ -119,11 +119,16 @@ enum RegexEntityDetector {
         }
     }
 
-    /// Run every active pattern over `text` and return non-overlapping
-    /// matches, prefering longer / more-specific spans on overlap.
-    /// Always returns `[]` for an empty rule set so callers can use
-    /// this for the post-scrub invariant without conditionals.
-    static func detect(in text: String, ruleset: EffectiveRuleSet) -> [Match] {
+    /// Range-based callers need non-overlapping matches. Outbound review
+    /// and the leak check also need independent decisions inside a match.
+    static func detect(in text: String, ruleset: EffectiveRuleSet, includingNested: Bool = false) -> [Match] {
+        let raw = candidates(in: text, ruleset: ruleset)
+        let kept = resolveOverlaps(raw)
+        guard includingNested, kept.count < raw.count else { return kept }
+        return kept + nestedMatches(raw, inside: kept.map(\.range))
+    }
+
+    static func candidates(in text: String, ruleset: EffectiveRuleSet) -> [Match] {
         guard !ruleset.isEmpty, !text.isEmpty else { return [] }
         let nsText = text as NSString
         let fullRange = NSRange(location: 0, length: nsText.length)
@@ -185,7 +190,26 @@ enum RegexEntityDetector {
         raw += spokenNumberMatches(in: text, ruleset: ruleset)
         raw += spokenEmailMatches(in: text, ruleset: ruleset)
 
-        return resolveOverlaps(raw)
+        return raw
+    }
+
+    /// Recover strictly contained regex hits after either overlap pass.
+    /// The outer ranges are sorted and disjoint. Resolve competing phone /
+    /// card patterns within them using the usual priority, not rule order.
+    static func nestedMatches(_ raw: [Match], inside outer: [Range<String.Index>]) -> [Match] {
+        var index = 0
+        var nested: [Match] = []
+        for match in raw.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            guard [.email, .phone, .accountNumber].contains(match.category) else { continue }
+            let range = match.range
+            while index < outer.count, outer[index].upperBound <= range.lowerBound { index += 1 }
+            guard index < outer.count else { break }
+            let parent = outer[index]
+            if parent != range, parent.lowerBound <= range.lowerBound, range.upperBound <= parent.upperBound {
+                nested.append(match)
+            }
+        }
+        return resolveOverlaps(nested)
     }
 
     /// Whether a phone match could be a real phone number rather than a bare
@@ -228,7 +252,7 @@ enum RegexEntityDetector {
     /// ID on the same span), then the more-specific category (credit
     /// card > phone, since they can share digit patterns). Keeps the
     /// pass linear after sort.
-    private static func resolveOverlaps(_ matches: [Match]) -> [Match] {
+    static func resolveOverlaps(_ matches: [Match]) -> [Match] {
         let priority: [EntityCategory: Int] = [
             .email: 5,
             .url: 4,
@@ -346,10 +370,12 @@ extension RegexEntityDetector {
             // URL with explicit scheme. Stops at whitespace and closing /
             // CJK fullwidth punctuation so trailing commas / periods /
             // Chinese clauses after a URL don't get swallowed into `[URL_1]`.
+            // Consume a complete placeholder as one unit so a substituted
+            // query parameter doesn't truncate the URL at its first `]`.
             Pattern(
                 category: .url,
                 regex: compileBuiltin(
-                    #"(?<![A-Za-z0-9_])https?://[^\s<>\"\)\],，。；：！？（）【】《》、]+"#
+                    #"(?<![A-Za-z0-9_])https?://(?:\[[A-Z]+_[0-9]+\]|[^\s<>\"\)\],，。；：！？（）【】《》、])++"#
                 ),
                 accepts: { _ in true }
             ),
