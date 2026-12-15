@@ -74,6 +74,7 @@ struct InsightsDetailPane: View {
 
                 if presentation == .inspector {
                     SettingsIconButton("xmark", help: "Close", size: .compact, action: onBack)
+                        .keyboardShortcut(.cancelAction)
                 }
             }
 

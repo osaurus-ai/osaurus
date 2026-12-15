@@ -348,6 +348,7 @@ private extension SidebarNavigation {
                 }
                 .padding(.bottom, theme.space.s8)
             }
+            .navigatorKeyboardScope()
             .scrollIndicators(.never)
             .onChange(of: selection) { _, newValue in
                 // No anchor: scroll only as far as it takes to show the row,
@@ -516,6 +517,9 @@ private struct SidebarItemView: View {
             }
         }
         .buttonStyle(.plain)
+        .navigatorKeyboardRow(activate: action)
+        .accessibilityLabel(Text(verbatim: item.label))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(theme.motion.quick) {
                 isHovering = hovering

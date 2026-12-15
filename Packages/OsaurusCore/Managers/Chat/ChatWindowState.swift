@@ -432,12 +432,11 @@ final class ChatWindowState: ObservableObject {
     /// is active (and cleared on save/cancel). The window-level Esc
     /// monitor invokes it so Esc cancels the edit even when the editor's
     /// text view has lost keyboard focus (e.g. the user clicked the
-    /// thread background mid-edit) — without it Esc would fall through
-    /// to closing the whole window. Not `@Published`: purely imperative,
+    /// thread background mid-edit). Not `@Published`: purely imperative,
     /// no view re-renders.
     var cancelInlineEdit: (() -> Void)?
 
-    /// Cancels a title rename before the window-level Escape shortcut closes chat.
+    /// Cancels a title rename before Escape reaches the active run.
     var cancelHistoryRename: (() -> Void)?
 
     /// Float-on-top state, driven by the toolbar overflow menu's Pin Window
@@ -461,6 +460,26 @@ final class ChatWindowState: ObservableObject {
     /// window's chat: Cmd+F and Esc belong to the page, not that chat.
     var showsPageSurface: Bool {
         mainSurface == .home || mainSurface == .insights || mainSurface == .help || mainSurface == .settings
+    }
+
+    /// The conversation stays mounted behind these pages. Its keyboard
+    /// actions must follow the same visibility rule as its hit testing.
+    var isChatContentCovered: Bool {
+        showsPageSurface || (mainSurface == .workflows && showsWorkflowLibrary)
+            || (mainSurface == .chat && chatPage.isAllChats)
+    }
+
+    var showsConversation: Bool {
+        !isChatContentCovered && activeTab?.workflowID == nil
+    }
+
+    var visibleWorkflowRunID: UUID? {
+        if mainSurface == .workflows, showsWorkflowLibrary {
+            guard case .run(_, let id, _)? = workflowsPath.last else { return nil }
+            return id
+        }
+        guard !isChatContentCovered, case .workflowRun(_, let id)? = activeTab?.kind else { return nil }
+        return id
     }
 
     /// New Agent chats whose card was opened to fill in by hand.
@@ -1165,7 +1184,7 @@ final class ChatWindowState: ObservableObject {
             focusSettingsSearch()
             return
         }
-        guard !showsPageSurface else { return }
+        guard showsConversation else { return }
         isFindBarVisible = true
         // Also when the bar is already open, so Find always returns
         // keyboard focus to the search field.
@@ -1175,7 +1194,7 @@ final class ChatWindowState: ObservableObject {
     /// Find Next (+1) / Find Previous (-1). Opens the bar first when it is
     /// closed, the way Find Next does in a document.
     func stepFindMatch(by delta: Int) {
-        guard !showsPageSurface else { return }
+        guard showsConversation else { return }
         guard isFindBarVisible else {
             showFindBar()
             return
@@ -1184,7 +1203,7 @@ final class ChatWindowState: ObservableObject {
     }
 
     func focusComposer() {
-        guard !showsPageSurface else { return }
+        guard showsConversation else { return }
         composerFocusRequestID &+= 1
     }
 
@@ -1225,11 +1244,38 @@ final class ChatWindowState: ObservableObject {
         }
     }
 
-    /// Stop Generating (⌘.): what the composer's Stop button does, for the
-    /// chat on screen. False when nothing is running.
+    var availableWindowShortcuts: Set<AppShortcut> {
+        var result: Set<AppShortcut> = [.searchChats]
+        if mainSurface != .help && mainSurface != .insights { result.insert(.toggleSidebar) }
+        if mainSurface == .settings { result.insert(.find) }
+        if !recentlyClosedTabs.isEmpty { result.insert(.reopenClosedTab) }
+        if scopedTabs.count > 1 { result.formUnion([.showNextTab, .showPreviousTab]) }
+        if pageBack != nil || surfaceBack != nil || (mainSurface == .chat && chatPage != .conversation)
+            || (mainSurface == .workflows && (!showsWorkflowLibrary || !workflowsPath.isEmpty)) {
+            result.insert(.back)
+        }
+        if showsConversation {
+            result.formUnion([.find, .findNext, .findPrevious, .focusMessageField, .nextAgent, .previousAgent])
+            if mainSurface == .chat && hasContextPanel { result.insert(.toggleContextPanel) }
+            if session.isWaitingOnHost || session.isSendActiveForComposer { result.insert(.stopGenerating) }
+        } else if let id = visibleWorkflowRunID, let run = WorkflowRunStore.shared.live[id],
+            run.status == .running || run.status == .awaitingUser {
+            result.insert(.stopGenerating)
+        }
+        return result
+    }
+
+    /// Shared by Stop, Escape and ⌘. Resolve the target at dispatch time.
     @discardableResult
     func stopActiveRun() -> Bool {
-        guard !showsPageSurface else { return false }
+        if let id = visibleWorkflowRunID {
+            guard let run = WorkflowRunStore.shared.run(id: id),
+                run.status == .running || run.status == .awaitingUser
+            else { return false }
+            WorkflowRunService.shared.cancel(id)
+            return true
+        }
+        guard showsConversation else { return false }
         if session.isWaitingOnHost {
             session.stopHostedRun()
             return true

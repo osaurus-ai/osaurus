@@ -43,8 +43,9 @@ struct CellRenderingContext {
     var onEdit: ((UUID) -> Void)? = nil
     var onDelete: ((UUID) -> Void)? = nil
     var onSpeak: ((UUID) -> Void)? = nil
-    /// A tapped follow-up suggestion string → sent as the next user turn.
+    /// Explicit Continue and Architect Send actions.
     var onFollowUpTap: ((String) -> Void)? = nil
+    var suggestionTarget: SuggestionDraftTarget? = nil
     /// Deletes an assistant response. The confirmation dialog offers an option
     /// to also delete the prompting user message. Distinct from `onDelete`,
     /// which truncates a user turn and everything after it.
@@ -2532,6 +2533,7 @@ final class NativeMessageCellView: NSTableCellView {
                         onTryAgain: { onRegenerate?(turnId) },
                         onContinue: onFollowUp.map { send in { send(L("Continue")) } }
                     )
+                    .allowsWindowActivationEvents(false)
                     // Same row identity across turns would carry a stale
                     // details/freeing state into a reused host.
                     .id(block.id)),
@@ -2564,7 +2566,9 @@ final class NativeMessageCellView: NSTableCellView {
         case let .widgetOffer(_, draftID):
             configureAsOnboardingHost(
                 block: block,
-                rootView: AnyView(ArchitectWidgetChatCard(draftID: draftID, onSend: context.onFollowUpTap).id(block.id)),
+                rootView: AnyView(
+                    ArchitectWidgetChatCard(draftID: draftID, onSend: context.onFollowUpTap)
+                        .allowsWindowActivationEvents(false).id(block.id)),
                 topInset: 8, context: context, sameKind: sameKind)
         }
     }
@@ -3741,7 +3745,7 @@ final class NativeMessageCellView: NSTableCellView {
         context: CellRenderingContext,
         sameKind: Bool
     ) {
-        let onTap = context.onFollowUpTap
+        let target = context.suggestionTarget
         // Animate only the first time this row is shown; recycled re-mounts
         // after scrolling render in their final state (mirrors the chart cell).
         let animate = !(context.hasFollowUpsShown?(block.id) ?? false)
@@ -3750,7 +3754,8 @@ final class NativeMessageCellView: NSTableCellView {
             FollowUpSuggestionsBar(
                 suggestions: suggestions,
                 animate: animate,
-                onSelect: { onTap?($0) }
+                target: target,
+                onSelect: { if let target, target.isCurrent() { target.editor.appendSuggestion($0) } }
             )
             .environment(\.theme, context.theme)
             // Measure at the real message-column width, independently of the

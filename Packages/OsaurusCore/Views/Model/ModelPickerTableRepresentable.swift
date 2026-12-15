@@ -1179,7 +1179,9 @@ extension ModelPickerTableRepresentable {
 
         func installKeyMonitor() {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                self?.handleKeyDown(event) ?? event
+                guard let self, event.belongsToPicker(in: self.tableView?.window) else { return event }
+                // nil means consumed. Do not coalesce it back to the event.
+                return self.handleKeyDown(event)
             }
             // Row hover rides on a monitor instead of the tracking area, whose
             // extent AppKit leaves at the popover's first (shorter) size.
@@ -1201,22 +1203,24 @@ extension ModelPickerTableRepresentable {
         }
 
         private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-            if event.window?.hasActiveIMEComposition == true {
-                return event
-            }
             switch event.keyCode {
             case 125: moveHighlight(by: 1); return nil
             case 126: moveHighlight(by: -1); return nil
             case 123:
+                if event.window?.firstResponder is NSTextView { return event }
                 if let onSwitchTab { onSwitchTab(-1); return nil }
                 return event
             case 124:
+                if event.window?.firstResponder is NSTextView { return event }
                 if let onSwitchTab { onSwitchTab(1); return nil }
                 return event
-            case 36:
+            case 36, 76:
+                if event.isARepeat { return nil }
                 if highlightedIndex != nil { selectHighlighted(); return nil }
                 return event
-            case 53: onDismiss?(); return nil
+            case 53:
+                if !event.isARepeat { onDismiss?() }
+                return nil
             default: return event
             }
         }

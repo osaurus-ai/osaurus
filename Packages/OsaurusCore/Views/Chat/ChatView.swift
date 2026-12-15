@@ -650,6 +650,7 @@ final class ChatSession: ObservableObject {
     private var awaitingPreSendHandshake = false {
         didSet {
             guard awaitingPreSendHandshake != oldValue else { return }
+            WindowShortcutAvailability.shared.update()
             publishActivityState(
                 sessionId: sessionId,
                 working: isStreaming || awaitingPreSendHandshake,
@@ -5853,9 +5854,8 @@ final class ChatSession: ObservableObject {
         }
     }
 
-    /// Submit a tapped follow-up suggestion as the next user turn. Clears the
-    /// suggestion rows first (via `send`) so they don't linger under the older
-    /// message while the new response streams.
+    /// Explicit Continue and Architect Send actions only. Suggested questions
+    /// are edits to the live composer, never submissions.
     func sendFollowUp(_ suggestion: String) {
         let trimmed = suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming, activeRunId == nil else { return }
@@ -10662,6 +10662,7 @@ struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var focusTrigger: Int = 0
+    @StateObject private var composerController = TextViewFocusController()
     /// Seasonal snow was shaken off (window shake). Stays off until the chat
     /// leaves the empty greeting, so the next empty chat snows again.
     @State private var snowShakenOff = false
@@ -11837,6 +11838,7 @@ struct ChatView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
         .allowsHitTesting(width > 0)
+        .disabled(width == 0)
         .accessibilityHidden(width == 0)
     }
 
@@ -12037,6 +12039,7 @@ struct ChatView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
                 .clipped()
                 .allowsHitTesting(sidebarDocked)
+                .disabled(!sidebarDocked)
                 .accessibilityHidden(!sidebarDocked)
                 .overlay(alignment: .trailing) {
                     if sidebarDocked {
@@ -12260,6 +12263,8 @@ struct ChatView: View {
                                     workspacePoolId: poolBillingWorkspaceId,
                                     imageComposerSettings: $observedSession.imageComposerSettings,
                                     onSend: { manualText in
+                                        guard windowState.showsConversation, !isPromptOverlayActive,
+                                            observedSession === windowState.session else { return }
                                         if let manualText = manualText {
                                             observedSession.input = manualText
                                         }
@@ -12273,13 +12278,10 @@ struct ChatView: View {
                                         }
                                     },
                                     onStop: {
-                                        if observedSession.isWaitingOnHost {
-                                            observedSession.stopHostedRun()
-                                        } else {
-                                            observedSession.stop()
-                                        }
+                                        windowState.stopActiveRun()
                                     },
                                     focusTrigger: focusTrigger,
+                                    focusController: composerController,
                                     agentId: windowState.agentId,
                                     windowId: windowState.windowId,
                                     isCompact: layout.usesCompactComposer || isCreationLayout,
@@ -12340,6 +12342,7 @@ struct ChatView: View {
                                 .frame(maxWidth: .infinity)
                                 .opacity(isPromptOverlayActive ? 0.55 : 1.0)
                                 .allowsHitTesting(!isPromptOverlayActive)
+                                .disabled(isPromptOverlayActive)
                                 .animation(theme.motion.springAnimation, value: isPromptOverlayActive)
                             }
                             if agentBlank {
@@ -12466,6 +12469,7 @@ struct ChatView: View {
                     .opacity(isChatContentCovered ? 0 : 1)
                     .animation(isChatContentCovered ? nil : theme.motion.quick, value: isChatContentCovered)
                     .allowsHitTesting(!isChatContentCovered)
+                    .disabled(isChatContentCovered)
                     .accessibilityHidden(isChatContentCovered)
                     .lessonCoachCovered(isChatContentCovered)
 
@@ -12771,6 +12775,9 @@ struct ChatView: View {
         }
         .onDisappear {
             cleanupKeyMonitor()
+        }
+        .onChange(of: windowState.availableWindowShortcuts, initial: true) { _, _ in
+            WindowShortcutAvailability.shared.update()
         }
         .onChange(of: observedSession.pickerItems) { _, _ in
             // Remote agent active: (re)apply the pinned model when the device's
@@ -13082,9 +13089,7 @@ struct ChatView: View {
     /// the content area; the live thread and composer stay mounted
     /// underneath, hidden.
     private var isChatContentCovered: Bool {
-        (windowState.mainSurface == .workflows && windowState.showsWorkflowLibrary)
-            || windowState.showsPageSurface
-            || (windowState.mainSurface == .chat && windowState.chatPage.isAllChats)
+        windowState.isChatContentCovered
     }
 
     /// The old page leaves at once; the new one fades in by itself
@@ -13365,6 +13370,9 @@ struct ChatView: View {
                 onDelete: deleteTurn,
                 onSpeak: speakTurnContent,
                 onFollowUpTap: { session.sendFollowUp($0) },
+                suggestionTarget: SuggestionDraftTarget(editor: composerController) {
+                    windowState.showsConversation && windowState.session === session
+                },
                 onDeleteMessage: confirmDeleteAssistantMessage,
                 editingTurnId: editingTurnId,
                 editText: $editText,
@@ -13616,6 +13624,7 @@ private struct IsolatedThreadView: View {
     let onDelete: ((UUID) -> Void)?
     let onSpeak: ((UUID) -> Void)?
     let onFollowUpTap: ((String) -> Void)?
+    let suggestionTarget: SuggestionDraftTarget
     let onDeleteMessage: ((UUID) -> Void)?
     let editingTurnId: UUID?
     let editText: Binding<String>?
@@ -13668,6 +13677,7 @@ private struct IsolatedThreadView: View {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             editingTurnId: editingTurnId,
             editText: editText,
@@ -14066,21 +14076,15 @@ extension ChatView {
         scrollToTurnTrigger &+= 1
     }
 
-    // Key monitor for Esc. Esc is "back": it dismisses transient UI in
-    // priority order, then leaves a focused field, then steps back out of
-    // pushed pages, and only at the top of the window closes it. The
-    // monitor owns the key event before SwiftUI's
-    // `.keyboardShortcut(.cancelAction)` / `.onExitCommand` machinery, so
-    // every state that should win over "close window" must either be
-    // handled here or explicitly passed through to the responder chain.
+    // Local monitors precede SwiftUI cancel shortcuts. Let the innermost
+    // interaction consume Escape; only an unobstructed run gets Stop.
     private func setupKeyMonitor() {
         if keyMonitor != nil { return }
 
         let capturedWindowId = windowState.windowId
-        let session = windowState.session
         let windowState = self.windowState
 
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak session, weak windowState] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak windowState] event in
             // Cmd+C copies an active cross-block selection (a drag spanning
             // multiple message blocks, see ChatCrossSelection). Individual
             // NSTextViews only know their own slice, so the controller owns
@@ -14092,208 +14096,137 @@ extension ChatView {
                 return nil
             }
 
-            // Esc key code is 53
-            if event.keyCode == 53 {
-                // Only handle Esc if this event is for our specific window
-                // This prevents closed windows' monitors from handling events for other windows
-                guard let ourWindow = ChatWindowManager.shared.getNSWindow(id: capturedWindowId),
-                    event.window === ourWindow
-                else {
-                    return event
-                }
+            guard event.isPlainEscape, let windowState,
+                let window = ChatWindowManager.shared.getNSWindow(id: capturedWindowId), window.isKeyWindow
+            else { return event }
+            // Local monitor ordering is unspecified. While the dictation
+            // overlay owns Escape, leave the key for its discard monitor.
+            let dictation = TranscriptionModeService.shared.state
+            if dictation == .starting || dictation == .transcribing { return event }
+            return Self.routeEscape(event, in: window, state: windowState)
+        }
+    }
 
-                // Session deallocated means the window is gone — pass through
-                guard let session else { return event }
+    /// Return the event only when the native responder chain owns it.
+    static func routeEscape(_ event: NSEvent, in ourWindow: NSWindow, state windowState: ChatWindowState) -> NSEvent? {
+        guard event.isPlainEscape, event.window === ourWindow, ourWindow.attachedSheet == nil else { return event }
+        let session = windowState.session
 
-                // Active IME composition (e.g. Japanese kanji conversion) owns Esc:
-                // pass the event through to the responder chain so NSTextInputContext
-                // can revert or clear the marked text instead of dismissing overlays
-                // or closing the window (#3689).
-                if ourWindow.hasActiveIMEComposition {
-                    return event
-                }
+        if ourWindow.hasActiveIMEComposition { return event }
+        if event.isARepeat { return nil }
+        if ourWindow.hasNonactivatingCard { return event }
 
-                // Stage 0: Slash command popup is open — let the text view delegate handle it
-                if SlashCommandRegistry.shared.isPopupVisible {
-                    return event
-                }
-
-                // Stage 0.5: Find bar is open — close it before any other
-                // transient UI so Esc can't fall through to window close
-                // while the user is mid-search.
-                if let windowState, windowState.isFindBarVisible {
-                    windowState.isFindBarVisible = false
-                    return nil
-                }
-
-                // Stage 1: A transient popover (model picker, model
-                // options, context breakdown, agent picker…) is anchored
-                // to this window. The popover never becomes key here, so
-                // its Esc events land on the chat window and would fall
-                // through to window close. Popover windows attach as
-                // child windows, and the NSPopover sits in the content
-                // view controller's responder chain — performClose keeps
-                // SwiftUI's isPresented binding in sync via the delegate.
-                for child in ourWindow.childWindows ?? [] {
-                    if child.hasActiveIMEComposition {
-                        return event
-                    }
-                    if let popover = child.contentViewController?.nextResponder as? NSPopover {
-                        popover.performClose(nil)
-                        return nil
-                    }
-                }
-
-                // Stage 2: Themed alert is up (e.g. "Keep this chat
-                // running?"). Cancel it instead of re-entering the
-                // close path, which would just re-arm the same alert.
-                // Handled even when the alert has no cancel button so
-                // Esc can't close the window underneath a modal.
-                if ThemedAlertCenter.shared.cancelActive(scope: .chat(capturedWindowId)) {
-                    return nil
-                }
-
-                // Stage 2.5: Settings or Insights covers the chat. Esc
-                // belongs to the page on screen (its search field, an
-                // inspector); the hidden chat's prompts and the window
-                // itself are never its target. A focused field gets it
-                // first, then lets go of focus, as in Stage 4.25.
-                if let windowState, windowState.showsPageSurface {
-                    if let field = ourWindow.firstResponder as? NSTextView,
-                        field.isFieldEditor || field is IMETrackingTextView, !field.hasMarkedText()
-                    {
-                        ourWindow.sendEvent(event)
-                        if ourWindow.firstResponder === field {
-                            ourWindow.makeFirstResponder(nil)
-                        }
-                        return nil
-                    }
-                    return event
-                }
-
-                // Stage 3: Voice overlay is visible.
-                if session.showVoiceOverlay {
-                    if SpeechService.shared.isRecording {
-                        // Cancel voice input; the overlay hides via the
-                        // `isRecording` onChange in FloatingInputCard.
-                        print("[ChatView] Esc pressed: Cancelling voice input")
-                        Task {
-                            _ = await SpeechService.shared.stopStreamingTranscription()
-                            SpeechService.shared.clearTranscription()
-                        }
-                    }
-                    // Not recording means a transient overlay state
-                    // (e.g. `.sending` during cleanup) — swallow so Esc
-                    // can't close the window mid-handoff.
-                    return nil
-                }
-
-                // Stage 4: In-chat prompt overlay (clarify / secret).
-                // Cancel just the prompt, not the window. User-initiated
-                // so clarify keeps its question in the transcript.
-                if let currentPrompt = session.promptQueue.current {
-                    currentPrompt.cancelByUser()
-                    session.promptQueue.advance()
-                    return nil
-                }
-
-                // Stage 4.25: A single-line field has focus (sidebar or
-                // Workflows search, a title rename, a form field). The
-                // field gets this Esc first — search fields empty their
-                // query, a rename cancels — then focus leaves it and Esc
-                // stops here. Only Esc with no field focused goes on to
-                // back and close below. Mid-composition the input method
-                // owns Esc.
-                if let field = ourWindow.firstResponder as? NSTextView,
-                    field.isFieldEditor || field is IMETrackingTextView
-                {
-                    if field.hasMarkedText() { return event }
-                    ourWindow.sendEvent(event)
-                    if ourWindow.firstResponder === field {
-                        ourWindow.makeFirstResponder(nil)
-                    }
-                    return nil
-                }
-
-                // Stage 4.4: Selection mode. An inline rename still takes
-                // Esc first; then Esc clears the selection, before it can
-                // close the drawer the selection lives in.
-                if let windowState, windowState.chatSelection.isActive {
-                    if let cancelRename = windowState.cancelHistoryRename {
-                        cancelRename()
-                    } else {
-                        windowState.chatSelection.clear()
-                    }
-                    return nil
-                }
-
-                // Stage 4.5: A compact-window drawer or context overlay
-                // covers the conversation — Esc closes it like the scrim.
-                if let windowState, windowState.dismissShellOverlay() {
-                    return nil
-                }
-
-                // Stage 5: A text view that opted into local Esc
-                // handling (inline message editor) has focus — pass the
-                // event through so its `cancelOperation(_:)` cancels the
-                // edit instead of the window closing.
-                if let focused = ourWindow.firstResponder as? CustomNSTextView,
-                    focused.handlesEscapeLocally
-                {
-                    return event
-                }
-
-                // Stage 6: Inline edit is active but its text view lost
-                // focus (user clicked the thread background mid-edit) —
-                // cancel the edit via the imperative hook ChatView
-                // registers in `beginEditingTurn`.
-                if let cancelEdit = windowState?.cancelInlineEdit {
-                    cancelEdit()
-                    return nil
-                }
-
-                // A history title field uses SwiftUI's field editor, not CustomNSTextView.
-                // Cancel its draft before Escape can reach window close.
-                if let cancelRename = windowState?.cancelHistoryRename {
-                    cancelRename()
-                    return nil
-                }
-
-                // Stage 7: Completion banner — dismiss it; the next Esc
-                // closes the window.
-                if session.lastCompletionSummary != nil {
-                    session.lastCompletionSummary = nil
-                    session.lastCompletionWasBlocked = false
-                    return nil
-                }
-
-                // Stage 7.5: A link opened this surface, or a page is
-                // pushed (Workflows' editor, a workflow, a run, New
-                // Workflow) — go back one level, as the title bar's back
-                // button does.
-                if let windowState, windowState.goBack() {
-                    return nil
-                }
-
-                // Stage 8: Close chat window
-                print("[ChatView] Esc pressed: Closing chat window")
-
-                // Also ensure we cleanup any zombie recording if it exists (hidden but recording)
-                if SpeechService.shared.isRecording {
-                    print("[ChatView] Cleaning up zombie voice recording on window close")
-                    Task {
-                        _ = await SpeechService.shared.stopStreamingTranscription()
-                        SpeechService.shared.clearTranscription()
-                    }
-                }
-
-                Task { @MainActor in
-                    ChatWindowManager.shared.closeWindow(id: capturedWindowId)
-                }
-                return nil  // Swallow event
+        // Nonactivating popovers leave the parent key. performClose keeps
+        // the SwiftUI presentation binding in sync via the delegate.
+        for child in ourWindow.childWindows ?? [] {
+            if child.hasActiveIMEComposition {
+                return event
             }
+            if let popover = child.contentViewController?.nextResponder as? NSPopover {
+                popover.performClose(nil)
+                return nil
+            }
+        }
+
+        // Even a modal with no cancel button owns the key.
+        if ThemedAlertCenter.shared.cancelActive(scope: .chat(windowState.windowId)) {
+            return nil
+        }
+
+        // Inline edits and / or @ completion belong to this editor.
+        if let editor = ourWindow.firstResponder as? CustomNSTextView, editor.handlesEscapeLocally {
             return event
         }
+
+        if windowState.showsConversation, session.showVoiceOverlay {
+            if SpeechService.shared.isRecording {
+                // Cancel voice input; the overlay hides via the
+                // `isRecording` onChange in FloatingInputCard.
+                print("[ChatView] Esc pressed: Cancelling voice input")
+                Task {
+                    _ = await SpeechService.shared.stopStreamingTranscription()
+                    SpeechService.shared.clearTranscription()
+                }
+            }
+            return nil
+        }
+
+        // User cancellation keeps the clarify question in the transcript.
+        if windowState.showsConversation, let currentPrompt = session.promptQueue.current {
+            currentPrompt.cancelByUser()
+            session.promptQueue.advance()
+            return nil
+        }
+
+        if windowState.showsConversation, windowState.isFindBarVisible {
+            windowState.isFindBarVisible = false
+            windowState.focusComposer()
+            return nil
+        }
+
+        // A single-line field has focus (sidebar or
+        // Workflows search, a title rename, a form field). The
+        // field gets this Esc first — search fields empty their
+        // query, a rename cancels — then focus leaves it and Esc
+        // stops here.
+        if let field = ourWindow.firstResponder as? NSTextView,
+            field.isFieldEditor || field is IMETrackingTextView
+        {
+            if field.hasMarkedText() { return event }
+            ourWindow.sendEvent(event)
+            if ourWindow.firstResponder === field {
+                ourWindow.makeFirstResponder(nil)
+            }
+            return nil
+        }
+
+        // Selection mode. An inline rename still takes
+        // Esc first; then Esc clears the selection, before it can
+        // close the drawer the selection lives in.
+        if windowState.mainSurface == .chat, windowState.chatSelection.isActive {
+            if let cancelRename = windowState.cancelHistoryRename {
+                cancelRename()
+            } else {
+                windowState.chatSelection.clear()
+            }
+            return nil
+        }
+
+        // A compact-window drawer or context overlay
+        // covers the conversation — Esc closes it like the scrim.
+        if windowState.dismissShellOverlay() {
+            return nil
+        }
+
+        if !windowState.showsConversation {
+            return windowState.stopActiveRun() ? nil : event
+        }
+
+        // Inline edit is active but its text view lost
+        // focus (user clicked the thread background mid-edit) —
+        // cancel the edit via the imperative hook ChatView
+        // registers in `beginEditingTurn`.
+        if let cancelEdit = windowState.cancelInlineEdit {
+            cancelEdit()
+            return nil
+        }
+
+        // A history title field uses SwiftUI's field editor, not CustomNSTextView.
+        if let cancelRename = windowState.cancelHistoryRename {
+            cancelRename()
+            return nil
+        }
+
+        if windowState.stopActiveRun() { return nil }
+
+        // An idle Escape may clear feedback, never navigate or close.
+        if session.lastCompletionSummary != nil {
+            session.lastCompletionSummary = nil
+            session.lastCompletionWasBlocked = false
+            return nil
+        }
+
+        return nil
     }
 
     private func cleanupKeyMonitor() {

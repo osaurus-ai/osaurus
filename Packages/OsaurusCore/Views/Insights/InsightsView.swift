@@ -25,6 +25,8 @@ struct InsightsView: View {
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
     @State private var selectedLog: RequestLog?
+    @State private var highlightedLogID: UUID?
+    @FocusState private var listFocused: Bool
     @State private var showClearConfirmation = false
     @State private var showExportSheet = false
     @State private var showVerification = false
@@ -216,7 +218,7 @@ struct InsightsView: View {
                                         ActivityRow(
                                             log: log,
                                             compact: compact,
-                                            isSelected: selectedLog?.id == log.id,
+                                            isSelected: (selectedLog?.id ?? (listFocused ? highlightedLogID : nil)) == log.id,
                                             onTap: { select(log) }
                                         )
                                         .id(log.id)
@@ -231,15 +233,31 @@ struct InsightsView: View {
                     .padding(.bottom, theme.space.s24)
                 }
                 .focusable()
-                .focusEffectDisabled()
-                .onKeyPress(.downArrow) { moveSelection(by: 1, proxy: proxy) }
-                .onKeyPress(.upArrow) { moveSelection(by: -1, proxy: proxy) }
-                .onKeyPress(.escape) {
-                    guard presentation == .inspector, selectedLog != nil else { return .ignored }
+                .focused($listFocused)
+                .onKeyPress(keys: [.downArrow, .upArrow, .home, .end, .return, .space]) { press in
+                    guard listFocused, press.isUnmodified else { return .ignored }
+                    let ids = insightsService.pagedLogs.map(\.id)
+                    if press.key == .return || press.key == .space {
+                        guard let row = insightsService.pagedLogs.first(where: { $0.id == highlightedLogID })
+                        else { return .ignored }
+                        if press.phase == .down { select(row) }
+                        return .handled
+                    }
+                    let next = highlightedLogID.flatMap { NavigatorKeys.destination(for: press.key, from: $0, in: ids) }
+                        ?? (press.key == .upArrow || press.key == .end ? ids.last : ids.first)
+                    guard let next else { return .ignored }
+                    highlightedLogID = next
+                    if presentation == .inspector, let row = insightsService.pagedLogs.first(where: { $0.id == next }) {
+                        select(row)
+                    }
+                    return .handled
+                }
+                .onKeyPress(.escape, phases: .down) { press in
+                    guard press.isUnmodified, presentation == .inspector, selectedLog != nil else { return .ignored }
                     pop()
                     return .handled
                 }
-                .onChange(of: selectedLog?.id) { _, id in
+                .onChange(of: highlightedLogID, initial: true) { _, id in
                     guard let id else { return }
                     withAnimation(theme.motion.quick) { proxy.scrollTo(id, anchor: nil) }
                 }
@@ -325,23 +343,12 @@ struct InsightsView: View {
 
     private func pop() {
         withAnimation(theme.motion.standard) { selectedLog = nil }
+        DispatchQueue.main.async { listFocused = true }
     }
 
     private func select(_ log: RequestLog) {
+        highlightedLogID = log.id
         withAnimation(theme.motion.standard) { selectedLog = log }
-    }
-
-    private func moveSelection(by delta: Int, proxy: ScrollViewProxy) -> KeyPress.Result {
-        let rows = insightsService.pagedLogs
-        guard !rows.isEmpty else { return .ignored }
-        let next: Int
-        if let current = selectedLog, let idx = rows.firstIndex(where: { $0.id == current.id }) {
-            next = min(max(idx + delta, 0), rows.count - 1)
-        } else {
-            next = delta > 0 ? 0 : rows.count - 1
-        }
-        select(rows[next])
-        return .handled
     }
 
     private func applyPendingFocus(_ logId: UUID?) {

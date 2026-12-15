@@ -16,6 +16,42 @@ import Testing
 @testable import OsaurusCore
 
 struct AppShortcutCatalogTests {
+    @Test func arrowsRespectListOrderAndNeverWrapOrActivate() {
+        let first = UUID()
+        let middle = UUID()
+        let last = UUID()
+        let rows = [first, middle, last]
+        #expect(NavigatorKeys.destination(for: .upArrow, from: middle, in: rows) == first)
+        #expect(NavigatorKeys.destination(for: .downArrow, from: middle, in: rows) == last)
+        #expect(NavigatorKeys.destination(for: .upArrow, from: first, in: rows) == first)
+        #expect(NavigatorKeys.destination(for: .downArrow, from: last, in: rows) == last)
+        #expect(NavigatorKeys.destination(for: .home, from: last, in: rows) == first)
+        #expect(NavigatorKeys.destination(for: .end, from: first, in: rows) == last)
+        #expect(NavigatorKeys.destination(for: .downArrow, from: first, in: [first, last]) == last)
+        #expect(NavigatorKeys.destination(for: .downArrow, from: middle, in: [first, last]) == nil)
+        #expect(NavigatorKeys.destination(for: .home, from: middle, in: []) == nil)
+        #expect(NavigatorKeys.destination(for: .return, from: first, in: rows) == nil)
+    }
+
+    @Test func globalHotkeysProtectTypingMenusAndTheOtherBinding() throws {
+        for key in ["cmd+w", "cmd+c", "cmd+.", "cmd+shift+]", "cmd+return", "ctrl+tab", "cmd+1"] {
+            let hotkey = try HotkeyText.parse(key).get()
+            #expect(!hotkey.canAssign(alongside: nil), "\(key) should be reserved")
+        }
+        let candidate = try HotkeyText.parse("ctrl+option+k").get()
+        let same = Hotkey(keyCode: candidate.keyCode, carbonModifiers: candidate.carbonModifiers, displayString: "other")
+        #expect(!candidate.canAssign(alongside: same))
+        #expect(candidate.canAssign(alongside: .defaultChat))
+        #expect(Hotkey.defaultChat.canAssign(alongside: nil))
+        #expect(!HotkeyText.hasTypingModifier(UInt32(shiftKey)))
+        #expect(!HotkeyText.hasTypingModifier(0))
+    }
+
+    @Test func returnNeverDefaultsToDeleteOrCancel() {
+        let buttons: [AlertButtonConfig] = [.cancel("Cancel"), .destructive("Delete") {}]
+        #expect(AlertButtonConfig.defaultTitle(in: buttons) == nil)
+        #expect(AlertButtonConfig.defaultTitle(in: buttons + [.primary("Archive") {}]) == "Archive")
+    }
 
     /// Keys macOS or a standard menu item owns, plus bindings this app
     /// moved off on purpose (⇧⌘V paste-and-match-style, ⌘; spelling,

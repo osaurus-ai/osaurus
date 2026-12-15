@@ -98,6 +98,7 @@ private struct BrainChooserView: View {
                 HStack {
                     Spacer(minLength: 0)
                     OnboardingCircleIconButton(systemName: "xmark", action: onClose, accessibilityLabelKey: "Close")
+                        .keyboardShortcut(state.connectDialog == nil ? .cancelAction : nil)
                 }
                 Spacer(minLength: 0)
             }

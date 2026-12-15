@@ -6417,7 +6417,7 @@ private struct AgentDataWipeDialogContent: View {
             isDeleting = true
             Task { await onDelete() }
         }
-        .keyboardShortcut(.defaultAction)
+        .allowsWindowActivationEvents(false)
         .disabled(isDeleting || nothingSelected)
     }
 }

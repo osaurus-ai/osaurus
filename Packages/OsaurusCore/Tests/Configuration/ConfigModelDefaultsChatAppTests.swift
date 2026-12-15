@@ -150,6 +150,16 @@ struct ConfigModelDefaultsChatAppTests {
     }
 
     @Test
+    func reservedHotkeyFailsBeforeApply() {
+        let issues = Self.planIssues { document in
+            var app = AppSection()
+            app.hotkey = .value("cmd+w")
+            document.app = app
+        }
+        #expect(issues.contains { $0.contains("app.hotkey") })
+    }
+
+    @Test
     func chat_applyThenExportRoundTrip() async throws {
         let before = try #require(ConfigExporter.export().chat)
         var desired = ChatSection()

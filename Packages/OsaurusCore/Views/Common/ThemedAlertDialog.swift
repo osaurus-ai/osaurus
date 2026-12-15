@@ -252,6 +252,12 @@ extension View {
 
 /// Configuration for alert dialog buttons
 public struct AlertButtonConfig {
+    /// Cancel owns Escape only. If the only alternative is destructive,
+    /// leave Return unbound; a focused button is still operable with Space.
+    static func defaultTitle(in buttons: [Self]) -> String? {
+        buttons.first { $0.role == nil }?.title
+    }
+
     let title: String
     let role: ButtonRole?
     let action: () -> Void
@@ -455,7 +461,7 @@ private struct ThemedAlertDialogContent: View {
 
     private var buttonSection: some View {
         let inline = inlineButtons
-        let primaryTitle = inline.indices.contains(inlinePrimaryIndex) ? inline[inlinePrimaryIndex].title : nil
+        let primaryTitle = AlertButtonConfig.defaultTitle(in: inline)
         return Group {
             if let footer = footerLayout {
                 // The sheet footer's shape: the destructive action alone on
@@ -512,18 +518,6 @@ private struct ThemedAlertDialogContent: View {
         footerLayout == nil ? 380 : SettingsSheetWidth.compact
     }
 
-    /// Index of the inline button that takes the accent style and Return.
-    /// With the corner X shown, an explicit role-nil action (e.g. an
-    /// announcement's single call-to-action) still reads as primary; only
-    /// the "nothing but cancel" chooser case yields no primary (`-1`).
-    private var inlinePrimaryIndex: Int {
-        if let explicit = inlineButtons.firstIndex(where: { $0.role == nil }) {
-            return explicit
-        }
-        if showsCloseButton { return -1 }
-        return inlineButtons.firstIndex { $0.role == .destructive } ?? 0
-    }
-
     private func closeButton(_ cancel: AlertButtonConfig) -> some View {
         SettingsIconButton("xmark", help: cancel.title, size: .compact) {
             dismissWithAnimation { cancel.action() }
@@ -538,7 +532,7 @@ private struct ThemedAlertDialogContent: View {
         // Return activates the primary action; Esc activates cancel.
         // `keyboardShortcut(nil)` is a no-op for the remaining buttons.
         let shortcut: KeyboardShortcut? =
-            isPrimary
+            isPrimary && config.role == nil
             ? .defaultAction
             : (config.role == .cancel ? .cancelAction : nil)
 
@@ -552,6 +546,7 @@ private struct ThemedAlertDialogContent: View {
         }
         .assignedSettingsButtonStyle(role)
         .keyboardShortcut(shortcut)
+        .allowsWindowActivationEvents(false)
     }
 
     // MARK: - Helpers

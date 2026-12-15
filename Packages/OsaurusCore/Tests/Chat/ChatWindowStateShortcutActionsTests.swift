@@ -89,4 +89,43 @@ struct ChatWindowStateShortcutActionsTests {
             #expect(window.stopActiveRun() == false)
         }
     }
+
+    @Test func coveredConversationNeverReceivesStopOrFind() async throws {
+        try await ChatHistoryTestStorage.run {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+            window.session.isStreaming = true
+            #expect(window.availableWindowShortcuts.contains(.stopGenerating))
+            for surface in [ChatWindowState.MainSurface.help, .insights, .home, .settings, .workflows] {
+                window.showMainSurface(surface)
+                #expect(!window.stopActiveRun())
+                #expect(!window.availableWindowShortcuts.contains(.stopGenerating))
+                window.showFindBar()
+                #expect(!window.isFindBarVisible)
+            }
+            let runID = UUID()
+            window.workflowsPath = [.run(workflowID: UUID(), runID: runID, agentId: Agent.defaultId)]
+            #expect(window.visibleWorkflowRunID == runID)
+            window.showAllChats()
+            #expect(window.visibleWorkflowRunID == nil)
+            #expect(!window.stopActiveRun())
+            #expect(window.session.isStreaming)
+            window.session.isStreaming = false
+        }
+    }
+
+    @Test func switchingTabsDoesNotStopATurnInThePreviousTab() async throws {
+        try await ChatHistoryTestStorage.run {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+            let first = window.session
+            first.turns.append(ChatTurn(role: .user, content: "first"))
+            first.isStreaming = true
+            window.newTab()
+            #expect(window.session !== first)
+            #expect(!window.stopActiveRun())
+            #expect(first.isStreaming)
+            first.isStreaming = false
+        }
+    }
 }

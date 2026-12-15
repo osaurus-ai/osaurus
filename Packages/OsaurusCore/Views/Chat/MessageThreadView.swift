@@ -49,6 +49,7 @@ struct MessageThreadView: View {
     var onDelete: ((UUID) -> Void)? = nil
     var onSpeak: ((UUID) -> Void)? = nil
     var onFollowUpTap: ((String) -> Void)? = nil
+    var suggestionTarget: SuggestionDraftTarget? = nil
     var onDeleteMessage: ((UUID) -> Void)? = nil
 
     // Inline editing state (optional)
@@ -134,6 +135,7 @@ struct MessageThreadView: View {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             editingTurnId: editingTurnId,
             editText: editText,

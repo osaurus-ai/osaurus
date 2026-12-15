@@ -562,14 +562,18 @@ struct ConfigurationView: View {
 
         // Load-modify-write: this view owns only the global hotkey within
         // `ChatConfiguration`; preserve whatever is on disk for the rest.
-        var chatCfg = previousChatCfg
-        chatCfg.hotkey = tempChatHotkey
-        ChatConfigurationStore.save(chatCfg)
-
-        let hotkeyChanged = previousChatCfg.hotkey != chatCfg.hotkey
-
-        if hotkeyChanged {
-            AppDelegate.shared?.applyChatHotkey()
+        if previousChatCfg.hotkey != tempChatHotkey {
+            if let candidate = tempChatHotkey,
+                !candidate.canAssign(alongside: TranscriptionConfigurationStore.load().hotkey) {
+                ToastManager.shared.error(L("Shortcut unavailable"), message: candidate.displayString)
+                tempChatHotkey = previousChatCfg.hotkey
+            } else if AppDelegate.shared?.applyChatHotkey(tempChatHotkey) == false {
+                tempChatHotkey = previousChatCfg.hotkey
+            } else {
+                var chatCfg = previousChatCfg
+                chatCfg.hotkey = tempChatHotkey
+                ChatConfigurationStore.save(chatCfg)
+            }
         }
         if startAtLoginChanged {
             LoginItemService.shared.applyStartAtLogin(configuration.startAtLogin)

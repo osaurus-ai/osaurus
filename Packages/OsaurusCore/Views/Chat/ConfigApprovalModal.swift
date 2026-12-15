@@ -180,7 +180,10 @@ private struct ConfigApprovalPlanContent: View {
             // Resolving pops the request off the queue, which drives
             // `syncPresentation` to dismiss the alert.
             SettingsSheetFooter(
-                primary: .init(label: "Apply Changes", isEnabled: resolve != nil) { resolve?(.approved) },
+                primary: .init(
+                    label: "Apply Changes", isEnabled: resolve != nil,
+                    isDestructive: request.prune || request.plan.hasHighRiskChanges
+                ) { resolve?(.approved) },
                 secondary: .init(label: "Cancel", isEnabled: resolve != nil) { resolve?(.denied) },
                 embedded: true
             )

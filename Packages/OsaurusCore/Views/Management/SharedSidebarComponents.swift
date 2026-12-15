@@ -17,6 +17,129 @@ enum SidebarStyle {
     static let actionButtonSize: CGFloat = 24
 }
 
+// MARK: - Keyboard navigation
+
+extension KeyPress {
+    /// Function and numeric-pad flags are normal for Mac arrow keys.
+    var isUnmodified: Bool {
+        modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+    }
+}
+
+enum NavigatorKeys {
+    static func destination(for key: KeyEquivalent, from id: UUID, in rows: [UUID]) -> UUID? {
+        guard let index = rows.firstIndex(of: id) else { return nil }
+        switch key {
+        case .upArrow: return rows[max(0, index - 1)]
+        case .downArrow: return rows[min(rows.count - 1, index + 1)]
+        case .home: return rows.first
+        case .end: return rows.last
+        default: return nil
+        }
+    }
+}
+
+private struct NavigatorRows: PreferenceKey {
+    static let defaultValue: [UUID] = []
+    static func reduce(value: inout [UUID], nextValue: () -> [UUID]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var navigatorFocus: FocusState<UUID?>.Binding? = nil
+}
+
+/// Each list owns its focus and uses its actual rendered order (including
+/// collapsed groups, filters and pinned copies). Lazy lists supply all IDs.
+private struct NavigatorKeyboardScope: ViewModifier {
+    let order: [UUID]?
+    let horizontal: Bool
+    @Environment(\.layoutDirection) private var direction
+    @State private var rendered: [UUID] = []
+    @FocusState private var focus: UUID?
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content
+                .environment(\.navigatorFocus, $focus)
+                .onPreferenceChange(NavigatorRows.self) { if order == nil { rendered = $0 } }
+                .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .home, .end]) { press in
+                    guard press.isUnmodified, let current = focus else { return .ignored }
+                    var key = press.key
+                    if horizontal && key != .home && key != .end {
+                        guard key == .leftArrow || key == .rightArrow else { return .ignored }
+                        key = (key == .rightArrow) == (direction == .leftToRight) ? .downArrow : .upArrow
+                    }
+                    guard let next = NavigatorKeys.destination(for: key, from: current, in: order ?? rendered)
+                    else { return .ignored }
+                    guard next != current else { return .handled }
+                    if !horizontal { proxy.scrollTo(next) }
+                    if order == nil {
+                        focus = next
+                    } else {
+                        // Let the LazyVStack mount an off-screen row first.
+                        DispatchQueue.main.async {
+                            if focus == current { focus = next }
+                        }
+                    }
+                    return .handled
+                }
+        }
+    }
+}
+
+private struct NavigatorKeyboardRow: ViewModifier {
+    @Environment(\.navigatorFocus) private var focus
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.layoutDirection) private var direction
+    @State private var instance = UUID()
+    let id: UUID?
+    let expanded: Bool?
+    let toggle: (() -> Void)?
+    let activate: () -> Void
+    let space: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let focus, enabled {
+            let row = id ?? instance
+            content
+                .focusable()
+                .focused(focus, equals: row)
+                .id(row)
+                .preference(key: NavigatorRows.self, value: [row])
+                .preference(key: AssignedDescendantFocusKey.self, value: focus.wrappedValue == row)
+                .onKeyPress(keys: [.return, .space, .leftArrow, .rightArrow]) { press in
+                    guard focus.wrappedValue == row, press.isUnmodified else { return .ignored }
+                    if press.key == .return || press.key == .space {
+                        if press.phase == .down { (press.key == .space ? space ?? activate : activate)() }
+                        return .handled
+                    }
+                    guard let expanded else { return .ignored }
+                    let expand = press.key == (direction == .rightToLeft ? .leftArrow : .rightArrow)
+                    if press.phase == .down && expand != expanded { (toggle ?? activate)() }
+                    return .handled
+                }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func navigatorKeyboardScope(order: [UUID]? = nil, horizontal: Bool = false) -> some View {
+        modifier(NavigatorKeyboardScope(order: order, horizontal: horizontal))
+    }
+
+    /// Attach to the row's primary label or button, never its nested actions.
+    func navigatorKeyboardRow(
+        id: UUID? = nil, expanded: Bool? = nil, toggle: (() -> Void)? = nil,
+        space: (() -> Void)? = nil, activate: @escaping () -> Void
+    ) -> some View {
+        modifier(NavigatorKeyboardRow(id: id, expanded: expanded, toggle: toggle, activate: activate, space: space))
+    }
+}
+
 // MARK: - Sidebar Container
 
 /// Container with consistent sidebar styling and glass background support.
@@ -57,6 +180,7 @@ struct SidebarContainer<Content: View>: View {
         VStack(spacing: theme.space.s0) {
             content()
         }
+        .navigatorKeyboardScope()
         .padding(.top, topPadding)
         .frame(width: width, alignment: .top)
         .frame(maxHeight: .infinity, alignment: .top)

@@ -876,6 +876,15 @@ Write plugin scripts beside `plugin.json` before registration; the registrar pac
 - **Source filter rail** — chip-style filter above the list, auto-hidden when a single source is present
 - **Conversation grouping** — plugins that pass `session_id` (e.g. Telegram chat id) reattach to the same session on subsequent dispatches instead of creating a new row each time
 
+**Keyboard navigation and cancellation**
+
+- **Escape** cancels one interaction in the active window. For example, if Find is open while a reply streams, the first press dismisses Find and the next stops the reply. With nothing to cancel, the chat stays open and the draft stays intact.
+- **⌘.** (Command-period) stops the visible chat or workflow run. **⌘[** goes back and **⌘W** closes a tab or window. Closing does not guarantee that work stops.
+- **⌘L** focuses the message field. **Shift-Tab** moves to the last visible follow-up suggestion. Use **↑/↓** to choose a question and **Return** or **Space** to append it to the draft. Clicking a suggestion also inserts it without sending. **⌘Z** undoes the insertion; a separate **Return** in the message field sends it.
+- **Tab** and **Shift-Tab** move between controls. In sidebars, **↑/↓** move focus, **Home/End** jump to the first or last row, and **Return** opens the focused row. **←/→** collapse or expand groups. In the tab strip, **←/→** move focus between tabs.
+
+Open **Help → Keyboard Shortcuts** (⌘/) for the shortcut list, or see the [Chat guide](../Packages/OsaurusCore/Resources/Guide/guide-chat.md#keyboard-shortcuts).
+
 ---
 
 ### Tools & Plugins
@@ -1202,15 +1211,15 @@ voice input after activation is the voice input setting above
 - `Managers/TranscriptionHotKeyManager.swift` — Global hotkey registration
 - `Models/Voice/TranscriptionConfiguration.swift` — Configuration and persistence
 - `Views/Voice/TranscriptionOverlayView.swift` — Minimal floating UI
-- `Views/Voice/TranscriptionModeSettingsTab.swift` — Settings UI in Voice tab
+- `Views/Voice/TranscriptionSettingsTab.swift` — Settings UI in Voice tab
 
 **Features:**
 
 - **Global Hotkey** — Configurable hotkey to trigger transcription from anywhere
-- **Live Typing** — Transcribed text is typed directly into the focused text field
+- **Text insertion** — Finished dictation goes into the focused text field
 - **Accessibility Integration** — Uses macOS accessibility APIs (requires permission)
 - **Minimal Overlay** — Sleek floating UI shows recording status with waveform
-- **Esc to Cancel** — Press Escape or click Done to stop transcription
+- **Escape to cancel** — Discard the current dictation without inserting text, whether Osaurus or another app has focus
 - **Real-time Feedback** — Audio level visualization during recording
 
 **Configuration:**
@@ -1231,9 +1240,8 @@ voice input after activation is the voice input setting above
 1. User presses the configured hotkey
 2. Overlay appears showing recording status
 3. FluidAudio transcribes speech in real-time
-4. Text is typed into the currently focused text field via accessibility APIs
-5. User presses Esc or clicks Done to stop
-6. Overlay disappears and transcription ends
+4. Choose **Stop and insert** to finish early, or press **Escape** while recording to discard the dictation
+5. Only a completed dictation is inserted into the focused field
 
 ---
 

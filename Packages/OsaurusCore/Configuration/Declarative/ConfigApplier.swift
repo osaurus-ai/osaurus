@@ -496,8 +496,13 @@ enum ConfigApplier {
                 chat.hotkey = nil
             }
             if chat.hotkey != previous {
+                guard chat.hotkey?.canAssign(alongside: TranscriptionConfigurationStore.load().hotkey) != false,
+                    AppDelegate.shared?.applyChatHotkey(chat.hotkey) != false
+                else {
+                    return ConfigApplyResult(
+                        section: "app", target: "app", status: .failed, message: "hotkey: shortcut unavailable")
+                }
                 ChatConfigurationStore.save(chat)
-                AppDelegate.shared?.applyChatHotkey()
             }
         }
         if let v = desired.startAtLogin {
