@@ -50,4 +50,27 @@ struct ModelMetadataParserQuantLabelTests {
                 == "1-bit"
         )
     }
+
+    @Test func parsesBareAndVersionedJANGHTLabels() {
+        #expect(
+            ModelMetadataParser.quantization(from: "OsaurusAI/Raptor-1.0-Preview-JANGHT")
+                == "JANGHT"
+        )
+        #expect(
+            ModelMetadataParser.quantization(from: "OsaurusAI/Qwen4-35B-A3B-JANGHT2.3")
+                == "JANGHT2.3"
+        )
+        #expect(
+            ModelMetadataParser.familyKey(from: "OsaurusAI/Raptor-1.0-Preview-JANGHT")
+                == "osaurusai/raptor-1.0-preview"
+        )
+        #expect(
+            ModelMetadataParser.familyKey(from: "OsaurusAI/Raptor-1.0-Preview-JANGHT")
+                == ModelMetadataParser.familyKey(from: "OsaurusAI/Raptor-1.0-Preview-JANGHT2.1")
+        )
+        #expect(
+            !ModelMetadataParser.simpleName(from: "Raptor-1.0-Preview-JANGHT")
+                .localizedCaseInsensitiveContains("janght")
+        )
+    }
 }

@@ -61,6 +61,34 @@ struct QwenHybridAdmissionTests {
         }
     }
 
+    @Test("qwen4_moe / Raptor 1.0 includes QSA indexer and PLE companion state")
+    func qwen4MoeCompanionPricing() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var moeDecoder = decoder
+        moeDecoder["model_type"] = "qwen4_moe_text"
+        moeDecoder["num_hidden_layers"] = 40
+        moeDecoder["hidden_size"] = 2048
+        let wrapper: [String: Any] = ["model_type": "qwen4_moe", "text_config": moeDecoder]
+        try JSONSerialization.data(withJSONObject: wrapper).write(to: directory.appendingPathComponent("config.json"))
+        let positions = 32768
+        let attention = Int64(10 * positions * 2 * 2 * 256 * 2)
+        let statePerLayer: Int64 = 48 * 128 * 128 * 4
+        let convWidth: Int64 = 2 * 16 * 128 + 48 * 128
+        let convPerLayer: Int64 = 3 * convWidth * 2
+        let recurrent: Int64 = 30 * (statePerLayer + convPerLayer)
+        let indexer = Int64(10 * 128 * (positions + positions / 4) * 2)
+        let pleConv: Int64 = 2048 * 4 * 9 * 2
+        let pleHistory: Int64 = 2 * 4
+        let state = attention + recurrent + indexer + pleConv + pleHistory
+        let expected = max(512 << 20, state + state / 4)
+        let actual = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: 9_640_000_000, modelDirectory: directory,
+            kvRetentionCap: nil, requestPositionLimit: positions)
+        #expect(actual == expected)
+    }
+
     @Test("omitted Qwen dimensions match runtime defaults")
     func defaultDimensions() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

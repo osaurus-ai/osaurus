@@ -167,11 +167,37 @@ struct ModelRuntimeIsHybridTests {
             "gemma-4-e2b-it-4bit-osaurus",
             "JANGQ-AI/DeepSeekV4-Flash-JANG_2L",  // dense bf16, not Mamba
             "dealignai/Mistral-Small-4-119B-JANG_2L-CRACK",
+            "OsaurusAI/Raptor-0.7-4B-JANG_6M",  // dense Spark-X2.6, not qwen4_moe
             "foundation",  // Apple's built-in
         ] {
             #expect(
                 !ModelRuntime.isKnownHybridModel(name: id),
                 "dense family must NOT flip setHybrid: \(id)"
+            )
+        }
+    }
+
+    @Test("Raptor 1.0 (qwen4_moe GDN+QSA hybrid) flips setHybrid while Raptor 0.x stays false")
+    func raptor1_isHybrid() {
+        for id in [
+            "OsaurusAI/Raptor-1.0-Preview-JANGHT",
+            "raptor-1.0-preview-janght",
+            "OsaurusAI/Raptor-1.0-35B-A3B-JANGHT",
+            "raptor_1.0_janght",
+        ] {
+            #expect(
+                ModelRuntime.isKnownHybridModel(name: id),
+                "Raptor 1.x qwen4_moe must flip setHybrid: \(id)"
+            )
+        }
+        for nonHybrid in [
+            "OsaurusAI/Raptor-0.7-4B-JANG_6M",
+            "OsaurusAI/Raptor-0.6-4B-JANG_6M",
+            "OsaurusAI/Raptor-v0.5-8B-A1B-JANG_6M",
+        ] {
+            #expect(
+                !ModelRuntime.isKnownHybridModel(name: nonHybrid),
+                "Raptor 0.x must NOT flip setHybrid: \(nonHybrid)"
             )
         }
     }
