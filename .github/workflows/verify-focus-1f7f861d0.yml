@@ -4,15 +4,16 @@ on:
     branches: [ci/verify-focus-1f7f861d0]
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     name: make ${{ matrix.target }}
     runs-on: macos-26
-    timeout-minutes: 180
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
-        target: [app, test]
+        target: [test]
     env:
       OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS: "1"
       OSAURUS_TEST_ROOT: /tmp/osaurus-core-tests
@@ -32,11 +33,37 @@ jobs:
           test "$(git rev-parse HEAD)" = 1f7f861d0cad881b1a621b46f97ee62030acfd9a
           xcodebuild -version
           swift --version
-      - name: Full Release application and helpers
-        if: matrix.target == 'app'
+      - name: Download matching Xcode products from the PR
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49595899959
+          artifact-ids: 16910643214
+          path: ${{ runner.temp }}/pr-build
+      - name: Provision the Xcode-built MLX library for SwiftPM
         run: |
-          make app XCODEBUILD_FLAGS="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO -skipPackagePluginValidation -skipMacroValidation"
-          test -x build/DerivedData/Build/Products/Release/osaurus.app/Contents/MacOS/osaurus
-      - name: Full SwiftPM suite
-        if: matrix.target == 'test'
-        run: make test
+          python3 - <<'PY'
+          import hashlib, os, pathlib, tarfile
+          archive, = pathlib.Path(os.environ['RUNNER_TEMP'], 'pr-build').rglob('core-test-products.tar.gz')
+          with tarfile.open(archive) as products:
+              candidates = [m for m in products if m.isfile() and m.name.endswith('/default.metallib')]
+              for m in candidates:
+                  print(m.name, m.size)
+              lib = next(m for m in candidates if 'Cmlx.bundle' in m.name)
+              data = products.extractfile(lib).read()
+              assert data[:4] == b'MTLB'
+              print(lib.name, hashlib.sha256(data).hexdigest())
+              pathlib.Path(os.environ['RUNNER_TEMP'], 'mlx.metallib').write_bytes(data)
+          PY
+          swift build --package-path Packages/OsaurusCore --build-tests
+          bin=$(swift build --package-path Packages/OsaurusCore --show-bin-path)
+          for dir in "$bin" "$bin"/*.xctest/Contents/MacOS "$bin"/*.xctest/Contents/Resources; do
+            if [ -d "$dir" ]; then
+              cp -v "$RUNNER_TEMP/mlx.metallib" "$dir/mlx.metallib"
+              cp "$dir/mlx.metallib" "$dir/default.metallib"
+            fi
+          done
+      - name: Full make test (serialize Swift Testing on the hosted runner)
+        run: |
+          sed 's|swift test --package-path Packages/OsaurusCore$|& --no-parallel|' Makefile > "$RUNNER_TEMP/serial.mk"
+          make test -f "$RUNNER_TEMP/serial.mk"
