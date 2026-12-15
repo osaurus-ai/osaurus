@@ -7,7 +7,6 @@
 //  actions. docs/DEVELOPER_MENU.md explains the Developer menu's conditions.
 //
 
-import Combine
 import OsaurusRepository
 import SwiftUI
 
@@ -104,45 +103,18 @@ public struct InstanceMenu: View {
 
 // MARK: - Developer
 
-/// Whether Osaurus ▸ Developer shows: development builds only, and there it
-/// follows the Developer Tools switch in the Settings sidebar without a
-/// relaunch.
-@MainActor
-final class DeveloperMenuState: ObservableObject {
-    static let shared = DeveloperMenuState()
-
-    static var conditionsMet: Bool {
-        DeveloperCondition.developmentBuild.isMet && DeveloperCondition.developerSwitch.isMet
-    }
-
-    @Published private(set) var isVisible = DeveloperMenuState.conditionsMet
-    private var observer: AnyCancellable?
-
-    private init() {
-        observer = NotificationCenter.default.publisher(for: SidebarSectionExpansion.changed)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refresh() }
-    }
-
-    func refresh() {
-        let visible = Self.conditionsMet
-        if visible != isVisible { isVisible = visible }
-    }
-}
-
-/// Osaurus ▸ Developer. Shown only in development builds while the Developer
-/// Tools switch is on;
-/// each item may add a condition of its own (see docs/DEVELOPER_MENU.md).
-/// Item titles stay in English: these are tools for testing Osaurus.
+/// Osaurus ▸ Developer. Shown in every development build and never in other
+/// builds; each item may add a condition of its own (see
+/// docs/DEVELOPER_MENU.md). Item titles stay in English: these are tools for
+/// testing Osaurus.
 public struct DeveloperMenu: View {
-    @ObservedObject private var state = DeveloperMenuState.shared
     @AppStorage(OnboardingChoreography.speedKey) private var pace: Double = 1
     @AppStorage(OnboardingScene.hourOverrideKey) private var sceneHour: Int?
 
     public init() {}
 
     public var body: some View {
-        if state.isVisible {
+        if DeveloperCondition.developmentBuild.isMet {
             Menu {
                 developerButton("Reset Onboarding", AppMenuSymbol.resetOnboarding) {
                     AppDelegate.shared?.developerResetOnboarding()

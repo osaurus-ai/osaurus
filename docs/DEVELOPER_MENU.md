@@ -2,9 +2,9 @@
 
 The Developer submenu in the Osaurus (app) menu holds tools for testing
 Osaurus itself: resetting onboarding, replaying announcements, and similar.
-It appears only in development builds (run from Xcode), and there only while
-the **Developer Tools** switch in the Settings sidebar is on. Release, beta
-and nightly builds never show it.
+It appears in every development build (run from Xcode), whatever the
+**Developer Tools** switch in the Settings sidebar says. Release, beta and
+nightly builds never show it.
 
 Code: `DeveloperMenu` in
 `Packages/OsaurusCore/Views/Common/AppMenus.swift`. Conditions:
@@ -12,13 +12,12 @@ Code: `DeveloperMenu` in
 
 ## Conditions
 
-The whole menu needs **Development build only** and **Developer switch on**
-(`DeveloperMenuState.conditionsMet`). An item can add one more condition on
-top.
+The whole menu needs **Development build only**. An item can add one more
+condition on top.
 
 | Condition | `DeveloperCondition` case | True when |
 |---|---|---|
-| Developer switch on | `.developerSwitch` | The Developer Tools switch on the Settings sidebar heading is on (`SidebarSectionExpansion.isDeveloperToolsOn`). The menu appears and disappears as it changes, without a relaunch. |
+| Developer switch on | `.developerSwitch` | The Developer Tools switch on the Settings sidebar heading is on (`SidebarSectionExpansion.isDeveloperToolsOn`). An item gated on it must re-check on `SidebarSectionExpansion.changed` to update without a relaunch. |
 | Development build only | `.developmentBuild` | The app was built with `DEBUG`, i.e. run from Xcode. |
 | Nightly builds only | `.nightlyBuild` | The version contains `-nightly.` (for example `1.0.18-nightly.4312`). |
 | Beta or Nightly update channel | `.betaOrNightlyChannel` | Settings → General → Update Channel is Beta or Nightly. |
@@ -46,7 +45,7 @@ so every gated item stays listed here.
    every build: don't wrap it in `#if DEBUG`, because the menu already checks
    `.developmentBuild`.
 2. Wrap the item in `if DeveloperCondition.<case>.isMet` when it needs more
-   than the switch. If no case fits, add one to `DeveloperCondition` and a
+   than a development build. If no case fits, add one to `DeveloperCondition` and a
    row to the conditions table.
 3. Give it an icon from `AppMenuSymbol` and a `MenuLabel`.
 4. Titles stay in English, because these are testing tools. Anything meant
