@@ -3,6 +3,40 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>1.0.22</title>
+            <pubDate>Mon, 14 Dec 2026 14:49:57 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>1.0.22</sparkle:version>
+            <sparkle:shortVersionString>1.0.22</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.22/Osaurus-1.0.22.dmg" length="137747477" type="application/octet-stream" sparkle:edSignature="rQ998EMVm6cEpascOqGMxTaYVbmzjdZM8SDJjoR3iKtlmCJojZfQcfmbVukHgDivuPN3FpwIOTlA8WStGGQ/Ag=="/>
+            <description sparkle:format="markdown"><![CDATA[
+## What's Changed
+* fix(chat): resolve local file links safely and prevent Launch Services -50 error by @tpae in https://github.com/osaurus-ai/osaurus/pull/3741
+* feat(image): add Qwen-Image-2.1 2K aspect-ratio presets and custom Width/Height controls by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3742
+* Add widget: Add another… once placed; Architect draft menu: short Undo, read-only while trying by @tpae in https://github.com/osaurus-ai/osaurus/pull/3745
+* UI polish: privacy review, per-chat approvals, toast, Voice, Spaces, Sandbox by @universenz in https://github.com/osaurus-ai/osaurus/pull/3721
+* fix(runtime): pin vmlx-swift a996ba914 (Sentry 3FJ/4JB/48K + Unlimited-SVG MXFP8/JANG_4K) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3746
+* Osaurus Cloud: prices, model browser and Wallet & Credits redesign by @tpae in https://github.com/osaurus-ai/osaurus/pull/3748
+* Sync: choose which devices can use this Mac, and ignore control values with a bad signature by @tpae in https://github.com/osaurus-ai/osaurus/pull/3749
+* Fix 9 recent UI, runtime, sandbox, provider, and file-history bugs by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3752
+* fix(chat): keep reasoning effort adjustable for an agent-locked model by @tpae in https://github.com/osaurus-ai/osaurus/pull/3753
+* fix(compaction): honor bundle sampling defaults, server output limit, and full modelId for local compaction (#3756) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3757
+* Docs: mobile contract covers Can Use This Mac and the pairing link prompt by @tpae in https://github.com/osaurus-ai/osaurus/pull/3755
+* Skills: one catalog for skills and packs, and agents that can ask to add a skill by @tpae in https://github.com/osaurus-ai/osaurus/pull/3761
+* Tests never touch your real Osaurus data or Keychain by @tpae in https://github.com/osaurus-ai/osaurus/pull/3769
+* Tests: fix lock-order deadlock that hangs full local swift test runs by @universenz in https://github.com/osaurus-ai/osaurus/pull/3759
+* i18n(ja): continue Japanese localization (Sandbox services, batch 18) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3760
+* Sync: don't send the Mac's file paths with artifacts by @tpae in https://github.com/osaurus-ai/osaurus/pull/3770
+* i18n(ja): continue Japanese localization (Event services, batch 19) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3768
+* Sync: osaurus-sync 0.2.0-beta.3, device grants (Phase 4, version 2 off in release builds), Remove Device dialog, and QR codes every iPhone can read (#3763) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3754
+
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.21...1.0.22
+]]></description>
+        </item>
+        <item>
             <title>1.0.21</title>
             <pubDate>Fri, 11 Dec 2026 18:22:54 +0000</pubDate>
             <sparkle:channel>release</sparkle:channel>

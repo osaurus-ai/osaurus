@@ -78,6 +78,15 @@ struct SyncVersion2Tests {
     }
 
     @Test
+    func aReleaseBuildHidesOnlyTheOfferNotAnAccountAlreadyOnVersionTwo() {
+        let offered = SyncVersion2.isOffered(SyncConfiguration(), appVersion: "1.0.23")
+        #expect(!offered)
+        #expect(card(offered: offered) == .hidden)
+        #expect(card(offered: offered, version: 2, holds: true) == .savePhrase([]))
+        #expect(card(offered: offered, version: 2) == .hidden)
+    }
+
+    @Test
     func devicesOnOldBuildsBlockTheUpgradeByName() {
         #expect(card(blockers: [oldMac]) == .blocked([oldMac]))
     }

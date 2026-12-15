@@ -12,7 +12,7 @@
         "Give just the final answer for 34 times 29.",
         "Explain step by step: is 391 divisible by 17?"
       ],
-      "maxTokens": 256,
+      "maxTokens": 1024,
       "thinkingPerTurn": [false, true, false, true],
       "maxFootprintGrowthMb": 1280,
       "gatePeakFootprintToResolvedBudget": true,

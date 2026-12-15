@@ -217,9 +217,9 @@ private struct AssignedBaseKeyboardButton: ViewModifier {
             .focusable(enabled).focused($focused).focusEffectDisabled()
             .assignedBaseFocusRing(family, visible: focused && enabled && !descendantFocused,
                 radius: theme.assignedMetric("component.library.\(family).radius", fallback: theme.radius.medium))
-            .onKeyPress(.space) {
-                guard enabled, !descendantFocused else { return .ignored }
-                action()
+            .onKeyPress(keys: [.space]) { key in
+                guard enabled, !descendantFocused, key.isUnmodified else { return .ignored }
+                if key.phase == .down { action() }
                 return .handled
             }
             .onAppear { restoreRequestedFocus() }

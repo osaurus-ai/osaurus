@@ -93,13 +93,18 @@ Template parameters (JSON) passes an object to a supporting model's own chat tem
 
 ## Keyboard shortcuts
 
-Every shortcut is in the menu bar, and Help ▸ Keyboard Shortcuts (⌘/, or `/help` in chat) lists them all with a search field.
+Help ▸ Keyboard Shortcuts (⌘/, or `/help` in chat) lists menu commands and keys that apply only in a particular window or field.
+
+**Escape cancels, never closes Chat.** It dismisses the current interaction first (for example a picker, prompt, search, edit or voice recording). Otherwise it stops the visible chat or workflow run, just like Stop or ⌘. With nothing to cancel, your conversation and draft stay in place. Use ⌘[ to go back and ⌘W to close a tab. Closing is different from stopping: active work can continue in the background.
+
+**Follow up:** With suggestions visible, press Shift-Tab from the message field, use ↑ / ↓ to choose a question, and press Return or Space to insert it. Tab returns to the message field without inserting. Selecting a suggestion adds it to the end of your draft, keeping existing text and attachments. Edit it or use Undo, then press Return or click Send when ready.
 
 - Tabs and windows: **New Chat** ⌘N (with **⌘+N Starts a New Chat in the Current Window** off, ⌘N is **New Window** and New Chat has no key), **New Tab** ⌘T, **New Window** ⇧⌘N, **Reopen Closed Tab** ⇧⌘T, **Close Tab** ⌘W, **Show Next Tab** / **Show Previous Tab** ⌃⇥ / ⌃⇧⇥ (⇧⌘] / ⇧⌘[ also work), ⌘1…⌘8 for that tab and ⌘9 for the last one.
 - Edit ▸ Find: **Find…** ⌘F (on the Settings page it jumps to Search Settings), **Find Next** ⌘G, **Find Previous** ⇧⌘G, **Search Chats** ⌥⌘F (opens the sidebar on its search field).
 - View: **Toggle Sidebar** ⌃⌘S (⌘B still works), **Toggle Context Panel** ⌃⌘I, **Back** ⌘[, **Zoom In** / **Zoom Out** / **Actual Size** ⌘= / ⌘- / ⌘0.
 - Chat menu: **Stop Generating** ⌘., **Focus Message Field** ⌘L, **Next Agent** / **Previous Agent** ⌥⌘↓ / ⌥⌘↑, **Toggle Voice Detection** ⌃⌘V.
-- Message field: Return sends, Shift-Return adds a line, ↑ / ↓ recall sent messages, `/` opens commands and `@` mentions a file. Escape closes the open menu, prompt or panel first, then the window.
+- Navigation: Tab and Shift-Tab move between controls. In sidebars, ↑ / ↓ move focus without opening a row, Home / End jump to the first or last row, and ← / → fold or expand a group. Return opens the focused row. On a selectable chat, Space toggles its checkmark. In the tab strip, use ← / → to focus a visible tab, then Return to open it.
+- Message field: Return sends, Shift-Return adds a line. ↑ / ↓ move through wrapped lines and recall sent messages at the first or last line. `/` opens commands and `@` mentions a file; ↑ / ↓ highlight a result, Return chooses it and Escape dismisses the list without removing your text. While composing text with an input method, Escape belongs to that input method.
 - Workflows: **New Workflow** ⌘N in the Workflows library, **Run Workflow** ⌘Return on a workflow's page.
 
 ## Tips

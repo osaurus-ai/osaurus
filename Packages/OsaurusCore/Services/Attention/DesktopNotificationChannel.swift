@@ -28,6 +28,8 @@ final class DesktopNotificationChannel: NotificationChannel {
         /// Allow / Allow for This Conversation / Deny: any request that
         /// offers a conversation grant, a teammate's or this Mac's.
         case approvalForConversation = "OSU_ATTENTION_OWNER_APPROVAL"
+        case tool = "OSU_ATTENTION_TOOL"
+        case toolForConversation = "OSU_ATTENTION_TOOL_CONVERSATION"
         case reply = "OSU_ATTENTION_REPLY"
         case open = "OSU_ATTENTION_OPEN"
     }
@@ -36,16 +38,19 @@ final class DesktopNotificationChannel: NotificationChannel {
         case approve = "OSU_ATTENTION_APPROVE"
         case allowForConversation = "OSU_ATTENTION_ALLOW_CONVERSATION"
         case deny = "OSU_ATTENTION_DENY"
+        case open = "OSU_ATTENTION_OPEN_TOOL"
         case reply = "OSU_ATTENTION_REPLY_TEXT"
     }
 
     /// Posts and removals; replaced in tests.
-    var poster: (UNNotificationRequest) -> Void = { request in
+    lazy var poster: (UNNotificationRequest) -> Void = { [weak self] request in
         let attentionId = (request.content.userInfo[DesktopNotificationChannel.userInfoKey] as? String)
             .flatMap(UUID.init(uuidString:))
         NotificationService.shared.add(request) {
             guard let attentionId else { return true }
-            return AttentionCenter.shared.pending.contains { $0.id == attentionId }
+            guard let item = AttentionCenter.shared.pending.first(where: { $0.id == attentionId }) else { return false }
+            // Authorization may have completed after the user returned.
+            return item.kind != .toolApproval || self?.shouldDeliver(item) == true
         }
     }
     var remover: ([String]) -> Void = { NotificationService.shared.removeDelivered(identifiers: $0) }
@@ -53,6 +58,9 @@ final class DesktopNotificationChannel: NotificationChannel {
     var appIsActive: () -> Bool = { NSApp?.isActive ?? false }
 
     func shouldDeliver(_ item: AttentionItem) -> Bool {
+        // The approval panel is itself the foreground alert, regardless of
+        // the general preference for banners while Osaurus is active.
+        if item.kind == .toolApproval { return !appIsActive() }
         let prefs = NotificationPreferencesStore.snapshot()
         if prefs.desktopOnlyWhenInactive, appIsActive(), item.hasInlineCard { return false }
         if let sessionId = item.sessionId, ChatWindowManager.shared.isSessionFrontmost(sessionId) { return false }
@@ -77,6 +85,9 @@ final class DesktopNotificationChannel: NotificationChannel {
     static func identifier(_ id: UUID) -> String { "attention-\(id.uuidString)" }
 
     static func category(for item: AttentionItem) -> Category {
+        if item.kind == .toolApproval, item.actions.contains(.approve) {
+            return item.actions.contains(.allowForConversation) ? .toolForConversation : .tool
+        }
         if item.actions.contains(.allowForConversation) { return .approvalForConversation }
         if item.actions.contains(.approve) { return .approval }
         if item.actions.contains(.reply) { return .reply }
@@ -92,6 +103,7 @@ final class DesktopNotificationChannel: NotificationChannel {
             options: []
         )
         let deny = UNNotificationAction(identifier: Action.deny.rawValue, title: L("Deny"), options: [.destructive])
+        let open = UNNotificationAction(identifier: Action.open.rawValue, title: L("Open"), options: [.foreground])
         let reply = UNTextInputNotificationAction(
             identifier: Action.reply.rawValue,
             title: L("Reply"),
@@ -100,6 +112,12 @@ final class DesktopNotificationChannel: NotificationChannel {
             textInputPlaceholder: L("Your answer")
         )
         return [
+            UNNotificationCategory(
+                identifier: Category.tool.rawValue, actions: [approve, deny, open], intentIdentifiers: [],
+                options: [.customDismissAction]),
+            UNNotificationCategory(
+                identifier: Category.toolForConversation.rawValue, actions: [approve, allowConversation, deny, open],
+                intentIdentifiers: [], options: [.customDismissAction]),
             UNNotificationCategory(
                 identifier: Category.approval.rawValue, actions: [approve, deny], intentIdentifiers: [],
                 options: [.customDismissAction]),
@@ -151,7 +169,13 @@ final class DesktopNotificationChannel: NotificationChannel {
                 resolution = AttentionResolution(
                     outcome: .replied, surface: .desktop, decidedBy: owner,
                     replyText: String(text.prefix(AttentionLimits.textCharacters)))
-            case nil:
+            case .open, nil:
+                if item.kind == .toolApproval {
+                    guard item.state == .pending, actionIdentifier.isEmpty || actionIdentifier == Action.open.rawValue
+                    else { return }
+                    ToolPermissionPromptService.openFromNotification(id: id)
+                    return
+                }
                 // Default click: open where the item lives. Non-blocking
                 // items are dismissed by opening them.
                 AttentionOpener.open(item)

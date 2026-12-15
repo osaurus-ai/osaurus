@@ -437,4 +437,38 @@ struct DatabaseToolsTests {
             #expect(resolved.url.path == dest.path)
         }
     }
+
+    @Test
+    func defineViewDefaultsOptionalRenderHintAndRefresh() async throws {
+        // Schema only requires `name` and `sql`; omitting or passing empty
+        // `render_hint` / `refresh` must default cleanly to `"table"` / `"manual"`.
+        if case .object(let schema) = DBDefineViewTool().parameters,
+            case .array(let required) = schema["required"]
+        {
+            #expect(required == [.string("name"), .string("sql")])
+        } else {
+            Issue.record("expected required array on db_define_view schema")
+        }
+
+        try await ChatExecutionContext.$currentAgentId.withValue(UUID()) {
+            let created = try await DBCreateTableTool().execute(
+                argumentsJSON: #"{"name":"metrics","purpose":"view defaults test","columns":[{"name":"val","type":"INTEGER"}]}"#
+            )
+            #expect(ToolEnvelope.isSuccess(created))
+
+            let omitted = try await DBDefineViewTool().execute(
+                argumentsJSON: #"{"name":"v_omitted","sql":"SELECT val FROM metrics"}"#
+            )
+            #expect(ToolEnvelope.isSuccess(omitted))
+            #expect(omitted.contains("\"render_hint\":\"table\""))
+            #expect(omitted.contains("\"refresh\":\"manual\""))
+
+            let blank = try await DBDefineViewTool().execute(
+                argumentsJSON: #"{"name":"v_blank","sql":"SELECT val FROM metrics","render_hint":"","refresh":"   "}"#
+            )
+            #expect(ToolEnvelope.isSuccess(blank))
+            #expect(blank.contains("\"render_hint\":\"table\""))
+            #expect(blank.contains("\"refresh\":\"manual\""))
+        }
+    }
 }

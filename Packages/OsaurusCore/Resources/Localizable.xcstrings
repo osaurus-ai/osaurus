@@ -1,6 +1,202 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Scroll Bars" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scrollbalken"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "스크롤 막대"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Полосы прокрутки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "滚动条"
+          }
+        }
+      }
+    },
+    "Follow macOS" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wie macOS"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "macOS 설정 따르기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Как в macOS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "跟随 macOS"
+          }
+        }
+      }
+    },
+    "When Scrolling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beim Scrollen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "스크롤할 때"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "При прокрутке"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "滚动时"
+          }
+        }
+      }
+    },
+    "Chat Minimap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chat-Minikarte"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 미니맵"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Мини-карта чата"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天缩略图"
+          }
+        }
+      }
+    },
+    "Planning a trip" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reise planen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "여행 계획"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Планирование поездки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "规划行程"
+          }
+        }
+      }
+    },
+    "When Scrolling hides them until you scroll. macOS's Always setting still wins." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„Beim Scrollen“ blendet sie aus, bis du scrollst. Die macOS-Einstellung „Immer“ hat weiterhin Vorrang."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "‘스크롤할 때’는 스크롤하기 전까지 숨깁니다. macOS의 ‘항상’ 설정이 여전히 우선합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "«При прокрутке» скрывает их, пока вы не прокрутите. Настройка macOS «Всегда» по-прежнему имеет приоритет."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“滚动时”会隐藏滚动条，直到你滚动。macOS 的“始终”设置仍然优先。"
+          }
+        }
+      }
+    },
+    "Message markers at the right edge of a chat. Hover them to jump to any message." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichtenmarkierungen am rechten Rand eines Chats. Fahre mit dem Zeiger darüber, um zu einer Nachricht zu springen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 오른쪽 가장자리에 있는 메시지 표시입니다. 포인터를 올려 원하는 메시지로 이동하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Метки сообщений у правого края чата. Наведите на них указатель, чтобы перейти к любому сообщению."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天右侧边缘的消息标记。将指针悬停在上面即可跳转到任意消息。"
+          }
+        }
+      }
+    },
     "1 more in Browse" : {
 
     },
@@ -2649,36 +2845,36 @@
         }
       }
     },
-    "Your devices move to the new account version, which can't be undone. Devices that are offline get it when they next connect. After 30 days, versions of Osaurus from before the upgrade stop syncing." : {
+    "Account version 2 is in beta. Your devices move to it, which can't be undone. Devices that are offline get it when they next connect. After 30 days, versions of Osaurus from before the upgrade stop syncing." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Deine Geräte wechseln zur neuen Kontoversion. Das lässt sich nicht rückgängig machen. Offline-Geräte erhalten sie bei der nächsten Verbindung. Nach 30 Tagen synchronisieren Osaurus-Versionen von vor dem Upgrade nicht mehr."
+            "value" : "Kontoversion 2 ist eine Beta. Deine Geräte wechseln zu ihr. Das lässt sich nicht rückgängig machen. Offline-Geräte erhalten sie bei der nächsten Verbindung. Nach 30 Tagen synchronisieren Osaurus-Versionen von vor dem Upgrade nicht mehr."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "기기가 새 계정 버전으로 전환되며 되돌릴 수 없습니다. 오프라인 기기는 다음에 연결될 때 적용됩니다. 30일 후에는 업그레이드 이전 버전의 Osaurus가 동기화를 멈춥니다."
+            "value" : "계정 버전 2는 베타입니다. 기기가 이 버전으로 전환되며 되돌릴 수 없습니다. 오프라인 기기는 다음에 연결될 때 적용됩니다. 30일 후에는 업그레이드 이전 버전의 Osaurus가 동기화를 멈춥니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ваши устройства перейдут на новую версию учётной записи, это нельзя отменить. Устройства не в сети получат её при следующем подключении. Через 30 дней версии Osaurus до обновления перестанут синхронизироваться."
+            "value" : "Версия 2 учётной записи — бета. Ваши устройства перейдут на неё, это нельзя отменить. Устройства не в сети получат её при следующем подключении. Через 30 дней версии Osaurus до обновления перестанут синхронизироваться."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的设备将迁移到新的账户版本，此操作无法撤销。离线设备会在下次连接时获得更新。30 天后，升级之前的 Osaurus 版本将停止同步。"
+            "value" : "账户版本 2 为测试版。你的设备将迁移到该版本，此操作无法撤销。离线设备会在下次连接时获得更新。30 天后，升级之前的 Osaurus 版本将停止同步。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的裝置將遷移到新的帳號版本，此操作無法復原。離線裝置會在下次連線時取得更新。30 天後，升級之前的 Osaurus 版本將停止同步。"
+            "value" : "帳號版本 2 為測試版。你的裝置將遷移到該版本，此操作無法復原。離線裝置會在下次連線時取得更新。30 天後，升級之前的 Osaurus 版本將停止同步。"
           }
         }
       }
@@ -2989,36 +3185,36 @@
         }
       }
     },
-    "Upgrade Account Security" : {
+    "Upgrade Account Security (Beta)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Kontosicherheit upgraden"
+            "value" : "Kontosicherheit upgraden (Beta)"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "계정 보안 업그레이드"
+            "value" : "계정 보안 업그레이드 (베타)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Повысить безопасность учётной записи"
+            "value" : "Повысить безопасность учётной записи (бета)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "升级账户安全性"
+            "value" : "升级账户安全性（测试版）"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "升級帳號安全性"
+            "value" : "升級帳號安全性（測試版）"
           }
         }
       }
@@ -5301,7 +5497,13 @@
     "That isn't valid JSON. Check the brackets and quotes." : {
 
     },
+    "That model can't chat. Choose a chat model for this step." : {
+
+    },
     "That model isn't available on this Mac." : {
+
+    },
+    "That model makes images. Choose a chat model for this step." : {
 
     },
     "The automation gives %@ a value the workflow does not accept." : {
@@ -30587,6 +30789,12 @@
             "value" : "[Geheimnis]"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "[シークレット]"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48520,6 +48728,12 @@
             "value" : "1 artifact"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1アーティファクト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -49434,6 +49648,12 @@
             "value" : "1 item installed"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1件インストール済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -49883,6 +50103,12 @@
             "value" : "1 plugin available"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグイン1件利用可能"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -50282,6 +50508,12 @@
             "value" : "1 skill"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1スキル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -50314,6 +50546,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "1 skill available"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スキル1件利用可能"
           }
         },
         "ko" : {
@@ -60736,6 +60974,12 @@
             "value" : "Token hinzufügen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "トークンを追加"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69823,6 +70067,12 @@
             "value" : "Für alle Agenten immer erlauben…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのエージェントで常に許可…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69892,6 +70142,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Immer erlauben…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "常に許可…"
           }
         },
         "ko" : {
@@ -78295,6 +78551,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Autorenname"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作者名"
           }
         },
         "ko" : {
@@ -87185,6 +87447,12 @@
             "value" : "Built into Osaurus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus に組み込み済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -91669,6 +91937,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Änderungsprotokoll"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更履歴"
           }
         },
         "ko" : {
@@ -98277,6 +98551,12 @@
             "value" : "Festlegen, was jedes Tool darf"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "各ツールに許可する操作を選択"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -98887,6 +99167,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Wählen…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択…"
           }
         },
         "ko" : {
@@ -100389,6 +100675,9 @@
           }
         }
       }
+    },
+    "Click Allow in the macOS prompt so Osaurus can list it." : {
+
     },
     "Click a word to change it." : {
 
@@ -105247,6 +105536,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zugangsdaten konfigurieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレットを設定"
           }
         },
         "ko" : {
@@ -116988,6 +117283,12 @@
             "value" : "Create Custom Tool"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムツールを作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -121345,6 +121646,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ablehnen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "拒否"
           }
         },
         "ko" : {
@@ -134275,6 +134582,12 @@
             "value" : "z.B. pip install -r requirements.txt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: pip install -r requirements.txt"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -135828,6 +136141,12 @@
             "value" : "Edit Custom Tool"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムツールを編集"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -136717,6 +137036,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geheimnisse bearbeiten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレットを編集"
           }
         },
         "ko" : {
@@ -149222,6 +149547,12 @@
             "value" : "External source"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "外部ソース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -150256,6 +150587,12 @@
             "value" : "Plugin konnte nicht geladen werden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグインを読み込めませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -151145,6 +151482,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Repository-Informationen werden abgerufen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リポジトリ情報を取得中"
           }
         },
         "ko" : {
@@ -152558,6 +152901,12 @@
             "value" : "Filter by source"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ソースで絞り込み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -152590,6 +152939,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Filter by status"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ステータスで絞り込み"
           }
         },
         "ko" : {
@@ -154972,6 +155327,9 @@
       }
     },
     "Folders" : {
+
+    },
+    "Folders can't be attached. Attach the files inside instead." : {
 
     },
     "Folders it uses" : {
@@ -163711,6 +164069,12 @@
             "value" : "Hat eine Homepage"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ホームページあり"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -168077,6 +168441,12 @@
             "value" : "HTTP Routen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTP ルート"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -172026,6 +172396,12 @@
             "value" : "Import Complete"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート完了"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -172133,6 +172509,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import fehlgeschlagen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート失敗"
           }
         },
         "ko" : {
@@ -172243,6 +172625,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von GitHub importieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub からインポート"
           }
         },
         "ko" : {
@@ -172538,6 +172926,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート済み"
           }
         },
         "ko" : {
@@ -173083,6 +173477,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importiere…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート中..."
           }
         },
         "ko" : {
@@ -178274,6 +178674,12 @@
             "value" : "Installiert ausgewählte Plugins"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択したプラグインをインストール中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -183290,6 +183696,12 @@
             "value" : "Schlüssel erforderlich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キーが必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -187761,6 +188173,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Links"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リンク"
           }
         },
         "ko" : {
@@ -197562,6 +197980,12 @@
             "value" : "MCP servers need manual setup"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP サーバーには手動セットアップが必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -197602,6 +198026,12 @@
             "value" : "MCP servers need OAuth sign-in"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP サーバーには OAuth サインインが必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -197640,6 +198070,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "MCP servers need tokens"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP サーバーにはトークンが必要です"
           }
         },
         "ko" : {
@@ -207466,6 +207902,12 @@
             "value" : "Nativ"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ネイティブ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -210700,6 +211142,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neues Tool"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいツール"
           }
         },
         "ko" : {
@@ -216959,6 +217407,12 @@
             "value" : "Mit diesem Plugin wurden keine MCP-Anbieter ausgeliefert."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このプラグインには MCP プロバイダは含まれていません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -219451,6 +219905,12 @@
             "value" : "Mit diesem Plugin wurden keine Zeitpläne ausgeliefert."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このプラグインにはスケジュールは含まれていません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -220186,6 +220646,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit diesem Plugin wurden keine Skills ausgeliefert."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このプラグインにはスキルは含まれていません。"
           }
         },
         "ko" : {
@@ -223060,6 +223526,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht importierbar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポートできません"
           }
         },
         "ko" : {
@@ -226724,6 +227196,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Official"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "公式"
           }
         },
         "ko" : {
@@ -240538,6 +241016,12 @@
             "value" : "Paketname (z.B. python3)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パッケージ名（例: python3）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -242225,6 +242709,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Füge eine Repository-URL ein, um loszulegen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開始するにはリポジトリ URL を貼り付けてください"
           }
         },
         "ko" : {
@@ -268756,6 +269246,12 @@
             "value" : "README"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "README"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -283974,6 +284470,12 @@
             "value" : "Restart the stdio MCP subprocess"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stdio MCP サブプロセスを再起動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -296272,6 +296774,12 @@
             "value" : "Sandbox unavailable — stdio MCP skipped"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスを利用できないため stdio MCP をスキップしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -299465,6 +299973,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Scheduled agents"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スケジュール済みエージェント"
           }
         },
         "ko" : {
@@ -310411,6 +310925,12 @@
             "value" : "Einrichtungsbefehl"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "セットアップコマンド"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -313183,6 +313703,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kurzbeschreibung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "短い説明"
           }
         },
         "ko" : {
@@ -317950,6 +318476,12 @@
             "value" : "Schlüsseländerung erfolgt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "署名キーが変更されました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -320705,6 +321237,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Some items failed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一部の項目が失敗しました"
           }
         },
         "ko" : {
@@ -325599,6 +326137,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Stdio MCP servers need env vars"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stdio MCP サーバーには環境変数が必要です"
           }
         },
         "ko" : {
@@ -347348,6 +347892,12 @@
             "value" : "These artifacts couldn't be installed:"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次のアーティファクトをインストールできませんでした:"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -348099,6 +348649,47 @@
     },
     "this agent" : {
 
+    },
+    "This action can't be undone. Changes can't be restored from File Changes. Too large to snapshot: %@" : {
+      "comment" : "Tool approval warning. The placeholder contains one or more folder paths.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Aktion kann nicht rückgängig gemacht werden. Änderungen können nicht über „Dateiänderungen“ wiederhergestellt werden. Zu groß für einen Schnappschuss: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この操作は取り消せません。「ファイルの変更」から変更を復元することはできません。サイズが大きすぎてスナップショットを作成できません：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 작업은 실행 취소할 수 없습니다. 파일 변경 사항에서 변경 내용을 복원할 수 없습니다. 크기가 너무 커서 스냅샷을 만들 수 없습니다: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Это действие нельзя отменить. Восстановить данные через раздел «Изменения файлов» не получится. Слишком большой объём для создания снимка: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此操作无法撤销。你无法通过“文件更改”恢复这些更改。以下文件夹过大，无法创建快照：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此操作無法復原。你無法透過「檔案更改」還原這些更改。以下資料夾過大，無法建立快照：%@"
+          }
+        }
+      }
     },
     "This agent" : {
 
@@ -368116,6 +368707,12 @@
             "value" : "URL oder Repository"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "URL またはリポジトリ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -377664,6 +378261,12 @@
             "value" : "Web-App"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web アプリ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -379869,6 +380472,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was dieses Tool macht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このツールの機能"
           }
         },
         "ko" : {
@@ -392293,6 +392902,9 @@
         }
       }
     },
+    "Your iPhone wants to open %@" : {
+
+    },
     "Your Items" : {
       "localizations" : {
         "de" : {
@@ -401126,30 +401738,198 @@
         }
       }
     },
-    "Close a Menu, Prompt or Panel, Then the Window" : {
+    "Keyboard Navigation" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Menü, Abfrage oder Bereich schließen, dann das Fenster"
+            "value" : "Tastaturnavigation"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "关闭菜单、提示或面板，然后关闭窗口"
+            "value" : "键盘导航"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "메뉴, 프롬프트 또는 패널을 닫은 다음 창 닫기"
+            "value" : "키보드 탐색"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Закрыть меню, запрос или панель, затем окно"
+            "value" : "Навигация с клавиатуры"
+          }
+        }
+      }
+    },
+    "Move Between Controls" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zwischen Steuerelementen wechseln"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在控件间移动"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "컨트롤 간 이동"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Переход между элементами управления"
+          }
+        }
+      }
+    },
+    "Move Between Sidebar Rows" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zwischen Zeilen der Seitenleiste wechseln"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在侧边栏各行间移动"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사이드바 행 간 이동"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Переход между строками боковой панели"
+          }
+        }
+      }
+    },
+    "Collapse or Expand a Group" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gruppe ein- oder ausklappen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "折叠或展开分组"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "그룹 접기 또는 펼치기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Свернуть или развернуть группу"
+          }
+        }
+      }
+    },
+    "Open the Focused Row" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fokussierte Zeile öffnen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开焦点所在行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "포커스된 행 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открыть строку в фокусе"
+          }
+        }
+      }
+    },
+    "Toggle Chat Selection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chat auswählen oder abwählen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "切换聊天选中状态"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 선택 또는 해제"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выбрать чат или снять выделение"
+          }
+        }
+      }
+    },
+    "Dismiss the Current Interaction or Stop the Run" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktuelle Aktion abbrechen oder Ausführung stoppen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "取消当前操作或停止运行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "현재 작업 취소 또는 실행 중지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отменить текущее действие или остановить выполнение"
           }
         }
       }
@@ -401801,30 +402581,226 @@
         }
       }
     },
-    "Every shortcut is also in the menu bar." : {
+    "Menu commands and shortcuts for the active window or field." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Jeder Kurzbefehl ist auch in der Menüleiste."
+            "value" : "Menübefehle und Kurzbefehle für das aktive Fenster oder Feld."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "每个快捷键也都在菜单栏中。"
+            "value" : "菜单命令以及适用于当前窗口或输入框的快捷键。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "모든 단축키는 메뉴 막대에도 있습니다."
+            "value" : "메뉴 명령 및 활성 창이나 필드의 단축키입니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Все сочетания клавиш есть и в строке меню."
+            "value" : "Команды меню и сочетания клавиш для активного окна или поля."
+          }
+        }
+      }
+    },
+    "New Workflow (Library)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neuer Workflow (Mediathek)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新建工作流（资源库）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 워크플로(라이브러리)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Новый процесс (библиотека)"
+          }
+        }
+      }
+    },
+    "Run Workflow (Run Page)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Workflow starten (Ausführungsseite)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "运行工作流（运行页面）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "워크플로 실행(실행 페이지)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Запустить процесс (страница запуска)"
+          }
+        }
+      }
+    },
+    "Stop (Esc or ⌘.)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stoppen (Esc oder ⌘.)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "停止（Esc 或 ⌘.）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "중지(Esc 또는 ⌘.)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Остановить (Esc или ⌘.)"
+          }
+        }
+      }
+    },
+    "Send (Return)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Senden (Eingabetaste)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "发送（回车键）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내기(Return)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отправить (Return)"
+          }
+        }
+      }
+    },
+    "Shortcut unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kurzbefehl nicht verfügbar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "快捷键不可用"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용할 수 없는 단축키"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сочетание клавиш недоступно"
+          }
+        }
+      }
+    },
+    "Add to draft" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zum Entwurf hinzufügen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加到草稿"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "초안에 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавить в черновик"
+          }
+        }
+      }
+    },
+    "Adds to your draft without sending." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fügt den Text zum Entwurf hinzu, ohne ihn zu senden."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加到草稿，但不发送。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내지 않고 초안에 추가합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавляет текст в черновик без отправки."
           }
         }
       }
@@ -403280,6 +404256,48 @@
           }
         }
       }
+    },
+    "Chats with attested models would no longer be encrypted." : {
+
+    },
+    "Code would be sent without being checked for personal data." : {
+
+    },
+    "Confirmed on this Mac. Change it back in Settings, Privacy Filter." : {
+
+    },
+    "Let %@ open your %@ folder?" : {
+
+    },
+    "macOS will then ask whether Osaurus may open %@. %@ can list what's in it to pick a file or folder for a workflow." : {
+
+    },
+    "Only allow this if you asked for it from that device." : {
+
+    },
+    "Personal data would no longer be replaced before requests reach cloud providers." : {
+
+    },
+    "%@ turned off encrypted chats" : {
+
+    },
+    "%@ turned off the Privacy Filter" : {
+
+    },
+    "%@ turned on Skip Code Blocks" : {
+
+    },
+    "%@ wants to lower your privacy protections" : {
+
+    },
+    "%@ wants to skip code blocks in the Privacy Filter" : {
+
+    },
+    "%@ wants to turn off encrypted chats" : {
+
+    },
+    "%@ wants to turn off the Privacy Filter" : {
+
     },
     "This turns on network sharing, so other Osaurus Macs on your Wi-Fi or Ethernet can copy this model. You can stop sharing from this menu at any time." : {
 

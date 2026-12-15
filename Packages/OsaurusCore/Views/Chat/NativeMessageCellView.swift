@@ -43,8 +43,9 @@ struct CellRenderingContext {
     var onEdit: ((UUID) -> Void)? = nil
     var onDelete: ((UUID) -> Void)? = nil
     var onSpeak: ((UUID) -> Void)? = nil
-    /// A tapped follow-up suggestion string → sent as the next user turn.
+    /// Explicit Continue and Architect Send actions.
     var onFollowUpTap: ((String) -> Void)? = nil
+    var suggestionTarget: SuggestionDraftTarget? = nil
     /// Deletes an assistant response. The confirmation dialog offers an option
     /// to also delete the prompting user message. Distinct from `onDelete`,
     /// which truncates a user turn and everything after it.
@@ -525,9 +526,11 @@ final class NativeHeaderView: NSView {
         // for assistant rows entirely.
         guard role == .user else { return }
 
-        addBtn(icon: "doc.on.doc", help: L("Copy"), theme: theme, tint: nil) { [weak self] in
+        weak var copyControl: HeaderCircleActionControl?
+        copyControl = addBtn(icon: "doc.on.doc", help: L("Copy"), theme: theme, tint: nil) { [weak self] in
             guard let self else { return }
             self.onCopy?(self.turnId)
+            copyControl?.flashConfirmation(toolTip: L("Copied"))
         }
         if allowsEdit {
             addBtn(icon: "pencil", help: L("Edit"), theme: theme, tint: nil) { [weak self] in
@@ -747,7 +750,41 @@ final class HeaderCircleActionControl: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    private var confirmationTask: Task<Void, Never>?
+    private var restingSymbol: (name: String?, toolTip: String?)?
+
+    /// Shows a checkmark in place of the symbol for a moment, for an action
+    /// that changes nothing on screen (Copy). A repeat tap restarts it.
+    func flashConfirmation(toolTip: String) {
+        if restingSymbol == nil { restingSymbol = (sharedSymbolName, button.toolTip) }
+        sharedSymbolName = "checkmark"
+        button.toolTip = toolTip
+        refreshInspectionChrome()
+        NSAccessibility.post(
+            element: self, notification: .announcementRequested,
+            userInfo: [.announcement: toolTip, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        confirmationTask?.cancel()
+        confirmationTask = Task { @MainActor [weak self] in
+            // Bail on cancellation: a repeat tap's own reset must not run early.
+            guard (try? await Task.sleep(for: .seconds(1.5))) != nil, let self else { return }
+            self.endConfirmation()
+        }
+    }
+
+    private func endConfirmation() {
+        confirmationTask?.cancel()
+        confirmationTask = nil
+        guard let resting = restingSymbol else { return }
+        restingSymbol = nil
+        sharedSymbolName = resting.name
+        button.toolTip = resting.toolTip
+        refreshInspectionChrome()
+    }
+
     func setSymbol(_ image: NSImage?, toolTip: String, theme: any ThemeProtocol, iconTint: NSColor?, symbolName: String? = nil) {
+        confirmationTask?.cancel()
+        confirmationTask = nil
+        restingSymbol = nil
         button.image = image
         button.toolTip = toolTip
         button.contentTintColor = iconTint ?? NSColor(theme.text.tertiary)
@@ -917,6 +954,7 @@ final class NativeAssistantActionsView: NSView {
         copyButton.setAction { [weak self] in
             guard let self else { return }
             self.onCopy?(self.turnId)
+            self.copyButton.flashConfirmation(toolTip: L("Copied"))
         }
         regenerateButton.setAction { [weak self] in
             guard let self else { return }
@@ -2495,6 +2533,7 @@ final class NativeMessageCellView: NSTableCellView {
                         onTryAgain: { onRegenerate?(turnId) },
                         onContinue: onFollowUp.map { send in { send(L("Continue")) } }
                     )
+                    .allowsWindowActivationEvents(false)
                     // Same row identity across turns would carry a stale
                     // details/freeing state into a reused host.
                     .id(block.id)),
@@ -2527,7 +2566,9 @@ final class NativeMessageCellView: NSTableCellView {
         case let .widgetOffer(_, draftID):
             configureAsOnboardingHost(
                 block: block,
-                rootView: AnyView(ArchitectWidgetChatCard(draftID: draftID, onSend: context.onFollowUpTap).id(block.id)),
+                rootView: AnyView(
+                    ArchitectWidgetChatCard(draftID: draftID, onSend: context.onFollowUpTap)
+                        .allowsWindowActivationEvents(false).id(block.id)),
                 topInset: 8, context: context, sameKind: sameKind)
         }
     }
@@ -3704,7 +3745,7 @@ final class NativeMessageCellView: NSTableCellView {
         context: CellRenderingContext,
         sameKind: Bool
     ) {
-        let onTap = context.onFollowUpTap
+        let target = context.suggestionTarget
         // Animate only the first time this row is shown; recycled re-mounts
         // after scrolling render in their final state (mirrors the chart cell).
         let animate = !(context.hasFollowUpsShown?(block.id) ?? false)
@@ -3713,7 +3754,8 @@ final class NativeMessageCellView: NSTableCellView {
             FollowUpSuggestionsBar(
                 suggestions: suggestions,
                 animate: animate,
-                onSelect: { onTap?($0) }
+                target: target,
+                onSelect: { if let target, target.isCurrent() { target.editor.appendSuggestion($0) } }
             )
             .environment(\.theme, context.theme)
             // Measure at the real message-column width, independently of the

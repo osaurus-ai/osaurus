@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -7,6 +8,45 @@ import Testing
 @MainActor
 struct ChatSessionStopTests {
     private static let asyncTimeout: Duration = .seconds(10)
+
+    @Test func escapeStopsTheStreamAndAllowsTheNextSendInTheSameWindow() async throws {
+        try await ChatHistoryTestStorage.run {
+            enableDefaultAgentTools(warmModelsOnLoad: false)
+            let state = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let panel = ChatPanel(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            defer {
+                state.cleanup()
+                panel.close()
+            }
+            let escape = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+            let session = state.session
+            session.toolsDisabledForTestingOverride = true
+            session.forceChatEngineRouteForTests = true
+            session.selectedModel = "input-metadata-ui-test"
+            let engine = InputMetadataChatEngine()
+            session.chatEngineFactory = { _ in engine }
+            session.send("First")
+            try await waitUntil(timeout: Self.asyncTimeout) { session.turns.last?.inputTokenCount == 2072 }
+            let task = try #require(session.currentSendTaskForTesting)
+            #expect(ChatView.routeEscape(escape, in: panel, state: state) == nil)
+            await task.value
+            await engine.finishAnswer()
+            #expect(!session.isSendActiveForComposer)
+            #expect(session.turns.last?.terminalStopReason == "cancelled")
+            #expect(await engine.requestText.count == 1)
+            #expect(state.session === session)
+            session.send("Second")
+            try await waitUntil(timeout: Self.asyncTimeout) { session.turns.last?.inputTokenCount == 2072 }
+            let followup = try #require(session.currentSendTaskForTesting)
+            await engine.finishAnswer()
+            await followup.value
+            #expect(session.turns.last?.terminalStopReason == "stop")
+            #expect(await engine.requestText.count == 2)
+        }
+    }
 
     @Test
     func preparedInputMetadataNeverBecomesTextOrStartsOutputTiming() async throws {

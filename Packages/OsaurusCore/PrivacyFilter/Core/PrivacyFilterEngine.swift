@@ -179,7 +179,8 @@ public final class PrivacyFilterEngine {
         skipCodeBlocks: Bool,
         ruleset: RegexEntityDetector.EffectiveRuleSet,
         useModel: Bool,
-        backend: PrivacyAIBackend = .openai
+        backend: PrivacyAIBackend = .openai,
+        includingNested: Bool = false
     ) async throws -> [DetectedEntity] {
         // Fail closed if AI detection is requested but its backend isn't
         // ready (the user opted into model detection and expects it).
@@ -217,13 +218,24 @@ public final class PrivacyFilterEngine {
         // Per-layer counts for the one-line diagnostic below.
         var modelRawCount = 0
         if useModel {
-            switch backend {
-            case .openai:
-                guard let kit else { throw PrivacyFilterEngineError.notLoaded }
-                // One pass per piece: the user's words apart from each
-                // injected block (see `InjectedContextSpans.modelPieces`).
-                for piece in InjectedContextSpans.modelPieces(in: scanText) {
-                    let pieceText = String(scanText[piece])
+            let pieces = backend == .openai
+                ? InjectedContextSpans.modelPieces(in: scanText)
+                : [scanText.startIndex ..< scanText.endIndex]
+            let windows = pieces.flatMap { Self.modelWindows(in: scanText[$0]) }
+            for piece in windows {
+                let pieceText = String(scanText[piece])
+                func appendSpan(_ category: EntityCategory, _ localRange: Range<String.Index>, original: String? = nil) {
+                    guard let range = Self.rebase(localRange, from: pieceText, onto: piece, in: scanText)
+                    else { return }
+                    modelPending.append(
+                        PendingMatch(
+                            category: category, original: original ?? String(scanText[range]),
+                            range: range, source: .model, label: nil)
+                    )
+                }
+                switch backend {
+                case .openai:
+                    guard let kit else { throw PrivacyFilterEngineError.notLoaded }
                     let entities: [Entity]
                     do {
                         entities = try await kit.extractEntities(from: pieceText)
@@ -232,47 +244,18 @@ public final class PrivacyFilterEngine {
                     }
                     modelRawCount += entities.count
                     for entity in entities {
-                        guard let category = EntityCategory(entity.type),
-                            let range = Self.rebase(entity.range, from: pieceText, onto: piece, in: scanText)
-                        else { continue }
-                        modelPending.append(
-                            PendingMatch(
-                                category: category,
-                                original: entity.text,
-                                range: range,
-                                source: .model,
-                                label: nil
-                            )
-                        )
+                        guard let category = EntityCategory(entity.type) else { continue }
+                        // SpanBuilder trims the original but retains the full token range.
+                        appendSpan(category, entity.range, original: entity.text)
                     }
-                }
-            case .rampart:
-                let spans = await RampartModelManager.shared.modelSpans(in: scanText)
-                modelRawCount = spans.count
-                for span in spans {
-                    modelPending.append(
-                        PendingMatch(
-                            category: span.category,
-                            original: String(scanText[span.range]),
-                            range: span.range,
-                            source: .model,
-                            label: nil
-                        )
-                    )
-                }
-            case .aiguard:
-                let spans = await AIguardModelManager.shared.modelSpans(in: scanText)
-                modelRawCount = spans.count
-                for span in spans {
-                    modelPending.append(
-                        PendingMatch(
-                            category: span.category,
-                            original: String(scanText[span.range]),
-                            range: span.range,
-                            source: .model,
-                            label: nil
-                        )
-                    )
+                case .rampart:
+                    let spans = await RampartModelManager.shared.modelSpans(in: pieceText)
+                    modelRawCount += spans.count
+                    for span in spans { appendSpan(span.category, span.range) }
+                case .aiguard:
+                    let spans = await AIguardModelManager.shared.modelSpans(in: pieceText)
+                    modelRawCount += spans.count
+                    for span in spans { appendSpan(span.category, span.range) }
                 }
             }
         }
@@ -283,7 +266,8 @@ public final class PrivacyFilterEngine {
         // emails / URLs / phones / SSNs / credit cards that the small
         // classifier misses — bare 10-digit phone numbers without
         // separators are the canonical example.
-        let regexMatches = RegexEntityDetector.detect(in: scanText, ruleset: ruleset)
+        let candidates = RegexEntityDetector.candidates(in: scanText, ruleset: ruleset)
+        let regexMatches = RegexEntityDetector.resolveOverlaps(candidates)
 
         var pending: [PendingMatch] = []
         pending.reserveCapacity(modelPending.count + regexMatches.count)
@@ -294,18 +278,21 @@ public final class PrivacyFilterEngine {
                 match.category != .phone || RegexEntityDetector.isPlausiblePhone(match.original)
             }
         )
-        for match in regexMatches {
-            pending.append(
-                PendingMatch(
-                    category: match.category,
-                    original: match.original,
-                    range: match.range,
-                    source: .regex,
-                    label: match.label
-                )
-            )
+        func regexMatch(_ match: RegexEntityDetector.Match) -> PendingMatch {
+            PendingMatch(
+                category: match.category, original: match.original, range: match.range,
+                source: .regex, label: match.label)
         }
-        let resolved = Self.mergeMatches(pending)
+        pending += regexMatches.map(regexMatch)
+        var resolved = Self.mergeMatches(pending)
+        // The outer span may be skipped in the very same sheet. Keep the
+        // inner decision reviewable even when the outer span came from ML.
+        // Only the outbound path substitutes by value, longest first; range
+        // replacement clients must continue to receive disjoint ranges.
+        if includingNested, candidates.count > regexMatches.count || resolved.count < pending.count {
+            let nested = RegexEntityDetector.nestedMatches(candidates, inside: resolved.map(\.range))
+            resolved += nested.map(regexMatch)
+        }
 
         // First pass: drop matches whose range maps back through the
         // code-block mask to a `nil` (entirely masked) or that sit
@@ -357,6 +344,25 @@ public final class PrivacyFilterEngine {
             )
         }
         return out
+    }
+
+    /// Bound classifier memory even for a single huge line. Prefer a word
+    /// boundary; only a token longer than the cap needs a hard cut. Regex
+    /// sees the entire field regardless of the model's windows.
+    nonisolated static func modelWindows(in text: Substring) -> [Range<String.Index>] {
+        var windows: [Range<String.Index>] = []
+        var start = text.startIndex
+        while start < text.endIndex {
+            var end = text.index(start, offsetBy: 8_000, limitedBy: text.endIndex) ?? text.endIndex
+            if end < text.endIndex, !text[end].isWhitespace,
+                let space = text[start ..< end].lastIndex(where: \.isWhitespace)
+            {
+                end = text.index(after: space)
+            }
+            windows.append(start ..< end)
+            start = end
+        }
+        return windows
     }
 
     /// Moves `range`, an index range into `piece` (a copy of `pieceRange`

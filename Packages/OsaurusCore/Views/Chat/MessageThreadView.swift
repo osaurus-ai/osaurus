@@ -49,6 +49,7 @@ struct MessageThreadView: View {
     var onDelete: ((UUID) -> Void)? = nil
     var onSpeak: ((UUID) -> Void)? = nil
     var onFollowUpTap: ((String) -> Void)? = nil
+    var suggestionTarget: SuggestionDraftTarget? = nil
     var onDeleteMessage: ((UUID) -> Void)? = nil
 
     // Inline editing state (optional)
@@ -134,6 +135,7 @@ struct MessageThreadView: View {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             editingTurnId: editingTurnId,
             editText: editText,
@@ -169,11 +171,9 @@ struct ScrollToBottomButton: View {
                     .glyphSize(.caption, weight: .semibold)
                     .foregroundColor(theme.text.secondary)
                     .frame(width: 32, height: 32)
-                    .background(
-                        Circle()
-                            .fill(theme.surface.subtle)
-                            .themeElevation(theme.elevation.raised)
-                    )
+                    .background(Circle().fill(theme.surface.subtle))
+                    .overlay(Circle().strokeBorder(theme.border.default, lineWidth: theme.stroke.default))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .padding(.bottom, theme.space.s12)

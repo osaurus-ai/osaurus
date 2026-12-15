@@ -101,9 +101,22 @@ public final class ManagementStateManager: ObservableObject {
     /// How the next `selectedTab` change happened; a change with none is a link.
     private var pendingNavigation: TabNavigation?
 
+    /// Bumped when the sidebar row of the page on screen is clicked again.
+    /// Settings rebuilds the page, so it returns to its top level (Memory →
+    /// Profile back to Memory), as System Settings does.
+    @Published private(set) var pageRestarts = 0
+
     /// Shows `tab` as a fresh start (sidebar, search): no back button.
     func jump(to tab: ManagementTab) {
         jump { selectedTab = tab }
+    }
+
+    /// A sidebar click: like `jump(to:)`, and the page on screen restarts.
+    /// Search keeps `jump`, since it hands one-shot requests to the page it
+    /// lands on and a rebuild could drop them.
+    func selectFromSidebar(_ tab: ManagementTab) {
+        if tab == selectedTab { pageRestarts += 1 }
+        jump(to: tab)
     }
 
     /// Runs a navigation that changes `selectedTab` as a fresh start.

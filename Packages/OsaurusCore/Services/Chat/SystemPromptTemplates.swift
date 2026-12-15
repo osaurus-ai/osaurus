@@ -736,8 +736,39 @@ public enum SystemPromptTemplates {
             // instructions when it loads the group; loading `plugin/<id>`
             // surfaces them automatically, so it is a hint, not a step.
             let governed = group.skills.isEmpty ? "" : " — skill-governed"
-            return "plugin/\(group.groupId) — \(group.pluginDisplay)\(governed)"
+            let label = compactGroupSummary(for: group)
+            return "plugin/\(group.groupId) — \(label)\(governed)"
         }
+    }
+
+    /// One-line label for a plugin group in the compact manifest. Named
+    /// plugins keep their friendly `pluginDisplay` (e.g. "Slack", "GitHub").
+    /// When a plugin/MCP/sandbox group has no separate display name
+    /// (`pluginDisplay == groupId`), repeating the raw id gives zero semantic
+    /// signal and forces an extra `capabilities` discovery turn; summarize its
+    /// member tool(s) cleanly on that same line instead.
+    private static func compactGroupSummary(for group: ManifestPluginGroup) -> String {
+        let display = group.pluginDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !display.isEmpty && display != group.groupId {
+            return display
+        }
+        if group.tools.count == 1 {
+            let tool = group.tools[0]
+            let desc = tool.description
+                .components(separatedBy: .newlines)
+                .first?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !desc.isEmpty {
+                return desc.count > 120 ? String(desc.prefix(117)) + "..." : desc
+            }
+            return tool.name
+        }
+        if !group.tools.isEmpty {
+            let preview = group.tools.prefix(4).map(\.name).joined(separator: ", ")
+            let suffix = group.tools.count > 4 ? ", +\(group.tools.count - 4) more" : ""
+            return "\(preview)\(suffix)"
+        }
+        return display.isEmpty ? group.groupId : display
     }
 
     /// Verbose (large-context model) rendering: a line per tool/skill with
@@ -1820,8 +1851,8 @@ public enum SystemPromptTemplates {
         let canChange = !toolNames.isDisjoint(with: ["file_write", "file_edit", "shell_run"])
         lines += [
             canChange
-                ? "Native execution is trusted for this workspace. Writes are confined to this folder and temporary directories. Use relative paths."
-                : "This folder is read-only here. Use relative paths.",
+                ? "Native execution is trusted for this workspace. Writes are confined to this folder and temporary directories. Use relative paths. Keep file lookups inside this folder — if a requested file is not here, report it as missing rather than searching outside the folder."
+                : "This folder is read-only here. Use relative paths. Keep file lookups inside this folder — if a requested file is not here, report it as missing.",
             "Use the workspace tools to complete requested work now; do not only describe or promise it.",
             batchReadLine,
         ]

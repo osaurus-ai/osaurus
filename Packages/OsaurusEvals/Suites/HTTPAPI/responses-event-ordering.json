@@ -8,7 +8,7 @@
   "expect": {
     "httpAPI": {
       "scenario": "responses_ordering",
-      "maxTokens": 128
+      "maxTokens": 1024
     }
   }
 }

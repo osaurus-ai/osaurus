@@ -48,7 +48,8 @@ struct IMEAwareTextField: NSViewRepresentable {
         textView.delegate = context.coordinator
         textView.drawsBackground = false
         textView.isRichText = false
-        textView.isEditable = editable
+        textView.isEditable = editable && context.environment.isEnabled
+        textView.isSelectable = context.environment.isEnabled
         textView.isSelectable = true
         textView.allowsUndo = true
         textView.focusRingType = .none
@@ -94,7 +95,9 @@ struct IMEAwareTextField: NSViewRepresentable {
         if textView.font != font { textView.font = font }
         if textView.textColor != textColor { textView.textColor = textColor }
         textView.insertionPointColor = textColor
-        textView.isEditable = editable
+        textView.isEditable = editable && context.environment.isEnabled
+        textView.isSelectable = context.environment.isEnabled
+        textView.joinsKeyLoop = joinsKeyLoop && context.environment.isEnabled
         if focusRequest != context.coordinator.lastFocusRequest {
             context.coordinator.lastFocusRequest = focusRequest
             // A turn later than the rest of this update: the chat composer
@@ -102,7 +105,7 @@ struct IMEAwareTextField: NSViewRepresentable {
             // would otherwise take it straight back.
             DispatchQueue.main.async {
                 DispatchQueue.main.async { [weak textView] in
-                    guard let textView, let window = textView.window else { return }
+                    guard let textView, textView.isSelectable, let window = textView.window else { return }
                     window.makeFirstResponder(textView)
                     textView.selectAll(nil)
                 }
@@ -133,14 +136,27 @@ struct IMEAwareTextField: NSViewRepresentable {
         func textView(
             _ textView: NSTextView, doCommandBy commandSelector: Selector
         ) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            let event = NSApp.currentEvent
             switch commandSelector {
+            case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+                guard let window = textView.window else { return false }
+                if commandSelector == #selector(NSResponder.insertBacktab(_:)) {
+                    window.selectPreviousKeyView(textView)
+                } else {
+                    window.selectNextKeyView(textView)
+                }
+                return true
             case #selector(NSResponder.insertNewline(_:)):
+                if event?.type == .keyDown, event?.isARepeat == true { return true }
                 (textView as? IMETrackingTextView)?.onSubmit?()
                 return true
             case #selector(NSResponder.moveUp(_:)) where parent.onMove != nil:
+                guard event?.hasShortcutModifiers != true else { return false }
                 parent.onMove?(-1)
                 return true
             case #selector(NSResponder.moveDown(_:)) where parent.onMove != nil:
+                guard event?.hasShortcutModifiers != true else { return false }
                 parent.onMove?(1)
                 return true
             case #selector(NSResponder.cancelOperation(_:)) where parent.onCancel != nil:
@@ -163,6 +179,10 @@ struct IMEAwareTextField: NSViewRepresentable {
 
 /// `NSTextView` that reports IME marked-text state changes.
 final class IMETrackingTextView: NSTextView {
+    // Clearing a search resets its own edits, never the composer's Undo stack.
+    private let fieldUndo = UndoManager()
+    override var undoManager: UndoManager? { fieldUndo }
+
     /// Called when IME marked-text state changes (composing / not composing).
     var onMarkedTextChanged: ((Bool) -> Void)?
     var onSubmit: (() -> Void)?
@@ -177,7 +197,7 @@ final class IMETrackingTextView: NSTextView {
         super.viewDidMoveToWindow()
         guard focusOnAppear, window != nil else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.window else { return }
+            guard let self, self.isSelectable, let window = self.window else { return }
             window.makeFirstResponder(self)
         }
     }
@@ -220,6 +240,27 @@ final class IMETrackingTextView: NSTextView {
     override func unmarkText() {
         super.unmarkText()
         onMarkedTextChanged?(false)
+    }
+}
+
+extension NSEvent {
+    var hasShortcutModifiers: Bool {
+        !modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+    }
+
+    var isPlainEscape: Bool {
+        type == .keyDown && keyCode == 53 && !hasShortcutModifiers
+    }
+
+    /// A nonactivating popover can leave its parent key. Do not match
+    /// siblings, other windows or a sheet presented over the picker.
+    @MainActor
+    func belongsToPicker(in owner: NSWindow?) -> Bool {
+        guard let owner, owner.isVisible, let window, window.isKeyWindow,
+            window === owner || window === owner.parent, window.attachedSheet == nil,
+            !hasShortcutModifiers, !window.hasActiveIMEComposition, !owner.hasActiveIMEComposition
+        else { return false }
+        return true
     }
 }
 

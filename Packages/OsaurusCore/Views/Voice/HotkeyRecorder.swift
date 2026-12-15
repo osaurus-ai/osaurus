@@ -11,6 +11,7 @@ import SwiftUI
 
 struct HotkeyRecorder: View {
     @Binding var value: Hotkey?
+    @State private var invalidShortcut = false
     @State private var isRecording: Bool = false
     @Environment(\.theme) private var baseTheme
     @Environment(\.isEnabled) private var baseComponentEnabled
@@ -39,6 +40,7 @@ struct HotkeyRecorder: View {
                     .frame(minHeight: theme.controlSize.compactHeight)
                     .settingsChrome(.inset)
                 SettingsButton(.secondary, "Change…", size: .compact) {
+                    invalidShortcut = false
                     isRecording = true
                 }
                 if value != nil {
@@ -46,6 +48,11 @@ struct HotkeyRecorder: View {
                         value = nil
                     }
                 }
+            }
+            if isRecording && invalidShortcut {
+                Text("Shortcut unavailable", bundle: .module)
+                    .font(SettingsFont.caption)
+                    .foregroundStyle(theme.status.warning.foreground)
             }
         }
         .fixedSize()
@@ -66,11 +73,17 @@ struct HotkeyRecorder: View {
                     if isModifierOnly { return }
                     let mods = carbonModifiers(from: event.modifierFlags)
                     let display = displayString(keyCode: event.keyCode, modifiers: mods)
-                    value = Hotkey(
+                    let candidate = Hotkey(
                         keyCode: UInt32(event.keyCode),
                         carbonModifiers: mods,
                         displayString: display
                     )
+                    guard candidate.canAssign(alongside: nil) else {
+                        invalidShortcut = true
+                        return
+                    }
+                    invalidShortcut = false
+                    value = candidate
                     isRecording = false
                 }
             )
@@ -168,6 +181,7 @@ private struct RecordingCatcher: NSViewRepresentable {
     func makeNSView(context: Context) -> EventCatcherView {
         let view = EventCatcherView()
         view.onCapture = onCapture
+        view.onCancel = { isRecording = false }
         view.isRecording = isRecording
         view.updateMonitor()
         return view
@@ -188,25 +202,37 @@ private struct RecordingCatcher: NSViewRepresentable {
 
     final class EventCatcherView: NSView {
         var onCapture: ((NSEvent) -> Void)?
+        var onCancel: (() -> Void)?
         var isRecording: Bool = false
         private var localToken: Any?
-        private var globalToken: Any?
+        private var resignToken: Any?
 
         override var acceptsFirstResponder: Bool { true }
 
         func updateMonitor() {
             if isRecording {
-                if window != nil { window?.makeFirstResponder(self) }
+                guard let window, window.isKeyWindow, window.makeFirstResponder(self) else {
+                    DispatchQueue.main.async { [weak self] in self?.onCancel?() }
+                    return
+                }
                 if localToken == nil {
                     localToken = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                        guard let self else { return event }
-                        self.onCapture?(event)
+                        guard let self, let owner = self.window, owner.isKeyWindow,
+                            event.window === owner, owner.firstResponder === self else { return event }
+                        if event.keyCode == kVK_Tab,
+                            event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+                            self.onCancel?()
+                            return event
+                        }
+                        if !event.isARepeat { self.onCapture?(event) }
                         return nil
                     }
                 }
-                if globalToken == nil {
-                    globalToken = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                        self?.onCapture?(event)
+                if resignToken == nil {
+                    resignToken = NotificationCenter.default.addObserver(
+                        forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+                    ) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.onCancel?() }
                     }
                 }
             } else {
@@ -214,11 +240,18 @@ private struct RecordingCatcher: NSViewRepresentable {
                     NSEvent.removeMonitor(t)
                     localToken = nil
                 }
-                if let t = globalToken {
-                    NSEvent.removeMonitor(t)
-                    globalToken = nil
+                if let t = resignToken {
+                    NotificationCenter.default.removeObserver(t)
+                    resignToken = nil
                 }
+                if window?.firstResponder === self { window?.makeFirstResponder(nil) }
             }
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            if isRecording { onCancel?() }
+            return true
         }
 
     }

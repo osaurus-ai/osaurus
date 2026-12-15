@@ -33,6 +33,7 @@ struct LocalModelsTable: View {
             )
             .equatable()
         }
+        .accessibilityLabel(Text("Local Models", bundle: .module))
     }
 
     /// The first Top Pick not downloaded yet, whose Download button the

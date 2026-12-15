@@ -67,13 +67,16 @@ extension OsaurusConfigTool {
         if let latest = rows.first?.snapshot.sequence, section == nil, since == nil {
             result["configuration_version"] = latest
         }
+        let hasUnexplainedChange = rows.contains { row in
+            row.snapshot.sequence > 0 && row.snapshot.requestText == nil && row.previous != nil
+        }
         result["next_step"] =
             rows.isEmpty
             ? "No recorded configuration changes match. Say so; do not guess at past changes."
-            : "Answer from these rows. For exactly what one version changed, call action `diff` with `from` set "
-                + "to its `previous_version` and `to` set to its `version`. To put settings back the way they "
-                + "were before a version, call action `revert` with `to` set to that version's "
-                + "`previous_version` and `sections` set to the sections to put back."
+            : (hasUnexplainedChange
+                ? "Rows without a `request` (such as `Changed in Settings`) only name the changed section, not which settings changed — call action `diff` with `from` set to `previous_version` and `to` set to `version` before summarizing them. "
+                : "Answer from these rows. For exactly what one version changed, call action `diff` with `from` set to its `previous_version` and `to` set to its `version`. ")
+                + "To put settings back the way they were before a version, call action `revert` with `to` set to that version's `previous_version` and `sections` set to the sections to put back."
         return ToolEnvelope.success(tool: name, result: result)
     }
 

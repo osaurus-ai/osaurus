@@ -66,6 +66,21 @@ struct OsaurusRouterAuthSigner: Sendable {
         OsaurusRouterWalletCache.record(headers.address)
     }
 
+    /// The Osaurus ID's wallet address, lowercased, read from the master key
+    /// as `sign` does, for a body that must name the wallet that signs it.
+    func currentAddress() async throws -> String {
+        guard OsaurusIdentity.exists() else {
+            throw OsaurusRouterAPIError.noIdentity
+        }
+        var privateKey = try await Task.detached(priority: .userInitiated) {
+            let context = LAContext()
+            context.touchIDAuthenticationAllowableReuseDuration = 300
+            return try MasterKey.getPrivateKey(context: context)
+        }.value
+        defer { privateKey.zeroOut() }
+        return try Self.evmAddress(privateKey: privateKey).lowercased()
+    }
+
     static func signHeaders(
         method: String,
         pathAndQuery: String,

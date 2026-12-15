@@ -241,24 +241,53 @@ state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the
 
 ### The switch
 
-Nightly builds offer the upgrade and release builds don't yet
-(`SyncVersion2.offeredByDefault`, from `UpdateChannel.isNightlyBuild`). Developer Tools → Sync →
-Account → **Offer Account Version 2** overrides it either way (`SyncConfiguration
-.offersAccountVersion2`, absent from `sync.json` unless set). With the switch off, a version 1
-account looks exactly as before: no card, the version 1 Add Device and Remove Device. The switch
-gates only the offer. An account another device already upgraded is version 2 on every build,
-and a Mac holding an unsaved new phrase shows it whatever the switch says.
+Nightly builds offer the upgrade and release builds don't yet (`SyncVersion2.offeredByDefault`,
+from `UpdateChannel.isNightlyBuild`): release builds wait for the removal fix below.
+Developer Tools → Sync → Account → **Offer Account Version 2** overrides it either way
+(`SyncConfiguration.offersAccountVersion2`, absent from `sync.json` unless set). With the switch
+off, a version 1 account looks exactly as before: no card, the version 1 Add Device and Remove
+Device. The switch gates only the offer: the account moves to version 2 only when the user
+chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the switch turns on. An
+account another device already upgraded is version 2 on every build, and a Mac holding an
+unsaved new phrase shows it whatever the switch says.
 
 Version 2 ships on in nightly builds with osaurus-sync 0.2.0-beta.2's accepted limitations (its
 changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix
-(osaurus-sync #41, open point 15) comes in a later beta, so a removal reaches a device only
-through a synced conversation the remover has received, and on an account with no synced
-conversation it reaches no other device.
+(osaurus-sync #41, open point 15) comes in a later beta, so a removal reaches a device only through a synced
+conversation the remover has received, and on an account with no synced conversation it
+reaches no other device. Upstream still recommends an external review of the PAKE pairing.
+
+### Rollout and older devices
+
+The upgrade is one-way, so what matters is which devices can still join or sync afterwards.
+
+- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.4 keeps a version 1
+  account's pairing (`osaurus-pair:2:`) and sync as before, including with Macs on
+  0.1.0-beta.11 (Osaurus 1.0.21 and earlier).
+- **Older devices block the upgrade, they aren't cut off by it.** `upgradeBlockers()` lists every
+  device of the account that hasn't said hello on `osaurus/sync/2`, which only 0.2.0 cores do:
+  Macs on 1.0.21 or earlier, iPhone builds before osaurus-sync 0.2.0 (TestFlight 1.0 (17) and
+  1.0 (18) among them), the Windows app until it ships 0.2.0. The core refuses the upgrade while any is listed. A device unseen
+  for 30 days gets **Remove…**; removing it is what cuts it off, and it can join again only
+  with a build that joins version 2 accounts.
+- **Joining after the upgrade takes a version 2 build.** An upgraded account's Add Device shows
+  only `osaurus-pair:3:` codes. An iPhone build that turns those down (iOSaurus before it
+  enabled version 2 in App Store builds), can't read them (TestFlight 1.0 (17) and 1.0 (18),
+  on cores beta.7 and beta.11) or has no Sync (App Store 1.0(11)) can't be added, nor can a
+  reinstalled or reset iPhone on such a build. A Mac on 1.0.21 or earlier can't either.
+- **Ship order.** The iPhone build that joins version 2 accounts has to be live on the App
+  Store before a Mac release offers the upgrade, and Mac release builds don't offer it until
+  osaurus-sync #41 ships. Release notes say the upgrade can't be undone,
+  to update the iPhone first, and not to go back to an earlier build.
+- **Beta, and no going back.** The upgrade card, its confirmation and the iPhone's version 2
+  screens label account version 2 Beta. Release notes for every build that offers the upgrade
+  carry the line "Do not go back to an earlier build after upgrading.", and so does the in-app
+  guide (`guide-sync.md`, Account security upgrade).
 
 ### Upgrade
 
-On a version 1 account with the switch on, the Devices page shows **Upgrade Account Security**
-(`SyncUpgradeCard`).
+On a version 1 account with the switch on, the Devices page shows **Upgrade Account Security
+(Beta)** (`SyncUpgradeCard`); its confirmation says account version 2 is in beta.
 
 - **Blockers.** While `upgradeBlockers()` lists devices, the card is **Update Osaurus on These
   Devices First**, one row per device with when it was last seen. A device never seen, or not
@@ -403,7 +432,32 @@ syncs. This Mac itself is always allowed.
   list reads **Can't use this Mac**. Asking on this Mac the first time such a device makes a
   request isn't built yet.
 - **Not covered.** Management requests (`SyncManageFeed`) and owner turns in served chats still
-  take any current device of the account.
+  take any current device of the account, with the two exceptions below.
+
+### What a phone can't do alone
+
+Two management requests depend on the role of the device that signed them (`SyncRequester`, from
+the account's device list: Admin or Member on version 2; version 1 has no roles and every device
+counts as an Admin here). A device that isn't a current one (removed, or still waiting for
+approval) counts as neither and is refused.
+
+- **Privacy protections** (`setPrivacy`, `SyncPrivacySettings`). Turning the Privacy Filter or
+  encrypted chats on, or Skip Code Blocks off, is done at once from any device. Turning one off
+  never is: from an Admin device the request answers `confirm_on_mac` and this Mac asks the person
+  there ("<device> wants to turn off the Privacy Filter"; **Turn Off** / **Don't Allow**). Once
+  allowed, and only if the device may still ask, the change is made and a warning toast says
+  "<device> turned off the Privacy Filter". A Member device is answered `admin_required` and this
+  Mac isn't asked. A newer request from the same device replaces an unanswered one.
+- **Folders** (`listMacFolder`, `SyncMacFolders`). The phone can list only Desktop, Documents and
+  Downloads and what's in them, at most 2,000 entries of a folder, read on a queue two at a time.
+  Without Full Disk Access, the first read of one of them raises macOS's prompt. An Admin device
+  may raise it; a Member device's first ask makes this Mac ask "Let <device> open your Downloads
+  folder?" first, answering the phone `waiting_for_permission` until the person allows it. **Don't
+  Allow** answers that device's asks for that place `not_permitted` for ten minutes. A place that
+  has opened once on this Mac (kept across launches) doesn't prompt again, so it doesn't ask.
+
+Both questions use `SyncMacConfirmation`: a themed alert in the focused chat window, else over
+other apps, one per device and request. They never sync to the phone.
 
 ## What the core guarantees
 
@@ -507,8 +561,8 @@ From osaurus-sync 0.2.0-beta.2:
 - **Version 2 pairing changed.** The existing device types the digits the new device shows
   (`approvePairing(device:digits:role:)`) and picks its role, typed codes work only on the local
   network, and localized digits count; see Account version 2 → Add Device. Upstream accepts the
-  removal gap (#41, open point 15) as a known limitation of version 2 in nightly and TestFlight
-  builds; see Account version 2 → The switch.
+  removal gap (#41, open point 15) as a known limitation of version 2; see Account version 2 →
+  The switch.
 - **Removed devices.** `selfRevoked` and `wiped` arrive after the core wiped this Mac, and
   devices a removed admin added may not be re-granted; see Account version 2 → This Mac removed
   and Pending devices and root resets.
@@ -521,8 +575,15 @@ From osaurus-sync 0.2.0-beta.3:
   moving to `locked/0/`) and never deletes one it can't open. API (5), protocol (1) and store (8)
   versions are unchanged.
 - **Don't go back.** Once a database was set aside, an older build can't unlock it and can still
-  delete it. Nightly notes should say not to go back to an earlier build.
+  delete it. Nightly and release notes should say not to go back to an earlier build.
 - **No Reset on open errors, and a prompt the user can stop.** See Failures.
+
+From osaurus-sync 0.2.0-beta.4:
+
+- **Windows set-aside and unlock work.** beta.3 failed both on Windows with "Access is denied (os
+  error 5)". The fix is Windows-only; on the Mac and iPhone beta.4 behaves as beta.3. API (5),
+  protocol (1) and store (8) versions are unchanged, so beta.3 and beta.4 open each other's data
+  and sync together.
 
 ## Recovery phrase
 

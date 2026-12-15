@@ -252,9 +252,10 @@ struct PickerCardTextLink: View {
         .focusable()
         .focusEffectDisabled()
         .onHover { hovered = $0 }
-        .onKeyPress(.return) {
-            if assignmentFamily != nil && !enabled { return .ignored }
-            action(); return .handled
+        .onKeyPress(keys: [.return, .space]) { key in
+            guard enabled, key.isUnmodified else { return .ignored }
+            if key.phase == .down { action() }
+            return .handled
         }
     }
 }

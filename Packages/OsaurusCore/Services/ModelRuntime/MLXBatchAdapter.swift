@@ -2734,7 +2734,9 @@ struct MLXBatchAdapter {
                     try MLXLMCommon.validateStructuredOutputRequest(
                         input: lmInput, parameters: schemaParameters, context: context)
                 } catch {
-                    throw ChatEngine.EngineError(kind: .invalidStructuredOutput(error.localizedDescription))
+                    throw ChatEngine.EngineError(
+                        kind: .invalidStructuredOutput(
+                            Self.structuredOutputRejectionMessage(for: error.localizedDescription)))
                 }
             }
             box.result = PreparedInput(
@@ -2771,6 +2773,15 @@ struct MLXBatchAdapter {
             )
         }
         return prepared
+    }
+
+    static func structuredOutputRejectionMessage(for detail: String) -> String {
+        guard !detail.contains("json_object") else { return detail }
+        let suffix = #"For JSON with this configuration, use response_format {"type": "json_object"}."#
+        if detail.hasSuffix(".") {
+            return "\(detail) \(suffix)"
+        }
+        return "\(detail). \(suffix)"
     }
 
     private static func safeContextSummary(_ context: [String: any Sendable]) -> String {

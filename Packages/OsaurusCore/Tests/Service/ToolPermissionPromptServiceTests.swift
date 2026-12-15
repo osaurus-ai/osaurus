@@ -1,5 +1,6 @@
 // Copyright © 2026 osaurus.
 
+import AppKit
 import Foundation
 import Testing
 
@@ -70,6 +71,7 @@ struct ToolPermissionPromptServiceTests {
                 isVisible: true,
                 isKeyWindow: true,
                 isAppActive: true,
+                explicitlyFocused: true,
                 shownFor: armed
             )
         )
@@ -85,10 +87,15 @@ struct ToolPermissionPromptServiceTests {
                     isVisible: state.0,
                     isKeyWindow: state.1,
                     isAppActive: state.2,
+                    explicitlyFocused: true,
                     shownFor: armed
                 )
             )
         }
+        #expect(
+            !ToolPermissionPromptService.shouldAcceptKeyboardShortcut(
+                isVisible: true, isKeyWindow: true, isAppActive: true, explicitlyFocused: false, shownFor: 600)
+        )
     }
 
     @Test("a Return typed just as the prompt takes focus does not allow it")
@@ -96,7 +103,7 @@ struct ToolPermissionPromptServiceTests {
         for shownFor in [0, 0.1, ToolPermissionPromptService.keyboardArmDelay - 0.01] {
             #expect(
                 !ToolPermissionPromptService.shouldAcceptKeyboardShortcut(
-                    isVisible: true, isKeyWindow: true, isAppActive: true, shownFor: shownFor)
+                    isVisible: true, isKeyWindow: true, isAppActive: true, explicitlyFocused: true, shownFor: shownFor)
             )
         }
     }
@@ -131,16 +138,152 @@ struct ToolPermissionPromptServiceTests {
 
         #expect(!source.contains("addGlobalMonitorForEvents"))
         #expect(source.contains("styleMask: [.titled, .fullSizeContentView]"))
-        #expect(source.contains("let isPanelKey = weakPanel?.isKeyWindow == true"))
-        #expect(source.contains("isKeyWindow: isPanelKey"))
-        #expect(source.contains("shownFor: Date().timeIntervalSince(shownAt)"))
+        #expect(source.components(separatedBy: "addLocalMonitorForEvents").count == 2)
+        #expect(source.contains("event.window === self"))
+        #expect(!source.contains("NSApp.activate("))
+        #expect(!source.contains("makeKeyAndOrderFront("))
+        #expect(!source.contains("makeFirstResponder("))
         #expect(source.contains("keyWindow: NSApp.keyWindow?.screen"))
-        // Per-request ownership: no shared window slot, no dead spawn picker.
-        #expect(!source.contains("static var permissionWindow"))
         #expect(!source.contains("requestSpawnApproval"))
         #expect(source.contains("private static var queue: [PendingPrompt]"))
     }
 
+}
+
+@MainActor
+@Suite(.serialized, .toolPermissionPromptQueue)
+struct ApprovalPanelTests {
+    private func makePanel() -> ToolPermissionPromptService.ApprovalPanel {
+        _ = NSApplication.shared
+        let panel = ToolPermissionPromptService.ApprovalPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 140),
+            styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        panel.alphaValue = 0
+        panel.animationBehavior = .none
+        panel.isReleasedWhenClosed = false
+        return panel
+    }
+
+    @Test func inactiveCardWaitsAndCancelledCardNeverAppears() {
+        let panel = makePanel()
+        defer { panel.finish() }
+        panel.appIsActive = { false }
+        let id = UUID()
+        panel.install(id: id, onAllow: {}, onDeny: {})
+        #expect(!panel.isVisible)
+        #expect(!panel.canBecomeKey)
+        panel.retire(id: id)
+        panel.appIsActive = { true }
+        panel.showCard()
+        #expect(!panel.isVisible)
+        panel.appIsActive = { false }
+        panel.install(id: UUID(), onAllow: {}, onDeny: {})
+        panel.appIsActive = { true }
+        panel.showCard()
+        #expect(panel.isVisible)
+        #expect(!panel.canBecomeKey)
+    }
+
+    @Test func passiveCardPreservesFieldEditorComposition() throws {
+        let panel = makePanel()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 100), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        defer {
+            panel.finish()
+            window.close()
+        }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 32))
+        window.contentView?.addSubview(field)
+        window.orderFront(nil)
+        window.makeKey()
+        try #require(window.makeFirstResponder(field))
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.setMarkedText("wu lun", selectedRange: NSRange(location: 6, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+        try #require(editor.hasMarkedText())
+        let range = editor.markedRange()
+        let key = NSApp.keyWindow
+        panel.appIsActive = { true }
+        panel.currentKeyWindow = { window }
+        panel.makeKeyWindow = { _ in Issue.record("Passive display attempted to take key focus") }
+        panel.install(id: UUID(), onAllow: {}, onDeny: {})
+        #expect(panel.isVisible)
+        #expect(!panel.isKeyWindow)
+        #expect(NSApp.keyWindow === key)
+        #expect(window.firstResponder === editor)
+        #expect(editor.markedRange() == range)
+        #expect(editor.string == "wu lun")
+    }
+
+    @Test func openIsScopedToOneCardAndCloseDeniesItsReplacement() {
+        for openBeforeActivation in [true, false] {
+            let panel = makePanel()
+            defer { panel.finish() }
+            let first = UUID()
+            let second = UUID()
+            var denied: [UUID] = []
+            panel.appIsActive = { false }
+            panel.install(id: first, onAllow: {}, onDeny: { denied.append(first) })
+            if openBeforeActivation { panel.open(id: first) }
+            #expect(!panel.isVisible)
+            panel.appIsActive = { true }
+            panel.showCard()
+            if !openBeforeActivation { panel.open(id: first) }
+            #expect(panel.canBecomeKey)
+            panel.retire(id: first)
+            panel.install(id: second, onAllow: {}, onDeny: { denied.append(second) })
+            panel.open(id: first)
+            #expect(panel.isVisible)
+            #expect(!panel.canBecomeKey)
+            panel.close()
+            #expect(denied == [second])
+        }
+    }
+
+    @Test func clickArmsOnlyTheCurrentCardAndFinishingRestoresTheWindow() throws {
+        let panel = makePanel()
+        let window = NSWindow(
+            contentRect: panel.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        defer { window.close() }
+        window.orderFront(nil)
+        weak var key: NSWindow? = window
+        panel.currentKeyWindow = { key }
+        panel.makeKeyWindow = { key = $0 }
+        let first = UUID()
+        let second = UUID()
+        var allowed: [UUID] = []
+        panel.appIsActive = { true }
+        panel.install(id: first, onAllow: { allowed.append(first) }, onDeny: {})
+        let time = ProcessInfo.processInfo.systemUptime
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: NSPoint(x: 20, y: 20), modifierFlags: [],
+                timestamp: time, windowNumber: panel.windowNumber, context: nil, eventNumber: 1,
+                clickCount: 1, pressure: 1))
+        let enter = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: time + 10,
+                windowNumber: panel.windowNumber, context: nil, characters: "\r",
+                charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        #expect(panel.handleKeyEvent(enter) === enter)
+        #expect(allowed.isEmpty)
+        panel.sendEvent(click)
+        #expect(key === panel)
+        #expect(panel.handleKeyEvent(enter) == nil)
+        #expect(allowed == [first])
+        panel.retire(id: first)
+        panel.install(id: second, onAllow: { allowed.append(second) }, onDeny: {})
+        _ = panel.handleKeyEvent(enter)
+        #expect(allowed == [first])
+        panel.retire(id: second)
+        panel.finish()
+        #expect(key === window)
+    }
 }
 
 // MARK: - Queue semantics (test presenter, no AppKit panel)

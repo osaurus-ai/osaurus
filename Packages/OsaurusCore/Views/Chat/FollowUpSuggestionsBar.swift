@@ -4,9 +4,8 @@
 //
 //  Renders AI-suggested follow-up questions for the most recent completed
 //  turn as one card of clickable rows below the assistant message. Tapping a
-//  row submits it as the next user message. Purely presentational: the parent
-//  owns generation (`ChatSession.maybeGenerateFollowUps`) and the send
-//  callback (`ChatSession.sendFollowUp`). Renders nothing when there are no
+//  row inserts the suggestion for review in the composer. Purely presentational:
+//  the parent owns generation and insertion. Renders nothing when there are no
 //  suggestions, so callers can mount it unconditionally.
 //
 //  Appearance is animated: the header, then the card, fade in and rise
@@ -18,9 +17,41 @@
 import AppKit
 import SwiftUI
 
+struct SuggestionDraftTarget {
+    let editor: TextViewFocusController
+    let isCurrent: @MainActor () -> Bool
+}
+
+/// The table reuses cells, so the editor keeps only a weak reference to
+/// this entry point. Shift-Tab enters the last row, then normal navigator
+/// keys move focus. Measuring a card must never register a focus target.
+struct SuggestionKeyboardEntry: NSViewRepresentable {
+    final class View: NSView {
+        var focusLast: () -> Bool = { false }
+    }
+
+    let target: SuggestionDraftTarget
+    let last: UUID
+    @Environment(\.navigatorFocus) private var focus
+    @Environment(\.isEnabled) private var enabled
+
+    func makeNSView(context: Context) -> View { View() }
+
+    func updateNSView(_ view: View, context: Context) {
+        target.editor.suggestionEntry = view
+        view.focusLast = { [focus, enabled, last, target] in
+            guard enabled, let focus, target.isCurrent() else { return false }
+            focus.wrappedValue = last
+            return true
+        }
+    }
+}
+
 struct FollowUpSuggestionsBar: View {
     let suggestions: [String]
     let onSelect: (String) -> Void
+    let target: SuggestionDraftTarget?
+    @State private var lastRow = UUID()
     /// Play the entrance animation. False when a recycled table cell re-mounts
     /// a suggestion set the user has already seen (scrolled away and back), so
     /// the section doesn't re-animate on every scroll — mirrors the chart
@@ -36,8 +67,12 @@ struct FollowUpSuggestionsBar: View {
     /// is false so a replayed cell renders in its final state immediately.
     @State private var appeared: Bool
 
-    init(suggestions: [String], animate: Bool = true, onSelect: @escaping (String) -> Void) {
+    init(
+        suggestions: [String], animate: Bool = true, target: SuggestionDraftTarget? = nil,
+        onSelect: @escaping (String) -> Void
+    ) {
         self.suggestions = suggestions
+        self.target = target
         self.onSelect = onSelect
         self.animate = animate
         _appeared = State(initialValue: !animate)
@@ -71,6 +106,17 @@ struct FollowUpSuggestionsBar: View {
                         }
                         suggestionRow(index: index, suggestion: suggestion)
                     }
+                }
+                .background {
+                    if let target {
+                        SuggestionKeyboardEntry(target: target, last: lastRow)
+                    }
+                }
+                .navigatorKeyboardScope()
+                .onKeyPress(keys: [.tab]) { press in
+                    guard press.isUnmodified, let target, target.isCurrent(),
+                        let editor = target.editor.textView, let window = editor.window else { return .ignored }
+                    return window.makeFirstResponder(editor) ? .handled : .ignored
                 }
                 .background(theme.assignedColor(NativeComponentInspectionStyle.key(40, "background"), fallback: .clear))
                 .clipShape(RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
@@ -127,8 +173,8 @@ struct FollowUpSuggestionsBar: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                // Sends on click: quiet at rest, nudged forward on hover.
-                Image(systemName: "arrow.right")
+                Image(systemName: "text.append")
+                    .accessibilityHidden(true)
                     .glyphSize(.footnote, weight: .semibold)
                     .foregroundStyle(isHovered ? theme.text.primary : theme.text.tertiary)
                     .offset(x: isHovered ? 2 : 0)
@@ -140,6 +186,8 @@ struct FollowUpSuggestionsBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .navigatorKeyboardRow(id: index == suggestions.count - 1 ? lastRow : nil) { onSelect(suggestion) }
+        .allowsWindowActivationEvents(false)
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.theme, theme)
         .onHover { hovering in
@@ -153,7 +201,8 @@ struct FollowUpSuggestionsBar: View {
             }
         }
         .animation(theme.motion.quick, value: hoveredIndex)
-        .help(suggestion)
+        .help(Text("Add to draft", bundle: .module))
+        .accessibilityHint(Text("Adds to your draft without sending.", bundle: .module))
     }
 
     /// Per-element entrance animation. Reduced motion collapses the stagger and

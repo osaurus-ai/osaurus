@@ -25,7 +25,7 @@ struct InspectorAssignedPopover<Card: View>: ViewModifier {
                         if abs(measuredHeight - height) > 0.5 { measuredHeight = max(1, height) }
                     }
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .clipShape(RoundedRectangle(cornerRadius: theme.assignedMetric("component.library.16.radius", fallback: theme.radius.xlarge), style: .continuous))
         }
     }

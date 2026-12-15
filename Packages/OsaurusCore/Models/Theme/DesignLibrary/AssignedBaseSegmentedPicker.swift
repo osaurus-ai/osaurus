@@ -7,6 +7,7 @@ enum BaseSegmentedSize: String { case standard, compact }
 struct AssignedBaseSegmentedPicker<Value: Hashable>: View {
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.layoutDirection) private var direction
     @Binding var selection: Value
     let options: [SettingsPickerRow<Value>.Option]
     var size: BaseSegmentedSize = .standard
@@ -62,8 +63,11 @@ struct AssignedBaseSegmentedPicker<Value: Hashable>: View {
             .modifier(BaseSegmentedSurface(selected: nil))
             .focusable(enabled).focused($focused).focusEffectDisabled()
             .assignedBaseFocusRing(6, visible: focused && enabled, radius: theme.segmentedTrackRadius)
-            .onKeyPress(.leftArrow) { guard enabled else { return .ignored }; move(-1); return .handled }
-            .onKeyPress(.rightArrow) { guard enabled else { return .ignored }; move(1); return .handled }
+            .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+                guard enabled, press.isUnmodified else { return .ignored }
+                move((press.key == .rightArrow) == (direction == .leftToRight) ? 1 : -1)
+                return .handled
+            }
             .accessibilityRepresentation {
                 Picker("", selection: $selection) {
                     ForEach(options) { option in

@@ -206,7 +206,7 @@ public enum FileChangeCapture {
         if !token.isFullyTracked {
             let approved = await approveUntracked(
                 toolName: context.toolName, argumentsJSON: argumentsJSON,
-                reasons: token.untrackedReasons)
+                roots: token.untrackedRoots)
             guard approved else {
                 await journal.abandonCapture(token)
                 return ToolEnvelope.failure(
@@ -235,20 +235,22 @@ public enum FileChangeCapture {
         return result
     }
 
+    static func snapshotWarning(roots: [String]) -> String {
+        let paths = roots.joined(separator: "\n")
+        return L("This action can't be undone. Changes can't be restored from File Changes. Too large to snapshot: \(paths)")
+    }
+
     /// Ask before running a call whose changes can't be recorded.
     /// Unattended runs that pre-approved tool prompts proceed (the set is
     /// still recorded as untracked); runs that deny prompts refuse.
     private static func approveUntracked(
-        toolName: String, argumentsJSON: String, reasons: [String]
+        toolName: String, argumentsJSON: String, roots: [String]
     ) async -> Bool {
         if ChatExecutionContext.autoApproveToolPrompts { return true }
         if ChatExecutionContext.denyUnapprovedToolPrompts { return false }
         return await ToolPermissionPromptService.requestApproval(
             toolName: toolName,
-            description:
-                "This action can't be undone. Osaurus can't snapshot "
-                + reasons.joined(separator: "; ")
-                + ", so changes it makes won't be recoverable from File Changes.",
+            description: snapshotWarning(roots: roots),
             argumentsJSON: argumentsJSON,
             perCallApprovalOnly: true
         )

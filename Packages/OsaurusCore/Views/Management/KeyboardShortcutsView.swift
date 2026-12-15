@@ -31,14 +31,12 @@ struct KeyboardShortcutsView: View {
 
     private var groups: [Group] {
         var groups: [Group] = []
-        let messageField = KeyboardShortcutReference.all.filter { $0.section == .messageField }
-        groups.append(
-            Group(
-                id: KeyboardShortcutReference.Section.messageField.rawValue,
-                title: KeyboardShortcutReference.Section.messageField.title,
-                rows: messageField.map { Row(id: $0.id, title: $0.title, keys: $0.keys) }
-            )
-        )
+        let reference = KeyboardShortcutReference.all
+        for section in KeyboardShortcutReference.Section.allCases where section != .tabs {
+            let rows = reference.filter { $0.section == section }
+                .map { Row(id: $0.id, title: $0.title, keys: $0.keys) }
+            groups.append(Group(id: section.rawValue, title: section.title, rows: rows))
+        }
         for category in AppShortcut.Category.allCases {
             var rows = AppShortcut.allCases
                 .filter { $0.category == category }
@@ -46,10 +44,16 @@ struct KeyboardShortcutsView: View {
                     guard let keys = command.displayString(cmdNStartsNewChat: cmdNStartsNewChat) else {
                         return nil
                     }
-                    return Row(id: command.id, title: command.title, keys: keys)
+                    let aliases = command == .selectTabByNumber ? [] : command.aliases.map(\.displayString)
+                    let title = switch command {
+                    case .newWorkflow: LCached("New Workflow (Library)")
+                    case .runWorkflow: LCached("Run Workflow (Run Page)")
+                    default: command.title
+                    }
+                    return Row(id: command.id, title: title, keys: ([keys] + aliases).joined(separator: " / "))
                 }
             if category == .tabs {
-                rows += KeyboardShortcutReference.all
+                rows += reference
                     .filter { $0.section == .tabs }
                     .map { Row(id: $0.id, title: $0.title, keys: $0.keys) }
             }
@@ -71,7 +75,7 @@ struct KeyboardShortcutsView: View {
             SettingsPageHeader(
                 title: AppShortcut.keyboardShortcuts.title,
                 verbatimTitle: true,
-                subtitle: "Every shortcut is also in the menu bar.",
+                subtitle: "Menu commands and shortcuts for the active window or field.",
                 utilities: {
                     SearchField(text: $query, placeholder: "Search shortcuts", autofocus: true)
                 }

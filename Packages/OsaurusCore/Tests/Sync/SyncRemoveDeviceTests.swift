@@ -183,7 +183,7 @@ struct SyncRemoveDeviceTests {
         #expect(alert.informativeText == "It stops receiving your chats and erases its copy the next time it connects.")
         #expect(alert.buttons.map(\.title) == ["Remove", "Cancel"])
         #expect(alert.buttons[0].hasDestructiveAction)
-        #expect(alert.buttons[0].keyEquivalent == "\r")
+        #expect(alert.buttons.map(\.keyEquivalent) == ["", "\u{1b}"])
         #expect(alert.accessoryView == nil)
         #expect(!alert.informativeText.localizedCaseInsensitiveContains("recovery phrase"))
     }
@@ -216,6 +216,7 @@ struct SyncRemoveDeviceTests {
         let alert = SyncAccountActions.rotationAlert(for: stubDevice("Old iPad"), walletLinked: false)
         #expect(alert.messageText == "Remove Old iPad?")
         #expect(alert.buttons.map(\.title) == ["Remove and Change Phrase", "Cancel", "Remove Only"])
+        #expect(alert.buttons.map(\.keyEquivalent) == ["", "\u{1b}", ""])
     }
 
     @Test

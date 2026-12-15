@@ -248,6 +248,23 @@ final class MTPLayoutAdvisoryTests: XCTestCase {
         XCTAssertEqual(advisory.severity, .brokenLayout)
     }
 
+    /// qwen4_moe JANG bundles (e.g. Raptor 1.0 Preview JANGHT, Qwen4-35B-A3B-JANGHT)
+    /// share the same layout contract and missing calibrated-draft advisory.
+    func testQwen4MoeJangMissingCalibratedDraftIsAdvised() throws {
+        try write("config.json", json: ["model_type": "qwen4_moe"])
+        try write("jang_config.json", json: ["format": "jangtq2"])
+        try touch("model-00001-of-00006.safetensors")
+        try write(
+            "vmlx_mtp_proposal_head.json",
+            json: [
+                "eligible": true,
+                "draft_artifact": ["file": "mtp_draft/vmlx_mtp_proposal_head.safetensors"],
+            ])
+        let advisory = try XCTUnwrap(evaluate())
+        XCTAssertEqual(advisory.severity, .missingCalibratedDraft)
+        XCTAssertEqual(advisory.findings, [.missingCalibratedDraft])
+    }
+
     /// No config.json — not a readable bundle; nothing to advise about.
     func testMissingConfigJSONIsSilent() throws {
         try touch("mtp-00001-of-00001.safetensors")
