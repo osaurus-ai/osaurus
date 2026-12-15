@@ -1,0 +1,107 @@
+name: Working folder one-off verification
+on:
+  push:
+    branches: [ci/verify-working-folder-fed1557cd]
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: fed1557cdcf67b8b409fad0965abbc5aa7422c9b
+  OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS: '1'
+  OSAURUS_TEST_ROOT: /tmp/osaurus-core-tests
+  OSU_MODELS_DIR: /tmp/osaurus-test-models
+jobs:
+  app:
+    name: make app (Release)
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          lfs: true
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.4.1'
+      - name: Verify checkout and prepare Metal
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          xcodebuild -version
+          xcodebuild -downloadComponent MetalToolchain
+      - name: Build the full arm64 Release app, CLI and helpers
+        run: |
+          make app XCODEBUILD_FLAGS="-xcconfig scripts/build/release_archive.xcconfig ARCHS=arm64 VALID_ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO -skipPackagePluginValidation -skipMacroValidation"
+          app=build/DerivedData/Build/Products/Release/osaurus.app/Contents
+          test -x "$app/MacOS/osaurus"
+          test -x "$app/Helpers/osaurus"
+          test -x "$app/Helpers/osaurus-plugin-host"
+          test -x "$app/Helpers/osaurus-js-host"
+          test -s "$app/Resources/SandboxRuntime/vmlinux"
+      - name: Save this checkout's MLX kernels for SwiftPM
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: mlx-kernels
+          path: build/DerivedData/Build/Products/Release/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib
+          retention-days: 1
+          if-no-files-found: warn
+  test:
+    name: make test (all OsaurusCore tests)
+    needs: app
+    if: ${{ !cancelled() }}
+    runs-on: macos-26
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          lfs: true
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.4.1'
+      - name: Verify checkout and isolate test data
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          swift --version
+          mkdir -p "$OSU_MODELS_DIR" "$OSAURUS_TEST_ROOT"
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: mlx-kernels
+          merge-multiple: true
+          path: ${{ runner.temp }}/kernels
+      - name: Prepare SwiftPM resources from this source revision
+        run: |
+          swift build --package-path Packages/OsaurusCore --build-tests -q
+          bin=$(swift build --package-path Packages/OsaurusCore --show-bin-path)
+          catalog=$(find "$bin/OsaurusCore_OsaurusCore.bundle" -name Localizable.xcstrings -type f -print -quit)
+          if [ -n "$catalog" ]; then
+            xcrun xcstringstool compile "$catalog" --output-directory "$(dirname "$catalog")"
+          fi
+          if [ -s "$RUNNER_TEMP/kernels/default.metallib" ]; then
+            for dir in "$bin" "$bin"/*.xctest/Contents/MacOS "$bin"/*.xctest/Contents/Resources; do
+              if [ -d "$dir" ]; then
+                cp "$RUNNER_TEMP/kernels/default.metallib" "$dir/mlx.metallib"
+                cp "$RUNNER_TEMP/kernels/default.metallib" "$dir/default.metallib"
+              fi
+            done
+          else
+            echo '::warning::Release did not provide a Metal library; running the suite anyway.'
+          fi
+      - name: Run unfiltered make test
+        if: ${{ !cancelled() && hashFiles('Makefile') != '' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          git diff --exit-code -- Makefile Packages/OsaurusCore/Tests
+          make test 2>&1 | tee "$RUNNER_TEMP/core-tests.log" | awk '/recorded an issue|Test run with|Test Suite .*failed|Executed [0-9]+ tests|Test .* failed after|Suite .* failed after|Test run started|[Ee]rror:|[Ss]ignal [0-9]+/ {print substr($0,1,500); fflush()} /Suite .* passed after/ {if (++n % 100 == 0) {print n, "suites passed"; fflush()}}'
+      - name: Keep full test output
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: core-test-log
+          path: ${{ runner.temp }}/core-tests.log
+          retention-days: 3
+          if-no-files-found: warn
