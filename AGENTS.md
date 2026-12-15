@@ -71,8 +71,9 @@ disagrees with the catalog is a bug.
 
 ## Developer-only features
 
-Testing tools and anything shown only in some builds (development, nightly,
-beta channel, design inspector) go in Osaurus ▸ Developer, gated through
+Testing tools go in Osaurus ▸ Developer, which shows only in development
+builds with the Developer Tools switch on. Gate anything shown only in some
+builds (development, nightly, beta channel, design inspector) through
 `DeveloperCondition`. Read `docs/DEVELOPER_MENU.md` before adding one.
 
 ## Branches and releases

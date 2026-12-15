@@ -103,13 +103,18 @@ public struct InstanceMenu: View {
 
 // MARK: - Developer
 
-/// Whether Osaurus ▸ Developer shows: follows the Developer Tools switch in
-/// the Settings sidebar without a relaunch.
+/// Whether Osaurus ▸ Developer shows: development builds only, and there it
+/// follows the Developer Tools switch in the Settings sidebar without a
+/// relaunch.
 @MainActor
 final class DeveloperMenuState: ObservableObject {
     static let shared = DeveloperMenuState()
 
-    @Published private(set) var isVisible = DeveloperCondition.developerSwitch.isMet
+    static var conditionsMet: Bool {
+        DeveloperCondition.developmentBuild.isMet && DeveloperCondition.developerSwitch.isMet
+    }
+
+    @Published private(set) var isVisible = DeveloperMenuState.conditionsMet
     private var observer: AnyCancellable?
 
     private init() {
@@ -119,12 +124,13 @@ final class DeveloperMenuState: ObservableObject {
     }
 
     func refresh() {
-        let visible = DeveloperCondition.developerSwitch.isMet
+        let visible = Self.conditionsMet
         if visible != isVisible { isVisible = visible }
     }
 }
 
-/// Osaurus ▸ Developer. Shown only while the Developer Tools switch is on;
+/// Osaurus ▸ Developer. Shown only in development builds while the Developer
+/// Tools switch is on;
 /// each item may add a condition of its own (see docs/DEVELOPER_MENU.md).
 /// Item titles stay in English: these are tools for testing Osaurus.
 public struct DeveloperMenu: View {
