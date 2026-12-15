@@ -1,0 +1,42 @@
+name: Focus approval one-off verification
+on:
+  push:
+    branches: [ci/verify-focus-1f7f861d0]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: make ${{ matrix.target }}
+    runs-on: macos-26
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [app, test]
+    env:
+      OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS: "1"
+      OSAURUS_TEST_ROOT: /tmp/osaurus-core-tests
+      OSU_MODELS_DIR: /tmp/osaurus-test-models
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 1f7f861d0cad881b1a621b46f97ee62030acfd9a
+          lfs: true
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.4.1"
+      - name: Check source and toolchain
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = 1f7f861d0cad881b1a621b46f97ee62030acfd9a
+          xcodebuild -version
+          swift --version
+      - name: Full Release application and helpers
+        if: matrix.target == 'app'
+        run: |
+          make app XCODEBUILD_FLAGS="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO -skipPackagePluginValidation -skipMacroValidation"
+          test -x build/DerivedData/Build/Products/Release/osaurus.app/Contents/MacOS/osaurus
+      - name: Full SwiftPM suite
+        if: matrix.target == 'test'
+        run: make test
