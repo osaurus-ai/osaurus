@@ -1,0 +1,51 @@
+name: Mail privacy verification
+on:
+  push:
+    branches: [ci/mail-privacy-e37579fa]
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: e37579fa83134468b23914829f2171a75d7ab9ae
+  OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS: "1"
+  OSAURUS_TEST_ROOT: /tmp/osaurus-test
+  OSU_MODELS_DIR: /tmp/osaurus-test-models
+jobs:
+  verify:
+    name: make ${{ matrix.target }}
+    runs-on: macos-26
+    timeout-minutes: 160
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [app, test]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          lfs: true
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.4.1"
+      - name: Verify source
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          mkdir -p "$OSU_MODELS_DIR"
+          df -h .
+      - name: Install Metal toolchain
+        if: matrix.target == 'app'
+        run: xcodebuild -downloadComponent MetalToolchain
+      - name: Full unsigned Release app including CLI and helpers
+        if: matrix.target == 'app'
+        run: |
+          make app CONFIG=Release XCODEBUILD_FLAGS="-skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= AD_HOC_CODE_SIGNING_ALLOWED=NO ENABLE_USER_SCRIPT_SANDBOXING=NO COMPILER_INDEX_STORE_ENABLE=NO"
+          test -x build/DerivedData/Build/Products/Release/osaurus.app/Contents/MacOS/osaurus
+      - name: Full SwiftPM test suite
+        if: matrix.target == 'test'
+        shell: bash
+        run: |
+          set -o pipefail
+          make test CORE_TEST_ROOT="$OSAURUS_TEST_ROOT" 2>&1 |
+            awk '/recorded an issue/ {sub(/: (Expectation failed|Caught error|Issue recorded).*/, ""); print; next}
+                 /Build complete|Building for debugging|error:|Test run with|Test Suite .*failed|Executed [0-9]+ tests|Test .* failed after|Suite .* failed after|Test run started|Compiling OsaurusCoreTests MailReadPrivacyTests.swift|^make: / {print}'
