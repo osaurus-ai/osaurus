@@ -285,20 +285,34 @@ struct DelegatedWorkingFolderTests {
         #expect(source.contains("launcherWorkingFolder: launcherFolder"))
     }
 
-    @Test("ChatView awaits folderState restore for Orchestrator turns before binding turnFolderRoot")
-    func chatViewAwaitsFolderRestoreForOrchestrator() throws {
-        let source = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()  // AgentDelegation/
-                .deletingLastPathComponent()  // Tests/
-                .deletingLastPathComponent()  // OsaurusCore/
-                .appendingPathComponent("Views/Chat/ChatView.swift"),
-            encoding: .utf8
-        )
-        #expect(source.contains("await self.folderState.contextWaitingForRestore(\n                timeout:"))
-        #expect(
-            !source.contains("if turnAgentId != Agent.defaultId || turnHarness != nil {\n                let restoreWait"),
-            "Orchestrator chats must await folderState restore before binding turnFolderRoot")
+    @Test("The Orchestrator's restored folder survives child scope changes; sandbox never inherits it")
+    func chatViewAwaitsFolderRestoreForOrchestrator() async throws {
+        let root = try makeFolder("parent")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let state = ChatFolderState()
+        state.restore(bookmark: nil, path: root.path)
+        let sandbox = ChatFolderBinding(state: state, sandboxEnabled: true, fromDispatch: false)
+        await state.waitForAccess()
+        let parent = ChatFolderBinding(state: state, sandboxEnabled: false, fromDispatch: false)
+        let dispatch = ChatFolderBinding(state: state, sandboxEnabled: true, fromDispatch: true)
+        sandbox.refresh(scope: ToolExecutionScope(exposed: []), agentId: Agent.defaultId,
+                        toolsDisabled: false, forceCodeOnly: false)
+        await parent.withScope {
+            let caller = await WorkflowToolCall.caller(kind: .orchestrator)
+            #expect(caller.folderPath == root.path)
+            await sandbox.withScope {
+                #expect(ChatExecutionContext.currentFolderRoot == nil)
+                #expect(!ChatExecutionContext.hostFolderIsDispatchTarget)
+            }
+            await dispatch.withScope {
+                #expect(ChatExecutionContext.hostFolderIsDispatchTarget)
+                #expect(sameFolder(ChatExecutionContext.currentFolderRoot, root))
+            }
+            state.clearFolder()
+            await Task.yield()
+            #expect(sameFolder(ChatExecutionContext.currentFolderRoot, root))
+            #expect(!ChatExecutionContext.hostFolderIsDispatchTarget)
+        }
     }
 
     @Test("an agent step's launcher folder: active chat folder first, else agent record, never for someone else's run")

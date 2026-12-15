@@ -2965,7 +2965,7 @@ extension FloatingInputCard {
         if isSandboxLeaseBlocked { count += 1 }
         if !isRemoteAgentRun, ToolApprovalResolver.chatSkipReason(agentId: effectiveAgentId) != nil { count += 1 }
         // Configuration chip, or the folder chip once a folder is active.
-        if !isRemoteAgentRun, folderState.hasActiveFolder { count += 1 }
+        if !isRemoteAgentRun, folderState.hasSelection { count += 1 }
         return count
     }
 
@@ -2997,7 +2997,7 @@ extension FloatingInputCard {
             // change/refresh/clear affordances). The Default (configuration)
             // agent keeps its quiet indicator. Hidden in Mode 2.
             if !isRemoteAgentRun {
-                if folderState.hasActiveFolder {
+                if folderState.hasSelection {
                     folderContextChip(compact: compact)
                 }
             }
@@ -4207,8 +4207,11 @@ extension FloatingInputCard {
         let usesSandbox = !isHarnessAgent
         Task {
             guard await folderState.selectFolder(from: window) != nil else { return }
+            let adoption = folderState.beginSandboxHandoff()
+            defer { folderState.endHostFolderAdoption(adoption) }
             do {
                 if usesSandbox { try await manager.disableSandboxForHostFolder(agentId: agentId) }
+                guard folderState.generation == adoption else { return }
                 // Sticky: the chip is the source of truth for the agent's
                 // working folder, so a successful pick is remembered on the
                 // agent and seeds every fresh chat / folder-less dispatch.
@@ -4217,6 +4220,7 @@ extension FloatingInputCard {
                 // Fail closed: do not leave a UI state that appears trusted
                 // while the VM boundary is still authoritative — and do not
                 // leave the agent remembering a folder its chats can't use.
+                guard folderState.generation == adoption else { return }
                 folderState.clearFolder()
                 forgetAgentWorkingFolder()
                 debugLog(
@@ -4270,10 +4274,14 @@ extension FloatingInputCard {
                 ToastManager.shared.error(L("Failed to grant folder access"))
                 return
             }
+            let adoption = folderState.beginSandboxHandoff()
+            defer { folderState.endHostFolderAdoption(adoption) }
             do {
                 if usesSandbox { try await manager.disableSandboxForHostFolder(agentId: agentId) }
+                guard folderState.generation == adoption else { return }
                 persistWorkingFolderToAgent()
             } catch {
+                guard folderState.generation == adoption else { return }
                 folderState.clearFolder()
                 forgetAgentWorkingFolder()
                 debugLog(
@@ -4355,6 +4363,9 @@ extension FloatingInputCard {
 
     /// Folder chip tooltip makes the active execution boundary explicit.
     private func folderChipHelp(hasFolder: Bool) -> Text {
+        if let status = folderChipStatus {
+            return Text(verbatim: [folderState.persistedPath, status].compactMap { $0 }.joined(separator: "\n"))
+        }
         // Lead with the full path when a folder is active — the chip label
         // middle-truncates long names, so the tooltip is where the complete
         // name stays readable.
@@ -5247,8 +5258,16 @@ extension FloatingInputCard {
 
     // MARK: - Folder Context Chip
 
+    private var folderChipStatus: String? {
+        switch folderState.issue {
+        case .loading: return L("Loading working folder…")
+        case .unavailable(let reason): return L("Working folder unavailable") + ": " + reason
+        case nil: return folderState.context?.isIndexing == true ? L("Indexing working folder…") : nil
+        }
+    }
+
     private func folderContextChip(compact: Bool) -> some View {
-        let hasFolder = folderState.hasActiveFolder
+        let hasFolder = folderState.hasSelection
 
         return HStack(spacing: theme.catalogLayoutMetric("component.library.23.elements.layout.floatingInputCard.folderContextChip.horizontalGap", inheriting: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4))) {
             Button(action: selectFolder) {
@@ -5269,7 +5288,7 @@ extension FloatingInputCard {
             // name readable through the value.
             .accessibilityLabel(Text("Folder", bundle: .module))
             .accessibilityValue(
-                Text(verbatim: hasFolder ? (folderState.rootPath?.lastPathComponent ?? "") : "")
+                Text(verbatim: [folderState.displayName, folderChipStatus].compactMap { $0 }.joined(separator: ", "))
             )
             .accessibilityIdentifier("composer.folderChip")
             .assignedContextMenu {
@@ -5283,13 +5302,17 @@ extension FloatingInputCard {
                             Image(systemName: "folder.badge.gear")
                         }
                     }
-                    Button {
-                        Task { await folderState.refreshContext() }
-                    } label: {
-                        Label {
-                            Text("Refresh Context", bundle: .module)
-                        } icon: {
-                            Image(systemName: "arrow.clockwise")
+                    if !folderState.isLoading, folderState.context?.isIndexing != true,
+                        folderState.persistedPath != nil || folderState.persistedBookmark != nil
+                    {
+                        Button {
+                            Task { await folderState.refreshContext() }
+                        } label: {
+                            Label {
+                                Text("Refresh Context", bundle: .module)
+                            } icon: {
+                                Image(systemName: "arrow.clockwise")
+                            }
                         }
                     }
                     Divider()
@@ -5328,15 +5351,23 @@ extension FloatingInputCard {
     @ViewBuilder
     private func folderChipContent(hasFolder: Bool, canEdit: Bool, compact: Bool = false) -> some View {
         SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4)) {
-            Image(systemName: hasFolder ? "folder.fill" : "folder.badge.plus")
-                .glyphSize(.micro)
-                .composerChipInk(hasFolder ? "foreground" : "secondary", fallback: hasFolder ? theme.text.primary : theme.text.tertiary)
-                .opacity(canEdit ? 1.0 : 0.7)
+            if case .unavailable = folderState.issue {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .glyphSize(.micro)
+                    .foregroundColor(theme.status.warning.foreground)
+            } else if folderChipStatus != nil {
+                SettingsSpinner()
+            } else {
+                Image(systemName: hasFolder ? "folder.fill" : "folder.badge.plus")
+                    .glyphSize(.micro)
+                    .composerChipInk(hasFolder ? "foreground" : "secondary", fallback: hasFolder ? theme.text.primary : theme.text.tertiary)
+                    .opacity(canEdit ? 1.0 : 0.7)
+            }
 
             // The selected folder name is live state, so keep it even when
             // compact; only the "Folder" placeholder collapses to the icon.
-            if let context = folderState.context {
-                Text(context.rootPath.lastPathComponent)
+            if hasFolder {
+                Text(verbatim: folderState.displayName)
                     .composerChipTextStyle(.caption, weight: 500)
                     .composerChipInk(canEdit ? "foreground" : "secondary", fallback: canEdit ? theme.text.secondary : theme.text.tertiary)
                     .lineLimit(1)
@@ -5358,7 +5389,7 @@ extension FloatingInputCard {
             // Drop the picker chevron in the compact placeholder state so the
             // chip shrinks to just the folder glyph; keep it whenever a name
             // is shown so the affordance to change folders stays visible.
-            if canEdit && (!compact || folderState.context != nil) {
+            if canEdit && (!compact || hasFolder) {
                 Image(systemName: "chevron.up.chevron.down")
                     .glyphSize(.tiny, weight: .semibold)
                     .composerChipInk("secondary", fallback: theme.text.tertiary)

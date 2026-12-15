@@ -20,6 +20,9 @@ public struct FolderContext: Sendable {
 
     /// File tree representation (may be summarized for large directories)
     public let tree: String
+    /// The directory is open and tools can use it, but the tree and file
+    /// classifications have not been collected yet. This is not an empty tree.
+    public let isIndexing: Bool
 
     /// Contents of the project manifest file (e.g., Package.swift, package.json)
     public let manifest: String?
@@ -94,11 +97,13 @@ public struct FolderContext: Sendable {
         hasOfficeDocuments: Bool = false,
         hasSourceCodeFiles: Bool = false,
         treeShownFiles: Int = 0,
-        treeTotalFiles: Int = 0
+        treeTotalFiles: Int = 0,
+        isIndexing: Bool = false
     ) {
         self.rootPath = rootPath
         self.projectType = projectType
         self.tree = tree
+        self.isIndexing = isIndexing
         self.manifest = manifest
         self.gitStatus = gitStatus
         self.isGitRepo = isGitRepo

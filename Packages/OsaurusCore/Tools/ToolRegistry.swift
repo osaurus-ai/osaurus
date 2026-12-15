@@ -1539,6 +1539,15 @@ public final class ToolRegistry: ObservableObject {
         // `tool/` handling in CapabilityTools.resolve.
         let name = resolvedRegisteredName(for: rawName)
 
+        // This also covers a cold launch before the first successful mount
+        // registers the tools. Don't prompt for approval or suggest a picker.
+        if ChatExecutionContext.currentFolderRoot == nil, ChatExecutionContext.folderAccessIssue != nil,
+            Self.coreWorkspaceToolNames.contains(name) || Self.hostFolderExtraToolNames.contains(name)
+                || name == PromptWorkingFolderTool.toolName
+        {
+            return FolderToolHelpers.noActiveFolderEnvelope(tool: name)
+        }
+
         // Hallucinated fetch tools get steered, not dead-ended. Models trained
         // on other harnesses call `web_fetch` / `fetch_url` / `open_url` as if
         // they were universal — observed live: a Raptor research run burned its
@@ -1674,6 +1683,12 @@ public final class ToolRegistry: ObservableObject {
                         message: refusal.message,
                         tool: name,
                         retryable: refusal.retryable
+                    )
+                }
+                if ChatExecutionContext.currentFolderRoot != nil {
+                    return ToolEnvelope.failure(
+                        kind: .unavailable, message: "\(name) is not enabled for this run's working folder.",
+                        tool: name, retryable: false
                     )
                 }
                 return ToolErrorEnvelope(
@@ -3431,6 +3446,9 @@ public final class ToolRegistry: ObservableObject {
     ) -> AgentToolLoop.AnnouncedToolCallRecovery {
         var recovery = AgentToolLoop.AnnouncedToolCallRecovery(exposed: exposed)
         recovery.workspaceBlocked = Self.coreWorkspaceToolNames.subtracting(exposed)
+        if ChatExecutionContext.currentFolderRoot != nil || ChatExecutionContext.folderAccessIssue != nil {
+            recovery.workspaceBlocked.removeAll()
+        }
         // Exposed read tools mean a folder is attached; a read-only one withholds its write
         // tools, which "no workspace attached" would misdescribe.
         if exposed.contains("file_read"), Self.agentHasReadOnlyWorkingFolder(agentId) {

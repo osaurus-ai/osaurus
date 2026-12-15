@@ -293,6 +293,16 @@
     "Includes code" : {
 
     },
+    "Indexing working folder…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在为工作文件夹编制索引…"
+          }
+        }
+      }
+    },
     "Instructions only" : {
 
     },
@@ -592,6 +602,16 @@
     },
     "Source, license, and files" : {
 
+    },
+    "The folder bookmark could not be resolved." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法解析文件夹书签。"
+          }
+        }
+      }
     },
     "The instructions could not be loaded." : {
 
@@ -2811,6 +2831,16 @@
         }
       }
     },
+    "Working folder unavailable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作文件夹不可用"
+          }
+        }
+      }
+    },
     "Wrong code. The new device can type it again." : {
       "localizations" : {
         "de" : {
@@ -4993,6 +5023,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "留空則只從伺服器讀取"
+          }
+        }
+      }
+    },
+    "Loading working folder…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在加载工作文件夹…"
           }
         }
       }
@@ -351942,9 +351982,6 @@
         }
       }
     },
-    "This message was sent without it. The folder is used once it finishes loading." : {
-
-    },
     "This message was flagged as suspicious." : {
       "localizations" : {
         "de" : {
@@ -385678,9 +385715,6 @@
       }
     },
     "Working folder changed to %@. Restarted %@." : {
-
-    },
-    "Working folder is still loading" : {
 
     },
     "Working Together" : {
