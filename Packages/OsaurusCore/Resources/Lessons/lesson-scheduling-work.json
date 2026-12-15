@@ -1,0 +1,29 @@
+{
+  "id": "scheduling-work",
+  "title": "Scheduling Work",
+  "summary": "Have a workflow or agent run on a schedule, even when you're busy.",
+  "icon": "clock.arrow.circlepath",
+  "minutes": 3,
+  "accomplishment": "Your work now runs on its own schedule.",
+  "steps": [
+    {
+      "id": "why",
+      "title": "Let work run on its own",
+      "body": "An automation starts a workflow or an agent for you, like every weekday at 8 AM or whenever a file arrives.",
+      "go": "automations",
+      "highlight": "automations.add"
+    },
+    {
+      "id": "add",
+      "title": "Add an automation",
+      "body": "Click **Add Automation**, choose what should run, then choose when.",
+      "highlight": "automations.add",
+      "completeWhen": { "increased": "automations" }
+    },
+    {
+      "id": "check",
+      "title": "See what ran",
+      "body": "Every run is listed here with how it went. Come back any time to see what happened while you were away."
+    }
+  ]
+}

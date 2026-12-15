@@ -1,0 +1,64 @@
+{
+  "id": "creating-a-workflow",
+  "title": "Creating a Workflow",
+  "summary": "Turn a task you repeat into steps Osaurus runs for you.",
+  "icon": "point.3.connected.trianglepath.dotted",
+  "minutes": 5,
+  "accomplishment": "You built a workflow that runs whenever you need it.",
+  "steps": [
+    {
+      "id": "describe",
+      "title": "Describe what to automate",
+      "body": "A workflow is a list of steps Osaurus can follow again and again, like a recipe. We've typed an example into the message box. Click the send arrow (or press Return) and watch Osaurus plan the steps.",
+      "go": "newWorkflow",
+      "highlight": "lessons.composer",
+      "actions": [
+        {
+          "setText": {
+            "field": "workflowBrief",
+            "text": "Every weekday morning, look at my calendar and write a short summary of my day."
+          }
+        }
+      ],
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "Osaurus needs a model to plan your workflow, and none is picked yet.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": { "model": "noTools" },
+          "tone": "warning",
+          "text": "This model can't use tools, and planning a workflow needs them. Try a different model.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": {
+            "all": [
+              { "any": [{ "model": "smallLocal" }, { "model": "foundation" }] },
+              { "not": { "model": "noTools" } }
+            ]
+          },
+          "tone": "warning",
+          "text": "This model is small for planning workflows and may leave steps out. A bigger model works better here.",
+          "offer": "osaurusCloud"
+        }
+      ],
+      "completeWhen": { "increased": "workflows" }
+    },
+    {
+      "id": "review",
+      "title": "Check the steps",
+      "body": "Osaurus lists each step under **How it works** as it plans. Ask for changes in plain words, like “Make the summary shorter.” Answer any questions it asks too.",
+      "highlight": "workflows.architectSteps"
+    },
+    {
+      "id": "save",
+      "title": "Save your workflow",
+      "body": "When the steps look right, click **Try It** to test it once, then click **Add to My Workflows**. It then waits on the Workflows page, ready to run.",
+      "highlight": "lessons.architectSave",
+      "completeWhen": { "increased": "installedWorkflows" }
+    }
+  ]
+}

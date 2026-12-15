@@ -1,0 +1,33 @@
+{
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "topic": {"type": "string", "title": "Topic", "description": "What to research"},
+      "depth": {"type": "string", "enum": ["quick", "thorough"], "default": "quick"}
+    },
+    "required": ["topic"]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {"brief": {"type": "string"}}
+  },
+  "widget": {
+    "id": "brief",
+    "title": "Research brief",
+    "icon": "magnifyingglass",
+    "size": "half",
+    "catalog": "osaurus.home/1",
+    "components": [
+      {"id": "root", "component": "Column", "gap": "medium", "children": ["text", "go"]},
+      {"id": "text", "component": "Markdown", "text": {"@path": "/brief"}, "max_lines": 6},
+      {
+        "id": "go",
+        "component": "Button",
+        "label": "Research a topic",
+        "style": "primary",
+        "action": {"run": {"fields": ["topic", "depth"]}}
+      }
+    ],
+    "sample": {"brief": "Three findings stand out.\n- One\n- Two\n- Three"}
+  }
+}

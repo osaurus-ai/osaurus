@@ -1,0 +1,406 @@
+{
+  "version": 4,
+  "padme_cases": [
+    {
+      "input": 0,
+      "padme": 0,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 1,
+      "padme": 1,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 2,
+      "padme": 2,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 3,
+      "padme": 3,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 15,
+      "padme": 16,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 16,
+      "padme": 16,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 17,
+      "padme": 18,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 63,
+      "padme": 64,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 64,
+      "padme": 64,
+      "req_padded": 256,
+      "resp_padded": 64
+    },
+    {
+      "input": 65,
+      "padme": 72,
+      "req_padded": 256,
+      "resp_padded": 128
+    },
+    {
+      "input": 255,
+      "padme": 256,
+      "req_padded": 256,
+      "resp_padded": 256
+    },
+    {
+      "input": 256,
+      "padme": 256,
+      "req_padded": 256,
+      "resp_padded": 256
+    },
+    {
+      "input": 257,
+      "padme": 272,
+      "req_padded": 512,
+      "resp_padded": 320
+    },
+    {
+      "input": 4096,
+      "padme": 4096,
+      "req_padded": 4096,
+      "resp_padded": 4096
+    },
+    {
+      "input": 4097,
+      "padme": 4352,
+      "req_padded": 4352,
+      "resp_padded": 4352
+    },
+    {
+      "input": 65536,
+      "padme": 65536,
+      "req_padded": 65536,
+      "resp_padded": 65536
+    }
+  ],
+  "non_contributory_x25519_pub_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+  "suites": {
+    "ecdsa": {
+      "signing_algo": "ecdsa",
+      "suite_id": 1,
+      "model_private_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+      "model_public_key_hex": "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa385b6b1b8ead809ca67454d9683fcf2ba03456d6fe2c4abe2b07f0fbdbb2f1c1",
+      "client_private_key_hex": "2222222222222222222222222222222222222222222222222222222222222222",
+      "client_public_key_header_hex": "466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a",
+      "canonical_reply_public_key_hex": "04466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a",
+      "endpoint_path": "/v1/chat/completions",
+      "model": "zai-org/GLM-5.1-FP8",
+      "unix_secs": 1796050000,
+      "request_nonce_hex": "00112233445566778899aabbccddeeff",
+      "response_salt_hex": "ffeeddccbbaa99887766554433221100",
+      "request": {
+        "stream": false,
+        "inner_json": {
+          "model": "zai-org/GLM-5.1-FP8",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Hello E2EE v4"
+            }
+          ],
+          "stream": false,
+          "temperature": 0.2
+        },
+        "aad_hex": "6e65617261692d653265652d726571756573742d76340104466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a002f76312f636861742f636f6d706c6574696f6e73007a61692d6f72672f474c4d2d352e312d4650380000",
+        "shared_secret_hex": "6fb9be77954b3865de09320cf5f772c6b3492d575da4b656622167fb316fac22",
+        "ciphertext_hex": "043c72addb4fdf09af94f0c94d7fe92a386a7e70cf8a1d85916386bb2535c7b1b13b306b0fe085665d8fc1b28ae1676cd3ad6e08eaeda225fe38d0da4de55703e0a0a1a2a3a4a5a6a7a8a9aaab50b1e63f94a7b2f12aa8df1a6f66bada037a4779ce58e459eaf560cc5abbf07917fcd069bf22edcda714ca6f18d6d49672c923f9d92e38ff2e948e63724121d3371c1840ca9b8f710370bb5d68ce3919ea3e64681520603f489f02e46bfe26aa890297f4db0cb192c3d07bfea9bc15f819c2476dfe326ef169faad8bf2a3711ff52d95ce1131ce09535b67d34c0dcf2561498546d591bc8ff85c178e327ad79cee8abbfecc0af30cf17dbcd6a1a9dabfe774b88f8fb6bd0d1a21712253a0eaa1b86c55be4be5bca9564c5c7c937aac90cb43bcc984559b906660d28bdc917e21981cc0b432fe73fdf9435818584dec128d3b0f1463313154a57ab8a781adac5f6b79332df01c2a67a04478a21eef80fe"
+      },
+      "json_response": {
+        "frame_kind": 1,
+        "chunk_seq": 0,
+        "is_final": true,
+        "response_key_hex": "90c448d633e5014edc7aa0ee7619d6405998978ae5aab7a1d6a9963d367382e8",
+        "aad_hex": "6e65617261692d653265652d726573706f6e73652d76340104466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a0000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730000000100000000000000000001",
+        "plaintext": {
+          "id": "chatcmpl-v4-vec",
+          "object": "chat.completion",
+          "created": 1796050001,
+          "model": "zai-org/GLM-5.1-FP8",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Paris"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 2,
+            "total_tokens": 12
+          }
+        },
+        "ciphertext_hex": "ffeeddccbbaa99887766554433221100c0c1c2c3c4c5c6c7c8c9cacb3e02a52cf25c1905c9708ffff2c28dfd4c38a48817f4485c83080bfbcf11d9290b77dc090734c9de672663fce8a3248e5e67a2ebe59b88091c97f9705e0e8705192d752bcbe518255c20777c5871c516a172dcf819550f8238ebf7dd7f3e3650919e57fab5c8be7f52705861d90c1a867a100648695ac080d8fe7cf80099dc85b74768ea6d1e966e46baabceeec657105a9783500da48e3494f4c752108d58edb275f45f117e8de7dc5c0e1864f9ed39b6dc98d6b9cead9c5192727c2edf00e059dec83d1cb2a80ae2ac873a53860f138a5768ec134a07bdefc5294c6d1404fbc97f0e7d15205e60a8c65add54a11d5067d0edf08804358670ec11d938a8df59d0ecfbbecc385f38251d492d0ebad0b0c73f7c02410dbdbe84e11245c3a850badf4bb036e0b5a487f6a2d04a57f7d8bb7ac85ef784180be81d9897de0659d804a5653d026e3417f69b00b8b559c7e682"
+      },
+      "stream_request": {
+        "stream": true,
+        "inner_json": {
+          "model": "zai-org/GLM-5.1-FP8",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Stream E2EE v4"
+            }
+          ],
+          "stream": true
+        },
+        "aad_hex": "6e65617261692d653265652d726571756573742d76340104466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a002f76312f636861742f636f6d706c6574696f6e73007a61692d6f72672f474c4d2d352e312d4650380001",
+        "shared_secret_hex": "418b6b7a076e42f486fc336c5b0581b962398ffe89225f8375cf688b693d7899",
+        "ciphertext_hex": "04407cba6352eaeb9354dc75ca26396785b27a85cfd4d58575de440902292d662a344e1ce818b75220a49aff4d9090702cd98895ade52043939c5ad30fbdb7baa0b0b1b2b3b4b5b6b7b8b9babb2759b4b860aeb6e645a9ad4b039dc754896b957e3b856d5a392bcbd46b98a3a16901552a9a59369b9df42f0ff1247806a8103f1d4ed7e490945df162e988c4b199c6672991a6d4ffa98e5fbee3ec837f9743de7d27fe75e1edee5659074cfb4950162fd01b5d88a48ef076aa890edc9d2708930d6bdeaf6d76429659f3764c96941e4dcf53615e88e3334680efada7eb631ece9378fbe8d130303e91c8567e7b8164790937610b3d446945dfa5478cb3020eba500c34e44196f3aeeb1845bc047d1e53c02d3c8287702b0c6e9561c83d80a78c64b13a93c0f0d83a047b655c206747910e586b386297b4d678c9c0775d1de4c3415304710eb54eb2359d2946ac710a159766c05fb7e6263fdb3e00aae4"
+      },
+      "sse": {
+        "response_key_hex": "d75314fdc65d09137740ada6e598f10d99c8d25b6e503fa70ffcea388d592378",
+        "events": [
+          {
+            "frame_kind": 2,
+            "chunk_seq": 0,
+            "is_final": false,
+            "aad_hex": "6e65617261692d653265652d726573706f6e73652d76340104466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a0000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000200000000000000000000",
+            "plaintext": {
+              "id": "chatcmpl-v4-sse",
+              "object": "chat.completion.chunk",
+              "created": 1796050001,
+              "model": "zai-org/GLM-5.1-FP8",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "role": "assistant",
+                    "content": "Par"
+                  },
+                  "finish_reason": null
+                }
+              ]
+            },
+            "ciphertext_hex": "ffeeddccbbaa99887766554433221100d0d1d2d3d4d5d6d7d8d9dadb34948963fd88a1abeddc825235bbd0af7f69a7c08f7bf3b6babcc6d1b6f65de1a4ea6e7a0a82e3821a41067bc46f144f585c7cb4f81b7df1b3c5f5422a91d066914274a4ba92ee4597fc50d0b9cba9a51cd6494efaa4232db28613d2164c7ba7b301e9f7fa0bee08d40a1e33737c97c20b9b27023848fd56253853993bb16ebc87e9271ea6c43c3454c791b83257d8d8bd37a75159110e2337155f56d3b6e39535a2a2bcccc85b517a08572c091e52dfbed5f340b2b29a6488e153b5bc56907818944c197e661e789f1a6cfc9fa61c3547bc554f0376ece9e775298e938be96e9c51e1869afcfff8d26e16ed648e0a0a9fe656a544a8553d275702fca5ca4a95ae6c406c61d158339f14216945d548db"
+          },
+          {
+            "frame_kind": 2,
+            "chunk_seq": 1,
+            "is_final": false,
+            "aad_hex": "6e65617261692d653265652d726573706f6e73652d76340104466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a0000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000200000000000000000100",
+            "plaintext": {
+              "id": "chatcmpl-v4-sse",
+              "object": "chat.completion.chunk",
+              "created": 1796050001,
+              "model": "zai-org/GLM-5.1-FP8",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "content": "is"
+                  },
+                  "finish_reason": "stop"
+                }
+              ]
+            },
+            "ciphertext_hex": "ffeeddccbbaa99887766554433221100e0e1e2e3e4e5e6e7e8e9eaebe833a12f0d618277f92321144836e7cb5fea83de12d073293a6af63e1633d4b0c87731d9302be3e8e604e5616793f5a59ae519e1b9f5606bb23868e9cf21e721e5ce758637dfb21a078d945b7b6f950ec4371bbf5d1eb4a5b43c637c97e1b6a6d944d7388b92709932bbcd5e0af7cfbb5544200f5ebdb7e59987436818ad770c0efc8febcb1e33c57cc30378797378cb21deb6b9784e9034b3bb95229e615ef50d980260e651f46459fa38a5d6cc088be0a0d716ab1357c1a64961d49a526ca58414fcc4a474b4880182d42559cb2ec0"
+          }
+        ],
+        "end": {
+          "frame_kind": 3,
+          "chunk_seq": 2,
+          "is_final": true,
+          "aad_hex": "6e65617261692d653265652d726573706f6e73652d76340104466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a0000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000300000000000000000201",
+          "plaintext": {
+            "chunk_count": 2
+          },
+          "ciphertext_hex": "ffeeddccbbaa99887766554433221100f0f1f2f3f4f5f6f7f8f9fafb0fac84f52eeaba5b629d2d8e7fb0bdf004d04503fca7f975e3013a1905c65ec4d4d59bd1b4cbd4a8de6ee391708c05d0a1da607183058d0d9168dd3855427ba38bd20fe7080090f3ccf7ef1fb129e2ae"
+        },
+        "abort": {
+          "frame_kind": 4,
+          "chunk_seq": 1,
+          "is_final": true,
+          "aad_hex": "6e65617261692d653265652d726573706f6e73652d76340104466d7fcae563e5cb09a0d1870bb580344804617879a14949cf22285f1bae3f276728176c3c6431f8eeda4538dc37c865e2784f3a9e77d044f33e407797e1278a0000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000400000000000000000101",
+          "plaintext": {
+            "chunk_count": 1,
+            "error": {
+              "message": "Upstream request failed",
+              "type": "upstream_error",
+              "code": 502
+            }
+          },
+          "ciphertext_hex": "ffeeddccbbaa99887766554433221100909192939495969798999a9b6b2d056ec9d8acf6371a20738fcc901e955eb5c7b25840757b984f1e1f8df435ad5620f3cd7b35822d1761ae56af1976ad1b9d673dfce7de0a64574b959dcb6daff26c9e9c6ef0075d49aa450f60a40f422371c870219aa7fca806d1ed795ec7b6bf258f9ac4870c8c5f44790ac23d94d5856f9e3843619c1b141b490efa7e51046705d5c8522bb66d22bef5d38f77ff"
+        }
+      }
+    },
+    "ed25519": {
+      "signing_algo": "ed25519",
+      "suite_id": 2,
+      "model_private_key_hex": "4444444444444444444444444444444444444444444444444444444444444444",
+      "model_public_key_hex": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+      "client_private_key_hex": "5555555555555555555555555555555555555555555555555555555555555555",
+      "client_public_key_header_hex": "c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242",
+      "canonical_reply_public_key_hex": "c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242",
+      "endpoint_path": "/v1/chat/completions",
+      "model": "zai-org/GLM-5.1-FP8",
+      "unix_secs": 1796050000,
+      "request_nonce_hex": "00112233445566778899aabbccddeeff",
+      "response_salt_hex": "ffeeddccbbaa99887766554433221100",
+      "request": {
+        "stream": false,
+        "inner_json": {
+          "model": "zai-org/GLM-5.1-FP8",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Hello E2EE v4"
+            }
+          ],
+          "stream": false,
+          "temperature": 0.2
+        },
+        "aad_hex": "6e65617261692d653265652d726571756573742d763402c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242002f76312f636861742f636f6d706c6574696f6e73007a61692d6f72672f474c4d2d352e312d4650380000",
+        "shared_secret_hex": "e0693b1cf4d0de16e9be3647e82f1e1e891d130913ee24ea8cd77beac0af8b1d",
+        "ciphertext_hex": "219e4d800da968d2a5fcb009c784f4746c7138edb9ee4844b739e830b05cf424a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7e774a86f7d88284bac76702316b41e2b7d61fb6b5f8ac82e60712e8b88a9e678211a3cd0b0915d4ffc1d04abda76d082eda543ccca864a66e73397d42b148ba5181dbce508aa455bce55baa2add76e2ca6406d45d476f1ebd95753ff669b386ccfb633621075f94139ac24f3a2cfe22a84820f092c33295ceda8c22db63ad955d7585a180eb03c6ae3bc5ecec94482e7475a9d976a9341440bda20347489ca049a0e57e540dc310664eace90d3863a991269f0d003a005c7eb7fb4a867930c03c692023c70e13deb101f27a1abd330745a3b877453253df4cd9c6d0f46e1b0889d8d4e5d12776118d98b57bd6e0001be8baa5a4bfde8dd8fcc91517d90b0a3320f03a4e838b614ecd5c21bfd8b570792"
+      },
+      "json_response": {
+        "frame_kind": 1,
+        "chunk_seq": 0,
+        "is_final": true,
+        "response_key_hex": "d213fad2cea4737c2d15d593266fd835840b714032b106fad265b937d2e9b4e9",
+        "aad_hex": "6e65617261692d653265652d726573706f6e73652d763402c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f732420000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730000000100000000000000000001",
+        "plaintext": {
+          "id": "chatcmpl-v4-vec",
+          "object": "chat.completion",
+          "created": 1796050001,
+          "model": "zai-org/GLM-5.1-FP8",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Paris"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 2,
+            "total_tokens": 12
+          }
+        },
+        "ciphertext_hex": "ffeeddccbbaa99887766554433221100c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7535564eb4b9a721607eccc31a03ef5a427e2df3aabad3292c17ca847c66bc77becc4a2932303c0322fef12078bfc1e171d1f34b766ffc3c73ebdbe978545f32152940ab3ae3cbb78512402ab1e8759727e2bdb7857d886657fbaeb57480a2611595099ea5c102796cb89d62eecee4bb23dce93e9a4eb36c85a862bca48e802bee859996339c2b0eee428d45e90ab2f1a77398343fc80885f934d7da3b1715e3e5b582b22db5bda9254c8f54a14e36b424f678734865c00338dc67c4cf4b7a374dd368e29818196eb6d2a3ee46433637432ce276cbf6e82018ad1c9d382e480b7ef41420a64b02a6f57a2427fe5e9810cb6d4701f8639b85ee1f7134be70e672c7f2d1c1777c53424a76394ed64b8b05f5fa974c1ec85303c519210f72916651e9e9096abb664e76bb6c872123d37be0aef6c66c9ec945591652dc27b6e507a9f50228b527a478442d56cfde57160a74a"
+      },
+      "stream_request": {
+        "stream": true,
+        "inner_json": {
+          "model": "zai-org/GLM-5.1-FP8",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Stream E2EE v4"
+            }
+          ],
+          "stream": true
+        },
+        "aad_hex": "6e65617261692d653265652d726571756573742d763402c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242002f76312f636861742f636f6d706c6574696f6e73007a61692d6f72672f474c4d2d352e312d4650380001",
+        "shared_secret_hex": "b846770009341fe87e0d0aeee218abdef824b247c5e7a7a4afd2cdab74c5cf69",
+        "ciphertext_hex": "6ca3bf39d976ab36a808531bd7ec2e4b4f8aae3a90134534d50f411d377a2c05b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7979e9c1b60d5649a543b8ef0a6573a14369a9b11f727616784084a866bb285b93eb514764ed04ba7092a01c9f8659f46ea96d5d9bde654478d9fcd6ae607f5feca7587886f7351434f564819108c30ed722c1fe7a3154e63c5109b2659e881708623a9da17e548b3568efd6b9bcdd2378fb151ff79bd987daa3a5bc8c3d1e4e0ad76b0d8ee3e1adf7e376e0b3a6511d8d93b0ebfc07c32381a2fdeced74ff494f055e35f8d7fe1692db9431ef8cd90e204a1a578f389ddfc49e5d37c9b0b3f710c45bd08d81e913aaca83626ed976fa528a5a046079ef86d055daa38fa792d03a27a7514375d9ab4cf83a07e9ab5514285b3a6d6d628bebdb43f61a5a1d2c9fd8111cd8e1cfe2fc4d6a7ce1e2f7e5cc2"
+      },
+      "sse": {
+        "response_key_hex": "ab22142e96b5b0e4009a5293cd7a829b23dbeb699ff043276beca706c795de63",
+        "events": [
+          {
+            "frame_kind": 2,
+            "chunk_seq": 0,
+            "is_final": false,
+            "aad_hex": "6e65617261692d653265652d726573706f6e73652d763402c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f732420000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000200000000000000000000",
+            "plaintext": {
+              "id": "chatcmpl-v4-sse",
+              "object": "chat.completion.chunk",
+              "created": 1796050001,
+              "model": "zai-org/GLM-5.1-FP8",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "role": "assistant",
+                    "content": "Par"
+                  },
+                  "finish_reason": null
+                }
+              ]
+            },
+            "ciphertext_hex": "ffeeddccbbaa99887766554433221100d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e793e6512a013c1074d5f48e727c316b23d71b494a135918e06d55ca331176a54268afd69440545bcf6868542ad12bb36cb349fe8656f6bd1ae5c4a015392d971ef559f046418eede1ccc75cbda2f66bb0841c28f01688415c50d0348c3cf730ebc2c1eda5a19951489e4c4cd75e908422a5a42e6a0422edffed0984eb6a2208c2aff5d90abe7eadcef46ebed013407979304f5f2e194602d7f0e66603e906621d12454673b4ad795fddc6f8b0d58907f7f2b0d85d70408873625da583afdd5d7c2e430769d15eecaa42364421c5ca812583eafbf2a0427b96bfbbad1aff854874ef9e6b33be5e0213ebc0454a5bd7560b020d098010469d4cf75a3f51d1ed3e102caa2d2788c03f9f4814258627bdcb20"
+          },
+          {
+            "frame_kind": 2,
+            "chunk_seq": 1,
+            "is_final": false,
+            "aad_hex": "6e65617261692d653265652d726573706f6e73652d763402c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f732420000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000200000000000000000100",
+            "plaintext": {
+              "id": "chatcmpl-v4-sse",
+              "object": "chat.completion.chunk",
+              "created": 1796050001,
+              "model": "zai-org/GLM-5.1-FP8",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "content": "is"
+                  },
+                  "finish_reason": "stop"
+                }
+              ]
+            },
+            "ciphertext_hex": "ffeeddccbbaa99887766554433221100e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f725e782a64deae007a90c15387bb9ee8fc732c8568a971e6666a826c84f366ebd8334c7cfa5eafbe9ea7fb5d23a55590f6a95bf5c8c95575d9ee3bfe37f975b227581f45d3c50238610b888e52f219acec5004d3f965a2dac4c8e4caa0be2de1d162e6ef4c046cfa61765358e1f605659a07fd4f3535eb9314613ec613cc48493b13b8307b7513dc31bedfb31d335bc9e665add5d017fad1cac13e2f3f855cdfff900c7f1de64a1dabe727be172e58e7662f2ec6c8a0d2b768050de5c95f70cb0f0783a2b6fb3202a5986d1e6dca74e52"
+          }
+        ],
+        "end": {
+          "frame_kind": 3,
+          "chunk_seq": 2,
+          "is_final": true,
+          "aad_hex": "6e65617261692d653265652d726573706f6e73652d763402c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f732420000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000300000000000000000201",
+          "plaintext": {
+            "chunk_count": 2
+          },
+          "ciphertext_hex": "ffeeddccbbaa99887766554433221100f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060718ac5336f6381af51e2484a8d755926a2cf8e7e364a5ebeb4eff890ff2cff53ce111297ead98efe4482a080b68f945e09911e149c036c0bbec94870b45d0e14fe356705740ecf1654342f4adcf8fdb8f"
+        },
+        "abort": {
+          "frame_kind": 4,
+          "chunk_seq": 1,
+          "is_final": true,
+          "aad_hex": "6e65617261692d653265652d726573706f6e73652d763402c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f732420000112233445566778899aabbccddeeff00ffeeddccbbaa99887766554433221100002f76312f636861742f636f6d706c6574696f6e730001000400000000000000000101",
+          "plaintext": {
+            "chunk_count": 1,
+            "error": {
+              "message": "Upstream request failed",
+              "type": "upstream_error",
+              "code": 502
+            }
+          },
+          "ciphertext_hex": "ffeeddccbbaa99887766554433221100909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a73528f81d9dba1f5fe1a0887c72cb87b5e336b4aa60114caafa4603860a2b965a389c7143ddc37dbbc32f6ef11fe9fdc28a6727019ffbc92bda6f32649e8b3bdcf7959ce4d607993ffb7594076f141d135b6be961eab57c25ee39d54e6ce1b621d66452e6fc8a0f5e6ae17f1b9f1136f6e886c41d7e5ee733bb95822bd2935d560f013d5b0e0a136a81cd1834f1a4519d"
+        }
+      }
+    }
+  }
+}

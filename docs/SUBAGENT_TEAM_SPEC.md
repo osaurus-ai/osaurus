@@ -5,6 +5,16 @@ Audience: osaurus contributors. **Canonical design + operational nuances:**
 matrix:** [`SUBAGENT_ORCHESTRATION_STATUS.md`](SUBAGENT_ORCHESTRATION_STATUS.md).
 This file is the spec + wiring contract for the current build.
 
+> **Delegation moved to `run_workflow` (2026-12).** The `spawn_agent` tool, its
+> `background: true` mode, the wave gate, and the one-card-per-wave approval are
+> gone. The Orchestrator and custom agents delegate with `run_workflow` on agent
+> wrappers (`AgentWrapperCatalog`); each hand-off is one agent step
+> (`AgentNodeExecutor`) that runs `TextSubagentKind` through `SubagentSession`,
+> asks on its own permission card, and waits in `SubagentAdmission` for a local
+> or remote slot. Follow-ups pass `continue` in the step input. The `spawn`
+> permission kind and the `spawn_result` payload remain. Sections below that
+> describe `spawn_agent` calls are history.
+
 > **Unified framework (2026-06-25).** All four nested subagent paths now run through
 > one shared host — `SubagentSession` (`Subagent/SubagentSession.swift`) + a
 > `SubagentKind` protocol (`Subagent/SubagentKind.swift`, kinds in `Subagent/Kinds/`).

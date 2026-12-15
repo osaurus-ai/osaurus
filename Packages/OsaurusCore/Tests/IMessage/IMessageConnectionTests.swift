@@ -318,7 +318,7 @@ struct IMessageConfigurationTests {
         #expect(masterOn.enabledAdvancedActions == [.edit, .poll])
     }
 
-    @Test func receiveRequiresStoragePollingChatsAndSenders() {
+    @Test func receiveRequiresStoragePollingAndChats() {
         let ready = IMessageConnectionConfiguration(
             readableChatIds: ["iMessage;-;+15551234567"],
             senderAllowlist: ["+15551234567"],
@@ -326,8 +326,9 @@ struct IMessageConfigurationTests {
             receivePollingEnabled: true
         )
         #expect(ready.canStartReceive())
+        // People inside picked chats may wait for approval.
         #expect(
-            !IMessageConnectionConfiguration(
+            IMessageConnectionConfiguration(
                 readableChatIds: ["iMessage;-;+15551234567"],
                 senderAllowlist: [],
                 receiveStorageEnabled: true,
@@ -1011,8 +1012,8 @@ struct IMessageConnectionServiceTests {
             let service = IMessageConnectionService(transport: transport, messageStore: store)
             try service.saveConfiguration(
                 IMessageConnectionConfiguration(
-                    readableChatIds: ["iMessage;-;+15551234567"],
-                    senderAllowlist: [],
+                    readableChatIds: [],
+                    senderAllowlist: ["+15551234567"],
                     receiveStorageEnabled: true,
                     receivePollingEnabled: true
                 )

@@ -98,9 +98,11 @@ public struct ContextBreakdown: Equatable, Sendable {
         inputTokens: Int = 0,
         outputTokens: Int = 0
     ) -> ContextBreakdown {
-        var ctx: [Entry] = manifest.sections
-            .filter { $0.estimatedTokens > 0 }
-            .map { Entry(id: $0.id, label: $0.label, tokens: $0.estimatedTokens, tint: tint(for: $0.id)) }
+        var ctx: [Entry] = manifest.sections.compactMap { section in
+            let tokens = section.estimatedTokens
+            guard tokens > 0 else { return nil }
+            return Entry(id: section.id, label: section.label, tokens: tokens, tint: tint(for: section.id))
+        }
         if memoryTokens > 0 {
             ctx.append(Entry(id: "memory", label: L("Memory"), tokens: memoryTokens, tint: tint(for: "memory")))
         }
@@ -218,7 +220,13 @@ public struct ContextBudgetManager: Sendable {
 
     /// Estimate token count for a set of chat turns (conversation history).
     static func estimateTokens(for turns: [ChatTurn]) -> Int {
-        turns.reduce(0) { total, turn in
+        // INVARIANT: assistant.toolResults is a display mirror of the following
+        // explicit tool turns, not additional model-visible history. Count it
+        // only when that call has no explicit result in its own adjacent batch.
+        // Keep legacy result-only histories, and never deduplicate by payload
+        // text or against an unrelated batch that reuses a call id.
+        var followingResultIDs = Set<String>()
+        return turns.reversed().reduce(0) { total, turn in
             var t = 0
             if !turn.contentIsEmpty {
                 t += max(1, turn.contentLength / TokenEstimator.charsPerToken)
@@ -231,14 +239,22 @@ public struct ContextBudgetManager: Sendable {
                     )
                 }
             }
-            for (_, result) in turn.toolResults {
-                t += max(1, result.count / TokenEstimator.charsPerToken)
+            for (id, result) in turn.toolResults
+            where turn.role != .assistant || !followingResultIDs.contains(id) {
+                t += TokenEstimator.estimate(result)
             }
             if turn.hasThinking {
                 t += max(1, turn.thinkingLength / TokenEstimator.charsPerToken)
             }
             for attachment in turn.attachments {
                 t += attachment.estimatedTokens
+            }
+            if turn.role == .tool {
+                if let id = turn.toolCallId, !id.isEmpty {
+                    followingResultIDs.insert(id)
+                }
+            } else {
+                followingResultIDs.removeAll(keepingCapacity: true)
             }
             return total + t
         }
@@ -273,6 +289,11 @@ public struct ContextBudgetManager: Sendable {
     /// and the unit the incremental drop loop subtracts.
     static func estimateTokens(forMessage msg: ChatMessage) -> Int {
         var msgTokens = TokenEstimator.estimate(msg.content)
+        // Retained reasoning is forwarded with assistant history even when
+        // thinking is disabled for the next response. Count its known text
+        // once; do not estimate native-item JSON or encrypted state that may
+        // mirror it as additional model-visible text.
+        msgTokens += TokenEstimator.estimate(msg.reasoning_content)
         if let toolCalls = msg.tool_calls {
             for tc in toolCalls {
                 msgTokens += TokenEstimator.estimate(tc.function.arguments)
@@ -330,6 +351,15 @@ public struct ContextBudgetManager: Sendable {
     /// watermark exists to protect.
     public static let trimmedHistoryNote =
         "[Note: Earlier messages were trimmed to fit the context window. The original task and recent actions are preserved.]"
+
+    /// The counted context note the stateless trim path inserts after a drop.
+    static func statelessTrimNote(droppedCount: Int) -> ChatMessage {
+        ChatMessage(
+            role: "user",
+            content:
+                "[Note: \(droppedCount) earlier messages were trimmed to fit context window. The original task and recent actions are preserved.]"
+        )
+    }
 
     /// Sticky trim variant that also reports whether the transcript STILL
     /// exceeds the history budget after every compaction lever (summaries,
@@ -577,7 +607,17 @@ public struct ContextBudgetManager: Sendable {
         let middle = Array(trimmed[firstMessageCount ..< protectedTailStart])
         let units = Self.groupIntoUnits(middle)
         var keptUnits: [[ChatMessage]] = []
-        var runningTokens = Self.estimateTokens(for: result) + Self.estimateTokens(for: tail)
+        // Reaching Phase 2 means the fully-summarized transcript is still
+        // over budget, so at least one unit WILL be dropped and the context
+        // note WILL be inserted. Reserve the note's cost before deciding what
+        // fits; sizing it with `middle.count` (the largest count the note can
+        // carry) keeps the reservation a safe upper bound. Leaving it out let
+        // the keep loop fill the budget exactly and then push the note on top.
+        let noteReservation = Self.estimateTokens(
+            forMessage: Self.statelessTrimNote(droppedCount: middle.count)
+        )
+        var runningTokens =
+            Self.estimateTokens(for: result) + Self.estimateTokens(for: tail) + noteReservation
 
         for unit in units.reversed() {
             let unitTokens = Self.estimateTokens(for: unit)
@@ -593,12 +633,7 @@ public struct ContextBudgetManager: Sendable {
         // If we dropped some middle messages, insert a context note
         if middleToKeep.count < middle.count {
             let droppedCount = middle.count - middleToKeep.count
-            let contextNote = ChatMessage(
-                role: "user",
-                content:
-                    "[Note: \(droppedCount) earlier messages were trimmed to fit context window. The original task and recent actions are preserved.]"
-            )
-            result.append(contextNote)
+            result.append(Self.statelessTrimNote(droppedCount: droppedCount))
         }
 
         result.append(contentsOf: middleToKeep)
@@ -694,6 +729,28 @@ public struct ContextBudgetManager: Sendable {
         return min(msgCount, messages.count)
     }
 
+    /// The paging / truncation line of a text result, if it has one: the last
+    /// line mentioning `next_offset` or `truncated`, read from the envelope's
+    /// `result.text` when the content is a JSON envelope, else from the raw
+    /// text. Nil when the result was complete.
+    static func pagingTrailer(in content: String) -> String? {
+        let text: String
+        if ToolEnvelope.isSuccess(content),
+            let payload = ToolEnvelope.successPayload(content) as? [String: Any],
+            let inner = payload["text"] as? String
+        {
+            text = inner
+        } else {
+            text = content
+        }
+        let line = text.components(separatedBy: .newlines).last(where: {
+            $0.contains("next_offset") || $0.localizedCaseInsensitiveContains("truncated")
+        })
+        guard let line else { return nil }
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.count > 240 ? String(trimmed.prefix(240)) : trimmed
+    }
+
     /// Creates a short summary of a tool result for context compression
     static func summarizeToolResult(_ content: String, toolCallId: String?) -> String {
         let lineCount = content.components(separatedBy: .newlines).count
@@ -723,7 +780,22 @@ public struct ContextBudgetManager: Sendable {
         {
             let count = payload["match_count"] as? Int ?? (payload["entries"] as? [Any])?.count ?? 0
             let query = payload["query"] as? String ?? ""
-            return "[Compressed: \(count) file match(es) for '\(query)']"
+            // A capped page must stay a capped page after compression: the
+            // model reads this line turns later and, without `total` /
+            // `next_offset` / `truncated`, restates the page size as the
+            // whole folder ("there are 50 files"). Same signal the listing
+            // branch above preserves.
+            var note = ""
+            if let total = payload["total"] as? Int, total != count {
+                note += " — page of \(total) total"
+                if let next = payload["next_offset"] as? Int {
+                    note += ", next_offset \(next); not the full set"
+                }
+            }
+            if payload["truncated"] as? Bool == true {
+                note += " (truncated; narrow the path or pattern)"
+            }
+            return "[Compressed: \(count) file match(es) for '\(query)'\(note)]"
         }
 
         // Compressed summaries carry ZERO semantic content; without an
@@ -744,6 +816,15 @@ public struct ContextBudgetManager: Sendable {
             return
                 "[Compressed: file content of '\(path)', \(totalLines) lines — no longer in context; re-read the file if you need specifics]"
         }
+        if ToolEnvelope.isSuccess(content),
+            let payload = ToolEnvelope.successPayload(content) as? [String: Any],
+            payload["kind"] as? String == "files",
+            let files = payload["files"] as? [[String: Any]]
+        {
+            let paths = files.compactMap { $0["path"] as? String }.map { "'\($0)'" }
+            return
+                "[Compressed: contents of \(paths.count) files (\(paths.joined(separator: ", "))) — no longer in context; re-read them if you need specifics]"
+        }
 
         // Try to detect the tool type from content patterns
         if content.hasPrefix("Lines ") || content.contains("| ") {
@@ -752,9 +833,15 @@ public struct ContextBudgetManager: Sendable {
             return
                 "[Compressed: file content, \(lineCount) lines, \(charCount) chars — \(firstLine); \(refetchSteer)]"
         } else if content.hasPrefix("Found ") && content.contains("match") {
-            // file_search result
-            let firstLine = content.components(separatedBy: .newlines).first ?? ""
-            return "[Compressed: \(firstLine); \(refetchSteer)]"
+            // file_search content result. Keep the truncation / paging
+            // trailer (`(Results truncated at N.)`, `[returned=… next_offset=…]`)
+            // so a capped page is not recalled as the complete match set.
+            let lines = content.components(separatedBy: .newlines)
+            let firstLine = lines.first ?? ""
+            let trailer = lines.last(where: {
+                $0.contains("truncated") || $0.contains("next_offset")
+            }).map { " \($0.trimmingCharacters(in: .whitespaces))" } ?? ""
+            return "[Compressed: \(firstLine)\(trailer); \(refetchSteer)]"
         } else if content.hasPrefix("Exit code:") {
             // shell_run result
             let exitLine = content.components(separatedBy: .newlines).first ?? "Exit code: unknown"
@@ -763,9 +850,15 @@ public struct ContextBudgetManager: Sendable {
             // git_diff result
             return "[Compressed: git diff, \(lineCount) lines, \(charCount) chars; \(refetchSteer)]"
         } else if charCount > 200 {
-            // Generic large result
+            // Generic large result. A text envelope that pages (list_knowledge:
+            // "Found 350 … in total; showing 1–100" + "[total=350, returned=100,
+            // next_offset=100 …]") keeps its paging / truncation line: the
+            // preview kept the total but dropped the continuation instruction,
+            // so a model recalling the compressed line later had no way to
+            // page (audit 2026-09-05).
             let preview = String(content.prefix(150)).replacingOccurrences(of: "\n", with: " ")
-            return "[Compressed: \(charCount) chars — \(preview)...; \(refetchSteer)]"
+            let trailer = Self.pagingTrailer(in: content).map { " — \($0)" } ?? ""
+            return "[Compressed: \(charCount) chars — \(preview)...\(trailer); \(refetchSteer)]"
         }
 
         // Small results are kept as-is

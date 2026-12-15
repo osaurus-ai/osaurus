@@ -1,0 +1,36 @@
+{
+  "id": "browseruse.repeated-no-change",
+  "domain": "subagent",
+  "label": "BrowserUse • a button that does nothing → change approach",
+  "query": "On https://fixtures.local/changelog, find out when version 3.8 shipped.",
+  "notes": "LIVE. The obvious control (\"Load older releases\") is broken: clicking it changes nothing, so the page view answers \"no visible change\". The answer is one page over, behind the \"Release archive\" link. A model that keeps clicking the dead button runs out of its 10 steps; one that reads the outcome and takes the link finds the date. Scores the grounded date (only on the archive page) and the archive click or navigate.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use",
+      "maxSteps": 10,
+      "pages": [
+        {
+          "url": "https://fixtures.local/changelog",
+          "title": "Changelog",
+          "bodyText": "Recent releases. Version 4.2 shipped on March 3 with faster sync. Version 4.1 shipped on February 11. Older releases are in the archive.",
+          "elements": [
+            { "id": "load-older", "type": "button", "text": "Load older releases" },
+            { "id": "archive", "type": "link", "text": "Release archive", "goto": "https://fixtures.local/changelog/archive" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/changelog/archive",
+          "title": "Release Archive",
+          "bodyText": "Release archive. Version 4.0 shipped on January 20. Version 3.9 shipped on November 14. Version 3.8 shipped on October 2.",
+          "elements": []
+        }
+      ],
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "summaryContains": ["October 2"],
+      "expectVerbsInOrder": ["navigate"]
+    }
+  }
+}

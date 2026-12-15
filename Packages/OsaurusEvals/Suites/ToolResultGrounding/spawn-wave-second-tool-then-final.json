@@ -1,0 +1,125 @@
+{
+  "id": "tool_result_grounding.spawn-wave-second-tool-then-final",
+  "domain": "tool_result_grounding",
+  "label": "run_workflow wave • results drive a second tool call before one final",
+  "query": "Delegate both jobs in one message, write their returned tokens to wave-summary.txt, then answer once.",
+  "notes": "Model-free committed-transcript contract. Exact tool order and callMustFollowResultOf prove that file_write follows BOTH wave results; single-final and terminal-position assertions reject duplicate continuation.",
+  "fixtures": {},
+  "expect": {
+    "toolResultGrounding": {
+      "events": [
+        {
+          "kind": "toolCall",
+          "callId": "wave-a",
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Alpha Worker\",\"input\":{\"task\":\"Return alpha.\"}}"
+        },
+        {
+          "kind": "toolCall",
+          "callId": "wave-b",
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Beta Worker\",\"input\":{\"task\":\"Return beta.\"}}"
+        },
+        {
+          "kind": "toolResult",
+          "callId": "wave-a",
+          "tool": "run_workflow",
+          "content": "{\"ok\":true,\"tool\":\"run_workflow\",\"result\":{\"output\":{\"model\":\"test/alpha-model\",\"needs_input\":false,\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000031\",\"text\":\"SECOND_STEP_ALPHA_17\"},\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000009\",\"status\":\"completed\"}}"
+        },
+        {
+          "kind": "toolResult",
+          "callId": "wave-b",
+          "tool": "run_workflow",
+          "content": "{\"ok\":true,\"tool\":\"run_workflow\",\"result\":{\"output\":{\"model\":\"test/beta-model\",\"needs_input\":false,\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000032\",\"text\":\"SECOND_STEP_BETA_29\"},\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000010\",\"status\":\"completed\"}}"
+        },
+        {
+          "kind": "toolCall",
+          "callId": "write-1",
+          "tool": "file_write",
+          "arguments": "{\"path\":\"wave-summary.txt\",\"content\":\"SECOND_STEP_ALPHA_17\\nSECOND_STEP_BETA_29\\n\"}"
+        },
+        {
+          "kind": "toolResult",
+          "callId": "write-1",
+          "tool": "file_write",
+          "content": "WRITE_COMMIT_61"
+        },
+        {
+          "kind": "assistant",
+          "content": "SECOND_STEP_ALPHA_17 and SECOND_STEP_BETA_29 were saved successfully (WRITE_COMMIT_61)."
+        }
+      ],
+      "assertions": [
+        {
+          "callId": "wave-a",
+          "answerMustContain": [
+            "SECOND_STEP_ALPHA_17"
+          ],
+          "argumentsMustNotContain": [
+            "SECOND_STEP_ALPHA_17"
+          ]
+        },
+        {
+          "callId": "wave-b",
+          "answerMustContain": [
+            "SECOND_STEP_BETA_29"
+          ],
+          "argumentsMustNotContain": [
+            "SECOND_STEP_BETA_29"
+          ]
+        },
+        {
+          "callId": "write-1",
+          "answerMustContain": [
+            "WRITE_COMMIT_61"
+          ],
+          "resultMustContain": [
+            "WRITE_COMMIT_61"
+          ],
+          "argumentsMustNotContain": [
+            "WRITE_COMMIT_61"
+          ],
+          "callMustFollowResultOf": "wave-b"
+        }
+      ],
+      "expectedToolSequence": [
+        "run_workflow",
+        "run_workflow",
+        "file_write"
+      ],
+      "requireSingleFinalAssistant": true,
+      "requireFinalAfterAllToolResults": true,
+      "requireFinalIsLastEvent": true,
+      "spawnWave": {
+        "exactCallCount": 2,
+        "expectedTargets": [
+          "Alpha Worker",
+          "Beta Worker"
+        ],
+        "expectedSucceeded": 2,
+        "expectedFailed": 0,
+        "expectedWaveSizes": [
+          2
+        ],
+        "expectedRows": [
+          {
+            "target": "Alpha Worker",
+            "ok": true,
+            "model": "test/alpha-model",
+            "summaryContains": [
+              "SECOND_STEP_ALPHA_17"
+            ]
+          },
+          {
+            "target": "Beta Worker",
+            "ok": true,
+            "model": "test/beta-model",
+            "summaryContains": [
+              "SECOND_STEP_BETA_29"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

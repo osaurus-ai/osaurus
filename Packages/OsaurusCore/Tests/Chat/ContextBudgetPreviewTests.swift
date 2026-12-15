@@ -42,6 +42,7 @@ struct ContextBudgetPreviewTests {
         manualToolNames: [String]? = nil,
         autonomous: Bool = false,
         computerUseEnabled: Bool = false,
+        skillsEnabled: Bool = false,
         body: @MainActor @Sendable (UUID) async -> Void
     ) async {
         await SandboxTestLock.runWithStoragePaths {
@@ -82,6 +83,7 @@ struct ContextBudgetPreviewTests {
 
             var settings = AgentSettings.defaultDisabled
             settings.computerUseEnabled = computerUseEnabled
+            settings.skillsEnabled = skillsEnabled
             let agent = Agent(
                 name: "PreviewTestAgent-\(UUID().uuidString.prefix(6))",
                 systemPrompt: "Test identity",
@@ -142,9 +144,27 @@ struct ContextBudgetPreviewTests {
 
     /// Auto mode keeps the identity prompt lean while exposing the complete
     /// lifecycle schema needed for a multi-step turn.
+    /// Skills off keeps the prompt as it was before the switch: no skill list
+    /// for an agent without dynamic tools.
+    @Test("preview: tools on (auto) with Skills off lists no skills")
+    func toolsOn_auto_skillsOff_listsNoSkills() async {
+        await withAgent(toolSelectionMode: .auto) { agentId in
+            await SkillManager.shared.refresh()
+            let preview = SystemPromptComposer.composePreviewContext(
+                agentId: agentId,
+                executionMode: .none
+            )
+            #expect(sectionIds(preview) == ["platform", "persona"])
+            #expect(preview.tools.contains { $0.function.name == SkillAddTool.toolName } == false)
+        }
+    }
+
     @Test("preview: tools on (auto) keeps lean identity and complete lifecycle schema")
     func toolsOn_auto_keepsLeanIdentityAndCompactGateway() async {
-        await withAgent(toolSelectionMode: .auto) { agentId in
+        await withAgent(toolSelectionMode: .auto, skillsEnabled: true) { agentId in
+            // Other suites leave `SkillManager.shared` loaded from their own
+            // roots; load this root's skills (the bundled built-ins).
+            await SkillManager.shared.refresh()
             let preview = SystemPromptComposer.composePreviewContext(
                 agentId: agentId,
                 executionMode: .none
@@ -152,7 +172,14 @@ struct ContextBudgetPreviewTests {
             let ids = sectionIds(preview)
             #expect(ids.contains("platform"))
             #expect(ids.contains("persona"))
-            #expect(ids == ["platform", "persona"])
+            // With Skills on, an agent with no dynamic tools still lists its
+            // skills, briefly.
+            #expect(ids == ["platform", "persona", "enabledManifest"])
+            let manifest = preview.manifest.sections.first { $0.id == "enabledManifest" }?.content ?? ""
+            let skillLines = manifest.split(separator: "\n").filter { $0.hasPrefix("  skill/") }
+            #expect(!skillLines.isEmpty)
+            #expect(skillLines.count <= SystemPromptTemplates.leanManifestSkillCap)
+            #expect(!manifest.contains("tool/"))
             // No model-family hint without a model id, no skills configured.
             #expect(ids.contains("modelFamilyGuidance") == false)
             #expect(ids.contains("skills") == false)
@@ -189,12 +216,13 @@ struct ContextBudgetPreviewTests {
     /// the registry's full tool definitions. Loading a tool by name upgrades
     /// that compact placeholder back to the full schema for subsequent tool
     /// iterations.
-    @Test("preview: always-loaded tools use compact bootstrap schemas")
+    @Test("preview: always-loaded tools use compact bootstrap schemas on a compact-prompt model")
     func toolsOn_auto_usesCompactBootstrapSchemas() async {
         await withAgent(toolSelectionMode: .auto) { agentId in
             let preview = SystemPromptComposer.composePreviewContext(
                 agentId: agentId,
-                executionMode: .none
+                executionMode: .none,
+                model: "qwen3-8b"
             )
             let fullBaseline = ToolRegistry.shared.alwaysLoadedSpecs(mode: .none)
             let fullBaselineTokens = ToolRegistry.shared.totalEstimatedTokens(for: fullBaseline)
@@ -216,6 +244,21 @@ struct ContextBudgetPreviewTests {
             let upgradedTodo = upgraded.first { $0.function.name == "todo" }
             #expect(upgradedTodo?.function.description == fullTodo.function.description)
             #expect(upgradedTodo?.function.parameters == fullTodo.function.parameters)
+        }
+    }
+
+    @Test("preview: a custom agent on a large model keeps full always-loaded schemas")
+    func toolsOn_auto_largeModelKeepsFullSchemas() async {
+        await withAgent(toolSelectionMode: .auto) { agentId in
+            let preview = SystemPromptComposer.composePreviewContext(
+                agentId: agentId,
+                executionMode: .none,
+                model: "anthropic/claude-x"
+            )
+            let previewTodo = preview.tools.first { $0.function.name == "todo" }
+            let fullTodo = TodoTool().asOpenAITool()
+            #expect(previewTodo?.function.description == fullTodo.function.description)
+            #expect(previewTodo?.function.parameters == fullTodo.function.parameters)
         }
     }
 
@@ -967,6 +1010,49 @@ struct AgentAbilityContextPreviewMathTests {
         #expect(preview(staticTokens: 849, window: 4000).severity == .normal)
         #expect(preview(staticTokens: 850, window: 4000).severity == .warning)
         #expect(preview(staticTokens: 3400, window: 4000).severity == .critical)
+    }
+
+    @Test func categoriesSplitWorkflowsOutOfToolsAndAbilities() {
+        func entry(_ id: String, _ tokens: Int) -> ContextBreakdown.Entry {
+            ContextBreakdown.Entry(id: id, label: id, tokens: tokens, tint: .gray)
+        }
+        let breakdown = ContextBreakdown(
+            context: [
+                entry("platform", 1500), entry("persona", 500), entry("agentLoop", 400),
+                entry("orchestratorTeam", 120), entry("tools", 4000),
+            ],
+            messages: [],
+            disable: nil
+        )
+        let result = AgentAbilityContextPreview(
+            breakdown: breakdown,
+            staticTokens: breakdown.total,
+            memoryUpperTokens: 800,
+            contextWindow: nil,
+            disable: nil,
+            workflowToolTokens: 900,
+            workflowCount: 2
+        )
+        let byKind = Dictionary(uniqueKeysWithValues: result.categories.map { ($0.kind, $0.tokens) })
+        #expect(result.categories.map(\.kind) == [.instructions, .abilities, .tools, .workflows, .memory])
+        #expect(byKind[.instructions] == 2000)
+        #expect(byKind[.abilities] == 400)
+        #expect(byKind[.tools] == 3100)
+        #expect(byKind[.workflows] == 1020)
+        #expect(byKind[.memory] == 800)
+        let startup = result.categories.filter { !$0.isPerMessage }.reduce(0) { $0 + $1.tokens }
+        #expect(startup == result.staticTokens)
+    }
+
+    @Test func categoriesDropEmptyBuckets() {
+        let breakdown = ContextBreakdown(
+            context: [ContextBreakdown.Entry(id: "persona", label: "Persona", tokens: 300, tint: .purple)],
+            messages: [],
+            disable: nil
+        )
+        let result = AgentAbilityContextPreview(
+            breakdown: breakdown, staticTokens: 300, memoryUpperTokens: 0, contextWindow: nil, disable: nil)
+        #expect(result.categories.map(\.kind) == [.instructions])
     }
 
     @Test func tokenFormattingIsCompact() {

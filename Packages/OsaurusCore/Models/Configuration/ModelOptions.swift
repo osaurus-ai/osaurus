@@ -32,6 +32,10 @@ enum ModelOptionValue: Sendable, Equatable, Hashable, Codable {
 // MARK: - Option Definition
 
 struct ModelOptionSegment: Identifiable, Sendable {
+    /// A segment that clears the explicit choice. Its row already offers
+    /// what "Reset to default" would, so the picker shows no reset link.
+    static let defaultID = "default"
+
     let id: String
     let label: String
 }
@@ -46,18 +50,20 @@ struct ModelOptionDefinition: Identifiable, Sendable {
     let label: String
     let icon: String?
     let kind: Kind
-    /// Footnote rendered under the row's controls — for options whose
-    /// selection changes MORE than the labeled value (e.g. Speculative
-    /// Depth also forces greedy sampling while active). Nil for rows the
-    /// label fully describes.
+    /// What the option does, shown behind an info icon beside its heading.
+    /// Nil for rows the label fully describes.
     let help: String?
+    /// State the user must see without hovering (e.g. the option is blocked
+    /// for this bundle). Rendered as a footnote under the rows.
+    let notice: String?
 
-    init(id: String, label: String, icon: String? = nil, kind: Kind, help: String? = nil) {
+    init(id: String, label: String, icon: String? = nil, kind: Kind, help: String? = nil, notice: String? = nil) {
         self.id = id
         self.label = label
         self.icon = icon
         self.kind = kind
         self.help = help
+        self.notice = notice
     }
 }
 
@@ -131,6 +137,25 @@ struct ModelReasoningCapabilities: Sendable, Equatable, Hashable {
         defaultLevelId: "medium"
     )
 
+    /// Documented reasoning contract for GPT-6 Astra (`gpt-6-astra`) on the
+    /// official `api.openai.com` API-key route: `low` through `max`,
+    /// defaulting to `medium`. Unlike GPT-5.6, Astra does NOT accept `none`
+    /// (developers.openai.com/api/docs/models/gpt-6-astra, audited 2026-09);
+    /// offering it would 400 the request. Same host scoping as the 5.6
+    /// profile — never applied to custom OpenAI-compatible providers.
+    static let officialOpenAIGPT6Astra = ModelReasoningCapabilities(
+        levels: ["low", "medium", "high", "xhigh", "max"].map { Level(id: $0) },
+        defaultLevelId: "medium"
+    )
+
+    /// Documented contract for the GPT-6 models that do accept `none`
+    /// (`gpt-6.1-terra`, `gpt-6-luna`, `gpt-6-sol`): `none` through `max`, defaulting to
+    /// `medium`. Same official-host scoping as the Astra profile.
+    static let officialOpenAIGPT6WithNone = ModelReasoningCapabilities(
+        levels: ["none", "low", "medium", "high", "xhigh", "max"].map { Level(id: $0) },
+        defaultLevelId: "medium"
+    )
+
     init(levels: [Level], defaultLevelId: String?) {
         self.levels = levels
         self.defaultLevelId = defaultLevelId
@@ -159,21 +184,34 @@ struct ModelReasoningCapabilities: Sendable, Equatable, Hashable {
 /// `ModelPickerItemCache` atomically replaces the whole catalog on every
 /// rebuild, which also clears entries for removed/disconnected providers.
 enum RemoteReasoningCapabilityCatalog {
-    private static let box = OSAllocatedUnfairLock<[String: ModelReasoningCapabilities]>(
-        initialState: [:]
-    )
+    private struct State {
+        var capabilities: [String: ModelReasoningCapabilities] = [:]
+        /// Models whose route publishes its own reasoning contract (the Osaurus
+        /// Router). Name-matched static profiles never apply to them: no entry
+        /// in `capabilities` means the route takes no reasoning control.
+        var authoritative: Set<String> = []
+    }
 
-    static func replaceAll(_ capabilities: [String: ModelReasoningCapabilities]) {
-        box.withLock { $0 = capabilities }
+    private static let box = OSAllocatedUnfairLock<State>(initialState: State())
+
+    static func replaceAll(
+        _ capabilities: [String: ModelReasoningCapabilities],
+        authoritative: Set<String> = []
+    ) {
+        box.withLock { $0 = State(capabilities: capabilities, authoritative: authoritative) }
     }
 
     static func capabilities(for modelId: String) -> ModelReasoningCapabilities? {
-        box.withLock { $0[modelId] }
+        box.withLock { $0.capabilities[modelId] }
+    }
+
+    static func isAuthoritative(_ modelId: String) -> Bool {
+        box.withLock { $0.authoritative.contains(modelId) }
     }
 
     /// Current contents, for save/restore around tests.
     static func snapshot() -> [String: ModelReasoningCapabilities] {
-        box.withLock { $0 }
+        box.withLock { $0.capabilities }
     }
 }
 
@@ -205,26 +243,51 @@ enum ModelProfileRegistry {
         OpenAIOSeriesReasoningProfile.self,
         OpenAIGPT51ReasoningProfile.self,
         OpenAIGPT52PlusReasoningProfile.self,
+        OpenAIGPT6ReasoningProfile.self,
         OpenAIReasoningProfile.self,
         MistralReasoningProfile.self,
         ZaiGlmReasoningProfile.self,
         QwenThinkingProfile.self,
         NemotronThinkingProfile.self,
         LagunaThinkingProfile.self,
+        // DeepSeek-V4.1 names also match the broader DSV4 matcher; first match wins.
+        DSV41ReasoningProfile.self,
         DSV4ReasoningProfile.self,
         Hy3ReasoningProfile.self,
         LingRuntimeProfile.self,
         ZayaThinkingProfile.self,
         Gemma4RuntimeProfile.self,
         MuseGlimmerReasoningProfile.self,
-        Gemini31FlashImageProfile.self,
-        GeminiProImageProfile.self,
-        GeminiFlashImageProfile.self,
-        AutoThinkingProfile.self,
-    ]
+    ] + GeminiImageModels.profiles
+
+    /// Memoized `profile(for:)` results, keyed by model id.
+    ///
+    /// The lookup walks every registered profile and calls `matches`, and
+    /// those matchers lowercase the id and run family regexes. SwiftUI reads
+    /// this from composer and picker body getters on every evaluation, so the
+    /// scan showed up on the main thread in hang samples. Only the name-only
+    /// profiles above are stable for the life of the process. AutoThinkingProfile
+    /// depends on asynchronous, invalidatable bundle discovery and must NEVER
+    /// be memoized here (including its provisional cold miss).
+    private static let profileMemoLock = NSLock()
+    private nonisolated(unsafe) static var profileMemo: [String: (any ModelProfile.Type)?] = [:]
 
     static func profile(for modelId: String) -> (any ModelProfile.Type)? {
-        profiles.first { $0.matches(modelId: modelId) }
+        if RemoteReasoningCapabilityCatalog.isAuthoritative(modelId) { return nil }
+        profileMemoLock.lock()
+        let cached = profileMemo[modelId]
+        profileMemoLock.unlock()
+        let named: (any ModelProfile.Type)?
+        if let cached {
+            named = cached
+        } else {
+            named = profiles.first { $0.matches(modelId: modelId) }
+            profileMemoLock.lock()
+            profileMemo.updateValue(named, forKey: modelId)
+            profileMemoLock.unlock()
+        }
+        if let named { return named }
+        return AutoThinkingProfile.matches(modelId: modelId) ? AutoThinkingProfile.self : nil
     }
 
     static func defaults(for modelId: String) -> [String: ModelOptionValue] {
@@ -243,6 +306,7 @@ enum ModelProfileRegistry {
         if let remote = RemoteReasoningCapabilityCatalog.capabilities(for: modelId) {
             return remote
         }
+        if RemoteReasoningCapabilityCatalog.isAuthoritative(modelId) { return nil }
         return DeclaredReasoningEffort.capabilities(forModelId: modelId)
     }
 
@@ -254,7 +318,9 @@ enum ModelProfileRegistry {
         for modelId: String,
         values: [String: ModelOptionValue]
     ) -> String? {
-        if let explicit = values["reasoningEffort"]?.stringValue { return explicit }
+        if let explicit = normalizedOptions(for: modelId, persisted: values)["reasoningEffort"]?.stringValue {
+            return explicit
+        }
         return reasoningCapabilities(for: modelId)?.defaultLevelId
     }
 
@@ -270,7 +336,7 @@ enum ModelProfileRegistry {
     ) -> String? {
         if let capabilities = reasoningCapabilities(for: modelId), !capabilities.isEmpty {
             let effective =
-                values["reasoningEffort"]?.stringValue ?? capabilities.defaultLevelId
+                effectiveReasoningEffort(for: modelId, values: values) ?? capabilities.defaultLevelId
             return effective.map { ModelReasoningCapabilities.displayLabel(forEffort: $0) }
         }
         guard
@@ -307,7 +373,7 @@ enum ModelProfileRegistry {
         // Do not synthesize profile defaults into requests. Missing values mean
         // "let the model bundle/runtime decide"; only explicit UI/API choices
         // are allowed to reach modelOptions.
-        guard let persisted else { return [:] }
+        guard var persisted else { return [:] }
 
         let allowedIds = Set(definitions.map(\.id))
         // Segment ids allowed per option. A persisted segment value that is no
@@ -318,6 +384,26 @@ enum ModelProfileRegistry {
             if case .segmented(let segments) = def.kind {
                 acc[def.id] = Set(segments.map(\.id))
             }
+        }
+        // A bundle can declare native low as its Off rail. Preserve old saved
+        // selections when discovery replaces the native effort list with modes.
+        if let effort = persisted["reasoningEffort"]?.stringValue,
+            let mode = DeclaredReasoningEffort.mode(
+                forNativeEffort: effort, control: DeclaredReasoningEffort.control(forModelId: modelId)),
+            allowedSegmentValues["reasoningEffort"]?.contains(mode) == true
+        {
+            persisted["reasoningEffort"] = .string(mode)
+        }
+        // An explicit Off from the older toggle remains Off when asynchronous
+        // bundle discovery replaces it with an effort picker. Do not convert
+        // an absent choice into a default or invent an unsupported direct rail.
+        // The boolean took precedence in the adapter when both keys existed;
+        // retain that intent while migrating to the single offered control.
+        if !allowedIds.contains("disableThinking"),
+            persisted["disableThinking"]?.boolValue == true,
+            allowedSegmentValues["reasoningEffort"]?.contains("none") == true
+        {
+            persisted["reasoningEffort"] = .string("none")
         }
         return persisted.filter { key, value in
             guard allowedIds.contains(key) else { return false }
@@ -360,6 +446,31 @@ enum ModelProfileRegistry {
         return (option.id, .bool(option.inverted ? !enabled : enabled))
     }
 
+    /// The stored option that turns reasoning OFF for a background request
+    /// (titles, follow-ups, session state, judges): the profile's thinking
+    /// toggle when it has one, else the bundle's declared off rail on its
+    /// `reasoning_effort` ladder (e.g. Inkling-2-Mini's `effort_map` `none`
+    /// level, Nemotron-style `reasoning_modes` off). Without this a
+    /// ladder-only model ran every housekeeping call at its default (high)
+    /// effort, spending most of its budget thinking. Nil when the model
+    /// declares no way to turn reasoning off — nothing is invented.
+    static func thinkingOffStoredOption(
+        for modelId: String
+    ) -> (id: String, value: ModelOptionValue)? {
+        if let toggle = thinkingStoredOption(for: modelId, enabled: false) { return toggle }
+        switch DeclaredReasoningEffort.control(forModelId: modelId) {
+        case .modeKwargs(_, _, let kwargs)? where kwargs["none"] != nil:
+            return ("reasoningEffort", .string("none"))
+        case .levels(let levels, _)?:
+            guard let off = levels.first(where: { DeclaredReasoningEffort.isOffEffort($0) }) else {
+                return nil
+            }
+            return ("reasoningEffort", .string(off))
+        default:
+            return nil
+        }
+    }
+
     /// The reasoning state the Thinking control (picker row + model-chip
     /// suffix) should show when the user has made no explicit choice.
     /// Requests intentionally send nothing in that case (see
@@ -377,10 +488,13 @@ enum ModelProfileRegistry {
 // MARK: - DSV4 Reasoning Profile
 
 /// DeepSeek-V4 / DSV4 Flash JANG bundles use vmlx's dedicated DSV4 encoder
-/// rather than a generic `enable_thinking`-only Jinja path. The runtime has
-/// four intentional modes:
+/// rather than a generic `enable_thinking`-only Jinja path. For DSV4-0731 the
+/// runtime has four intentional modes:
 /// - instruct: compatibility id for the direct/off rail (`enable_thinking=false`)
 /// - low/high/max: exact 0731 reasoning-effort values passed through to vmlx
+///
+/// DeepSeek-V4.1 names match ``DSV41ReasoningProfile`` first (registered
+/// ahead of this profile), which offers V4.1's full effort ladder.
 ///
 /// The bundle default is low. The default below is display-only; Osaurus does
 /// not synthesize it into requests, so bundle metadata remains authoritative.
@@ -417,6 +531,55 @@ struct DSV4ReasoningProfile: ModelProfile {
             return value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         default:
             return nil
+        }
+    }
+}
+
+/// DeepSeek-V4.1 bundles (`model_type=deepseek_v41`) render a numeric
+/// `Reasoning Effort: N` line, and vmlx's encoder
+/// (`DeepseekV4ChatEncoder.reasoningBudget`) maps the named ladder onto it:
+/// low 50, medium 62, high 75, xhigh 88, max 100 (`minimal` 25). Off is the
+/// direct chat rail (`enable_thinking=false`, no effort line), stored as
+/// `instruct` like DSV4-0731 so saved choices keep working; `none` and the
+/// other off aliases normalize to it. The V4.1 default budget is 50 (low);
+/// the default below is display-only and never synthesized into requests.
+struct DSV41ReasoningProfile: ModelProfile {
+    static let displayName = "DeepSeek-V4.1 Reasoning"
+
+    static func matches(modelId: String) -> Bool {
+        ModelFamilyNames.isDSV41Family(modelId)
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "reasoningEffort",
+            label: L("Reasoning Mode"),
+            icon: "brain.head.profile",
+            kind: .segmented([
+                ModelOptionSegment(id: "instruct", label: L("Off")),
+                ModelOptionSegment(id: "low", label: L("Low")),
+                ModelOptionSegment(id: "medium", label: L("Medium")),
+                ModelOptionSegment(id: "high", label: L("High")),
+                ModelOptionSegment(id: "xhigh", label: L("Extra High")),
+                ModelOptionSegment(id: "max", label: L("Max")),
+            ])
+        )
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "reasoningEffort": .string("low")
+    ]
+
+    /// The V4.1 named efforts, plus the shared off aliases mapped to
+    /// `instruct`. Nil for anything else (numeric budgets, `minimal`), which
+    /// the adapter forwards unchanged for vmlx's encoder to resolve.
+    static func normalizedEffort(_ value: String) -> String? {
+        let lowered = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch lowered {
+        case "low", "medium", "high", "xhigh", "max":
+            return lowered
+        default:
+            return DSV4ReasoningProfile.normalizedEffort(lowered) == "instruct" ? "instruct" : nil
         }
     }
 }
@@ -471,10 +634,26 @@ struct MuseGlimmerReasoningProfile: ModelProfile {
 ///   .officialOpenAIGPT56`) and the live Codex catalog; on custom
 ///   OpenAI-compatible hosts it falls through to the 5.2+ static set, which
 ///   is never assumed to include `max`.
+/// - gpt-6: Astra and 6.1 Sol `low` through `max`, no `none`
+///   (`officialOpenAIGPT6Astra`); 6 Sol, Terra and Luna `none` through `max`
+///   (`officialOpenAIGPT6WithNone`). Both are official-route profiles beside
+///   the live Codex catalog; the static `OpenAIGPT6ReasoningProfile` offers
+///   `low` through `xhigh` on custom hosts.
 private enum OpenAIModelVersion {
     static func bare(_ modelId: String) -> String {
         modelId.lowercased().split(separator: "/").last.map(String.init)
             ?? modelId.lowercased()
+    }
+
+    /// Whether the id names a GPT-6 family model (`gpt-6-astra`, dated
+    /// snapshots, future `gpt-6.x` minors).
+    static func isGPT6(_ modelId: String) -> Bool {
+        let bare = Self.bare(modelId)
+        guard bare.hasPrefix("gpt-6") else { return false }
+        // Reject fused suffixes like a hypothetical "gpt-60"; accept the
+        // bare family, a dash codename, or a dotted minor.
+        let rest = bare.dropFirst("gpt-6".count)
+        return rest.isEmpty || rest.hasPrefix("-") || rest.hasPrefix(".")
     }
 
     /// The minor version N for a "gpt-5.N…" id; nil for the original gpt-5
@@ -577,12 +756,44 @@ struct OpenAIGPT52PlusReasoningProfile: ModelProfile {
     ]
 }
 
+/// GPT-6 family (Astra) on hosts without a documented/live capability
+/// profile — `low` through `xhigh`, defaulting to `medium`. Astra rejects
+/// `none` outright, so it is not offered; `max` is never offered statically
+/// (same policy as 5.6: it requires the documented official-route profile or
+/// the live Codex catalog).
+struct OpenAIGPT6ReasoningProfile: ModelProfile {
+    static let displayName = "Reasoning"
+
+    static func matches(modelId: String) -> Bool {
+        OpenAIModelVersion.isGPT6(modelId)
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "reasoningEffort",
+            label: L("Reasoning Effort"),
+            icon: "brain",
+            kind: .segmented([
+                ModelOptionSegment(id: "low", label: L("Low")),
+                ModelOptionSegment(id: "medium", label: L("Medium")),
+                ModelOptionSegment(id: "high", label: L("High")),
+                ModelOptionSegment(id: "xhigh", label: L("Extra High")),
+            ])
+        )
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "reasoningEffort": .string("medium")
+    ]
+}
+
 /// Generic OpenAI reasoning fallback. Registered after the version-specific
 /// profiles above, so in practice it resolves only for the original gpt-5
 /// family (gpt-5, -mini, -nano, -codex), which accepts `minimal` through
-/// `high`. Its broad `matches` (any o1/o3/o4/gpt-5* id) is intentionally
-/// kept: `RemoteProviderService` uses it as the "OpenAI reasoning model"
-/// wire predicate (max_completion_tokens, temperature/top_p stripping).
+/// `high`. Its broad `matches` (any o1/o3/o4/gpt-5*/gpt-6* id) is
+/// intentionally kept: `RemoteProviderService` uses it as the "OpenAI
+/// reasoning model" wire predicate (max_completion_tokens, temperature/top_p
+/// stripping) — GPT-6 Astra rejects `temperature`/`top_p` like the rest.
 struct OpenAIReasoningProfile: ModelProfile {
     static let displayName = "Reasoning"
 
@@ -591,6 +802,7 @@ struct OpenAIReasoningProfile: ModelProfile {
     static func matches(modelId: String) -> Bool {
         let bare = OpenAIModelVersion.bare(modelId)
         return reasoningModelPrefixes.contains { bare.hasPrefix($0) }
+            || OpenAIModelVersion.isGPT6(modelId)
     }
 
     static let options: [ModelOptionDefinition] = [
@@ -696,14 +908,16 @@ struct ZaiGlmReasoningProfile: ModelProfile {
 
 // MARK: - Qwen Thinking Profile
 
-/// Qwen3 / Qwen3.5 local models — supports disabling thinking via `enable_thinking` chat template kwarg.
-/// Excludes Qwen3-Coder variants which are non-thinking only.
+/// Qwen3 / Qwen3.5 / Qwen4 / QwQ models — supports toggling thinking via `enable_thinking`
+/// chat template kwarg (and `reasoning_effort` on Ollama `/v1`).
+/// Excludes Coder variants which are non-thinking only.
 struct QwenThinkingProfile: ModelProfile {
     static let displayName = "Qwen Thinking"
 
     static func matches(modelId: String) -> Bool {
         let lower = modelId.lowercased()
-        return lower.contains("qwen3") && !lower.contains("coder")
+        guard !lower.contains("coder") else { return false }
+        return lower.contains("qwen3") || lower.contains("qwen4") || lower.contains("qwq")
     }
 
     static let options: [ModelOptionDefinition] = [
@@ -711,7 +925,8 @@ struct QwenThinkingProfile: ModelProfile {
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: true)
+            kind: .toggle(default: true),
+            help: disableThinkingHelp
         )
     ]
 
@@ -744,7 +959,8 @@ struct NemotronThinkingProfile: ModelProfile {
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: true)
+            kind: .toggle(default: true),
+            help: disableThinkingHelp
         )
     ]
 
@@ -781,7 +997,8 @@ struct LagunaThinkingProfile: ModelProfile {
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: false)
+            kind: .toggle(default: false),
+            help: disableThinkingHelp
         )
     ]
 
@@ -860,7 +1077,8 @@ struct LingRuntimeProfile: ModelProfile {
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: true)
+            kind: .toggle(default: true),
+            help: disableThinkingHelp
         )
     ]
 
@@ -892,7 +1110,8 @@ struct ZayaThinkingProfile: ModelProfile {
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: true)
+            kind: .toggle(default: true),
+            help: disableThinkingHelp
         )
     ]
 
@@ -922,7 +1141,8 @@ struct Gemma4RuntimeProfile: ModelProfile {
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: true)
+            kind: .toggle(default: true),
+            help: disableThinkingHelp
         )
     ]
 
@@ -951,7 +1171,8 @@ struct AutoThinkingProfile: ModelProfile {
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: false)
+            kind: .toggle(default: false),
+            help: disableThinkingHelp
         )
     ]
 
@@ -996,19 +1217,263 @@ private let geminiExtendedAspectRatioSegments: [ModelOptionSegment] = [
     ModelOptionSegment(id: "21:9", label: "21:9"),
 ]
 
+private let disableThinkingHelp = L(
+    "When on, the model answers right away without reasoning first. Turn it off for harder questions."
+)
+
 private let geminiOutputTypeSegments: [ModelOptionSegment] = [
     ModelOptionSegment(id: "textAndImage", label: L("Text & Image")),
     ModelOptionSegment(id: "imageOnly", label: L("Image Only")),
 ]
 
+// MARK: - Gemini Image Models
+
+/// The Gemini image-generation profiles, most specific first. Matching one
+/// of these is what makes a model an image model on the wire
+/// (`responseModalities`, `imageConfig`, non-streaming `generateContent`),
+/// so a Nano Banana id that matches none of them is sent as plain text chat.
+enum GeminiImageModels {
+    static let profiles: [any ModelProfile.Type] = [
+        GeminiNanoBanana3ImageProfile.self,
+        GeminiNanoBanana21ImageProfile.self,
+        GeminiFlashLiteImageProfile.self,
+        Gemini31FlashImageProfile.self,
+        GeminiProImageProfile.self,
+        GeminiFlashImageProfile.self,
+    ]
+
+    static func isImageModel(_ modelId: String) -> Bool {
+        profiles.contains { $0.matches(modelId: modelId) }
+    }
+}
+
+// MARK: - Gemini Nano Banana 3 Image Profile
+
+/// Gemini Nano Banana 3 (`gemini-nano-banana-3`) — extended aspect ratios
+/// (14 presets including 1:4/4:1/1:8/8:1), 1K/2K/4K/8K output, native alpha
+/// transparency (`background`), specialized tasks (`UPSCALE`, `SVG_LAYERING`),
+/// and configurable thinking levels (`MINIMAL`, `MEDIUM`, `HIGH`), per the
+/// Gemini Nano Banana 3 docs (audited 2026-12). Must precede
+/// `GeminiProImageProfile`, whose `nano-banana` match would otherwise shadow
+/// it with the legacy 1K–4K standard-ratio profile.
+struct GeminiNanoBanana3ImageProfile: ModelProfile {
+    static let displayName = "Image Generation (Nano Banana 3)"
+
+    static let aspectRatios: [String] = [
+        "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
+    ]
+    static let resolutions: [String] = ["1K", "2K", "4K", "8K"]
+    static let backgrounds: [String] = ["auto", "opaque", "transparent"]
+    static let tasks: [String] = ["generate", "upscale", "svg_layering"]
+    static let thinkingLevels: [String] = ["minimal", "medium", "high"]
+    static let maxSourceImages: Int = 14
+
+    static func matches(modelId: String) -> Bool {
+        modelId.lowercased().contains("nano-banana-3")
+    }
+
+    /// Normalize a UI/tool/workflow background choice into the Gemini
+    /// `generateContent` `imageConfig.background` wire literal (`"OPAQUE"` or
+    /// `"TRANSPARENT"`). `"auto"` and nil return `nil` so the model decides.
+    static func wireBackground(for value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            !raw.isEmpty
+        else { return nil }
+        switch raw {
+        case "opaque": return "OPAQUE"
+        case "transparent": return "TRANSPARENT"
+        case "auto": return nil
+        default: return nil
+        }
+    }
+
+    /// Normalize a UI/tool/workflow task choice into the Gemini
+    /// `generateContent` `imageConfig.task` wire literal (`"UPSCALE"` or
+    /// `"SVG_LAYERING"`). `"generate"` and nil return `nil`.
+    static func wireTask(for value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            !raw.isEmpty
+        else { return nil }
+        switch raw {
+        case "upscale": return "UPSCALE"
+        case "svglayering", "svg_layering", "svg-layering": return "SVG_LAYERING"
+        case "generate", "auto", "default": return nil
+        default: return nil
+        }
+    }
+
+    /// Normalize a thinking level (`minimal`/`medium`/`high`) into the Gemini
+    /// `thinkingConfig.thinkingLevel` wire literal (`MINIMAL`/`MEDIUM`/`HIGH`).
+    static func wireThinkingLevel(for value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            thinkingLevels.contains(raw)
+        else { return nil }
+        return raw.uppercased()
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "aspectRatio",
+            label: L("Aspect Ratio"),
+            icon: "aspectratio",
+            kind: .segmented(geminiExtendedAspectRatioSegments)
+        ),
+        ModelOptionDefinition(
+            id: "imageSize",
+            label: L("Resolution"),
+            icon: "arrow.up.right.and.arrow.down.left",
+            kind: .segmented([
+                ModelOptionSegment(id: "auto", label: L("Auto")),
+                ModelOptionSegment(id: "1K", label: "1K"),
+                ModelOptionSegment(id: "2K", label: "2K"),
+                ModelOptionSegment(id: "4K", label: "4K"),
+                ModelOptionSegment(id: "8K", label: "8K"),
+            ]),
+            help: L("Higher resolutions take longer and cost more. Auto lets the model pick (1K default; 2K for Layered SVG).")
+        ),
+        ModelOptionDefinition(
+            id: "imageBackground",
+            label: L("Background"),
+            icon: "checkerboard.rectangle",
+            kind: .segmented([
+                ModelOptionSegment(id: "auto", label: L("Auto")),
+                ModelOptionSegment(id: "opaque", label: L("Opaque")),
+                ModelOptionSegment(id: "transparent", label: L("Transparent")),
+            ]),
+            help: L("Transparent requests a 4-channel RGBA PNG cutout. Ignored for Layered SVG.")
+        ),
+        ModelOptionDefinition(
+            id: "imageTask",
+            label: L("Mode"),
+            icon: "square.3.layers.3d",
+            kind: .segmented([
+                ModelOptionSegment(id: "generate", label: L("Generate")),
+                ModelOptionSegment(id: "upscale", label: L("Upscale")),
+                ModelOptionSegment(id: "svgLayering", label: L("Layered SVG")),
+            ]),
+            help: L("Upscale enhances an attached image to 2K/4K/8K. Layered SVG returns an editable SVG file and a PNG preview.")
+        ),
+        ModelOptionDefinition(
+            id: "reasoningEffort",
+            label: L("Thinking"),
+            icon: "brain",
+            kind: .segmented([
+                ModelOptionSegment(id: "minimal", label: L("Minimal")),
+                ModelOptionSegment(id: "medium", label: L("Medium")),
+                ModelOptionSegment(id: "high", label: L("High")),
+            ]),
+            help: L("Higher thinking improves dense text, layout accuracy, and layer separation.")
+        ),
+        ModelOptionDefinition(
+            id: "outputType",
+            label: L("Output"),
+            icon: "photo.on.rectangle",
+            kind: .segmented(geminiOutputTypeSegments),
+            help: L("Text & Image can reply with words alongside the picture. Image Only returns just the picture.")
+        ),
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "aspectRatio": .string("auto"),
+        "imageSize": .string("auto"),
+        "imageBackground": .string("auto"),
+        "imageTask": .string("generate"),
+        "reasoningEffort": .string("medium"),
+        "outputType": .string("textAndImage"),
+    ]
+}
+
+// MARK: - Gemini Nano Banana 2.1 Image Profile
+
+/// Gemini Nano Banana 2.1 (`gemini-nano-banana-2.1`) — the extended aspect
+/// ratios (including 1:4/4:1/1:8/8:1) at 1K/2K/4K, per the Gemini image docs
+/// (audited 2026-11). Unlike 3.1 Flash Image it has no 512px tier. Must
+/// precede `GeminiProImageProfile`, whose `nano-banana` match would
+/// otherwise limit it to the standard ratios.
+struct GeminiNanoBanana21ImageProfile: ModelProfile {
+    static let displayName = "Image Generation (Nano Banana 2.1)"
+
+    static func matches(modelId: String) -> Bool {
+        modelId.lowercased().contains("nano-banana-2.1")
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "aspectRatio",
+            label: L("Aspect Ratio"),
+            icon: "aspectratio",
+            kind: .segmented(geminiExtendedAspectRatioSegments)
+        ),
+        ModelOptionDefinition(
+            id: "imageSize",
+            label: L("Resolution"),
+            icon: "arrow.up.right.and.arrow.down.left",
+            kind: .segmented([
+                ModelOptionSegment(id: "auto", label: L("Auto")),
+                ModelOptionSegment(id: "1K", label: "1K"),
+                ModelOptionSegment(id: "2K", label: "2K"),
+                ModelOptionSegment(id: "4K", label: "4K"),
+            ]),
+            help: L("Higher resolutions take longer and cost more. Auto lets the model pick.")
+        ),
+        ModelOptionDefinition(
+            id: "outputType",
+            label: L("Output"),
+            icon: "photo.on.rectangle",
+            kind: .segmented(geminiOutputTypeSegments),
+            help: L("Text & Image can reply with words alongside the picture. Image Only returns just the picture.")
+        ),
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "aspectRatio": .string("auto"),
+        "imageSize": .string("auto"),
+        "outputType": .string("textAndImage"),
+    ]
+}
+
+// MARK: - Gemini 3.1 Flash Lite Image Profile (Nano Banana 2 Lite)
+
+/// Gemini 3.1 Flash Lite Image (`gemini-3.1-flash-lite-image`) — the
+/// standard aspect ratios and output type only. It renders 1K and rejects
+/// 2K/4K (Gemini image docs, audited 2026-11), so there is no resolution
+/// control.
+struct GeminiFlashLiteImageProfile: ModelProfile {
+    static let displayName = "Image Generation (Flash Lite)"
+
+    static func matches(modelId: String) -> Bool {
+        let lower = modelId.lowercased()
+        return lower.contains("gemini-3.1-flash-lite") && lower.contains("image")
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "aspectRatio",
+            label: L("Aspect Ratio"),
+            icon: "aspectratio",
+            kind: .segmented(geminiAspectRatioSegments)
+        ),
+        ModelOptionDefinition(
+            id: "outputType",
+            label: L("Output"),
+            icon: "photo.on.rectangle",
+            kind: .segmented(geminiOutputTypeSegments),
+            help: L("Text & Image can reply with words alongside the picture. Image Only returns just the picture.")
+        ),
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "aspectRatio": .string("auto"),
+        "outputType": .string("textAndImage"),
+    ]
+}
+
 // MARK: - Gemini 3.1 Flash Image Profile (Nano Banana 2)
 
 /// Gemini 3.1 Flash Image Preview — supports extended aspect ratios
 /// (including 1:4/4:1/1:8/8:1), resolution (512px/1K/2K/4K), and output
-/// type. Excludes the Lite variant: per the Gemini image docs (audited
-/// 2026-07) `gemini-3.1-flash-lite-image` supports only 1K output, so
-/// offering it this resolution set would send values the API rejects; Lite
-/// intentionally matches no profile and runs on API defaults.
+/// type. Excludes the Lite variant, which supports only 1K output and has
+/// its own `GeminiFlashLiteImageProfile`.
 struct Gemini31FlashImageProfile: ModelProfile {
     static let displayName = "Image Generation (3.1 Flash)"
 
@@ -1035,13 +1500,15 @@ struct Gemini31FlashImageProfile: ModelProfile {
                 ModelOptionSegment(id: "1K", label: "1K"),
                 ModelOptionSegment(id: "2K", label: "2K"),
                 ModelOptionSegment(id: "4K", label: "4K"),
-            ])
+            ]),
+            help: L("Higher resolutions take longer and cost more. Auto lets the model pick.")
         ),
         ModelOptionDefinition(
             id: "outputType",
             label: L("Output"),
             icon: "photo.on.rectangle",
-            kind: .segmented(geminiOutputTypeSegments)
+            kind: .segmented(geminiOutputTypeSegments),
+            help: L("Text & Image can reply with words alongside the picture. Image Only returns just the picture.")
         ),
     ]
 
@@ -1080,13 +1547,15 @@ struct GeminiProImageProfile: ModelProfile {
                 ModelOptionSegment(id: "1K", label: "1K"),
                 ModelOptionSegment(id: "2K", label: "2K"),
                 ModelOptionSegment(id: "4K", label: "4K"),
-            ])
+            ]),
+            help: L("Higher resolutions take longer and cost more. Auto lets the model pick.")
         ),
         ModelOptionDefinition(
             id: "outputType",
             label: L("Output"),
             icon: "photo.on.rectangle",
-            kind: .segmented(geminiOutputTypeSegments)
+            kind: .segmented(geminiOutputTypeSegments),
+            help: L("Text & Image can reply with words alongside the picture. Image Only returns just the picture.")
         ),
     ]
 
@@ -1119,7 +1588,8 @@ struct GeminiFlashImageProfile: ModelProfile {
             id: "outputType",
             label: L("Output"),
             icon: "photo.on.rectangle",
-            kind: .segmented(geminiOutputTypeSegments)
+            kind: .segmented(geminiOutputTypeSegments),
+            help: L("Text & Image can reply with words alongside the picture. Image Only returns just the picture.")
         ),
     ]
 
@@ -1157,19 +1627,22 @@ struct VeniceModelProfile: ModelProfile {
                 ModelOptionSegment(id: "off", label: L("Off")),
                 ModelOptionSegment(id: "on", label: L("On")),
                 ModelOptionSegment(id: "auto", label: L("Auto")),
-            ])
+            ]),
+            help: L("Lets Venice search the web before it answers. Auto lets the model decide when a search is needed.")
         ),
         ModelOptionDefinition(
             id: "disableThinking",
             label: L("Disable Thinking"),
             icon: "brain.head.profile",
-            kind: .toggle(default: true)
+            kind: .toggle(default: true),
+            help: disableThinkingHelp
         ),
         ModelOptionDefinition(
             id: "includeVeniceSystemPrompt",
             label: L("Venice System Prompt"),
             icon: "text.bubble",
-            kind: .toggle(default: true)
+            kind: .toggle(default: true),
+            help: L("Adds Venice's own instructions to the conversation alongside yours. Turn it off to use only your instructions.")
         ),
     ]
 

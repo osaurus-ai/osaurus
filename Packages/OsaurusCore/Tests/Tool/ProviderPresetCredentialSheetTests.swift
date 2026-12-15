@@ -14,7 +14,7 @@
 //     the new preset-keyed overload (and still recognizes Codex via the
 //     legacy provider-type overload).
 //   * Vendor presets that share `RemoteProviderType.openaiLegacy`
-//     (DeepSeek, OpenRouter, xAI, Venice, Ollama) carry their own host
+//     (DeepSeek, OpenRouter, xAI, Ollama) carry their own host
 //     in `preset.configuration`, not the generic `api.openai.com`.
 //   * `ConfigProviderPresets.resolve(_:)` accepts the canonical
 //     `provider` ids *and* the deprecated aliases ("openrouter",

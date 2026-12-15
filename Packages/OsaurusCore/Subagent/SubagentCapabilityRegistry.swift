@@ -27,8 +27,8 @@ import Foundation
 /// the registry entry are literally one object — adding a kind is "add one
 /// descriptor + its kind + its thin tool".
 public struct SubagentCapability: Sendable {
-    /// How a kind sources the model it runs — the local-vs-remote axis a future
-    /// dedicated model-backed kind (e.g. an AppleScript generator) slots into.
+    /// How a kind sources the model it runs — the local-vs-remote axis a
+    /// dedicated model-backed kind slots into.
     /// Documents whether a kind needs its own default-model picker + residency
     /// handoff (`dedicatedConfigured` / `agent`) or simply reuses the parent
     /// agent's model (`inheritsParent`).
@@ -54,7 +54,6 @@ public struct SubagentCapability: Sendable {
         case spawn
         case image
         case video
-        case appleScript
 
         /// The resolved per-agent flag for the `resolveTools` strip.
         public func enabled(in snapshot: AgentConfigSnapshot) -> Bool {
@@ -64,7 +63,6 @@ public struct SubagentCapability: Sendable {
             case .spawn: return snapshot.spawnDelegationEnabled
             case .image: return snapshot.imageEnabled
             case .video: return snapshot.videoEnabled
-            case .appleScript: return snapshot.appleScriptEnabled
             }
         }
 
@@ -76,7 +74,6 @@ public struct SubagentCapability: Sendable {
             case .spawn: return settings.spawnDelegationEnabled
             case .image: return settings.imageEnabled
             case .video: return settings.videoEnabled
-            case .appleScript: return settings.appleScriptEnabled
             }
         }
 
@@ -88,7 +85,6 @@ public struct SubagentCapability: Sendable {
             case .spawn: settings.spawnDelegationEnabled = value
             case .image: settings.imageEnabled = value
             case .video: settings.videoEnabled = value
-            case .appleScript: settings.appleScriptEnabled = value
             }
         }
     }
@@ -132,6 +128,10 @@ public struct SubagentCapability: Sendable {
     /// the override row for any capability with this set, so a new chat-driven
     /// kind gets a picker by only flipping this flag.
     public let supportsModelOverride: Bool
+    /// Whether Model Defaults carries an app-wide model for this kind, stored in
+    /// `SubagentConfiguration.subagentModelOverrides[id]`. A custom agent with no
+    /// override of its own then uses it before falling back to `modelSource`.
+    public let hasGlobalModelDefault: Bool
     /// Human label for the live-feed header + collapsed tool chip.
     public let displayLabel: String
     /// SF Symbol for the live feed + tool chip.
@@ -155,6 +155,7 @@ public struct SubagentCapability: Sendable {
         perAgentFlag: PerAgentFlag? = nil,
         modelSource: ModelSource = .inheritsParent,
         supportsModelOverride: Bool = false,
+        hasGlobalModelDefault: Bool = false,
         displayLabel: String? = nil,
         iconName: String = "sparkles",
         guidance: String? = nil,
@@ -168,6 +169,7 @@ public struct SubagentCapability: Sendable {
         self.perAgentFlag = perAgentFlag
         self.modelSource = modelSource
         self.supportsModelOverride = supportsModelOverride
+        self.hasGlobalModelDefault = hasGlobalModelDefault
         self.displayLabel = displayLabel ?? id
         self.iconName = iconName
         self.guidance = guidance
@@ -189,6 +191,7 @@ public enum SubagentCapabilityRegistry {
         perAgentFlag: .computerUse,
         modelSource: .inheritsParent,
         supportsModelOverride: true,
+        hasGlobalModelDefault: true,
         displayLabel: "Computer Use",
         iconName: "cursorarrow.rays",
         guidance: SystemPromptTemplates.computerUseGuidance,
@@ -214,27 +217,19 @@ public enum SubagentCapabilityRegistry {
         guidanceLabelKey: "Browser Use"
     )
 
-    /// Stable tool name for the agent-context spawn (`spawn_agent(input,
-    /// agent)`). SSOT so the tool, registry gating, and visibility resolver agree.
+    /// The retired delegation tool's name. Saved chats still carry
+    /// `spawn_agent` calls; their cards render through this capability.
     public static let spawnAgentToolName = "spawn_agent"
-    /// Stable tool name for the model-only spawn (`spawn_model(input, model)`).
-    public static let spawnModelToolName = "spawn_model"
-    /// Stable tool name for bounded heterogeneous fan-out. Each job explicitly
-    /// selects one allow-listed agent or model and carries a caller-stable id.
-    public static let spawnBatchToolName = "spawn_batch"
 
-    /// The text-spawn family — three sibling tools, one shared capability:
-    /// `spawn_agent` (delegate WITH an agent's system prompt + model) and
-    /// `spawn_model` (delegate to a bare model id, no agent). `spawn_batch`
-    /// accepts several explicitly typed jobs and is available when either pool
-    /// is non-empty. The single-target tools remain the compatibility surface.
-    /// No static guidance — the composer renders one dynamic spawn block
-    /// enumerating the live agents / models, so `guidance == nil` keeps the
-    /// generic guidance loop off it. Names are the SSOT here; `ToolRegistry`'s
-    /// derived sets read these for gating.
+    /// The delegation capability: a task handed to a configured agent (its
+    /// system prompt + model, local or a teammate's shared workspace agent)
+    /// through a `run_workflow` agent step. It keys the permission kinds,
+    /// per-agent overrides and allow-lists. No static guidance — the
+    /// composer renders one dynamic block enumerating the live agents, so
+    /// `guidance == nil` keeps the generic guidance loop off it.
     public static let spawn = SubagentCapability(
         id: "spawn",
-        toolNames: [spawnAgentToolName, spawnModelToolName, spawnBatchToolName],
+        toolNames: [spawnAgentToolName],
         gate: .delegation,
         perAgentFlag: .spawn,
         modelSource: .agent,
@@ -282,43 +277,56 @@ public enum SubagentCapabilityRegistry {
         guidanceLabelKey: "Video Generation"
     )
 
-    /// The AppleScript family — two sibling tools, one shared capability + one
-    /// on-device model (the curated `AppleScriptModelCatalog`): `applescript`
-    /// (state-changing automation, the user's confirm gate) and `mac_query`
-    /// (read-only info retrieval, auto-run reads / block writes). `applescript`
-    /// is primary, so the guidance + gating key off it; both gate together (one
-    /// per-agent toggle + the installed-model check), like the spawn pair.
-    /// `supportsModelOverride = false` like `image`: AppleScript owns its own
-    /// model system (per-agent / global `appleScriptModelId` + first-installed
-    /// fallback) and renders its own picker + execution-mode control instead of
-    /// the shared override row.
-    public static let appleScript = SubagentCapability(
-        id: "applescript",
-        toolNames: [AppleScriptTool.toolName, MacQueryTool.toolName],
-        gate: .delegation,
-        perAgentFlag: .appleScript,
-        modelSource: .dedicatedConfigured,
-        supportsModelOverride: false,
-        displayLabel: "AppleScript",
-        iconName: "applescript",
-        guidance: SystemPromptTemplates.appleScriptGuidance,
-        guidanceCompact: SystemPromptTemplates.appleScriptGuidanceCompact,
-        guidanceSectionId: "appleScript",
-        guidanceLabelKey: "AppleScript"
-    )
-
     /// Every capability, in guidance-render order (computer_use, then
-    /// browser_use, then image, then applescript; spawn renders its own
-    /// dynamic guidance block in the composer).
+    /// browser_use, then image, then video; spawn renders its own dynamic
+    /// guidance block in the composer).
     public static let all: [SubagentCapability] = [
-        computerUse, browserUse, spawn, image, video, appleScript,
+        computerUse, browserUse, spawn, image, video,
     ]
 
-    /// The delegation-gated capabilities (spawn + image + applescript).
-    public static let delegationFamily: [SubagentCapability] = [spawn, image, video, appleScript]
+    /// The delegation-gated capabilities (spawn + image + video).
+    public static let delegationFamily: [SubagentCapability] = [spawn, image, video]
 
-    /// Distinct per-agent toggle flags, in registry order (computer_use, spawn,
-    /// image, applescript). One entry per *toggle* (deduped, so a future kind
+    /// The Orchestrator's settings handoff. Labeled for the user ("Settings"),
+    /// never with the hidden agent's name. Not in `all`: it has no per-agent
+    /// toggle, guidance, or strip; only the feed and tool chip read it.
+    public static let configuratorHandoff = SubagentCapability(
+        id: "configurator_handoff",
+        toolNames: [ConfiguratorHandoffTool.toolName],
+        gate: .sandboxExec,
+        modelSource: .agent,
+        displayLabel: "Settings",
+        iconName: "gearshape"
+    )
+
+    /// The Architect run inline from chat.
+    public static let architectHandoff = SubagentCapability(
+        id: "architect_handoff",
+        toolNames: [ArchitectHandoffTool.toolName],
+        gate: .sandboxExec,
+        modelSource: .agent,
+        displayLabel: "Workflow",
+        iconName: "point.3.connected.trianglepath.dotted"
+    )
+
+    /// A built-in worker's run inside its wrapper workflow. Like the
+    /// handoffs: no per-agent toggle, guidance, or strip.
+    public static func worker(_ worker: BuiltInWorker) -> SubagentCapability {
+        SubagentCapability(
+            id: "worker_\(worker.rawValue)",
+            toolNames: [],
+            gate: .sandboxExec,
+            modelSource: .agent,
+            displayLabel: worker.displayName,
+            iconName: worker.iconName)
+    }
+
+    /// Hidden-agent handoffs and built-in workers, looked up by kind id only.
+    public static let handoffs: [SubagentCapability] =
+        [configuratorHandoff, architectHandoff] + BuiltInWorker.allCases.map(worker)
+
+    /// Distinct per-agent toggle flags, in registry order (computer_use,
+    /// browser_use, spawn, image, video). One entry per *toggle* (deduped, so a future kind
     /// that shares a flag would collapse) — the AgentsView Subagents tab renders
     /// exactly one card per flag, driven by the registry instead of hand-built
     /// groups.
@@ -334,7 +342,7 @@ public enum SubagentCapabilityRegistry {
 
     /// The descriptor for a kind id (`SubagentFeed.kindId` / `capability.id`).
     public static func capability(forKindId id: String) -> SubagentCapability? {
-        all.first { $0.id == id }
+        all.first { $0.id == id } ?? handoffs.first { $0.id == id }
     }
 
     /// The descriptor bound to a per-agent toggle flag — lets the AgentsView
@@ -351,6 +359,11 @@ public enum SubagentCapabilityRegistry {
         all.first { $0.toolNames.contains(name) }
     }
 
+    /// Feed lookup that also knows the hidden-agent handoffs.
+    public static func feedCapability(forToolName name: String) -> SubagentCapability? {
+        capability(forToolName: name) ?? handoffs.first { $0.toolNames.contains(name) }
+    }
+
     /// Feed-header / tool-chip label for a kind id.
     public static func displayLabel(forKindId id: String) -> String? {
         capability(forKindId: id)?.displayLabel
@@ -358,12 +371,12 @@ public enum SubagentCapabilityRegistry {
 
     /// Tool-chip label for a subagent tool name (`nil` for non-subagent tools).
     public static func displayLabel(forToolName name: String) -> String? {
-        capability(forToolName: name)?.displayLabel
+        feedCapability(forToolName: name)?.displayLabel
     }
 
     /// Tool-chip icon for a subagent tool name (`nil` for non-subagent tools).
     public static func iconName(forToolName name: String) -> String? {
-        capability(forToolName: name)?.iconName
+        feedCapability(forToolName: name)?.iconName
     }
 }
 
@@ -384,7 +397,7 @@ public enum SubagentToolVisibility {
     /// The agents effectively spawnable from a launching agent. Default /
     /// main chat → its own global pool; a custom agent → its own per-agent
     /// allow-list, but ONLY while its `spawn` toggle is on (off → nothing). The
-    /// SSOT both the `spawn_agent` visibility gate and the guidance enumerator
+    /// SSOT both the delegation visibility gate and the guidance enumerator
     /// read, so the tool and its prompt block never list different agents.
     static func effectiveSpawnableAgents(
         isDefault: Bool,
@@ -396,28 +409,42 @@ public enum SubagentToolVisibility {
         return perAgentEnabled ? perAgentTargets : []
     }
 
-    /// The bare model ids effectively spawnable from a launching agent (the
-    /// `spawn_model` pool). Same Default-vs-custom shape as
-    /// `effectiveSpawnableAgents`; a custom agent's list is live only while its
-    /// `spawn` toggle is on.
-    static func effectiveSpawnableModels(
+    /// The shared workspace agents effectively spawnable from a launching
+    /// agent. Same Default-vs-custom shape as `effectiveSpawnableAgents`; a
+    /// custom agent's list is live only while its `spawn` toggle is on. Pure
+    /// configuration — never filtered by live presence (see the liveness
+    /// contract in `WorkspaceAgentLiveness`).
+    static func effectiveSpawnableWorkspaceAgents(
         isDefault: Bool,
         config: SubagentConfiguration,
         perAgentEnabled: Bool,
-        perAgentModelTargets: [String]
-    ) -> [String] {
-        if isDefault { return config.spawnableModelNames }
-        return perAgentEnabled ? perAgentModelTargets : []
+        perAgentTargets: [WorkspaceAgentRef]
+    ) -> [WorkspaceAgentRef] {
+        if isDefault { return config.spawnableWorkspaceAgents }
+        return perAgentEnabled ? perAgentTargets : []
     }
 
-    /// Whether `spawn_agent` is available for an agent — i.e. it has at least one
-    /// spawnable agent (nothing to spawn → hide the tool). There is no global
-    /// master switch; each agent opts in for itself.
+    /// Whether a specific shared workspace agent is reachable from a
+    /// launching agent — the execution-time check the spawn kind enforces.
+    static func spawnWorkspaceAgentAllowed(
+        _ ref: WorkspaceAgentRef,
+        isDefault: Bool,
+        config: SubagentConfiguration,
+        perAgentTargets: [WorkspaceAgentRef]
+    ) -> Bool {
+        if isDefault { return config.isWorkspaceAgentSpawnable(ref) }
+        return perAgentTargets.contains(ref)
+    }
+
+    /// Whether delegation is available for an agent — i.e. it has at least one
+    /// spawnable agent, local or workspace (nothing to spawn → hide the tool).
+    /// There is no global master switch; each agent opts in for itself.
     static func spawnAgentAvailable(
         isDefault: Bool,
         config: SubagentConfiguration,
         perAgentEnabled: Bool,
-        perAgentTargets: [UUID]
+        perAgentTargets: [UUID],
+        perAgentWorkspaceTargets: [WorkspaceAgentRef] = []
     ) -> Bool {
         !effectiveSpawnableAgents(
             isDefault: isDefault,
@@ -425,57 +452,38 @@ public enum SubagentToolVisibility {
             perAgentEnabled: perAgentEnabled,
             perAgentTargets: perAgentTargets
         ).isEmpty
+            || !effectiveSpawnableWorkspaceAgents(
+                isDefault: isDefault,
+                config: config,
+                perAgentEnabled: perAgentEnabled,
+                perAgentTargets: perAgentWorkspaceTargets
+            ).isEmpty
     }
 
-    /// Whether `spawn_model` is available for an agent — i.e. it has at least one
-    /// spawnable model id.
-    static func spawnModelAvailable(
-        isDefault: Bool,
-        config: SubagentConfiguration,
-        perAgentEnabled: Bool,
-        perAgentModelTargets: [String]
-    ) -> Bool {
-        !effectiveSpawnableModels(
-            isDefault: isDefault,
-            config: config,
-            perAgentEnabled: perAgentEnabled,
-            perAgentModelTargets: perAgentModelTargets
-        ).isEmpty
-    }
-
-    /// Whether `image` is available for an agent. The Default / main chat is
-    /// governed by its own image switch (`imageDelegationActive`); a custom
-    /// agent by its own toggle. There is no global master switch.
+    /// Whether `image` is available for an agent. Only a custom agent's own
+    /// toggle can enable it — the Orchestrator (Default agent) never carries
+    /// media tools itself; it delegates to an agent that has them.
     static func imageAvailable(
         isDefault: Bool,
         config: SubagentConfiguration,
         perAgentEnabled: Bool
     ) -> Bool {
-        isDefault ? config.imageDelegationActive : perAgentEnabled
+        isDefault ? false : perAgentEnabled
     }
 
+    /// Whether `video` is available for an agent. Same contract as `image`:
+    /// only a custom agent's own toggle enables it. The Orchestrator never
+    /// generates video itself — it delegates to an agent that has it — so
+    /// the legacy `delegation.video_enabled` switch is ignored here.
     static func videoAvailable(
         isDefault: Bool,
         config: SubagentConfiguration,
         perAgentEnabled: Bool
     ) -> Bool {
-        isDefault ? config.videoDelegationEnabled : perAgentEnabled
+        isDefault ? false : perAgentEnabled
     }
 
-    /// Whether `applescript` is available for an agent. The Default / main chat
-    /// is governed by its own AppleScript switch (`appleScriptDelegationActive`);
-    /// a custom agent by its own toggle. There is no global master switch. The
-    /// installed-model gate is applied separately (`hasReadyAppleScriptModel` in
-    /// `visibleDelegationToolNames`), mirroring `image`.
-    static func appleScriptAvailable(
-        isDefault: Bool,
-        config: SubagentConfiguration,
-        perAgentEnabled: Bool
-    ) -> Bool {
-        isDefault ? config.appleScriptDelegationActive : perAgentEnabled
-    }
-
-    /// Whether a specific `spawn_agent` TARGET agent is reachable from a
+    /// Whether a specific delegation TARGET agent is reachable from a
     /// launching agent — the execution-time check the spawn kind enforces.
     /// Default / main chat uses its own pool; a custom agent its own allow-list.
     /// UUID identity is exact; display names are never authorization keys.
@@ -489,7 +497,7 @@ public enum SubagentToolVisibility {
         return perAgentTargets.contains(id)
     }
 
-    /// Resolution of a `spawn_agent` / `spawn_batch` target supplied as a
+    /// Resolution of a delegation target supplied as a
     /// display NAME instead of a UUID. Small local models reliably echo an
     /// agent's name but not its opaque UUID (issue #2408), so the tools accept
     /// either. Authorization stays UUID-exact downstream — this only maps a
@@ -541,22 +549,94 @@ public enum SubagentToolVisibility {
         )
     }
 
-    /// Whether a specific `spawn_model` TARGET model id is reachable from a
-    /// launching agent — the execution-time check the spawn kind enforces before
-    /// any residency handoff (reject-before-evict). Default / main chat uses its
-    /// own pool; a custom agent its own allow-list. Model ids are canonical, so
-    /// this matches exactly (trimmed), unlike the case-insensitive agent check.
-    static func spawnModelAllowed(
-        _ id: String,
-        isDefault: Bool,
-        config: SubagentConfiguration,
-        perAgentModelTargets: [String]
-    ) -> Bool {
-        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        if isDefault { return config.isModelSpawnable(trimmed) }
-        return perAgentModelTargets.contains {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed
+    /// Result of resolving a delegation agent identifier
+    /// against BOTH of the launching agent's pools (local + workspace).
+    public struct SpawnableAgentTargetResolution: Sendable {
+        /// The uniquely-matching allow-listed target, or nil.
+        public let target: AgentDispatchTarget?
+        /// True when the identifier matched more than one target (a local and
+        /// a workspace agent sharing a display name, or two shared agents with
+        /// the same name in different workspaces). The caller must use the
+        /// UUID / address instead.
+        public let isAmbiguous: Bool
+        /// Display names of every allow-listed target (local first), for a
+        /// corrective error message.
+        public let allowedNames: [String]
+    }
+
+    /// Map an identifier (local UUID, local display name, workspace `0x…`
+    /// address, `<workspaceId>:<address>` key, or workspace display name) to
+    /// the launching agent's uniquely-matching spawnable target. Scoped to that
+    /// agent's own allow-lists — never widens authorization. Names match
+    /// case-insensitively and trimmed; identity forms match exactly.
+    static func resolveSpawnableAgentTarget(
+        _ raw: String,
+        scope: SubagentScope
+    ) async -> SpawnableAgentTargetResolution {
+        let needle = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDefault = scope.agentId == Agent.defaultId
+        let config = SubagentConfigurationStore.snapshot()
+        let (local, workspace): ([(id: UUID, name: String)], [(ref: WorkspaceAgentRef, name: String)]) =
+            await MainActor.run {
+                let settings = AgentManager.shared.agent(for: scope.agentId)?.settings
+                let enabled = settings?.spawnDelegationEnabled ?? false
+                let localIDs = effectiveSpawnableAgents(
+                    isDefault: isDefault,
+                    config: config,
+                    perAgentEnabled: enabled,
+                    perAgentTargets: settings?.spawnableAgentIDs ?? []
+                )
+                let refs = effectiveSpawnableWorkspaceAgents(
+                    isDefault: isDefault,
+                    config: config,
+                    perAgentEnabled: enabled,
+                    perAgentTargets: settings?.spawnableWorkspaceAgents ?? []
+                )
+                return (
+                    localIDs.compactMap { id in
+                        AgentManager.shared.agent(for: id).map { (id, $0.name) }
+                    },
+                    refs.map { ($0, AgentTargetResolver.displayName(for: $0)) }
+                )
+            }
+        return resolveSpawnableAgentTarget(needle, local: local, workspace: workspace)
+    }
+
+    /// Pure resolution seam for `resolveSpawnableAgentTarget`.
+    static func resolveSpawnableAgentTarget(
+        _ needle: String,
+        local: [(id: UUID, name: String)],
+        workspace: [(ref: WorkspaceAgentRef, name: String)]
+    ) -> SpawnableAgentTargetResolution {
+        let allowedNames = local.map(\.name) + workspace.map(\.name)
+        func result(_ target: AgentDispatchTarget?, ambiguous: Bool = false) -> SpawnableAgentTargetResolution {
+            SpawnableAgentTargetResolution(
+                target: target, isAmbiguous: ambiguous, allowedNames: allowedNames
+            )
+        }
+        guard !needle.isEmpty else { return result(nil) }
+        if let uuid = UUID(uuidString: needle) {
+            return result(local.contains { $0.id == uuid } ? .local(uuid) : nil)
+        }
+        if WorkspaceAgentRef.looksLikeAddress(needle) {
+            let lowered = needle.lowercased()
+            let hits = workspace.filter { $0.ref.agentAddress == lowered }
+            if hits.count == 1 { return result(.workspace(hits[0].ref)) }
+            return result(nil, ambiguous: hits.count > 1)
+        }
+        if let ref = WorkspaceAgentRef(key: needle) {
+            return result(workspace.contains { $0.ref == ref } ? .workspace(ref) : nil)
+        }
+        let localHits = local.filter { $0.name.caseInsensitiveCompare(needle) == .orderedSame }
+        let workspaceHits = workspace.filter {
+            $0.name.caseInsensitiveCompare(needle) == .orderedSame
+        }
+        switch localHits.count + workspaceHits.count {
+        case 0: return result(nil)
+        case 1:
+            if let hit = localHits.first { return result(.local(hit.id)) }
+            return result(.workspace(workspaceHits[0].ref))
+        default: return result(nil, ambiguous: true)
         }
     }
 
@@ -575,37 +655,25 @@ public enum SubagentToolVisibility {
         snapshot: AgentConfigSnapshot,
         config: SubagentConfiguration,
         hasReadyImageModel: Bool,
-        hasReadyVideoModel: Bool = false,
-        hasReadyAppleScriptModel: Bool = false
+        hasReadyVideoModel: Bool = false
     ) -> Set<String> {
         let isDefault = (agentId == Agent.defaultId)
         var names = Set<String>()
-        // The two compatibility tools gate independently; the batch tool is
-        // available whenever either exact target pool is non-empty.
+        // A custom agent delegates through `run_workflow` on its agents'
+        // wrappers whenever it has at least one target (local or workspace).
+        // The Orchestrator holds `run_workflow` on its routing surface.
         let hasAgents =
-            snapshot.spawnConfiguration.map { !$0.agentIDs.isEmpty }
-            ?? spawnAgentAvailable(
-                isDefault: isDefault,
-                config: config,
-                perAgentEnabled: snapshot.spawnDelegationEnabled,
-                perAgentTargets: snapshot.spawnableAgentIDs
-            )
-        let hasModels =
-            snapshot.spawnConfiguration.map { !$0.modelNames.isEmpty }
-            ?? spawnModelAvailable(
-                isDefault: isDefault,
-                config: config,
-                perAgentEnabled: snapshot.spawnDelegationEnabled,
-                perAgentModelTargets: snapshot.spawnableModelNames
-            )
+            !isDefault
+            && (snapshot.spawnConfiguration.map { !$0.agentIDs.isEmpty || !$0.workspaceAgents.isEmpty }
+                ?? spawnAgentAvailable(
+                    isDefault: false,
+                    config: config,
+                    perAgentEnabled: snapshot.spawnDelegationEnabled,
+                    perAgentTargets: snapshot.spawnableAgentIDs,
+                    perAgentWorkspaceTargets: snapshot.spawnableWorkspaceAgents
+                ))
         if hasAgents {
-            names.insert(SubagentCapabilityRegistry.spawnAgentToolName)
-        }
-        if hasModels {
-            names.insert(SubagentCapabilityRegistry.spawnModelToolName)
-        }
-        if hasAgents || hasModels {
-            names.insert(SubagentCapabilityRegistry.spawnBatchToolName)
+            names.insert(RunWorkflowTool.toolName)
         }
         if hasReadyImageModel,
             imageAvailable(
@@ -624,18 +692,6 @@ public enum SubagentToolVisibility {
             )
         {
             names.formUnion(SubagentCapabilityRegistry.video.toolNames)
-        }
-        // AppleScript gates like image: the per-agent / global switch can be ON,
-        // but the tool is withheld until a curated AppleScript model is installed
-        // (so the model is never offered a capability the runtime can't satisfy).
-        if hasReadyAppleScriptModel,
-            appleScriptAvailable(
-                isDefault: isDefault,
-                config: config,
-                perAgentEnabled: snapshot.appleScriptEnabled
-            )
-        {
-            names.formUnion(SubagentCapabilityRegistry.appleScript.toolNames)
         }
         return names
     }
@@ -680,61 +736,36 @@ public enum SubagentToolVisibility {
         return imageToVideo ? settings?.imageToVideoTarget : settings?.textToVideoTarget
     }
 
-    /// The configured AppleScript model id for an agent. Default / main chat
-    /// uses the global default. A custom agent's explicit model wins, while
-    /// "Choose automatically" inherits that same visible global default before
-    /// falling through to the catalog's first-installed model. This matches the
-    /// Settings contract and keeps an unconfigured custom agent from silently
-    /// loading a different helper than the user selected globally.
-    static func effectiveAppleScriptModel(
-        isDefault: Bool,
-        config: SubagentConfiguration,
-        settings: AgentSettings?
-    ) -> String? {
-        func normalized(_ value: String?) -> String? {
-            let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (trimmed?.isEmpty ?? true) ? nil : trimmed
-        }
-        if isDefault { return normalized(config.defaultAppleScriptModelId) }
-        return normalized(settings?.appleScriptModelId)
-            ?? normalized(config.defaultAppleScriptModelId)
-    }
-
-    /// The AppleScript execution mode for an agent — Default / main chat uses
-    /// the global default; a custom agent uses its own. Defaults to the safe
-    /// `confirmEach` when unset.
-    static func effectiveAppleScriptExecutionMode(
-        isDefault: Bool,
-        config: SubagentConfiguration,
-        settings: AgentSettings?
-    ) -> AppleScriptExecutionMode {
-        if isDefault { return config.defaultAppleScriptExecutionMode }
-        return settings?.appleScriptExecutionMode ?? .default
-    }
-
     /// The effective per-run model override for a subagent capability, or `nil`
     /// to inherit the kind's default model source (the parent agent's model for
     /// computer_use; the chosen agent's model for spawn). The
-    /// Default / main chat reads the global override map; a custom agent its own.
-    /// A blank stored value resolves to `nil` (inherit). This is the standard
-    /// model-pick axis every chat-driven kind reads the same way.
+    /// Default / main chat reads the global override map; a custom agent its own,
+    /// then the global value when the kind `hasGlobalModelDefault` (Model
+    /// Defaults → Computer Use Model). A blank stored value resolves to `nil`
+    /// (inherit). This is the standard model-pick axis every chat-driven kind
+    /// reads the same way.
     static func effectiveSubagentModel(
         capabilityId: String,
         isDefault: Bool,
         config: SubagentConfiguration,
         settings: AgentSettings?
     ) -> String? {
-        let raw =
-            isDefault
-            ? config.subagentModelOverrides[capabilityId]
-            : settings?.subagentModelOverrides[capabilityId]
+        let global = trimmedModelId(config.subagentModelOverrides[capabilityId])
+        if isDefault { return global }
+        if let own = trimmedModelId(settings?.subagentModelOverrides[capabilityId]) { return own }
+        let inheritsGlobal =
+            SubagentCapabilityRegistry.capability(forKindId: capabilityId)?.hasGlobalModelDefault ?? false
+        return inheritsGlobal ? global : nil
+    }
+
+    private static func trimmedModelId(_ raw: String?) -> String? {
         let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
         return (trimmed?.isEmpty ?? true) ? nil : trimmed
     }
 
     /// The effective permission policy for a delegation capability. Default / main
     /// chat uses the global permission map; a custom agent uses its own. A missing
-    /// entry resolves to the safe `.ask` default.
+    /// entry resolves to `SubagentPermissionDefaults.defaultPolicy(for:)`.
     static func effectivePermission(
         capabilityId: String,
         isDefault: Bool,
@@ -766,16 +797,5 @@ public enum SubagentToolVisibility {
             sharedParallelLimit,
             to: budgets
         )
-    }
-
-    /// The effective child-tool grant for spawn runs launched by an agent.
-    /// Default / main chat uses the global setting; a custom agent uses its
-    /// own. Missing settings resolve to the safe text-only `.none`.
-    static func effectiveSpawnToolAccess(
-        isDefault: Bool,
-        config: SubagentConfiguration,
-        settings: AgentSettings?
-    ) -> SpawnToolAccess {
-        isDefault ? config.spawnToolAccess : (settings?.spawnToolAccess ?? .none)
     }
 }

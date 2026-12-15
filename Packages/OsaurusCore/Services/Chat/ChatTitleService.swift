@@ -87,10 +87,7 @@ public actor ChatTitleService {
         let servingModelId = coreModelIdentifier ?? fallbackModel
         var modelOptions: [String: ModelOptionValue] = [:]
         if let servingModelId,
-            let stored = ModelProfileRegistry.thinkingStoredOption(
-                for: servingModelId,
-                enabled: false
-            )
+            let stored = ModelProfileRegistry.thinkingOffStoredOption(for: servingModelId)
         {
             modelOptions[stored.id] = stored.value
         }
@@ -107,7 +104,8 @@ public actor ChatTitleService {
                 // no model is resident the call fails fast and the preview
                 // title stands.
                 intent: .background,
-                modelOptions: modelOptions
+                modelOptions: modelOptions,
+                purpose: "chat_title"
             )
             return Self.sanitize(raw)
         } catch {

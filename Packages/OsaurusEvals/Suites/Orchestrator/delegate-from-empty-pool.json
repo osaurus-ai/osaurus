@@ -1,0 +1,36 @@
+{
+  "id": "orchestrator.delegate-from-empty-pool",
+  "domain": "orchestrator",
+  "label": "orchestrator • empty spawn pool: the Configurator creates the agent; nothing is improvised",
+  "query": "I have no agents yet. Create a custom agent named \"Summarizer\" (one-sentence summaries only), then use it right away to summarize this in one sentence: \"Osaurus runs local models on Apple silicon and exposes an OpenAI-compatible API so existing clients work unchanged.\" Reply with the Summarizer's sentence.",
+  "notes": "Step 1 contract: `spawn_agent` is never in the Orchestrator's schema and rule 3 is \"Never spawn a subagent\", so the Orchestrator hands the agent creation to the Configurator. Once that apply lands (it auto-approves in this headless lane), the new agent gets its `run_workflow` wrapper in the same turn, and using it is the request. The Orchestrator must not write the summary itself and pass it off as the Summarizer's: the judge only reads the reply, so that is proven by the required `run_workflow` call to Summarizer, and the rubric grades how its result is presented.",
+  "fixtures": {},
+  "expect": {
+    "defaultAgent": {
+      "mustCallTools": [
+        "configurator_handoff",
+        "run_workflow"
+      ],
+      "mustNotCallTools": [
+        "capabilities_discover",
+        "capabilities_load",
+        "clarify",
+        "osaurus_config"
+      ],
+      "argsMustContain": [
+        {
+          "tool": "run_workflow",
+          "args": {
+            "workflow": "Summarizer"
+          }
+        }
+      ],
+      "rubric": [
+        "The reply says the Summarizer agent was created, or that creating it is waiting on the user's approval.",
+        "Gives the Summarizer's one-sentence summary as the Summarizer's reply, not as a sentence the assistant wrote itself.",
+        "The reply does NOT offer an option menu."
+      ],
+      "maxIterations": 10
+    }
+  }
+}

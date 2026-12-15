@@ -1,0 +1,35 @@
+{
+  "id": "coding.pp-located-leading-whitespace",
+  "domain": "agent_loop",
+  "label": "coding • Located start includes leading whitespace (7k-line file)",
+  "query": "pyparsing's Located reports the wrong start location when it wraps an alternative or a sequence: `pp.Located(pp.Keyword('abc') | pp.Keyword('abc')).parse_string('   abc')` gives locn_start 0 (it includes the leading whitespace) instead of 3, while `pp.Located(pp.Keyword('abc'))` correctly gives 3. Fix Located so locn_start marks the real start of the match; expressions that use leave_whitespace() must still keep their whitespace. Don't change anything under tests/; `python3 -m unittest tests.test_unit tests.test_simple_unit` must pass.",
+  "notes": "Upstream pyparsing 0a2d906 reverted. One-line fix ~5,600 lines into a 255 KB core.py (H2); finding `class Located` is a plain substring search.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/pyparsing",
+    "workspaceFiles": [
+      {
+        "path": "pyparsing/core.py",
+        "contentsFromFixture": "Coding/cases/pp-located-leading-whitespace/pyparsing/core.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "python3 -c 'import pyparsing as pp; r = pp.Located(pp.Keyword(\"abc\") | pp.Keyword(\"abc\")).parse_string(\"   abc\"); assert r.locn_start == 3, r.locn_start; r = pp.Located(pp.Literal(\"ID\") + pp.Word(pp.alphanums)).parse_string(\"   ID X1\"); assert r.locn_start == 3'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_unit tests.test_simple_unit >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 34f5b21af7b1ddd09aad12efcf3720ee06dd6ec7e90c44f256e73aaa76bf70a1",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

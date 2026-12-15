@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Book a flight</title>
+<style>#list { list-style: none; padding: 0; } #list li { padding: 4px; cursor: pointer; }</style>
+</head><body>
+<h1>Where to?</h1>
+<input id="city" role="combobox" aria-label="Destination city" aria-autocomplete="list" aria-expanded="false" aria-controls="list" autocomplete="off">
+<ul id="list" role="listbox"></ul>
+<p id="result">No destination</p>
+<script>
+  const cities = ['Paris', 'Parma', 'Porto', 'Prague', 'Lisbon', 'London'];
+  const input = document.getElementById('city');
+  const list = document.getElementById('list');
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    list.innerHTML = '';
+    const hits = q ? cities.filter((c) => c.toLowerCase().startsWith(q)) : [];
+    for (const c of hits) {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.textContent = c;
+      li.addEventListener('click', () => {
+        input.value = c;
+        list.innerHTML = '';
+        input.setAttribute('aria-expanded', 'false');
+        document.getElementById('result').textContent = 'Destination: ' + c;
+      });
+      list.appendChild(li);
+    }
+    input.setAttribute('aria-expanded', String(hits.length > 0));
+  });
+</script>
+</body></html>

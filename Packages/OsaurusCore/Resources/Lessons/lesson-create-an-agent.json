@@ -1,0 +1,75 @@
+{
+  "id": "create-an-agent",
+  "title": "Create an Agent",
+  "summary": "Make a helper with its own job, like planning your week.",
+  "icon": "person.crop.circle.badge.plus",
+  "minutes": 5,
+  "accomplishment": "You made your own agent.",
+  "steps": [
+    {
+      "id": "describe",
+      "title": "Describe your agent",
+      "body": "An agent is a helper you set up for one kind of job. Describe what it should do, and Osaurus drafts it on a card beside the chat. We've typed an idea into the message box. Click the send arrow (or press Return) to start.",
+      "go": "newAgent",
+      "highlight": "lessons.composer",
+      "actions": [
+        {
+          "setText": {
+            "field": "agentBrief",
+            "text": "An agent that helps me plan my week and keeps my to-do list tidy."
+          }
+        }
+      ],
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "Osaurus needs a model to build your agent, and none is picked yet.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": { "model": "noTools" },
+          "tone": "warning",
+          "text": "This model can't use tools, and drafting an agent needs them. Try a different model, or click **Fill it in yourself instead** and type it in.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": {
+            "all": [
+              { "any": [{ "model": "smallLocal" }, { "model": "foundation" }] },
+              { "not": { "model": "noTools" } }
+            ]
+          },
+          "tone": "warning",
+          "text": "This model is small for drafting agents and may leave parts out. A bigger model works better, or click **Fill it in yourself instead** and type it in.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": { "all": [{ "model": "local" }, { "not": { "model": "smallLocal" } }] },
+          "tone": "info",
+          "text": "A model on this Mac can take a few minutes to draft. Watch the card beside the chat fill in as it works."
+        }
+      ],
+      "completeWhen": { "increased": "agents" }
+    },
+    {
+      "id": "create",
+      "title": "Check the card, then create it",
+      "body": "The card fills in as Osaurus drafts. Ask for changes in plain words, or click any part to change it yourself. Nothing is saved until you click **Create Agent** on the card, and you don't have to wait for Osaurus to finish writing first.",
+      "highlight": "lessons.agentCreate",
+      "completeWhen": { "increased": "customAgents" }
+    },
+    {
+      "id": "chat",
+      "title": "Give it a first task",
+      "body": "Your new agent opens in its own chat. Ask it for something small, like “What should I focus on this week?”, to see how it works."
+    },
+    {
+      "id": "tune",
+      "title": "Choose what it can do",
+      "body": "In **Agents**, click your new agent to change its model, its tools and the apps it can use. Turn on only what it needs.",
+      "go": "agents",
+      "highlight": "lessons.agent.newest"
+    }
+  ]
+}

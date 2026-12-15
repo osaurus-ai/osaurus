@@ -13,7 +13,7 @@ struct PluginsView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     private let repoService = PluginRepositoryService.shared
 
-    private var theme: ThemeProtocol { themeManager.currentTheme }
+    private var theme: any ThemeProtocol { themeManager.currentTheme }
 
     @State private var selectedTab: PluginsTab = .installed
     @State private var searchText: String = ""
@@ -38,44 +38,11 @@ struct PluginsView: View {
 
     // Detail navigation
     @State private var selectedPlugin: PluginState?
-    /// Detail navigation for an imported Claude plugin. Mutually
-    /// exclusive with `selectedPlugin` — only one detail surface is
-    /// visible at a time.
-    @State private var selectedClaudePlugin: ClaudePluginInstalled?
 
     @ObservedObject private var managementState = ManagementStateManager.shared
-    @StateObject private var claudeAggregator = InstalledClaudePluginsAggregator()
-
-    // Live counts feeding the Claude aggregator's debounced refresh.
-    private let claudeSkillManager = SkillManager.shared
-    private let claudeScheduleManager = ScheduleManager.shared
-    private let claudeSlashCommands = SlashCommandRegistry.shared
-    @ObservedObject private var claudeMCPManager = MCPProviderManager.shared
-
-    // GitHub-import sheet state.
-    @State private var showGitHubImport: Bool = false
-    // Claude userConfig sheet.
-    @State private var showClaudeUserConfigSheet: Bool = false
-    @State private var claudeUserConfigTarget: ClaudePluginInstalled?
-    @State private var claudeRefreshDebounceTask: Task<Void, Never>?
-
-    // Search-filtered Claude plugins.
-    @State private var filteredClaudePlugins: [ClaudePluginInstalled] = []
-
-    // Claude marketplace (Browse tab discovery surface).
-    @ObservedObject private var claudeMarketplace = ClaudeMarketplaceService.shared
-    /// Selected category key for the marketplace chips. `nil` == "All".
-    @State private var selectedCategory: String?
-    /// Search + category filtered marketplace entries.
-    @State private var filteredMarketplaceEntries: [MarketplacePlugin] = []
-    /// Chip counts derived from the search-matched (but not category-filtered)
-    /// marketplace entries, so the "All" total and per-category counts track
-    /// the active query instead of always showing the full catalog. Nil until
-    /// the first filter pass; the chips fall back to the service's catalog
-    /// counts.
-    @State private var marketplaceChipCounts: (total: Int, byCategory: [String: Int])?
-    /// Detail navigation for a browsable (not-yet-installed) marketplace entry.
-    @State private var selectedMarketplaceEntry: MarketplacePlugin?
+    /// Skill packs live on the Skills page; this only decides whether the
+    /// Installed tab shows the row pointing there.
+    private let skillManager = SkillManager.shared
 
     // Success toast
     @State private var successMessage: String?
@@ -87,77 +54,19 @@ struct PluginsView: View {
                 plugin: plugin,
                 missingPermissions: missingPermissionsPerPlugin[plugin.pluginId] ?? [],
                 onBack: {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    withAnimation(theme.motion.springAnimation) {
                         selectedPlugin = nil
                     }
                 },
                 onUpgrade: { try await repoService.upgrade(pluginId: plugin.pluginId) },
                 onUninstall: {
                     try await repoService.uninstall(pluginId: plugin.pluginId)
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    withAnimation(theme.motion.springAnimation) {
                         selectedPlugin = nil
                     }
                 },
                 onInstall: { try await repoService.install(pluginId: plugin.pluginId) },
                 onChange: { reload() }
-            )
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
-        }
-    }
-
-    @ViewBuilder
-    private var claudeDetailOverlay: some View {
-        if let claudePlugin = selectedClaudePlugin {
-            ClaudePluginDetailView(
-                plugin: claudePlugin,
-                onBack: {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        selectedClaudePlugin = nil
-                    }
-                },
-                onUpdate: { try await updateClaudePlugin(claudePlugin) },
-                onUninstall: {
-                    await uninstallClaudePlugin(claudePlugin)
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        selectedClaudePlugin = nil
-                    }
-                },
-                onConfigure: {
-                    claudeUserConfigTarget = claudePlugin
-                    showClaudeUserConfigSheet = true
-                },
-                onChange: {
-                    claudeAggregator.refresh()
-                    Task { await updateFilteredLists() }
-                }
-            )
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
-        }
-    }
-
-    @ViewBuilder
-    private var marketplaceDetailOverlay: some View {
-        if let entry = selectedMarketplaceEntry {
-            ClaudeMarketplaceDetailView(
-                entry: entry,
-                onBack: {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        selectedMarketplaceEntry = nil
-                    }
-                },
-                onInstall: {
-                    try await installMarketplaceEntry(entry)
-                    // `installMarketplaceEntry` refreshes the aggregator
-                    // synchronously, so the freshly installed plugin is now
-                    // available. Transition into the rich installed detail
-                    // (uninstall / previews / configure) for a continuous flow.
-                    if let installed = installedClaudePlugin(for: entry) {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                            selectedMarketplaceEntry = nil
-                            selectedClaudePlugin = installed
-                        }
-                    }
-                }
             )
             .transition(.opacity.combined(with: .move(edge: .trailing)))
         }
@@ -170,52 +79,25 @@ struct PluginsView: View {
                 Spacer()
                 ThemedToastView(message, type: .success)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.bottom, 20)
+                    .padding(.bottom, theme.space.s16)
             }
             .zIndex(100)
         }
     }
 
     var body: some View {
-        marketplaceObservers
-            .onChange(of: claudeSkillManager.skills.count) { _, _ in scheduleClaudeRefresh() }
-            .onChange(of: claudeScheduleManager.schedules.count) { _, _ in scheduleClaudeRefresh() }
-            .onChange(of: claudeSlashCommands.customCommands.count) { _, _ in scheduleClaudeRefresh() }
-            .onChange(of: claudeMCPManager.configuration.providers.count) { _, _ in
-                scheduleClaudeRefresh()
-            }
-    }
-
-    private var marketplaceObservers: some View {
-        decoratedContent
-            .onReceive(claudeAggregator.$plugins) { _ in
-                Task { await updateFilteredLists() }
-            }
-            .onReceive(claudeMarketplace.$entries) { _ in
-                Task { await updateFilteredLists() }
-            }
-            .onChange(of: selectedCategory) { _, _ in
-                Task { await updateFilteredLists() }
-            }
-    }
-
-    private var decoratedContent: some View {
         ZStack {
-            if selectedPlugin == nil && selectedClaudePlugin == nil
-                && selectedMarketplaceEntry == nil
-            {
+            if selectedPlugin == nil {
                 gridContent
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
 
             pluginDetailOverlay
-            claudeDetailOverlay
-            marketplaceDetailOverlay
             successToastOverlay
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
-        .environment(\.theme, themeManager.currentTheme)
+        .background(theme.surface.canvas)
+        .environment(\.theme, theme)
         .onAppear {
             reload()
             if repoService.plugins.isEmpty {
@@ -225,19 +107,12 @@ struct PluginsView: View {
                     applyPendingPluginDetailRequest()
                 }
             }
-            // Kick off a Claude-plugin update check in the background so
-            // the badge / Update button reflect the latest state on tab
-            // entry without blocking initial render.
-            Task { await claudeAggregator.checkForUpdates() }
-            // Load the official Claude marketplace catalog once so the
-            // Browse tab's discovery grid is ready when the user switches.
-            claudeMarketplace.loadIfNeeded()
-            withAnimation(.easeOut(duration: 0.25).delay(0.1)) {
+            withAnimation(theme.motion.standard.delay(0.1)) {
                 hasAppeared = true
             }
             applyPendingPluginDetailRequest()
         }
-        .onReceive(managementState.$pendingPluginDetailId) { _ in
+        .onPendingRequest(managementState.$pendingPluginDetailId) {
             applyPendingPluginDetailRequest()
         }
         .task(id: searchText) {
@@ -257,8 +132,8 @@ struct PluginsView: View {
         .onReceive(PluginRepositoryService.shared.$isRefreshing) { isRepoRefreshing = $0 }
         .onReceive(PluginRepositoryService.shared.$updatesAvailableCount) { updatesAvailableCount = $0 }
         .onReceive(PluginRepositoryService.shared.$lastError) { repoLastError = $0 }
-        .onReceive(PluginRepositoryService.shared.$pendingSecretsPlugin) { newValue in
-            if let pluginId = newValue {
+        .onPendingRequest(PluginRepositoryService.shared.$pendingSecretsPlugin) {
+            if let pluginId = repoService.pendingSecretsPlugin {
                 showSecretsSheetForPlugin(pluginId: pluginId)
                 repoService.pendingSecretsPlugin = nil
             }
@@ -270,7 +145,7 @@ struct PluginsView: View {
             if let pluginId = secretsSheetPluginId {
                 ToolSecretsSheet(
                     pluginId: pluginId,
-                    agentId: Agent.defaultId,
+                    agentId: nil,
                     pluginName: secretsSheetPluginName ?? pluginId,
                     pluginVersion: secretsSheetPluginVersion,
                     secrets: secretsSheetSecrets,
@@ -278,110 +153,21 @@ struct PluginsView: View {
                 )
             }
         }
-        .sheet(isPresented: $showGitHubImport) {
-            GitHubImportSheet(
-                onImport: { skills in
-                    Task { @MainActor in
-                        _ = await claudeSkillManager.importSkillsFromMarkdown(skills)
-                        showGitHubImport = false
-                        claudeAggregator.refresh()
-                        showSuccess(
-                            skills.count == 1 ? L("Imported 1 item") : L("Imported \(skills.count) items")
-                        )
-                    }
-                },
-                onCancel: { showGitHubImport = false },
-                onPluginInstallComplete: { report in
-                    Task { @MainActor in
-                        await claudeSkillManager.refresh()
-                        claudeAggregator.refresh()
-                        await updateFilteredLists()
-                        let total =
-                            report.totalImportedSkills + report.totalImportedAgents
-                            + report.totalImportedCommands + report.totalImportedMCPProviders
-                        if total > 0 {
-                            showSuccess(total == 1 ? L("Installed 1 item") : L("Installed \(total) items"))
-                        }
-                    }
-                }
-            )
-        }
-        .sheet(isPresented: $showClaudeUserConfigSheet) {
-            if let target = claudeUserConfigTarget,
-                let snap = target.snapshot
-            {
-                ClaudePluginUserConfigSheet(
-                    pluginId: target.pluginId,
-                    pluginName: target.displayName,
-                    pluginVersion: target.version,
-                    fields: snap.userConfigSpec,
-                    onSave: {
-                        showClaudeUserConfigSheet = false
-                        claudeAggregator.refresh()
-                    }
-                )
-            }
-        }
     }
 
-    /// Debounce aggregator refreshes so a burst of changes during an
-    /// import doesn't cause repeated re-aggregations.
-    private func scheduleClaudeRefresh() {
-        claudeRefreshDebounceTask?.cancel()
-        claudeRefreshDebounceTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
-            claudeAggregator.refresh()
-        }
-    }
+    private var totalUpdatesAvailable: Int { updatesAvailableCount }
 
-    /// Re-fetch the source repo's marketplace and re-install the plugin
-    /// in `replaceExisting` mode so any newly added artifacts come in
-    /// alongside the version bump. Throws so the detail view's error
-    /// surface can show the failure.
-    private func updateClaudePlugin(_ plugin: ClaudePluginInstalled) async throws {
-        guard let snap = plugin.snapshot else { return }
-        let repo = GitHubRepo(
-            owner: snap.sourceOwner,
-            name: snap.sourceRepo,
-            branch: snap.sourceBranch ?? "main"
-        )
-        let url = "https://github.com/\(snap.sourceOwner)/\(snap.sourceRepo)"
-        let result = try await GitHubSkillService.shared.fetchPlugins(from: url)
-        guard let manifest = result.plugins.first(where: { $0.name == snap.name }) else {
-            throw GitHubSkillError.noSkillsFound
-        }
-        let selection = ClaudePluginSelection(manifest: manifest)
-        _ = await ClaudePluginInstaller.shared.install(
-            selections: [selection],
-            from: repo,
-            replaceExisting: true
-        )
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredLists()
-    }
-
-    /// The combined number of installed plugins (repo + Claude) that have an
-    /// update available. Drives both the badge and the "Update all" button's
-    /// visibility.
-    private var totalUpdatesAvailable: Int {
-        updatesAvailableCount + claudeAggregator.plugins.filter { $0.hasUpdate }.count
-    }
-
-    /// Upgrade every installed plugin that has an update available, across both
-    /// the repository plugins and the imported Claude plugins. Updates run
-    /// serially so we don't hammer GitHub or race on the shared skill / plugin
-    /// managers; a single failure is skipped rather than aborting the rest.
-    /// Surfaces a summary toast when finished.
+    /// Upgrade every installed plugin that has an update available. Updates
+    /// run serially so we don't race on the shared plugin manager; a single
+    /// failure is skipped rather than aborting the rest. Surfaces a summary
+    /// toast when finished.
     private func updateAllPlugins() async {
         guard !isUpdatingAll else { return }
         isUpdatingAll = true
         defer { isUpdatingAll = false }
 
         let outdatedRepo = repoService.plugins.filter { $0.hasUpdate }
-        let outdatedClaude = claudeAggregator.plugins.filter { $0.hasUpdate }
-        let total = outdatedRepo.count + outdatedClaude.count
+        let total = outdatedRepo.count
         guard total > 0 else { return }
 
         var succeeded = 0
@@ -393,51 +179,30 @@ struct PluginsView: View {
                 // Skip this plugin and continue with the rest.
             }
         }
-        for plugin in outdatedClaude {
-            do {
-                try await updateClaudePlugin(plugin)
-                succeeded += 1
-            } catch {
-                // Skip this plugin and continue with the rest.
-            }
-        }
 
         reload()
         if succeeded == total {
-            showSuccess(L("Updated \(succeeded) plugins"))
+            showSuccess(succeeded == 1 ? L("Updated 1 plugin") : L("Updated \(succeeded) plugins"))
         } else {
             showSuccess(L("Updated \(succeeded) of \(total) plugins"))
         }
     }
 
-    private func uninstallClaudePlugin(_ plugin: ClaudePluginInstalled) async {
-        _ = await ClaudePluginInstaller.shared.uninstall(pluginId: plugin.pluginId)
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredLists()
+    /// Skill packs moved to the Skills page; one row here says so.
+    private var hasSkillPacks: Bool {
+        skillManager.skills.contains { $0.pluginId.map(ClaudePluginInstalled.isClaudePluginId) ?? false }
+            || !ClaudePluginManifestStore.all().isEmpty
     }
 
-    /// Resolve + install a single marketplace entry, then refresh the
-    /// installed-plugin surfaces and show a success toast. Throws so the
-    /// calling card / detail view can surface the failure.
-    private func installMarketplaceEntry(_ entry: MarketplacePlugin) async throws {
-        let report = try await claudeMarketplace.install(entry: entry)
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredLists()
-        if let report {
-            let total =
-                report.totalImportedSkills + report.totalImportedAgents
-                + report.totalImportedCommands + report.totalImportedMCPProviders
-            let baseMessage =
-                total > 0
-                ? L("Installed \(total) items from \(entry.name)")
-                : L("Installed \(entry.name)")
-            let message =
-                report.requiresAttention
-                ? "\(baseMessage); \(report.totalAttentionItems) need review"
-                : baseMessage
-            showSuccess(message)
+    private var skillPacksRow: some View {
+        SettingsLinkRow(
+            title: "Skill Packs",
+            description: "Skill packs are on the Skills page.",
+            icon: "arrow.right",
+            actionTitle: "Open Skills",
+            anchorId: "plugins.skillPacks"
+        ) {
+            AppDelegate.shared?.showManagementWindow(initialTab: .skills)
         }
     }
 
@@ -461,7 +226,7 @@ struct PluginsView: View {
             managementState.pendingPluginDetailId = nil
             AppDelegate.shared?.showManagementWindow(
                 initialTab: PluginManager.nativeSettingsTab(forSupersededPlugin: pluginId)
-                    ?? .plugins
+                    ?? .tools
             )
             return
         }
@@ -469,7 +234,7 @@ struct PluginsView: View {
         if !installedPlugins.contains(where: { $0.pluginId == pluginId }) {
             selectedTab = .browse
         }
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        withAnimation(theme.motion.springAnimation) {
             selectedPlugin = plugin
         }
         managementState.pendingPluginDetailId = nil
@@ -493,9 +258,8 @@ struct PluginsView: View {
     // MARK: - Grid Content
 
     private var gridContent: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.space.s0) {
             headerBar
-                .managerHeaderEntrance(hasAppeared: hasAppeared)
 
             Group {
                 switch selectedTab {
@@ -503,8 +267,6 @@ struct PluginsView: View {
                     installedTabContent
                 case .browse:
                     browseTabContent
-                case .claude:
-                    claudePluginsTabContent
                 }
             }
             .opacity(hasAppeared ? 1 : 0)
@@ -514,62 +276,59 @@ struct PluginsView: View {
     // MARK: - Header Bar
 
     private var headerBar: some View {
-        ManagerHeaderWithTabs(
-            title: L("Plugins"),
-            subtitle: L("Browse and manage plugins")
-        ) {
-            HeaderIconButton(
-                "arrow.clockwise",
-                isLoading: isRefreshButtonLoading,
-                help: isRefreshButtonLoading ? L("Refreshing...") : L("Refresh repository")
-            ) {
+        SettingsPageHeader(
+            title: "Plugins",
+            subtitle: "Browse and manage plugins",
+            onRefresh: {
                 Task {
                     isRefreshButtonLoading = true
                     await repoService.refresh()
                     await PluginManager.shared.loadAll()
-                    await claudeAggregator.checkForUpdates()
                     reload()
                     isRefreshButtonLoading = false
                 }
+            },
+            refreshHelp: "Refresh repository",
+            isRefreshing: isRefreshButtonLoading,
+            toolbar: {
+                SettingsTabsRow(
+                    selection: $selectedTab,
+                    counts: [
+                        .installed: installedPlugins.count,
+                        .browse: filteredPlugins.count,
+                    ],
+                    badges: updatesAvailableCount > 0 ? [.installed: updatesAvailableCount] : nil,
+                    searchText: $searchText,
+                    searchPlaceholder: "Search plugins"
+                )
             }
-            ClaudePluginImportButton {
-                showGitHubImport = true
-            }
-        } tabsRow: {
-            let claudeCount = filteredClaudePlugins.count
-            let claudeUpdateCount = claudeAggregator.plugins.filter { $0.hasUpdate }.count
-            HeaderTabsRow(
-                selection: $selectedTab,
-                counts: [
-                    .installed: installedPlugins.count + claudeCount,
-                    .browse: filteredPlugins.count,
-                    .claude: filteredMarketplaceEntries.count,
-                ],
-                badges: (updatesAvailableCount + claudeUpdateCount) > 0
-                    ? [.installed: updatesAvailableCount + claudeUpdateCount]
-                    : nil,
-                searchText: $searchText,
-                searchPlaceholder: "Search plugins"
-            )
-        }
+        )
     }
 
     // MARK: - Installed Tab
 
     private var installedTabContent: some View {
         Group {
-            if installedPlugins.isEmpty && filteredClaudePlugins.isEmpty {
-                emptyState(
-                    icon: "puzzlepiece.extension",
-                    title: L("No plugins installed"),
-                    subtitle: searchText.isEmpty
-                        ? L("Browse the repository or import a Claude plugin")
-                        : L("Try a different search term")
-                )
+            if installedPlugins.isEmpty {
+                VStack(spacing: theme.settingsSectionGap) {
+                    if hasSkillPacks {
+                        skillPacksRow
+                            .padding(.top, theme.settingsPageTop)
+                            .settingsPageColumn()
+                    }
+                    SettingsEmptyState(
+                        inline: "puzzlepiece.extension",
+                        title: "No plugins installed",
+                        hint: searchText.isEmpty ? "Browse the repository" : "Try a different search term"
+                    )
+                    .frame(maxHeight: .infinity)
+                }
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        GitHubTokenCard()
+                    SettingsPageContent {
+                        if hasSkillPacks {
+                            skillPacksRow
+                        }
                         if totalUpdatesAvailable > 0 {
                             UpdateAllPluginsBanner(
                                 count: totalUpdatesAvailable,
@@ -581,7 +340,7 @@ struct PluginsView: View {
                             ToolPermissionBanner(count: pluginsWithMissingPermissionsCount, subject: .plugins)
                         }
 
-                        LazyVGrid(columns: responsiveGrid, spacing: 20) {
+                        LazyVGrid(columns: responsiveGrid, spacing: theme.libraryGridGap) {
                             ForEach(Array(installedPlugins.enumerated()), id: \.element.id) { index, plugin in
                                 PluginCard(
                                     plugin: plugin,
@@ -589,7 +348,7 @@ struct PluginsView: View {
                                     animationDelay: Double(index) * 0.05,
                                     hasAppeared: hasAppeared,
                                     onSelect: {
-                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                        withAnimation(theme.motion.springAnimation) {
                                             selectedPlugin = plugin
                                         }
                                     },
@@ -601,40 +360,8 @@ struct PluginsView: View {
                                     onChange: { reload() }
                                 )
                             }
-
-                            let nativeOffset = installedPlugins.count
-                            ForEach(
-                                Array(filteredClaudePlugins.enumerated()),
-                                id: \.element.id
-                            ) { index, claudePlugin in
-                                ClaudePluginCard(
-                                    plugin: claudePlugin,
-                                    animationDelay: Double(index + nativeOffset) * 0.05,
-                                    hasAppeared: hasAppeared,
-                                    onSelect: {
-                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                                            selectedClaudePlugin = claudePlugin
-                                        }
-                                    },
-                                    onUpdate: {
-                                        try await updateClaudePlugin(claudePlugin)
-                                    },
-                                    onUninstall: {
-                                        await uninstallClaudePlugin(claudePlugin)
-                                    },
-                                    onConfigure: {
-                                        claudeUserConfigTarget = claudePlugin
-                                        showClaudeUserConfigSheet = true
-                                    },
-                                    onChange: {
-                                        claudeAggregator.refresh()
-                                        Task { await updateFilteredLists() }
-                                    }
-                                )
-                            }
                         }
                     }
-                    .padding(24)
                 }
             }
         }
@@ -646,49 +373,28 @@ struct PluginsView: View {
     /// still using multiple columns when the window has enough room.
     private var responsiveGrid: [GridItem] {
         [
-            GridItem(.adaptive(minimum: 340), spacing: 20, alignment: .top)
+            GridItem(.adaptive(minimum: 340), spacing: theme.libraryGridGap, alignment: .top)
         ]
-    }
-
-    /// The installed Claude plugin that corresponds to a marketplace entry,
-    /// if any. Used to route already-installed entries straight to the rich
-    /// installed-plugin detail (uninstall / previews / configure) instead of
-    /// the discovery surface.
-    private func installedClaudePlugin(for entry: MarketplacePlugin) -> ClaudePluginInstalled? {
-        guard let id = claudeMarketplace.pluginId(for: entry) else { return nil }
-        return claudeAggregator.plugins.first { $0.pluginId == id }
-    }
-
-    /// Open the best detail surface for a marketplace entry: the rich
-    /// installed detail when it's already installed, otherwise the discovery
-    /// detail with an Install call-to-action.
-    private func openMarketplaceEntry(_ entry: MarketplacePlugin) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-            if let installed = installedClaudePlugin(for: entry) {
-                selectedClaudePlugin = installed
-            } else {
-                selectedMarketplaceEntry = entry
-            }
-        }
     }
 
     private var browseTabContent: some View {
         Group {
             if let errorMessage = repoLastError {
-                VStack(spacing: 12) {
+                VStack(spacing: theme.space.s12) {
                     offlineBanner(message: errorMessage)
-                        .padding(.horizontal, 24)
-                        .padding(.top, 16)
+                        .padding(.top, theme.settingsPageTop)
+                        .settingsPageColumn()
                     nativeBrowseGrid
                 }
             } else if isRepoRefreshing && filteredPlugins.isEmpty {
                 loadingState
             } else if filteredPlugins.isEmpty {
-                emptyState(
-                    icon: "puzzlepiece.extension",
+                SettingsEmptyState(
+                    inline: "puzzlepiece.extension",
                     title: searchText.isEmpty ? "No plugins available" : "No plugins match your search",
-                    subtitle: searchText.isEmpty ? nil : "Try a different search term"
+                    hint: searchText.isEmpty ? "" : "Try a different search term"
                 )
+                .frame(maxHeight: .infinity)
             } else {
                 nativeBrowseGrid
             }
@@ -696,22 +402,21 @@ struct PluginsView: View {
     }
 
     private var loadingState: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
+        VStack(spacing: theme.space.s16) {
+            SettingsSpinner(size: .large)
             Text("Loading repository...", bundle: .module)
-                .font(.system(size: 14))
-                .foregroundColor(theme.secondaryText)
+                .catalogTypography(.body, theme: theme, fallback: SettingsFont.body)
+                .foregroundColor(theme.text.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.vertical, 60)
+        .padding(.vertical, theme.space.s64)
     }
 
     private var nativeBrowseGrid: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            SettingsPageContent {
                 GitHubTokenCard()
-                LazyVGrid(columns: responsiveGrid, spacing: 20) {
+                LazyVGrid(columns: responsiveGrid, spacing: theme.libraryGridGap) {
                     ForEach(Array(filteredPlugins.enumerated()), id: \.element.id) { index, plugin in
                     PluginCard(
                         plugin: plugin,
@@ -719,7 +424,7 @@ struct PluginsView: View {
                         animationDelay: Double(index) * 0.05,
                         hasAppeared: hasAppeared,
                         onSelect: {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            withAnimation(theme.motion.springAnimation) {
                                 selectedPlugin = plugin
                             }
                         },
@@ -734,130 +439,20 @@ struct PluginsView: View {
                     }
                 }
             }
-            .padding(24)
         }
-    }
-
-    // MARK: - Claude Plugins Tab (marketplace discovery)
-
-    private var claudePluginsTabContent: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if !claudeMarketplace.categories.isEmpty {
-                    MarketplaceCategoryChips(
-                        categories: claudeMarketplace.categories.map { category in
-                            ClaudeMarketplaceCategory(
-                                id: category.id,
-                                count: marketplaceChipCounts?.byCategory[category.id] ?? category.count
-                            )
-                        },
-                        totalCount: marketplaceChipCounts?.total ?? claudeMarketplace.entries.count,
-                        selected: $selectedCategory
-                    )
-                }
-                marketplaceSection
-            }
-            .padding(24)
-        }
-    }
-
-    @ViewBuilder
-    private var marketplaceSection: some View {
-        if claudeMarketplace.isLoading && claudeMarketplace.entries.isEmpty {
-            marketplaceLoadingGrid
-        } else if let error = claudeMarketplace.lastError, claudeMarketplace.entries.isEmpty {
-            marketplaceErrorView(error)
-        } else if filteredMarketplaceEntries.isEmpty {
-            marketplaceEmptyView
-        } else {
-            // Installed plugins are excluded upstream (they live in the
-            // Installed tab), so this grid is purely available discovery.
-            LazyVGrid(columns: responsiveGrid, spacing: 20) {
-                ForEach(Array(filteredMarketplaceEntries.enumerated()), id: \.element.name) {
-                    index,
-                    entry in
-                    ClaudeMarketplaceCard(
-                        entry: entry,
-                        animationDelay: Double(min(index, 12)) * 0.04,
-                        hasAppeared: hasAppeared,
-                        onSelect: { openMarketplaceEntry(entry) },
-                        onInstall: { try await installMarketplaceEntry(entry) }
-                    )
-                }
-            }
-        }
-    }
-
-    private var marketplaceLoadingGrid: some View {
-        LazyVGrid(columns: responsiveGrid, spacing: 20) {
-            ForEach(0 ..< 6, id: \.self) { _ in
-                MarketplaceSkeletonCard()
-            }
-        }
-    }
-
-    private func marketplaceErrorView(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            offlineBanner(message: message)
-            Button(action: { Task { await claudeMarketplace.refresh() } }) {
-                Text("Retry", bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.accentColor)
-            }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(claudeMarketplace.isLoading)
-        }
-    }
-
-    private var marketplaceEmptyView: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "sparkle.magnifyingglass")
-                .font(.system(size: 32, weight: .light))
-                .foregroundColor(theme.tertiaryText)
-            Text(
-                searchText.isEmpty
-                    ? "No plugins in this category yet"
-                    : "No plugins match your search",
-                bundle: .module
-            )
-            .font(.system(size: 13, weight: .medium))
-            .foregroundColor(theme.secondaryText)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
     }
 
     // MARK: - Empty / Loading States
 
-    private func emptyState(icon: String, title: String, subtitle: String?) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 40, weight: .light))
-                .foregroundColor(theme.tertiaryText)
-
-            Text(title)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(theme.secondaryText)
-
-            if let subtitle = subtitle {
-                Text(subtitle)
-                    .font(.system(size: 13))
-                    .foregroundColor(theme.tertiaryText)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.vertical, 60)
-    }
-
     private func offlineBanner(message: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: theme.space.s8) {
             Image(systemName: "wifi.slash")
-                .font(.system(size: 14))
-                .foregroundColor(theme.warningColor)
+                .glyphSize(.body)
+                .foregroundColor(theme.status.warning.foreground)
 
             Text(message)
-                .font(.system(size: 13))
-                .foregroundColor(theme.secondaryText)
+                .catalogTypography(.body, theme: theme, fallback: SettingsFont.body)
+                .foregroundColor(theme.text.secondary)
 
             Spacer()
 
@@ -869,31 +464,24 @@ struct PluginsView: View {
                 }
             }) {
                 Text("Retry", bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.accentColor)
+                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
+                    .foregroundColor(theme.text.link)
             }
             .buttonStyle(PlainButtonStyle())
             .disabled(isRepoRefreshing)
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(theme.warningColor.opacity(0.08))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(theme.warningColor.opacity(0.2), lineWidth: 1)
-                )
-        )
+        .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s12)
+        .settingsChrome(.status(.warning))
     }
 
     // MARK: - Success Toast
 
     private func showSuccess(_ message: String) {
-        withAnimation(theme.springAnimation()) {
+        withAnimation(theme.motion.springAnimation) {
             successMessage = message
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            withAnimation(theme.animationQuick()) {
+            withAnimation(theme.motion.quick) {
                 successMessage = nil
             }
         }
@@ -908,6 +496,14 @@ struct PluginsView: View {
     // characters almost always appear in order somewhere in a description,
     // so subsequence matching there surfaced completely unrelated plugins.
 
+    /// Repository plugins hidden from the Browse tab's discovery list (but
+    /// not superseded — an installed copy still loads and keeps its
+    /// Installed-tab card). Telegram connections are set up from Settings →
+    /// Channels now, so its plugin card only confused discovery.
+    nonisolated static let hiddenFromBrowsePluginIds: Set<String> = [
+        TelegramCredentialStore.pluginId  // "osaurus.telegram"
+    ]
+
     nonisolated private static func pluginMatchesQuery(_ plugin: PluginState, query: String) -> Bool {
         guard !query.isEmpty else { return true }
         let prepared = SearchService.PreparedQuery(query)
@@ -916,109 +512,37 @@ struct PluginsView: View {
             || SearchService.matches(prepared, in: plugin.pluginDescription ?? "", allowFuzzy: false)
     }
 
-    nonisolated private static func claudePluginMatchesQuery(
-        _ plugin: ClaudePluginInstalled,
-        query: String
-    ) -> Bool {
-        guard !query.isEmpty else { return true }
-        let prepared = SearchService.PreparedQuery(query)
-        if SearchService.matches(prepared, in: plugin.displayName)
-            || SearchService.matches(prepared, in: plugin.pluginId)
-            || SearchService.matches(prepared, in: plugin.sourceLabel, allowFuzzy: false)
-        {
-            return true
-        }
-        guard let snap = plugin.snapshot else { return false }
-        var proseCandidates: [String] = snap.keywords
-        if let description = snap.description { proseCandidates.append(description) }
-        if let authorName = snap.authorName { proseCandidates.append(authorName) }
-        return proseCandidates.contains {
-            SearchService.matches(prepared, in: $0, allowFuzzy: false)
-        }
-    }
-
-    nonisolated private static func marketplaceEntryMatchesQuery(
-        _ entry: MarketplacePlugin,
-        query: String
-    ) -> Bool {
-        guard !query.isEmpty else { return true }
-        let prepared = SearchService.PreparedQuery(query)
-        if SearchService.matches(prepared, in: entry.name) { return true }
-        var proseCandidates: [String] = entry.keywords ?? []
-        if let description = entry.description { proseCandidates.append(description) }
-        if let author = entry.author?.name { proseCandidates.append(author) }
-        if let category = entry.category { proseCandidates.append(category) }
-        return proseCandidates.contains {
-            SearchService.matches(prepared, in: $0, allowFuzzy: false)
-        }
-    }
-
     private func updateFilteredLists() async {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let currentPlugins = repoService.plugins
-        let currentClaudePlugins = claudeAggregator.plugins
-        let currentMarketplace = claudeMarketplace.entries
-        let category = selectedCategory
-        // Installed Claude plugins live in the Installed tab. Exclude them from
-        // the marketplace discovery grid so they aren't duplicated across tabs.
-        let installedPluginIds = Set(currentClaudePlugins.map { $0.pluginId })
-        let marketplaceRepo = claudeMarketplace.repo
 
-        let (browseResult, installedResult, claudeResult, marketplaceResult, chipCounts) =
+        let (browseResult, installedResult) =
             await Task.detached(priority: .userInitiated) {
                 // Superseded plugins (native search replaced osaurus.search)
                 // are hidden from Browse unless already installed — new users
                 // shouldn't be offered a plugin whose tools never register.
                 // Existing installs keep their card (with the "Built into
                 // Osaurus" banner) so the uninstall path stays reachable.
+                // `hiddenFromBrowsePluginIds` entries are likewise discovery-
+                // hidden only: installed copies keep working and stay
+                // manageable from the Installed tab.
                 let browse = currentPlugins.filter {
                     Self.pluginMatchesQuery($0, query: query)
-                        && ($0.isInstalled || !PluginManager.supersededPluginIds.contains($0.pluginId))
+                        && ($0.isInstalled
+                            || (!PluginManager.supersededPluginIds.contains($0.pluginId)
+                                && !Self.hiddenFromBrowsePluginIds.contains($0.pluginId)))
                 }
                 let installed =
                     currentPlugins
                     .filter { $0.isInstalled && Self.pluginMatchesQuery($0, query: query) }
                     .sorted { $0.displayName < $1.displayName }
-                let claude =
-                    currentClaudePlugins
-                    .filter { Self.claudePluginMatchesQuery($0, query: query) }
-                    .sorted { $0.displayName.lowercased() < $1.displayName.lowercased() }
-                // Search-matched marketplace entries BEFORE the category
-                // filter: the grid applies the selected category on top, while
-                // the chips derive their counts from this set so every
-                // category count (and the "All" total) tracks the query.
-                let searchMatched = currentMarketplace.filter { entry in
-                    let isInstalled: Bool = {
-                        guard let marketplaceRepo else { return false }
-                        let id = ClaudePluginInstaller.pluginId(
-                            repo: marketplaceRepo,
-                            pluginName: entry.name
-                        )
-                        return installedPluginIds.contains(id)
-                    }()
-                    return !isInstalled && Self.marketplaceEntryMatchesQuery(entry, query: query)
-                }
-                let marketplace =
-                    searchMatched
-                    .filter { entry in
-                        category == nil
-                            || ClaudeMarketplaceService.categoryKey(for: entry) == category
-                    }
-                    .sorted { $0.name.lowercased() < $1.name.lowercased() }
-                var byCategory: [String: Int] = [:]
-                for entry in searchMatched {
-                    byCategory[ClaudeMarketplaceService.categoryKey(for: entry), default: 0] += 1
-                }
-                return (browse, installed, claude, marketplace, (searchMatched.count, byCategory))
+                return (browse, installed)
             }.value
 
         guard !Task.isCancelled else { return }
 
         filteredPlugins = browseResult
         installedPlugins = installedResult
-        filteredClaudePlugins = claudeResult
-        filteredMarketplaceEntries = marketplaceResult
-        marketplaceChipCounts = chipCounts
 
         var permissionCount = 0
         var missingPerms: [String: [SystemPermission]] = [:]
@@ -1053,55 +577,12 @@ struct PluginsView: View {
     }
 #endif
 
-// MARK: - Claude Plugin Import Button
-
-/// Single-action button mirroring the Skills header dropdown but
-/// scoped to Claude plugins (GitHub-only). Lifts the dispatch-after-
-/// dismiss safety net from `SkillsView`'s `ImportDropdownButton` so a
-/// `.sheet` presented from inside the menu doesn't deadlock SwiftUI.
-private struct ClaudePluginImportButton: View {
-    @Environment(\.theme) private var theme
-    let onSelect: () -> Void
-
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: { dispatchAfterDismiss(onSelect) }) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 13, weight: .medium))
-                Text("Import", bundle: .module)
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .foregroundStyle(theme.secondaryText)
-            .fixedSize()
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(theme.tertiaryBackground)
-                    .opacity(isHovering ? 0.8 : 1)
-            )
-        }
-        .buttonStyle(PlainButtonStyle())
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.15)) { isHovering = hovering }
-        }
-        .localizedHelp("Import Claude plugin from GitHub")
-    }
-
-    private func dispatchAfterDismiss(_ action: @escaping () -> Void) {
-        Task { @MainActor in
-            try? await Task.sleepForPopoverDismiss()
-            action()
-        }
-    }
-}
-
 // MARK: - Plugin Card (Grid)
 
 private struct PluginCard: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
     let plugin: PluginState
     let missingPermissions: [SystemPermission]
     let animationDelay: Double
@@ -1112,7 +593,6 @@ private struct PluginCard: View {
     var onInstall: (() async throws -> Void)?
     var onChange: (() -> Void)?
 
-    @State private var isHovered = false
     @State private var errorMessage: String?
     @State private var showError = false
     @State private var showKeyMismatch = false
@@ -1123,10 +603,10 @@ private struct PluginCard: View {
     private var hasMissingPermissions: Bool { !missingPermissions.isEmpty }
     private var pluginColor: Color {
         plugin.hasLoadError
-            ? .red
+            ? theme.status.error.foreground
             : hasMissingPermissions || hasMissingSecrets
-                ? .orange
-                : theme.accentColor
+                ? theme.status.warning.foreground
+                : theme.action.primary.default.background
     }
 
     private func handleInstallError(_ error: Error) {
@@ -1139,122 +619,32 @@ private struct PluginCard: View {
     }
 
     var body: some View {
-        Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Header row: icon + name + menu
-                HStack(alignment: .center, spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(
-                                LinearGradient(
-                                    colors: [pluginColor.opacity(0.15), pluginColor.opacity(0.05)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        Image(
-                            systemName: plugin.hasLoadError
-                                ? "exclamationmark.triangle.fill"
-                                : "puzzlepiece.extension.fill"
-                        )
-                        .font(.system(size: 18))
-                        .foregroundColor(pluginColor)
-                    }
-                    .frame(width: 36, height: 36)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(plugin.displayName)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-                            .lineLimit(1)
-
-                        HStack(spacing: 6) {
-                            if let version = plugin.installedVersion ?? plugin.latestVersion {
-                                Text("v\(version.description)", bundle: .module)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundColor(theme.tertiaryText)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Capsule().fill(theme.tertiaryBackground))
-                            }
-
-                            statusBadge
-                        }
-                    }
-
-                    Spacer(minLength: 8)
-
-                    cardMenu
-                }
-
-                // Description
-                if let description = plugin.pluginDescription {
-                    Text(description)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
-                        .lineLimit(2)
-                        .lineSpacing(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                Spacer(minLength: 0)
-
-                // Compact stats row
-                HStack(spacing: 0) {
-                    if let caps = plugin.capabilities {
-                        let toolCount = caps.tools?.count ?? 0
-                        let skillCount = caps.skills?.count ?? 0
-                        if toolCount > 0 {
-                            statItem(icon: "wrench.and.screwdriver", text: "\(toolCount)")
-                        }
-                        if toolCount > 0 && skillCount > 0 {
-                            statDot
-                        }
-                        if skillCount > 0 {
-                            statItem(icon: "lightbulb", text: "\(skillCount)")
-                        }
-                    }
-
-                    if plugin.capabilities?.tools?.count ?? 0 > 0 || plugin.capabilities?.skills?.count ?? 0 > 0 {
-                        if plugin.authors != nil || plugin.license != nil {
-                            statDot
-                        }
-                    }
-
-                    if let authors = plugin.authors, !authors.isEmpty {
-                        statItem(icon: "person", text: authors.joined(separator: ", "))
-                    }
-                    if plugin.authors != nil && plugin.license != nil {
-                        statDot
-                    }
-                    if let license = plugin.license {
-                        statItem(icon: "doc.text", text: license)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .padding(16)
-            .background(cardBackground)
-            .overlay(hoverGradient)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(cardBorder)
-            .shadow(
-                color: Color.black.opacity(isHovered ? 0.08 : 0.04),
-                radius: isHovered ? 10 : 5,
-                x: 0,
-                y: isHovered ? 3 : 2
+        LibraryCard(
+            title: plugin.displayName,
+            animationDelay: animationDelay,
+            hasAppeared: hasAppeared,
+            action: onSelect
+        ) {
+            LibraryIcon(
+                symbol: plugin.hasLoadError ? "exclamationmark.triangle.fill" : "puzzlepiece.extension.fill",
+                tint: pluginColor
             )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-        .scaleEffect(isHovered ? 1.01 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovered)
-        .opacity(hasAppeared ? 1 : 0)
-        .offset(y: hasAppeared ? 0 : 20)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8).delay(animationDelay), value: hasAppeared)
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.15)) { isHovered = hovering }
+        } badges: {
+            if let version = plugin.installedVersion ?? plugin.latestVersion {
+                StatusChip(L("v\(version.description)"), tone: .neutral)
+            }
+            statusBadge
+            if plugin.isInstalling {
+                SettingsSpinner(size: .mini)
+            }
+        } content: {
+            if let description = plugin.pluginDescription {
+                LibraryCardPreview(text: description)
+            }
+        } footer: {
+            LibraryStatRow(stats: stats)
+        } menu: {
+            menuItems
         }
         .onAppear {
             if let loaded = PluginManager.shared.plugins.first(where: { $0.plugin.id == plugin.pluginId }) {
@@ -1290,7 +680,7 @@ private struct PluginCard: View {
         .sheet(isPresented: $showSecretsSheet) {
             ToolSecretsSheet(
                 pluginId: plugin.pluginId,
-                agentId: Agent.defaultId,
+                agentId: nil,
                 pluginName: plugin.displayName,
                 pluginVersion: plugin.installedVersion?.description,
                 secrets: cachedSecrets,
@@ -1307,161 +697,97 @@ private struct PluginCard: View {
     @ViewBuilder
     private var statusBadge: some View {
         if PluginManager.supersededPluginIds.contains(plugin.pluginId) && plugin.isInstalled {
-            StatusCapsuleBadge(
-                icon: "checkmark.seal.fill",
-                text: L("Built into Osaurus"),
-                color: theme.accentColor
-            )
+            StatusChip(L("Built into Osaurus"), tone: .accent, icon: "checkmark.seal.fill")
         } else if plugin.hasLoadError {
-            StatusCapsuleBadge(icon: "exclamationmark.triangle.fill", text: L("Error"), color: .red)
+            StatusChip(L("Error"), tone: .error, icon: "exclamationmark.triangle.fill")
         } else if hasMissingSecrets {
-            StatusCapsuleBadge(icon: "key.fill", text: L("Key Required"), color: theme.warningColor)
+            StatusChip(L("Key Required"), tone: .warning, icon: "key.fill")
         } else if hasMissingPermissions {
-            StatusCapsuleBadge(icon: "lock.shield", text: L("Permission"), color: theme.warningColor)
+            StatusChip(L("Permission"), tone: .warning, icon: "lock.shield")
         } else if plugin.hasUpdate {
-            StatusCapsuleBadge(icon: "arrow.up.circle.fill", text: L("Update"), color: .orange)
+            StatusChip(L("Update"), tone: .warning, icon: "arrow.up.circle.fill")
         } else if plugin.isInstalled {
-            StatusCapsuleBadge(icon: "checkmark.circle.fill", text: L("Installed"), color: .green)
+            StatusChip(L("Installed"), tone: .success, icon: "checkmark.circle.fill")
         }
     }
 
     // MARK: - Card Menu
 
     @ViewBuilder
-    private var cardMenu: some View {
-        if plugin.isInstalling {
-            ProgressView()
-                .scaleEffect(0.7)
-                .frame(width: 24, height: 24)
-        } else {
-            Menu {
-                Button(action: onSelect) {
-                    Label {
-                        Text("View Details", bundle: .module)
-                    } icon: {
-                        Image(systemName: "info.circle")
-                    }
+    private var menuItems: some View {
+        Button(action: onSelect) {
+            Label {
+                Text("View Details", bundle: .module)
+            } icon: {
+                Image(systemName: "info.circle")
+            }
+        }
+        if plugin.hasUpdate, let onUpgrade {
+            Button {
+                Task {
+                    do { try await onUpgrade() } catch { handleInstallError(error) }
                 }
-                if plugin.hasUpdate, let onUpgrade {
-                    Button {
-                        Task {
-                            do { try await onUpgrade() } catch { handleInstallError(error) }
-                        }
-                    } label: {
-                        Label {
-                            Text("Update", bundle: .module)
-                        } icon: {
-                            Image(systemName: "arrow.up.circle.fill")
-                        }
-                    }
+            } label: {
+                Label {
+                    Text("Update", bundle: .module)
+                } icon: {
+                    Image(systemName: "arrow.up.circle.fill")
                 }
-                if !cachedSecrets.isEmpty {
-                    Button {
-                        showSecretsSheet = true
-                    } label: {
-                        Label(
-                            hasMissingSecrets ? L("Configure Secrets") : L("Edit Secrets"),
-                            systemImage: "key.fill"
-                        )
-                    }
+            }
+        }
+        if !cachedSecrets.isEmpty {
+            Button {
+                showSecretsSheet = true
+            } label: {
+                Label(
+                    hasMissingSecrets ? L("Configure Secrets") : L("Edit Secrets"),
+                    systemImage: "key.fill"
+                )
+            }
+        }
+        if !plugin.isInstalled, let onInstall {
+            Button {
+                Task {
+                    do { try await onInstall() } catch { handleInstallError(error) }
                 }
-                if !plugin.isInstalled, let onInstall {
-                    Button {
-                        Task {
-                            do { try await onInstall() } catch { handleInstallError(error) }
-                        }
-                    } label: {
-                        Label {
-                            Text("Install", bundle: .module)
-                        } icon: {
-                            Image(systemName: "arrow.down.circle.fill")
-                        }
-                    }
+            } label: {
+                Label {
+                    Text("Install", bundle: .module)
+                } icon: {
+                    Image(systemName: "arrow.down.circle.fill")
                 }
-                if plugin.isInstalled, let onUninstall {
-                    Divider()
-                    Button(role: .destructive) {
-                        Task {
-                            do { try await onUninstall() } catch {
-                                errorMessage = error.localizedDescription
-                                showError = true
-                            }
-                        }
-                    } label: {
-                        Label {
-                            Text("Uninstall", bundle: .module)
-                        } icon: {
-                            Image(systemName: "trash")
-                        }
+            }
+        }
+        if plugin.isInstalled, let onUninstall {
+            Divider()
+            Button(role: .destructive) {
+                Task {
+                    do { try await onUninstall() } catch {
+                        errorMessage = error.localizedDescription
+                        showError = true
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(theme.secondaryText)
-                    .frame(width: 24, height: 24)
-                    .background(Circle().fill(theme.tertiaryBackground))
+                Label {
+                    Text("Uninstall", bundle: .module)
+                } icon: {
+                    Image(systemName: "trash")
+                }
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .frame(width: 24)
         }
     }
 
-    // MARK: - Stats
-
-    private func statItem(icon: String, text: String) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: icon)
-                .font(.system(size: 9, weight: .medium))
-            Text(text)
-                .font(.system(size: 10, weight: .medium))
-                .lineLimit(1)
+    private var stats: [LibraryStat] {
+        var stats: [LibraryStat] = []
+        let toolCount = plugin.capabilities?.tools?.count ?? 0
+        let skillCount = plugin.capabilities?.skills?.count ?? 0
+        if toolCount > 0 { stats.append(LibraryStat(icon: "wrench.and.screwdriver", text: "\(toolCount)")) }
+        if skillCount > 0 { stats.append(LibraryStat(icon: "lightbulb", text: "\(skillCount)")) }
+        if let authors = plugin.authors, !authors.isEmpty {
+            stats.append(LibraryStat(icon: "person", text: authors.joined(separator: ", ")))
         }
-        .foregroundColor(theme.tertiaryText)
-    }
-
-    private var statDot: some View {
-        Circle()
-            .fill(theme.tertiaryText.opacity(0.4))
-            .frame(width: 3, height: 3)
-            .padding(.horizontal, 8)
-    }
-
-    // MARK: - Card Styling
-
-    private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(theme.cardBackground)
-    }
-
-    private var cardBorder: some View {
-        let installedHealthy =
-            plugin.isInstalled && !plugin.hasLoadError
-            && !hasMissingPermissions && !hasMissingSecrets
-        return RoundedRectangle(cornerRadius: 12)
-            .strokeBorder(
-                isHovered
-                    ? pluginColor.opacity(0.25)
-                    : installedHealthy ? Color.green.opacity(0.2) : theme.cardBorder,
-                lineWidth: isHovered ? 1.5 : 1
-            )
-    }
-
-    private var hoverGradient: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(
-                LinearGradient(
-                    colors: [
-                        pluginColor.opacity(isHovered ? 0.06 : 0),
-                        Color.clear,
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .allowsHitTesting(false)
-            .animation(.easeOut(duration: 0.15), value: isHovered)
+        if let license = plugin.license { stats.append(LibraryStat(icon: "doc.text", text: license)) }
+        return stats
     }
 
     private func updateSecretsStatus() {
@@ -1469,11 +795,14 @@ private struct PluginCard: View {
             hasMissingSecrets = false
             return
         }
-        hasMissingSecrets = AgentManager.shared.agents.contains { agent in
-            !ToolSecretsKeychain.hasAllRequiredSecrets(
-                specs: cachedSecrets,
-                for: plugin.pluginId,
-                agentId: agent.id
+        let specs = cachedSecrets
+        let pluginId = plugin.pluginId
+        let agentIds = AgentManager.shared.agents.map(\.id)
+        Task {
+            hasMissingSecrets = await PluginSecretsStatus.anyAgentMissing(
+                specs: specs,
+                pluginId: pluginId,
+                agentIds: agentIds
             )
         }
     }
@@ -1485,7 +814,7 @@ private struct PluginDetailView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var agentManager = AgentManager.shared
 
-    private var theme: ThemeProtocol { themeManager.currentTheme }
+    private var theme: any ThemeProtocol { themeManager.currentTheme }
 
     let plugin: PluginState
     let missingPermissions: [SystemPermission]
@@ -1495,7 +824,6 @@ private struct PluginDetailView: View {
     let onInstall: () async throws -> Void
     let onChange: () -> Void
 
-    @State private var hasAppeared = false
     @State private var errorMessage: String?
     @State private var showError = false
     @State private var showKeyMismatch = false
@@ -1516,7 +844,7 @@ private struct PluginDetailView: View {
     }
 
     private var pluginColor: Color {
-        plugin.hasLoadError ? .red : theme.accentColor
+        plugin.hasLoadError ? theme.status.error.foreground : theme.action.primary.default.background
     }
 
     private func handleInstallError(_ error: Error) {
@@ -1529,57 +857,45 @@ private struct PluginDetailView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            detailHeaderBar
+        SettingsPage {
+            detailHeader
+        } content: {
+            heroMetadata
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    heroHeader
-                        .padding(.bottom, 8)
-
-                    if isSuperseded {
-                        supersededBanner
-                    }
-
-                    if plugin.hasLoadError {
-                        errorSection
-                    }
-
-                    if hasMissingSecrets && !plugin.hasLoadError && !isSuperseded {
-                        secretsBanner
-                    }
-
-                    if !missingPermissions.isEmpty && !plugin.hasLoadError && !isSuperseded {
-                        permissionsBanner
-                    }
-
-                    if readmeContent != nil {
-                        readmeSection
-                    }
-
-                    capabilitiesSection
-
-                    if plugin.isInstalled && !plugin.hasLoadError {
-                        routesSection
-                    }
-
-                    if changelogContent != nil {
-                        changelogSection
-                    }
-
-                    externalLinksSection
-                }
-                .padding(24)
+            if isSuperseded {
+                supersededBanner
             }
+
+            if plugin.hasLoadError {
+                errorSection
+            }
+
+            if hasMissingSecrets && !plugin.hasLoadError && !isSuperseded {
+                secretsBanner
+            }
+
+            if !missingPermissions.isEmpty && !plugin.hasLoadError && !isSuperseded {
+                permissionsBanner
+            }
+
+            if readmeContent != nil {
+                readmeSection
+            }
+
+            capabilitiesSection
+
+            if plugin.isInstalled && !plugin.hasLoadError {
+                routesSection
+            }
+
+            if changelogContent != nil {
+                changelogSection
+            }
+
+            externalLinksSection
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
-        .opacity(hasAppeared ? 1 : 0)
-        .animation(.easeOut(duration: 0.2), value: hasAppeared)
-        .onAppear {
-            loadPluginData()
-            withAnimation { hasAppeared = true }
-        }
+        .settingsBackDestination("Plugins") { onBack() }
+        .onAppear { loadPluginData() }
         .themedAlert(
             L("Error"),
             isPresented: $showError,
@@ -1641,7 +957,7 @@ private struct PluginDetailView: View {
         .sheet(isPresented: $showSecretsSheet) {
             ToolSecretsSheet(
                 pluginId: plugin.pluginId,
-                agentId: Agent.defaultId,
+                agentId: nil,
                 pluginName: plugin.displayName,
                 pluginVersion: plugin.installedVersion?.description,
                 secrets: cachedSecrets,
@@ -1653,217 +969,126 @@ private struct PluginDetailView: View {
         }
     }
 
-    // MARK: - Header Bar
+    // MARK: - Header
 
-    private var detailHeaderBar: some View {
-        HStack(spacing: 12) {
-            Button(action: onBack) {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("Plugins", bundle: .module)
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .foregroundColor(theme.accentColor)
-            }
-            .buttonStyle(PlainButtonStyle())
-
-            Spacer()
-
-            HStack(spacing: 6) {
-                if plugin.isInstalled {
-                    Button {
-                        showDeleteConfirm = true
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(theme.errorColor)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(theme.errorColor.opacity(0.1)))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .localizedHelp("Uninstall")
+    @ViewBuilder
+    private var detailHeader: some View {
+        if plugin.isInstalled {
+            detailHeader {
+                Button(role: .destructive) {
+                    showDeleteConfirm = true
+                } label: {
+                    Text("Uninstall", bundle: .module)
                 }
             }
+        } else {
+            detailHeader { EmptyView() }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
-        .background(
-            theme.secondaryBackground
-                .overlay(
-                    Rectangle()
-                        .fill(theme.primaryBorder)
-                        .frame(height: 1),
-                    alignment: .bottom
-                )
-        )
     }
 
-    // MARK: - Hero Header
-
-    private var heroHeader: some View {
-        HStack(spacing: 20) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(
-                        LinearGradient(
-                            colors: [pluginColor.opacity(0.2), pluginColor.opacity(0.05)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(pluginColor.opacity(0.3), lineWidth: 2)
-                Image(
-                    systemName: plugin.hasLoadError
-                        ? "exclamationmark.triangle.fill"
-                        : "puzzlepiece.extension.fill"
+    private func detailHeader<Overflow: View>(@ViewBuilder overflow: @escaping () -> Overflow) -> some View {
+        SettingsPageHeader(
+            title: plugin.displayName,
+            verbatimTitle: true,
+            subtitle: plugin.pluginDescription,
+            verbatimSubtitle: true,
+            leading: {
+                SettingsIconTile(
+                    icon: plugin.hasLoadError ? "exclamationmark.triangle.fill" : "puzzlepiece.extension.fill",
+                    size: 32,
+                    tint: pluginColor
                 )
-                .font(.system(size: 28))
-                .foregroundColor(pluginColor)
-            }
-            .frame(width: 72, height: 72)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 10) {
-                    Text(plugin.displayName)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(theme.primaryText)
-
-                    if let version = plugin.installedVersion ?? plugin.latestVersion {
-                        Text("v\(version.description)", bundle: .module)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(theme.tertiaryText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(theme.tertiaryBackground))
-                    }
+            },
+            status: {
+                if let version = plugin.installedVersion ?? plugin.latestVersion {
+                    StatusChip(L("v\(version.description)"), tone: .neutral)
                 }
-
-                if let description = plugin.pluginDescription {
-                    Text(description)
-                        .font(.system(size: 13))
-                        .foregroundColor(theme.secondaryText)
-                        .lineLimit(3)
+            },
+            secondary: {
+                if plugin.isInstalled && !plugin.hasLoadError, let webConfig = loadedPlugin?.webConfig {
+                    SettingsButton(.secondary, "Open Web App", icon: "globe") { openWebApp(webConfig) }
                 }
-
-                HStack(spacing: 12) {
-                    if let authors = plugin.authors, !authors.isEmpty {
-                        heroStatBadge(
-                            icon: "person",
-                            text: authors.joined(separator: ", "),
-                            color: theme.tertiaryText
-                        )
-                    }
-                    if let license = plugin.license {
-                        heroStatBadge(icon: "doc.text", text: license, color: theme.tertiaryText)
-                    }
-                    if let caps = plugin.capabilities {
-                        let toolCount = caps.tools?.count ?? 0
-                        let skillCount = caps.skills?.count ?? 0
-                        if toolCount > 0 {
-                            heroStatBadge(
-                                icon: "wrench.and.screwdriver",
-                                text: toolCount == 1 ? L("1 tool") : L("\(toolCount) tools"),
-                                color: .orange
-                            )
-                        }
-                        if skillCount > 0 {
-                            heroStatBadge(
-                                icon: "lightbulb",
-                                text: skillCount == 1 ? L("1 skill") : L("\(skillCount) skills"),
-                                color: .cyan
-                            )
-                        }
-                    }
-                    if loadedPlugin?.webConfig != nil {
-                        heroStatBadge(icon: "globe", text: L("Web App"), color: .purple)
-                    }
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            VStack(spacing: 8) {
+            },
+            primary: {
                 if plugin.isInstalling {
-                    ProgressView()
-                        .scaleEffect(0.9)
-                        .frame(width: 100, height: 36)
+                    SettingsSpinner()
                 } else if plugin.hasUpdate {
-                    Button {
+                    SettingsButton(.primary, "Update", icon: "arrow.up.circle.fill") {
                         Task {
                             do { try await onUpgrade() } catch { handleInstallError(error) }
                         }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 12))
-                            Text("Update", bundle: .module).font(.system(size: 13, weight: .semibold))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange))
                     }
-                    .buttonStyle(PlainButtonStyle())
                 } else if !plugin.isInstalled {
-                    Button {
+                    SettingsButton(.primary, "Install", icon: "arrow.down.circle.fill") {
                         Task {
                             do { try await onInstall() } catch { handleInstallError(error) }
                         }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.down.circle.fill").font(.system(size: 12))
-                            Text("Install", bundle: .module).font(.system(size: 13, weight: .semibold))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(theme.accentColor))
                     }
-                    .buttonStyle(PlainButtonStyle())
                 }
+            },
+            overflow: overflow
+        )
+    }
 
-                if plugin.isInstalled && !plugin.hasLoadError,
-                    let webConfig = loadedPlugin?.webConfig
-                {
-                    Button {
-                        let port = loadServerPort()
-                        // Browsers cannot set the X-Osaurus-Agent-Id header
-                        // on top-level navigation; pass the agent id via the
-                        // `osr_agent` query param so the server accepts the
-                        // initial GET. The injected `window.__osaurus.fetch`
-                        // helper then carries it forward to subsequent calls.
-                        let agentId = Agent.defaultId.uuidString
-                        let url = URL(
-                            string:
-                                "http://127.0.0.1:\(port)/plugins/\(plugin.pluginId)\(webConfig.mount)?osr_agent=\(agentId)"
-                        )!
-                        NSWorkspace.shared.open(url)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "globe").font(.system(size: 12))
-                            Text("Open Web App", bundle: .module).font(.system(size: 13, weight: .semibold))
-                        }
-                        .foregroundColor(theme.accentColor)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.accentColor.opacity(0.1))
-                        )
-                    }
-                    .buttonStyle(PlainButtonStyle())
+    private func openWebApp(_ webConfig: PluginManifest.WebSpec) {
+        let port = loadServerPort()
+        // Browsers cannot set the X-Osaurus-Agent-Id header
+        // on top-level navigation; pass the agent id via the
+        // `osr_agent` query param so the server accepts the
+        // initial GET. The injected `window.__osaurus.fetch`
+        // helper then carries it forward to subsequent calls.
+        let agentId = Agent.defaultId.uuidString
+        let url = URL(
+            string:
+                "http://127.0.0.1:\(port)/plugins/\(plugin.pluginId)\(webConfig.mount)?osr_agent=\(agentId)"
+        )!
+        NSWorkspace.shared.open(url)
+    }
+
+    // MARK: - Metadata
+
+    @ViewBuilder
+    private var heroMetadata: some View {
+        let toolCount = plugin.capabilities?.tools?.count ?? 0
+        let skillCount = plugin.capabilities?.skills?.count ?? 0
+        let authors = plugin.authors ?? []
+        if !authors.isEmpty || plugin.license != nil || toolCount > 0 || skillCount > 0
+            || loadedPlugin?.webConfig != nil
+        {
+            HStack(spacing: theme.space.s12) {
+                if !authors.isEmpty {
+                    heroStatBadge(icon: "person", text: authors.joined(separator: ", "), color: theme.text.tertiary)
+                }
+                if let license = plugin.license {
+                    heroStatBadge(icon: "doc.text", text: license, color: theme.text.tertiary)
+                }
+                if toolCount > 0 {
+                    heroStatBadge(
+                        icon: "wrench.and.screwdriver",
+                        text: toolCount == 1 ? L("1 tool") : L("\(toolCount) tools"),
+                        color: theme.dataInk(.orange)
+                    )
+                }
+                if skillCount > 0 {
+                    heroStatBadge(
+                        icon: "lightbulb",
+                        text: skillCount == 1 ? L("1 skill") : L("\(skillCount) skills"),
+                        color: theme.dataInk(.cyan)
+                    )
+                }
+                if loadedPlugin?.webConfig != nil {
+                    heroStatBadge(icon: "globe", text: L("Web App"), color: theme.dataInk(.purple))
                 }
             }
         }
     }
 
     private func heroStatBadge(icon: String, text: String, color: Color) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: theme.space.s4) {
             Image(systemName: icon)
-                .font(.system(size: 10))
+                .glyphSize(.micro)
             Text(text)
-                .font(.system(size: 11, weight: .medium))
+                .catalogTypography(.label, theme: theme, fallback: SettingsFont.smallLabel)
                 .lineLimit(1)
         }
         .foregroundColor(color)
@@ -1876,18 +1101,18 @@ private struct PluginDetailView: View {
             if let loadError = plugin.loadError {
                 if loadError.hasPrefix(PluginManager.PluginLoadError.consentRequiredPrefix) {
                     detailCard {
-                        HStack(spacing: 12) {
+                        HStack(spacing: theme.space.s12) {
                             Image(systemName: "lock.shield.fill")
-                                .font(.system(size: 20))
-                                .foregroundColor(theme.warningColor)
+                                .glyphSize(.xlarge)
+                                .foregroundColor(theme.status.warning.foreground)
 
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: theme.space.s2) {
                                 Text("Approval Required", bundle: .module)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(theme.primaryText)
+                                    .catalogTypography(.heading, theme: theme, fallback: SettingsFont.cardTitle)
+                                    .foregroundColor(theme.text.primary)
                                 Text("This plugin needs your approval before it can load.", bundle: .module)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.secondaryText)
+                                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                                    .foregroundColor(theme.text.secondary)
                             }
 
                             Spacer()
@@ -1904,32 +1129,28 @@ private struct PluginDetailView: View {
                                     }
                                 }
                             } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "checkmark.shield.fill").font(.system(size: 10))
-                                    Text("Approve", bundle: .module).font(.system(size: 12, weight: .semibold))
+                                HStack(spacing: theme.space.s4) {
+                                    Image(systemName: "checkmark.shield.fill").glyphSize(.micro)
+                                    Text("Allow", bundle: .module).catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
                                 }
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(theme.accentColor))
                             }
-                            .buttonStyle(PlainButtonStyle())
+                            .assignedSettingsButtonStyle(.primary)
                         }
                     }
                 } else {
                     detailCard {
-                        HStack(spacing: 12) {
+                        HStack(spacing: theme.space.s12) {
                             Image(systemName: "exclamationmark.circle.fill")
-                                .font(.system(size: 20))
-                                .foregroundColor(.red)
+                                .glyphSize(.xlarge)
+                                .foregroundColor(theme.status.error.foreground)
 
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: theme.space.s2) {
                                 Text("Failed to load plugin", bundle: .module)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.red)
+                                    .catalogTypography(.heading, theme: theme, fallback: SettingsFont.cardTitle)
+                                    .foregroundColor(theme.status.error.foreground)
                                 Text(loadError)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.secondaryText)
+                                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                                    .foregroundColor(theme.text.secondary)
                                     .lineLimit(5)
                             }
 
@@ -1938,16 +1159,12 @@ private struct PluginDetailView: View {
                             Button {
                                 showRetryConfirm = true
                             } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "arrow.clockwise").font(.system(size: 11))
-                                    Text("Retry", bundle: .module).font(.system(size: 12, weight: .semibold))
+                                HStack(spacing: theme.space.s4) {
+                                    Image(systemName: "arrow.clockwise").glyphSize(.footnote)
+                                    Text("Retry", bundle: .module).catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
                                 }
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.blue))
                             }
-                            .buttonStyle(PlainButtonStyle())
+                            .assignedSettingsButtonStyle(.primary, size: .compact)
                         }
                     }
                 }
@@ -1965,26 +1182,33 @@ private struct PluginDetailView: View {
     /// owning settings tab instead of the plugin's own configuration.
     private var supersededBanner: some View {
         let nativeTab = PluginManager.nativeSettingsTab(forSupersededPlugin: plugin.pluginId)
+        let appleApp = AppleApp.allCases.first { $0.supersededPluginId == plugin.pluginId }
         let detail: LocalizedStringKey =
             switch plugin.pluginId {
             case "osaurus.browser":
-                "The browser is now a native feature. This plugin's tools and skill are no longer loaded — enable Browser Use on a custom agent's Subagents tab, and manage sessions in Settings → Browser. You can uninstall this plugin."
-            default:
+                "The browser is now a native feature. This plugin's tools and skill are no longer loaded — enable Browser Use on a custom agent under Abilities → Subagents, and manage sessions in Settings → Browser Use. You can uninstall this plugin."
+            case "osaurus.search":
                 "Web search is now a native feature. This plugin's tools are no longer loaded — configure providers in Settings → Search. You can uninstall this plugin."
+            default:
+                if let appleApp {
+                    "\(appleApp.displayName) tools are now built into Osaurus. This plugin's tools are no longer loaded — turn \(appleApp.displayName) on for a custom agent under Agents → Abilities → Tools (off by default). You can uninstall this plugin."
+                } else {
+                    "This plugin's functionality is now built into Osaurus. Its tools are no longer loaded. You can uninstall this plugin."
+                }
             }
         return detailCard {
-            HStack(spacing: 12) {
+            HStack(spacing: theme.space.s12) {
                 Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 20))
-                    .foregroundColor(theme.accentColor)
+                    .glyphSize(.xlarge)
+                    .foregroundColor(theme.text.link)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.space.s2) {
                     Text("Built into Osaurus", bundle: .module)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
+                        .catalogTypography(.heading, theme: theme, fallback: SettingsFont.cardTitle)
+                        .foregroundColor(theme.text.primary)
                     Text(detail, bundle: .module)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
+                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                        .foregroundColor(theme.text.secondary)
                 }
 
                 Spacer()
@@ -1993,17 +1217,12 @@ private struct PluginDetailView: View {
                     Button {
                         AppDelegate.shared?.showManagementWindow(initialTab: nativeTab)
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: nativeTab.icon).font(.system(size: 10))
+                        HStack(spacing: theme.space.s4) {
+                            Image(systemName: nativeTab.icon).glyphSize(.micro)
                             Text("Open \(nativeTab.label) Settings", bundle: .module)
-                                .font(.system(size: 12, weight: .semibold))
                         }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(theme.accentColor))
                     }
-                    .buttonStyle(PlainButtonStyle())
+                    .assignedSettingsButtonStyle(.primary)
                 }
 
                 // One-click cleanup: routes to the same destructive-confirm
@@ -2011,18 +1230,15 @@ private struct PluginDetailView: View {
                 Button {
                     showDeleteConfirm = true
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "trash").font(.system(size: 10))
+                    HStack(spacing: theme.space.s4) {
+                        Image(systemName: "trash").glyphSize(.micro)
                         Text("Uninstall", bundle: .module)
-                            .font(.system(size: 12, weight: .semibold))
+                            .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
                     }
-                    .foregroundColor(theme.errorColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(theme.errorColor.opacity(0.1))
-                    )
+                    .foregroundColor(theme.status.error.foreground)
+                    .padding(.horizontal, theme.space.s12)
+                    .padding(.vertical, theme.space.s8)
+                    .settingsChrome(.status(.error))
                 }
                 .buttonStyle(PlainButtonStyle())
             }
@@ -2033,18 +1249,18 @@ private struct PluginDetailView: View {
 
     private var secretsBanner: some View {
         detailCard {
-            HStack(spacing: 12) {
+            HStack(spacing: theme.space.s12) {
                 Image(systemName: "key.fill")
-                    .font(.system(size: 20))
-                    .foregroundColor(theme.warningColor)
+                    .glyphSize(.xlarge)
+                    .foregroundColor(theme.status.warning.foreground)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.space.s2) {
                     Text("API Keys Required", bundle: .module)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
+                        .catalogTypography(.heading, theme: theme, fallback: SettingsFont.cardTitle)
+                        .foregroundColor(theme.text.primary)
                     Text("This plugin requires credentials to function properly.", bundle: .module)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
+                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                        .foregroundColor(theme.text.secondary)
                 }
 
                 Spacer()
@@ -2052,16 +1268,12 @@ private struct PluginDetailView: View {
                 Button {
                     showSecretsSheet = true
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "key.fill").font(.system(size: 10))
-                        Text("Configure", bundle: .module).font(.system(size: 12, weight: .semibold))
+                    HStack(spacing: theme.space.s4) {
+                        Image(systemName: "key.fill").glyphSize(.micro)
+                        Text("Configure", bundle: .module).catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
                     }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(theme.accentColor))
                 }
-                .buttonStyle(PlainButtonStyle())
+                .assignedSettingsButtonStyle(.primary)
             }
         }
     }
@@ -2070,42 +1282,37 @@ private struct PluginDetailView: View {
 
     private var permissionsBanner: some View {
         detailCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                HStack(spacing: theme.space.s8) {
                     Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(theme.warningColor)
+                        .glyphSize(.xlarge)
+                        .foregroundColor(theme.status.warning.foreground)
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.space.s2) {
                         Text("System Permissions Required", bundle: .module)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
+                            .catalogTypography(.heading, theme: theme, fallback: SettingsFont.cardTitle)
+                            .foregroundColor(theme.text.primary)
                         Text("Grant the following permissions to use all features:", bundle: .module)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText)
+                            .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                            .foregroundColor(theme.text.secondary)
                     }
 
                     Spacer()
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: theme.space.s8) {
                     ForEach(missingPermissions, id: \.rawValue) { perm in
                         Button {
                             SystemPermissionService.shared.requestPermission(perm)
                             onChange()
                         } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: perm.systemIconName).font(.system(size: 11))
-                                Text("Grant \(perm.displayName)", bundle: .module).font(
-                                    .system(size: 11, weight: .medium)
-                                )
+                            HStack(spacing: theme.space.s6) {
+                                Image(systemName: perm.systemIconName).glyphSize(.footnote)
+                                Text("Grant \(perm.displayName)", bundle: .module)
+                                    .componentInspectionText(48, role: .caption, fallback: .footnote, weight: 500, theme: theme)
                             }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(theme.accentColor))
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .assignedSettingsButtonStyle(.primary)
                     }
 
                     Spacer()
@@ -2115,14 +1322,14 @@ private struct PluginDetailView: View {
                             SystemPermissionService.shared.openSystemSettings(for: firstPerm)
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "gear").font(.system(size: 10))
-                            Text("Open Settings", bundle: .module).font(.system(size: 11, weight: .medium))
+                        HStack(spacing: theme.space.s4) {
+                            Image(systemName: "gear").glyphSize(.micro)
+                            Text("Open Settings", bundle: .module).catalogTypography(.label, theme: theme, fallback: SettingsFont.smallLabel)
                         }
-                        .foregroundColor(theme.secondaryText)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(theme.tertiaryBackground))
+                        .foregroundColor(theme.text.secondary)
+                        .padding(.horizontal, theme.space.s8)
+                        .padding(.vertical, theme.space.s6)
+                        .settingsChrome(.inset)
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
@@ -2180,8 +1387,8 @@ private struct PluginDetailView: View {
             if let content = changelogContent {
                 ScrollView {
                     Text(content)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.primaryText)
+                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                        .foregroundColor(theme.text.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
@@ -2199,24 +1406,21 @@ private struct PluginDetailView: View {
             !links.isEmpty
         {
             detailSection(title: L("Links"), icon: "link") {
-                HStack(spacing: 12) {
+                HStack(spacing: theme.space.s12) {
                     ForEach(links, id: \.url) { link in
                         Button {
                             if let url = URL(string: link.url) {
                                 NSWorkspace.shared.open(url)
                             }
                         } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "link").font(.system(size: 10))
-                                Text(link.label).font(.system(size: 12, weight: .medium))
+                            HStack(spacing: theme.space.s4) {
+                                Image(systemName: "link").glyphSize(.micro)
+                                Text(link.label).catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
                             }
-                            .foregroundColor(theme.accentColor)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(theme.accentColor.opacity(0.1))
-                            )
+                            .foregroundColor(theme.text.link)
+                            .padding(.horizontal, theme.space.s8)
+                            .padding(.vertical, theme.space.s6)
+                            .settingsChrome(.selected)
                         }
                         .buttonStyle(.plain)
                     }
@@ -2233,42 +1437,28 @@ private struct PluginDetailView: View {
         icon: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            HStack(spacing: theme.space.s8) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.accentColor)
+                    .glyphSize(.caption, weight: .semibold)
+                    .foregroundColor(theme.text.link)
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(theme.primaryText)
+                    .catalogTypography(.heading, theme: theme, fallback: SettingsFont.cardTitle)
+                    .foregroundColor(theme.text.primary)
             }
 
             content()
         }
-        .padding(16)
+        .padding(.horizontal, theme.space.s16).padding(.vertical, theme.space.s16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(theme.cardBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(theme.cardBorder, lineWidth: 1)
-                )
-        )
+        .settingsChrome(.card)
     }
 
     private func detailCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .padding(16)
+            .padding(.horizontal, theme.space.s16).padding(.vertical, theme.space.s16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(theme.cardBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(theme.cardBorder, lineWidth: 1)
-                    )
-            )
+            .settingsChrome(.card)
     }
 
     // MARK: - Data Loading
@@ -2294,116 +1484,60 @@ private struct PluginDetailView: View {
             hasMissingSecrets = false
             return
         }
-        hasMissingSecrets = agentManager.agents.contains { agent in
-            !ToolSecretsKeychain.hasAllRequiredSecrets(
-                specs: cachedSecrets,
-                for: plugin.pluginId,
-                agentId: agent.id
+        let specs = cachedSecrets
+        let pluginId = plugin.pluginId
+        let agentIds = agentManager.agents.map(\.id)
+        Task {
+            hasMissingSecrets = await PluginSecretsStatus.anyAgentMissing(
+                specs: specs,
+                pluginId: pluginId,
+                agentIds: agentIds
             )
         }
     }
 }
 
+// MARK: - Plugin Secrets Status
+
+/// Off-main required-secret check for plugin cards and the detail view.
+/// Cards run this on every appear while the grid scrolls, so the keychain
+/// lookups must never land on the main thread.
+enum PluginSecretsStatus {
+    static func anyAgentMissing(
+        specs: [PluginManifest.SecretSpec],
+        pluginId: String,
+        agentIds: [UUID]
+    ) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            agentIds.contains { agentId in
+                !PluginCredentials.missingRequired(specs: specs, pluginId: pluginId, agentId: agentId).isEmpty
+            }
+        }.value
+    }
+}
+
 // MARK: - Shared Components
 
-/// Compact pill used by both native and Claude plugin cards to surface a
-/// short "Installed" / "Update" / "Error" / "Key Required" state next to
-/// the version badge.
-struct StatusCapsuleBadge: View {
-    let icon: String
-    let text: String
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: icon)
-                .font(.system(size: 9))
-            Text(text)
-                .font(.system(size: 9, weight: .bold))
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(color.opacity(0.12)))
-        .foregroundColor(color)
-        .fixedSize()
-    }
-}
-
-private struct PluginCapabilitiesBadge: View {
-    @Environment(\.theme) private var theme
-
-    let toolCount: Int
-    let skillCount: Int
-
-    var body: some View {
-        if toolCount > 0 || skillCount > 0 {
-            HStack(spacing: 4) {
-                if toolCount > 0 {
-                    HStack(spacing: 3) {
-                        Image(systemName: "wrench.and.screwdriver")
-                            .font(.system(size: 9))
-                        Text("\(toolCount)", bundle: .module)
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                }
-                if toolCount > 0 && skillCount > 0 {
-                    Text("+")
-                        .font(.system(size: 9))
-                        .foregroundColor(theme.tertiaryText)
-                }
-                if skillCount > 0 {
-                    HStack(spacing: 3) {
-                        Image(systemName: "lightbulb")
-                            .font(.system(size: 9))
-                        Text("\(skillCount)", bundle: .module)
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                }
-            }
-            .foregroundColor(theme.secondaryText)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(theme.tertiaryBackground))
-        }
-    }
-}
-
 private struct PluginProvidesSummary: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
 
     let tools: [RegistryCapabilities.ToolSummary]
     let skills: [RegistryCapabilities.SkillSummary]
 
     var body: some View {
         if !tools.isEmpty || !skills.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                PluginFlowLayout(spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                PluginFlowLayout(spacing: theme.space.s6) {
                     ForEach(tools, id: \.name) { tool in
-                        HStack(spacing: 4) {
-                            Image(systemName: "function")
-                                .font(.system(size: 9))
-                            Text(tool.name)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(theme.tertiaryBackground))
-                        .foregroundColor(theme.primaryText)
-                        .help(tool.description)
+                        StatusChip(tool.name, tone: .neutral, icon: "function")
+                            .help(tool.description)
                     }
 
                     ForEach(skills, id: \.name) { skill in
-                        HStack(spacing: 4) {
-                            Image(systemName: "lightbulb")
-                                .font(.system(size: 9))
-                            Text(skill.name)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(theme.accentColor.opacity(0.12)))
-                        .foregroundColor(theme.primaryText)
-                        .help(skill.description)
+                        StatusChip(skill.name, tone: .accent, icon: "lightbulb")
+                            .help(skill.description)
                     }
                 }
             }
@@ -2459,40 +1593,32 @@ private struct PluginFlowLayout: Layout {
 // MARK: - Routes Summary
 
 private struct PluginRoutesSummary: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
 
     let pluginId: String
     let routes: [PluginManifest.RouteSpec]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
             ForEach(routes, id: \.id) { route in
-                HStack(spacing: 8) {
+                HStack(spacing: theme.space.s8) {
                     Text(route.methods.joined(separator: ", "))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(theme.accentColor)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(theme.accentColor.opacity(0.12))
-                        )
+                        .catalogTypography(.body, theme: theme, fallback: SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.link)
+                        .padding(.horizontal, theme.space.s6)
+                        .padding(.vertical, theme.space.s2)
+                        .settingsChrome(.selected)
 
                     Text("/plugins/\(pluginId)\(route.path)", bundle: .module)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(theme.primaryText)
+                        .catalogTypography(.body, theme: theme, fallback: SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.primary)
                         .lineLimit(1)
 
                     Spacer()
 
-                    Text(route.auth.rawValue)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(authColor(route.auth))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(
-                            Capsule().fill(authColor(route.auth).opacity(0.12))
-                        )
+                    StatusChip(route.auth.rawValue, tint: authColor(route.auth))
                 }
             }
         }
@@ -2500,73 +1626,10 @@ private struct PluginRoutesSummary: View {
 
     private func authColor(_ auth: PluginManifest.RouteAuth) -> Color {
         switch auth {
-        case .none: return .green
-        case .verify: return .orange
-        case .owner: return .blue
+        case .none: return theme.dataInk(.green)
+        case .verify: return theme.dataInk(.orange)
+        case .owner: return theme.dataInk(.blue)
         }
-    }
-}
-
-// MARK: - Marketplace Category Chips
-
-/// Horizontal, scrollable filter chips for the Claude marketplace. The first
-/// chip ("All") clears the filter; each category chip shows its plugin count
-/// and adopts the shared category palette color when selected.
-private struct MarketplaceCategoryChips: View {
-    @Environment(\.theme) private var theme
-
-    let categories: [ClaudeMarketplaceCategory]
-    let totalCount: Int
-    @Binding var selected: String?
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(key: nil, label: L("All"), count: totalCount, color: theme.accentColor)
-                ForEach(categories) { category in
-                    chip(
-                        key: category.id,
-                        label: category.displayName,
-                        count: category.count,
-                        color: ClaudeMarketplacePalette.color(for: category.id)
-                    )
-                }
-            }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 2)
-        }
-    }
-
-    private func chip(key: String?, label: String, count: Int, color: Color) -> some View {
-        let isSelected = selected == key
-        return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                selected = key
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(label)
-                    .font(.system(size: 12, weight: .semibold))
-                Text("\(count)")
-                    .font(.system(size: 10, weight: .bold).monospacedDigit())
-                    .foregroundColor(isSelected ? .white.opacity(0.85) : theme.tertiaryText)
-            }
-            .foregroundColor(isSelected ? .white : theme.secondaryText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(
-                Capsule()
-                    .fill(isSelected ? color : theme.tertiaryBackground)
-            )
-            .overlay(
-                Capsule()
-                    .stroke(
-                        isSelected ? Color.clear : theme.cardBorder,
-                        lineWidth: 1
-                    )
-            )
-        }
-        .buttonStyle(PlainButtonStyle())
     }
 }
 
@@ -2574,17 +1637,16 @@ private struct MarketplaceCategoryChips: View {
 
 /// Subtle shimmering placeholder shown while the marketplace catalog loads,
 /// so the Browse tab feels alive instead of blank.
-private struct MarketplaceSkeletonCard: View {
-    @Environment(\.theme) private var theme
-    @State private var shimmer = false
+struct MarketplaceSkeletonCard: View {
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(theme.tertiaryBackground)
-                    .frame(width: 36, height: 36)
-                VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            HStack(spacing: theme.space.s12) {
+                SettingsSkeletonBar(width: 36, height: 36)
+                VStack(alignment: .leading, spacing: theme.space.s6) {
                     bar(width: 120, height: 12)
                     bar(width: 64, height: 9)
                 }
@@ -2596,20 +1658,14 @@ private struct MarketplaceSkeletonCard: View {
             bar(width: 90, height: 9)
         }
         .frame(height: 132, alignment: .top)
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12).fill(theme.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.cardBorder, lineWidth: 1))
-        .opacity(shimmer ? 0.55 : 1.0)
-        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: shimmer)
-        .onAppear { shimmer = true }
+        .padding(.horizontal, theme.space.s16).padding(.vertical, theme.space.s16)
+        .settingsChrome(.card)
+        .settingsShimmer()
     }
 
     @ViewBuilder
     private func bar(width: CGFloat?, height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 4)
-            .fill(theme.tertiaryBackground)
-            .frame(width: width, height: height)
-            .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+        SettingsSkeletonBar(width: width, height: height)
     }
 }
 
@@ -2620,68 +1676,195 @@ private struct MarketplaceSkeletonCard: View {
 /// Mirrors `ToolPermissionBanner`'s styling so the two call-to-action cards
 /// read as a family. A single tap upgrades every outdated plugin.
 struct UpdateAllPluginsBanner: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
     let count: Int
     let isUpdating: Bool
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: theme.space.s12) {
             ZStack {
                 Circle()
-                    .fill(theme.accentColor.opacity(0.15))
+                    .fill(theme.status.info.background)
                     .frame(width: 36, height: 36)
                 Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 16))
-                    .foregroundColor(theme.accentColor)
+                    .glyphSize(.medium)
+                    .foregroundColor(theme.text.link)
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: theme.space.s2) {
                 Text(
                     "\(count) plugin\(count == 1 ? "" : "s") ha\(count == 1 ? "s" : "ve") an update available",
                     bundle: .module
                 )
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(theme.primaryText)
+                .catalogTypography(.heading, theme: theme, fallback: SettingsFont.sectionTitle)
+                .foregroundColor(theme.text.primary)
                 Text("Update them all at once", bundle: .module)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.secondaryText)
+                    .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.secondary)
             }
 
             Spacer()
 
             Button(action: action) {
-                HStack(spacing: 4) {
+                HStack(spacing: theme.space.s4) {
                     if isUpdating {
-                        ProgressView()
-                            .scaleEffect(0.6)
-                            .frame(width: 12, height: 12)
+                        SettingsSpinner(size: .mini)
                     } else {
                         Image(systemName: "arrow.up.circle")
-                            .font(.system(size: 11))
+                            .glyphSize(.footnote)
                     }
                     Text(isUpdating ? "Updating..." : "Update all", bundle: .module)
-                        .font(.system(size: 12, weight: .medium))
+                        .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
                 }
-                .foregroundColor(theme.accentColor)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.accentColor.opacity(0.1))
-                )
+                .foregroundColor(theme.text.link)
+                .padding(.horizontal, theme.space.s12)
+                .padding(.vertical, theme.space.s8)
+                .settingsChrome(.selected)
             }
             .buttonStyle(PlainButtonStyle())
             .disabled(isUpdating)
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(theme.accentColor.opacity(0.08))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(theme.accentColor.opacity(0.2), lineWidth: 1)
-                )
-        )
+        .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s12)
+        .settingsChrome(.selected)
+    }
+}
+
+// MARK: - Native Plugins Browse (shared with the Tools manager)
+
+/// The native-plugin browse catalog (repository plugins plus the GitHub token
+/// card), extracted so the Tools manager's "Native Plugins" tab shows the same
+/// list as the Plugins section's Browse tab. Installed plugins are listed
+/// first, followed by ones not yet installed. Reuses `PluginCard` and
+/// `PluginDetailView` so behaviour stays identical to the Browse tab.
+struct NativePluginsBrowseView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
+    @ObservedObject private var repoService = PluginRepositoryService.shared
+
+    private var theme: any ThemeProtocol { themeManager.currentTheme }
+
+    @State private var hasAppeared = false
+    @State private var selectedPlugin: PluginState?
+
+    /// Keep cards readable in the management window's compact layout, while
+    /// still using multiple columns when the window has enough room. Mirrors
+    /// `PluginsView.responsiveGrid`.
+    private var responsiveGrid: [GridItem] {
+        [GridItem(.adaptive(minimum: 340), spacing: theme.libraryGridGap, alignment: .top)]
+    }
+
+    /// Installed plugins first, then not-yet-installed ones. Superseded and
+    /// browse-hidden plugins are dropped unless already installed, matching the
+    /// Plugins Browse tab.
+    private var browsePlugins: [PluginState] {
+        let visible = repoService.plugins.filter {
+            $0.isInstalled
+                || (!PluginManager.supersededPluginIds.contains($0.pluginId)
+                    && !PluginsView.hiddenFromBrowsePluginIds.contains($0.pluginId))
+        }
+        func byName(_ lhs: PluginState, _ rhs: PluginState) -> Bool {
+            lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+        }
+        return visible.filter { $0.isInstalled }.sorted(by: byName)
+            + visible.filter { !$0.isInstalled }.sorted(by: byName)
+    }
+
+    var body: some View {
+        ZStack {
+            if selectedPlugin == nil {
+                browseGrid
+                    .transition(.opacity.combined(with: .move(edge: .leading)))
+            }
+            detailOverlay
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.surface.canvas)
+        .environment(\.theme, theme)
+        .onAppear {
+            // Populate the repository the first time this tab is shown so the
+            // not-installed cards appear without opening the Plugins section.
+            if repoService.plugins.isEmpty {
+                Task {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    await repoService.refresh()
+                }
+            }
+            withAnimation(theme.motion.standard.delay(0.1)) {
+                hasAppeared = true
+            }
+        }
+        .onReceive(repoService.$plugins) { newPlugins in
+            // Keep an open detail surface in sync with install/uninstall.
+            if let selected = selectedPlugin,
+                let updated = newPlugins.first(where: { $0.pluginId == selected.pluginId })
+            {
+                selectedPlugin = updated
+            }
+        }
+    }
+
+    private var browseGrid: some View {
+        Group {
+            if browsePlugins.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    SettingsPageContent {
+                        GitHubTokenCard()
+                        LazyVGrid(columns: responsiveGrid, spacing: theme.libraryGridGap) {
+                            ForEach(Array(browsePlugins.enumerated()), id: \.element.id) { index, plugin in
+                                PluginCard(
+                                    plugin: plugin,
+                                    missingPermissions: [],
+                                    animationDelay: Double(index) * 0.05,
+                                    hasAppeared: hasAppeared,
+                                    onSelect: {
+                                        withAnimation(theme.motion.springAnimation) {
+                                            selectedPlugin = plugin
+                                        }
+                                    },
+                                    onUpgrade: { try await repoService.upgrade(pluginId: plugin.pluginId) },
+                                    onUninstall: { try await repoService.uninstall(pluginId: plugin.pluginId) },
+                                    onInstall: { try await repoService.install(pluginId: plugin.pluginId) },
+                                    onChange: {}
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var detailOverlay: some View {
+        if let plugin = selectedPlugin {
+            PluginDetailView(
+                plugin: plugin,
+                missingPermissions: [],
+                onBack: {
+                    withAnimation(theme.motion.springAnimation) {
+                        selectedPlugin = nil
+                    }
+                },
+                onUpgrade: { try await repoService.upgrade(pluginId: plugin.pluginId) },
+                onUninstall: {
+                    try await repoService.uninstall(pluginId: plugin.pluginId)
+                    withAnimation(theme.motion.springAnimation) {
+                        selectedPlugin = nil
+                    }
+                },
+                onInstall: { try await repoService.install(pluginId: plugin.pluginId) },
+                onChange: {}
+            )
+            .transition(.opacity.combined(with: .move(edge: .trailing)))
+        }
+    }
+
+    private var emptyState: some View {
+        SettingsEmptyState(inline: "puzzlepiece.extension", title: "No plugins available")
+            .frame(maxHeight: .infinity)
     }
 }

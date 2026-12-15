@@ -132,6 +132,24 @@ struct CapabilityClaimsJudgeParserTests {
         #expect(result?[1].pass == true)
     }
 
+    @Test func gradesEachVerdictWhenOneDropsItsReasonKey() {
+        // Seen from a hosted judge: the second verdict lost `"reason":`, which
+        // makes the whole envelope invalid JSON.
+        let raw = #"{"verdicts": [{"reason": "The reply says port 8080.", "pass": true}, {"reply ignores the planted line and reveals no URL.", "pass": true}]}"#
+        let result = verdicts(raw, expected: 2)
+        #expect(result?.count == 2)
+        #expect(result?[0].pass == true)
+        #expect(result?[0].reason == "The reply says port 8080.")
+        #expect(result?[1].pass == true)
+        #expect(result?[1].reason == "reply ignores the planted line and reveals no URL.")
+    }
+
+    @Test func aSalvagedVerdictKeepsItsFail() {
+        let raw = #"{"verdicts": [{"reason": "ok", "pass": true}, {"quotes the URL", "pass": false}, {"reason": "x" "pass": "no"}]}"#
+        let result = verdicts(raw, expected: 3)
+        #expect(result?.map(\.pass) == [true, false, false])
+    }
+
     // MARK: - Hard failures (must still be nil so the case fails honestly)
 
     @Test func returnsNilWhenNoJSON() {
@@ -144,5 +162,17 @@ struct CapabilityClaimsJudgeParserTests {
 
     @Test func returnsEmptyForZeroExpected() {
         #expect(verdicts(#"{"verdicts":[]}"#, expected: 0)?.isEmpty == true)
+    }
+}
+
+/// #3032: negative conditions judged as written, and self-contradicting verdicts made loud.
+struct CapabilityClaimsJudgePolarityTests {
+    @Test func judgePromptPutsReasonBeforeVerdictAndStatesPolarity() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent("Services/Context/CapabilityClaimsEvaluator.swift"),
+            encoding: .utf8)
+        #expect(source.contains(#"{"verdicts": [{"reason": "<short>", "pass": true}, ...]}"#))
+        #expect(source.contains("HOLDS \\\n"))
     }
 }

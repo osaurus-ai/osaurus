@@ -3,7 +3,7 @@
   "domain": "http_api",
   "label": "http api • response_format json_schema returns a typed 400 pointing at json_object",
   "query": "Give me a JSON object describing a cat.",
-  "notes": "The documented response_format contract: json_schema is unsupported and must be rejected with a 400 whose error text steers the client to 'json_object' (the supported JSON mode) — never silently ignored, never a 500. Deterministic, rejected pre-generation.",
+  "notes": "The documented response_format contract: json_schema runs only on the local MLX runtime (a grammar mask); on any other route it must be rejected with a 400 whose error text steers the client to 'json_object' (the JSON mode those routes forward) — never silently ignored, never a 500. Deterministic, rejected pre-generation.",
   "fixtures": {},
   "expect": {
     "httpAPI": {

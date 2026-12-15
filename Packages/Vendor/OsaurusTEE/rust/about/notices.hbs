@@ -1,0 +1,26 @@
+# Third-party notices
+
+The Osaurus TEE native library (`OsaurusTEEFFI.xcframework`) includes the open source components
+below. Quote verification is [dcap-qvl](https://github.com/Phala-Network/dcap-qvl) by Phala
+Network.
+
+## Licenses used
+
+{{#each overview}}
+- {{{name}}}: {{count}} {{#if (eq count 1)}}component{{else}}components{{/if}}
+{{/each}}
+
+{{#each licenses}}
+## {{{name}}}
+
+Used by:
+
+{{#each used_by}}
+- [{{crate.name}} {{crate.version}}]({{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}})
+{{/each}}
+
+```
+{{{text}}}
+```
+
+{{/each}}

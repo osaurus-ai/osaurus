@@ -212,10 +212,10 @@ struct PromptSurfaceMatrixTests {
                 }
 
                 let gatedTools: Set<String> = [
-                    "render_chart", "speak", "search_memory",
+                    "render_chart", "speak", "search_memory", "remember",
                     "schedule_next_run", "cancel_next_run", "notify",
-                    ComputerUseTool.toolName, "spawn_agent", "spawn_model", "spawn_batch",
-                    "image", "applescript",
+                    ComputerUseTool.toolName, RunWorkflowTool.toolName,
+                    "image",
                 ]
 
                 #expect(rows[0].context.tools.isEmpty)
@@ -239,12 +239,15 @@ struct PromptSurfaceMatrixTests {
                 for expected in [
                     "render_chart", "speak", "search_memory",
                     "schedule_next_run", "cancel_next_run", "notify",
-                    ComputerUseTool.toolName, "spawn_agent",
+                    ComputerUseTool.toolName, RunWorkflowTool.toolName,
                 ] {
                     #expect(rows[3].toolNames.contains(expected), "missing enabled tool \(expected)")
                 }
                 #expect(!rows[3].sectionIds.contains("computerUse"))
-                #expect(!rows[3].sectionIds.contains("spawn"))
+                // `run_workflow` lists agent names only; the Subagents section
+                // carries the descriptions the model routes by.
+                #expect(rows[3].sectionIds.contains("spawn"))
+                #expect(rows[3].context.prompt.contains("A deterministic runnable worker."))
 
                 #expect(rows[4].sectionIds.contains("sandbox"))
                 #expect(rows[4].toolNames.isSuperset(of: ToolRegistry.coreWorkspaceToolNames))
@@ -256,12 +259,14 @@ struct PromptSurfaceMatrixTests {
                 #expect((rows[5].context.enabledManifest ?? "").isEmpty)
                 #expect(!rows[5].sectionIds.contains("skillsGovern"))
 
-                #expect(!rows[6].sectionIds.contains("spawn"))
-                #expect(rows[6].toolNames.contains("spawn_agent"))
-                #expect(rows[6].toolNames.contains("spawn_batch"))
+                #expect(rows[6].sectionIds.contains("spawn"))
+                #expect(rows[6].toolNames.contains(RunWorkflowTool.toolName))
+                #expect(!rows[6].toolNames.contains("spawn_agent"))
+                #expect(!rows[6].toolNames.contains("spawn_batch"))
+                #expect(!rows[6].toolNames.contains("spawn_model"))
                 #expect((rows[6].context.enabledManifest ?? "").isEmpty)
                 #expect(rows[6].toolNames.count == rows[6].context.tools.count)
-                for spawnToolName in ["spawn_agent", "spawn_batch"] {
+                for spawnToolName in [RunWorkflowTool.toolName] {
                     let featureTool = rows[3].context.tools.first {
                         $0.function.name == spawnToolName
                     }

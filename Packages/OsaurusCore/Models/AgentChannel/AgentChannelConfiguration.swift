@@ -7,12 +7,14 @@
 
 import Foundation
 
-enum AgentChannelKind: String, Codable, CaseIterable, Sendable {
+public enum AgentChannelKind: String, Codable, CaseIterable, Sendable {
     case discord
     case slack
     case telegram
     case imessage
     case whatsapp
+    case email
+    case n8n
     case customHTTP = "custom_http"
 }
 
@@ -157,6 +159,16 @@ struct AgentChannelInboundAuthorizationPolicy: Codable, Equatable, Sendable {
     var requireProviderEventId: Bool
     var duplicateBehavior: String
     var auditDecisionReason: String
+    /// Trust Allowlisted Senders: a run from an allowlisted sender may use
+    /// Apple app tools. Honored only for `senderTrustKinds`.
+    var trustAllowlistedSenders: Bool
+
+    /// Connection kinds whose provider authenticates the sender id, so an
+    /// allowlist match identifies the person. Email (`From` is unsigned
+    /// here) and n8n / custom HTTP (the caller asserts the id) are not.
+    static let senderTrustKinds: Set<AgentChannelKind> = [
+        .telegram, .slack, .discord, .imessage, .whatsapp,
+    ]
 
     init(
         senderAllowlist: [String] = [],
@@ -166,7 +178,8 @@ struct AgentChannelInboundAuthorizationPolicy: Codable, Equatable, Sendable {
         allowSelfMessages: Bool = false,
         requireProviderEventId: Bool = true,
         duplicateBehavior: String = Self.defaultDuplicateBehavior,
-        auditDecisionReason: String = Self.defaultAuditDecisionReason
+        auditDecisionReason: String = Self.defaultAuditDecisionReason,
+        trustAllowlistedSenders: Bool = false
     ) {
         self.senderAllowlist = AgentChannelConnection.normalizedIds(senderAllowlist)
         self.roomAllowlist = AgentChannelConnection.normalizedIds(roomAllowlist)
@@ -176,6 +189,7 @@ struct AgentChannelInboundAuthorizationPolicy: Codable, Equatable, Sendable {
         self.requireProviderEventId = requireProviderEventId
         self.duplicateBehavior = duplicateBehavior.trimmingCharacters(in: .whitespacesAndNewlines)
         self.auditDecisionReason = auditDecisionReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.trustAllowlistedSenders = trustAllowlistedSenders
     }
 
     init(from decoder: Decoder) throws {
@@ -200,7 +214,11 @@ struct AgentChannelInboundAuthorizationPolicy: Codable, Equatable, Sendable {
             auditDecisionReason: try container.decodeIfPresent(
                 String.self,
                 forKey: .auditDecisionReason
-            ) ?? Self.defaultAuditDecisionReason
+            ) ?? Self.defaultAuditDecisionReason,
+            trustAllowlistedSenders: try container.decodeIfPresent(
+                Bool.self,
+                forKey: .trustAllowlistedSenders
+            ) ?? false
         )
     }
 
@@ -215,7 +233,8 @@ struct AgentChannelInboundAuthorizationPolicy: Codable, Equatable, Sendable {
             duplicateBehavior: duplicateBehavior.isEmpty ? Self.defaultDuplicateBehavior : duplicateBehavior,
             auditDecisionReason: auditDecisionReason.isEmpty
                 ? Self.defaultAuditDecisionReason
-                : auditDecisionReason
+                : auditDecisionReason,
+            trustAllowlistedSenders: trustAllowlistedSenders
         )
     }
 
@@ -244,6 +263,9 @@ struct AgentChannelInboundMessageAuthorizationRequest: Equatable, Sendable {
     var spaceId: String?
     var roomId: String
     var senderId: String?
+    /// The sender's display name, kept only so a refused first message can
+    /// be shown as "Mike wants to talk". Not used for authorization.
+    var senderName: String?
     var isBotMessage: Bool
     var isSelfMessage: Bool
 
@@ -254,6 +276,7 @@ struct AgentChannelInboundMessageAuthorizationRequest: Equatable, Sendable {
         spaceId: String? = nil,
         roomId: String,
         senderId: String? = nil,
+        senderName: String? = nil,
         isBotMessage: Bool = false,
         isSelfMessage: Bool = false
     ) {
@@ -263,6 +286,7 @@ struct AgentChannelInboundMessageAuthorizationRequest: Equatable, Sendable {
         self.spaceId = spaceId.map(AgentChannelConnection.normalizedId)
         self.roomId = AgentChannelConnection.normalizedId(roomId)
         self.senderId = senderId.map(AgentChannelConnection.normalizedId)
+        self.senderName = senderName
         self.isBotMessage = isBotMessage
         self.isSelfMessage = isSelfMessage
     }
@@ -286,6 +310,8 @@ public struct AgentChannelInboundAuthorizationDecision: Equatable, Sendable {
     var roomId: String
     var senderId: String?
     var details: [String: String]
+    /// An allowed sender on a connection with Trust Allowlisted Senders on.
+    var senderTrusted: Bool
 
     init(
         decision: AgentChannelInboundAuthorizationDecisionValue,
@@ -298,8 +324,10 @@ public struct AgentChannelInboundAuthorizationDecision: Equatable, Sendable {
         spaceId: String? = nil,
         roomId: String,
         senderId: String? = nil,
-        details: [String: String] = [:]
+        details: [String: String] = [:],
+        senderTrusted: Bool = false
     ) {
+        self.senderTrusted = shouldDispatch && senderTrusted
         self.decision = decision
         self.shouldDispatch = shouldDispatch
         self.reason = reason
@@ -336,6 +364,9 @@ public struct AgentChannelInboundAuthorizationDecision: Equatable, Sendable {
         }
         if !details.isEmpty {
             row["details"] = details
+        }
+        if senderTrusted {
+            row["sender_trusted"] = true
         }
         return row
     }
@@ -384,6 +415,10 @@ struct AgentChannelSecretReference: Codable, Equatable, Sendable {
     var name: String
     var keychainId: String
 
+    /// The id the value is saved under: the keychain id, or the name when
+    /// the reference has none.
+    var storageName: String { keychainId.isEmpty ? name : keychainId }
+
     var normalized: AgentChannelSecretReference {
         AgentChannelSecretReference(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -403,6 +438,8 @@ struct AgentChannelCustomHTTPAction: Codable, Equatable, Sendable {
     var idempotency: AgentChannelCustomHTTPIdempotency?
     var timeoutSeconds: Double?
     var maxResponseBytes: Int?
+    /// Additive: HMAC header over the rendered body (see `AgentChannelCustomHTTPBodySignature`).
+    var bodySignature: AgentChannelCustomHTTPBodySignature?
 
     init(
         method: String = "GET",
@@ -414,7 +451,8 @@ struct AgentChannelCustomHTTPAction: Codable, Equatable, Sendable {
         responseMapping: AgentChannelCustomHTTPResponseMapping = AgentChannelCustomHTTPResponseMapping(),
         idempotency: AgentChannelCustomHTTPIdempotency? = nil,
         timeoutSeconds: Double? = nil,
-        maxResponseBytes: Int? = nil
+        maxResponseBytes: Int? = nil,
+        bodySignature: AgentChannelCustomHTTPBodySignature? = nil
     ) {
         self.method = method.uppercased()
         self.path = path
@@ -426,6 +464,7 @@ struct AgentChannelCustomHTTPAction: Codable, Equatable, Sendable {
         self.idempotency = idempotency?.normalized
         self.timeoutSeconds = timeoutSeconds.map(Self.clampTimeout)
         self.maxResponseBytes = maxResponseBytes.map(Self.clampResponseBytes)
+        self.bodySignature = bodySignature?.normalized
     }
 
     init(from decoder: Decoder) throws {
@@ -447,6 +486,9 @@ struct AgentChannelCustomHTTPAction: Codable, Equatable, Sendable {
         timeoutSeconds = try container.decodeIfPresent(Double.self, forKey: .timeoutSeconds).map(Self.clampTimeout)
         maxResponseBytes = try container.decodeIfPresent(Int.self, forKey: .maxResponseBytes)
             .map(Self.clampResponseBytes)
+        bodySignature =
+            try container.decodeIfPresent(AgentChannelCustomHTTPBodySignature.self, forKey: .bodySignature)?
+            .normalized
     }
 
     var normalized: AgentChannelCustomHTTPAction {
@@ -460,7 +502,8 @@ struct AgentChannelCustomHTTPAction: Codable, Equatable, Sendable {
             responseMapping: responseMapping,
             idempotency: idempotency,
             timeoutSeconds: timeoutSeconds,
-            maxResponseBytes: maxResponseBytes
+            maxResponseBytes: maxResponseBytes,
+            bodySignature: bodySignature
         )
     }
 
@@ -582,6 +625,7 @@ struct AgentChannelConnection: Codable, Equatable, Identifiable, Sendable {
     static let nativeTelegramConnectionId = "telegram"
     static let nativeIMessageConnectionId = "imessage"
     static let nativeWhatsAppConnectionId = "whatsapp"
+    static let nativeEmailConnectionId = "email"
 
     var id: String
     var name: String
@@ -596,6 +640,8 @@ struct AgentChannelConnection: Codable, Equatable, Identifiable, Sendable {
     var secrets: [AgentChannelSecretReference]
     var customHTTP: AgentChannelCustomHTTPConfiguration?
     var inboundAuthorization: AgentChannelInboundAuthorizationPolicy
+    /// Present only for `kind == .n8n`.
+    var n8n: AgentChannelN8nConfiguration?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -611,6 +657,7 @@ struct AgentChannelConnection: Codable, Equatable, Identifiable, Sendable {
         case secrets
         case customHTTP
         case inboundAuthorization
+        case n8n
     }
 
     init(
@@ -626,7 +673,8 @@ struct AgentChannelConnection: Codable, Equatable, Identifiable, Sendable {
         defaultReadLimit: Int = 50,
         secrets: [AgentChannelSecretReference] = [],
         customHTTP: AgentChannelCustomHTTPConfiguration? = nil,
-        inboundAuthorization: AgentChannelInboundAuthorizationPolicy = AgentChannelInboundAuthorizationPolicy()
+        inboundAuthorization: AgentChannelInboundAuthorizationPolicy = AgentChannelInboundAuthorizationPolicy(),
+        n8n: AgentChannelN8nConfiguration? = nil
     ) {
         self.id = Self.normalizedId(id)
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -641,6 +689,7 @@ struct AgentChannelConnection: Codable, Equatable, Identifiable, Sendable {
         self.secrets = secrets.map(\.normalized)
         self.customHTTP = customHTTP
         self.inboundAuthorization = inboundAuthorization.normalized
+        self.n8n = n8n?.normalized
     }
 
     init(from decoder: Decoder) throws {
@@ -667,7 +716,8 @@ struct AgentChannelConnection: Codable, Equatable, Identifiable, Sendable {
             inboundAuthorization: try container.decodeIfPresent(
                 AgentChannelInboundAuthorizationPolicy.self,
                 forKey: .inboundAuthorization
-            ) ?? AgentChannelInboundAuthorizationPolicy()
+            ) ?? AgentChannelInboundAuthorizationPolicy(),
+            n8n: try container.decodeIfPresent(AgentChannelN8nConfiguration.self, forKey: .n8n)
         )
     }
 
@@ -685,7 +735,8 @@ struct AgentChannelConnection: Codable, Equatable, Identifiable, Sendable {
             defaultReadLimit: defaultReadLimit,
             secrets: secrets,
             customHTTP: customHTTP?.normalized,
-            inboundAuthorization: inboundAuthorization
+            inboundAuthorization: inboundAuthorization,
+            n8n: n8n
         )
     }
 
@@ -745,7 +796,7 @@ enum AgentChannelBindingRunSource: String, Codable, CaseIterable, Sendable {
         case .schedule: self = .schedule
         case .watcher: self = .watcher
         case .selfSchedule: self = .selfSchedule
-        case .plugin, .http, .channel, .imported, .delegation: return nil
+        case .plugin, .http, .webhook, .email, .automation, .channel, .imported, .delegation, .workspace: return nil
         }
     }
 }
@@ -1047,13 +1098,41 @@ extension Notification.Name {
 }
 
 enum AgentChannelConfigurationStore {
-    nonisolated(unsafe) static var overrideDirectory: URL?
+    nonisolated(unsafe) static var overrideDirectory: URL? {
+        didSet { cache.reset() }
+    }
 
     private static let fileName = "agent-channels.json"
 
+    /// In-memory copy of the last loaded/saved configuration, validated
+    /// against the file's modification date. `load()` sits on the MainActor
+    /// prompt-preview path (`AgentConfigSnapshot.capture` ->
+    /// `AgentChannelAutoDestinationResolver.effectiveConfiguration`), so
+    /// re-reading and decoding the file on every recompute hung the main
+    /// thread (Sentry APPLE-MACOS-37Q). Unlike the native connector stores,
+    /// this file is user-editable ("Show agent-channels.json in Finder"), so
+    /// the cache is keyed on the file's mtime: a single cheap stat keeps hand
+    /// edits visible without a full read + decode per call.
+    private static let cache = AgentChannelConfigurationCache()
+
+    /// Drop the in-memory copy so the next `load()` reads from disk.
+    static func resetCache() {
+        cache.reset()
+    }
+
     static func load() -> AgentChannelConfiguration {
         let url = configurationFileURL()
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        let modificationDate = fileModificationDate(at: url)
+        if let cached = cache.value(for: url, modificationDate: modificationDate) {
+            return cached
+        }
+        let loaded = loadFromDisk(at: url, exists: modificationDate != nil)
+        cache.store(loaded, for: url, modificationDate: modificationDate)
+        return loaded
+    }
+
+    private static func loadFromDisk(at url: URL, exists: Bool) -> AgentChannelConfiguration {
+        guard exists else {
             return AgentChannelConfiguration()
         }
         do {
@@ -1066,12 +1145,23 @@ enum AgentChannelConfigurationStore {
         }
     }
 
+    /// `nil` when the file does not exist (or cannot be stat'ed).
+    private static func fileModificationDate(at url: URL) -> Date? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return nil
+        }
+        return (attributes[.modificationDate] as? Date) ?? .distantPast
+    }
+
     static func save(_ configuration: AgentChannelConfiguration) throws {
         let url = configurationFileURL()
         OsaurusPaths.ensureExistsSilent(url.deletingLastPathComponent())
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(configuration.normalized).write(to: url, options: [.atomic])
+        let normalized = configuration.normalized
+        let data = try encoder.encode(normalized)
+        try LegacyInboundDispatchCarryOver.connectionsFile(data, replacing: url).write(to: url, options: [.atomic])
+        cache.store(normalized, for: url, modificationDate: fileModificationDate(at: url))
         // Deliver on main: subscribers (ChatSession's budget-signal pipeline)
         // attach MainActor-isolated closures that Combine invokes synchronously
         // on the posting thread, and runtime isolation checks SIGTRAP the
@@ -1094,8 +1184,42 @@ enum AgentChannelConfigurationStore {
 
     static func configurationFileURL() -> URL {
         if let overrideDirectory {
-            return overrideDirectory.appendingPathComponent(fileName)
+            return overrideDirectory.appendingPathComponent(fileName, isDirectory: false)
         }
-        return OsaurusPaths.config().appendingPathComponent(fileName)
+        return OsaurusPaths.config().appendingPathComponent(fileName, isDirectory: false)
+    }
+}
+
+/// Thread-safe single-entry cache for `AgentChannelConfigurationStore`,
+/// valid only while both the file URL and its modification date match.
+final class AgentChannelConfigurationCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var url: URL?
+    private var modificationDate: Date?
+    private var value: AgentChannelConfiguration?
+
+    init() {}
+
+    func value(for url: URL, modificationDate: Date?) -> AgentChannelConfiguration? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard self.url == url, self.modificationDate == modificationDate else { return nil }
+        return value
+    }
+
+    func store(_ value: AgentChannelConfiguration, for url: URL, modificationDate: Date?) {
+        lock.lock()
+        self.url = url
+        self.modificationDate = modificationDate
+        self.value = value
+        lock.unlock()
+    }
+
+    func reset() {
+        lock.lock()
+        url = nil
+        modificationDate = nil
+        value = nil
+        lock.unlock()
     }
 }

@@ -73,4 +73,38 @@ struct TextViewTextKitModeTests {
 
         expectTextKit1Paired(textView)
     }
+
+    @Test
+    func codeNSTextView_isTextKit1FromBirth() {
+        let textView = CodeNSTextView(usingTextLayoutManager: false)
+        expectTextKit1Paired(textView)
+    }
+
+    @Test
+    func cellTextView_isTextKit1FromBirth() {
+        let textView = CellTextView(usingTextLayoutManager: false)
+        expectTextKit1Paired(textView)
+    }
+
+    /// Sentry APPLE-MACOS-465: arrow-key navigation in a focused code block
+    /// after the view has read `.layoutManager` (gutter / height sizing).
+    @Test
+    func codeNSTextView_arrowNavigationAfterLayoutManagerAccess() {
+        let textView = CodeNSTextView(usingTextLayoutManager: false)
+        textView.frame = NSRect(x: 0, y: 0, width: 200, height: 80)
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.string = "let a = 1\nlet b = 2\nlet c = 3"
+
+        if let layoutManager = textView.layoutManager, let container = textView.textContainer {
+            layoutManager.ensureLayout(for: container)
+        }
+
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+        textView.moveDown(nil)
+        textView.moveDown(nil)
+        textView.moveUp(nil)
+
+        expectTextKit1Paired(textView)
+    }
 }

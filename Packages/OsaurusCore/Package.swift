@@ -1,5 +1,9 @@
 // swift-tools-version: 6.2
 import PackageDescription
+import Foundation
+
+// Runtime design library ships in every build; the editor/verification catalog is opt-in.
+let designInspectorBuild = ProcessInfo.processInfo.environment["OSAURUS_DESIGN_INSPECTOR_BUILD"] == "1"
 
 let package = Package(
     name: "OsaurusCore",
@@ -13,16 +17,20 @@ let package = Package(
         // of hanging in-process. See `PluginHost/main.swift` and
         // `Services/Plugin/PluginProcessHost.swift`.
         .executable(name: "osaurus-plugin-host", targets: ["osaurus-plugin-host"]),
+        // Workflow code-node runtime: JavaScriptCore in a fresh, Seatbelt-
+        // confined process per run, killed on timeout or memory breach. See
+        // `JSHost/main.swift` and `Services/Workflow/CodeNodeExecutor.swift`.
+        .executable(name: "osaurus-js-host", targets: ["osaurus-js-host"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.88.0"),
-        // Pinned to the 0.35 line — the same Containerization release Apple
-        // Container 1.1.0 ships — for the OCI `initfsReference` provisioning
-        // path, configurable VM overhead, filesystem freeze/thaw/trim, and
-        // the hardened mount/vmnet work. Keep the app workspace lockfiles in
-        // step when bumping.
-        .package(url: "https://github.com/apple/containerization.git", .upToNextMinor(from: "0.35.0")),
-        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.0"),
+        // Keep this exact pin aligned with SandboxRuntimeAssets.initfsReference.
+        // 0.54 adds the LinuxPod per-container isolation the sandbox relies
+        // on, opt-in seccomp, unpacker path-escape fixes, and VMResources
+        // (replacing cpuOverhead/memoryOverhead).
+        // Keep both app workspace lockfiles in step when bumping.
+        .package(url: "https://github.com/apple/containerization.git", exact: "0.54.0"),
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1"),
         // MCP pulls EventSource transitively. Enable its AsyncHTTPClient
         // trait at the root so the target's conditional AsyncHTTPClient
         // source has declared NIO/shim dependencies when vmlx/MLX is also
@@ -238,15 +246,199 @@ let package = Package(
         // 3-channel M-RoPE with a per-conversation decode rope delta). All six
         // JANG tiers decode at 38-44 tok/s with resident BF16 compute and the
         // PLE table on SSD.
+        // vmlx-swift#330 pins the legacy-Hermes parser regressions; #339
+        // performs the source correction, recovering Qwen 3.8 bundles from
+        // their actual template contract while failing closed without one;
+        // #331 preserves per-sequence Qwen 3.5 positions under continuous
+        // batching; #335 exposes requested and architecture-limited batch
+        // capacity; #341-#342 make AgenticTaskBench sandboxing and scoring
+        // reflect the production model/config path; #337 loads the real
+        // per-expert Ornith-35B MTP-MoE layout without dropping tensors; #343
+        // prevents prompt-scoped tuning rows from authorizing global MTP Auto;
+        // and #344 keeps manual MTP available to other families while honoring
+        // an explicit bundle-level manual safety block for Ornith 1.5 35B;
+        // #346 restores the architecture-scoped compiled GDN/MoE decode path
+        // for that model and adds its real q5/q5/q4 affine expert layout.
+        // vmlx-swift#376 heals dtype-misaligned safetensors containers before
+        // mmap with a byte-verified atomic replacement and advisory fallback;
+        // #378 preserves exact reusable boundaries across growing tool loops.
+        // vmlx-swift#379 casts DeepseekV3 MoE expert mixes back to the input
+        // dtype, ending the F32 residual/KV promotion; #386 overlaps the
+        // native-MTP verify graph submission with drafting below 2k context;
+        // #387 abandons the prefetched verify before stats finalize so the
+        // telemetry is truthful; #388 unions the safetensors index with shard
+        // headers so an incomplete index can't veto MTP/vision tensor
+        // evidence; #390 stops persisting the recurrent-state copies the
+        // hybrid restore path never applies (−30-50% disk-cache bytes per
+        // boundary, −70% store latency for MambaCache hybrids).
+        // vmlx-swift#391 adds CachePromptIntent.auxiliary: internal utility
+        // generations (title/follow-ups/memory/transcript cleanup) restore
+        // cache prefixes but never persist prompt boundaries.
+        // #392 (mlx#6) reports Metal command-buffer failures through the
+        // error handler instead of throwing in completion handlers, so a GPU
+        // failure fails the one job instead of aborting the process.
+        // vmlx-swift#394 gates the native-MTP exact-prompt store behind the
+        // canonical hybrid boundary: one reusable record per tool-call cycle
+        // instead of an exact+seed pair (~2x ~400MB synchronous writes).
+        // vmlx-swift#396 ends the turn at tool dispatch: consumer termination
+        // after an emitted tool call is a natural .stop (stores run), so the
+        // adapter stops the engine at dispatch instead of draining the
+        // model's post-tool prose to EOS (~110s of dead decode measured).
+        // vmlx-swift#401 fuses GDN decode input projections by quantization
+        // group (+2.2% 27B decode), runs MLA decode SDPA in the cache dtype
+        // instead of casting the full-context KV to fp32 every token (Raptor
+        // 2.4x at 26k ctx; DSV3/V4 + Bailing families), and caches the QSA
+        // indexer's processed pool blocks (append-only) so Flash Next stops
+        // re-pooling its whole index history per token. vmlx-swift#404
+        // reorders Qwen3VL vision rows to placeholder order so a video turn
+        // followed by an image turn no longer swaps the two feature blocks
+        // (same defect #298 fixed for qwen3_5; Qwen3VL also re-applies rows
+        // per deepstack layer, covered by the same permutation).
+        // vmlx-swift#405 completes the fp32 sweep: DSV4 dense indexer and
+        // GLM5-next sparse index score in the pool's native dtype instead of
+        // copying full-history pools to fp32 per decode token (selection
+        // logits only; env fallbacks; load-bearing fp32 sites documented).
+        // vmlx-swift#407 pins quantized-module outputs to the activation
+        // dtype: f16 JANG scales no longer silently promote bf16 models to
+        // an fp32 activation path (which doubled every KV/disk cache entry
+        // and disqualified compiled-decode regions); 21 MoE reducers get the
+        // DeepseekV3 score-cast pattern; repo-wide source guard added.
+        // vmlx-swift#408 pins quantized-embedding output to bf16 under the
+        // Gemma-4/DSV4 jang_affine mmap preserve branches (the last audited
+        // f16 seed into bf16 streams; dequant math keeps exact f16 metadata).
+        // vmlx-swift#475 corrects GLM media prefill and ordered image history,
+        // and validates complete model-owned disk state before live restore.
+        // vmlx-swift#479 retains Gemma image and tool history during explicit
+        // tool selection, keeping rendered image slots aligned with pixels.
+        // Also preserves the Bonsai2 strict Hadamard/packed ternary loading,
+        // native Qwen template/schema handling and multimodal tool history.
+        // vmlx-swift#481 fuses exact packed-ternary expansion on Metal;
+        // #482 bounds Qwen3.5/Bonsai2 media language prefill while retaining
+        // full-prompt M-RoPE positions and complete KV/GDN companion state.
+        // vmlx-swift#484 uses FP16 Bonsai2 attention K/V after norms/RoPE,
+        // retaining FP32 GDN recurrence and isolating old cache precision.
+        // vmlx-swift#489 indexes linked SSD payloads, scopes quota retention
+        // to conversation chains, and reports current-chat capacity pressure.
+        // vmlx-swift#493 adds native MiMo V2.6 mixed-quant/media runtime,
+        // resident expert dispatch, and correct post-answer cache boundaries.
+        // vmlx-swift#508 fuses exact BF16 Spark GELU/multiply for large
+        // prefill shapes; short/decode shapes retain the reference expression.
+        // #512 validates persisted architecture state before granting SSD hits
+        // and serializes validation with MLX disk I/O. #513 honors validated
+        // max_tokens bundle aliases with max_new_tokens precedence.
+        // #529 adds GLM/Naive JANGH packed execution and model-owned cache restore.
+        // Naive remains single-sequence text; this pin does not claim universal speedups.
+        // Gather row scheduling includes affine expert prefill and partial-K
+        // bounds correction. This pin also consumes the Unicode/BPE ordering,
+        // quantization_config, and SDK-gated JACCL fixes merged after #518.
+        // GLM native history retains reasoning, tool metadata and argument order;
+        // text-only cache checkpoints use exact active-template prefix proofs.
+        // vmlx-swift#569 adds Qwen-Image-2.1-Turbo: bundle-pinned 8-step sampling
+        // grid (model_index.json sample_sigmas), its registry entry and routing.
+        // vmlx-swift#572 (stacked on #570 and #571): write-behind SSD prompt-cache stores so the
+        // end of a turn or tool call no longer waits for the files to reach disk, and Uno
+        // self-speculation for K2 Horizon bundles that ship a uno/ adapter.
+        // Nemotron 3.5 Super-VL: image-only bundle loading, quantized projector,
+        // physical capability checks and staged recurrent MTP state handling.
+        // vmlx-swift#659: DeepSeek-V4.1 JANGHT bundles (JANGT trellis experts, MXFP8 projections,
+        // JANGHT dSpark drafter), exact sampled dSpark at temperature > 0, multi-row MXFP8 QMV.
+        // vmlx-swift#661: JANGHT bundles keep their F32 hyper-connection / sink / router-bias parameters.
+        // Preserve native MTP verifier failures and reject failed generated-state publication.
+        // vmlx-swift#662: every DeepSeek-V4.1 bundle (JANG_2K included) keeps its F32 control parameters.
+        // vmlx-swift#666 + #665 (with #667, main a05a5eef): V4.1 indexer evaluates each query chunk before the
+        // next (1M prefill peak -3.4 GiB), a fixed seed repeats under sampled dSpark, the resident dSpark head's
+        // 1024-token prefill cap wins over a wider server step.
+        // vmlx-swift#667: SSD restore retries, capacity estimates and nested vision configuration.
+        // vmlx-swift#668: DeepSeek-V4.1 split-by-keys decode attention; dSpark governor cost as a ratio of EMAs.
+        // vmlx-swift#670: DeepSeek-V4.1 SSD prefix restore past 16,384 prompt tokens.
+        // vmlx-swift#687: MiniMax-M3.1-Flash (JANGT experts, block-sparse MSA, dspark/ drafter, aligned prefix cache,
+        // thinking_mode, image input).
+        // Integration pin (main 9ec1d561 + #687, #689, #699 / #700, #697, #696, #703, #709 / #710, cache-detail fix): MiniMax-M3.1 JANGT
+        // prefill on expert-aligned tiles (bit-identical); prefix cache serves from SSD only by default (RAM tier opt-in
+        // via VMLX_RESIDENT_CACHE_GB), DeepSeek-V4 boundaries captured in prefill (a cold prefill cuts only at stable
+        // boundaries within 512 tokens of the prompt end) and named-tool turns reuse the prefix;
+        // DeepSeek-V4.1 prefill runs only the last KV-source layer's cache writes and its JANGT experts on
+        // expert-aligned tiles (bit-identical; routed sort without integer floorDivide, SwitchGLU too); the residency
+        // budget applies to bundles reached through a symlinked directory; main's Gemma 4 tool transport and Jinja
+        // namespace fixes. A read of a prefix entry whose SSD file is still being written reports diskPending
+        // (memory now means only the opt-in RAM tier).
+        // Gemma unified vision: match reference LayerNorm epsilon and invalidate
+        // old image-conditioned KV under a versioned unified-only cache identity.
+        // Gemma QAT tied heads keep their loaded activation precision, and seeded
+        // DFlash chain sampling is isolated per request.
+        // vmlx-swift#772 keeps a declared string argument's edge whitespace in
+        // GLM4/Spark2.5 tool calls (a `file_write` append lost its blank line).
+        // vmlx-swift#779 adds the Inkling-2-Mini runtime (`inkling2_loop`: fused decode, the
+        // bundled dSpark drafter, channel reasoning and JSON tool parsing); main also carries
+        // #774 (Qwen-VL resizes an image smaller than the patch factor). The Inkling decode
+        // speedups follow: fused loop message gates, relative bias spread over key slices,
+        // cached kernel constants, batch-1 NVFP4 expert kernels, and VMLX_DECODE_CPU_TRACE.
+        // vmlx-swift#781 runs Inkling-2-Mini JANGH bundles (OsaurusAI/Inkling-2-Mini-JANGH2): codebook routed
+        // experts with Inkling's softcapped activation, affine 8-bit projections in the fused decode and verify
+        // steps, dSpark with an affine output head, and fewer graph nodes per token (slice assignment no longer
+        // reshapes a same-shape update, which every model's KV append benefits from). The merge also carries
+        // vmlx-swift#782 (community MLX Inkling bundles load and keep their quantized projections) and Inkling image
+        // input (the in-bundle vision tower, built only for a vision request).
+        // vmlx-swift#783 moves MLX to osaurus-ai/mlx#55 (rcfa's CPU kernels, IO and upstream Metal fixes: column-reduction
+        // offsets, fp8 NaN handling, single-rounding biased GEMV, temp-file + rename saves) and sweeps the save temps
+        // a killed cache store leaves behind.
+        // vmlx-swift#784 keeps Inkling sliding-window KV bounded during decode and in stored prefixes.
+        // vmlx-swift#797: a Qwen3-VL prefix restored from the L2 disk cache prefills its suffix at the cache offset
+        // (it restarted at position 0 and the model recited its prompt), a text prompt after an image no longer
+        // decodes with the image's M-RoPE delta, and each request's delta stays with its own cache.
+        // vmlx-swift#798 loads transformers 5 qwen3_5 exports that declare `Qwen3_5Tokenizer` (Holo-3.1, Holo4)
+        // with the family's Qwen2Tokenizer.
+        // vmlx-swift#799 adds the ERNIE 5.5 Flash runtime with native DSpark speculation.
+        // vmlx-swift#804 adds fused Metal 3/4 kernels for Inkling-2-Mini, DFlash 2, and ERNIE 5.5 decode/verify/prefill.
+        // vmlx-swift#805 updates Cmlx/mlx to e34e19d31 (osaurus-ai/mlx #57-#78) and ports mapped/resident file shims (#800).
+        // vmlx-swift#806 adds training-free Apple LoopCD (default hidden 0.25 on 3-loop Inkling-2-Mini with isolated cacheComputationIdentity; opt-in on 2-loop Nanbeige).
+        // vmlx-swift#807 adds native Hy4-flash (`hy_v4_flash`) MXFP4/FP8/BF16 with zero-RAM SSD Engram, IndexPool MLA, and inline Adaptive DFly2.
+        // vmlx-swift#808 batches DiskCache/SSMCompanionDiskStore SQLite eviction, adds protectedChains quota planning, and wires BlockDiffusion cache intent parity.
+        // vmlx-swift#809 honors declared tool property order in chat templates (_vmlx_tool_property_order) and records XMLFunctionParser argumentOrder.
+        // vmlx-swift#810 skips absent companion sidecar lookups on native v2 hybrid disk hits (fixing false ssmCompanionMisses on qwen3_5).
+        // vmlx-swift#811 adds AIguardPII (Qwen3-0.6B Chinese PII token classifier) and exposes RampartPII token UNK fraction.
+        // vmlx-swift#812 refreshes Cmlx/mlx + mlx-c with native M5 NAX block-scaled FP8 and mixed FP8+MXFP4/NVFP4 kernels.
+        // vmlx-swift#813 adds Ling-3.2-Air (bailing_moe_v3_vl) MXFP4/FP8 VL, staged-verify Native MTP, and hybrid cache support.
+        // vmlx-swift#814 adds the fused two-stage Metal GPU sampler and mlx#86 kernel speedups.
+        // vmlx-swift#819 adds JANGHT/JANGH routed-expert loading, per-layer post-SiLU clamped SwiGLU, GLM4 tool argumentOrder, and per-tool-call SSD cache persistence across AR & Native MTP for Ling-3.2-Air (`bailing_moe_v3_vl`).
+        // vmlx-swift#831 (Wave 6) fuses GDN conv+SiLU+QK-norm, fused B/A/G, fused MoE shared gate+add, and batched mHC/MoE paths.
+        // vmlx-swift#832 (Wave 7) enables S=1 RouterTail fusion and fixes Keep Cache in RAM per-tool-call efficiency (phys_footprint headroom, pure RAM-only ExactBoundaryMemoryStore, zero-copy ownsCache handoff, pagedOnly tool-call blocks).
+        // vmlx-swift#834 (Wave 8A) adds O(1) light MTP checkpoints, Qwen3.8 GDN/router fusion, and Metal 3 Steel Split-K.
+        // vmlx-swift#835 (Wave 8B) adds 1M KV pre-reserve/geometric growth, 2048 MoE prefill step, zero-mask Qwen3.5 decode, and TurboQuant RAM halving.
+        // vmlx-swift#836 (Wave 8C) adds 1M non-tree packed sparse QSA verify, BatchEngine 1-step asyncEval double-buffering, and JANGTFastDecode fleet unlock.
+        // vmlx-swift#837 (Wave 8D) adds zero-copy variable-length BatchKVCache decode, pure Metal 3 Q4/Q8 Split-KV Flash-Decoding, chunked prefill interleaving, and post-fc compact DFlash2 conditioning.
+        // vmlx-swift#838 (Wave 8E) fixes Qwen3.5-MoE/JANGH2 Split-K routing, eliminates per-layer Metal staging allocations, and optimizes QSA/GDN long-context decode.
+        // vmlx-swift#839 (Wave 8F) unifies LaneQMM EDGE PSO (eliminating cold/turn-boundary compile stalls), unlocks Qwen4Exp B>1 continuous batching, and adds 4K-token Merkle-chained delta-only SSD block dedup.
+        // vmlx-swift#840 (Wave 8G) adds pure Metal 3 multi-row JANGHDenseFastQMV (M=2..4), fused Gate+Up+SiLU MLP, shared H32 rotation, and cached Split-K meta arrays.
+        // vmlx-swift#841-#847 (Waves 9A-9E) add Direct TurboQuant Split-KV Flash-Decoding, fused QSA indexer scorer, Qwen4 PLE/MTP/DFlash2 speedups, and compiled-decode batch/mask fixes.
+        // vmlx-swift#850 (Wave 10A) adds pure Metal 3 fused TQEncoder (24-25x faster) and Direct TurboQuant for BatchKVCache (B>1) and DFlash2 tree verify.
+        // vmlx-swift#851 (Wave 10B) adds fast batch resident model loading, Bonsai 2.5 1.75-bit v2 expansion, and 4K-block SSD eviction/quota/GC safety fixes.
+        // vmlx-swift#852 (Wave 10C) adds Adaptive Native MTP .kvCacheOnly/.lastRowOnly & lazy verify submit, Bonsai 2.5 FP16 MultiRow/GDN, and unified Metal 3 DSpark kernels.
+        // vmlx-swift#853 (Wave 10D) adds 1M O(budget) chunked sparse QSA prefill, M1-M4 Metal 3 vectorized staging, and persistent BatchKVCache reuse.
+        // vmlx-swift#854 (Wave 10E) adds In-RAM-cache-gated FP8 (.mxfp8) & TurboQuant KV for all models with compact exact-boundary RAM storage and zero upfront preallocation (native FP16 remains strict default).
+        // vmlx-swift#863 (Wave 15) caches GPU.deviceInfo()/hardwareBackend to eliminate ~200x/step WindowServer IPC across all models, upgrades Qwen4Exp mHC/QSA/Metal 3 kernels, adds grid.y row-tiled Q8 SwiGLU (M=2..16), disables narrowLinear split on M5 NAX, and aligns DFlash2Prewarm tracksClock default.
+        // vmlx-swift#867 adds Nanbeige 4.3-3B runtime perfection (xmlFunction tool fallback, think_xml reasoning parser, pure Metal 3 zero-copy fused decode kernels, LoopCD cache identity).
+        // vmlx-swift#869 adds native Ideogram 4.6 dev runtime (CFG-free 34-layer DiT with fused QKV/W13 projections, staged Qwen3-VL-8B text encoder, full-float32 AutoencoderKLFlux2, multi-reference M-RoPE editing, pure-Swift diff snapback).
+        // vmlx-swift#872 fixes Sentry APPLE-MACOS-3FJ (AdaptivePrefillChunker + Spark25 last-row logits + Metal 3 deep Qwen35 eval cadence + DFlash2 prefill withError), APPLE-MACOS-4JB (Qwen4Exp language_model.model.* per-layer quant alias + config PLE shard specs + QSA indexer empty-tensor guard), and APPLE-MACOS-48K (Inkling2 NonQuantizableKVCacheSimple TQ/QKV disk restore & compilable promotion guards).
+        // vmlx-swift#874 closes residual 3FJ/4JB/48K gaps proven end-to-end: Chungulus/mlx-vlm Qwen4Exp PLE shard prefix resolution, vision_tower->visual rename & quant alias, weight_scale exclusion, zero-centered norm detection, NonQuantizable/QSA compiled-decode promotion guards, and AdaptivePrefillChunker wiring in Inkling2Loop, HyV4FlashModel, and Qwen35/Qwen4Exp DFlash2 media prefill.
+        // vmlx-swift#875 fixes Unlimited-SVG MXFP8/JANG_4K (deepseekocr): excludes deepseekocr/deepseek_vl_v2 from DeepSeek reasoning & GLM4 tool parsers, flattens transparent RGBA alpha onto white, eliminates <image> precondition crash, adds chunked AdaptivePrefillChunker prepare + last-row logits + restored-prefix vision skip + multi-image scatter.
+        // vmlx-swift#877 accelerates Qwen4Exp (qwen4_moe) JANGHT native MTP (Raptor-1.0-Preview-JANGHT): linear-chain tree verify + GDN/PLE commitTree, 1-launch 6-bit multi-row GEMV/dual/GateUpSwiGLU kernels for M1-M5, BF16 MTP hidden fix, progressive active-vocab subsetting on proposalHead (-61.2%), flat-verify adaptive depth floors, and load-time NativeMTPWarmup prewarm.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "b52ddf1829d0bb4ca01ced81bc7499743537a0ff"
+            revision: "66efd57c4f494564812ab6c2b997e4dfdbb76c88"
         ),
-        // FluidAudio 0.14.3 added a breaking `language:` parameter to TTS
-        // calls that osaurus's `TTSService` doesn't pass. Pinning to the
-        // last working version until osaurus catches up. Bumping requires
-        // a paired osaurus-side TTSService update.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", "0.14.0" ..< "0.14.2"),
+        // FluidAudio minors break source compatibility (0.14.3 added a
+        // required `language:` to PocketTTS downloads; 0.18.2 moved the
+        // English PocketTTS pack). Stay within one minor so a bump is always
+        // paired with a `Managers/TTS` + `SpeechService` update.
+        // Traits: `TTS` only. `NemoTextProcessing` links a prebuilt Rust
+        // staticlib whose personality routine, on top of the Rust code
+        // already in this graph, exceeds what compact unwind can encode
+        // (ld: "Too many personality routines"). TTS frontends then use
+        // FluidAudio's built-in normalizers. `Diarizer` is unused.
+        .package(
+            url: "https://github.com/FluidInference/FluidAudio.git", "0.18.3" ..< "0.19.0",
+            traits: ["TTS"]),
         // VecturaKit 6.x keeps embedding providers out of the core package.
         // Osaurus supplies its embedder from vmlx-swift so the app graph does
         // not pull a second transformer/embedding stack.
@@ -254,16 +446,29 @@ let package = Package(
             url: "https://github.com/rryam/VecturaKit",
             revision: "3bc52538f16a95d956c575abbc7e0423737dfd64"
         ),
-        .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1", exact: "0.21.1"),
+        .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1", exact: "0.23.2"),
         .package(path: "../OsaurusNetworking"),
+        // osaurus-sync's Swift package, vendored by scripts/update-osaurus-sync.sh.
+        .package(path: "../Vendor/OsaurusSync"),
+        // TDX quote verification for confidential models, built by scripts/build-osaurus-tee.sh.
+        .package(path: "../Vendor/OsaurusTEE"),
         .package(path: "../OsaurusRepository"),
         .package(url: "https://github.com/mgriebling/SwiftMath", from: "1.7.3"),
         .package(url: "https://github.com/raspu/Highlightr", from: "2.3.0"),
         .package(url: "https://github.com/AAChartModel/AAChartKit-Swift.git", from: "9.5.0"),
-        .package(url: "https://github.com/aptabase/aptabase-swift.git", from: "0.3.11"),
+        // 0.3.11 dequeues mutate a concurrent queue without a barrier. Pin the
+        // upstream race fix until a release containing only this change is available.
+        .package(
+            url: "https://github.com/aptabase/aptabase-swift.git",
+            revision: "a55267506ca9e9413e242cff00309f91bda16679"
+        ),
         // Crash + app-hang reporting (Sentry). Consent-gated through the same
         // `TelemetryService` opt-in as Aptabase — see `CrashReportingService`.
         .package(url: "https://github.com/getsentry/sentry-cocoa.git", from: "9.15.0"),
+        // The onboarding dino character (`Resources/Animations/dino.riv`).
+        // 6.29 is the first release whose concurrency API (`Worker`, `File`,
+        // `ViewModelInstance`) is the supported data-binding path.
+        .package(url: "https://github.com/rive-app/rive-ios", from: "6.29.0"),
     ],
     targets: [
         // Vendored SQLCipher 4.6.1 amalgamation (CommonCrypto
@@ -389,6 +594,7 @@ let package = Package(
                 .product(name: "MLXLMCommon", package: "vmlx-swift"),
                 .product(name: "MLXEmbedders", package: "vmlx-swift"),
                 .product(name: "RampartPII", package: "vmlx-swift"),
+                .product(name: "AIguardPII", package: "vmlx-swift"),
                 .product(name: "VMLXTokenizers", package: "vmlx-swift"),
                 // Native on-device image generation (mFLUX). Umbrella import
                 // `import vMLXFlux`; shares the one MLX runtime above and is
@@ -399,19 +605,39 @@ let package = Package(
                 .product(name: "VecturaKit", package: "VecturaKit"),
                 .product(name: "OsaurusNetworking", package: "OsaurusNetworking"),
                 .product(name: "OsaurusRepository", package: "OsaurusRepository"),
+                .product(name: "OsaurusSync", package: "OsaurusSync"),
+                .product(name: "OsaurusTEE", package: "OsaurusTEE"),
                 .product(name: "P256K", package: "swift-secp256k1"),
+                .product(name: "libsecp256k1", package: "swift-secp256k1"),
                 .product(name: "SwiftMath", package: "SwiftMath"),
                 .product(name: "Containerization", package: "containerization"),
                 .product(name: "ContainerizationExtras", package: "containerization"),
+                .product(name: "ContainerizationArchive", package: "containerization"),
                 .product(name: "Highlightr", package: "Highlightr"),
                 .product(name: "AAInfographics", package: "AAChartKit-Swift"),
                 .product(name: "Aptabase", package: "aptabase-swift"),
                 .product(name: "Sentry", package: "sentry-cocoa"),
+                .product(name: "RiveRuntime", package: "rive-ios"),
             ],
             path: ".",
-            exclude: ["Tests", "SQLCipher", "ObjCSupport", "PluginHost"],
-            resources: [.process("Resources")],
-            swiftSettings: [
+            exclude: ["Tests", "DesignLibraryTests", "SQLCipher", "ObjCSupport", "PluginHost", "JSHost"]
+                + (designInspectorBuild ? [] : ["DevelopmentDesign"]),
+            // `.copy` keeps the embedding model's folder intact; `.process`
+            // would flatten its config.json/tokenizer.json into the bundle root.
+            resources: [
+                .process("Resources"),
+                .copy("Models/Theme/DesignLibrary/LibraryResources"),
+                .copy("EmbeddingModels/potion-base-4M"),
+                // One folder per skill, each with its own SKILL.md.
+                .copy("BuiltInSkills"),
+            ]
+                + (designInspectorBuild ? [.copy("DevelopmentDesign/DesignInspectorResources")] : []),
+            // This local UI tool uses the Release dependency graph while avoiding
+            // expensive whole-app optimization on every structural inspector edit.
+            // Normal builds retain their existing optimization settings.
+            swiftSettings: (designInspectorBuild ? [
+                .define("OSAURUS_DESIGN_INSPECTOR"), .unsafeFlags(["-Onone"])
+            ] : []) + [
                 // `SystemLanguageModel.contextSize` only exists in the macOS 26.4+
                 // SDK. Enable this flag when building against that SDK (or newer) to
                 // read the real on-device context window; leave it off on older SDKs
@@ -426,6 +652,16 @@ let package = Package(
             name: "osaurus-plugin-host",
             path: "PluginHost"
         ),
+        // Foundation + JavaScriptCore only, for the same reason.
+        .executableTarget(
+            name: "osaurus-js-host",
+            path: "JSHost"
+        ),
+        .testTarget(
+            name: "DesignLibraryTests",
+            dependencies: ["OsaurusCore"],
+            path: "DesignLibraryTests"
+        ),
         .testTarget(
             name: "OsaurusCoreTests",
             dependencies: [
@@ -435,12 +671,17 @@ let package = Package(
                 // directory for every test lane (swift test AND xcodebuild),
                 // so PluginProcessHostTests can spawn the real executable.
                 "osaurus-plugin-host",
+                "osaurus-js-host",
                 .product(name: "VMLXJinja", package: "vmlx-swift"),
                 .product(name: "NIOEmbedded", package: "swift-nio"),
                 .product(name: "VecturaKit", package: "VecturaKit"),
             ],
             path: "Tests",
-            resources: [.process("ComputerUse/Fixtures")]
+            resources: [
+                .process("ComputerUse/Fixtures"), .copy("Identity/Fixtures"), .copy("Workflow/RegistryFixtures"),
+                .copy("Sync/SyncFixtures"), .copy("TEE/TEEFixtures"), .copy("Home/Widgets/WidgetFixtures"),
+                .copy("Onboarding/StarterV1Fixtures"), .copy("Upgrade/ClassicRootFixture"),
+            ]
         ),
     ]
 )

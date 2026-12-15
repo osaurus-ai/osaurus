@@ -1,0 +1,46 @@
+{
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "days": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "day": {"type": "string"},
+            "commits": {"type": "integer"},
+            "reviews": {"type": "integer"}
+          }
+        }
+      },
+      "summary": {"type": "string"}
+    }
+  },
+  "widget": {
+    "id": "activity",
+    "title": "Repo activity",
+    "icon": "chart.bar",
+    "size": "full",
+    "catalog": "osaurus.home/1",
+    "components": [
+      {"id": "root", "component": "Column", "gap": "medium", "children": ["chart", "summary"]},
+      {
+        "id": "chart",
+        "component": "Chart",
+        "kind": "bar",
+        "data": "/days",
+        "x": "day",
+        "series": [{"value": "commits", "label": "Commits"}, {"value": "reviews", "label": "Reviews"}]
+      },
+      {"id": "summary", "component": "Markdown", "text": {"@path": "/summary"}, "max_lines": 4}
+    ],
+    "sample": {
+      "days": [
+        {"day": "Mon", "commits": 4, "reviews": 2},
+        {"day": "Tue", "commits": 7, "reviews": 3},
+        {"day": "Wed", "commits": 2, "reviews": 5}
+      ],
+      "summary": "A quiet week; **two** reviews are waiting."
+    }
+  }
+}

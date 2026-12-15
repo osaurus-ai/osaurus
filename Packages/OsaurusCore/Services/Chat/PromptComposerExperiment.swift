@@ -45,22 +45,27 @@ public struct PromptComposerExperiment: Sendable, Equatable {
     /// first-step surface, so only model runs can price it. nil/false
     /// keeps production behavior.
     public var compactLoadedResults: Bool?
+    /// Explicit per-step output-token cap for agent-loop eval runs whose
+    /// case does not set `maxTokens`. nil keeps the engine's resolution.
+    public var agentMaxOutputTokens: Int?
 
     public init(
         forceCompactPrompt: Bool? = nil,
         dropSectionIds: Set<String> = [],
         deferToolNames: Set<String> = [],
-        compactLoadedResults: Bool? = nil
+        compactLoadedResults: Bool? = nil,
+        agentMaxOutputTokens: Int? = nil
     ) {
         self.forceCompactPrompt = forceCompactPrompt
         self.dropSectionIds = dropSectionIds
         self.deferToolNames = deferToolNames
         self.compactLoadedResults = compactLoadedResults
+        self.agentMaxOutputTokens = agentMaxOutputTokens
     }
 
     public var isNoOp: Bool {
         forceCompactPrompt == nil && dropSectionIds.isEmpty && deferToolNames.isEmpty
-            && compactLoadedResults != true
+            && compactLoadedResults != true && agentMaxOutputTokens == nil
     }
 
     // MARK: - Contract guards
@@ -130,6 +135,9 @@ public struct PromptComposerExperiment: Sendable, Equatable {
             errors.append(
                 "cannot defer protected tool(s): \(protectedTools.sorted().joined(separator: ", "))"
             )
+        }
+        if let cap = agentMaxOutputTokens, cap <= 0 {
+            errors.append("agentMaxOutputTokens must be positive")
         }
         return errors
     }

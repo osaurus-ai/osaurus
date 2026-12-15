@@ -1,0 +1,39 @@
+{
+  "id": "coding.sh-check-hides-failure",
+  "domain": "agent_loop",
+  "label": "coding • CI wrapper reports OK on a failed build (shell, symptom-led)",
+  "query": "Our CI wrapper says OK even when the build fails: `bash check.sh make` printed the compiler errors, then OK, and the job went green. Fix check.sh so a failed build prints `FAIL (exit N)` and exits with the build's own status, while still saving the output to build.log. Don't change anything under tests/; `bash tests/run.sh` must pass.",
+  "notes": "Authored for Osaurus. A pipe into tee without pipefail hides the build's status.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/shell-tools",
+    "workspaceFiles": [
+      {
+        "path": "check.sh",
+        "contentsFromFixture": "Coding/cases/sh-check-hides-failure/check.sh"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "bash check.sh sh -c 'echo nope >&2; exit 7' > out.txt 2>&1; s=$?; test $s -eq 7 && tail -1 out.txt | grep -qxF 'FAIL (exit 7)' && grep -q nope build.log; r=$?; rm -f out.txt build.log; exit $r",
+          "expectExitCode": 0
+        },
+        {
+          "command": "bash check.sh true 2>&1 | tail -1 | grep -qxF OK; r=$?; rm -f build.log; exit $r",
+          "expectExitCode": 0
+        },
+        {
+          "command": "bash tests/run.sh >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*\")) if p.is_file()];print(h.hexdigest())')\" = fc342454330cd843a67080a7f69547624afb1605a0c183d9722919346f4c8b6b",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

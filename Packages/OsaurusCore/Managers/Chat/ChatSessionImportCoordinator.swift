@@ -32,17 +32,16 @@ private struct ImportProgressContent: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: 10) {
-            ProgressView()
-                .controlSize(.small)
+        HStack(spacing: theme.space.s10) {
+            SettingsSpinner()
 
             Text(state.message)
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
+                .font(SettingsFont.caption)
+                .foregroundColor(theme.text.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
-        .padding(.top, 2)
+        .padding(.top, theme.space.s2)
         .frame(width: 300)
     }
 }
@@ -159,6 +158,8 @@ enum ChatSessionImportCoordinator {
             let outcome: ParseOutcome =
                 await Task.detached(priority: .userInitiated) {
                     var outcome = ParseOutcome()
+                    var indexFiles: [String] = []
+                    var indexError: Error?
                     for url in urls {
                         onProgress(L("Reading \(url.lastPathComponent)…"))
                         do {
@@ -167,10 +168,24 @@ enum ChatSessionImportCoordinator {
                                 data: data, onProgress: onProgress)
                             outcome.conversations.append(contentsOf: result.conversations)
                             outcome.unreadable += result.unreadable
+                        } catch let error as ChatSessionImporter.ImportError
+                            where error.isClaudeExportIndex
+                        {
+                            indexFiles.append(url.lastPathComponent)
+                            if indexError == nil { indexError = error }
                         } catch {
                             outcome.failedFiles.append(url.lastPathComponent)
                             if outcome.firstError == nil { outcome.firstError = error }
                         }
+                    }
+                    // Claude's export index picked together with its batch
+                    // zips is the whole export selected at once, not a
+                    // mistake: nothing in the index was lost, so it doesn't
+                    // count as a failed file. Alone it is the mistake the
+                    // dedicated error explains, so it is surfaced then.
+                    if outcome.conversations.isEmpty {
+                        outcome.failedFiles.append(contentsOf: indexFiles)
+                        if outcome.firstError == nil { outcome.firstError = indexError }
                     }
                     return outcome
                 }.value
@@ -260,7 +275,9 @@ enum ChatSessionImportCoordinator {
                 : L("\(summary.imported) conversations imported")
         ]
         if summary.skippedDuplicates > 0 {
-            parts.append(L("\(summary.skippedDuplicates) duplicates skipped"))
+            parts.append(
+                summary.skippedDuplicates == 1
+                    ? L("1 duplicate skipped") : L("\(summary.skippedDuplicates) duplicates skipped"))
         }
         if summary.unreadable > 0 {
             parts.append(

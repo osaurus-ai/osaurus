@@ -356,4 +356,49 @@ struct EnabledCapabilitiesManifestTests {
         )
         #expect(!rendered.contains("late_tool_a — d"))
     }
+
+    @Test("compact manifest summarizes unnamed plugin groups instead of repeating groupId")
+    func compactSummarizesUnnamedPluginGroup() throws {
+        let singleTool = Group(
+            groupId: "osaurus.eval.capability-group",
+            pluginDisplay: "osaurus.eval.capability-group",
+            skills: [],
+            tools: [
+                Cap(
+                    name: "eval_grouped_load_probe",
+                    description: "Return a deterministic acknowledgement that a deferred plugin group loaded and executed."
+                )
+            ]
+        )
+        let multiTool = Group(
+            groupId: "mcp.local-notes",
+            pluginDisplay: "mcp.local-notes",
+            skills: [],
+            tools: [
+                Cap(name: "notes_search", description: "Search notes"),
+                Cap(name: "notes_create", description: "Create a note"),
+            ]
+        )
+        let named = Group(
+            groupId: "com.example.slack",
+            pluginDisplay: "Slack",
+            skills: [],
+            tools: [Cap(name: "slack_post", description: "Post a message")]
+        )
+
+        let rendered = try #require(
+            SystemPromptTemplates.enabledCapabilitiesManifest(
+                groups: [singleTool, multiTool, named],
+                compact: true
+            )
+        )
+        #expect(
+            rendered.contains(
+                "plugin/osaurus.eval.capability-group — Return a deterministic acknowledgement that a deferred plugin group loaded and executed."
+            )
+        )
+        #expect(!rendered.contains("plugin/osaurus.eval.capability-group — osaurus.eval.capability-group"))
+        #expect(rendered.contains("plugin/mcp.local-notes — notes_search, notes_create"))
+        #expect(rendered.contains("plugin/com.example.slack — Slack"))
+    }
 }

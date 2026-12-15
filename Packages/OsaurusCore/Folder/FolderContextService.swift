@@ -22,8 +22,8 @@ public final class FolderContextService {
     // MARK: - Bookmark helpers
 
     /// Create a security-scoped bookmark for `url`, suitable for persisting on
-    /// an `Agent` (`Agent.hostWorkspaceBookmark`) so a host-folder grant
-    /// survives relaunch. Mirrors the bookmark `setFolder` creates, but does
+    /// an `Agent` (`Agent.workingFolderBookmark`) so the agent's working
+    /// folder survives relaunch. Mirrors the bookmark `setFolder` creates, but does
     /// not mutate the process-wide folder context. Returns nil if the bookmark
     /// can't be created.
     public nonisolated static func makeSecurityScopedBookmark(for url: URL) -> Data? {
@@ -57,21 +57,29 @@ public final class FolderContextService {
         // The tree walk, manifest/context-file reads and extension scan are all
         // synchronous filesystem I/O. Run them off the main actor so picking a
         // large folder can't hang the UI.
-        let (projectType, tree, manifest, isGitRepo, contextFiles, detectedExtensions) =
+        let (
+            projectType, tree, manifest, isGitRepo, contextFiles, detectedExtensions,
+            hasOfficeDocuments, hasSourceCodeFiles, shownFiles, totalFiles
+        ) =
             await Task.detached(priority: .userInitiated) { [self] in
                 let projectType = detectProjectType(url)
                 let options = FileTreeOptions(
                     ignorePatterns: projectType.ignorePatterns
                 )
-                let tree = buildFileTree(url, options: options)
+                let built = buildFileTree(url, options: options)
+                let tree = built.tree
                 let manifest = readManifest(url, projectType: projectType)
                 let isGitRepo = checkIsGitRepo(url)
                 let contextFiles = readContextFiles(url)
-                let detectedExtensions = Self.scanForKnownExtensions(
+                let scanned = Self.scanFolderExtensions(
                     url,
                     ignorePatterns: projectType.ignorePatterns
                 )
-                return (projectType, tree, manifest, isGitRepo, contextFiles, detectedExtensions)
+                return (
+                    projectType, tree, manifest, isGitRepo, contextFiles, scanned.watchedExtensions,
+                    scanned.hasOfficeDocuments, scanned.hasSourceCodeFiles,
+                    built.shownFiles, built.totalFiles
+                )
             }.value
         let gitStatus = isGitRepo ? await getGitStatus(url) : nil
 
@@ -83,7 +91,11 @@ public final class FolderContextService {
             gitStatus: gitStatus,
             isGitRepo: isGitRepo,
             contextFiles: contextFiles,
-            detectedFileExtensions: detectedExtensions
+            detectedFileExtensions: detectedExtensions,
+            hasOfficeDocuments: hasOfficeDocuments,
+            hasSourceCodeFiles: hasSourceCodeFiles,
+            treeShownFiles: shownFiles,
+            treeTotalFiles: totalFiles
         )
     }
 
@@ -106,12 +118,49 @@ public final class FolderContextService {
     /// into `.git` / `node_modules` / `.build` looking for spreadsheets
     /// that the agent would never see anyway. Hidden files are skipped
     /// for the same reason.
+    /// Office and PDF extensions that keep document-editing schemas and
+    /// document tools loaded eagerly even inside a code repository.
+    nonisolated internal static let officeDocumentExtensions: Set<String> = [
+        "docx", "doc", "rtf", "pdf", "xlsx", "xls", "pptx", "ppt",
+    ]
+
+    /// Programming-language source extensions that identify a code workspace
+    /// even when no top-level manifest or `.git` directory is present. Plain
+    /// text, markdown, CSV, JSON, HTML, YAML, SQL, and shell helper scripts
+    /// (`.sh`/`.bash`/`.zsh`) are deliberately excluded so document, data, and
+    /// DB folders with a helper script keep the full document/artifact surface.
+    nonisolated internal static let sourceCodeExtensions: Set<String> = [
+        "swift", "py", "pyi", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx",
+        "rs", "go", "c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm",
+        "java", "kt", "kts", "rb", "php", "cs", "zig", "lua",
+        "ex", "exs", "erl", "hs", "ml", "mli", "scala", "r", "jl", "dart",
+        "vue", "svelte", "proto", "graphql", "tf", "hcl",
+    ]
+
     nonisolated internal static func scanForKnownExtensions(
         _ url: URL,
         ignorePatterns: [String]
     ) -> Set<String> {
+        scanFolderExtensions(url, ignorePatterns: ignorePatterns).watchedExtensions
+    }
+
+    /// Dependency and build output directories skipped by the extension scan
+    /// whatever the detected project type, so a vendored PDF (a `venv`
+    /// package's test fixture) or generated code does not reclassify the
+    /// folder.
+    nonisolated internal static let dependencyDirectoryNames: [String] = [
+        "node_modules", ".venv", "venv", "__pycache__", ".build", "target", "dist", "build",
+    ]
+
+    nonisolated internal static func scanFolderExtensions(
+        _ url: URL,
+        ignorePatterns: [String]
+    ) -> (watchedExtensions: Set<String>, hasOfficeDocuments: Bool, hasSourceCodeFiles: Bool) {
+        let ignorePatterns = ignorePatterns + dependencyDirectoryNames
         let watched = FolderPluginHints.watchedExtensions
-        guard !watched.isEmpty else { return [] }
+        guard !watched.isEmpty || !officeDocumentExtensions.isEmpty || !sourceCodeExtensions.isEmpty else {
+            return ([], false, false)
+        }
 
         let fm = FileManager.default
         guard
@@ -120,9 +169,11 @@ public final class FolderContextService {
                 includingPropertiesForKeys: [.isDirectoryKey],
                 options: [.skipsHiddenFiles]
             )
-        else { return [] }
+        else { return ([], false, false) }
 
         var found: Set<String> = []
+        var hasOfficeDocuments = false
+        var hasSourceCodeFiles = false
         var inspected = 0
 
         for case let fileURL as URL in enumerator {
@@ -139,13 +190,21 @@ public final class FolderContextService {
             if isDir { continue }
 
             let ext = fileURL.pathExtension.lowercased()
-            guard !ext.isEmpty, watched.contains(ext) else { continue }
+            guard !ext.isEmpty else { continue }
 
-            found.insert(ext)
-            if found.count == watched.count { break }
+            if watched.contains(ext) {
+                found.insert(ext)
+            }
+            if officeDocumentExtensions.contains(ext) {
+                hasOfficeDocuments = true
+            }
+            if sourceCodeExtensions.contains(ext) {
+                hasSourceCodeFiles = true
+            }
+            if found.count == watched.count && hasOfficeDocuments && hasSourceCodeFiles { break }
         }
 
-        return found
+        return (found, hasOfficeDocuments, hasSourceCodeFiles)
     }
 
     // MARK: - Context Files
@@ -230,7 +289,16 @@ public final class FolderContextService {
         return false
     }
 
-    nonisolated private func buildFileTree(_ url: URL, options: FileTreeOptions) -> String {
+    /// The rendered tree plus its file accounting: `shownFiles` is how many
+    /// files the tree represents (listed individually or folded into an
+    /// extension-group line), `totalFiles` how many visible files exist under
+    /// the root at any depth (ignore patterns honoured, enumeration capped at
+    /// 10,000). The prompt states the gap so the model never mistakes a
+    /// 300-file tree for a 350-file folder.
+    nonisolated internal func buildFileTree(
+        _ url: URL,
+        options: FileTreeOptions
+    ) -> (tree: String, shownFiles: Int, totalFiles: Int) {
         // Adaptive depth: inspect top-level item count to choose depth automatically.
         // This prevents bloated trees for broad directories like ~/Downloads (2000+ files)
         // while preserving full detail for well-structured projects (e.g., a Swift package).
@@ -240,6 +308,11 @@ public final class FolderContextService {
 
         var result = ""
         var fileCount = 0
+        // Files the tree accounts for via a "(N files, M folders)" summary
+        // line rather than by name — still visible to the model as a count,
+        // so they are "shown" for truncation accounting but do not consume
+        // the per-name `maxFiles` budget.
+        var summarizedFiles = 0
         let maxFiles = adaptiveOptions.maxFiles
         let patterns = adaptiveOptions.ignorePatterns
 
@@ -292,6 +365,7 @@ public final class FolderContextService {
                     if depth == adaptiveOptions.maxDepth || visibleSubCount > 50 {
                         let (f, d) = countContents(dir, patterns: patterns)
                         result += "\(prefix)\(connector)\(name)/     (\(f) files, \(d) folders)\n"
+                        summarizedFiles += f
                     } else {
                         result += "\(prefix)\(connector)\(name)/\n"
                         traverse(dir, depth: depth + 1, prefix: prefix + childPrefix)
@@ -333,6 +407,7 @@ public final class FolderContextService {
                             let (f, d) = countContents(item, patterns: patterns)
                             result +=
                                 "\(prefix)\(connector)\(name)/     (\(f) files, \(d) folders)\n"
+                            summarizedFiles += f
                         } else {
                             result += "\(prefix)\(connector)\(name)/\n"
                             traverse(item, depth: depth + 1, prefix: prefix + childPrefix)
@@ -348,7 +423,9 @@ public final class FolderContextService {
         result = "./\n"
         traverse(url, depth: 1, prefix: "")
 
-        return result
+        let shown = fileCount + summarizedFiles
+        let total = countContents(url, patterns: patterns).files
+        return (result, min(shown, total), max(total, shown))
     }
 
     /// Count visible (non-ignored) children of a directory
@@ -449,11 +526,10 @@ public final class FolderContextService {
 
     // MARK: - Git Integration
 
+    /// A `.git` directory, or a `.git` file (linked worktrees and submodules
+    /// point at their git dir with one).
     nonisolated private func checkIsGitRepo(_ url: URL) -> Bool {
-        let gitDir = url.appendingPathComponent(".git")
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: gitDir.path, isDirectory: &isDirectory)
-            && isDirectory.boolValue
+        FileManager.default.fileExists(atPath: url.appendingPathComponent(".git").path)
     }
 
     private func getGitStatus(_ url: URL) async -> String? {

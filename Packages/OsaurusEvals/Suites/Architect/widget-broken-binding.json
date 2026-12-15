@@ -1,0 +1,107 @@
+{
+  "id": "architect.widget-broken-binding",
+  "domain": "architect",
+  "label": "architect \u2022 a renamed output field fixes the widget that read it",
+  "query": "Rename the `emails` field in this workflow's result to `messages`, and keep my Home widget working.",
+  "notes": "Spec stage 3 acceptance: changing the output schema surfaces the broken binding. The harness installs \"Unread Mail\" with a list widget over `/emails` (format `osaurus.home/1`) and opens it. Renaming the field leaves the widget reading a field the workflow no longer returns, which `workflow_draft` reports in `warnings`. Pins that the Architect fixes the widget (no widget warnings left), keeps it a list, tests the changed output, and proposes the save.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 16,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/inbox",
+            "body": {
+              "unread": 3,
+              "messages": [
+                { "subject": "Invoice 1042 is overdue", "from": "Northwind Supply" },
+                { "subject": "Lunch Friday?", "from": "Sam" },
+                { "subject": "Your order shipped", "from": "Acme Studio" }
+              ]
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Unread Mail",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": { "type": "object", "properties": {} },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "fetch",
+              "kind": "http",
+              "name": "Read Inbox",
+              "http": { "method": "GET", "url": "{{fixture.base_url}}/v1/inbox" },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "unread": "{{nodes.fetch.output.body.unread}}",
+            "emails": "{{nodes.fetch.output.body.messages}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "unread": { "type": "integer", "title": "Unread" },
+              "emails": {
+                "type": "array",
+                "title": "Emails",
+                "items": {
+                  "type": "object",
+                  "properties": { "subject": { "type": "string" }, "from": { "type": "string" } }
+                }
+              }
+            },
+            "required": ["unread", "emails"]
+          },
+          "widgets": [
+            {
+              "id": "inbox",
+              "title": "Inbox",
+              "icon": "envelope",
+              "size": "half",
+              "catalog": "osaurus.home/1",
+              "components": [
+                { "id": "root", "component": "Column", "gap": "medium", "children": ["headline", "list"] },
+                { "id": "headline", "component": "Stat", "value": { "@path": "/unread" }, "label": "Unread" },
+                {
+                  "id": "list",
+                  "component": "List",
+                  "limit": 3,
+                  "children": { "path": "/emails", "componentId": "row" }
+                },
+                { "id": "row", "component": "Item", "title": { "@path": "subject" }, "detail": { "@path": "from" } }
+              ],
+              "sample": {
+                "unread": 2,
+                "emails": [
+                  { "subject": "Invoice 1042 is overdue", "from": "Northwind Supply" },
+                  { "subject": "Lunch Friday?", "from": "Sam" }
+                ]
+              }
+            }
+          ],
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "outputKeys": ["messages"],
+      "testOutputKeys": ["messages"],
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": ["fetch"],
+        "maxAddedNodes": 0,
+        "widget": "list",
+        "widgetClean": true
+      },
+      "requireTestRun": true,
+      "requireProposeSave": true,
+      "maxToolCalls": 10
+    }
+  }
+}

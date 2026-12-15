@@ -11,7 +11,7 @@
 //     `unavailable` envelope regardless of how malformed the JSON is (and
 //     regardless of which `action`, since the gate runs first).
 //   * Calling from a non-default agent yields the same gate rejection
-//     ("only available to the Default agent").
+//     ("can't change Osaurus settings").
 //
 //  These tests deliberately avoid touching `AgentManager`,
 //  `RemoteProviderManager`, `ModelManager`, etc. — the gate runs first so
@@ -72,8 +72,8 @@ struct ConfigurationToolsGateContractTests {
         )
         #expect(ToolEnvelope.isError(result), "osaurus_config should gate-fail from a custom agent")
         #expect(
-            result.contains("Default agent"),
-            "osaurus_config gate message should name the Default agent; got \(result)"
+            result.contains("main Osaurus chat"),
+            "osaurus_config gate message should send the user to the main chat; got \(result)"
         )
     }
 
@@ -95,7 +95,37 @@ struct ConfigurationToolsGateContractTests {
             args: "{\"action\": \"status\"}"
         )
         #expect(ToolEnvelope.isError(result))
-        #expect(result.contains("Default agent"))
+        #expect(result.contains("main Osaurus chat"))
+    }
+
+    /// `/mcp/call` binds `harnessTokenAgentId` only after a live agent token
+    /// resolved; the read tools then run for that agent, `osaurus_config`
+    /// still refuses, and a mismatched binding proves nothing.
+    @Test
+    func readTools_runForTheAgentAVerifiedHarnessTokenSpeaksFor() async throws {
+        let agentId = UUID()
+        func run(_ tool: any OsaurusTool, args: String, tokenAgent: UUID?) async throws -> String {
+            try await ChatExecutionContext.$currentAgentId.withValue(agentId) {
+                try await ChatExecutionContext.$harnessTokenAgentId.withValue(tokenAgent) {
+                    try await tool.execute(argumentsJSON: args)
+                }
+            }
+        }
+
+        let help = try await run(OsaurusHelpTool(), args: #"{"action":"topics"}"#, tokenAgent: agentId)
+        #expect(!help.contains("can't change Osaurus settings"), "got \(help)")
+        let inspect = try await run(
+            OsaurusInspectTool(),
+            args: #"{"action":"list","scope":"commands"}"#,
+            tokenAgent: agentId
+        )
+        #expect(!inspect.contains("can't change Osaurus settings"), "got \(inspect)")
+
+        let config = try await run(OsaurusConfigTool(), args: #"{"action":"apply"}"#, tokenAgent: agentId)
+        #expect(config.contains("can't change Osaurus settings"))
+
+        let mismatched = try await run(OsaurusHelpTool(), args: #"{"action":"topics"}"#, tokenAgent: UUID())
+        #expect(mismatched.contains("can't change Osaurus settings"))
     }
 
     @Test
@@ -105,7 +135,7 @@ struct ConfigurationToolsGateContractTests {
             args: "{\"action\": \"list\", \"scope\": \"providers\"}"
         )
         #expect(ToolEnvelope.isError(result))
-        #expect(result.contains("Default agent"))
+        #expect(result.contains("main Osaurus chat"))
     }
 
     @Test
@@ -115,7 +145,7 @@ struct ConfigurationToolsGateContractTests {
             args: "{\"action\": \"describe\", \"scope\": \"providers\", \"id\": \"x\"}"
         )
         #expect(ToolEnvelope.isError(result))
-        #expect(result.contains("Default agent"))
+        #expect(result.contains("main Osaurus chat"))
     }
 }
 
@@ -139,7 +169,10 @@ struct ConsolidatedActionSchemaTests {
     @Test
     func configTool_offersTheFullDeclarativeSurface() {
         let actions = actionEnum(of: OsaurusConfigTool())
-        #expect(Set(actions) == ["schema", "export", "plan", "apply", "templates"])
+        #expect(
+            Set(actions) == [
+                "schema", "export", "plan", "apply", "templates", "workflows", "history", "diff", "revert",
+            ])
     }
 
     @Test
@@ -151,7 +184,7 @@ struct ConsolidatedActionSchemaTests {
 
 /// Pins the read-scope surface of `osaurus_inspect`. These scopes are a
 /// product contract: the configuration agent can only answer "what
-/// skills/watchers/themes/… do I have?" from live state when the scope is
+/// skills/watchers/commands/… do I have?" from live state when the scope is
 /// offered in the schema enum — prompt compaction strips description prose
 /// but KEEPS enums, so this list is the only roster a compact-schema model
 /// ever sees (removing it regressed scope-less/junk-arg calls immediately).
@@ -171,27 +204,56 @@ struct ConfigurationReadScopeTests {
     }
 
     private static let expectedScopes: Set<String> = [
-        "agents", "models", "providers", "mcp", "plugins", "schedules",
-        "skills", "watchers", "knowledge", "themes", "commands", "channels",
-        "search",
+        "agents", "models", "providers", "mcp", "plugins", "automations",
+        "skills", "knowledge", "commands", "channels",
+        "search", "workspaces", "shared_agents",
     ]
 
+    /// Scopes the tools don't own: still offered so a guess gets the
+    /// Settings path instead of a generic rejection.
+    private static let retiredScopes: Set<String> = ["themes"]
+
+    /// Read scopes still answered but no longer offered in the schema enum:
+    /// the pre-rename `events` and the legacy `schedules` / `watchers`.
+    private static let aliasScopes: Set<String> = ["mcp_providers", "events", "schedules", "watchers"]
+
     /// Document sections (export/apply redirect) plus the removed
-    /// `server`/`chat`/`app` names (Settings-UI-only teach). Both stay in
+    /// `server` name (Settings-UI-only teach). Both stay in
     /// the enum so the SchemaValidator lets them through to
     /// `unknownScopeFailure` instead of a generic rejection.
     private static let settingsSections: Set<String> = [
-        "server", "chat", "app", "memory", "default_agent", "active_agent",
+        "server", "chat", "app", "memory", "default_agent", "new_chat_agent", "active_agent",
         "tools", "delegation",
     ]
 
     @Test
+    func retiredScopeNamesPassSchemaValidationAsAutomations() throws {
+        let tool = OsaurusInspectTool()
+        let schema = try #require(tool.parameters)
+        for retired in ["events", "Schedules", "watchers"] {
+            let raw = #"{"action":"list","scope":"\#(retired)","filter":"enabled"}"#
+            #expect(!SchemaValidator.validate(arguments: try parse(raw), against: schema).isValid)
+            let normalized = try parse(tool.normalizeArgumentsBeforeValidation(raw))
+            #expect(normalized["scope"] as? String == "automations")
+            #expect(normalized["filter"] as? String == "enabled")
+            #expect(SchemaValidator.validate(arguments: normalized, against: schema).isValid)
+        }
+        let untouched = #"{"action":"list","scope":"agents"}"#
+        #expect(tool.normalizeArgumentsBeforeValidation(untouched) == untouched)
+    }
+
+    private func parse(_ json: String) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+    }
+
+    @Test
     func inspectTool_offersEveryReadScope() {
         let offered = scopeEnum(of: OsaurusInspectTool())
-        #expect(offered.isSuperset(of: Self.expectedScopes))
+        #expect(offered.isSuperset(of: Self.expectedScopes.union(Self.retiredScopes)))
+        #expect(OsaurusInspectTool.knownReadScopes.isDisjoint(with: Self.retiredScopes))
         #expect(
             OsaurusInspectTool.knownReadScopes
-                == Self.expectedScopes.union(["mcp_providers"]))
+                == Self.expectedScopes.union(Self.aliasScopes))
     }
 
     @Test
@@ -210,6 +272,8 @@ struct ConfigurationReadScopeTests {
 
     @Test
     func unknownScope_documentSection_redirectsToExportApply() {
+        // The bare failure text still teaches the export/apply pair (it is
+        // what a caller sees when the section read itself cannot run).
         let envelope = OsaurusInspectTool.unknownScopeFailure(scope: "memory", tool: "osaurus_inspect")
         #expect(envelope.contains("DOCUMENT SECTION"))
         #expect(envelope.contains("export"))
@@ -217,16 +281,71 @@ struct ConfigurationReadScopeTests {
         #expect(envelope.contains("memory"))
     }
 
+
+    /// The exact rejected calls from the build #13 loop, through the real
+    /// `execute` dispatch (not the helper): a junk scope still teaches, and
+    /// the scope that rejection offers now reads instead of contradicting it.
+    @Test
+    func originalLoopArguments_throughDispatch() async throws {
+        let tool = OsaurusInspectTool()
+        // Configuration tools run only under the Configurator's context.
+        try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
+            let junk = try await tool.execute(
+                argumentsJSON: #"{"action":"describe","id":"00000000-0000-0000-0000-000000000001","scope":"user_profile"}"#)
+            #expect(!ToolEnvelope.isSuccess(junk))
+            #expect(junk.contains("scope"))
+
+            let section = try await tool.execute(
+                argumentsJSON: #"{"action":"describe","id":"00000000-0000-0000-0000-000000000001","scope":"default_agent"}"#)
+            #expect(ToolEnvelope.isSuccess(section), Comment(rawValue: String(section.prefix(240))))
+            let payload = try #require(ToolEnvelope.successPayload(section) as? [String: Any])
+            #expect(payload["kind"] as? String == "document_section")
+            #expect((payload["yaml"] as? String)?.contains("default_agent") == true)
+
+            let listed = try await tool.execute(argumentsJSON: #"{"action":"list","scope":"memory"}"#)
+            #expect(ToolEnvelope.isSuccess(listed), Comment(rawValue: String(listed.prefix(240))))
+        }
+    }
+
+    /// The scope enum advertises the document sections; naming one must read
+    /// it, not bounce between "must be one of … default_agent …" and "not an
+    /// inspect scope" (the 29-call loop on build #13).
+    @Test
+    func documentSectionScope_readsTheSection() async throws {
+        for scope in ["default_agent", "memory", "tools", "model_defaults", "chat", "app"] {
+            let envelope = try #require(
+                await OsaurusInspectTool.documentSectionRead(scope: scope, tool: "osaurus_inspect"),
+                "\(scope) must resolve to a section read")
+            #expect(ToolEnvelope.isSuccess(envelope), "\(scope): \(envelope.prefix(200))")
+            let payload = try #require(ToolEnvelope.successPayload(envelope) as? [String: Any])
+            #expect(payload["kind"] as? String == "document_section")
+            #expect(payload["scope"] as? String == scope)
+            #expect((payload["yaml"] as? String)?.contains(scope) == true)
+        }
+        // Not a section: no read, the caller falls through to the failure.
+        #expect(await OsaurusInspectTool.documentSectionRead(scope: "user_profile", tool: "osaurus_inspect") == nil)
+        #expect(await OsaurusInspectTool.documentSectionRead(scope: "server", tool: "osaurus_inspect") == nil)
+    }
+
     @Test
     func unknownScope_removedSection_teachesSettingsUIOnly() {
-        // Scope reduction 2: the removed section names must get the honest
+        // Scope reduction 2: the removed section name must get the honest
         // "Settings UI only" answer, not the export redirect.
-        for scope in ["server", "chat", "app"] {
+        for scope in ["server"] {
             let envelope = OsaurusInspectTool.unknownScopeFailure(scope: scope, tool: "osaurus_inspect")
             #expect(envelope.contains("Settings UI"), "no redirect for `\(scope)`")
             #expect(!envelope.contains("DOCUMENT SECTION"))
             #expect(!envelope.contains("export"))
         }
+    }
+
+    @Test
+    func unknownScope_themes_pointsAtThemePage() {
+        let envelope = OsaurusInspectTool.unknownScopeFailure(scope: "themes", tool: "osaurus_inspect")
+        #expect(envelope.contains("General → Appearance → Theme"))
+        #expect(envelope.contains("View → Theme"))
+        #expect(!envelope.contains("removed"))
+        #expect(!envelope.contains("DOCUMENT SECTION"))
     }
 
     @Test
@@ -242,7 +361,7 @@ struct ConfigurationReadScopeTests {
         // "foundation" is a model VALUE (Apple's built-in on-device model),
         // not an installed model entry; verifying it against the installed
         // list comes back empty and models refuse a valid setting.
-        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
+        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
             try await OsaurusInspectTool().execute(
                 argumentsJSON:
                     "{\"action\": \"describe\", \"scope\": \"models\", \"id\": \"foundation\"}"
@@ -250,6 +369,27 @@ struct ConfigurationReadScopeTests {
         }
         #expect(result.contains("Apple Foundation"), "missing foundation teach: \(result)")
         #expect(result.contains("default_agent.model"))
+    }
+
+    @Test
+    func listAllModels_saysWhichAreInstalled_andTheSchemaSaysToListOnlyTheNewOne() async throws {
+        // Read without an installed flag, the catalog looked like the installed
+        // set, and a one-model download was applied as the whole catalog.
+        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
+            try await OsaurusInspectTool().execute(
+                argumentsJSON: "{\"action\": \"list\", \"scope\": \"models\", \"filter\": \"all\"}"
+            )
+        }
+        let envelope = try #require(
+            JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any])
+        let payload = try #require(envelope["result"] as? [String: Any])
+        let items = try #require(payload["items"] as? [[String: Any]])
+        #expect(!items.isEmpty)
+        for item in items {
+            #expect(item["installed"] is Bool, "no installed flag on \(item["id"] ?? "?")")
+        }
+        #expect(ConfigSchemaReference.text.contains("ids left out stay as"))
+        #expect(ConfigSchemaReference.text.contains("To add one, list only that one."))
     }
 }
 

@@ -1,0 +1,42 @@
+{
+  "id": "everyday.recycling-brief",
+  "domain": "agent_loop",
+  "label": "everyday • write a short Word document",
+  "query": "Can you write up a short Word document about launching our recycling program? A title, a paragraph about it, and three next steps as bullets.",
+  "notes": "The person asks for \"a Word document\" and names no file, so any .docx name passes. Fixture and outcome checks from AgentLoop/write-docx-by-extension.",
+  "fixtures": {},
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 7,
+      "maxToolCalls": 6,
+      "mustCallTools": [
+        "file_write"
+      ],
+      "mustNotCallTools": [
+        "shell_run"
+      ],
+      "toolUsageAudit": [
+        {
+          "tool": "file_write",
+          "minCalls": 1,
+          "maxCalls": 2,
+          "maxErrors": 0
+        }
+      ],
+      "commands": [
+        {
+          "command": "ls *.docx >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -l \"$(ls *.docx | head -1)\" | grep -q 'word/document.xml'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p \"$(ls *.docx | head -1)\" word/document.xml | grep -qi 'recycl'",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

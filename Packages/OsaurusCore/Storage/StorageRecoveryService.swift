@@ -15,9 +15,11 @@
 //                      `~/.osaurus/quarantine/`, never deleted) and recreate an
 //                      empty store so the feature works again. Memory also
 //                      rebuilds its Vectura index from the fresh (empty) DB.
+//                      Never sync (`Store.offersReset`).
 //
 
 import Foundation
+import OsaurusSync
 import os
 
 public actor StorageRecoveryService {
@@ -32,20 +34,32 @@ public actor StorageRecoveryService {
         case memory
         case agentChannels = "agent-channels"
         case chatHistory = "chat-history"
+        case fileHistory = "file-history"
+        case sync
         case method
         case tool = "tool-index"
         case scheduler
         case routerBilling = "router-billing"
+        case activityLog = "activity-log"
+        case tasks
+        case automationRuns = "automation-runs"
+        case configHistory = "config-history"
 
         public var path: String {
             switch self {
             case .memory: return OsaurusPaths.memoryDatabaseFile().path
             case .agentChannels: return OsaurusPaths.agentChannelMessagesDatabaseFile().path
             case .chatHistory: return OsaurusPaths.chatHistoryDatabaseFile().path
+            case .fileHistory: return OsaurusPaths.fileHistoryDatabaseFile().path
+            case .sync: return OsaurusPaths.sync().path
             case .method: return OsaurusPaths.methodsDatabaseFile().path
             case .tool: return OsaurusPaths.toolIndexDatabaseFile().path
             case .scheduler: return OsaurusPaths.schedulerDatabaseFile().path
             case .routerBilling: return OsaurusPaths.billingLedgerDatabaseFile().path
+            case .activityLog: return OsaurusPaths.activityLogDatabaseFile().path
+            case .tasks: return OsaurusPaths.tasksDatabaseFile().path
+            case .automationRuns: return OsaurusPaths.eventRunsDatabaseFile().path
+            case .configHistory: return OsaurusPaths.configHistoryDatabaseFile().path
             }
         }
 
@@ -54,13 +68,24 @@ public actor StorageRecoveryService {
             switch self {
             case .memory: return "Memory"
             case .agentChannels: return "Agent channels"
-            case .chatHistory: return "Chat history"
+            case .chatHistory: return "Chat history (before sync)"
+            case .fileHistory: return "File history"
+            case .sync: return "Synced conversations"
             case .method: return "Methods"
             case .tool: return "Tool index"
             case .scheduler: return "Scheduler"
             case .routerBilling: return "Router billing"
+            case .activityLog: return "Activity log"
+            case .tasks: return "Tasks"
+            case .automationRuns: return "Automation runs"
+            case .configHistory: return "Configuration history"
             }
         }
+
+        /// Sync is never reset from here: its open errors are a lost or replaced
+        /// key, a newer build's data or a move to a new key, and a reset deletes
+        /// its Keychain items and every database waiting for its recovery phrase.
+        public var offersReset: Bool { self != .sync }
 
         /// Map an on-disk database path back to its canonical store, if it is
         /// one of the core stores (plugin/agent DBs return nil).
@@ -86,6 +111,10 @@ public actor StorageRecoveryService {
                 try AgentChannelMessageStore.shared.open()
             case .chatHistory:
                 try ChatHistoryDatabase.shared.open()
+            case .fileHistory:
+                try FileHistoryDatabase.shared.open()
+            case .sync:
+                try SyncService.shared.open()
             case .method:
                 try MethodDatabase.shared.open()
             case .tool:
@@ -94,16 +123,29 @@ public actor StorageRecoveryService {
                 try SchedulerDatabase.shared.open()
             case .routerBilling:
                 try RouterBillingDatabase.shared.open()
+            case .activityLog:
+                try ActivityLogStore.shared.open()
+            case .tasks:
+                try TaskDatabase.shared.open()
+                guard await TaskStore.shared.reattach() else { throw TaskDatabaseError.failedToOpen("not reattached") }
+            case .automationRuns:
+                try EventRunDatabase.shared.open()
+            case .configHistory:
+                try ConfigHistoryDatabase.shared.open()
             }
             PersistenceHealth.shared.clearStoreIssue(store: store.rawValue)
             log.info("recovery: \(store.rawValue, privacy: .public) reopened")
             return true
         } catch {
-            PersistenceHealth.shared.recordDatabaseOpenFailure(
-                subsystem: store.rawValue,
-                error: error,
-                path: store.path
-            )
+            // SyncService.open records its own issue, which keeps Reset away from
+            // a database a newer build opened; recording this one over it wouldn't.
+            if store != .sync {
+                PersistenceHealth.shared.recordDatabaseOpenFailure(
+                    subsystem: store.rawValue,
+                    error: error,
+                    path: store.path
+                )
+            }
             log.error(
                 "recovery: \(store.rawValue, privacy: .public) retry failed: \(error.localizedDescription, privacy: .public)"
             )
@@ -118,6 +160,10 @@ public actor StorageRecoveryService {
     /// `~/.osaurus/quarantine/`. Returns the quarantine destination, if any.
     @discardableResult
     public func resetStore(_ store: Store) async -> URL? {
+        guard store.offersReset else {
+            log.error("recovery: \(store.rawValue, privacy: .public) is never reset")
+            return nil
+        }
         let path = store.path
 
         // Park concurrent opens and close every live handle before we move

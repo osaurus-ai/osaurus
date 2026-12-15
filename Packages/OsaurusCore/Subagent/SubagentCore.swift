@@ -37,33 +37,114 @@ public struct SubagentScope: Sendable, Equatable {
     /// Explicit parent-turn Thinking choice. Nil preserves the nested model's
     /// own bundle default; true/false must survive every reconstructed step.
     public let enableThinking: Bool?
+    public let reasoningEffort: String?
+    /// Explicit parent-turn speculative decoding choice (adaptive on/off).
+    public let speculativeDecoding: Bool?
+    /// Explicit parent-turn keep-cache-in-RAM choice.
+    public let keepCacheInRAM: Bool?
+    /// The tools the workflow step that started this run lists, when it
+    /// runs inside a workflow. Installing the workflow authorized them, so
+    /// a kind whose tool is here skips its per-agent enable flag.
+    public let workflowGrantedToolNames: Set<String>?
 
     public init(
         sessionId: String,
         toolCallId: String,
         agentId: UUID,
         parentModelName: String? = nil,
-        enableThinking: Bool? = nil
+        enableThinking: Bool? = nil,
+        reasoningEffort: String? = nil,
+        speculativeDecoding: Bool? = nil,
+        keepCacheInRAM: Bool? = nil,
+        workflowGrantedToolNames: Set<String>? = nil
     ) {
         self.sessionId = sessionId
         self.toolCallId = toolCallId
         self.agentId = agentId
         self.parentModelName = parentModelName
         self.enableThinking = enableThinking
+        self.reasoningEffort = reasoningEffort
+        self.speculativeDecoding = speculativeDecoding
+        self.keepCacheInRAM = keepCacheInRAM
+        self.workflowGrantedToolNames = workflowGrantedToolNames
+    }
+
+    /// Whether a workflow step listing one of `capability`'s tools started
+    /// this run.
+    public func isGrantedByWorkflow(_ capability: SubagentCapability) -> Bool {
+        guard let granted = workflowGrantedToolNames else { return false }
+        return capability.toolNames.contains(where: granted.contains)
     }
 
     /// Resolve from the active chat execution context. Outside chat we fall
-    /// back to fresh ids and the default agent (mirrors
-    /// `ComputerUseTool.execute`), so a subagent still runs from HTTP / eval
-    /// surfaces — it just won't bind to a chat row.
+    /// back to fresh ids and the default agent, so kinds the Default agent may
+    /// run (spawn / image) still work from HTTP / eval surfaces — they just
+    /// won't bind to a chat row.
+    ///
+    /// The Default-agent fallback is NOT neutral for custom-agent-only kinds:
+    /// `ComputerUseKind` / `BrowserUseKind` authorize against `agentId` and
+    /// refuse `Agent.defaultId`. Two surfaces may run them: a custom agent
+    /// bound on `ChatExecutionContext.currentAgentId` with the kind enabled
+    /// (the chat turn, `AgentDelegationDispatcher`, `/agents/{id}/run`, the
+    /// Claude Code bridge grant), and a workflow step that lists the kind's
+    /// tool (`workflowGrantedToolNames`), whoever called the workflow. A
+    /// bare `/v1` tool execution with neither is refused with the
+    /// Default-agent message.
     public static func current() -> SubagentScope {
         SubagentScope(
             sessionId: ChatExecutionContext.currentSessionId ?? UUID().uuidString,
             toolCallId: ChatExecutionContext.currentToolCallId ?? UUID().uuidString,
             agentId: ChatExecutionContext.currentAgentId ?? Agent.defaultId,
             parentModelName: ChatExecutionContext.currentModelName,
-            enableThinking: ChatExecutionContext.currentEnableThinking
+            enableThinking: ChatExecutionContext.currentEnableThinking,
+            reasoningEffort: ChatExecutionContext.currentReasoningEffort,
+            speculativeDecoding: ChatExecutionContext.currentSpeculativeDecoding,
+            keepCacheInRAM: ChatExecutionContext.currentKeepCacheInRAM,
+            workflowGrantedToolNames: ChatExecutionContext.workflowGrantedToolNames
         )
+    }
+
+    /// The parent turn's explicit Thinking choice, scoped to the model it was
+    /// actually made FOR. `enableThinking` is the toggle state of the PARENT
+    /// model's composer; forwarding it verbatim to a delegated run overrode
+    /// the delegated model's own configured reasoning — a parent running
+    /// Thinking-off forced a child configured Thinking-on into no-think, and
+    /// vice versa (reported live: spawn enforcement not following the
+    /// reasoning set for delegated models). The parent's choice survives only
+    /// when the delegated model IS the parent's model (the documented
+    /// reconstructed-step contract); any other child resolves its own
+    /// persisted per-model options + bundle default through ChatEngine's
+    /// agent-options path, exactly like the visible picker.
+    public func enableThinking(forDelegatedModel model: String?) -> Bool? {
+        guard let parent = parentModelName, let model,
+            model.caseInsensitiveCompare(parent) == .orderedSame
+        else { return nil }
+        return enableThinking
+    }
+
+    /// The same model scope applies to effort Off/Low/etc. A different child
+    /// must use its own choices, not the parent's possibly unsupported levels.
+    public func reasoningEffort(forDelegatedModel model: String?) -> String? {
+        guard let parent = parentModelName, let model,
+            model.caseInsensitiveCompare(parent) == .orderedSame
+        else { return nil }
+        return reasoningEffort
+    }
+
+    /// Same-model speculative-decoding preference (adaptive MTP/DFlash/DSpark/DFly2 on/off).
+    public func speculativeDecoding(forDelegatedModel model: String?) -> Bool? {
+        guard let parent = parentModelName, let model,
+            model.caseInsensitiveCompare(parent) == .orderedSame
+        else { return nil }
+        return speculativeDecoding
+    }
+
+    /// Same-model keep-cache-in-RAM preference.
+    public func keepCacheInRAM(forDelegatedModel model: String?) -> Bool? {
+        guard let parent = parentModelName, let model,
+            model.caseInsensitiveCompare(parent) == .orderedSame
+        else { return nil }
+        return keepCacheInRAM
     }
 }
 
@@ -102,6 +183,11 @@ public enum SubagentDecision: Sendable, Equatable {
     /// Refuse because the user explicitly declined an approval prompt. Maps
     /// to a `user_denied` envelope.
     case userDenied(String)
+    /// Approved, but there is no capacity for this member right now (a
+    /// sibling wave exceeded the launcher's local or remote fan-out limit).
+    /// Maps to a retryable `unavailable` envelope: the model may run the
+    /// work after the admitted siblings finish.
+    case unavailable(String)
 }
 
 // MARK: - Result
@@ -129,21 +215,70 @@ public struct SubagentResult: @unchecked Sendable {
 
 // MARK: - Errors
 
+/// Why a subagent run did not succeed, as a closed token. Failure envelopes
+/// carry it under `failure_reason`, so a workflow step and telemetry can name
+/// the cause after several causes share one envelope kind. (`reason` is a
+/// legacy message key in `ToolEnvelope.failureMessage`.)
+public enum SubagentFailureReason: String, Sendable, CaseIterable {
+    case noReply = "no_reply"
+    case parentCancelled = "parent_cancelled"
+    case upstreamCancelled = "upstream_cancelled"
+    case outputTokens = "output_tokens"
+    case repetition
+    case reasoningOnly = "reasoning_only"
+    case userStopped = "user_stopped"
+    case timeout
+    case queueTimeout = "queue_timeout"
+    case iterationCap = "iteration_cap"
+    case overBudget = "over_budget"
+    case empty
+    case toolRejected = "tool_rejected"
+    case childFailed = "child_failed"
+    case admissionTimeout = "admission_timeout"
+    case admissionCapacity = "admission_capacity"
+    case memoryRefusal = "memory_refusal"
+    case recursion
+    case policyDenied = "policy_denied"
+    case approvalDeclined = "approval_declined"
+
+    public static let envelopeKey = "failure_reason"
+
+    /// The reason a failure envelope carries, or the one its subagent
+    /// metadata implies (`cancelled`, `admission`, `recursion`).
+    static func carried(in object: [String: JSONValue]) -> SubagentFailureReason? {
+        if let raw = object[envelopeKey]?.stringValue { return SubagentFailureReason(rawValue: raw) }
+        let kind = object["kind"]?.stringValue
+        if object["recursion"]?.boolValue == true { return .recursion }
+        switch object["admission"]?.stringValue {
+        case "timeout": return .admissionTimeout
+        case "capacity_changed": return .admissionCapacity
+        case "stable_memory_refusal": return .memoryRefusal
+        case "cancelled": return kind == ToolEnvelope.Kind.userDenied.rawValue ? .userStopped : .parentCancelled
+        default: break
+        }
+        if object["cancelled"]?.boolValue == true {
+            return kind == ToolEnvelope.Kind.userDenied.rawValue ? .userStopped : .parentCancelled
+        }
+        return nil
+    }
+}
+
 /// Typed non-success outcomes a kind can throw. The host maps each to the
 /// canonical `ToolEnvelope` failure kind + retryable default, centralizing
 /// the envelope construction while letting each kind keep its own message.
-public enum SubagentError: Error, Sendable {
+public enum SubagentError: Error, Sendable, LocalizedError {
     /// Policy refusal (configuration / not-spawnable / handoff disabled).
     case denied(String)
     /// User declined an interactive approval / stopped the run.
-    case userDenied(String)
+    case userDenied(String, reason: SubagentFailureReason? = nil)
     /// The kind cannot run right now (no model, tools not registered, agent
     /// missing). Not retryable as-is.
     case unavailable(String)
     /// Malformed arguments for the kind's contract.
     case invalidArgs(message: String, field: String? = nil, expected: String? = nil)
-    /// Hit a wall-clock / elapsed-time budget.
-    case timedOut(String)
+    /// Hit a wall-clock / elapsed-time budget. Not retryable when the retry
+    /// would get the same fixed budget for the same request.
+    case timedOut(String, reason: SubagentFailureReason? = nil, retryable: Bool = true)
     /// Used the whole iteration budget without converging.
     case iterationCap(String)
     /// The inner loop attempted an unavailable child tool.
@@ -152,18 +287,81 @@ public enum SubagentError: Error, Sendable {
     case overBudget(String)
     /// Returned empty output after tool execution.
     case emptyExhausted(String)
-    /// Generic runtime failure; `retryable` chosen by the kind.
-    case executionFailed(message: String, retryable: Bool = true)
+    /// Generic runtime failure; `retryable` chosen by the kind. `cause` is
+    /// the failure as classified where it happened (a delegated chat's
+    /// provider or model error), when one is known.
+    case executionFailed(
+        message: String, retryable: Bool = true, reason: SubagentFailureReason? = nil, cause: NodeRunFailure? = nil)
+
+    public var message: String {
+        switch self {
+        case .denied(let m), .userDenied(let m, _), .unavailable(let m), .timedOut(let m, _, _), .iterationCap(let m),
+            .toolRejected(let m), .overBudget(let m), .emptyExhausted(let m):
+            return m
+        case .invalidArgs(let m, _, _), .executionFailed(let m, _, _, _):
+            return m
+        }
+    }
+
+    /// The classified failure an `executionFailed` carries, if any.
+    public var cause: NodeRunFailure? {
+        if case .executionFailed(_, _, _, let cause) = self { return cause }
+        return nil
+    }
+
+    /// The closed reason the envelope carries: the one the throw site named,
+    /// else the one the case itself implies.
+    public var reason: SubagentFailureReason? {
+        switch self {
+        case .userDenied(_, let reason), .executionFailed(_, _, let reason, _): return reason
+        case .timedOut(_, let reason, _): return reason ?? .timeout
+        case .iterationCap: return .iterationCap
+        case .toolRejected: return .toolRejected
+        case .overBudget: return .overBudget
+        case .emptyExhausted: return .empty
+        case .denied: return .policyDenied
+        case .unavailable, .invalidArgs: return nil
+        }
+    }
+
+    public var errorDescription: String? { message }
+
+    /// The case name, snake_cased, for run records.
+    public var kindName: String {
+        switch self {
+        case .denied: return "denied"
+        case .userDenied: return "user_denied"
+        case .unavailable: return "unavailable"
+        case .invalidArgs: return "invalid_args"
+        case .timedOut: return "timed_out"
+        case .iterationCap: return "iteration_cap"
+        case .toolRejected: return "tool_rejected"
+        case .overBudget: return "over_budget"
+        case .emptyExhausted: return "empty_exhausted"
+        case .executionFailed: return "execution_failed"
+        }
+    }
+
+    public var retryable: Bool {
+        switch self {
+        case .denied, .userDenied, .unavailable, .invalidArgs, .toolRejected: return false
+        case .iterationCap, .overBudget, .emptyExhausted: return true
+        case .timedOut(_, _, let retryable), .executionFailed(_, let retryable, _, _): return retryable
+        }
+    }
 
     /// Map to the canonical failure envelope JSON string.
     public func envelope(tool: String) -> String {
+        let metadata = reason.map { [SubagentFailureReason.envelopeKey: $0.rawValue] as [String: Any] }
         switch self {
         case .denied(let m):
-            return ToolEnvelope.failure(kind: .rejected, message: m, tool: tool, retryable: false)
-        case .userDenied(let m):
-            return ToolEnvelope.failure(kind: .userDenied, message: m, tool: tool, retryable: false)
+            return ToolEnvelope.failure(
+                kind: .rejected, message: m, tool: tool, retryable: retryable, metadata: metadata)
+        case .userDenied(let m, _):
+            return ToolEnvelope.failure(
+                kind: .userDenied, message: m, tool: tool, retryable: retryable, metadata: metadata)
         case .unavailable(let m):
-            return ToolEnvelope.failure(kind: .unavailable, message: m, tool: tool, retryable: false)
+            return ToolEnvelope.failure(kind: .unavailable, message: m, tool: tool, retryable: retryable)
         case .invalidArgs(let m, let field, let expected):
             return ToolEnvelope.failure(
                 kind: .invalidArgs,
@@ -172,22 +370,22 @@ public enum SubagentError: Error, Sendable {
                 expected: expected,
                 tool: tool
             )
-        case .timedOut(let m):
-            return ToolEnvelope.failure(kind: .timeout, message: m, tool: tool, retryable: true)
-        case .iterationCap(let m):
-            return ToolEnvelope.failure(kind: .executionError, message: m, tool: tool, retryable: true)
+        case .timedOut(let m, _, _):
+            return ToolEnvelope.failure(
+                kind: .timeout, message: m, tool: tool, retryable: retryable, metadata: metadata)
+        case .iterationCap(let m), .overBudget(let m), .emptyExhausted(let m):
+            return ToolEnvelope.failure(
+                kind: .executionError, message: m, tool: tool, retryable: retryable, metadata: metadata)
         case .toolRejected(let m):
-            return ToolEnvelope.failure(kind: .rejected, message: m, tool: tool, retryable: false)
-        case .overBudget(let m):
-            return ToolEnvelope.failure(kind: .executionError, message: m, tool: tool, retryable: true)
-        case .emptyExhausted(let m):
-            return ToolEnvelope.failure(kind: .executionError, message: m, tool: tool, retryable: true)
-        case .executionFailed(let m, let retryable):
+            return ToolEnvelope.failure(
+                kind: .rejected, message: m, tool: tool, retryable: retryable, metadata: metadata)
+        case .executionFailed(let m, _, _, _):
             return ToolEnvelope.failure(
                 kind: .executionError,
                 message: m,
                 tool: tool,
-                retryable: retryable
+                retryable: retryable,
+                metadata: metadata
             )
         }
     }

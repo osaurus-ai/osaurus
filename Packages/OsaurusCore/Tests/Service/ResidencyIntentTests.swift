@@ -202,34 +202,37 @@ struct ResidencyIntentTests {
     // MARK: - The intent must survive the trip, and must expire
 
     @Test("Copying a request keeps its background flag")
-    func copyHelpersPreserveBackgroundIntent() throws {
-        let src = try Self.source("Models/API/OpenAIAPI.swift")
-
-        // `withModel` and `withContext` rebuild the request field by field. Both
-        // already carry the other local-only flags. Omitting this one silently
-        // PROMOTES a background request to interactive — and interactive requests
-        // are the ones allowed to evict a model someone is using. A dropped flag
-        // here undoes the entire guard, quietly, with no failing test anywhere.
-        let copies = src.components(separatedBy: "copy.backgroundModelLoad = backgroundModelLoad")
-            .count - 1
-        let ownerCopies = src.components(
-            separatedBy:
-                "copy.preserveExistingResidencyOwner = preserveExistingResidencyOwner"
-        ).count - 1
-        let helpers = src.components(separatedBy: "copy.warmupPrefill = warmupPrefill").count - 1
-        #expect(helpers == 2, "expected withModel + withContext to copy local-only flags")
-        #expect(
-            copies == helpers,
-            """
-            \(helpers) request-copy helpers but only \(copies) copy \
-            `backgroundModelLoad`. A helper that drops it turns background \
-            housekeeping back into an eviction-entitled interactive request.
-            """
+    func copyHelpersPreserveBackgroundIntent() {
+        var original = ChatCompletionRequest(
+            model: "model",
+            messages: [],
+            temperature: nil,
+            max_tokens: nil,
+            stream: true,
+            top_p: nil,
+            frequency_penalty: nil,
+            presence_penalty: nil,
+            stop: nil,
+            n: nil,
+            tools: nil,
+            tool_choice: nil
         )
-        #expect(
-            ownerCopies == helpers,
-            "every request-copy helper must preserve the nested residency-owner policy"
-        )
+        original.backgroundModelLoad = true
+        original.preserveExistingResidencyOwner = true
+        original.warmupPrefill = true
+        let copies = [
+            original.withModel("other"),
+            original.withContext(messages: [], tools: nil, toolChoice: nil),
+        ]
+        for copy in copies {
+            #expect(copy.backgroundModelLoad)
+            #expect(copy.preserveExistingResidencyOwner)
+            #expect(copy.warmupPrefill)
+        }
+        var independent = copies[0]
+        independent.backgroundModelLoad = false
+        #expect(original.backgroundModelLoad)
+        #expect(copies[1].backgroundModelLoad)
     }
 
     @Test("nested requests preserve an existing non-chat residency owner")
@@ -269,8 +272,8 @@ struct ResidencyIntentTests {
         let runner = try Self.source(
             "Services/AgentDelegation/AgentSubagentRunner.swift"
         )
-        #expect(runner.contains("request.backgroundModelLoad = true"))
-        #expect(runner.contains("request.preserveExistingResidencyOwner = true"))
+        #expect(runner.contains("request.context.backgroundModelLoad = true"))
+        #expect(runner.contains("request.context.preserveExistingResidencyOwner = true"))
 
         let handoff = try Self.source(
             "Services/AgentDelegation/ChatResidencyHandoff.swift"
@@ -285,33 +288,24 @@ struct ResidencyIntentTests {
         #expect(residency.contains("protectedResidentModels"))
     }
 
-    @Test("The user's warm-up privilege is one-shot, not permanent")
+    @Test("chat selection carries no eviction-entitled load intent at all")
     func userIntentGrantIsConsumed() throws {
         let src = try Self.source("Services/Chat/ChatWarmupController.swift")
 
-        // `userIntentWarmupModel` records "the user just picked this by hand", which
-        // entitles the follow-up warm-up to displace a resident model. It used to be
-        // set and never cleared — so "the user picked A once" silently became "any
-        // warm-up of A, forever, may evict", and a re-warm minutes later, triggered
-        // by nothing the user did, could still unload an API client's model. The
-        // grant has to expire with the intent that created it.
-        #expect(
-            src.contains("private func consumeUserIntent(for model: String) -> Bool"),
-            "the user-intent grant must be consumed, not merely compared against"
-        )
-        #expect(
-            src.contains("userIntentWarmupModel = nil"),
-            "consuming the grant must clear it"
-        )
-
-        // And it must be resolved once and threaded, not re-derived at each use —
-        // two independent comparisons against a mutable field can disagree.
-        #expect(src.contains("let userIntent = consumeUserIntent(for: payload.model)"))
-        #expect(src.contains("request.backgroundModelLoad = !userIntent"))
-        #expect(
-            !src.contains("payload.model != userIntentWarmupModel"),
-            "no site may re-derive user intent by comparing the raw field"
-        )
+        // Chat loading is lazy: the controller that used to turn "the user
+        // just picked this model" into a warm-up allowed to displace a
+        // resident model no longer issues requests of any intent. The only
+        // chat request that can load or evict is the user's real Send, which
+        // goes through the ordinary interactive path.
+        #expect(!src.contains("userIntentWarmupModel"))
+        #expect(!src.contains("backgroundModelLoad"))
+        #expect(!src.contains("streamChat("))
+        // Load Model While Typing preloads weights with the background
+        // intent, which refuses rather than evict a resident model or cancel
+        // another model's load in flight.
+        #expect(src.contains("preload(name: model, intent: .background, source: .chatUI)"))
+        #expect(!src.contains("intent: .interactive"))
+        #expect(src.components(separatedBy: ".preload(").count == 2)
     }
 
     // MARK: - The refusal is legible

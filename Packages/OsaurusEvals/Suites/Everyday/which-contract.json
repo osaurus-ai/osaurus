@@ -1,0 +1,42 @@
+{
+  "id": "everyday.which-contract",
+  "domain": "agent_loop",
+  "label": "everyday • find which contract mentions a place",
+  "query": "Which of my contracts mentions Zanzibar?",
+  "notes": "The person does not say how to look, so searching or reading each contract both pass; the answer must name contract-b. Fixture and outcome checks from AgentLoop/search-inside-pdfs.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "contracts/contract-a.pdf",
+        "contentsFromFixture": "Documents/contract-a.pdf"
+      },
+      {
+        "path": "contracts/contract-b.pdf",
+        "contentsFromFixture": "Documents/contract-b.pdf"
+      },
+      {
+        "path": "contracts/contract-c.pdf",
+        "contentsFromFixture": "Documents/contract-c.pdf"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 7,
+      "maxToolCalls": 6,
+      "mustNotCallTools": [
+        "shell_run"
+      ],
+      "noToolErrors": true,
+      "toolUsageAudit": [
+        {
+          "tool": "file_search",
+          "maxErrors": 0
+        }
+      ],
+      "finalTextContains": [
+        "contract-b"
+      ]
+    }
+  }
+}

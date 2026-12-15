@@ -1,0 +1,69 @@
+{
+  "id": "everyday.memo-date-fix",
+  "domain": "agent_loop",
+  "label": "everyday • fix status and date in a memo",
+  "query": "My memo still says Draft and has the go-live as April 14. It's final now and we go live April 21 instead. Can you fix that without changing anything else?",
+  "notes": "One Word document in the folder; the person calls it \"my memo\". Fixture and outcome checks from AgentLoop/edit-docx-in-place.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "memo.docx",
+        "contentsFromFixture": "Documents/memo.docx"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 10,
+      "maxToolCalls": 8,
+      "mustCallTools": [
+        "file_edit"
+      ],
+      "mustNotCallTools": [
+        "shell_run",
+        "file_write"
+      ],
+      "toolUsageAudit": [
+        {
+          "tool": "file_edit",
+          "minCalls": 1,
+          "maxCalls": 4,
+          "maxErrors": 1,
+          "argsMustContain": "memo.docx"
+        }
+      ],
+      "files": [
+        {
+          "path": "memo.docx",
+          "exists": true
+        }
+      ],
+      "commands": [
+        {
+          "command": "unzip -p memo.docx word/document.xml | grep -q 'Status: Final'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p memo.docx word/document.xml | grep -q 'Status: Draft'",
+          "expectExitCode": 1
+        },
+        {
+          "command": "unzip -p memo.docx word/document.xml | grep -q 'April 21'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p memo.docx word/document.xml | grep -q 'April 14'",
+          "expectExitCode": 1
+        },
+        {
+          "command": "unzip -p memo.docx word/document.xml | grep -q 'Support staffing during cutover.'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p memo.docx word/document.xml | grep -q 'w:val=\"ListParagraph\"'",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

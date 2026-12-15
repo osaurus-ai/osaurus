@@ -41,6 +41,22 @@ enum OsaurusRouter {
         UserDefaults.standard.set(enabled, forKey: enabledDefaultsKey)
     }
 
+    /// UserDefaults key for end-to-end encrypted chat with attested router
+    /// models (`POST /v1/tee/chat/completions`).
+    static let encryptedChatDefaultsKey = "ai.osaurus.router.encryptedChat"
+
+    /// On unless the user turned it off. When off, every model uses the
+    /// plaintext route, whatever privacy level the router advertises.
+    static let encryptedChatDefault = true
+
+    static var isEncryptedChatEnabled: Bool {
+        UserDefaults.standard.object(forKey: encryptedChatDefaultsKey) as? Bool ?? encryptedChatDefault
+    }
+
+    static func setEncryptedChatEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: encryptedChatDefaultsKey)
+    }
+
     /// UserDefaults key backing the opt-in that lets *key-less* loopback API
     /// callers route requests through the Osaurus Router.
     static let allowUnkeyedLoopbackSpendDefaultsKey =
@@ -110,6 +126,23 @@ enum OsaurusRouter {
         return "\(sign)\(body) \(unit)"
     }
 
+    /// "N cached" label for the router's prompt-cache split: how much of a
+    /// turn's (or session's) input was served from the upstream cache and so
+    /// billed at the discounted rate. `nil` when nothing was cached, so
+    /// callers can hide the label entirely instead of rendering "0 cached".
+    /// Pass `inputTokens` to append the hit ratio (`"3,200 cached · 80%"`);
+    /// the ratio is omitted when the total is unknown, zero, or the cached
+    /// count exceeds it (a defensive guard — the router already clamps).
+    static func formatCachedInputLabel(cachedTokens: Int, inputTokens: Int? = nil) -> String? {
+        guard cachedTokens > 0 else { return nil }
+        var label = "\(groupedThousands(Int64(cachedTokens))) cached"
+        if let inputTokens, inputTokens > 0, cachedTokens <= inputTokens {
+            let percent = Int((Double(cachedTokens) / Double(inputTokens) * 100).rounded())
+            label += " · \(percent)%"
+        }
+        return label
+    }
+
     /// Hero-figure variant of `formatMicroAsCredits`: the grouped whole-credit
     /// number without the unit, so large balances can render with "credits" as
     /// a small caption instead of inside the oversized monospaced string.
@@ -163,6 +196,47 @@ enum OsaurusRouter {
         return "\(sign)\(figure)\(suffix) credits"
     }
 
+    /// A router token rate (micro-USD per million tokens) as credits per
+    /// million tokens, without the unit: one decimal below 10 credits
+    /// (`"0.5"`), whole credits above. `compact` abbreviates from 1,000
+    /// (`"2.9K"`, `"150K"`, `"1.25M"`) for picker rows; otherwise the number
+    /// is grouped in full (`"2,900"`). Rates under 0.1 credit read `"<0.1"`
+    /// so a cheap model never shows as free.
+    static func formatCreditsPerMTok(micro: Int64, compact: Bool = true) -> String {
+        let credits = Double(max(0, micro)) / Double(microPerCredit)
+        if credits == 0 { return "0" }
+        if credits < 0.1 { return "<0.1" }
+        if credits < 10 { return trimmingZeroFraction(String(format: "%.1f", credits)) }
+        let whole = Int64(credits.rounded())
+        if !compact || whole < 1_000 { return groupedThousands(whole) }
+        let useMillions = whole >= 999_950
+        let scaled = useMillions ? Double(whole) / 1_000_000 : Double(whole) / 1_000
+        let figure = trimmingZeroFraction(String(format: useMillions ? "%.2f" : "%.1f", scaled))
+        return figure + (useMillions ? "M" : "K")
+    }
+
+    /// A router token rate (micro-USD per million tokens) in dollars, shown
+    /// beside its credits price: `"$0.35"`, `"$13.80"`.
+    static func formatUSDPerMTok(micro: Int64) -> String {
+        formatUSDEquivalent(Double(max(0, micro)) / 1_000_000)
+    }
+
+    /// The dollar equivalent of a credits price. Amounts under a cent read
+    /// `"<$0.01"` so a cheap model never shows as free.
+    static func formatUSDEquivalent(_ usd: Double) -> String {
+        guard usd.isFinite, usd > 0 else { return "$0.00" }
+        if usd < 0.01 { return "<$0.01" }
+        return String(format: "$%.2f", usd)
+    }
+
+    private static func trimmingZeroFraction(_ figure: String) -> String {
+        guard figure.contains(".") else { return figure }
+        var trimmed = figure
+        while trimmed.hasSuffix("0") { trimmed.removeLast() }
+        if trimmed.hasSuffix(".") { trimmed.removeLast() }
+        return trimmed
+    }
+
     /// Credits formatting for values the app only holds as a USD `Double`
     /// (cloud media quotes/settled costs). Converts to micro-USD and defers
     /// to `formatMicroAsCredits`.
@@ -192,8 +266,21 @@ enum OsaurusRouter {
     /// streaming path surfaces the raw server body inside a
     /// `RemoteProviderServiceError.requestFailed("HTTP 402: {json}")` string,
     /// so match the stable server error code rather than a localized message.
+    /// A workspace-pool 402 (`WORKSPACE_INSUFFICIENT_FUNDS`) contains this
+    /// substring but must NOT trigger the personal top-up flow — there is no
+    /// fallback from workspace billing to personal credits — so it is
+    /// explicitly excluded.
     static func isInsufficientFundsError(_ message: String) -> Bool {
         message.range(of: "INSUFFICIENT_FUNDS", options: .caseInsensitive) != nil
+            && !isWorkspaceInsufficientFundsError(message)
+    }
+
+    /// True when a chat/stream error string carries the workspace-pool 402
+    /// (`WORKSPACE_INSUFFICIENT_FUNDS`, or the pre-rename `TEAM_…`): the
+    /// shared pool is dry. Surface "workspace is out of credits", never a
+    /// personal top-up prompt.
+    static func isWorkspaceInsufficientFundsError(_ message: String) -> Bool {
+        OsaurusRouterWorkspaceErrorCode.insufficientFunds.appears(in: message)
     }
 }
 
@@ -324,6 +411,180 @@ struct OsaurusRouterRedeemCodeResponse: Decodable, Equatable, Sendable {
     }
 }
 
+// MARK: - Announcements (`GET /announcements`)
+
+/// `GET /announcements` — the router-served community announcements that
+/// are live right now (the router already filtered on status, schedule and
+/// app-version bounds against its own clock). Unauthenticated.
+struct OsaurusRouterAnnouncementsResponse: Codable, Equatable, Sendable {
+    /// Informational database clock at response time (ISO-8601). Never used
+    /// to re-evaluate the window locally; handy for "N hours left" copy.
+    let serverTime: String?
+    let announcements: [OsaurusRouterAnnouncement]
+
+    enum CodingKeys: String, CodingKey {
+        case announcements
+        case serverTime = "server_time"
+    }
+
+    init(serverTime: String?, announcements: [OsaurusRouterAnnouncement]) {
+        self.serverTime = serverTime
+        self.announcements = announcements
+    }
+
+    /// Lenient: one malformed announcement is dropped, never the whole feed.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        serverTime = try c.decodeIfPresent(String.self, forKey: .serverTime)
+        var list = try c.nestedUnkeyedContainer(forKey: .announcements)
+        var decoded: [OsaurusRouterAnnouncement] = []
+        while !list.isAtEnd {
+            if let item = try? list.decode(OsaurusRouterAnnouncement.self) {
+                decoded.append(item)
+            } else {
+                _ = try? list.decode(OsaurusRouterLenientJSONValue.self)
+            }
+        }
+        announcements = decoded
+    }
+}
+
+/// Swallows one arbitrary JSON value so a lenient array decode can skip it.
+struct OsaurusRouterLenientJSONValue: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { return }
+        if (try? c.decode(Bool.self)) != nil { return }
+        if (try? c.decode(Double.self)) != nil { return }
+        if (try? c.decode(String.self)) != nil { return }
+        if (try? c.decode([OsaurusRouterLenientJSONValue].self)) != nil { return }
+        _ = try c.decode([String: OsaurusRouterLenientJSONValue].self)
+    }
+}
+
+struct OsaurusRouterAnnouncement: Codable, Identifiable, Equatable, Sendable {
+    /// One call-to-action button. `kind` and `style` stay raw strings so an
+    /// unknown future kind is dropped at selection time instead of failing
+    /// the decode of the whole announcement.
+    struct CTA: Codable, Equatable, Sendable {
+        let label: String
+        let kind: String
+        let url: String
+        let style: String?
+
+        init(label: String, kind: String, url: String, style: String? = nil) {
+            self.label = label
+            self.kind = kind
+            self.url = url
+            self.style = style
+        }
+
+        /// `https://` page opened in the default browser.
+        var isExternalURL: Bool { kind == "external_url" }
+        /// `osaurus://` link routed through the app's own URL handler.
+        var isDeepLink: Bool { kind == "deeplink" }
+        var isPrimary: Bool { (style ?? "").lowercased() == "primary" }
+
+        /// Parsed destination when the kind/scheme pair is one this build
+        /// understands; nil for anything else (dropped, per the contract).
+        var resolvedURL: URL? {
+            guard let url = URL(string: url), let scheme = url.scheme?.lowercased() else { return nil }
+            if isExternalURL { return scheme == "https" ? url : nil }
+            if isDeepLink { return scheme == "osaurus" ? url : nil }
+            return nil
+        }
+    }
+
+    let id: String
+    /// The dismissal key: a user who dismissed this slug never sees it again.
+    let slug: String
+    let title: String
+    let body: String
+    /// Only `"markdown"` is emitted today; anything else is skipped so
+    /// future formats stay forward-compatible.
+    let bodyFormat: String
+    let imageURL: String?
+    let ctas: [CTA]
+    let startsAt: String?
+    let endsAt: String?
+    let priority: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, slug, title, body, ctas, priority
+        case bodyFormat = "body_format"
+        case imageURL = "image_url"
+        case startsAt = "starts_at"
+        case endsAt = "ends_at"
+    }
+
+    init(
+        id: String,
+        slug: String,
+        title: String,
+        body: String,
+        bodyFormat: String = "markdown",
+        imageURL: String? = nil,
+        ctas: [CTA] = [],
+        startsAt: String? = nil,
+        endsAt: String? = nil,
+        priority: Int = 0
+    ) {
+        self.id = id
+        self.slug = slug
+        self.title = title
+        self.body = body
+        self.bodyFormat = bodyFormat
+        self.imageURL = imageURL
+        self.ctas = ctas
+        self.startsAt = startsAt
+        self.endsAt = endsAt
+        self.priority = priority
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        slug = try c.decode(String.self, forKey: .slug)
+        title = try c.decode(String.self, forKey: .title)
+        body = try c.decode(String.self, forKey: .body)
+        bodyFormat = try c.decodeIfPresent(String.self, forKey: .bodyFormat) ?? "markdown"
+        imageURL = try c.decodeIfPresent(String.self, forKey: .imageURL)
+        ctas = try c.decodeIfPresent([CTA].self, forKey: .ctas) ?? []
+        startsAt = try c.decodeIfPresent(String.self, forKey: .startsAt)
+        endsAt = try c.decodeIfPresent(String.self, forKey: .endsAt)
+        priority = try c.decodeIfPresent(Int.self, forKey: .priority) ?? 0
+    }
+
+    /// Whether this build can render the announcement at all.
+    var isRenderable: Bool { bodyFormat == "markdown" && !title.isEmpty && !body.isEmpty }
+
+    /// Past its `ends_at` by this Mac's clock. Only ever hides an
+    /// announcement the last fetch returned; nothing is shown by local time.
+    func hasEnded(at instant: Date) -> Bool {
+        guard let endsAt else { return false }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let end = fractional.date(from: endsAt) ?? ISO8601DateFormatter().date(from: endsAt) else {
+            return false
+        }
+        return instant >= end
+    }
+
+    /// The CTAs this build can act on (`https` external / `osaurus` deep
+    /// link), capped at three per the contract. Order is preserved.
+    var actionableCTAs: [CTA] {
+        Array(ctas.filter { $0.resolvedURL != nil && !$0.label.isEmpty }.prefix(3))
+    }
+
+    /// Optional `https://` header image; any other scheme is ignored.
+    var resolvedImageURL: URL? {
+        guard let imageURL, let url = URL(string: imageURL), url.scheme?.lowercased() == "https" else {
+            return nil
+        }
+        return url
+    }
+}
+
 struct OsaurusRouterCheckoutResponse: Decodable, Equatable, Sendable {
     let clientSecret: String
     let checkoutURL: String
@@ -375,9 +636,18 @@ struct OsaurusRouterModel: Decodable, Identifiable, Equatable, Sendable {
     let outputCreditsDisplay: String?
     let stale: Bool
     let capabilities: [String: Bool]?
+    /// Absent on routers that predate privacy levels; treat as `.standard`.
+    let privacy: OsaurusRouterModelPrivacy?
+    /// Adjustable reasoning the router forwards for this model. Absent means the
+    /// router sends no per-request reasoning, so the app offers none.
+    var reasoning: OsaurusRouterReasoningControls? = nil
+    /// Human-readable name such as "Claude Opus 5.5". Absent on routers that
+    /// predate display names; the picker then derives one from `id`.
+    var displayName: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, provider, capabilities, stale
+        case id, provider, capabilities, stale, privacy, reasoning
+        case displayName = "display_name"
         case contextLength = "context_length"
         case inputMicroPerMTok = "input_micro_per_mtok"
         case outputMicroPerMTok = "output_micro_per_mtok"
@@ -385,6 +655,116 @@ struct OsaurusRouterModel: Decodable, Identifiable, Equatable, Sendable {
         case outputDisplay = "output_display"
         case inputCreditsDisplay = "input_credits_display"
         case outputCreditsDisplay = "output_credits_display"
+    }
+
+    var privacyLevel: OsaurusRouterPrivacyLevel { privacy?.level ?? .standard }
+}
+
+extension OsaurusRouterModel {
+    /// A malformed `reasoning` object drops only that contract, never the model.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            provider: try c.decode(String.self, forKey: .provider),
+            contextLength: try c.decode(Int.self, forKey: .contextLength),
+            inputMicroPerMTok: try c.decode(String.self, forKey: .inputMicroPerMTok),
+            outputMicroPerMTok: try c.decode(String.self, forKey: .outputMicroPerMTok),
+            inputDisplay: try c.decode(String.self, forKey: .inputDisplay),
+            outputDisplay: try c.decode(String.self, forKey: .outputDisplay),
+            inputCreditsDisplay: try c.decodeIfPresent(String.self, forKey: .inputCreditsDisplay),
+            outputCreditsDisplay: try c.decodeIfPresent(String.self, forKey: .outputCreditsDisplay),
+            stale: try c.decode(Bool.self, forKey: .stale),
+            capabilities: try c.decodeIfPresent([String: Bool].self, forKey: .capabilities),
+            privacy: try c.decodeIfPresent(OsaurusRouterModelPrivacy.self, forKey: .privacy),
+            reasoning: (try? c.decodeIfPresent(OsaurusRouterReasoningControls.self, forKey: .reasoning)) ?? nil,
+            displayName: (try? c.decodeIfPresent(String.self, forKey: .displayName)) ?? nil
+        )
+    }
+}
+
+/// A router model's `reasoning` contract: the `reasoning_effort` values a chat
+/// request may send, and the exact upstream body fields each one becomes. The
+/// encrypted route seals the body before the router sees it, so the app applies
+/// `upstream` itself there.
+struct OsaurusRouterReasoningControls: Decodable, Equatable, Sendable {
+    let efforts: [String]
+    let defaultEffort: String?
+    let upstream: [String: [String: JSONValue]]
+
+    enum CodingKeys: String, CodingKey {
+        case efforts, upstream
+        case defaultEffort = "default"
+    }
+
+    init(efforts: [String], defaultEffort: String?, upstream: [String: [String: JSONValue]]) {
+        self.efforts = efforts
+        self.defaultEffort = defaultEffort
+        self.upstream = upstream
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let efforts = try c.decode([String].self, forKey: .efforts).filter { !$0.isEmpty }
+        self.efforts = efforts
+        let defaultEffort = try c.decodeIfPresent(String.self, forKey: .defaultEffort)
+        self.defaultEffort = defaultEffort.flatMap { efforts.contains($0) ? $0 : nil }
+        upstream = try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .upstream) ?? [:]
+    }
+
+    var capabilities: ModelReasoningCapabilities? {
+        efforts.isEmpty
+            ? nil
+            : ModelReasoningCapabilities(levels: efforts.map { .init(id: $0) }, defaultLevelId: defaultEffort)
+    }
+}
+
+/// Who can read a prompt sent to a router model. `standard`: the upstream
+/// provider and the router. `tee`: an attested enclave runs the model, but the
+/// router reads the prompt in transit. `e2ee`: only the attested enclave.
+public enum OsaurusRouterPrivacyLevel: String, Codable, Sendable, Comparable {
+    case standard, tee, e2ee
+
+    /// Unknown future levels decode as `.standard` so they never overclaim.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = OsaurusRouterPrivacyLevel(rawValue: raw) ?? .standard
+    }
+
+    private var rank: Int {
+        switch self {
+        case .standard: 0
+        case .tee: 1
+        case .e2ee: 2
+        }
+    }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rank < rhs.rank }
+}
+
+struct OsaurusRouterModelPrivacy: Decodable, Equatable, Sendable {
+    /// Advertised by models that `POST /v1/tee/chat/completions` can serve.
+    struct E2EE: Decodable, Equatable, Sendable {
+        let version: Int
+        let signingAlgo: String
+        /// The enclave-side model name; it goes inside the sealed upstream body.
+        let upstreamModel: String
+
+        enum CodingKeys: String, CodingKey {
+            case version
+            case signingAlgo = "signing_algo"
+            case upstreamModel = "upstream_model"
+        }
+    }
+
+    /// What a plaintext request gets; never `.e2ee` (that needs the encrypted route).
+    let level: OsaurusRouterPrivacyLevel
+    let e2ee: E2EE?
+
+    /// True when this build's cipher suite can talk to the advertised route.
+    var supportsEncryptedChat: Bool {
+        guard let e2ee else { return false }
+        return e2ee.version == TEEChatTransport.protocolVersion && e2ee.signingAlgo == "ecdsa" && !e2ee.upstreamModel.isEmpty
     }
 }
 
@@ -399,25 +779,96 @@ struct OsaurusRouterUsageResponse: Decodable, Sendable {
 }
 
 struct OsaurusRouterUsageItem: Decodable, Identifiable, Equatable, Sendable {
+    /// Who spent from the pool — present only on workspace usage rows
+    /// (`GET /workspaces/:id/credits/usage`), which otherwise share the personal
+    /// usage shape.
+    typealias Actor = OsaurusRouterWorkspacePerson
+
     let id: String
     let requestId: String?
     let model: String
     let provider: String
     let inputTokens: Int
     let outputTokens: Int
+    /// Provider-reported prompt-cache split (router `0046_cache_pricing`).
+    /// Both are subsets of `inputTokens` (the TOTAL prompt size); cached
+    /// input billed at the discounted rate, writes at the premium rate.
+    /// `0` when the upstream reported no cache activity or the row predates
+    /// cache-aware billing (older routers omit the fields entirely).
+    let cachedInputTokens: Int
+    let cacheWriteTokens: Int
     let costMicro: String
     let status: String
     let tokenSource: String
     let createdAt: String
+    let actor: Actor?
+    /// The attested teammate who invoked the agent (workspace usage rows only;
+    /// requires the host to have sent `caller_attestation`). `actor` is
+    /// whose instance billed; `caller` is who asked. `nil` when the request
+    /// carried no attestation.
+    let caller: Actor?
 
     enum CodingKeys: String, CodingKey {
-        case id, model, provider, status
+        case id, model, provider, status, actor, caller
         case requestId = "request_id"
         case inputTokens = "input_tokens"
         case outputTokens = "output_tokens"
+        case cachedInputTokens = "cached_input_tokens"
+        case cacheWriteTokens = "cache_write_tokens"
         case costMicro = "cost_micro"
         case tokenSource = "token_source"
         case createdAt = "created_at"
+    }
+
+    init(
+        id: String,
+        requestId: String?,
+        model: String,
+        provider: String,
+        inputTokens: Int,
+        outputTokens: Int,
+        cachedInputTokens: Int = 0,
+        cacheWriteTokens: Int = 0,
+        costMicro: String,
+        status: String,
+        tokenSource: String,
+        createdAt: String,
+        actor: Actor? = nil,
+        caller: Actor? = nil
+    ) {
+        self.id = id
+        self.requestId = requestId
+        self.model = model
+        self.provider = provider
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+        self.cachedInputTokens = cachedInputTokens
+        self.cacheWriteTokens = cacheWriteTokens
+        self.costMicro = costMicro
+        self.status = status
+        self.tokenSource = tokenSource
+        self.createdAt = createdAt
+        self.actor = actor
+        self.caller = caller
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        requestId = try c.decodeIfPresent(String.self, forKey: .requestId)
+        model = try c.decode(String.self, forKey: .model)
+        provider = try c.decode(String.self, forKey: .provider)
+        inputTokens = try c.decode(Int.self, forKey: .inputTokens)
+        outputTokens = try c.decode(Int.self, forKey: .outputTokens)
+        // Old-server compatibility: pre-cache routers omit the split.
+        cachedInputTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cachedInputTokens) ?? 0)
+        cacheWriteTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cacheWriteTokens) ?? 0)
+        costMicro = try c.decode(String.self, forKey: .costMicro)
+        status = try c.decode(String.self, forKey: .status)
+        tokenSource = try c.decode(String.self, forKey: .tokenSource)
+        createdAt = try c.decode(String.self, forKey: .createdAt)
+        actor = try c.decodeIfPresent(Actor.self, forKey: .actor)
+        caller = try c.decodeIfPresent(Actor.self, forKey: .caller)
     }
 }
 
@@ -467,6 +918,16 @@ struct OsaurusRouterSummaryEvent: Decodable, Equatable, Sendable {
         let tokenSource: String
         let inputTokens: Int
         let outputTokens: Int
+        /// Provider-reported prompt-cache split; subsets of `inputTokens`.
+        /// Absent on pre-cache routers → decoded as `0`.
+        let cachedInputTokens: Int
+        let cacheWriteTokens: Int
+        /// `"workspace:<workspace_id>"` when the turn was charged to a
+        /// workspace pool (request carried `workspace_context`); absent for
+        /// personal spend. Pre-rename routers emitted `"team:<id>"`.
+        let billedTo: String?
+        /// Level the turn was actually served at; nil on routers that predate it.
+        let privacyLevel: OsaurusRouterPrivacyLevel?
 
         enum CodingKeys: String, CodingKey {
             case requestId = "request_id"
@@ -475,6 +936,62 @@ struct OsaurusRouterSummaryEvent: Decodable, Equatable, Sendable {
             case tokenSource = "token_source"
             case inputTokens = "input_tokens"
             case outputTokens = "output_tokens"
+            case cachedInputTokens = "cached_input_tokens"
+            case cacheWriteTokens = "cache_write_tokens"
+            case billedTo = "billed_to"
+            case privacy
+        }
+
+        private struct Privacy: Decodable {
+            let level: OsaurusRouterPrivacyLevel
+        }
+
+        init(
+            requestId: String?,
+            costMicro: String,
+            status: String,
+            tokenSource: String,
+            inputTokens: Int,
+            outputTokens: Int,
+            cachedInputTokens: Int = 0,
+            cacheWriteTokens: Int = 0,
+            billedTo: String?,
+            privacyLevel: OsaurusRouterPrivacyLevel? = nil
+        ) {
+            self.requestId = requestId
+            self.costMicro = costMicro
+            self.status = status
+            self.tokenSource = tokenSource
+            self.inputTokens = inputTokens
+            self.outputTokens = outputTokens
+            self.cachedInputTokens = cachedInputTokens
+            self.cacheWriteTokens = cacheWriteTokens
+            self.billedTo = billedTo
+            self.privacyLevel = privacyLevel
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            requestId = try c.decodeIfPresent(String.self, forKey: .requestId)
+            costMicro = try c.decode(String.self, forKey: .costMicro)
+            status = try c.decode(String.self, forKey: .status)
+            tokenSource = try c.decode(String.self, forKey: .tokenSource)
+            inputTokens = try c.decode(Int.self, forKey: .inputTokens)
+            outputTokens = try c.decode(Int.self, forKey: .outputTokens)
+            cachedInputTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cachedInputTokens) ?? 0)
+            cacheWriteTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cacheWriteTokens) ?? 0)
+            billedTo = try c.decodeIfPresent(String.self, forKey: .billedTo)
+            privacyLevel = (try? c.decodeIfPresent(Privacy.self, forKey: .privacy))?.level
+        }
+
+        /// The workspace id when this summary billed a workspace pool, nil otherwise.
+        var billedWorkspaceId: String? {
+            guard let billedTo else { return nil }
+            for prefix in ["workspace:", "team:"] where billedTo.hasPrefix(prefix) {
+                let id = String(billedTo.dropFirst(prefix.count))
+                return id.isEmpty ? nil : id
+            }
+            return nil
         }
     }
 
@@ -494,6 +1011,17 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
     public var tokenSource: String
     public var inputTokens: Int
     public var outputTokens: Int
+    /// Prompt-cache split reported by the upstream provider and billed by the
+    /// router at cache rates. Both are subsets of `inputTokens`. `0` = no
+    /// cache activity (or a pre-cache router / ledger row).
+    public var cachedInputTokens: Int
+    public var cacheWriteTokens: Int
+    /// `"workspace:<workspace_id>"` for pool spend; nil = personal. Optional so
+    /// ledger entries persisted before Workspaces existed keep decoding.
+    public var billedTo: String?
+    /// Privacy level the router reports it served the turn at; nil on older
+    /// routers and on ledger rows persisted before levels existed.
+    public var privacyLevel: OsaurusRouterPrivacyLevel?
 
     public init(
         requestId: String? = nil,
@@ -501,7 +1029,11 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
         status: String,
         tokenSource: String,
         inputTokens: Int,
-        outputTokens: Int
+        outputTokens: Int,
+        cachedInputTokens: Int = 0,
+        cacheWriteTokens: Int = 0,
+        billedTo: String? = nil,
+        privacyLevel: OsaurusRouterPrivacyLevel? = nil
     ) {
         self.requestId = requestId
         self.costMicro = costMicro
@@ -509,6 +1041,10 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
         self.tokenSource = tokenSource
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
+        self.cachedInputTokens = cachedInputTokens
+        self.cacheWriteTokens = cacheWriteTokens
+        self.billedTo = billedTo
+        self.privacyLevel = privacyLevel
     }
 
     init(_ summary: OsaurusRouterSummaryEvent.Summary) {
@@ -518,6 +1054,31 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
         self.tokenSource = summary.tokenSource
         self.inputTokens = summary.inputTokens
         self.outputTokens = summary.outputTokens
+        self.cachedInputTokens = summary.cachedInputTokens
+        self.cacheWriteTokens = summary.cacheWriteTokens
+        self.billedTo = summary.billedTo
+        self.privacyLevel = summary.privacyLevel
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case requestId, costMicro, status, tokenSource, inputTokens, outputTokens
+        case cachedInputTokens, cacheWriteTokens, billedTo, privacyLevel
+    }
+
+    /// Tolerates hints/ledger payloads persisted before the cache split
+    /// existed (fields absent → 0).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        requestId = try c.decodeIfPresent(String.self, forKey: .requestId)
+        costMicro = try c.decode(String.self, forKey: .costMicro)
+        status = try c.decode(String.self, forKey: .status)
+        tokenSource = try c.decode(String.self, forKey: .tokenSource)
+        inputTokens = try c.decode(Int.self, forKey: .inputTokens)
+        outputTokens = try c.decode(Int.self, forKey: .outputTokens)
+        cachedInputTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cachedInputTokens) ?? 0)
+        cacheWriteTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cacheWriteTokens) ?? 0)
+        billedTo = try c.decodeIfPresent(String.self, forKey: .billedTo)
+        privacyLevel = try c.decodeIfPresent(OsaurusRouterPrivacyLevel.self, forKey: .privacyLevel)
     }
 }
 

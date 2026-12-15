@@ -1,0 +1,152 @@
+{
+  "id": "workflow.map-inference-per-item",
+  "domain": "workflow",
+  "label": "workflow • map runs a model step once per item and keeps the results in order",
+  "query": "map runs a model step once per item and keeps the results in order",
+  "notes": "A map step runs one decide node per review, two at a time, and a code step counts the labels. Pins structured output inside a map body, concurrent model calls, and result order.",
+  "fixtures": {},
+  "expect": {
+    "workflow": {
+      "definition": {
+        "edges": [
+          {
+            "from": "each",
+            "to": "tally"
+          }
+        ],
+        "examples": [],
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "reviews": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "reviews"
+          ]
+        },
+        "model_slots": [],
+        "nodes": [
+          {
+            "id": "each",
+            "kind": "map",
+            "name": "Label Each",
+            "timeout": 300,
+            "output_schema": {},
+            "map": {
+              "items": "{{input.reviews}}",
+              "concurrency": 2,
+              "on_item_error": "fail",
+              "step": {
+                "kind": "inference",
+                "name": "Label One",
+                "input": {
+                  "review": "{{item}}"
+                },
+                "inference": {
+                  "instructions": "Is this product review positive or negative?",
+                  "mode": "decide",
+                  "model_slot": "labeler",
+                  "options": [
+                    "positive",
+                    "negative"
+                  ]
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "retry": {
+                  "backoff_seconds": 1,
+                  "max_attempts": 1
+                },
+                "timeout": 120
+              }
+            }
+          },
+          {
+            "id": "tally",
+            "kind": "code",
+            "name": "Tally",
+            "input": {
+              "labels": "{{nodes.each.output.items}}"
+            },
+            "timeout": 30,
+            "code": {
+              "network": [],
+              "secrets": [],
+              "timeout": 10,
+              "source": "async function run(input, ctx) {\n  const order = input.labels.map(l => l.choice).join(',');\n  return { order, positive: input.labels.filter(l => l.choice === 'positive').length, count: input.labels.length };\n}"
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "order": {
+                  "type": "string"
+                },
+                "positive": {
+                  "type": "number"
+                },
+                "count": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "order",
+                "positive",
+                "count"
+              ]
+            }
+          }
+        ],
+        "output": "{{nodes.tally.output}}",
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "string"
+            },
+            "positive": {
+              "type": "number"
+            },
+            "count": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "order",
+            "positive",
+            "count"
+          ]
+        },
+        "requirement_notes": {},
+        "secrets": []
+      },
+      "input": {
+        "reviews": [
+          "Love it. Best kettle I've owned, boils in a minute.",
+          "Broke after two days and support never answered.",
+          "Works exactly as described, would buy again."
+        ]
+      },
+      "nodeStatuses": {
+        "each": "done",
+        "tally": "done"
+      },
+      "outputValues": {
+        "order": [
+          "positive,negative,positive"
+        ],
+        "positive": [
+          2
+        ],
+        "count": [
+          3
+        ]
+      }
+    }
+  }
+}

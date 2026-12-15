@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ensure literals handed to parameters that get localized are in the catalog.
 
-`check-swift-catalog-keys.py` recognises five literal markers (`L("`,
+`check-swift-catalog-keys.py` recognises literal markers (`L("`,
 `Text(localized: "`, ...). It therefore cannot see a literal that is localized
 one call frame later:
 
@@ -25,14 +25,13 @@ and #2224 another 16; this check keeps the next one from shipping.
 Two passes:
 
   1. collect declarations that localize one of their own parameters -- a
-     `struct X: View` whose stored property reaches `LocalizedStringKey(...)`,
+     non-generic `struct X: View` whose stored property reaches `LocalizedStringKey(...)`,
      or a `func f(...)` that does the same with an argument;
   2. walk every call site of those declarations and look each literal argument
      up in the catalog.
 
-Only literals reaching a parameter proven to be localized in pass 1 are
-reported, so log messages, SF Symbol names and telemetry fields never enter the
-result.
+This is a source heuristic. It follows direct String arguments, not arbitrary
+expressions, overload resolution or additional forwarding layers.
 """
 
 from __future__ import annotations
@@ -56,106 +55,106 @@ FUNC_DECL = re.compile(
 )
 # `let title: String` / `var badge: String?` inside a type body
 STORED_PROP = re.compile(r"^\s*(?:let|var)\s+(\w+)\s*:\s*String\b", re.MULTILINE)
-LOCALIZED_USE = re.compile(r"LocalizedStringKey\(\s*(?:self\.)?(\w+)")
+LOCALIZED_USE = re.compile(r"\bLocalizedStringKey\(\s*(?:self\.)?(\w+)\s*\)")
+PRIVATE = re.compile(r"\b(?:private|fileprivate)\b")
+NON_CODE = re.compile(
+    r'//[^\n]*|/\*|(?P<hash>#+)(?P<quote>"""|").*?(?P=quote)(?P=hash)'
+    r'|""".*?"""|"(?:[^"\\\n]|\\[^\n])*"',
+    re.DOTALL,
+)
+BLOCK_COMMENT = re.compile(r"/\*|\*/")
+BRACE = re.compile(r"[{}]")
+DELIMITER = re.compile(r"[()[\]{},]")
+ARGUMENT = re.compile(r'\s*(?:(\w+)\s*:\s*)?("[^"]*"|true)\s*')
 
 # A literal that is not a UI string even though it reaches a localized
 # parameter: code samples, format fragments, and anything the catalog should
 # not carry. Kept beside the other i18n allowlist for the same reason.
 DEFAULT_ALLOWLIST = Path(__file__).resolve().parent / "localizing-params-allowlist.txt"
 
-MAX_BODY = 8000  # a View body or helper longer than this is not what we are looking for
-
 
 def source_files(root: Path):
     """Shipping Swift sources: no build products, no test targets."""
     for path in root.rglob("*.swift"):
-        parts = set(path.parts)
-        if ".build" in parts or "Tests" in parts:
+        relative = path.relative_to(root)
+        if ".build" in relative.parts or "Tests" in relative.parts:
             continue
         if path.name.endswith("Tests.swift"):
+            continue
+        # Same inspector-only fixtures excluded by lint-allowlist.txt.
+        if (
+            relative.parts[0] == "DevelopmentDesign"
+            or relative.as_posix() == "Views/DesignSystem/SettingsKitGallery.swift"
+        ):
             continue
         yield path
 
 
-def strip_comments(text: str) -> str:
-    """Blank out // and /* */ so commented-out call sites are not scanned."""
-    out, i, n = [], 0, len(text)
-    while i < n:
-        if text.startswith("//", i):
-            j = text.find("\n", i)
-            j = n if j == -1 else j
-            out.append(" " * (j - i))
-            i = j
-        elif text.startswith("/*", i):
-            j = text.find("*/", i + 2)
-            j = n if j == -1 else j + 2
-            out.append("".join(c if c == "\n" else " " for c in text[i:j]))
-            i = j
-        elif text[i] == '"':
-            j = i + 1
-            while j < n and text[j] != '"':
-                j += 2 if text[j] == "\\" else 1
-            out.append(text[i : j + 1])
-            i = j + 1
+def mask_non_code(text: str) -> str:
+    """Keep offsets and quotes so delimiters in strings and comments are inert."""
+    chunks, pos = [], 0
+    while match := NON_CODE.search(text, pos):
+        start, end = match.span()
+        chunks.append(text[pos:start])
+        if match.group() == "/*":
+            # Swift block comments can nest.
+            depth = 1
+            for delimiter in BLOCK_COMMENT.finditer(text, end):
+                depth += 1 if delimiter.group() == "/*" else -1
+                if not depth:
+                    end = delimiter.end()
+                    break
+            else:
+                end = len(text)
+        if match.group().startswith('"') and not match.group().startswith('"""'):
+            chunks.append('"' + " " * (end - start - 2) + '"')
         else:
-            out.append(text[i])
-            i += 1
-    return "".join(out)
+            chunks.append(re.sub(r"[^\n]", " ", text[start:end]))
+        pos = end
+    chunks.append(text[pos:])
+    return "".join(chunks)
 
 
 def brace_body(text: str, open_index: int) -> str:
-    depth, j = 0, open_index
-    limit = min(len(text), open_index + MAX_BODY)
-    while j < limit:
-        if text[j] == "{":
-            depth += 1
-        elif text[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[open_index : j + 1]
-        j += 1
-    return text[open_index:limit]
+    depth = 0
+    for brace in BRACE.finditer(text, open_index):
+        depth += 1 if brace.group() == "{" else -1
+        if not depth:
+            return text[open_index : brace.end()]
+    return ""
 
 
-def param_labels(params: str) -> list[tuple[str, str]]:
-    """[(call-site label, internal name)] for each String parameter.
-
-    `_ title: String` is positional, so its call-site label is "" and a literal
-    may appear as the first argument with no label.
-    """
+def param_labels(params: str) -> list[tuple[str | int, str]]:
+    """Map each String parameter's argument label or position to its local name."""
     out = []
-    for chunk in params.split(","):
-        chunk = chunk.strip()
-        if ":" not in chunk:
+    for index, chunk in enumerate(params.split(",")):
+        head, _, type_name = chunk.partition(":")
+        if not re.fullmatch(r"\s*String\??\s*", type_name.partition("=")[0]):
             continue
-        head, _, _type = chunk.partition(":")
         names = head.split()
         if not names:
             continue
-        if len(names) >= 2:
-            label, internal = names[0], names[1]
-            out.append(("" if label == "_" else label, internal))
-        else:
-            out.append((names[0], names[0]))
+        out.append((index if names[0] == "_" else names[0], names[-1]))
     return out
 
 
-def localizing_decls(root: Path) -> dict[str, set[str]]:
-    """name -> set of call-site labels whose literal becomes a catalog key.
-
-    "" in the set means the first positional argument is localized.
-    """
-    decls: dict[str, set[str]] = {}
+def localizing_decls(root: Path) -> dict[str, dict[Path | None, set[str | int]]]:
+    """Index localized arguments by name and file (None for shared helpers)."""
+    decls = {}
     for path in sorted(source_files(root)):
-        text = strip_comments(path.read_text(encoding="utf-8", errors="ignore"))
+        source = path.read_text(encoding="utf-8", errors="ignore")
+        if "LocalizedStringKey" not in source:
+            continue
+        text = mask_non_code(source)
 
         for match in TYPE_DECL.finditer(text):
-            body = brace_body(text, text.index("{", match.end() - 1))
+            body = brace_body(text, match.end() - 1)
             localized = set(LOCALIZED_USE.findall(body))
             props = set(STORED_PROP.findall(body))
             hit = localized & props
             if hit:
-                decls.setdefault(match.group(1), set()).update(hit)
+                scope = path if PRIVATE.search(match.group()) else None
+                decls.setdefault(match.group(1), {}).setdefault(scope, set()).update(hit)
 
         for match in FUNC_DECL.finditer(text):
             open_index = text.find("{", match.end())
@@ -169,11 +168,10 @@ def localizing_decls(root: Path) -> dict[str, set[str]]:
                 if internal in localized
             }
             if labels:
-                decls.setdefault(match.group(1), set()).update(labels)
+                scope = path if PRIVATE.search(match.group()) else None
+                decls.setdefault(match.group(1), {}).setdefault(scope, set()).update(labels)
     return decls
 
-
-LITERAL = r'"((?:[^"\\]|\\.)*)"'
 
 SIMPLE_SWIFT_ESCAPES = {
     "0": "\0",
@@ -220,41 +218,67 @@ def decode_swift_literal(literal: str) -> str:
     return "".join(out)
 
 
-def call_site_literals(root: Path, decls: dict[str, set[str]]) -> dict[str, list[str]]:
+def literal_arguments(code: str, start: int) -> dict[str | int, re.Match]:
+    """Read only top-level arguments of this call, including verbatim flags."""
+    depth = index = 0
+    args = {}
+    for token in DELIMITER.finditer(code, start):
+        char = token.group()
+        if char in "([{":
+            depth += 1
+        elif depth:
+            if char in ")]}":
+                depth -= 1
+        else:
+            match = ARGUMENT.fullmatch(code, start, token.start())
+            if match:
+                args[match.group(1) or index] = match
+            if char == ")":
+                return args
+            if char != ",":
+                break
+            start = token.end()
+            index += 1
+    return {}
+
+
+def call_site_literals(
+    root: Path, decls: dict[str, dict[Path | None, set[str | int]]]
+) -> dict[str, list[str]]:
     """literal -> ["path:line", ...] for every literal reaching a localized label."""
     if not decls:
         return {}
     # One alternation over every declaration name, so each file is scanned once
     # instead of once per declaration.
     call = re.compile(r"\b(" + "|".join(map(re.escape, sorted(decls))) + r")\s*\(")
-    decl_of = re.compile(r"(?:func|struct)\s+$")
     found: dict[str, list[str]] = {}
     for path in sorted(source_files(root)):
-        text = strip_comments(path.read_text(encoding="utf-8", errors="ignore"))
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if not call.search(text):
+            continue
+        code = mask_non_code(text)
         newlines = None
-        for match in call.finditer(text):
-            name = match.group(1)
-            # a declaration is not a call site
-            if decl_of.search(text[max(0, match.start() - 12) : match.start()]):
+        for match in call.finditer(code):
+            scopes = decls[match.group(1)]
+            labels = scopes.get(None, set()) | scopes.get(path, set())
+            if not labels:
                 continue
-            window = text[match.end() : match.end() + 400]
-            hits = []
-            for label in decls[name]:
-                if label == "":
-                    first = re.match(r"\s*" + LITERAL, window)
-                    if first:
-                        hits.append(first.group(1))
-                else:
-                    labelled = re.search(re.escape(label) + r"\s*:\s*" + LITERAL, window)
-                    if labelled:
-                        hits.append(labelled.group(1))
-            if not hits:
+            args = literal_arguments(code, match.end())
+            flags = {key for key, arg in args.items() if arg.group(2) == "true"}
+            if "verbatim" in flags:
                 continue
-            if newlines is None:
-                newlines = [i for i, c in enumerate(text) if c == "\n"]
-            line = bisect.bisect_right(newlines, match.start()) + 1
-            for literal in hits:
-                literal = decode_swift_literal(literal)
+            for label, arg in args.items():
+                if label not in labels or label in flags:
+                    continue
+                if isinstance(label, str):
+                    flag = "verbatim" + label[0].upper() + label[1:]
+                    if flag in flags:
+                        continue
+                start, end = arg.span(2)
+                literal = decode_swift_literal(text[start + 1 : end - 1])
+                if newlines is None:
+                    newlines = [i for i, c in enumerate(text) if c == "\n"]
+                line = bisect.bisect_right(newlines, start) + 1
                 found.setdefault(literal, []).append(f"{path}:{line}")
     return found
 

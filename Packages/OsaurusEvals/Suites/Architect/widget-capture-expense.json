@@ -1,0 +1,106 @@
+{
+  "id": "architect.widget-capture-expense",
+  "domain": "architect",
+  "label": "architect • a capture widget: a small form that runs the workflow with what was typed",
+  "query": "Put a small form on my Home where I type the amount and a note and press Log to run this.",
+  "notes": "Preset coverage: capture. The harness installs \"Log Expense\" (inputs `amount` and `note`) and opens it. Pins a capture widget asking for the workflow's own input fields, the step kept, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/expenses/log",
+            "body": {
+              "id": "exp_318",
+              "month_total": 412.75
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Log Expense",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "title": "Amount",
+                "description": "How much, in dollars."
+              },
+              "note": {
+                "type": "string",
+                "title": "Note",
+                "description": "What it was for."
+              }
+            },
+            "x-order": [
+              "amount",
+              "note"
+            ]
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "log",
+              "kind": "http",
+              "name": "Log Expense",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/expenses/log",
+                "query": {
+                  "amount": "{{input.amount}}",
+                  "note": "{{input.note}}"
+                }
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "id": "{{nodes.log.output.body.id}}",
+            "month_total": "{{nodes.log.output.body.month_total}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "title": "Expense ID"
+              },
+              "month_total": {
+                "type": "number",
+                "title": "This month (USD)"
+              }
+            },
+            "required": [
+              "id",
+              "month_total"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "log"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "capture",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

@@ -4,20 +4,19 @@
 //
 //  Aggregates installed Claude-plugin artifacts (skills, schedules, slash
 //  commands, MCP providers) plus the rich manifest snapshots persisted by
-//  `ClaudePluginManifestStore`. The Plugins tab renders one
-//  `ClaudePluginCard` per entry alongside its existing native
-//  `PluginCard`s, and `ClaudePluginDetailView` consumes the per-item
+//  `ClaudePluginManifestStore`. The Skills page renders one pack row
+//  per entry, and `ClaudePluginDetailView` consumes the per-item
 //  projection arrays (`InstalledClaude{Skill,Schedule,Command,MCP}`)
 //  to render rich preview popovers inside its Components section.
 //
 //  Responsibilities:
 //   - Reads manifest snapshots from disk for descriptive metadata.
-//   - Joins live records from the four managers so the card surfaces
+//   - Joins live records from the four managers so the pack row surfaces
 //     accurate "N skills / M MCP" counts and the detail view can list
 //     each individual item with its preview-driving fields.
 //   - Probes the source repo for newer versions (`plugin.json.version`
 //     > marketplace > git SHA) and surfaces an `Update` affordance on
-//     the card.
+//     the pack row.
 //
 
 import Foundation
@@ -47,10 +46,10 @@ public enum ClaudePluginArtifactKind: CaseIterable, Sendable {
     // SwiftUI files), so internal visibility is sufficient.
     func tint(_ theme: any ThemeProtocol) -> Color {
         switch self {
-        case .skill: return theme.accentColor
-        case .schedule: return .orange
-        case .command: return .blue
-        case .mcp: return .purple
+        case .skill: return theme.action.primary.default.background
+        case .schedule: return theme.dataInk(.orange)
+        case .command: return theme.dataInk(.blue)
+        case .mcp: return theme.dataInk(.purple)
         }
     }
 
@@ -302,6 +301,7 @@ extension SlashCommandKind {
         case .template: return "Template"
         case .action: return "Action"
         case .skill: return "Skill"
+        case .workflow: return "Workflow"
         }
     }
 }
@@ -309,6 +309,17 @@ extension SlashCommandKind {
 /// Card-ready view-model for an installed Claude plugin. Combines the
 /// persisted manifest snapshot with live counts, the per-artifact
 /// projection arrays the detail view uses, and version-update status.
+extension MCPProvider {
+    /// Name of the skill pack that added a connection, for its label in the
+    /// connection lists. Nil for connections a person added.
+    @MainActor
+    static func packName(for pluginId: String?) -> String? {
+        guard let pluginId, ClaudePluginInstalled.isClaudePluginId(pluginId) else { return nil }
+        return ClaudePluginManifestStore.load(pluginId: pluginId)?.displayName
+            ?? ClaudePluginInstalled.derivedDisplayName(from: pluginId)
+    }
+}
+
 public struct ClaudePluginInstalled: Identifiable, Equatable, Sendable {
     public let pluginId: String
     /// Persisted snapshot — may be `nil` for plugins installed before
@@ -320,6 +331,9 @@ public struct ClaudePluginInstalled: Identifiable, Equatable, Sendable {
     public let schedules: [InstalledClaudeSchedule]
     public let commands: [InstalledClaudeCommand]
     public let mcps: [InstalledClaudeMCP]
+    /// Custom agents made from the pack's `agents/*.md` files that name no
+    /// schedule. They answer for declared agents just as schedules do.
+    public let agentCount: Int
     public let availableVersion: String?
 
     public init(
@@ -330,6 +344,7 @@ public struct ClaudePluginInstalled: Identifiable, Equatable, Sendable {
         schedules: [InstalledClaudeSchedule] = [],
         commands: [InstalledClaudeCommand] = [],
         mcps: [InstalledClaudeMCP] = [],
+        agentCount: Int = 0,
         availableVersion: String? = nil
     ) {
         self.pluginId = pluginId
@@ -339,6 +354,7 @@ public struct ClaudePluginInstalled: Identifiable, Equatable, Sendable {
         self.schedules = schedules
         self.commands = commands
         self.mcps = mcps
+        self.agentCount = agentCount
         self.availableVersion = availableVersion
     }
 
@@ -374,7 +390,7 @@ public struct ClaudePluginInstalled: Identifiable, Equatable, Sendable {
         let declared = declaredCounts
         return ClaudePluginArtifactCounts(
             skill: max(declared.skill - counts.skill, 0),
-            schedule: max(declared.schedule - counts.schedule, 0),
+            schedule: max(declared.schedule - counts.schedule - agentCount, 0),
             command: max(declared.command - counts.command, 0),
             mcp: max(declared.mcp - counts.mcp, 0)
         )
@@ -442,7 +458,7 @@ public final class InstalledClaudePluginsAggregator: ObservableObject {
     @Published public private(set) var isCheckingForUpdates: Bool = false
 
     private let skillManager: SkillManager
-    private let scheduleManager: ScheduleManager
+    private let eventManager: EventManager
     private let slashCommands: SlashCommandRegistry
     private let mcpManager: MCPProviderManager
 
@@ -452,12 +468,12 @@ public final class InstalledClaudePluginsAggregator: ObservableObject {
 
     public init(
         skillManager: SkillManager = .shared,
-        scheduleManager: ScheduleManager = .shared,
+        eventManager: EventManager = .shared,
         slashCommands: SlashCommandRegistry = .shared,
         mcpManager: MCPProviderManager = .shared
     ) {
         self.skillManager = skillManager
-        self.scheduleManager = scheduleManager
+        self.eventManager = eventManager
         self.slashCommands = slashCommands
         self.mcpManager = mcpManager
         Task { @MainActor [weak self] in
@@ -472,9 +488,10 @@ public final class InstalledClaudePluginsAggregator: ObservableObject {
         let result = Self.buildPlugins(
             snapshots: ClaudePluginManifestStore.all(),
             skills: skillManager.skills,
-            schedules: scheduleManager.schedules,
+            schedules: eventManager.events.filter { $0.sourceKind == .schedule },
             commands: slashCommands.customCommands,
             providers: mcpManager.configuration.providers,
+            agentPluginIds: AgentManager.shared.agents.compactMap(\.pluginId),
             availableVersions: availableVersions
         )
 
@@ -494,11 +511,16 @@ public final class InstalledClaudePluginsAggregator: ObservableObject {
     public nonisolated static func buildPlugins(
         snapshots: [ClaudePluginManifestSnapshot],
         skills: [Skill],
-        schedules: [Schedule],
+        schedules: [OsaurusEvent],
         commands: [SlashCommand],
         providers: [MCPProvider],
+        agentPluginIds: [String] = [],
         availableVersions: [String: String] = [:]
     ) -> [ClaudePluginInstalled] {
+        var agentCounts: [String: Int] = [:]
+        for id in agentPluginIds where ClaudePluginInstalled.isClaudePluginId(id) {
+            agentCounts[id, default: 0] += 1
+        }
         var snapshotById: [String: ClaudePluginManifestSnapshot] = [:]
         for snap in snapshots {
             snapshotById[snap.pluginId] = snap
@@ -542,7 +564,7 @@ public final class InstalledClaudePluginsAggregator: ObservableObject {
             }
         }
         for schedule in schedules {
-            let pluginId = schedule.parameters[ScheduleManager.pluginIdParameterKey]
+            let pluginId = schedule.parameters[OsaurusEvent.pluginIdParameterKey]
             bump(pluginId, \.schedule)
             if let pluginId,
                 ClaudePluginInstalled.isClaudePluginId(pluginId)
@@ -551,11 +573,11 @@ public final class InstalledClaudePluginsAggregator: ObservableObject {
                     InstalledClaudeSchedule(
                         id: schedule.id,
                         name: schedule.name,
-                        frequencyText: schedule.frequency.displayDescription,
+                        frequencyText: schedule.sourceSummary,
                         nextRunText: schedule.nextRunDescription,
                         isEnabled: schedule.isEnabled,
-                        instructions: schedule.instructions,
-                        folderPath: schedule.folderPath,
+                        instructions: schedule.action.agent?.instructions ?? "",
+                        folderPath: schedule.action.agent?.folderPath,
                         lastRunAt: schedule.lastRunAt
                     )
                 )
@@ -619,6 +641,7 @@ public final class InstalledClaudePluginsAggregator: ObservableObject {
                 schedules: (perPluginSchedules[id] ?? []).sorted { byName($0.name, $1.name) },
                 commands: (perPluginCommands[id] ?? []).sorted { byName($0.name, $1.name) },
                 mcps: (perPluginMCPs[id] ?? []).sorted { byName($0.name, $1.name) },
+                agentCount: agentCounts[id] ?? 0,
                 availableVersion: availableVersions[id]
             )
         }

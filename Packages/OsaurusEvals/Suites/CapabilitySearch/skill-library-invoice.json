@@ -1,0 +1,30 @@
+{
+  "id": "capability_search.skill-library-invoice",
+  "domain": "capability_search",
+  "label": "capability search • skill library • invoice",
+  "query": "match these supplier invoices against our purchase orders and flag anything that doesn't line up",
+  "notes": "Large-library precision at the production skills topK of 3 (CapabilitiesDiscoverTool shows the agent 3 skills): 44 extra skills from Fixtures/SkillLibrary sit beside the built-ins, installed through SkillManager.installSkill(fromDirectory:) like a catalog add and removed after the case. The finance neighbors (expense reports, receipts) may also be accepted; off-domain skills must not.",
+  "fixtures": {
+    "seedSkillsDirectory": "SkillLibrary"
+  },
+  "expect": {
+    "capabilitySearch": {
+      "topK": 3,
+      "expectedSkills": {
+        "anyOf": [
+          "Invoice Reconciler"
+        ],
+        "minMatches": 1
+      },
+      "forbiddenSkills": [
+        "Recipe Scaler",
+        "Workout Planner",
+        "Travel Itinerary",
+        "Language Tutor"
+      ],
+      "topSkill": [
+        "Invoice Reconciler"
+      ]
+    }
+  }
+}

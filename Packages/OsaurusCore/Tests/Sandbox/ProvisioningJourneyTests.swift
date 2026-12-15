@@ -25,6 +25,21 @@
     @Suite("Provisioning Journey")
     struct ProvisioningJourneyTests {
 
+        // MARK: - Overall progress
+
+        @Test
+        func overallFraction_weighsStepsEqually() {
+            #expect(ProvisioningJourney().overallFraction == nil)
+            let journey = ProvisioningJourney(steps: [
+                .init(id: .downloadKernel, label: "", status: .skipped),
+                .init(id: .downloadInitFS, label: "", status: .completed),
+                .init(id: .createContainer, label: "", status: .inProgress, progress: 0.5),
+                .init(id: .startBridge, label: "", status: .inProgress),
+                .init(id: .startContainer, label: "", status: .pending),
+            ])
+            #expect(journey.overallFraction == 2.5 / 5)
+        }
+
         // MARK: - SandboxConfiguration coding
 
         @Test
@@ -46,6 +61,27 @@
             #expect(config.cpus == 2)
             #expect(config.memoryGB == 4)
             #expect(config.lastBootDurations == nil)
+        }
+
+        @Test
+        func decode_legacyConfigWithoutSetupComplete_preservesUpgradedInstall() throws {
+            let json =
+                """
+                {
+                  "cpus": 2,
+                  "memoryGB": 4,
+                  "network": "outbound",
+                  "autoStart": true
+                }
+                """
+            let config = try JSONDecoder().decode(
+                SandboxConfiguration.self,
+                from: Data(json.utf8)
+            )
+            // Config files written before setupComplete existed came from an
+            // already provisioned install; treating them as fresh would
+            // suppress the expected warm start after upgrade.
+            #expect(config.setupComplete)
         }
 
         @Test
@@ -152,6 +188,19 @@
                 ]
             )
             #expect(journey.remainingTotalSeconds == 16)
+        }
+
+        @Test
+        func remainingTotalSeconds_overlapsConcurrentSteps() {
+            let journey = ProvisioningJourney(
+                steps: [
+                    ProvisioningStepState(id: .downloadInitFS, label: "i", status: .inProgress, etaSeconds: 12),
+                    ProvisioningStepState(id: .createContainer, label: "c", status: .inProgress, etaSeconds: 30),
+                    ProvisioningStepState(id: .startContainer, label: "s", status: .pending, etaSeconds: 4),
+                ]
+            )
+            // Parallel downloads finish together: the longest one counts once.
+            #expect(journey.remainingTotalSeconds == 34)
         }
 
         @Test

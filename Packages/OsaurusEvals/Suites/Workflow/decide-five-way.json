@@ -1,0 +1,274 @@
+{
+  "id": "workflow.decide-five-way",
+  "domain": "workflow",
+  "label": "workflow • decide node picks one of five options and only that branch runs",
+  "query": "decide node picks one of five options and only that branch runs",
+  "notes": "A decide node with five options routes to one of five code branches. Pins that the choice is one of the listed values exactly and that the four other branches are skipped.",
+  "fixtures": {},
+  "expect": {
+    "workflow": {
+      "definition": {
+        "edges": [
+          {
+            "from": "triage",
+            "to": "billing",
+            "when": {
+              "op": "equals",
+              "path": "choice",
+              "value": "billing"
+            }
+          },
+          {
+            "from": "triage",
+            "to": "bug_report",
+            "when": {
+              "op": "equals",
+              "path": "choice",
+              "value": "bug_report"
+            }
+          },
+          {
+            "from": "triage",
+            "to": "feature_request",
+            "when": {
+              "op": "equals",
+              "path": "choice",
+              "value": "feature_request"
+            }
+          },
+          {
+            "from": "triage",
+            "to": "account_access",
+            "when": {
+              "op": "equals",
+              "path": "choice",
+              "value": "account_access"
+            }
+          },
+          {
+            "from": "triage",
+            "to": "other",
+            "when": {
+              "op": "equals",
+              "path": "choice",
+              "value": "other"
+            }
+          }
+        ],
+        "examples": [],
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "email"
+          ]
+        },
+        "model_slots": [],
+        "nodes": [
+          {
+            "id": "triage",
+            "kind": "inference",
+            "name": "Triage",
+            "inference": {
+              "instructions": "Classify the support email. billing: charges, invoices, refunds. bug_report: something in the product is broken. feature_request: asks for something the product does not do. account_access: cannot sign in, password, locked out. other: anything else.",
+              "mode": "decide",
+              "model_slot": "triage",
+              "options": [
+                "billing",
+                "bug_report",
+                "feature_request",
+                "account_access",
+                "other"
+              ]
+            },
+            "input": {
+              "email": "{{input.email}}"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "retry": {
+              "backoff_seconds": 1,
+              "max_attempts": 1
+            },
+            "timeout": 120
+          },
+          {
+            "id": "billing",
+            "kind": "code",
+            "name": "Queue billing",
+            "input": {
+              "email": "{{input.email}}"
+            },
+            "timeout": 30,
+            "code": {
+              "network": [],
+              "secrets": [],
+              "timeout": 10,
+              "source": "async function run(input, ctx) {\n  return { queue: \"billing-queue\" };\n}"
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "queue"
+              ]
+            }
+          },
+          {
+            "id": "bug_report",
+            "kind": "code",
+            "name": "Queue bug_report",
+            "input": {
+              "email": "{{input.email}}"
+            },
+            "timeout": 30,
+            "code": {
+              "network": [],
+              "secrets": [],
+              "timeout": 10,
+              "source": "async function run(input, ctx) {\n  return { queue: \"bug_report-queue\" };\n}"
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "queue"
+              ]
+            }
+          },
+          {
+            "id": "feature_request",
+            "kind": "code",
+            "name": "Queue feature_request",
+            "input": {
+              "email": "{{input.email}}"
+            },
+            "timeout": 30,
+            "code": {
+              "network": [],
+              "secrets": [],
+              "timeout": 10,
+              "source": "async function run(input, ctx) {\n  return { queue: \"feature_request-queue\" };\n}"
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "queue"
+              ]
+            }
+          },
+          {
+            "id": "account_access",
+            "kind": "code",
+            "name": "Queue account_access",
+            "input": {
+              "email": "{{input.email}}"
+            },
+            "timeout": 30,
+            "code": {
+              "network": [],
+              "secrets": [],
+              "timeout": 10,
+              "source": "async function run(input, ctx) {\n  return { queue: \"account_access-queue\" };\n}"
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "queue"
+              ]
+            }
+          },
+          {
+            "id": "other",
+            "kind": "code",
+            "name": "Queue other",
+            "input": {
+              "email": "{{input.email}}"
+            },
+            "timeout": 30,
+            "code": {
+              "network": [],
+              "secrets": [],
+              "timeout": 10,
+              "source": "async function run(input, ctx) {\n  return { queue: \"other-queue\" };\n}"
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "queue"
+              ]
+            }
+          }
+        ],
+        "output": {
+          "category": "{{nodes.triage.output.choice}}",
+          "queue": "{{nodes.account_access.output.queue}}"
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": "string"
+            },
+            "queue": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "category",
+            "queue"
+          ]
+        },
+        "requirement_notes": {},
+        "secrets": []
+      },
+      "input": {
+        "email": "I reset my password twice this morning and the sign-in page still says my account is locked. I can't get in at all."
+      },
+      "nodeStatuses": {
+        "triage": "done",
+        "account_access": "done",
+        "billing": "skipped",
+        "bug_report": "skipped",
+        "feature_request": "skipped",
+        "other": "skipped"
+      },
+      "outputValues": {
+        "category": [
+          "account_access"
+        ],
+        "queue": [
+          "account_access-queue"
+        ]
+      }
+    }
+  }
+}

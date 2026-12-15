@@ -14,6 +14,72 @@ struct LocalGenerationDefaultsTests {
         LocalGenerationDefaults.parse(data: Data(json.utf8))
     }
 
+    @Test("Invalidation during an in-flight read retries instead of returning or caching stale defaults")
+    func invalidatedReadCannotPublish() {
+        let cache = LocalGenerationDefaults.Cache()
+        var loads = 0
+        let resolved = cache.resolve(key: "model", load: {
+            loads += 1
+            if loads == 1 {
+                // Deterministic interleaving: metadata changes after the old read
+                // started but before it publishes, exactly as a concurrent repair.
+                cache.invalidate()
+                return .init(maxTokens: 128, temperature: 0.2)
+            }
+            return .init(maxTokens: 256, temperature: 0.7)
+        }, shouldCache: { _ in true })
+        #expect(loads == 2)
+        #expect(resolved.maxTokens == 256)
+        #expect(resolved.temperature == 0.7)
+        let hit = cache.resolve(key: "model", load: { Issue.record("Expected fresh cache hit"); return .empty },
+            shouldCache: { _ in true })
+        #expect(hit == resolved)
+    }
+
+    @Test("Cold-scan misses do not survive discovery and invalidation reloads cached values")
+    func provisionalMissAndReload() {
+        let cache = LocalGenerationDefaults.Cache()
+        #expect(cache.resolve(key: "model", load: { .empty }, shouldCache: { _ in false }) == .empty)
+        let fresh = LocalGenerationDefaults.Defaults(maxTokens: 64)
+        #expect(cache.resolve(key: "model", load: { fresh }, shouldCache: { _ in true }) == fresh)
+        cache.invalidate()
+        let updated = LocalGenerationDefaults.Defaults(maxTokens: 96)
+        #expect(cache.resolve(key: "model", load: { updated }, shouldCache: { _ in true }) == updated)
+    }
+
+    @Test("Output aliases accept only positive integers and prefer max_new_tokens")
+    func outputTokenAliases() throws {
+        let rows: [(String, Int?)] = [
+            (#"{"max_tokens":1048576}"#, 1048576),
+            (#"{"max_tokens":12,"max_new_tokens":24}"#, 24),
+            (#"{"max_tokens":12,"max_new_tokens":null}"#, 12),
+            (#"{"max_tokens":12,"max_new_tokens":0}"#, 12),
+            (#"{"max_tokens":12,"max_new_tokens":-4}"#, 12),
+            (#"{"max_tokens":12,"max_new_tokens":true}"#, 12),
+            (#"{"max_tokens":12,"max_new_tokens":1.5}"#, 12),
+            (#"{"max_tokens":12,"max_new_tokens":"24"}"#, 12),
+            (#"{"max_tokens":1.0}"#, 1),
+            (#"{"max_tokens":0}"#, nil),
+            (#"{"max_tokens":-1}"#, nil),
+            (#"{"max_tokens":true}"#, nil),
+            (#"{"max_tokens":1.5}"#, nil),
+            (#"{"max_tokens":"12"}"#, nil),
+            (#"{"max_tokens":9223372036854775808}"#, nil),
+            (#"{"max_length":42}"#, nil),
+            (#"{}"#, nil),
+        ]
+        for (json, expected) in rows {
+            let data = Data(json.utf8)
+            #expect(LocalGenerationDefaults.parse(data: data).maxTokens == expected, "\(json)")
+            let sampling = try JSONSerialization.jsonObject(with: data)
+            let jang = try JSONSerialization.data(withJSONObject: ["chat": ["sampling_defaults": sampling]])
+            #expect(LocalGenerationDefaults.parseJangConfig(data: jang).maxTokens == expected, "\(json)")
+        }
+        let parsed = Self.defaults(fromJSON: #"{"max_tokens":true,"temperature":0.7,"top_k":32}"#)
+        #expect(parsed.temperature == 0.7)
+        #expect(parsed.topK == 32)
+    }
+
     @Test("Gemma-4 26B-A4B-it: temperature=1.0, top_k=64, top_p=0.95")
     func gemma4() {
         // Copied verbatim from
@@ -1067,6 +1133,158 @@ struct LocalGenerationDefaultsTests {
         }
     }
 
+    // MARK: - Ornith 1.5 35B MTP safety migration
+
+    private func makeOrnithMTPFixture(
+        name: String,
+        modelType: String = "qwen3_5_moe",
+        architecture: String = "Qwen3_5MoeForConditionalGeneration",
+        declaresMTP: Bool = true,
+        tuning: String? = #"{"native_mtp":{"best_depth":1,"validated":true,"output_equivalent":true,"note":"preserve me"}}"#
+    ) throws -> URL {
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("\(name)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        try """
+        {"model_type":"\(modelType)","architectures":["\(architecture)"]}
+        """.write(
+            to: tmp.appendingPathComponent("config.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try """
+        {"runtime":{"bundle_has_mtp":\(declaresMTP)},"mtp":{"artifact_available":\(declaresMTP)}}
+        """.write(
+            to: tmp.appendingPathComponent("jang_config.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+        if let tuning {
+            try tuning.write(
+                to: tmp.appendingPathComponent("vmlx_mtp_tuning.json"),
+                atomically: true,
+                encoding: .utf8
+            )
+        }
+        return tmp
+    }
+
+    @Test(
+        "only Ornith 1.5 35B quant bundles receive the manual MTP block",
+        arguments: ["JANG_4M", "JANG_6M", "MXFP8"]
+    )
+    func ornith15A3BMigrationIsExactAndIdempotent(quant: String) throws {
+        let tmp = try makeOrnithMTPFixture(
+            name: "Ornith-1.5-35B-A3B-UNCENSORED-\(quant)"
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let changed = try LocalGenerationDefaults
+            .repairOrnith15A3BManualMTPBlockIfNeeded(
+                at: tmp,
+                modelName: "dealign.ai/Ornith-1.5-35B-A3B-UNCENSORED-\(quant)"
+            )
+        #expect(changed)
+
+        let data = try Data(contentsOf: tmp.appendingPathComponent("vmlx_mtp_tuning.json"))
+        let root = try #require(
+            try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        let native = try #require(root["native_mtp"] as? [String: Any])
+        #expect(native["blocked"] as? Bool == true)
+        #expect(native["manual_blocked"] as? Bool == true)
+        #expect((native["best_depth"] as? NSNumber)?.intValue == 1)
+        #expect(native["note"] as? String == "preserve me")
+
+        let second = try LocalGenerationDefaults
+            .repairOrnith15A3BManualMTPBlockIfNeeded(
+                at: tmp,
+                modelName: "Ornith 1.5 35B A3B \(quant)"
+            )
+        #expect(!second)
+    }
+
+    @Test(
+        "neighboring MTP families and Ornith 9B are never stamped",
+        arguments: [
+            "Ornith-1.5-9B-JANG_4M",
+            "Ornith-1.0-35B-A3B-JANG_4M",
+            "Qwen3.8-27B-JANG_6D",
+            "Qwen3.8-Flash-Next-JANG_4M",
+        ]
+    )
+    func ornithMigrationLeavesEveryControlUntouched(name: String) throws {
+        let tmp = try makeOrnithMTPFixture(name: name)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let before = try Data(contentsOf: tmp.appendingPathComponent("vmlx_mtp_tuning.json"))
+
+        let changed = try LocalGenerationDefaults
+            .repairOrnith15A3BManualMTPBlockIfNeeded(at: tmp, modelName: name)
+        let after = try Data(contentsOf: tmp.appendingPathComponent("vmlx_mtp_tuning.json"))
+        #expect(!changed)
+        #expect(after == before)
+    }
+
+    @Test("a deceptive Ornith 35B name cannot stamp a different architecture")
+    func ornithMigrationRequiresExactRuntimeArchitecture() throws {
+        let tmp = try makeOrnithMTPFixture(
+            name: "Ornith-1.5-35B-A3B-JANG_4M",
+            modelType: "qwen4_exp",
+            architecture: "Qwen4ExpForConditionalGeneration"
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let before = try Data(contentsOf: tmp.appendingPathComponent("vmlx_mtp_tuning.json"))
+
+        let changed = try LocalGenerationDefaults
+            .repairOrnith15A3BManualMTPBlockIfNeeded(
+                at: tmp,
+                modelName: "Ornith-1.5-35B-A3B-JANG_4M"
+            )
+        #expect(!changed)
+        #expect(
+            try Data(contentsOf: tmp.appendingPathComponent("vmlx_mtp_tuning.json"))
+                == before)
+    }
+
+    @Test("an exact old bundle without a tuning file gets one safety sidecar")
+    func ornithMigrationCreatesMissingTuningSidecarFromMTPEvidence() throws {
+        let tmp = try makeOrnithMTPFixture(
+            name: "Ornith-1.5-35B-A3B-JANG_4M",
+            tuning: nil
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        #expect(
+            try LocalGenerationDefaults.repairOrnith15A3BManualMTPBlockIfNeeded(
+                at: tmp,
+                modelName: "dealign.ai/Ornith-1.5-35B-A3B-JANG_4M"
+            ))
+        let root = try #require(
+            try JSONSerialization.jsonObject(
+                with: Data(contentsOf: tmp.appendingPathComponent("vmlx_mtp_tuning.json"))
+            ) as? [String: Any]
+        )
+        let native = try #require(root["native_mtp"] as? [String: Any])
+        #expect(native["blocked"] as? Bool == true)
+        #expect(native["manual_blocked"] as? Bool == true)
+    }
+
+    @Test("an exact bundle with malformed tuning fails instead of enabling MTP")
+    func ornithMigrationFailsClosedOnMalformedTuning() throws {
+        let tmp = try makeOrnithMTPFixture(
+            name: "Ornith-1.5-35B-A3B-JANG_4M",
+            tuning: "{not-json"
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        #expect(throws: (any Error).self) {
+            _ = try LocalGenerationDefaults.repairOrnith15A3BManualMTPBlockIfNeeded(
+                at: tmp,
+                modelName: "Ornith-1.5-35B-A3B-JANG_4M"
+            )
+        }
+    }
+
     // MARK: - vmlx parity
 
     /// vmlx's `GenerationConfigFile` decodes `presence_penalty` and
@@ -1103,13 +1321,9 @@ struct LocalGenerationDefaultsTests {
         #expect(d.frequencyPenalty == 0.0)
     }
 
-    /// Pins the covered key set against vmlx's `GenerationConfigFile`. This is a
-    /// hand-mirrored decoder, which is exactly why it drifted: vmlx gained two
-    /// keys and nothing here failed. `suppress_tokens` is the one vmlx decodes
-    /// that osaurus still does not adopt — named here rather than left silent,
-    /// because an omission nobody can see is how this happened the first time.
-    /// It has no sink in `makeGenerateParameters`, so wiring it would be inert.
-    @Test("every sampling key vmlx decodes is either adopted or named as a gap")
+    /// The app resolves bundle defaults itself rather than using the engine's
+    /// generation-config initializer. Keep the mirrored sampler fields aligned.
+    @Test("every sampling key vmlx decodes is adopted")
     func vmlxParity() {
         let d = Self.defaults(
             fromJSON: #"""
@@ -1130,6 +1344,6 @@ struct LocalGenerationDefaultsTests {
         #expect(d.doSample == true)
         #expect(d.presencePenalty == 1.5)
         #expect(d.frequencyPenalty == 0.5)
-        // KNOWN GAP: suppress_tokens — adopt here once a sink exists.
+        #expect(d.suppressTokens == [11, 22])
     }
 }

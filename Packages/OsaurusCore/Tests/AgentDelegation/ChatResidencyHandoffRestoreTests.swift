@@ -18,12 +18,149 @@ import Testing
 
 @Suite(.serialized)
 struct ChatResidencyHandoffRestoreTests {
+    @Test("active file-cache pages remain reclaimable after a child run", arguments: [4096, 16384])
+    func activeFileCacheRemainsReclaimable(page: Int64) {
+        let gib: Int64 = 1 << 30
+        // Free includes 1 GiB speculative, also present in file-backed.
+        // Reclaim 3 + 7 + 1 - 1 = 10 GiB without counting that overlap twice.
+        let result = ChatResidencyHandoff.reclaimableMemoryBytes(
+            physicalBytes: 16 * gib,
+            pageSize: page,
+            freePages: 3 * gib / page,
+            fileBackedPages: 7 * gib / page,
+            purgeablePages: gib / page,
+            speculativePages: gib / page
+        )
+        #expect(result == 10 * gib)
+    }
+
+    @Test("anonymous and compressed capacity is not added to reclaimable pages")
+    func unreclaimablePagesRemainCharged() {
+        let gib: Int64 = 1 << 30
+        let page: Int64 = 16 << 10
+        let result = ChatResidencyHandoff.reclaimableMemoryBytes(
+            physicalBytes: 16 * gib,
+            pageSize: page,
+            freePages: gib / page,
+            fileBackedPages: 4 * gib / page,
+            purgeablePages: gib / page,
+            speculativePages: gib / page
+        )
+        #expect(result == 5 * gib)
+    }
+
+    @Test("native host snapshot remains nonzero without using the internal aggregate")
+    func nativeHostSnapshot() {
+        // Actual 128 GiB / 16 KiB host; internal_page_count was 11,664,556,
+        // exceeding physical RAM. Only the disjoint reclaimable classes apply.
+        let result = ChatResidencyHandoff.reclaimableMemoryBytes(
+            physicalBytes: 128 << 30,
+            pageSize: 16384,
+            freePages: 3_239_526,
+            fileBackedPages: 2_453_289,
+            purgeablePages: 70_942,
+            speculativePages: 134_556
+        )
+        #expect(result == 92_228_829_184)
+    }
+
+    @Test("invalid or overflowing host counters retain zero capacity")
+    func invalidHostCountersFailClosed() {
+        let invalid: [(physical: Int64, page: Int64, free: Int64, file: Int64, purge: Int64, spec: Int64)] = [
+            (0, 4096, 1, 0, 0, 0),
+            (16384, 0, 1, 0, 0, 0),
+            (16384, 4096, -1, 0, 0, 0),
+            (16384, 4096, 1, -1, 0, 0),
+            (16384, 4096, 1, 0, -1, 0),
+            (16384, 4096, 1, 0, 0, -1),
+            (16384, 4096, 0, 1, 0, 1),
+            (16384, 4096, 1, 0, 0, 1),
+            (Int64.max, 1, Int64.max, 1, 0, 0),
+            (Int64.max, 1, 1, Int64.max - 1, 1, 0),
+            (Int64.max, Int64.max, 2, 0, 0, 0),
+            (16384, 4096, 5, 0, 0, 0),
+        ]
+        for row in invalid {
+            #expect(ChatResidencyHandoff.reclaimableMemoryBytes(
+                physicalBytes: row.physical, pageSize: row.page,
+                freePages: row.free, fileBackedPages: row.file,
+                purgeablePages: row.purge, speculativePages: row.spec
+            ) == 0)
+        }
+        #expect(ChatResidencyHandoff.reclaimableMemoryBytes(
+            physicalBytes: 16384, pageSize: 4096, freePages: 0,
+            fileBackedPages: 0, purgeablePages: 0, speculativePages: 0
+        ) == 0)
+    }
 
     /// A name `ModelManager.findInstalledModel` can never resolve, so `preload`
     /// fast-throws before touching the GPU — driving the restore failure +
     /// single-retry path deterministically.
     private static let unresolvable =
         "__osaurus_nonexistent_restore_test_model_4f9a__"
+
+    @Test("nested image restore keeps the outer delegate owner across detached cleanup")
+    func nestedRestorePreservesOuterOwner() async throws {
+        let outer = ModelResidencyOwnershipToken()
+        let inner = ModelResidencyOwnershipToken()
+        let lease = ChatResidencyLease(
+            unloadedModelNames: ["helper"],
+            parentOwnershipToken: outer,
+            childOwnershipToken: inner
+        )
+        let restoredOwner = await Task.detached {
+            await lease.withParentOwnership {
+                ModelResidencyOwnershipContext.childOwnershipToken
+            }
+        }.value
+        #expect(restoredOwner == outer)
+        #expect(restoredOwner != inner)
+        #expect(ModelResidencyOwnershipContext.childOwnershipToken == nil)
+    }
+
+    @Test("top-level restore never claims the parent for the child")
+    func topLevelRestoreClearsChildOwner() async {
+        let inner = ModelResidencyOwnershipToken()
+        let lease = ChatResidencyLease(unloadedModelNames: ["parent"], childOwnershipToken: inner)
+        await ModelResidencyOwnershipContext.$childOwnershipToken.withValue(inner) {
+            await lease.withParentOwnership {
+                #expect(ModelResidencyOwnershipContext.childOwnershipToken == nil)
+            }
+            #expect(ModelResidencyOwnershipContext.childOwnershipToken == inner)
+        }
+    }
+
+    @Test("throwing nested restore unwinds the ownership context")
+    func failedNestedRestoreUnwindsOwner() async {
+        struct ExpectedFailure: Error {}
+        let outer = ModelResidencyOwnershipToken()
+        let inner = ModelResidencyOwnershipToken()
+        let lease = ChatResidencyLease(unloadedModelNames: ["helper"], parentOwnershipToken: outer)
+        await ModelResidencyOwnershipContext.$childOwnershipToken.withValue(inner) {
+            do {
+                try await lease.withParentOwnership {
+                    #expect(ModelResidencyOwnershipContext.childOwnershipToken == outer)
+                    throw ExpectedFailure()
+                }
+            } catch {}
+            #expect(ModelResidencyOwnershipContext.childOwnershipToken == inner)
+        }
+    }
+
+    @Test("deferred image invocation retains outer ownership even if the helper is idle-unloaded")
+    func deferredInvocationKeepsOuterOwner() async {
+        let outer = ModelResidencyOwnershipToken()
+        let invocation = ModelResidencyOwnershipContext.$childOwnershipToken.withValue(outer) {
+            ModelJobInvocation.current()
+        }
+        let observed = await Task.detached {
+            await invocation.withContext {
+                ModelResidencyOwnershipContext.childOwnershipToken
+            }
+        }.value
+        #expect(observed == outer)
+        #expect(ModelResidencyOwnershipContext.childOwnershipToken == nil)
+    }
 
     @Test("empty lease restore is a no-op and touches nothing")
     func emptyLeaseIsNoOp() async throws {
@@ -39,7 +176,7 @@ struct ChatResidencyHandoffRestoreTests {
         )
         #expect(
             insufficient.localizedDescription
-                == "RAM-safety preflight refused the job: the spawn model needs ~59.3 GB but only ~54.1 GB would be available after freeing the chat model. Use a smaller spawn model, free memory, or disable the RAM-safety preflight in Agent Delegation settings."
+                == "Memory check refused the task: the subagent's model needs ~59.3 GB but only ~54.1 GB would be available after freeing the chat model. Use a smaller model for the subagent or free memory."
         )
 
         let busy = ChatResidencyHandoff.HandoffError.chatBusy
@@ -192,10 +329,82 @@ struct ChatResidencyHandoffRestoreTests {
         let body = String(source[start.lowerBound ..< end.upperBound])
 
         #expect(body.contains("intent: .handoffRestore"))
+        #expect(body.contains("keepCacheInRAM: lease.parentKeepCacheInRAM"))
         #expect(
             !body.contains("await ModelRuntime.shared.hasLoadInFlight"),
             "restore may not use the diagnostics-only check-then-preload race"
         )
+    }
+
+    @Test("residency lease carries per-agent keepCacheInRAM override across handoff")
+    func leaseCarriesKeepCacheInRAMOverride() async {
+        let withRAM = ChatResidencyLease(
+            unloadedModelNames: ["parent"],
+            parentKeepCacheInRAM: true
+        )
+        let withoutRAM = ChatResidencyLease(
+            unloadedModelNames: ["parent"],
+            parentKeepCacheInRAM: false
+        )
+        let defaultLease = ChatResidencyLease(unloadedModelNames: ["parent"])
+        #expect(withRAM.parentKeepCacheInRAM == true)
+        #expect(withoutRAM.parentKeepCacheInRAM == false)
+        #expect(defaultLease.parentKeepCacheInRAM == nil)
+        #expect(withRAM != withoutRAM)
+        let nonresident = await ModelRuntime.shared.keepCacheInRAMOverride(named: Self.unresolvable)
+        #expect(nonresident == nil)
+    }
+
+    @Test("video handoff post-unload preflight waits for XNU host_statistics refresh")
+    func videoCoordinatorWaitsAfterUnloadBeforePreflight() throws {
+        let here = URL(fileURLWithPath: #filePath)
+        let packageRoot = here
+            .deletingLastPathComponent()  // AgentDelegation/
+            .deletingLastPathComponent()  // Tests/
+            .deletingLastPathComponent()  // OsaurusCore/
+        let source = try String(
+            contentsOf: packageRoot.appendingPathComponent(
+                "Services/AgentDelegation/NativeImageJobCoordinator.swift"
+            ),
+            encoding: .utf8
+        )
+        let start = try #require(source.range(of: "func generateVideo("))
+        let end = try #require(
+            source.range(of: "func generate(_ request:", range: start.upperBound ..< source.endIndex)
+        )
+        let body = String(source[start.lowerBound ..< end.upperBound])
+        let reclaim = try #require(body.range(of: "reclaimMemoryForSubagentAdmission()"))
+        let sleep = try #require(
+            body.range(of: "Task.sleep(for: .milliseconds(1_100))", range: reclaim.upperBound ..< body.endIndex)
+        )
+        let preflight = try #require(
+            body.range(of: "ChatResidencyHandoff.memoryPreflight", range: sleep.upperBound ..< body.endIndex)
+        )
+        #expect(reclaim.lowerBound < sleep.lowerBound && sleep.lowerBound < preflight.lowerBound)
+    }
+
+    @Test("live spawn_residency eval binds invoking orchestrator in ChatExecutionContext")
+    func spawnResidencyEvalBindsOrchestratorContext() throws {
+        let here = URL(fileURLWithPath: #filePath)
+        let packageRoot = here
+            .deletingLastPathComponent()  // AgentDelegation/
+            .deletingLastPathComponent()  // Tests/
+            .deletingLastPathComponent()  // OsaurusCore/
+        let source = try String(
+            contentsOf: packageRoot.appendingPathComponent(
+                "Services/Context/SubagentJobEvaluator.swift"
+            ),
+            encoding: .utf8
+        )
+        let start = try #require(source.range(of: "public static func runSpawnResidency("))
+        let spawn = try #require(
+            source.range(of: "withSpawnableAgent(", range: start.upperBound ..< source.endIndex)
+        )
+        let end = try #require(
+            source.range(of: "return transcript(", range: spawn.upperBound ..< source.endIndex)
+        )
+        let body = String(source[spawn.lowerBound ..< end.upperBound])
+        #expect(body.contains("ChatExecutionContext.$currentModelName.withValue(orchestrator)"))
     }
 }
 

@@ -35,7 +35,10 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
         + "verifies each step on its own, then returns a summary. Reads and navigation happen "
         + "automatically; edits and anything consequential pause for the user to approve. Use this "
         + "for desktop UI automation (filling a form, navigating an app, extracting on-screen text), "
-        + "NOT for shell, files, or web requests — those have dedicated tools."
+        + "NOT for shell, files, or web requests — those have dedicated tools. "
+        + "If a result has `partial: true`, the run ran out of steps or time: call this tool again with a "
+        + "goal covering only the remaining work, starting from where it ended (see `completed` and "
+        + "`current_window`); do not restart the original goal."
 
     let parameters: JSONValue? = .object([
         "type": .string("object"),
@@ -49,11 +52,20 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
                         + "Example: \"In System Settings, turn on Night Shift from sunset to sunrise.\""
                 ),
             ]),
+            "app": .object([
+                "type": .string("string"),
+                "description": .string(
+                    "The app to work in, by name or bundle id (e.g. \"Calculator\", \"com.apple.Safari\"). "
+                        + "Set it whenever the task names or implies an app: it is opened in the background "
+                        + "and targeted. Without it, the user is asked before the frontmost app is taken over."
+                ),
+            ]),
             "max_steps": .object([
                 "type": .string("integer"),
                 "description": .string(
-                    "Optional safety cap on the number of perceive→act cycles (default 24). Raise only for "
-                        + "genuinely long tasks."
+                    "Optional cap on the number of perceive→act cycles for this run. The default and the "
+                        + "maximum is the user's Max Steps per Run setting; a larger value is lowered to it. "
+                        + "Set it only to stop a short task early."
                 ),
             ]),
         ]),
@@ -81,7 +93,8 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
     /// Whether the active model can accept image input — gates whether the loop
     /// may ever escalate to attaching a screenshot. Local bundles are checked via
     /// the media-capability heuristic + VLM bundle detection; remote models trust
-    /// the router's advertised vision capability.
+    /// the router's advertised vision capability, or the input modalities their
+    /// provider's `/v1/models` declares.
     @MainActor
     static func modelAcceptsImages(_ modelId: String) -> Bool {
         let id = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -94,7 +107,7 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
         if let meta = RemoteProviderManager.shared.osaurusRouterMetadata(for: unprefixed) {
             return meta.supportsVision
         }
-        return false
+        return RemoteProviderManager.shared.declaredInputModalities(forModel: id)?.contains("image") ?? false
     }
 
     /// A short, model-facing description of the active autonomy stance, injected
@@ -119,6 +132,7 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
         case .deadEnd: return "dead_end"
         case .stepCapReached: return "step_cap"
         case .interrupted: return "interrupted"
+        case .declined: return "declined"
         case .failed: return "failed"
         }
     }
@@ -148,11 +162,28 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
             )
         }
 
-        // Limits: honour an explicit `max_steps`, clamped to a sane range.
-        var limits = RunLimits()
+        var app: String? = nil
+        if let raw = args["app"], !(raw is NSNull) {
+            guard let appName = raw as? String else {
+                return ToolEnvelope.failure(
+                    kind: .invalidArgs,
+                    message: "`app` must be a string.",
+                    field: "app",
+                    expected: "app name or bundle id",
+                    tool: name
+                )
+            }
+            let trimmed = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+            app = trimmed.isEmpty ? nil : trimmed
+        }
+
+        // Limits: the user's Max Steps per Run, lowered (never raised) by an
+        // explicit `max_steps`.
+        let userLimit = await MainActor.run { ComputerUsePolicyStore.load().maxStepsPerRun }
+        var limits = RunLimits(maxSteps: DelegatedStepLimit.effective(requested: nil, userLimit: userLimit))
         if let raw = args["max_steps"], !(raw is NSNull) {
             if let n = coerceInt(raw) {
-                limits = RunLimits(maxSteps: min(max(n, 1), 100))
+                limits = RunLimits(maxSteps: DelegatedStepLimit.effective(requested: n, userLimit: userLimit))
             } else {
                 return ToolEnvelope.failure(
                     kind: .invalidArgs,
@@ -167,10 +198,36 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
         // Model resolution, the per-action gate + confirm overlay, the live
         // feed, the interrupt token, and the compact result all run through the
         // shared `SubagentSession` host via `ComputerUseKind`.
-        return await SubagentSession.run(
-            ComputerUseKind(goal: goal, limits: limits),
-            tool: name
-        )
+        let kind = ComputerUseKind(goal: goal, app: app, limits: limits)
+        let envelope = await SubagentSession.run(kind, tool: name)
+        // Funnel: a run that reached the loop already emitted its own
+        // `computer_use_run`. Anything else that came back as a failure was a
+        // pre-loop refusal, which used to vanish from telemetry entirely.
+        if !kind.loopStarted, ToolEnvelope.isError(envelope) {
+            let stage = kind.refusalStage ?? Self.refusalStage(fromEnvelope: envelope)
+            await MainActor.run { FeatureTelemetry.computerUseRefused(stage: stage) }
+        }
+        return envelope
+    }
+
+    /// Attribute a host-level pre-loop failure envelope (recursion guard,
+    /// admission timeout, RAM-safety verdict, cancellation) to its funnel
+    /// stage. Reads only the structured envelope fields the host sets — never
+    /// prose — so the token stays stable across message edits.
+    static func refusalStage(fromEnvelope envelope: String) -> ComputerUseRefusalStage {
+        guard let data = envelope.data(using: .utf8),
+            let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return .other }
+        if dict["recursion"] as? Bool == true { return .recursion }
+        if let admission = dict["admission"] as? String {
+            if admission == "timeout" { return .admissionTimeout }
+            if admission == "stable_memory_refusal" { return .ramSafety }
+        }
+        if dict["cancelled"] as? Bool == true { return .cancelled }
+        if let kind = dict["kind"] as? String, kind == ToolEnvelope.Kind.userDenied.rawValue {
+            return .cancelled
+        }
+        return .other
     }
 
     /// Preserve the exact user wording only for the narrowly parsed old/new
@@ -182,9 +239,62 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
         let goal = modelGoal.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = userRequest?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !request.isEmpty else { return goal }
-        return AppleScriptToolDispatch.authoritativeReplacementTask(
+        return ComputerUseGoalAuthority.authoritativeReplacementTask(
             parentTask: goal,
             latestUserTask: request
+        )
+    }
+}
+
+extension VisionContext {
+    /// The vision posture of a run on `modelId`: image support, local vs
+    /// remote, the user's cloud-vision consent and scrub mode, and the
+    /// grounding profile (or the calibration it still needs). A local bundle
+    /// also gets the frame budget from its preprocessor config.
+    @MainActor
+    public static func resolved(for modelId: String) -> VisionContext {
+        let acceptsImages = ComputerUseTool.modelAcceptsImages(modelId)
+        guard let localModel = ModelManager.findInstalledMLXModel(named: modelId) else {
+            var grounding: GroundingProfile? = .providerPixels
+            var pending: GroundingCalibrationKey? = nil
+            if acceptsImages {
+                switch GroundingProfileResolver.resolveHosted(modelId: modelId, budget: .standard) {
+                case .resolved(let profile): grounding = profile
+                case .marksOnly: grounding = nil
+                case .needsCalibration(let key):
+                    grounding = nil
+                    pending = key
+                }
+            }
+            return VisionContext(
+                modelAcceptsImages: acceptsImages,
+                modelIsLocal: false,
+                cloudConsent: CloudVisionConsent.shared.isGranted,
+                cloudScrubMode: CloudVisionConsent.shared.scrubMode,
+                grounding: grounding,
+                pendingCalibration: pending
+            )
+        }
+        let budget = FrameBudget.resolve(modelDirectory: localModel.localDirectory)
+        var grounding: GroundingProfile? = nil
+        var pending: GroundingCalibrationKey? = nil
+        if acceptsImages {
+            switch GroundingProfileResolver.resolve(
+                modelId: modelId, directory: localModel.localDirectory, budget: budget
+            ) {
+            case .resolved(let profile): grounding = profile
+            case .marksOnly: break
+            case .needsCalibration(let key): pending = key
+            }
+        }
+        return VisionContext(
+            modelAcceptsImages: acceptsImages,
+            modelIsLocal: true,
+            cloudConsent: CloudVisionConsent.shared.isGranted,
+            cloudScrubMode: CloudVisionConsent.shared.scrubMode,
+            frameBudget: budget,
+            grounding: grounding,
+            pendingCalibration: pending
         )
     }
 }

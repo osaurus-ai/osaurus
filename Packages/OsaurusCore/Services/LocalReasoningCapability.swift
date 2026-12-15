@@ -17,6 +17,7 @@
 
 import Foundation
 import Darwin
+import MLXLMCommon
 
 enum LocalReasoningCapability {
     struct Capability: Sendable, Equatable {
@@ -36,14 +37,19 @@ enum LocalReasoningCapability {
         ///     false (`enable_thinking is false`) → absent kwarg ⇒ thinking ON.
         ///   • Gemma-4: the thinking branch is gated on an explicit truthy value
         ///     (`... and enable_thinking`) → absent kwarg ⇒ thinking OFF.
-        /// Only meaningful when `isToggleableThinking` is true.
+        /// Only meaningful when `isToggleableThinking` is true and
+        /// `preservesOmittedThinking` is false. A native third mode must be
+        /// presented as Default, not as either boolean.
         let defaultThinkingOn: Bool
+        /// Omission is a distinct native mode, not equivalent to either bool.
+        /// Explicit user choices still use enable_thinking true/false.
+        let preservesOmittedThinking: Bool
         /// The serving default the PUBLISHER explicitly stamped into
         /// `generation_config.json > default_chat_template_kwargs >
-        /// enable_thinking` — the same key HF transformers honors when the
-        /// caller omits the kwarg. `nil` when the bundle carries no such
-        /// declaration (template-inferred and jang_config defaults do NOT
-        /// populate this). Distinct from `defaultThinkingOn` so policy code
+        /// enable_thinking`, or JANG's supported `chat.thinking` declaration
+        /// explicitly naming that template flag. `nil` when the bundle carries
+        /// no such contract (template inference and legacy reasoning metadata
+        /// do not populate this). Distinct from `defaultThinkingOn` so policy code
         /// can tell a deliberate bundle contract (Laguna/Raptor) apart from
         /// a heuristic template read.
         let declaredDefaultThinkingOn: Bool?
@@ -56,13 +62,15 @@ enum LocalReasoningCapability {
             hasEnableThinkingKwarg: Bool,
             templateInjectsThinkTag: Bool,
             defaultThinkingOn: Bool,
-            declaredDefaultThinkingOn: Bool? = nil
+            declaredDefaultThinkingOn: Bool? = nil,
+            preservesOmittedThinking: Bool = false
         ) {
             self.supportsThinking = supportsThinking
             self.hasEnableThinkingKwarg = hasEnableThinkingKwarg
             self.templateInjectsThinkTag = templateInjectsThinkTag
             self.defaultThinkingOn = defaultThinkingOn
             self.declaredDefaultThinkingOn = declaredDefaultThinkingOn
+            self.preservesOmittedThinking = preservesOmittedThinking
         }
 
         static let none = Capability(
@@ -73,47 +81,53 @@ enum LocalReasoningCapability {
         )
     }
 
-    private static nonisolated let lock = NSLock()
-    private static nonisolated(unsafe) var cache: [String: Capability] = [:]
-    private static nonisolated(unsafe) var inFlightBackgroundDetects: Set<String> = []
+    typealias Cache = ModelMetadataCache<Capability>
+
+    private static nonisolated let cache = Cache()
 
     static func capability(forModelId modelId: String) -> Capability {
         let key = modelId.lowercased()
-        lock.lock()
-        if let hit = cache[key] {
-            lock.unlock()
-            return hit
-        }
-        lock.unlock()
+        if let hit = cache.lookup(key) { return hit }
 
-        // A cold miss detects from on-disk config files (chat template,
-        // generation config) — an open(2) that stalls for seconds under disk
-        // pressure. The main thread reaches this from view-body recomputes
-        // (the model chip's reasoning suffix), so it never pays that read:
-        // detect on a background queue, memoize, and post
-        // `.localModelsChanged` so observing UI recomputes with the real
-        // answer. `.none` in the interim only softens presentation; dispatch
-        // paths (ChatEngine, the batch adapter) run off-main and keep the
-        // synchronous, authoritative resolution.
+        // UI reads never block on bundle I/O. Dispatch waits for authoritative
+        // detection, retrying if repair/invalidation overtakes its disk read.
         if Thread.isMainThread {
             scheduleBackgroundDetect(key: key, modelId: modelId)
             return .none
         }
-
-        let detected = detect(modelId: modelId)
-
-        // A main-thread lookup during the launch scan can miss purely
-        // because the local-models cache is still cold (see
-        // `localDirectory(forModelId:)`). Don't memoize that provisional
-        // miss — the next lookup after the scan lands gets the real answer.
-        if detected == .none, !ModelManager.isLocalModelsCacheWarm {
-            return detected
+        while true {
+            if let hit = cache.lookup(key) { return hit }
+            guard let generation = cache.begin(key, background: false) else { continue }
+            let detected = detect(modelId: modelId)
+            let provisional = detected == .none && !ModelManager.isLocalModelsCacheWarm
+            if cache.finish(key, generation: generation, value: provisional ? nil : detected, background: false) {
+                return detected
+            }
         }
+    }
 
-        lock.lock()
-        cache[key] = detected
-        lock.unlock()
-        return detected
+    /// Authoritative dispatch-time resolution that never performs model
+    /// discovery or bundle I/O on the main thread. UI lookups deliberately
+    /// return a provisional `.none` on a cold cache; a request carrying an
+    /// already-persisted explicit Thinking choice must wait for the real
+    /// answer before freezing its per-turn controls.
+    static func resolveForDispatch(modelId: String) async -> Capability {
+        await ModelManager.awaitLocalModelsCacheReadyForDispatch()
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                // Effort and boolean controls form one contract. Warming only
+                // the latter still drops saved effort choices on the main actor.
+                _ = DeclaredReasoningEffort.declaration(forModelId: modelId)
+                continuation.resume(returning: capability(forModelId: modelId))
+            }
+        }
+    }
+
+    /// A cold UI lookup is unknown, not Off. Start nonblocking discovery but
+    /// let the view withhold its default-state indicator until it is resolved.
+    static func capabilityForPresentation(forModelId modelId: String) -> Capability? {
+        _ = capability(forModelId: modelId)
+        return cache.lookup(modelId.lowercased())
     }
 
     /// Resolve a main-thread cold miss off-main. Deduped per key so a burst
@@ -122,22 +136,13 @@ enum LocalReasoningCapability {
     /// a `.none` computed before the local-models scan finishes is not
     /// memoized (and not announced), so the next lookup retries.
     private static func scheduleBackgroundDetect(key: String, modelId: String) {
-        lock.lock()
-        let alreadyRunning = !inFlightBackgroundDetects.insert(key).inserted
-        lock.unlock()
-        if alreadyRunning { return }
-
+        guard let generation = cache.begin(key, background: true) else { return }
         DispatchQueue.global(qos: .utility).async {
             let detected = detect(modelId: modelId)
             let provisionalMiss = detected == .none && !ModelManager.isLocalModelsCacheWarm
-            lock.lock()
-            if !provisionalMiss {
-                cache[key] = detected
-            }
-            inFlightBackgroundDetects.remove(key)
-            lock.unlock()
-            // Only a real capability changes what the UI showed for the
-            // interim `.none`; skip the notification churn otherwise.
+            guard cache.finish(key, generation: generation,
+                value: provisionalMiss ? nil : detected, background: true)
+            else { return }
             if !provisionalMiss, detected != .none {
                 DispatchQueue.main.async {
                     NotificationCenter.default.post(name: .localModelsChanged, object: nil)
@@ -150,10 +155,9 @@ enum LocalReasoningCapability {
     /// Also drops the declared effort-contract cache — both read the same
     /// bundles and every current call site wants them refreshed together.
     static func invalidate() {
-        lock.lock()
-        cache.removeAll()
-        lock.unlock()
+        cache.invalidate()
         DeclaredReasoningEffort.invalidate()
+        DSV41ModelDetection.invalidate()
     }
 
     // MARK: - Detection
@@ -162,9 +166,28 @@ enum LocalReasoningCapability {
         guard let dir = localDirectory(forModelId: modelId) else {
             return .none
         }
+        return detect(at: dir)
+    }
+
+    /// Directory-based detection for callers that already hold the resolved
+    /// bundle directory (e.g. `ModelInfo.load(from:)` serving /api/show, where
+    /// the id→directory resolution above would re-run discovery and, for
+    /// external bundles, depend on ModelManager cache warmth). Reads disk;
+    /// keep off the main thread.
+    static func detect(at dir: URL) -> Capability {
+        if ernieReasoningCapability(at: dir) != nil {
+            return Capability(
+                supportsThinking: true, hasEnableThinkingKwarg: true,
+                templateInjectsThinkTag: true, defaultThinkingOn: true)
+        }
+        let declaredCapability = readDeclaredReasoningCapability(at: dir)
         if let template = readChatTemplate(at: dir) {
-            let analyzed = analyze(template: template)
+            let analyzed = merge(
+                templateCapability: analyze(template: template),
+                declaredCapability: declaredCapability
+            )
             let declared = generationConfigDeclaredThinkingOn(at: dir)
+                ?? jangThinkingDeclaredDefault(at: dir)
             if let metadataDefault = declared ?? readTemplateDefaultThinkingOn(at: dir) {
                 return Capability(
                     supportsThinking: analyzed.supportsThinking,
@@ -186,7 +209,45 @@ enum LocalReasoningCapability {
         if let cap = readJangConfigReasoning(at: dir) {
             return cap
         }
+        // Some native families expose a structured reasoning parser and a
+        // non-boolean control (Muse Glimmer's `reasoning_strength` is the
+        // concrete example). Their bundle contract is authoritative even
+        // though the template contains neither `<think>` nor
+        // `enable_thinking`. Do not invent a toggle or a default here: only
+        // surface the channel the publisher declared.
+        if let declaredCapability {
+            return declaredCapability
+        }
         return .none
+    }
+
+    /// ERNIE ships a native renderer, so there is no Jinja template to scan.
+    static func ernieReasoningCapability(at directory: URL) -> ReasoningCapability? {
+        guard let data = readSmallConfigFile(directory.appendingPathComponent("config.json")),
+            let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            Ernie55EffortPolicy.applies(to: config["model_type"] as? String)
+        else { return nil }
+        return Ernie55EffortPolicy.capability
+    }
+
+    /// Merge template mechanics with an explicit bundle declaration. The
+    /// template remains the sole owner of boolean-toggle semantics; metadata
+    /// can add the existence of a structured reasoning channel, but cannot
+    /// manufacture `enable_thinking`, tag injection, or a serving default.
+    static func merge(
+        templateCapability: Capability,
+        declaredCapability: Capability?
+    ) -> Capability {
+        guard let declaredCapability else { return templateCapability }
+        return Capability(
+            supportsThinking: templateCapability.supportsThinking
+                || declaredCapability.supportsThinking,
+            hasEnableThinkingKwarg: templateCapability.hasEnableThinkingKwarg,
+            templateInjectsThinkTag: templateCapability.templateInjectsThinkTag,
+            defaultThinkingOn: templateCapability.defaultThinkingOn,
+            declaredDefaultThinkingOn: templateCapability.declaredDefaultThinkingOn,
+            preservesOmittedThinking: templateCapability.preservesOmittedThinking
+        )
     }
 
     /// Pure, testable template analysis.
@@ -215,17 +276,37 @@ enum LocalReasoningCapability {
         let hasOpen = lower.contains("<think>") || lower.contains("<|think|>")
         let hasClose = lower.contains("</think>")
         let hasKwarg = lower.contains("enable_thinking")
+        // 3. MiniMax-M3 / M3.1: a `<mm:think>` … `</mm:think>` rail (vmlx's
+        //    `minimax_m3` parser) and a three-state `thinking_mode` kwarg:
+        //    omitted = adaptive (the model's first token decides), `enabled`
+        //    prefills `<mm:think>`, `disabled` prefills `</mm:think>`. vmlx-swift
+        //    maps enable_thinking true / false onto enabled / disabled
+        //    (`MiniMaxM3ThinkingTemplateContext`), so the boolean toggle drives
+        //    it, and omission is a native third mode (Default = Adaptive).
+        //    A template with the rail but no `thinking_mode` (M3.1 as first
+        //    shipped) is adaptive-only: a reasoning channel, no toggle.
+        let hasMiniMaxRail = lower.contains("<mm:think>")
+        let miniMaxThinkingMode = hasMiniMaxRail && lower.contains("thinking_mode")
         let injects =
             template.range(
                 of: #"\{\{-?\s*['\"]<\|?think\|?>"#,
                 options: .regularExpression
             ) != nil
         return Capability(
-            supportsThinking: hasOpen || hasClose,
-            hasEnableThinkingKwarg: hasKwarg,
+            supportsThinking: hasOpen || hasClose || hasMiniMaxRail,
+            hasEnableThinkingKwarg: hasKwarg || miniMaxThinkingMode,
             templateInjectsThinkTag: injects,
-            defaultThinkingOn: detectDefaultThinkingOn(lower)
+            defaultThinkingOn: detectDefaultThinkingOn(lower),
+            preservesOmittedThinking: hasExplicitOnlyThinkingTail(lower) || miniMaxThinkingMode
         )
+    }
+
+    /// Recognize a generation tail that emits either native thinking prefill
+    /// only inside an `is defined` guard with no absent-kwarg fallback. The
+    /// guard must own BOTH explicit bool branches; a negative-only Qwen gate
+    /// or a Bailing normalization fallback does not have this contract.
+    static func hasExplicitOnlyThinkingTail(_ lower: String) -> Bool {
+        ThinkingTemplateContract.preservesOmittedThinking(lower)
     }
 
     /// Resolve the template's default thinking state (thinking when the
@@ -254,6 +335,35 @@ enum LocalReasoningCapability {
         ) {
             return lower[match].contains("true")
         }
+        // Negated-defined normalization (Ling-3.2-Air / Bailing V3 VL):
+        //   `{%- if enable_thinking is not defined %}{%- set enable_thinking = true %}{%- endif %}`
+        // The body of the `is not defined` guard IS the default when the kwarg is absent.
+        if let match = lower.range(
+            of: #"if\s+\(?enable_thinking\s+is\s+not\s+defined\)?\s*-?%\}\s*\{%-?\s*set\s+enable_thinking\s*=\s*(true|false)"#,
+            options: .regularExpression
+        ) {
+            return lower[match].hasSuffix("true")
+        }
+        // Normalisation block (Bailing V3 / Raptor / Ling 3): the template
+        // branches on `enable_thinking is defined` and the SAME-DEPTH
+        // `else` / `elif` branch is what runs when the kwarg is absent, e.g.
+        //
+        //     {%- if enable_thinking is defined %}
+        //       {%- if enable_thinking %}{%- set thinking_option = 'on' %}
+        //       {%- else %}{%- set thinking_option = 'off' %}{%- endif %}
+        //     {%- elif thinking_option is not defined %}
+        //       {%- set thinking_option = 'on' %}
+        //     {%- endif %}
+        //
+        // Neither the `default(...)` filter nor the negative-gate idioms
+        // below match this shape, so it used to fall through to "OFF" and
+        // the Thinking chip lied for a default-on bundle. Read the fallback
+        // branch and classify what it sets.
+        if let fallback = undefinedKwargFallbackBranch(lower),
+            let verdict = fallbackBranchTurnsThinkingOn(fallback)
+        {
+            return verdict
+        }
         // Negative gate: the OFF path requires `enable_thinking` to be explicitly
         // false, so an absent kwarg falls through to thinking-ON (Ornith, Qwen3).
         if lower.contains("enable_thinking is false")
@@ -265,6 +375,97 @@ enum LocalReasoningCapability {
         // Otherwise the template only turns thinking ON when `enable_thinking` is
         // explicitly truthy (Gemma-4), so an absent kwarg means thinking-OFF.
         return false
+    }
+
+    /// The text of the branch a `{% if enable_thinking is defined %}` block
+    /// runs when the kwarg is ABSENT: the first `else` / `elif` tag at the
+    /// block's own nesting depth, up to the next same-depth tag. Nil when the
+    /// template has no such block or the block has no fallback branch (Qwen3
+    /// only ever asks `is defined` to guard a read, never to normalise).
+    /// Pure and testable; exposed for the unit tests.
+    static func undefinedKwargFallbackBranch(_ lower: String) -> String? {
+        guard
+            let tagRegex = try? NSRegularExpression(
+                pattern: #"\{%-?\s*(.*?)\s*-?%\}"#,
+                options: [.dotMatchesLineSeparators]
+            )
+        else { return nil }
+        let ns = lower as NSString
+        let tags = tagRegex.matches(in: lower, range: NSRange(location: 0, length: ns.length))
+        guard !tags.isEmpty else { return nil }
+
+        func body(_ match: NSTextCheckingResult) -> String {
+            ns.substring(with: match.range(at: 1))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func isOpener(_ body: String) -> Bool {
+            body == "if enable_thinking is defined"
+                || body == "if (enable_thinking is defined)"
+        }
+
+        guard let start = tags.firstIndex(where: { isOpener(body($0)) }) else { return nil }
+        func branch(from branchStart: Int, to end: Int) -> String {
+            ns.substring(with: NSRange(location: branchStart, length: end - branchStart))
+        }
+        var depth = 0
+        var branchStart: Int?
+        for match in tags[(start + 1)...] {
+            let text = body(match)
+            let keyword = text.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
+            switch keyword {
+            case "if":
+                depth += 1
+            case "endif":
+                if depth == 0 {
+                    return branchStart.map { branch(from: $0, to: match.range.location) }
+                }
+                depth -= 1
+            case "else", "elif":
+                guard depth == 0 else { continue }
+                if let branchStart {
+                    return branch(from: branchStart, to: match.range.location)
+                }
+                branchStart = match.range.location + match.range.length
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// Classify what a normalisation fallback branch does: an assignment of
+    /// a thinking-ish variable to an ON value (`'on'`, `true`, `'think'`...)
+    /// or a bare `<think>` opener means thinking-ON; an OFF value or a
+    /// closed `<think></think>` prefill means thinking-OFF. Nil when the
+    /// branch does neither, so the older heuristics keep their turn.
+    static func fallbackBranchTurnsThinkingOn(_ branch: String) -> Bool? {
+        let assignment =
+            #"set\s+[a-z0-9_]*(think|reason)[a-z0-9_]*\s*=\s*(true|false|['"]([a-z_]+)['"])"#
+        if let regex = try? NSRegularExpression(pattern: assignment),
+            let match = regex.firstMatch(
+                in: branch,
+                range: NSRange(location: 0, length: (branch as NSString).length)
+            )
+        {
+            let ns = branch as NSString
+            let value: String
+            if match.range(at: 3).location != NSNotFound {
+                value = ns.substring(with: match.range(at: 3))
+            } else {
+                value = ns.substring(with: match.range(at: 2))
+            }
+            switch value {
+            case "true", "on", "think", "thinking", "reason", "reasoning", "enabled", "high", "max":
+                return true
+            case "false", "off", "no_think", "nothink", "chat", "direct", "none", "disabled":
+                return false
+            default:
+                return nil
+            }
+        }
+        if branch.contains("</think>") { return false }
+        if branch.contains("<think>") { return true }
+        return nil
     }
 
     /// Internal (not private): `DeclaredReasoningEffort` resolves bundles
@@ -290,7 +491,11 @@ enum LocalReasoningCapability {
             cacheOnly
             ? ModelManager.findInstalledMLXModelFromCache(named: modelId)
             : ModelManager.findInstalledMLXModel(named: modelId)
-        return found?.localDirectory
+        // Externally registered bundles can be path-resolved from their
+        // persisted manifest before the external catalog's heavier MLXModel
+        // memo finishes rebuilding. This keeps dispatch-time capability
+        // validation authoritative for HF/LM Studio/custom-folder models too.
+        return found?.localDirectory ?? ExternalModelLocator.path(forId: modelId)
     }
 
     /// Read `jang_config.json > chat > reasoning` and surface it as a
@@ -335,8 +540,7 @@ enum LocalReasoningCapability {
     /// so unit tests can feed in fixtures without a filesystem.
     static func analyzeJangConfig(data: Data) -> Capability? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let chat = root["chat"] as? [String: Any],
-            let reasoning = chat["reasoning"] as? [String: Any],
+            let reasoning = jangReasoningBlock(root),
             let supported = reasoning["supported"] as? Bool,
             supported
         else {
@@ -350,12 +554,45 @@ enum LocalReasoningCapability {
         )
     }
 
+    /// Read the publisher's generic reasoning-channel declaration from the
+    /// model bundle. This is deliberately narrower than family detection:
+    /// `supports_thinking: true` is the contract; parser names and model ids
+    /// are not guessed. Both config.json and jang_config.json are accepted
+    /// because current publishers stamp the same `capabilities` object into
+    /// either or both files.
+    static func readDeclaredReasoningCapability(at dir: URL) -> Capability? {
+        for filename in ["config.json", "jang_config.json"] {
+            guard let data = readSmallConfigFile(dir.appendingPathComponent(filename)) else {
+                continue
+            }
+            if let capability = analyzeDeclaredCapabilities(data: data) {
+                return capability
+            }
+        }
+        return nil
+    }
+
+    /// Pure parser for `capabilities.supports_thinking`. A false or missing
+    /// declaration returns nil so template / legacy JANG detection keeps its
+    /// existing behavior.
+    static func analyzeDeclaredCapabilities(data: Data) -> Capability? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let capabilities = root["capabilities"] as? [String: Any],
+            capabilities["supports_thinking"] as? Bool == true
+        else { return nil }
+        return Capability(
+            supportsThinking: true,
+            hasEnableThinkingKwarg: false,
+            templateInjectsThinkTag: false,
+            defaultThinkingOn: false
+        )
+    }
+
     /// The publisher's explicit serving-default declaration. Kept separate
     /// from the jang_config fallback below because this one is a deliberate
     /// wire contract (HF transformers applies the same key when the caller
     /// omits `enable_thinking`) and `AgentReasoningPolicy` honors it even on
-    /// agent/tool surfaces, while jang_config defaults remain
-    /// presentation-level metadata.
+    /// agent/tool surfaces. This takes precedence over JANG metadata.
     private static func generationConfigDeclaredThinkingOn(at dir: URL) -> Bool? {
         guard
             let data = readSmallConfigFile(dir.appendingPathComponent("generation_config.json")),
@@ -366,6 +603,23 @@ enum LocalReasoningCapability {
         return enableThinking
     }
 
+    /// JANG's native thinking contract identifies the actual template control,
+    /// unlike legacy reasoning metadata used only for presentation. Preserve
+    /// omission on agent requests as well as chat; explicit user choices still
+    /// win. MiMo V2.6 ships this shape with default=true and a template that
+    /// selects the direct rail only when enable_thinking is explicitly false.
+    private static func jangThinkingDeclaredDefault(at dir: URL) -> Bool? {
+        guard
+            let data = readSmallConfigFile(dir.appendingPathComponent("jang_config.json")),
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let chat = root["chat"] as? [String: Any],
+            let thinking = chat["thinking"] as? [String: Any],
+            thinking["supported"] as? Bool == true,
+            thinking["template_flag"] as? String == "enable_thinking"
+        else { return nil }
+        return jangReasoningDefaultThinkingOn(thinking)
+    }
+
     /// Bundle metadata can override the Jinja fallback for omitted kwargs. Laguna
     /// S 2.1 is the concrete case: its sidecar template says
     /// `enable_thinking | default(false)`, but generation_config and
@@ -374,25 +628,48 @@ enum LocalReasoningCapability {
     /// send nothing until the user/API makes an explicit choice.
     private static func readTemplateDefaultThinkingOn(at dir: URL) -> Bool? {
         let jangURL = dir.appendingPathComponent("jang_config.json")
-        guard let data = readSmallConfigFile(jangURL),
-            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let chat = root["chat"] as? [String: Any],
-            let reasoning = chat["reasoning"] as? [String: Any]
+        guard let data = readSmallConfigFile(jangURL) else { return nil }
+        return jangConfigDefaultThinkingOn(data: data)
+    }
+
+    /// Pure, testable read of the jang_config serving default. Accepts both
+    /// the legacy `chat.reasoning` sub-object (DSV4-Flash) and the newer
+    /// TOP-LEVEL `reasoning` block (Raptor / Ling 3 converters stamp
+    /// `"reasoning": {"default": "on", ...}` beside `chat`, the same block
+    /// `DeclaredReasoningEffort` already reads). Nil when neither carries a
+    /// recognised default key.
+    static func jangConfigDefaultThinkingOn(data: Data) -> Bool? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let reasoning = jangReasoningBlock(root)
         else {
             return nil
         }
         return jangReasoningDefaultThinkingOn(reasoning)
     }
 
+    /// The bundle's reasoning declaration: top-level `reasoning` first, then
+    /// the legacy `chat.reasoning` location. Mirrors
+    /// `DeclaredReasoningEffort.parseJangDeclaration` so the two readers can
+    /// never disagree about which block a bundle declares.
+    private static func jangReasoningBlock(_ root: [String: Any]) -> [String: Any]? {
+        (root["reasoning"] as? [String: Any])
+            ?? ((root["chat"] as? [String: Any])?["reasoning"] as? [String: Any])
+    }
+
     private static func jangReasoningDefaultThinkingOn(_ reasoning: [String: Any]) -> Bool? {
         if let enabled = reasoning["default_enabled"] as? Bool {
             return enabled
         }
-        if let mode = reasoning["default_mode"] as? String {
+        // Top-level block convention: `"default": "on" | "off"` (a bool is
+        // accepted too, so a converter that stamps `true` is not misread).
+        if let enabled = reasoning["default"] as? Bool {
+            return enabled
+        }
+        if let mode = (reasoning["default"] as? String) ?? (reasoning["default_mode"] as? String) {
             switch mode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            case "think", "thinking", "reason", "reasoning", "high", "max":
+            case "on", "enabled", "true", "think", "thinking", "reason", "reasoning", "high", "max":
                 return true
-            case "chat", "direct", "none", "no_think", "nothink", "off":
+            case "off", "disabled", "false", "chat", "direct", "none", "no_think", "nothink":
                 return false
             default:
                 break

@@ -1,0 +1,35 @@
+{
+  "id": "coding.mi-running-minmax-ties",
+  "domain": "agent_loop",
+  "label": "coding • running_min/running_max tie stability",
+  "query": "running_min and running_max with a maxlen don't follow the built-in min()/max() tie rules. When values compare equal, min() and max() return the first one, but with `data = [0, 0.0, Fraction(0)]` and `maxlen=2` the windowed versions return a later object (compare the result types). Fix the windowed implementations so every output is exactly the object min()/max() would return for that window. Don't modify anything under tests/; the full suite (`python3 -m unittest discover -s tests -t .`) must pass.",
+  "notes": "Upstream more-itertools d992be0 reverted (strict comparisons in the monotonic deques). Two symmetric one-character fixes in recipes.py; the agent must find both.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/more-itertools",
+    "workspaceFiles": [
+      {
+        "path": "more_itertools/recipes.py",
+        "contentsFromFixture": "Coding/cases/mi-running-minmax-ties/more_itertools/recipes.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "python3 -c 'from fractions import Fraction; import more_itertools as mi; d = [0, 0.0, Fraction(0)]; assert list(map(type, mi.running_min(d, maxlen=2))) == [type(min(d[0:1])), type(min(d[0:2])), type(min(d[1:3]))]; assert list(map(type, mi.running_max(d, maxlen=2))) == [type(max(d[0:1])), type(max(d[0:2])), type(max(d[1:3]))]'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 6066d8bf187927b3545a1056823cbb38635d1b2da7636b24075221c2f70cd485",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

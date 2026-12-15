@@ -2,10 +2,11 @@
 //  ToolsManagerView.swift
 //  osaurus
 //
-//  The Tools catalog: choose which tools agents can use, manage service
-//  connections, and create custom tools. Organized as three tabs —
-//  All (every usable tool, grouped by where it comes from), Connections
-//  (remote MCP services), and Custom (user-created sandboxed tools).
+//  Tools & MCP. The page is Services (MCP services you've connected plus a
+//  browsable Directory of ones you can add); All Tools (every usable tool
+//  grouped by where it comes from, with per-tool permissions and the
+//  Auto-Allow master switch) and Plugins (native plugin browser) open as
+//  pushed pages from the header.
 //
 
 import AppKit
@@ -20,6 +21,7 @@ import SwiftUI
 let toolGroupRenderCapValue = 20
 
 struct ToolsManagerView: View {
+    @ObservedObject private var badgeStore = ManagementBadgeStore.shared
     @ObservedObject private var themeManager = ThemeManager.shared
     private let repoService = PluginRepositoryService.shared
     private let providerManager = MCPProviderManager.shared
@@ -30,12 +32,12 @@ struct ToolsManagerView: View {
     static let toolGroupRenderCap = toolGroupRenderCapValue
     /// Group keys the user has chosen to fully expand past the render cap.
     @State private var expandedToolGroups: Set<String> = []
-    /// User-managed sources open on first visit; the large built-in inventory
-    /// stays quiet until requested.
-    @State private var expandedCatalogSections: Set<ToolCatalogSection> = [.connections, .custom, .plugins]
 
-    @State private var selectedTab: ToolsTab = .all
+    @State private var selectedTab: ToolsTab = .services
     @State private var searchText: String = ""
+    /// Drives the Add Service sheet inside `ProvidersView`; owned here so the
+    /// header's primary button can open it.
+    @State private var showAddServiceSheet = false
     @State private var hasAppeared = false
     /// Guards against the redundant initial-refresh fan-out on appear
     /// (`.task(id:)` first run + `$plugins` subscribe emission). The `.task`
@@ -76,27 +78,26 @@ struct ToolsManagerView: View {
     @State private var toolsNeedingPermissionCount: Int = 0
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.space.s0) {
             headerBar
-                .managerHeaderEntrance(hasAppeared: hasAppeared)
 
             Group {
                 switch selectedTab {
+                case .services:
+                    ProvidersView(showAddSheet: $showAddServiceSheet)
                 case .all:
                     allToolsTabContent
-                case .connections:
-                    ProvidersView()
-                case .custom:
-                    CustomToolsTabContent(onChange: { reload() })
+                case .nativePlugins:
+                    NativePluginsBrowseView()
                 }
             }
             .opacity(hasAppeared ? 1 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
-        .environment(\.theme, themeManager.currentTheme)
+        .background(theme.surface.canvas)
+        .environment(\.theme, theme)
         .onAppear {
-            withAnimation(.easeOut(duration: 0.25).delay(0.1)) {
+            withAnimation(theme.motion.standard.delay(0.1)) {
                 hasAppeared = true
             }
             applyPendingSubTabRequest()
@@ -134,45 +135,71 @@ struct ToolsManagerView: View {
 
     // MARK: - Header Bar
 
+    @ViewBuilder
     private var headerBar: some View {
-        ManagerHeaderWithTabs(
-            title: L("Tools"),
-            subtitle: headerSubtitle
-        ) {
-            HeaderIconButton(
-                "arrow.clockwise",
-                isLoading: isRefreshingInstalled,
-                help: isRefreshingInstalled ? L("Refreshing...") : L("Reload tools")
-            ) {
-                Task {
-                    isRefreshingInstalled = true
-                    await PluginManager.shared.loadAll()
-                    reload()
-                    isRefreshingInstalled = false
+        if selectedTab == .services {
+            servicesHeader
+        } else {
+            SettingsPageHeader(
+                title: selectedTab.title,
+                subtitle: headerSubtitle,
+                onRefresh: reloadTools,
+                refreshHelp: "Reload tools",
+                isRefreshing: isRefreshingInstalled,
+                toolbar: {
+                    if selectedTab == .all {
+                        SettingsHeaderToolbar(searchText: $searchText, searchPlaceholder: "Search tools")
+                    }
                 }
-            }
-        } tabsRow: {
-            // Search only appears on the All tab, where it is actually wired
-            // to the catalog results. Counts live inside each screen (section
-            // headers, connection hub, custom library) instead of mixing
-            // units in the tab bar.
-            HeaderTabsRow(
-                selection: $selectedTab,
-                searchText: $searchText,
-                searchPlaceholder: "Search tools",
-                showSearch: selectedTab == .all
             )
+            .settingsBackDestination(L("Tools & MCP"), verbatim: true) { selectedTab = .services }
+        }
+    }
+
+    private var servicesHeader: some View {
+        SettingsPageHeader(
+            title: "Tools & MCP",
+            subtitle: headerSubtitle,
+            count: badgeStore.headerCount(for: .tools),
+            onRefresh: reloadTools,
+            refreshHelp: "Reload tools",
+            isRefreshing: isRefreshingInstalled,
+            secondary: {
+                SettingsButton(.secondary, ToolsTab.all.title, icon: "wrench.and.screwdriver") {
+                    withAnimation(theme.motion.quick) { selectedTab = .all }
+                }
+                .settingsLandingAnchor("tools.allTools")
+                SettingsButton(.secondary, ToolsTab.nativePlugins.title, icon: "puzzlepiece.extension") {
+                    withAnimation(theme.motion.quick) { selectedTab = .nativePlugins }
+                }
+                .settingsLandingAnchor("tools.plugins")
+            },
+            primary: {
+                SettingsButton(.primary, "Add Service", icon: "plus") {
+                    showAddServiceSheet = true
+                }
+                .settingsLandingAnchor("tools.addService")
+            }
+        )
+    }
+
+    private func reloadTools() {
+        Task {
+            isRefreshingInstalled = true
+            await PluginManager.shared.loadAll()
+            reload()
+            isRefreshingInstalled = false
         }
     }
 
     private var headerSubtitle: String {
         switch selectedTab {
+        case .services:
+            L("Connect services to give your agents more tools")
         case .all:
-            L("Choose which tools agents can use")
-        case .connections:
-            L("Connect services and troubleshoot the tools they provide")
-        case .custom:
-            L("Create or import tools that run safely inside Osaurus")
+            L("Choose what each tool may do")
+        case .nativePlugins:
+            L("Browse and install native plugins")
         }
     }
 
@@ -185,7 +212,7 @@ struct ToolsManagerView: View {
             // `VStack`), since a nested stack would be realized as one eager
             // child and defeat virtualization. Row spacing is 8; section
             // headers and intro cards add 8 more top padding for a 16 gap.
-            LazyVStack(spacing: 8) {
+            LazyVStack(spacing: theme.space.s8) {
                 let builtIn = visibleTools(builtInSectionToolEntries, section: .builtIn)
                 let pluginGroups = visiblePluginGroups()
                 let remoteGroups = visibleRemoteGroups()
@@ -202,123 +229,88 @@ struct ToolsManagerView: View {
                     || !remoteGroups.isEmpty
                     || !custom.isEmpty
 
+                // Master permission switch sits above the per-tool policies it
+                // overrides, so the two are never configured in different tabs.
+                ToolAutoAllowToggle()
+                    .settingsLandingAnchor("tools.allTools")
+
                 if hasAnyTool {
                     filterToolbar
-                        .padding(.top, 8)
+                        .padding(.top, theme.space.s8)
                 }
 
                 if !hasAnyTool {
-                    emptyState(
-                        icon: "wrench.and.screwdriver",
-                        title: L("No tools yet"),
-                        subtitle: searchText.isEmpty
-                            ? L("Install a plugin, add a connection, or create a custom tool to get started")
-                            : L("Try a different search term")
+                    SettingsEmptyState(
+                        inline: "wrench.and.screwdriver",
+                        title: "No tools yet",
+                        hint: searchText.isEmpty
+                            ? "Install a plugin, add a service, or create a custom tool to get started"
+                            : "Try a different search term"
                     )
                 } else if !hasAnyVisible {
                     filteredEmptyState
                 } else {
                     if toolsNeedingPermissionCount > 0 {
                         ToolPermissionBanner(count: toolsNeedingPermissionCount, subject: .tools)
-                            .padding(.top, 8)
+                            .padding(.top, theme.space.s8)
                     }
 
+                    // Sources are no longer wrapped in collapsible section
+                    // cards — the source pill in the toolbar narrows the list,
+                    // and each card/row already names its own origin. Groups
+                    // render flat for a cleaner, scannable catalog.
                     if !remoteGroups.isEmpty {
-                        ToolSectionDisclosureHeader(
-                            title: L("Connections"),
-                            icon: "server.rack",
-                            count: remoteGroups.reduce(0) { $0 + $1.tools.count },
-                            isExpanded: isCatalogSectionExpanded(.connections),
-                            action: { toggleCatalogSection(.connections) }
-                        )
-                        .padding(.top, 8)
-
-                        if isCatalogSectionExpanded(.connections) {
-                            ForEach(remoteGroups, id: \.provider.id) { item in
-                                RemoteProviderToolsCard(
-                                    provider: item.provider,
-                                    tools: item.tools,
-                                    policyInfoCache: policyInfoCache,
-                                    availabilityCache: availabilityCache,
-                                    exposureRowsByName: exposureRowsByName,
-                                    onDisconnect: {
-                                        providerManager.disconnect(providerId: item.provider.id)
-                                    },
-                                    onToolMutated: { applyLocalToolMutation(name: $0) }
-                                )
-                            }
+                        ForEach(remoteGroups, id: \.provider.id) { item in
+                            RemoteProviderToolsCard(
+                                provider: item.provider,
+                                tools: item.tools,
+                                policyInfoCache: policyInfoCache,
+                                availabilityCache: availabilityCache,
+                                exposureRowsByName: exposureRowsByName,
+                                onDisconnect: {
+                                    providerManager.disconnect(providerId: item.provider.id)
+                                },
+                                onToolMutated: { applyLocalToolMutation(name: $0) }
+                            )
                         }
                     }
 
                     if !custom.isEmpty {
-                        ToolSectionDisclosureHeader(
-                            title: L("Custom"),
-                            icon: "person.crop.square.badge.wrench",
-                            count: custom.count,
-                            isExpanded: isCatalogSectionExpanded(.custom),
-                            action: { toggleCatalogSection(.custom) }
-                        )
-                        .padding(.top, 8)
-
-                        if isCatalogSectionExpanded(.custom) {
-                            cappedGroup(key: "custom", tools: custom) { entry in
-                                ToolEntryRow(
-                                    entry: entry,
-                                    sourceLabel: L("Custom"),
-                                    policyInfo: policyInfoCache[entry.name],
-                                    availability: cachedAvailability(availabilityCache, for: entry),
-                                    status: catalogStatus(for: entry.name),
-                                    onChange: { applyLocalToolMutation(name: entry.name) }
-                                )
-                            }
+                        cappedGroup(key: "custom", tools: custom) { entry in
+                            ToolEntryRow(
+                                entry: entry,
+                                sourceLabel: L("Custom"),
+                                policyInfo: policyInfoCache[entry.name],
+                                availability: cachedAvailability(availabilityCache, for: entry),
+                                status: catalogStatus(for: entry.name),
+                                onChange: { applyLocalToolMutation(name: entry.name) }
+                            )
                         }
                     }
 
                     if !pluginGroups.isEmpty {
-                        ToolSectionDisclosureHeader(
-                            title: L("Plugins"),
-                            icon: "puzzlepiece.extension",
-                            count: pluginGroups.reduce(0) { $0 + $1.tools.count },
-                            isExpanded: isCatalogSectionExpanded(.plugins),
-                            action: { toggleCatalogSection(.plugins) }
-                        )
-                        .padding(.top, 8)
-
-                        if isCatalogSectionExpanded(.plugins) {
-                            ForEach(pluginGroups, id: \.plugin.id) { item in
-                                ToolPluginCard(
-                                    plugin: item.plugin,
-                                    tools: item.tools,
-                                    policyInfoCache: policyInfoCache,
-                                    availabilityCache: availabilityCache,
-                                    exposureRowsByName: exposureRowsByName,
-                                    onToolMutated: { applyLocalToolMutation(name: $0) }
-                                )
-                            }
+                        ForEach(pluginGroups, id: \.plugin.id) { item in
+                            ToolPluginCard(
+                                plugin: item.plugin,
+                                tools: item.tools,
+                                policyInfoCache: policyInfoCache,
+                                availabilityCache: availabilityCache,
+                                exposureRowsByName: exposureRowsByName,
+                                onToolMutated: { applyLocalToolMutation(name: $0) }
+                            )
                         }
                     }
 
                     if !builtIn.isEmpty {
-                        ToolSectionDisclosureHeader(
-                            title: L("Built-in"),
-                            icon: "shippingbox",
-                            count: builtIn.count,
-                            isExpanded: isCatalogSectionExpanded(.builtIn),
-                            action: { toggleCatalogSection(.builtIn) }
-                        )
-                        .padding(.top, 8)
-
-                        if isCatalogSectionExpanded(.builtIn) {
-                            cappedGroup(key: "builtIn", tools: builtIn) { entry in
-                                RuntimeManagedToolEntryRow(
-                                    entry: entry,
-                                    badge: sourceBadge(for: entry),
-                                    policyInfo: policyInfoCache[entry.name],
-                                    availability: cachedAvailability(availabilityCache, for: entry),
-                                    status: catalogStatus(for: entry.name),
-                                    onChange: { applyLocalToolMutation(name: entry.name) }
-                                )
-                            }
+                        cappedGroup(key: "builtIn", tools: builtIn) { entry in
+                            RuntimeManagedToolEntryRow(
+                                entry: entry,
+                                badge: sourceBadge(for: entry),
+                                policyInfo: policyInfoCache[entry.name],
+                                availability: cachedAvailability(availabilityCache, for: entry),
+                                status: catalogStatus(for: entry.name),
+                                onChange: { applyLocalToolMutation(name: entry.name) }
+                            )
                         }
                     }
                 }
@@ -328,24 +320,16 @@ struct ToolsManagerView: View {
                         diagnostic: exposureDiagnostic,
                         searchText: searchText
                     )
-                    .padding(.top, 8)
+                    .padding(.top, theme.space.s8)
                 }
             }
-            .padding(24)
-            .frame(maxWidth: .infinity)
+            .settingsPageInsets()
         }
     }
 
     /// Plain-language toolbar for narrowing the catalog by status and source.
     private var filterToolbar: some View {
-        HStack(spacing: 8) {
-            ToolFilterMenu(
-                icon: "circle.lefthalf.filled",
-                accessibilityTitle: L("Filter by status"),
-                options: ToolCatalogStatusFilter.allCases,
-                selection: $statusFilter
-            )
-
+        HStack(spacing: theme.space.s8) {
             ToolFilterMenu(
                 icon: "square.grid.2x2",
                 accessibilityTitle: L("Filter by source"),
@@ -353,23 +337,14 @@ struct ToolsManagerView: View {
                 selection: $sourceFilter
             )
 
+            ToolFilterMenu(
+                icon: "circle.lefthalf.filled",
+                accessibilityTitle: L("Filter by status"),
+                options: ToolCatalogStatusFilter.allCases,
+                selection: $statusFilter
+            )
+
             Spacer(minLength: 8)
-        }
-    }
-
-    private func isCatalogSectionExpanded(_ section: ToolCatalogSection) -> Bool {
-        ToolCatalogPresentation.isSectionExpanded(
-            section,
-            explicitlyExpanded: expandedCatalogSections,
-            searchText: searchText
-        )
-    }
-
-    private func toggleCatalogSection(_ section: ToolCatalogSection) {
-        if expandedCatalogSections.contains(section) {
-            expandedCatalogSections.remove(section)
-        } else {
-            expandedCatalogSections.insert(section)
         }
     }
 
@@ -401,44 +376,17 @@ struct ToolsManagerView: View {
                     expandedToolGroups.insert(key)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, theme.space.s4)
         }
     }
 
     // MARK: - Empty / Loading States
 
-    private func emptyState(icon: String, title: String, subtitle: String?) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 40, weight: .light))
-                .foregroundColor(theme.tertiaryText)
-
-            Text(LocalizedStringKey(title), bundle: .module)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(theme.secondaryText)
-
-            if let subtitle = subtitle {
-                Text(subtitle)
-                    .font(.system(size: 13))
-                    .foregroundColor(theme.tertiaryText)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
-    }
-
     private var filteredEmptyState: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .foregroundColor(theme.tertiaryText)
-            Text("No tools match the current filters", bundle: .module)
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
-            Spacer()
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 8).fill(theme.tertiaryBackground.opacity(0.5)))
+        SettingsEmptyState(
+            inline: "line.3.horizontal.decrease.circle",
+            title: "No tools match the current filters"
+        )
     }
 
     // MARK: - Helpers
@@ -750,9 +698,9 @@ struct ToolsManagerView: View {
 
     /// Honour one-shot navigation requests routed through
     /// `ManagementStateManager.pendingToolsSubTab` (e.g. the Claude plugin
-    /// install summary deep-linking to the Connections tab after OAuth or
+    /// install summary deep-linking to the Services tab after OAuth or
     /// bearer-token imports). Legacy raw values from before the
-    /// All / Connections / Custom rename are still accepted.
+    /// Services / All Tools / Plugins rename are still accepted.
     private func applyPendingSubTabRequest() {
         guard let raw = managementState.pendingToolsSubTab,
             let target = ToolsTab.resolved(from: raw)
@@ -772,455 +720,6 @@ func cachedAvailability(
     cache[entry.name] ?? ToolRegistry.shared.availability(forTool: entry.name)
 }
 
-// MARK: - Custom Tools Tab
-
-/// The Custom tab: tools the user creates or imports as JSON recipes. They
-/// run inside Osaurus's sandbox, isolated from the rest of the Mac — the
-/// sandbox is the safety mechanism, not the organizing concept.
-private struct CustomToolsTabContent: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject private var pluginLibrary = SandboxPluginLibrary.shared
-
-    let onChange: () -> Void
-
-    @State private var showCreatePlugin = false
-    @State private var editingPlugin: SandboxPlugin?
-    @State private var pluginToDelete: SandboxPlugin?
-    @State private var showDeleteConfirm = false
-    @State private var actionError: String?
-
-    var body: some View {
-        ScrollView {
-            // Mirror the All tab: a single LazyVStack with bare `ForEach`
-            // groups so tool rows virtualize instead of laying out eagerly.
-            LazyVStack(spacing: 8) {
-                if pluginLibrary.plugins.isEmpty {
-                    customToolsEmptyState
-                } else {
-                    HStack(spacing: 10) {
-                        Text(
-                            "\(pluginLibrary.plugins.count) custom tool\(pluginLibrary.plugins.count == 1 ? "" : "s")",
-                            bundle: .module
-                        )
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(theme.secondaryText)
-
-                        Spacer()
-
-                        customActions
-                    }
-                    .frame(minHeight: 32)
-
-                    ForEach(pluginLibrary.plugins) { plugin in
-                        SandboxPluginToolCard(
-                            plugin: plugin,
-                            onEdit: { editingPlugin = plugin },
-                            onDuplicate: { duplicatePlugin(plugin) },
-                            onExport: { exportPlugin(plugin) },
-                            onDelete: {
-                                pluginToDelete = plugin
-                                showDeleteConfirm = true
-                            }
-                        )
-                    }
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity)
-        }
-        .sheet(isPresented: $showCreatePlugin) {
-            SandboxPluginEditorView(
-                plugin: .blank(),
-                isNew: true,
-                onSave: { plugin in
-                    pluginLibrary.save(plugin)
-                    if let saved = pluginLibrary.plugin(id: plugin.id) {
-                        SandboxToolRegistrar.shared.activateLibraryPlugin(saved)
-                    }
-                    onChange()
-                },
-                onDismiss: {}
-            )
-        }
-        .sheet(item: $editingPlugin) { plugin in
-            SandboxPluginEditorView(
-                plugin: plugin,
-                isNew: false,
-                onSave: { updated in
-                    pluginLibrary.update(oldId: plugin.id, plugin: updated)
-                    if let saved = pluginLibrary.plugin(id: updated.id) {
-                        SandboxToolRegistrar.shared.activateLibraryPlugin(
-                            saved,
-                            replacing: plugin.id
-                        )
-                    }
-                    onChange()
-                    editingPlugin = nil
-                },
-                onDismiss: { editingPlugin = nil }
-            )
-        }
-        .alert(Text("Remove Custom Tool?", bundle: .module), isPresented: $showDeleteConfirm) {
-            Button(role: .cancel) {
-                pluginToDelete = nil
-            } label: {
-                Text("Cancel", bundle: .module)
-            }
-            Button(role: .destructive) {
-                if let p = pluginToDelete {
-                    pluginLibrary.delete(id: p.id)
-                    SandboxToolRegistrar.shared.deactivateLibraryPlugin(pluginId: p.id)
-                    pluginToDelete = nil
-                    onChange()
-                }
-            } label: {
-                Text("Remove", bundle: .module)
-            }
-        } message: {
-            if let p = pluginToDelete {
-                Text(
-                    "Remove \"\(p.name)\" from your custom tools? Agents will no longer be able to use its tools.",
-                    bundle: .module
-                )
-            }
-        }
-        .alert(
-            Text("Error", bundle: .module),
-            isPresented: Binding(
-                get: { actionError != nil },
-                set: { if !$0 { actionError = nil } }
-            )
-        ) {
-            Button(role: .cancel) {
-                actionError = nil
-            } label: {
-                Text("OK", bundle: .module)
-            }
-        } message: {
-            if let error = actionError {
-                Text(error)
-            }
-        }
-    }
-
-    private var customActions: some View {
-        HStack(spacing: 8) {
-            Button(action: importPluginFile) {
-                Label {
-                    Text("Import", bundle: .module)
-                } icon: {
-                    Image(systemName: "square.and.arrow.down")
-                }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7)
-                            .fill(theme.tertiaryBackground)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 7)
-                                    .stroke(theme.inputBorder, lineWidth: 1)
-                            )
-                    )
-            }
-            .buttonStyle(PlainButtonStyle())
-            .help(Text("Import a custom tool from a JSON file", bundle: .module))
-
-            Button(action: { showCreatePlugin = true }) {
-                Label {
-                    Text("New Custom Tool", bundle: .module)
-                } icon: {
-                    Image(systemName: "plus")
-                }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(theme.accentColor))
-            }
-            .buttonStyle(PlainButtonStyle())
-        }
-    }
-
-    private var customToolsEmptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wrench.and.screwdriver")
-                .font(.system(size: 30, weight: .light))
-                .foregroundColor(theme.accentColor)
-
-            Text("No custom tools yet", bundle: .module)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(theme.secondaryText)
-
-            Text(
-                "Create a tool or import a JSON recipe. Custom tools are set up automatically the first time an agent uses them.",
-                bundle: .module
-            )
-            .font(.system(size: 13))
-            .foregroundColor(theme.tertiaryText)
-            .multilineTextAlignment(.center)
-
-            customActions
-                .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
-    }
-
-    private func importPluginFile() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        Task { @MainActor in
-            guard await panel.beginModal() == .OK, let url = panel.url else { return }
-            do {
-                let plugin = try pluginLibrary.importFromFile(url)
-                SandboxToolRegistrar.shared.activateLibraryPlugin(plugin)
-                onChange()
-            } catch {
-                actionError = error.localizedDescription
-            }
-        }
-    }
-
-    private func duplicatePlugin(_ plugin: SandboxPlugin) {
-        var copy = plugin
-        copy.name = plugin.name + " Copy"
-        copy.version = nil
-        pluginLibrary.save(copy)
-        if let saved = pluginLibrary.plugin(id: copy.id) {
-            SandboxToolRegistrar.shared.activateLibraryPlugin(saved)
-        }
-        onChange()
-    }
-
-    private func exportPlugin(_ plugin: SandboxPlugin) {
-        guard let data = pluginLibrary.exportData(for: plugin.id) else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "\(plugin.id).json"
-        Task { @MainActor in
-            guard await panel.beginModal() == .OK, let url = panel.url else { return }
-            try? data.write(to: url, options: .atomic)
-        }
-    }
-}
-
-// MARK: - Sandbox Plugin Tool Card
-
-private struct SandboxPluginToolCard: View {
-    @Environment(\.theme) private var theme
-    let plugin: SandboxPlugin
-    let onEdit: () -> Void
-    let onDuplicate: () -> Void
-    let onExport: () -> Void
-    let onDelete: () -> Void
-
-    @State private var isExpanded = false
-    @State private var isMenuHovering = false
-    @State private var showAllTools = false
-
-    private var toolCount: Int {
-        plugin.tools?.count ?? 0
-    }
-
-    private var visibleToolSpecs: [SandboxToolSpec] {
-        guard let tools = plugin.tools else { return [] }
-        let cap = toolGroupRenderCapValue
-        return (showAllTools || tools.count <= cap) ? tools : Array(tools.prefix(cap))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Button(action: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        isExpanded.toggle()
-                    }
-                }) {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.accentColor.opacity(0.12))
-                            Image(systemName: "puzzlepiece.extension.fill")
-                                .font(.system(size: 14))
-                                .foregroundColor(theme.accentColor)
-                        }
-                        .frame(width: 34, height: 34)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(plugin.name)
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundColor(theme.primaryText)
-                                .lineLimit(1)
-
-                            Text(plugin.description)
-                                .font(.system(size: 11))
-                                .foregroundColor(theme.secondaryText)
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        if toolCount > 0 {
-                            Text("\(toolCount) tool\(toolCount == 1 ? "" : "s")", bundle: .module)
-                                .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(theme.secondaryText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(theme.tertiaryBackground))
-                        }
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(theme.tertiaryText)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PlainButtonStyle())
-                .accessibilityLabel(Text("Custom tool \(plugin.name), \(toolCount) tools", bundle: .module))
-
-                Menu {
-                    Button(action: onEdit) {
-                        Label {
-                            Text("Edit", bundle: .module)
-                        } icon: {
-                            Image(systemName: "pencil")
-                        }
-                    }
-                    Button(action: onDuplicate) {
-                        Label {
-                            Text("Duplicate", bundle: .module)
-                        } icon: {
-                            Image(systemName: "plus.square.on.square")
-                        }
-                    }
-                    Button(action: onExport) {
-                        Label {
-                            Text("Export", bundle: .module)
-                        } icon: {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                    }
-                    Divider()
-                    Button(role: .destructive, action: onDelete) {
-                        Label {
-                            Text("Remove", bundle: .module)
-                        } icon: {
-                            Image(systemName: "trash")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 16))
-                        .foregroundColor(theme.secondaryText)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(theme.tertiaryBackground.opacity(isMenuHovering ? 1 : 0))
-                        )
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .onHover { isMenuHovering = $0 }
-                .accessibilityLabel(Text("Actions for \(plugin.name)", bundle: .module))
-            }
-
-            if isExpanded {
-                Divider()
-                    .padding(.vertical, 4)
-
-                if let tools = plugin.tools, !tools.isEmpty {
-                    VStack(spacing: 8) {
-                        ForEach(visibleToolSpecs, id: \.id) { spec in
-                            let toolName = "\(plugin.id)_\(spec.id)"
-                            let entry = ToolRegistry.shared.entry(named: toolName)
-                            sandboxToolRow(spec: spec, entry: entry)
-                        }
-
-                        if tools.count > toolGroupRenderCapValue {
-                            ShowAllToolsButton(
-                                hiddenCount: tools.count - toolGroupRenderCapValue,
-                                isExpanded: showAllTools
-                            ) {
-                                showAllTools.toggle()
-                            }
-                        }
-                    }
-                } else {
-                    HStack {
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.tertiaryText)
-                        Text("No tools defined in this custom tool", bundle: .module)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                    .padding(8)
-                }
-
-                if let deps = plugin.dependencies, !deps.isEmpty {
-                    HStack(spacing: 6) {
-                        Image(systemName: "shippingbox")
-                            .font(.system(size: 10))
-                            .foregroundColor(theme.tertiaryText)
-                        Text("Dependencies: \(deps.joined(separator: ", "))", bundle: .module)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                    .padding(.top, 4)
-                }
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(HoverableCardBackground())
-    }
-
-    private func sandboxToolRow(spec: SandboxToolSpec, entry: ToolRegistry.ToolEntry?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(theme.accentColor.opacity(0.08))
-                    Image(systemName: "terminal")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(theme.accentColor)
-                }
-                .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(spec.id)
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(theme.primaryText)
-                    Text(spec.description)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            HStack {
-                ToolSourceBadge(title: L("Custom"))
-                Spacer(minLength: 8)
-                if let entry = entry {
-                    ToolEnableToggle(entry: entry, onChange: {})
-                }
-            }
-            .padding(.leading, 38)
-        }
-        .padding(9)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(theme.tertiaryBackground.opacity(0.5))
-        )
-    }
-}
-
 #if DEBUG && canImport(PreviewsMacros)
     #Preview {
         ToolsManagerView()
@@ -1230,7 +729,8 @@ private struct SandboxPluginToolCard: View {
 // MARK: - Tool Plugin Card
 
 private struct ToolPluginCard: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    private var theme: any ThemeProtocol { inheritedTheme }
     let plugin: PluginState
     let tools: [ToolRegistry.ToolEntry]
     let policyInfoCache: [String: ToolRegistry.ToolPolicyInfo]
@@ -1247,119 +747,32 @@ private struct ToolPluginCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Button(action: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        isExpanded.toggle()
-                    }
-                }) {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(
-                                    plugin.hasLoadError
-                                        ? Color.red.opacity(0.12)
-                                        : theme.accentColor.opacity(0.12)
-                                )
-                            Image(
-                                systemName: plugin.hasLoadError
-                                    ? "exclamationmark.triangle.fill"
-                                    : "puzzlepiece.extension.fill"
-                            )
-                            .font(.system(size: 14))
-                            .foregroundColor(
-                                plugin.hasLoadError ? .red : theme.accentColor
-                            )
-                        }
-                        .frame(width: 34, height: 34)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(plugin.displayName)
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    .foregroundColor(theme.primaryText)
-                                    .lineLimit(1)
-
-                                if plugin.hasLoadError {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "exclamationmark.triangle.fill")
-                                            .font(.system(size: 10))
-                                        Text("Error", bundle: .module)
-                                            .font(.system(size: 10, weight: .semibold))
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Capsule().fill(Color.red.opacity(0.15)))
-                                    .foregroundColor(.red)
-                                }
-                            }
-
-                            if let description = plugin.pluginDescription {
-                                Text(description)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(theme.secondaryText)
-                                    .lineLimit(1)
-                            }
-                        }
-
-                        Spacer()
-
-                        if !tools.isEmpty {
-                            Text("\(tools.count) tool\(tools.count == 1 ? "" : "s")", bundle: .module)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(theme.secondaryText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(theme.tertiaryBackground))
-                        }
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(theme.tertiaryText)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    }
-                    .contentShape(Rectangle())
+        SettingsGroup {
+            LibraryRow(
+                title: plugin.displayName,
+                subtitle: plugin.pluginDescription,
+                action: toggleExpanded
+            ) {
+                SettingsIconTile(
+                    icon: plugin.hasLoadError ? "exclamationmark.triangle.fill" : "puzzlepiece.extension.fill",
+                    size: 32,
+                    tint: plugin.hasLoadError ? theme.statusInk(.error) : nil
+                )
+            } badges: {
+                if plugin.hasLoadError {
+                    StatusChip(L("Error"), tone: .error, icon: "exclamationmark.triangle.fill")
                 }
-                .buttonStyle(PlainButtonStyle())
-                .accessibilityLabel(
-                    Text("Plugin \(plugin.displayName), \(tools.count) tools", bundle: .module))
+            } trailing: {
+                ToolGroupDisclosure(count: tools.isEmpty ? nil : tools.count, isExpanded: isExpanded)
             }
 
             if isExpanded, let loadError = plugin.loadError {
-                Divider()
-                    .padding(.vertical, 4)
-
-                HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundColor(.red)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Failed to load plugin", bundle: .module)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.red)
-                        Text(loadError)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText)
-                            .lineLimit(3)
-                    }
-
-                    Spacer()
-                }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.red.opacity(0.08))
-                )
-                .transition(.opacity)
+                InlineBanner(kind: .error, title: L("Failed to load plugin"), caption: loadError)
+                    .transition(.opacity)
             }
 
             if isExpanded && !tools.isEmpty && !plugin.hasLoadError {
-                Divider()
-                    .padding(.vertical, 4)
-
-                VStack(spacing: 8) {
+                VStack(spacing: theme.space.s8) {
                     ForEach(visibleTools, id: \.id) { entry in
                         ToolEntryRow(
                             entry: entry,
@@ -1388,16 +801,20 @@ private struct ToolPluginCard: View {
                 .transition(.opacity)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(HoverableCardBackground())
+    }
+
+    private func toggleExpanded() {
+        withAnimation(theme.motion.springAnimation) {
+            isExpanded.toggle()
+        }
     }
 }
 
 // MARK: - Remote Provider Tools Card
 
 private struct RemoteProviderToolsCard: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    private var theme: any ThemeProtocol { inheritedTheme }
     let provider: MCPProvider
     let tools: [ToolRegistry.ToolEntry]
     let policyInfoCache: [String: ToolRegistry.ToolPolicyInfo]
@@ -1407,7 +824,6 @@ private struct RemoteProviderToolsCard: View {
     let onToolMutated: (String) -> Void
 
     @State private var isExpanded: Bool = false
-    @State private var isMenuHovering = false
     @State private var showAllTools = false
 
     private var visibleTools: [ToolRegistry.ToolEntry] {
@@ -1416,98 +832,37 @@ private struct RemoteProviderToolsCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Button(action: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        SettingsGroup {
+            LibraryRow(
+                title: provider.name,
+                subtitle: provider.url,
+                monospacedSubtitle: true,
+                action: {
+                    withAnimation(theme.motion.springAnimation) {
                         isExpanded.toggle()
                     }
-                }) {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.accentColor.opacity(0.12))
-                            Image(systemName: "server.rack")
-                                .font(.system(size: 14))
-                                .foregroundColor(theme.accentColor)
-                        }
-                        .frame(width: 34, height: 34)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(provider.name)
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    .foregroundColor(theme.primaryText)
-                                    .lineLimit(1)
-
-                                HStack(spacing: 4) {
-                                    Circle()
-                                        .fill(theme.successColor)
-                                        .frame(width: 6, height: 6)
-                                    Text("Connected", bundle: .module)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundColor(theme.successColor)
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(theme.successColor.opacity(0.12)))
-                            }
-
-                            Text(provider.url)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(theme.tertiaryText)
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        Text("\(tools.count) tool\(tools.count == 1 ? "" : "s")", bundle: .module)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(theme.secondaryText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(theme.tertiaryBackground))
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(theme.tertiaryText)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(PlainButtonStyle())
-                .accessibilityLabel(
-                    Text("Connection \(provider.name), \(tools.count) tools", bundle: .module))
-
-                Menu {
-                    Button(action: onDisconnect) {
-                        Label {
-                            Text("Disconnect", bundle: .module)
-                        } icon: {
-                            Image(systemName: "bolt.slash")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 16))
-                        .foregroundColor(theme.secondaryText)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(theme.tertiaryBackground.opacity(isMenuHovering ? 1 : 0))
-                        )
+            ) {
+                SettingsIconTile(icon: "server.rack", size: 32)
+            } badges: {
+                StatusChip(L("Connected"), tone: .success, showsDot: true)
+                if let pack = MCPProvider.packName(for: provider.pluginId) {
+                    StatusChip(pack, tone: .neutral, icon: "shippingbox")
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .onHover { isMenuHovering = $0 }
-                .accessibilityLabel(Text("Actions for \(provider.name)", bundle: .module))
+            } trailing: {
+                ToolGroupDisclosure(count: tools.count, isExpanded: isExpanded)
+            } menu: {
+                Button(action: onDisconnect) {
+                    Label {
+                        Text("Disconnect", bundle: .module)
+                    } icon: {
+                        Image(systemName: "bolt.slash")
+                    }
+                }
             }
 
             if isExpanded && !tools.isEmpty {
-                Divider()
-                    .padding(.vertical, 4)
-
-                VStack(spacing: 8) {
+                VStack(spacing: theme.space.s8) {
                     ForEach(visibleTools, id: \.id) { entry in
                         RemoteToolRow(
                             entry: entry,
@@ -1536,8 +891,26 @@ private struct RemoteProviderToolsCard: View {
                 .transition(.opacity)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(HoverableCardBackground())
+    }
+}
+
+/// Tool count and the rotating disclosure chevron on a tool group header.
+private struct ToolGroupDisclosure: View {
+    @Environment(\.theme) private var inheritedTheme
+    private var theme: any ThemeProtocol { inheritedTheme }
+    let count: Int?
+    let isExpanded: Bool
+
+    var body: some View {
+        HStack(spacing: theme.space.s8) {
+            if let count {
+                Text(L("\(count) tool\(count == 1 ? "" : "s")"))
+                    .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+                    .lineLimit(1)
+            }
+            SettingsChevron()
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+        }
     }
 }

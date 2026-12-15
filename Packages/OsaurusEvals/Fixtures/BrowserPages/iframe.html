@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Checkout</title></head><body>
+<h1>Checkout</h1>
+<iframe id="pay" src="iframe-inner.html" width="500" height="200"></iframe>
+<p id="result">Not paid</p>
+<script>
+  window.addEventListener('message', (e) => { document.getElementById('result').textContent = e.data; });
+</script>
+</body></html>

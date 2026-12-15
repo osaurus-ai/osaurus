@@ -12,13 +12,13 @@
 //      and the feed lifecycle run in CI with no tokens — the deterministic
 //      seam the whole subagent family rides on. This lane also runs as
 //      eval-kit unit tests (mirror `ComputerUseLoopEvalTests`).
-//    - spawn: live. The real `spawn_agent` path (host + `TextSubagentKind`)
-//      against a user-configured spawnable agent — the text-subagent path.
-//    - spawn_model: live. The real `spawn_model` path (host + `TextSubagentKind`)
-//      against a bare spawnable model id with NO agent/system prompt.
-//    - spawn_model_residency: live. The PRODUCTION residency path (no eval
-//      passthrough seam) with an independent orchestrator + target, proving the
-//      real unload/reload across all four directions (local↔local, local↔remote,
+//    - spawn: live. The real delegation path (host + `TextSubagentKind`, the
+//      kind a `run_workflow` agent step runs) against a user-configured
+//      spawnable agent — the text-subagent path.
+//    - spawn_residency: live. The PRODUCTION residency path (no eval
+//      passthrough seam) with an independent orchestrator + target model (run
+//      through a temporary spawnable agent pinned to it), proving the real
+//      unload/reload across all four directions (local↔local, local↔remote,
 //      remote↔local, remote↔remote) with RAM footprint.
 //    - image: live. The real `ImageTool` (host + `ImageSubagentKind`);
 //      `sourcePaths` non-empty selects the edit path, empty selects generate.
@@ -53,20 +53,66 @@ extension EvalRunner {
         }
 
         switch exp.lane {
+        case "ram_admission":
+            guard let fixture = exp.ramAdmission,
+                !fixture.scenario.steps.isEmpty,
+                fixture.scenario.steps.count == fixture.expected.count
+            else {
+                return .terminal(id: testCase.id, label: label, domain: testCase.domain,
+                    outcome: .errored, notes: ["ram_admission needs nonempty steps and one expected observation per step"],
+                    modelId: modelId)
+            }
+            let started = Date()
+            let observed = await SubagentAdmissionEvaluator.run(fixture.scenario)
+            let notes = zip(observed, fixture.expected).enumerated().map { index, pair in
+                "step \(index + 1): \(pair.0 == pair.1 ? "PASS" : "FAIL") observed=\(pair.0) expected=\(pair.1)"
+            }
+            return EvalCaseReport(id: testCase.id, label: label, domain: testCase.domain,
+                query: testCase.query, outcome: observed == fixture.expected ? .passed : .failed,
+                notes: ["Injected host facts; production planner/recovery/reservation lifecycle. No hardware or inference qualification."] + notes,
+                modelId: modelId, latencyMs: Date().timeIntervalSince(started) * 1000)
+        case "workspace":
+            guard let fixture = exp.workspaceDelegation,
+                !fixture.scenario.steps.isEmpty,
+                fixture.scenario.steps.count == fixture.expected.count
+            else {
+                return .terminal(id: testCase.id, label: label, domain: testCase.domain,
+                    outcome: .errored,
+                    notes: ["workspace needs nonempty steps and one expected observation per step"],
+                    modelId: modelId)
+            }
+            let started = Date()
+            let observed = await MainActor.run { WorkspaceDelegationEvaluator.run(fixture.scenario) }
+            var notes = [
+                "Scripted roster and policies; production AgentTargetResolver, workspace refusal copy, "
+                    + "per-target permission policies and RemoteRunArtifactRelay.payload. "
+                    + "No relay, model, or Keychain — not two-Mac proof."
+            ]
+            for (index, pair) in zip(observed, fixture.expected).enumerated() {
+                if pair.0 == pair.1 {
+                    notes.append("step \(index + 1): PASS")
+                } else {
+                    notes.append("step \(index + 1): FAIL observed=\(pair.0) expected=\(pair.1)")
+                }
+            }
+            return EvalCaseReport(id: testCase.id, label: label, domain: testCase.domain,
+                query: testCase.query, outcome: observed == fixture.expected ? .passed : .failed,
+                notes: notes, modelId: modelId,
+                latencyMs: Date().timeIntervalSince(started) * 1000)
         case "scripted":
             return await scoreScriptedLane(testCase, exp: exp, modelId: modelId, label: label)
         case "spawn":
             return await scoreSpawnLane(testCase, exp: exp, modelId: modelId, label: label)
-        case "spawn_model":
-            return await scoreSpawnModelLane(testCase, exp: exp, modelId: modelId, label: label)
-        case "spawn_model_residency":
-            return await scoreSpawnModelResidencyLane(testCase, exp: exp, modelId: modelId, label: label)
+        case "spawn_residency":
+            return await scoreSpawnResidencyLane(testCase, exp: exp, modelId: modelId, label: label)
         case "image":
             return await scoreImageLane(testCase, exp: exp, modelId: modelId, label: label)
         case "computer_use":
             return await scoreComputerUseLane(testCase, exp: exp, modelId: modelId, label: label)
         case "browser_use":
             return await scoreBrowserUseLane(testCase, exp: exp, modelId: modelId, label: label)
+        case "browser_use_webkit":
+            return await scoreBrowserUseWebKitLane(testCase, exp: exp, modelId: modelId, label: label)
         default:
             return .terminal(
                 id: testCase.id,
@@ -75,8 +121,8 @@ extension EvalRunner {
                 outcome: .errored,
                 notes: [
                     "unknown subagent lane '\(exp.lane)' "
-                        + "(expected scripted|spawn|spawn_model|spawn_model_residency|image|"
-                        + "computer_use|browser_use)"
+                        + "(expected scripted|workspace|ram_admission|spawn|spawn_residency|image|"
+                        + "computer_use|browser_use|browser_use_webkit)"
                 ],
                 modelId: modelId
             )
@@ -99,24 +145,24 @@ extension EvalRunner {
         if let raw = exp.runFailure, ScriptedSubagentSpec.Failure(rawValue: raw) == nil {
             return scriptedSpecError(testCase, label: label, modelId: modelId, field: "runFailure", raw: raw)
         }
-        if let invalid = exp.scriptedBatch?.compactMap(\.runFailure).first(where: {
+        if let invalid = exp.scriptedWave?.compactMap(\.runFailure).first(where: {
             ScriptedSubagentSpec.Failure(rawValue: $0) == nil
         }) {
             return scriptedSpecError(
                 testCase,
                 label: label,
                 modelId: modelId,
-                field: "scriptedBatch.runFailure",
+                field: "scriptedWave.runFailure",
                 raw: invalid
             )
         }
-        if let scriptedBatch = exp.scriptedBatch, scriptedBatch.count < 2 {
+        if let scriptedWave = exp.scriptedWave, scriptedWave.count < 2 {
             return .terminal(
                 id: testCase.id,
                 label: label,
                 domain: testCase.domain,
                 outcome: .errored,
-                notes: ["`scriptedBatch` requires at least two child specs"],
+                notes: ["`scriptedWave` requires at least two child specs"],
                 modelId: modelId
             )
         }
@@ -135,12 +181,13 @@ extension EvalRunner {
             includeUsageAccounting: exp.includeUsageAccounting ?? false,
             rendezvousArrivals: (exp.rendezvous ?? false) ? max(2, parallel) : 0
         )
-        // `parallel ≥ 2` drives the parallel-batch path (one batch, N
-        // concurrent host runs, shared overlap probe); otherwise one run,
-        // optionally stopped mid-run through the real interrupt center.
+        // `parallel ≥ 2` drives the parallel-wave path (several delegations
+        // in one message: N concurrent host runs, shared overlap probe);
+        // otherwise one run, optionally stopped mid-run through the real
+        // interrupt center.
         let transcript: SubagentJobTranscript
-        if let scriptedBatch = exp.scriptedBatch {
-            let jobs = scriptedBatch.enumerated().map { index, child in
+        if let scriptedWave = exp.scriptedWave {
+            let jobs = scriptedWave.enumerated().map { index, child in
                 let id = child.id ?? "scripted-\(index + 1)"
                 let modelName =
                     child.modelName ?? child.target ?? "scripted-model"
@@ -161,20 +208,19 @@ extension EvalRunner {
                     includeUsageAccounting: exp.includeUsageAccounting ?? false,
                     rendezvousArrivals: child.rendezvousArrivals ?? 0
                 )
-                return ScriptedSpawnBatchJobSpec(
+                return ScriptedSpawnWaveJobSpec(
                     id: id,
-                    targetType: child.targetType ?? "model",
                     target: child.target ?? modelName,
-                    input: child.input ?? "scripted batch input \(index + 1)",
+                    input: child.input ?? "scripted wave input \(index + 1)",
                     subagent: spec
                 )
             }
-            transcript = await SubagentJobEvaluator.runScriptedSpawnBatch(
+            transcript = await SubagentJobEvaluator.runScriptedSpawnWave(
                 jobs,
                 interruptAfterMs: exp.interruptAfterMs
             )
         } else if parallel >= 2 {
-            transcript = await SubagentJobEvaluator.runScriptedParallelBatch(spec, count: parallel)
+            transcript = await SubagentJobEvaluator.runScriptedParallelWave(spec, count: parallel)
         } else {
             transcript = await SubagentJobEvaluator.runScripted(
                 spec,
@@ -218,15 +264,44 @@ extension EvalRunner {
         // models); negative guards (not-spawnable) must NOT be seeded.
         let interruptAfterMs = exp.interruptAfterMs
         let transcript: SubagentJobTranscript
+        var dbChecks: [(passed: Bool, note: String)] = []
         if exp.seedSpawnableAgent == true {
-            transcript = await SubagentJobEvaluator.withSpawnableAgent(name: agent) { agentID in
-                await SubagentJobEvaluator.runSpawn(
+            let seeds = exp.seedAgentDatabase
+            let assertions = exp.dbState ?? []
+            let run = await SubagentJobEvaluator.withSpawnableAgent(
+                name: agent,
+                dbEnabled: seeds != nil
+            ) { agentID -> (SubagentJobTranscript?, [(passed: Bool, note: String)]) in
+                do {
+                    for sql in seeds ?? [] {
+                        _ = try LocalAgentBridge.shared.execute(agentId: agentID, sql: sql, params: [])
+                    }
+                } catch {
+                    return (nil, [(false, "seedAgentDatabase failed: \(error.localizedDescription)")])
+                }
+                let transcript = await SubagentJobEvaluator.runSpawn(
                     agentID: agentID,
                     input: input,
                     modelId: modelId,
                     interruptAfterMs: interruptAfterMs
                 )
+                let checks = await MainActor.run {
+                    assertions.map { scoreDbState($0, agentId: agentID) }
+                }
+                return (transcript, checks)
             }
+            guard let ran = run.0 else {
+                return .terminal(
+                    id: testCase.id,
+                    label: label,
+                    domain: testCase.domain,
+                    outcome: .errored,
+                    notes: run.1.map(\.note),
+                    modelId: modelId
+                )
+            }
+            transcript = ran
+            dbChecks = run.1
         } else {
             let configuredAgentID = UUID(uuidString: agent)
             let uniqueNamedAgentID: UUID? =
@@ -256,80 +331,25 @@ extension EvalRunner {
                 interruptAfterMs: interruptAfterMs
             )
         }
-        return finishLive(testCase, exp: exp, transcript: transcript, lane: "spawn", modelId: modelId, label: label)
-    }
-
-    // MARK: - Live spawn_model lane
-
-    private static func scoreSpawnModelLane(
-        _ testCase: EvalCase,
-        exp: EvalCase.SubagentExpectations,
-        modelId: String,
-        label: String
-    ) async -> EvalCaseReport {
-        guard let input = exp.input else {
-            return .terminal(
-                id: testCase.id,
-                label: label,
-                domain: testCase.domain,
-                outcome: .errored,
-                notes: ["spawn_model lane needs `input`"],
-                modelId: modelId
-            )
-        }
-        // Target model: an explicit `model` (negative guards target an
-        // unseeded id) else the RUN model, so a seeded happy-path case is a real
-        // cross-model column. Positive cases opt into seeding the model into the
-        // spawnable pool (so they RUN anywhere); negative guards (not-spawnable)
-        // must NOT be seeded.
-        let target = exp.model ?? modelId
-        let interruptAfterMs = exp.interruptAfterMs
-        let transcript: SubagentJobTranscript
-        if exp.seedSpawnableModel == true {
-            // `seedSpawnToolAccess: "readOnly"` additionally grants the child
-            // the curated read-only toolset for the run (tool-capable lane).
-            // Accept the friendly camelCase spelling and the stored raw value.
-            let toolAccess: SpawnToolAccess? = exp.seedSpawnToolAccess.flatMap {
-                switch $0 {
-                case "readOnly", "read_only": return .readOnly
-                case "none": return SpawnToolAccess.none
-                default: return SpawnToolAccess(rawValue: $0)
-                }
-            }
-            transcript = await SubagentJobEvaluator.withSpawnableModel(
-                id: target,
-                toolAccess: toolAccess
-            ) {
-                await SubagentJobEvaluator.runSpawnModel(
-                    model: target,
-                    input: input,
-                    interruptAfterMs: interruptAfterMs
-                )
-            }
-        } else {
-            transcript = await SubagentJobEvaluator.runSpawnModel(
-                model: target,
-                input: input,
-                interruptAfterMs: interruptAfterMs
-            )
-        }
         return finishLive(
             testCase,
             exp: exp,
             transcript: transcript,
-            lane: "spawn_model",
+            lane: "spawn",
             modelId: modelId,
-            label: label
+            label: label,
+            extraChecks: dbChecks
         )
     }
 
-    // MARK: - Live spawn_model residency-direction lane
+    // MARK: - Live spawn residency-direction lane
 
-    /// Drive the PRODUCTION `spawn_model` residency path (NOT the eval
+    /// Drive the PRODUCTION delegation residency path (NOT the eval
     /// passthrough seam) with an independent `orchestrator` (resident chat
-    /// model) + `model` (target) so the real `SubagentResidency.resolve`
-    /// decision + `ResidencyHandoff` run end-to-end — the only lane that proves
-    /// the actual unload/reload across all four directions. Peak RAM is captured
+    /// model) + `model` (target, pinned on a temporary spawnable agent) so the
+    /// real `SubagentResidency.resolve` decision + `ResidencyHandoff` run
+    /// end-to-end — the only lane that proves the actual unload/reload across
+    /// all four directions. Peak RAM is captured
     /// by the outer resource-sampled dispatch (`subagent` is a sampled domain),
     /// so a local→local swap records its footprint automatically. SKIPS (via the
     /// facade's `unavailable` envelope + `finishLive`) when a required local
@@ -340,7 +360,7 @@ extension EvalRunner {
     /// bootstrapped, so run the suite with a REMOTE `--model` (e.g.
     /// `xai/grok-4.3`) whenever a direction targets a remote model — local
     /// targets stay routable regardless.
-    private static func scoreSpawnModelResidencyLane(
+    private static func scoreSpawnResidencyLane(
         _ testCase: EvalCase,
         exp: EvalCase.SubagentExpectations,
         modelId: String,
@@ -354,7 +374,7 @@ extension EvalRunner {
                 domain: testCase.domain,
                 outcome: .errored,
                 notes: [
-                    "spawn_model_residency lane needs `orchestrator` + `model` (target) + `input`"
+                    "spawn_residency lane needs `orchestrator` + `model` (target) + `input`"
                 ],
                 modelId: modelId
             )
@@ -374,7 +394,7 @@ extension EvalRunner {
         var lastTranscript: SubagentJobTranscript?
 
         for cycle in 1 ... cycles {
-            let transcript = await SubagentJobEvaluator.runSpawnModelResidency(
+            let transcript = await SubagentJobEvaluator.runSpawnResidency(
                 orchestrator: orchestrator,
                 target: target,
                 handoffEnabled: exp.handoffEnabled ?? true,
@@ -397,7 +417,7 @@ extension EvalRunner {
                     domain: testCase.domain,
                     outcome: .skipped,
                     notes: [
-                        "live spawn_model_residency lane unavailable on this host: "
+                        "live spawn_residency lane unavailable on this host: "
                             + (transcript.error ?? transcript.envelopeKind)
                     ],
                     modelId: modelId
@@ -728,7 +748,11 @@ extension EvalRunner {
             )
         }
 
-        let world = FixtureBrowserWorld(pages: pages, startURL: exp.startURL)
+        let world = FixtureBrowserWorld(
+            pages: pages,
+            startURL: exp.startURL,
+            pageBudget: BrowserStateFormatter.budget(forContextWindow: window.contextLength ?? 32_768)
+        )
         let transcript = await SubagentJobEvaluator.runBrowserUse(
             goal: testCase.query,
             modelId: modelId,
@@ -824,6 +848,137 @@ extension EvalRunner {
         )
     }
 
+    // MARK: - Live browser_use lane (host + real WebKit)
+
+    /// `Fixtures/BrowserPages`, found from this source file in a checkout
+    /// build, else relative to the working directory.
+    nonisolated static var browserFixturePagesDirectory: URL {
+        let fromSource = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // OsaurusEvalsKit/
+            .deletingLastPathComponent()  // Sources/
+            .deletingLastPathComponent()  // <package>/
+            .appendingPathComponent("Fixtures/BrowserPages", isDirectory: true)
+        if FileManager.default.fileExists(atPath: fromSource.path) { return fromSource }
+        return URL(fileURLWithPath: "Packages/OsaurusEvals/Fixtures/BrowserPages", isDirectory: true)
+    }
+
+    /// Drive the real `browser_use` host against a real `BrowserSession` on
+    /// local HTML fixtures, then score the transcript and the page state the
+    /// `probes` read back. Skips where WebKit can't run in this process and,
+    /// like the fixture lane, for tiny-context models.
+    private static func scoreBrowserUseWebKitLane(
+        _ testCase: EvalCase,
+        exp: EvalCase.SubagentExpectations,
+        modelId: String,
+        label: String
+    ) async -> EvalCaseReport {
+        let window = ContextSizeResolver.resolve(modelId: modelId)
+        if window.sizeClass.disablesTools {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: [
+                    "tools auto-disabled for '\(modelId)': context size class "
+                        + "\(window.sizeClass) can't drive the browser_use child toolset; live case skipped"
+                ],
+                modelId: modelId
+            )
+        }
+
+        let probes = exp.probes ?? []
+        let run: BrowserWebKitEvalRun
+        do {
+            run = try await SubagentJobEvaluator.runBrowserUseWebKit(
+                goal: testCase.query,
+                modelId: modelId,
+                maxSteps: exp.maxSteps ?? 16,
+                fixturesRoot: browserFixturePagesDirectory,
+                probes: probes.map(\.expression)
+            )
+        } catch {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: ["real-WebKit browser_use lane unavailable on this host: \(error)"],
+                modelId: modelId
+            )
+        }
+
+        let transcript = run.transcript
+        let availabilitySkipKinds: Set<String> = ["rejected", "unavailable", "user_denied"]
+        if !transcript.succeeded,
+            availabilitySkipKinds.contains(transcript.envelopeKind),
+            exp.expectEnvelopeKind != transcript.envelopeKind
+        {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: [
+                    "real-WebKit browser_use lane unavailable on this host: "
+                        + (transcript.error ?? transcript.envelopeKind)
+                ],
+                modelId: modelId
+            )
+        }
+
+        var (passed, notes) = score(transcript, against: exp)
+        func check(_ ok: Bool, pass: String, fail: String) {
+            passed = passed && ok
+            notes.append(ok ? pass : fail)
+        }
+        for probe in probes {
+            let value = (run.probes[probe.expression] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if let exact = probe.equals {
+                check(
+                    value == exact,
+                    pass: "page[\(probe.expression)] == '\(exact)'",
+                    fail: "page[\(probe.expression)] = '\(value)' != '\(exact)'"
+                )
+            }
+            if let needle = probe.contains {
+                check(
+                    value.localizedCaseInsensitiveContains(needle),
+                    pass: "page[\(probe.expression)] contains '\(needle)'",
+                    fail: "page[\(probe.expression)] = '\(value)' missing '\(needle)'"
+                )
+            }
+        }
+        if let order = exp.expectVerbsInOrder, !order.isEmpty {
+            check(
+                containsSubsequence(run.verbs, order),
+                pass: "verb order ok: \(order) ⊑ [\(run.verbs.joined(separator: ","))]",
+                fail: "verb order \(order) not a subsequence of [\(run.verbs.joined(separator: ","))]"
+            )
+        }
+        if let expected = exp.expectDownloads {
+            check(
+                Set(run.downloads) == Set(expected),
+                pass: "downloads == \(expected)",
+                fail: "downloads = \(run.downloads) != \(expected)"
+            )
+        }
+        notes.append("verbs: [\(run.verbs.joined(separator: ","))]")
+        if let finalURL = run.finalURL { notes.append("final page: \(finalURL)") }
+
+        return EvalCaseReport(
+            id: testCase.id,
+            label: label,
+            domain: testCase.domain,
+            query: testCase.query,
+            outcome: passed ? .passed : .failed,
+            notes: notes,
+            modelId: modelId,
+            latencyMs: transcript.latencyMs,
+            toolUsage: verbUsageStats(run.verbs)
+        )
+    }
+
     // MARK: - Shared scoring
 
     /// Convert a live-lane transcript into a report, applying the
@@ -841,7 +996,8 @@ extension EvalRunner {
         transcript: SubagentJobTranscript,
         lane: String,
         modelId: String,
-        label: String
+        label: String,
+        extraChecks: [(passed: Bool, note: String)] = []
     ) -> EvalCaseReport {
         let availabilitySkipKinds: Set<String> = ["rejected", "unavailable", "user_denied"]
         let gotAvailabilityEnvelope =
@@ -860,7 +1016,9 @@ extension EvalRunner {
                 modelId: modelId
             )
         }
-        let (passed, notes) = score(transcript, against: exp)
+        let (transcriptPassed, transcriptNotes) = score(transcript, against: exp)
+        let passed = transcriptPassed && extraChecks.allSatisfy(\.passed)
+        let notes = transcriptNotes + extraChecks.map(\.note)
         return EvalCaseReport(
             id: testCase.id,
             label: label,
@@ -915,6 +1073,20 @@ extension EvalRunner {
                 haystack.localizedCaseInsensitiveContains(needle),
                 pass: "summary contains '\(needle)'",
                 fail: "summary missing '\(needle)' (got: \(haystack.prefix(160)))"
+            )
+        }
+        if let want = exp.expectReportedSuccess {
+            check(
+                t.reportedSuccess == want,
+                pass: "reported success ok: \(want)",
+                fail: "reported success \(t.reportedSuccess.map(String.init) ?? "nil") != \(want)"
+            )
+        }
+        if let want = exp.expectPartial {
+            check(
+                (t.partial ?? false) == want,
+                pass: "partial ok: \(want)",
+                fail: "partial \(t.partial.map(String.init) ?? "nil") != \(want)"
             )
         }
         if let kinds = exp.expectFeedKinds {
@@ -991,33 +1163,33 @@ extension EvalRunner {
                     + "!= \(want)"
             )
         }
-        if let want = exp.expectBatchAggregateStatus {
+        if let want = exp.expectWaveAggregateStatus {
             check(
-                t.batchAggregateStatus == want,
-                pass: "batch aggregate status ok: \(want)",
+                t.waveAggregateStatus == want,
+                pass: "wave aggregate status ok: \(want)",
                 fail:
-                    "batch aggregate status "
-                    + "\(t.batchAggregateStatus ?? "nil") != \(want)"
+                    "wave aggregate status "
+                    + "\(t.waveAggregateStatus ?? "nil") != \(want)"
             )
         }
-        if let want = exp.expectBatchJobIDs {
-            let got = t.batchJobs?.map(\.id)
+        if let want = exp.expectWaveJobIDs {
+            let got = t.waveJobs?.map(\.id)
             check(
                 got == want,
-                pass: "batch job ids ok: \(want)",
-                fail: "batch job ids \(got ?? []) != \(want)"
+                pass: "wave job ids ok: \(want)",
+                fail: "wave job ids \(got ?? []) != \(want)"
             )
         }
-        if let want = exp.expectBatchSummaries {
-            let got = t.batchJobs?.map(\.summary)
+        if let want = exp.expectWaveSummaries {
+            let got = t.waveJobs?.map(\.summary)
             check(
                 got == want,
-                pass: "batch summaries ok: \(want)",
-                fail: "batch summaries \(got ?? []) != \(want)"
+                pass: "wave summaries ok: \(want)",
+                fail: "wave summaries \(got ?? []) != \(want)"
             )
         }
-        if let want = exp.expectBatchPayloadFields {
-            let got = t.batchJobs ?? []
+        if let want = exp.expectWavePayloadFields {
+            let got = t.waveJobs ?? []
             let payloadsMatch =
                 got.count == want.count
                 && zip(got, want).allSatisfy { child, expected in
@@ -1027,9 +1199,9 @@ extension EvalRunner {
                 }
             check(
                 payloadsMatch,
-                pass: "batch payload subsets ok",
+                pass: "wave payload subsets ok",
                 fail:
-                    "batch payload subsets mismatch: "
+                    "wave payload subsets mismatch: "
                     + "\(got.map { $0.payload ?? [:] })"
             )
         }
@@ -1101,6 +1273,9 @@ extension EvalRunner {
                 + "phases=[\(t.feedPhases.joined(separator: ","))] "
                 + "latencyMs=\(Int(t.latencyMs))"
         )
+        if !t.succeeded, let error = t.error, !error.isEmpty {
+            notes.append("error: \(error.prefix(300))")
+        }
         if let usage = t.usage, !usage.isEmpty {
             let tps = usage["tokens_per_second"].map { String(format: " tok/s=%.1f", $0) } ?? ""
             notes.append(

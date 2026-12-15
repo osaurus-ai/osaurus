@@ -178,6 +178,8 @@ final class ChunkedFileDownloader: @unchecked Sendable {
         from url: URL,
         to destination: URL,
         metadata: HuggingFaceFileMetadata,
+        seed: URL? = nil,
+        onVerifying: @escaping @Sendable () -> Void = {},
         onProgress: @escaping @Sendable (Int64, Int64) -> Void
     ) async throws {
         let fm = FileManager.default
@@ -199,6 +201,12 @@ final class ChunkedFileDownloader: @unchecked Sendable {
             completed: []
         )
         var manifest = Self.loadManifest(at: manifestURL, matching: fresh) ?? fresh
+        if manifest.completed.isEmpty,
+            let adopted = Self.adoptSeed(seed, as: partURL, size: total, verifiable: metadata.sha256 != nil)
+        {
+            manifest.completed = adopted
+            Self.saveManifest(manifest, at: manifestURL)
+        }
         if manifest.completed.isEmpty { try await Self.preallocate(partURL, size: total) }
 
         var done = Set(manifest.completed)
@@ -257,12 +265,14 @@ final class ChunkedFileDownloader: @unchecked Sendable {
             try await group.waitForAll()
         }
 
+        onVerifying()
         try await Self.verifyAndCommit(
             partURL: partURL,
             manifestURL: manifestURL,
             destination: destination,
             expectedSize: total,
-            expectedSHA256: metadata.sha256
+            expectedSHA256: metadata.sha256,
+            checkCancellation: { try self.checkPause() }
         )
     }
 
@@ -381,7 +391,8 @@ final class ChunkedFileDownloader: @unchecked Sendable {
         manifestURL: URL,
         destination: URL,
         expectedSize: Int64,
-        expectedSHA256: String?
+        expectedSHA256: String?,
+        checkCancellation: @escaping @Sendable () throws -> Void
     ) async throws {
         let fm = FileManager.default
         let actual =
@@ -403,9 +414,14 @@ final class ChunkedFileDownloader: @unchecked Sendable {
             // Detached: hashing a multi-gigabyte file is seconds of blocking
             // file I/O, which must not tie up the caller's (possibly main)
             // executor. Same pattern as `SandboxManager.verifySHA256Async`.
-            let digest = try await Task.detached(priority: .userInitiated) {
-                try hashFile(at: partURL)
-            }.value
+            let hashing = Task.detached(priority: .userInitiated) {
+                try hashFile(at: partURL, checkCancellation: checkCancellation)
+            }
+            let digest = try await withTaskCancellationHandler {
+                try await hashing.value
+            } onCancel: {
+                hashing.cancel()
+            }
             guard digest == expectedSHA256 else {
                 try? fm.removeItem(at: partURL)
                 try? fm.removeItem(at: manifestURL)
@@ -419,16 +435,17 @@ final class ChunkedFileDownloader: @unchecked Sendable {
             }
         }
 
-        try? fm.removeItem(at: destination)
-        try fm.moveItem(at: partURL, to: destination)
+        try checkCancellation()
+        try ModelFileIntegrity.commit(staged: partURL, to: destination)
         try? fm.removeItem(at: manifestURL)
     }
 
-    private static func hashFile(at url: URL) throws -> String {
+    private static func hashFile(at url: URL, checkCancellation: () throws -> Void) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()
         while let block = try handle.read(upToCount: 4 * 1024 * 1024), !block.isEmpty {
+            try checkCancellation()
             hasher.update(data: block)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
@@ -456,6 +473,28 @@ final class ChunkedFileDownloader: @unchecked Sendable {
             let start = Int64(index) * chunkSize
             return sum + (min(start + chunkSize, total) - start)
         }
+    }
+
+    /// Turns the leading bytes of an interrupted copy of this same file (from
+    /// a nearby Mac) into finished chunks, so only the rest comes from the
+    /// network. Only whole chunks count, and only when the final SHA-256 check
+    /// can reject a bad seed. Returns the adopted chunk indices.
+    static func adoptSeed(_ seed: URL?, as partURL: URL, size total: Int64, verifiable: Bool) -> [Int]? {
+        let fm = FileManager.default
+        guard let seed, verifiable,
+            let size = (try? fm.attributesOfItem(atPath: seed.path)[.size] as? NSNumber)?.int64Value,
+            size >= chunkSize, size <= total
+        else { return nil }
+        do {
+            try? fm.removeItem(at: partURL)
+            try fm.moveItem(at: seed, to: partURL)
+            let handle = try FileHandle(forWritingTo: partURL)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: UInt64(total))
+        } catch {
+            return nil
+        }
+        return Array(0 ..< Int(size / chunkSize))
     }
 
     private static func loadManifest(at url: URL, matching expected: PartManifest) -> PartManifest? {
@@ -578,7 +617,7 @@ private final class Counter: @unchecked Sendable {
 /// Exactly one request is in flight per lane, so the per-request state below
 /// needs no queue — only a lock, since the delegate callbacks land on a
 /// `URLSession` thread.
-private final class TransferLane: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class TransferLane: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var handle: FileHandle?
     private var expected: Int64 = 0
@@ -587,9 +626,11 @@ private final class TransferLane: NSObject, URLSessionDataDelegate, @unchecked S
     private var continuation: CheckedContinuation<Void, Error>?
     private var failure: Error?
 
-    private lazy var session: URLSession = {
-        GlobalProxySettings.makeSession(base: .default, delegate: self)
-    }()
+    // The lane is terminal after invalidation. Session construction and task
+    // creation share the state lock so cancellation cannot invalidate a session
+    // between the admission check and dataTask(with:).
+    private var session: URLSession?
+    private var invalidated = false
 
     func fetch(
         url: URL,
@@ -604,18 +645,45 @@ private final class TransferLane: NSObject, URLSessionDataDelegate, @unchecked S
 
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             lock.lock()
+            guard !invalidated else {
+                lock.unlock()
+                c.resume(throwing: CancellationError())
+                return
+            }
+            let session: URLSession
+            if let existing = self.session {
+                session = existing
+            } else {
+                session = GlobalProxySettings.makeSession(base: .default, delegate: self)
+                self.session = session
+            }
             self.handle = handle
             self.expected = expected
             self.onBytes = onBytes
             self.received = 0
             self.failure = nil
             self.continuation = c
+            let task = session.dataTask(with: request)
             lock.unlock()
-            session.dataTask(with: request).resume()
+            // Cancellation after task creation is a normal URLSession task
+            // cancellation. Never hold the lane lock while resuming callbacks.
+            task.resume()
         }
     }
 
-    func invalidate() { session.invalidateAndCancel() }
+    func invalidate() {
+        lock.lock()
+        guard !invalidated else {
+            lock.unlock()
+            return
+        }
+        invalidated = true
+        let session = self.session
+        lock.unlock()
+        // Do not eagerly create a session merely to invalidate an unused lane.
+        // Completion of an admitted task still owns its continuation.
+        session?.invalidateAndCancel()
+    }
 
     private func setFailure(_ error: Error) {
         lock.lock()

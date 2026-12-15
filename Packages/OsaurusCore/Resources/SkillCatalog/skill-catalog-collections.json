@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "collections": [
+    {
+      "repo": "anthropics/claude-plugins-official",
+      "title": "Claude Plugins",
+      "publisher": "Anthropic",
+      "shape": "packs",
+      "license": "Apache-2.0"
+    },
+    {
+      "repo": "anthropics/skills",
+      "title": "Anthropic Skills",
+      "publisher": "Anthropic",
+      "shape": "skills",
+      "license": "Per skill (see each skill's LICENSE.txt)",
+      "excludePaths": ["template"],
+      "defaultCategory": "productivity"
+    },
+    {
+      "repo": "vercel-labs/agent-skills",
+      "title": "Vercel Agent Skills",
+      "publisher": "Vercel",
+      "shape": "skills",
+      "license": "MIT",
+      "defaultCategory": "development"
+    },
+    {
+      "repo": "obra/superpowers",
+      "title": "Superpowers",
+      "publisher": "Jesse Vincent",
+      "shape": "skills",
+      "license": "MIT",
+      "defaultCategory": "development"
+    },
+    {
+      "repo": "mattpocock/skills",
+      "title": "Matt Pocock's Skills",
+      "publisher": "Matt Pocock",
+      "shape": "skills",
+      "license": "MIT",
+      "excludePaths": ["skills/in-progress"],
+      "defaultCategory": "development"
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "title": "Agent Skills",
+      "publisher": "Addy Osmani",
+      "shape": "skills",
+      "license": "MIT",
+      "defaultCategory": "development"
+    }
+  ],
+  "featured": [
+    "anthropics/skills/skills/pdf",
+    "anthropics/skills/skills/docx",
+    "anthropics/skills/skills/xlsx",
+    "anthropics/skills/skills/pptx",
+    "anthropics/skills/skills/frontend-design",
+    "anthropics/skills/skills/skill-creator",
+    "obra/superpowers/skills/brainstorming",
+    "obra/superpowers/skills/systematic-debugging",
+    "vercel-labs/agent-skills/skills/react-best-practices",
+    "addyosmani/agent-skills/skills/code-review-and-quality",
+    "mattpocock/skills/skills/productivity/grill-me"
+  ]
+}

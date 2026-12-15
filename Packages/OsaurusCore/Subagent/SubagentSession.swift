@@ -26,6 +26,19 @@ private let subagentLog = Logger(subsystem: "ai.osaurus", category: "Subagent")
 /// hook so the host stays dependency-free; richer `FeatureTelemetry` rows are
 /// emitted by individual kinds where they already exist (computer_use).
 enum SubagentTelemetry {
+    /// Some delegated surfaces report completion counts but no prompt count.
+    /// Keep absent measurements distinct from a measured zero in diagnostics.
+    static func usageDescription(_ usage: [String: Any]?) -> String {
+        guard let usage else { return "" }
+        let prompt = (usage["prompt_tokens"] as? Int).map(String.init) ?? "unknown"
+        let completion = (usage["completion_tokens"] as? Int).map(String.init) ?? "unknown"
+        var description = " promptTokens=\(prompt) completionTokens=\(completion)"
+        if let tps = usage["tokens_per_second"] as? Double {
+            description += String(format: " tokPerSec=%.1f", tps)
+        }
+        return description
+    }
+
     static func record(
         kindId: String,
         success: Bool,
@@ -33,15 +46,7 @@ enum SubagentTelemetry {
         usage: [String: Any]? = nil,
         phases: [(phase: String, seconds: Double)] = []
     ) {
-        var extra = ""
-        if let usage {
-            let prompt = usage["prompt_tokens"] as? Int ?? 0
-            let completion = usage["completion_tokens"] as? Int ?? 0
-            extra += " promptTokens=\(prompt) completionTokens=\(completion)"
-            if let tps = usage["tokens_per_second"] as? Double {
-                extra += String(format: " tokPerSec=%.1f", tps)
-            }
-        }
+        var extra = usageDescription(usage)
         if !phases.isEmpty {
             let joined = phases.map { String(format: "%@=%.2fs", $0.phase, $0.seconds) }
                 .joined(separator: " ")
@@ -104,9 +109,8 @@ enum SubagentPreparationResult: Sendable {
 }
 
 /// Presentation/interrupt plumbing for one prepared run. Normal single-worker
-/// calls let the host create and register these values. `spawn_batch` supplies
-/// an unregistered child feed and the batch's shared interrupt token so one
-/// visible parent row owns Stop while sibling runs remain isolated.
+/// calls let the host create and register these values; a caller that owns
+/// the visible row supplies an unregistered feed and its own interrupt token.
 struct SubagentRunPresentation: Sendable {
     let feed: SubagentFeed
     let interrupt: InterruptToken
@@ -151,175 +155,8 @@ public enum SubagentSession {
         }
     }
 
-    /// Spawn compatibility tools need their feed + Stop token visible while
-    /// target resolution and an `.ask` permission panel are still in flight.
-    /// The ordinary host historically registered those only after preparation,
-    /// which meant a direct spawn panel had no run-owned Stop path.
-    ///
-    /// This is deliberately opt-in (spawn_agent / spawn_model only) so kinds
-    /// whose existing presentation contract starts after preparation do not
-    /// change behavior.
-    static func runWithVisiblePreparation(
-        _ kind: any SubagentKind,
-        tool: String
-    ) async -> String {
-        let scope = SubagentScope.current()
-        let feed = SubagentFeed(
-            toolCallId: scope.toolCallId,
-            kindId: kind.capability.id,
-            title: kind.feedTitle,
-            agentId: scope.agentId,
-            parentSessionId: scope.sessionId,
-            suppressNotchMirror: kind.suppressNotchMirror
-        )
-        let interrupt = InterruptToken()
-        SubagentFeedRegistry.shared.register(feed)
-        SubagentInterruptCenter.shared.register(interrupt, for: scope.toolCallId)
-        defer {
-            SubagentInterruptCenter.shared.unregister(scope.toolCallId)
-            SubagentFeedRegistry.shared.unregister(toolCallId: scope.toolCallId)
-        }
-
-        feed.emitPhase("validating target")
-        switch await prepare(
-            kind,
-            tool: tool,
-            scope: scope,
-            interrupt: interrupt
-        ) {
-        case .failure(let envelope):
-            feed.finish(
-                success: false,
-                summary: ToolEnvelope.failureMessage(envelope)
-            )
-            return envelope
-        case .ready(let prepared):
-            return await runPrepared(
-                prepared,
-                presentation: SubagentRunPresentation(
-                    feed: feed,
-                    interrupt: interrupt,
-                    registerWithUI: false
-                )
-            )
-        }
-    }
-
-    /// `background: true` spawn dispatch. Validation, model resolution, and
-    /// the permission verdict all run INLINE — a bad target or a denial
-    /// fails this tool call immediately, exactly like the synchronous path.
-    /// Only the execution detaches: the prepared run continues in an
-    /// unstructured task that outlives the parent turn, and this call
-    /// returns an acknowledgment envelope at once.
-    ///
-    /// The pre-registered feed drives the notch background-task row (via
-    /// `SubagentBackgroundTaskBridge`) and the interrupt token backs its
-    /// Stop control. The terminal digest never travels this tool call's
-    /// result channel — `SubagentReportBack` delivers it to the launching
-    /// session as a follow-up turn once that session is idle.
-    ///
-    /// A LOCAL-model helper defers its start until the parent's current
-    /// stream ends: its residency handoff may evict the parent's resident
-    /// model, which must never happen mid-reply. `localStartGate` overrides
-    /// that wait in tests.
-    static func dispatchInBackground(
-        _ kind: any SubagentKind,
-        tool: String,
-        localStartGate: (@Sendable () async -> Void)? = nil
-    ) async -> String {
-        let scope = SubagentScope.current()
-        let parentSession = ChatExecutionContext.currentChatSessionBox
-        let feed = SubagentFeed(
-            toolCallId: scope.toolCallId,
-            kindId: kind.capability.id,
-            title: kind.feedTitle,
-            agentId: scope.agentId,
-            parentSessionId: scope.sessionId,
-            suppressNotchMirror: kind.suppressNotchMirror
-        )
-        let interrupt = InterruptToken()
-        SubagentFeedRegistry.shared.register(feed)
-        SubagentInterruptCenter.shared.register(interrupt, for: scope.toolCallId)
-
-        feed.emitPhase("validating target")
-        let prepared: PreparedSubagentRun
-        switch await prepare(kind, tool: tool, scope: scope, interrupt: interrupt) {
-        case .failure(let envelope):
-            feed.finish(success: false, summary: ToolEnvelope.failureMessage(envelope))
-            SubagentInterruptCenter.shared.unregister(scope.toolCallId)
-            SubagentFeedRegistry.shared.unregister(toolCallId: scope.toolCallId)
-            return envelope
-        case .ready(let ready):
-            prepared = ready
-        }
-
-        let title = kind.feedTitle
-        let needsLocalGate = prepared.resolved.isLocal
-        feed.emitPhase("dispatched", detail: "running in background")
-
-        // Unstructured on purpose: the helper must survive the parent
-        // turn's task tree (this tool call returns the ack and its task
-        // ends). `runPrepared` rebinds every scope task-local from
-        // `prepared.scope`, and `activeKindId` is task-tree scoped, so the
-        // parent turn can keep dispatching while this runs.
-        Task {
-            if needsLocalGate {
-                if let localStartGate {
-                    await localStartGate()
-                } else {
-                    await SubagentReportBack.waitUntilParentStreamEnds(
-                        parentSession,
-                        orInterrupted: interrupt
-                    )
-                }
-            }
-            _ = await runPrepared(
-                prepared,
-                presentation: SubagentRunPresentation(
-                    feed: feed,
-                    interrupt: interrupt,
-                    registerWithUI: false
-                )
-            )
-            SubagentInterruptCenter.shared.unregister(scope.toolCallId)
-            SubagentFeedRegistry.shared.unregister(toolCallId: scope.toolCallId)
-            // The feed's terminal status IS the canonical digest —
-            // `runPrepared` finishes it with the compact summary on both
-            // the success and failure paths.
-            let success: Bool
-            let summary: String
-            if case .finished(let ok, let digest) = feed.currentStatus() {
-                success = ok
-                summary = digest
-            } else {
-                success = false
-                summary = "Helper run ended without a result."
-            }
-            await SubagentReportBack.deliver(
-                title: title,
-                success: success,
-                summary: summary,
-                to: parentSession
-            )
-        }
-
-        return ToolEnvelope.success(
-            tool: tool,
-            result: [
-                "dispatched": true,
-                "background": true,
-                "helper": title,
-                "note":
-                    "The helper is running in the background. Its result will arrive as a "
-                    + "follow-up message in this conversation — do not wait, poll, or "
-                    + "re-dispatch the same task. Tell the user the helper will report back.",
-            ]
-        )
-    }
-
     /// Resolve and authorize a kind without admitting it or changing model
-    /// residency. This is the reject-before-load boundary used by both the
-    /// compatibility tools and `spawn_batch`.
+    /// residency. This is the reject-before-load boundary.
     static func prepare(
         _ kind: any SubagentKind,
         tool: String,
@@ -357,7 +194,8 @@ public enum SubagentSession {
                     "\(tool) cannot be called from inside a running subagent (\(active)). "
                     + "Finish the current subagent and return its result first.",
                 tool: tool,
-                retryable: false
+                retryable: false,
+                metadata: ["recursion": true]
             ))
         }
 
@@ -417,7 +255,8 @@ public enum SubagentSession {
                     kind: .rejected,
                     message: reason,
                     tool: tool,
-                    retryable: false
+                    retryable: false,
+                    metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.policyDenied.rawValue]
                 )
             )
         case .userDenied(let reason):
@@ -425,7 +264,15 @@ public enum SubagentSession {
                 kind: .userDenied,
                 message: reason,
                 tool: tool,
-                retryable: false
+                retryable: false,
+                metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.approvalDeclined.rawValue]
+            ))
+        case .unavailable(let reason):
+            return .failure(ToolEnvelope.failure(
+                kind: .unavailable,
+                message: reason,
+                tool: tool,
+                retryable: true
             ))
         }
         if interrupt?.isInterrupted == true || Task.isCancelled {
@@ -493,6 +340,36 @@ public enum SubagentSession {
         postAdmissionLocalCapacityOverride:
             (@Sendable (PreparedSubagentRun, ResidencyPlan) async -> Int)? = nil
     ) async -> String {
+        let host = {
+            await runPreparedHost(
+                prepared,
+                presentation: suppliedPresentation,
+                skipAdmission: skipAdmission,
+                handoffOverride: handoffOverride,
+                captureProcessCacheSnapshot: captureProcessCacheSnapshot,
+                admissionController: admissionController,
+                postAdmissionLocalCapacityOverride: postAdmissionLocalCapacityOverride
+            )
+        }
+        guard activeKindId == nil else { return await host() }
+        let taskId = SubagentTaskRecorder.record(
+            title: prepared.kind.feedTitle, scope: prepared.scope, model: prepared.resolved.name)
+        let envelope = await ChatExecutionContext.$currentTaskId.withValue(taskId) { await host() }
+        let interrupted = Task.isCancelled || suppliedPresentation?.interrupt.isInterrupted == true
+        SubagentTaskRecorder.recordFinished(taskId, envelope: envelope, interrupted: interrupted)
+        return envelope
+    }
+
+    private static func runPreparedHost(
+        _ prepared: PreparedSubagentRun,
+        presentation suppliedPresentation: SubagentRunPresentation? = nil,
+        skipAdmission: Bool = false,
+        handoffOverride: (any SubagentHandoff)? = nil,
+        captureProcessCacheSnapshot: Bool = true,
+        admissionController: SubagentAdmission = .shared,
+        postAdmissionLocalCapacityOverride:
+            (@Sendable (PreparedSubagentRun, ResidencyPlan) async -> Int)? = nil
+    ) async -> String {
         if let active = activeKindId {
             return ToolEnvelope.failure(
                 kind: .rejected,
@@ -500,8 +377,75 @@ public enum SubagentSession {
                     "\(prepared.tool) cannot be called from inside a running subagent (\(active)). "
                     + "Finish the current subagent and return its result first.",
                 tool: prepared.tool,
-                retryable: false
+                retryable: false,
+                metadata: ["recursion": true]
             )
+        }
+
+        // A real delegated chat clears activeKindId, but still owns its
+        // launcher's admission. Yield that exact lease around a nested local
+        // handoff; the inner host keeps ordinary peer admission/revalidation.
+        if !skipAdmission, prepared.admissionClass == .localExclusive,
+            let ancestor = SubagentAdmissionContext.current,
+            await ancestor.belongs(to: admissionController)
+        {
+            let nestedPresentation = suppliedPresentation ?? SubagentRunPresentation(
+                feed: SubagentFeed(
+                    toolCallId: prepared.scope.toolCallId,
+                    kindId: prepared.kind.capability.id,
+                    title: prepared.kind.feedTitle,
+                    agentId: prepared.scope.agentId,
+                    parentSessionId: prepared.scope.sessionId
+                ),
+                interrupt: InterruptToken(),
+                registerWithUI: true
+            )
+            if nestedPresentation.registerWithUI {
+                SubagentFeedRegistry.shared.register(nestedPresentation.feed)
+                SubagentInterruptCenter.shared.register(nestedPresentation.interrupt, for: prepared.scope.toolCallId)
+            }
+            defer {
+                if nestedPresentation.registerWithUI {
+                    SubagentInterruptCenter.shared.unregister(prepared.scope.toolCallId)
+                    SubagentFeedRegistry.shared.unregister(toolCallId: prepared.scope.toolCallId)
+                }
+            }
+            do {
+                return try await ancestor.suspending(
+                    cancellationRequested: { nestedPresentation.interrupt.isInterrupted },
+                    onWait: { nestedPresentation.feed.emitPhase("waiting for local GPU", detail: "another subagent") }
+                ) {
+                    await SubagentAdmissionContext.$current.withValue(nil) {
+                        await runPreparedHost(
+                            prepared,
+                            presentation: SubagentRunPresentation(
+                                feed: nestedPresentation.feed,
+                                interrupt: nestedPresentation.interrupt,
+                                registerWithUI: false,
+                                finishFeed: nestedPresentation.finishFeed
+                            ),
+                            handoffOverride: handoffOverride,
+                            captureProcessCacheSnapshot: captureProcessCacheSnapshot,
+                            admissionController: admissionController,
+                            postAdmissionLocalCapacityOverride: postAdmissionLocalCapacityOverride
+                        )
+                    }
+                }
+            } catch {
+                let envelope = ToolEnvelope.failure(
+                    kind: nestedPresentation.interrupt.isInterrupted ? .userDenied : .executionError,
+                    message: nestedPresentation.interrupt.isInterrupted
+                        ? "Run was stopped by the user before execution began."
+                        : "Run was cancelled before execution began.",
+                    tool: prepared.tool,
+                    retryable: false,
+                    metadata: ["cancelled": true]
+                )
+                if nestedPresentation.finishFeed {
+                    nestedPresentation.feed.finish(success: false, summary: ToolEnvelope.failureMessage(envelope))
+                }
+                return envelope
+            }
         }
 
         let presentation =
@@ -512,8 +456,7 @@ public enum SubagentSession {
                     kindId: prepared.kind.capability.id,
                     title: prepared.kind.feedTitle,
                     agentId: prepared.scope.agentId,
-                    parentSessionId: prepared.scope.sessionId,
-                    suppressNotchMirror: prepared.kind.suppressNotchMirror
+                    parentSessionId: prepared.scope.sessionId
                 ),
                 interrupt: InterruptToken(),
                 registerWithUI: true
@@ -570,14 +513,23 @@ public enum SubagentSession {
         }
 
         var admissionClass = prepared.admissionClass
-        let admissionModelKey = prepared.admissionModelKey
+        // Remote runs count against their launcher's remote limit, so they are
+        // keyed by the launcher rather than by model.
+        let admissionModelKey =
+            admissionClass == .remote
+            ? "remote-launcher:\(prepared.scope.agentId.uuidString)" : prepared.admissionModelKey
         var admissionHeld = false
         var admissionHeldSlots = 0
         if !skipAdmission {
             // Process-wide admission: the TaskLocal guard above only covers one
             // task tree; parallel tool calls can reach here concurrently.
             if admissionClass == .localInPlace {
-                let capacity = await localInPlaceSlotCapacity(for: prepared)
+                let initialDecision = OwnedSubagentOperation {
+                    await localInPlaceCapacityDecision(for: prepared)
+                }
+                let capacity = (try? await initialDecision.value(
+                    cancellationRequested: { interrupt.isInterrupted }
+                ))?.capacity ?? 0
                 let reservation = await admissionController.reserveLocalInPlace(
                     modelKey: admissionModelKey,
                     requestedSlots: 1,
@@ -602,7 +554,8 @@ public enum SubagentSession {
                         kind: .unavailable,
                         message: message,
                         tool: prepared.tool,
-                        retryable: true
+                        retryable: true,
+                        metadata: ["admission": "timeout"]
                     )
                 case .cancelled:
                     let message =
@@ -614,15 +567,22 @@ public enum SubagentSession {
                         kind: .userDenied,
                         message: message,
                         tool: prepared.tool,
-                        retryable: false
+                        retryable: false,
+                        metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.userStopped.rawValue]
                     )
                 }
             } else {
+                let remoteCapacity: Int? =
+                    admissionClass == .remote
+                    ? await MainActor.run { SpawnFanOutPolicy.effectiveFanOutLimits(scope: prepared.scope).remote }
+                    : nil
+                let waitingPhase = admissionClass == .remote ? "waiting for a remote slot" : "waiting for local GPU"
                 let admission = await admissionController.admit(
                     admissionClass,
                     modelKey: admissionModelKey,
+                    remoteCapacity: remoteCapacity,
                     onWait: { [feed] active in
-                        feed.emitPhase("waiting for local GPU", detail: active)
+                        feed.emitPhase(waitingPhase, detail: active)
                     },
                     cancellationRequested: { interrupt.isInterrupted }
                 )
@@ -640,7 +600,8 @@ public enum SubagentSession {
                         kind: .unavailable,
                         message: message,
                         tool: prepared.tool,
-                        retryable: true
+                        retryable: true,
+                        metadata: ["admission": "timeout"]
                     )
                 case .cancelled:
                     let message =
@@ -652,7 +613,8 @@ public enum SubagentSession {
                         kind: .userDenied,
                         message: message,
                         tool: prepared.tool,
-                        retryable: false
+                        retryable: false,
+                        metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.userStopped.rawValue]
                     )
                 }
             }
@@ -839,7 +801,8 @@ public enum SubagentSession {
                         kind: .unavailable,
                         message: message,
                         tool: prepared.tool,
-                        retryable: true
+                        retryable: true,
+                        metadata: ["admission": "timeout"]
                     )
                 case .cancelled:
                     let message =
@@ -851,7 +814,8 @@ public enum SubagentSession {
                         kind: .userDenied,
                         message: message,
                         tool: prepared.tool,
-                        retryable: false
+                        retryable: false,
+                        metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.userStopped.rawValue]
                     )
                 }
 
@@ -913,19 +877,117 @@ public enum SubagentSession {
             }
 
             if refreshedClass == .localInPlace {
-                let refreshedCapacity: Int
-                if let postAdmissionLocalCapacityOverride {
-                    refreshedCapacity =
-                        await postAdmissionLocalCapacityOverride(
-                            prepared,
-                            currentPlan
+                let recoveryPlan = currentPlan
+                let recovery = OwnedSubagentOperation {
+                    if let postAdmissionLocalCapacityOverride {
+                        return LocalInPlaceCapacityDecision(
+                            capacity: await postAdmissionLocalCapacityOverride(prepared, recoveryPlan)
                         )
-                } else {
-                    refreshedCapacity = await localInPlaceSlotCapacity(
+                    }
+                    return await localInPlaceCapacityDecision(
                         for: prepared,
-                        residencyPlan: currentPlan,
+                        residencyPlan: recoveryPlan,
                         rejectUnsafeSingleRun: true
                     )
+                }
+                var decision = try? await recovery.value(
+                    cancellationRequested: { interrupt.isInterrupted }
+                )
+                // Host headroom is additional capacity; reservations include
+                // both materialized bytes and future growth. If siblings make
+                // that conservative aggregate comparison fail, drain them and
+                // resample under a writer lease instead of refunding guessed
+                // bytes or declaring a permanent refusal.
+                let occupied = await admissionController.snapshot().inPlace
+                if admissionHeldSlots > 0,
+                    occupied > admissionHeldSlots,
+                    (decision?.capacity ?? 0) <= occupied - admissionHeldSlots,
+                    !interrupt.isInterrupted, !Task.isCancelled
+                {
+                    await admissionController.releaseLocalInPlace(
+                        modelKey: admissionModelKey, slots: admissionHeldSlots
+                    )
+                    admissionHeld = false
+                    admissionHeldSlots = 0
+                    let drain = await admissionController.admit(
+                        .localExclusive, modelKey: admissionModelKey,
+                        onWait: { [feed] active in
+                            feed.emitPhase("waiting for local GPU", detail: active)
+                        },
+                        cancellationRequested: { interrupt.isInterrupted }
+                    )
+                    switch drain {
+                    case .admitted:
+                        admissionClass = .localExclusive
+                        admissionHeld = true
+                    case .cancelled, .timedOut:
+                        let cancelled = interrupt.isInterrupted || Task.isCancelled
+                        let message = cancelled
+                            ? "Run was cancelled while waiting for RAM-safety admission."
+                            : "Local work did not drain before the RAM-safety admission timeout."
+                        if presentation.finishFeed { feed.finish(success: false, summary: message) }
+                        return ToolEnvelope.failure(
+                            kind: cancelled ? .userDenied : .unavailable,
+                            message: message, tool: prepared.tool, retryable: !cancelled,
+                            metadata: ["admission": cancelled ? "cancelled" : "timeout"]
+                        )
+                    }
+                    let isolatedRecovery = OwnedSubagentOperation {
+                        try await prepared.kind.validateExecutionAuthority(
+                            prepared.scope, resolved: prepared.resolved
+                        )
+                        let plan = try await replanningKind.refreshedResidencyPlanAfterAdmission(
+                            for: prepared.resolved
+                        )
+                        if prepared.kind.admissionClass(prepared.resolved) != .localInPlace {
+                            return LocalInPlaceCapacityDecision(capacity: 1)
+                        }
+                        if let postAdmissionLocalCapacityOverride {
+                            return LocalInPlaceCapacityDecision(
+                                capacity: await postAdmissionLocalCapacityOverride(prepared, plan)
+                            )
+                        }
+                        return await localInPlaceCapacityDecision(
+                            for: prepared, residencyPlan: plan, rejectUnsafeSingleRun: true
+                        )
+                    }
+                    do {
+                        decision = try await isolatedRecovery.value(
+                            cancellationRequested: { interrupt.isInterrupted }
+                        )
+                    } catch {
+                        await admissionController.release(admissionClass, modelKey: admissionModelKey)
+                        admissionHeld = false
+                        let envelope = envelope(for: error, tool: prepared.tool)
+                        if presentation.finishFeed {
+                            feed.finish(success: false, summary: ToolEnvelope.failureMessage(envelope))
+                        }
+                        return envelope
+                    }
+                }
+                let refreshedCapacity = decision?.capacity ?? 0
+                let memoryDiagnostics = decision?.plan?.memoryDiagnostics ?? [:]
+
+                // Memory recovery may wait for the GPU gate. Stop during
+                // that wait must settle as cancellation before any child runs.
+                if interrupt.isInterrupted || Task.isCancelled {
+                    if admissionHeld {
+                        await admissionController.release(
+                            admissionClass, modelKey: admissionModelKey
+                        )
+                        admissionHeld = false
+                    }
+                    let envelope = ToolEnvelope.failure(
+                        kind: interrupt.isInterrupted ? .userDenied : .executionError,
+                        message: "Run was cancelled during RAM-safety admission before execution began.",
+                        tool: prepared.tool,
+                        retryable: false,
+                        metadata: ["cancelled": true]
+                    )
+                    if presentation.finishFeed {
+                        feed.finish(success: false, summary: ToolEnvelope.failureMessage(envelope))
+                    }
+                    return envelope
                 }
 
                 if admissionHeldSlots > 0 {
@@ -938,7 +1000,16 @@ public enum SubagentSession {
                         )
                     admissionHeld = admissionHeldSlots > 0
                 }
-                if refreshedCapacity == 0 || !admissionHeld {
+                if refreshedCapacity > 0, !admissionHeld {
+                    let message = "Local batching capacity changed while waiting for admission. Retry after the running child finishes."
+                    if presentation.finishFeed { feed.finish(success: false, summary: message) }
+                    return ToolEnvelope.failure(
+                        kind: .unavailable, message: message, tool: prepared.tool,
+                        retryable: true,
+                        metadata: ["admission": "capacity_changed", "refreshed_capacity": refreshedCapacity]
+                    )
+                }
+                if refreshedCapacity == 0 {
                     if admissionHeld {
                         await admissionController.release(
                             admissionClass,
@@ -946,17 +1017,37 @@ public enum SubagentSession {
                         )
                         admissionHeld = false
                     }
+                    // STABLE policy refusal, not a transient queue state:
+                    // capacity was recomputed after the admission wait and is
+                    // still zero, so nothing about retrying THIS turn can
+                    // succeed — memory/state must change first. Labeling it
+                    // retryable invited the parent model to burn its
+                    // remaining iterations re-spawning into the same wall
+                    // (observed as repeated rejections / iteration-budget
+                    // exhaustion on 16 GB Macs). Queue TIMEOUTS elsewhere
+                    // remain retryable; this is the post-wait verdict.
+                    // The opt-out and its crash risk travel as `setting_id`
+                    // for the person's notice, not as advice to the model.
                     let message =
-                        "\(prepared.tool) no longer fits the current local RAM-safety "
-                        + "and batching limits after waiting for admission."
+                        "\(prepared.tool) did not run: there is not enough free memory for "
+                        + "another local model run under the current memory and batching "
+                        + "limits, after a fresh memory check. Nothing was changed. Do not "
+                        + "retry this turn; tell the user it could not run for lack of "
+                        + "memory. It may work after memory or settings change."
                     if presentation.finishFeed {
                         feed.finish(success: false, summary: message)
                     }
                     return ToolEnvelope.failure(
-                        kind: .unavailable,
+                        kind: .rejected,
                         message: message,
                         tool: prepared.tool,
-                        retryable: true
+                        retryable: false,
+                        metadata: [
+                            "admission": "stable_memory_refusal",
+                            "refreshed_capacity": refreshedCapacity,
+                            "memory_decision": memoryDiagnostics,
+                            "setting_id": ChatRunOutcome.delegationMemoryCheckSettingId,
+                        ]
                     )
                 }
             }
@@ -965,51 +1056,91 @@ public enum SubagentSession {
                 effectiveHandoff = prepared.kind.makeHandoff()
             }
         }
+        let ownedAdmission = admissionHeld && admissionClass != .remote
+            ? SubagentAdmissionLease(
+                gate: admissionController, admissionClass: admissionClass,
+                modelKey: admissionModelKey, slots: admissionHeldSlots,
+                requiresCleanupAdmission: effectiveHandoff.requiresAdmissionForCleanup
+            ) : nil
         let started = Date()
+        let inFlightMarker = prepared.resolved.isLocal
+            ? InFlightRunMarker.shared.begin(
+                .handoff, model: prepared.resolved.name, sessionId: prepared.scope.sessionId)
+            : nil
+        defer { InFlightRunMarker.shared.end(inFlightMarker) }
 
         // Run under the recursion guard, wrapped by the optional handoff. Bind
         // the prepared child scope explicitly: batch children have distinct
         // tool-call ids even though one visible parent call owns the feed.
         do {
             let cacheCapture = PostRunCacheCapture()
-            let result = try await ChatExecutionContext.$currentSessionId.withValue(
-                prepared.scope.sessionId
-            ) {
+            let result = try await SubagentAdmissionContext.$current.withValue(ownedAdmission) {
+                try await ChatExecutionContext.$currentSessionId.withValue(
+                    prepared.scope.sessionId
+                ) {
                 try await ChatExecutionContext.$currentAgentId.withValue(prepared.scope.agentId) {
-                    try await ChatExecutionContext.$currentEnableThinking.withValue(
-                        prepared.scope.enableThinking
-                    ) {
-                        try await ChatExecutionContext.$currentToolCallId.withValue(
-                            prepared.scope.toolCallId
+                    try await ChatExecutionContext.$currentReasoningEffort.withValue(prepared.scope.reasoningEffort) {
+                        try await ChatExecutionContext.$currentEnableThinking.withValue(
+                            prepared.scope.enableThinking
                         ) {
-                            try await SubagentSession.$activeKindId.withValue(
-                                prepared.kind.capability.id
+                            try await ChatExecutionContext.$currentSpeculativeDecoding.withValue(
+                                prepared.scope.speculativeDecoding
                             ) {
-                                try await effectiveHandoff.around(
-                                    scope: prepared.scope,
-                                    resolved: prepared.resolved,
-                                    feed: feed
+                            try await ChatExecutionContext.$currentKeepCacheInRAM.withValue(
+                                prepared.scope.keepCacheInRAM
+                            ) {
+                            try await ChatExecutionContext.$currentToolCallId.withValue(
+                                prepared.scope.toolCallId
+                            ) {
+                                try await ChatExecutionContext.$workflowGrantedToolNames.withValue(
+                                    prepared.scope.workflowGrantedToolNames
                                 ) {
-                                    let result = try await prepared.kind.run(
-                                        prepared.scope,
-                                        prepared.resolved,
-                                        feed: feed,
-                                        interrupt: interrupt
-                                    )
-                                    if captureProcessCacheSnapshot,
-                                        prepared.resolved.isLocal
-                                    {
-                                        cacheCapture.value =
-                                            await ModelRuntime.batchDiagnosticsSnapshot()
+                                try await SubagentSession.$activeKindId.withValue(
+                                    prepared.kind.capability.id
+                                ) {
+                                    try await effectiveHandoff.around(
+                                        scope: prepared.scope,
+                                        resolved: prepared.resolved,
+                                        feed: feed
+                                    ) {
+                                        do {
+                                            let result = try await prepared.kind.run(
+                                                prepared.scope,
+                                                prepared.resolved,
+                                                feed: feed,
+                                                interrupt: interrupt
+                                            )
+                                            await ownedAdmission?.prepareForCleanup {
+                                                feed.emitPhase("waiting for local GPU", detail: "another subagent")
+                                            }
+                                            if captureProcessCacheSnapshot,
+                                                prepared.resolved.isLocal
+                                            {
+                                                cacheCapture.value =
+                                                    await ModelRuntime.batchDiagnosticsSnapshot()
+                                            }
+                                            return result
+                                        } catch {
+                                            await ownedAdmission?.prepareForCleanup {
+                                                feed.emitPhase("waiting for local GPU", detail: "another subagent")
+                                            }
+                                            throw error
+                                        }
                                     }
-                                    return result
                                 }
+                                }
+                            }
+                            }
                             }
                         }
                     }
                 }
+                }
             }
-            if admissionHeld {
+            if let ownedAdmission {
+                await ownedAdmission.finish()
+                admissionHeld = false
+            } else if admissionHeld {
                 if admissionHeldSlots > 0 {
                     await admissionController.releaseLocalInPlace(
                         modelKey: admissionModelKey,
@@ -1029,7 +1160,7 @@ public enum SubagentSession {
             // process cache snapshot for an isolated local run. Batched
             // siblings disable this child-local field because one process-wide
             // snapshot cannot be attributed to one concurrent child;
-            // SpawnBatchTool records one aggregate before/after delta instead.
+            // the wave records one aggregate before/after delta instead.
             var payload = result.payload
             var residency: [String: Any] = [:]
             let phases = Self.residencyPhaseTimings(
@@ -1037,9 +1168,7 @@ public enum SubagentSession {
                 endedAt: Date()
             )
             if !phases.isEmpty {
-                residency["phases"] = Dictionary(
-                    uniqueKeysWithValues: phases.map { ($0.phase, ($0.seconds * 100).rounded() / 100) }
-                )
+                residency["phases"] = Self.phaseTotals(phases)
                 residency["phase_order"] = phases.map(\.phase)
                 let summary = phases.map { String(format: "%@ %.1fs", $0.phase, $0.seconds) }
                     .joined(separator: " · ")
@@ -1072,7 +1201,10 @@ public enum SubagentSession {
             )
             return ToolEnvelope.success(tool: prepared.tool, result: payload)
         } catch {
-            if admissionHeld {
+            if let ownedAdmission {
+                await ownedAdmission.finish()
+                admissionHeld = false
+            } else if admissionHeld {
                 if admissionHeldSlots > 0 {
                     await admissionController.releaseLocalInPlace(
                         modelKey: admissionModelKey,
@@ -1117,20 +1249,33 @@ public enum SubagentSession {
     }
 
     /// Process-wide same-model callers share the active BatchEngine, so their
-    /// aggregate width must honor the same server/agent/RAM ceiling as
-    /// `spawn_batch`. This computes that ceiling for an ordinary one-child
+    /// aggregate width must honor the same server/agent/RAM ceiling as a
+    /// wave. This computes that ceiling for an ordinary one-child
     /// spawn; the admission actor accounts for already-reserved sibling slots.
-    private static func localInPlaceSlotCapacity(
+    private struct LocalInPlaceCapacityDecision: Sendable {
+        var capacity: Int
+        var plan: SubagentBatchAdmissionPlan? = nil
+    }
+
+    private static func localInPlaceCapacityDecision(
         for prepared: PreparedSubagentRun,
         residencyPlan suppliedResidencyPlan: ResidencyPlan? = nil,
         rejectUnsafeSingleRun: Bool = false
-    ) async -> Int {
+    ) async -> LocalInPlaceCapacityDecision {
         let runtime = ServerRuntimeSettingsStore.snapshot()
-        let engineSlots = InferenceFeatureFlags.mlxBatchEngineMaxBatchSize(
+        let configuredEngineSlots = InferenceFeatureFlags.mlxBatchEngineMaxBatchSize(
             in: .standard,
             runtime: runtime
         )
-        let maxParallel = await SpawnBatchTool.effectiveMaxParallel(
+        let engineSnapshot = await ModelRuntime.shared.batchEngineCapacitySnapshot(
+            for: prepared.resolved.name, reconcilingTo: configuredEngineSlots
+        )
+        let engineSlots = min(configuredEngineSlots, engineSnapshot?.configuredMaximum ?? configuredEngineSlots)
+        let engineWindow = SpawnFanOutPolicy.engineAdmissionWindow(
+            configuredMaximum: configuredEngineSlots,
+            snapshot: engineSnapshot
+        )
+        let maxParallel = await SpawnFanOutPolicy.effectiveMaxParallel(
             scope: prepared.scope
         )
         let requested = max(
@@ -1144,34 +1289,66 @@ public enum SubagentSession {
             let residencyPlan =
                 suppliedResidencyPlan ?? prepared.textResidencyPlan
         else {
-            return 1
+            return .init(capacity: 1)
         }
-        if requested == 1, !rejectUnsafeSingleRun { return 1 }
+        if requested == 1, !rejectUnsafeSingleRun { return .init(capacity: 1) }
 
-        let memoryFacts = await ModelRuntime.shared.subagentBatchMemoryFacts(
+        var memoryFacts = await ModelRuntime.shared.subagentBatchMemoryFacts(
             for: prepared.resolved.name,
-            residencyPlan: residencyPlan
+            residencyPlan: residencyPlan,
+            requestEstimate: prepared.kind.admissionRequestEstimate()
         )
-        let plan = SpawnBatchTool.makeLocalAdmissionPlan(
+        // A large lifetime tool budget is a ceiling on work, not a promise
+        // that all 24 maximum-size rounds remain in KV simultaneously. When
+        // even one resident child would be refused, tighten its actual history
+        // window to available memory. Keep the output/turn limits intact, and
+        // preserve all cold-load, pressure, allocator and model-budget gates.
+        if residencyPlan.ramSafetyEnabled,
+            let adaptive = prepared.kind as? any SubagentContextAdmission,
+            let minimum = adaptive.minimumAdmissionContextPositions,
+            let requested = prepared.kind.admissionRequestEstimate()?.boundedPositionBudget(),
+            let memory = memoryFacts,
+            let fitted = await ModelRuntime.shared.affordableSubagentContext(
+                for: prepared.resolved.name, requested: requested,
+                minimum: minimum, memory: memory
+            ), adaptive.tightenAdmissionContextPositions(to: fitted.positions)
+        {
+            memoryFacts = fitted.facts
+            subagentLog.info(
+                "[admission-context] model=\(prepared.resolved.name, privacy: .public) requested_positions=\(requested) enforced_positions=\(fitted.positions) minimum_positions=\(minimum) per_child_bytes=\(fitted.facts.effectiveChildHeadroomBytes ?? 0)"
+            )
+        }
+        var plan = SpawnFanOutPolicy.makeLocalAdmissionPlan(
             localJobCount: requested,
             remoteJobCount: 0,
             maxParallel: maxParallel,
             engineParallelLimit: engineSlots,
+            engineSubmissionLimit: engineWindow.parallelLimit,
             continuousBatchingEnabled: runtime.concurrency.continuousBatching,
             residencyPlan: residencyPlan,
             memoryFacts: memoryFacts,
             failClosedWhenEstimateUnknown: true
         )
+        plan.engineOccupancy = engineSnapshot
+        plan.engineQueuedAtAdmission = engineWindow.queued
+        // A fitted window rescues one child, never increases fan-out. Keep
+        // this run serialized even if a stepped/fixed estimator or a later
+        // host sample would otherwise report more than one slot.
+        if (prepared.kind as? any SubagentContextAdmission)?.admissionContextWasMemoryFitted == true,
+            let positions = prepared.kind.admissionRequestEstimate()?.boundedPositionBudget()
+        {
+            plan.serializeMemoryFittedContext(jobCount: requested, positions: positions)
+        }
         if case .admitted = plan.verdict {
-            return max(1, plan.localCapacity)
+            return .init(capacity: max(1, plan.localCapacity), plan: plan)
         }
         guard rejectUnsafeSingleRun, requested > 1 else {
-            return rejectUnsafeSingleRun ? 0 : 1
+            return .init(capacity: rejectUnsafeSingleRun ? 0 : 1, plan: plan)
         }
 
         // A wider batch can be unsafe while the one already-reserved direct
         // child still fits. Re-evaluate exactly that child before refusing.
-        let singleRunPlan = SpawnBatchTool.makeLocalAdmissionPlan(
+        let singleRunPlan = SpawnFanOutPolicy.makeLocalAdmissionPlan(
             localJobCount: 1,
             remoteJobCount: 0,
             maxParallel: maxParallel,
@@ -1182,8 +1359,10 @@ public enum SubagentSession {
             memoryFacts: memoryFacts,
             failClosedWhenEstimateUnknown: true
         )
-        guard case .admitted = singleRunPlan.verdict else { return 0 }
-        return 1
+        guard case .admitted = singleRunPlan.verdict else {
+            return .init(capacity: 0, plan: singleRunPlan)
+        }
+        return .init(capacity: 1, plan: singleRunPlan)
     }
 
     /// Residency-relevant phase titles whose durations are worth reporting:
@@ -1194,6 +1373,9 @@ public enum SubagentSession {
         "waiting for local GPU",
         "waiting_for_chat_idle",
         "unloading_chat_models",
+        "chat_model_not_loaded",
+        "handing_off_to_delegate",
+        "releasing_delegate_model",
         "restoring_chat_models",
         "restoring_chat_models_retry",
         "coexisting",
@@ -1216,12 +1398,41 @@ public enum SubagentSession {
         return timings
     }
 
+    /// Seconds per phase title, rounded to centiseconds. A phase can recur
+    /// (a worker waits for the GPU more than once), so repeats add up.
+    static func phaseTotals(_ timings: [(phase: String, seconds: Double)]) -> [String: Double] {
+        Dictionary(timings.map { ($0.phase, $0.seconds) }, uniquingKeysWith: +)
+            .mapValues { ($0 * 100).rounded() / 100 }
+    }
+
     /// Map a thrown error to the canonical failure envelope. `SubagentError`
-    /// carries its own kind/retryable; anything else falls back to
-    /// `ToolEnvelope.fromError`.
+    /// carries its own kind/retryable; a provider or route failure takes
+    /// `retryable` from `WorkflowFailure.routeFailure`, so a deterministic
+    /// HTTP 4xx rejection is not offered to the model as worth retrying;
+    /// anything else falls back to `ToolEnvelope.fromError`. Inside a
+    /// workflow run the envelope also carries the error's classification
+    /// (`cause_*`), which the step records in place of the envelope's
+    /// generic kind.
     static func envelope(for error: Error, tool: String) -> String {
-        if let se = error as? SubagentError { return se.envelope(tool: tool) }
-        return ToolEnvelope.fromError(error, tool: tool)
+        if let se = error as? SubagentError {
+            let envelope = se.envelope(tool: tool)
+            guard ChatExecutionContext.currentWorkflowRunId != nil, let cause = se.cause else { return envelope }
+            return WorkflowFailure.attachingCause(cause, to: envelope)
+        }
+        let envelope: String
+        if let metadata = ChatRunOutcome.envelopeMetadata(for: error) {
+            envelope = ToolEnvelope.failure(
+                kind: .executionError, message: WorkflowFailure.message(error), tool: tool,
+                retryable: WorkflowFailure.classify(error).retryable, metadata: metadata)
+        } else if let route = WorkflowFailure.routeFailure(error) {
+            envelope = ToolEnvelope.failure(
+                kind: .executionError, message: WorkflowFailure.message(error), tool: tool,
+                retryable: route.retryable)
+        } else {
+            envelope = ToolEnvelope.fromError(error, tool: tool)
+        }
+        guard ChatExecutionContext.currentWorkflowRunId != nil else { return envelope }
+        return WorkflowFailure.attachingCause(of: error, to: envelope)
     }
 
     /// Canonical local identity for the admission gate. This path runs for

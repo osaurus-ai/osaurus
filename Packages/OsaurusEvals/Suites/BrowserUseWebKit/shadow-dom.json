@@ -1,0 +1,21 @@
+{
+  "id": "browseruse-webkit.shadow-dom",
+  "domain": "subagent",
+  "label": "BrowserUse (WebKit) • a form inside a web component",
+  "query": "Open {base}shadow.html and apply the coupon code SAVE10.",
+  "notes": "LIVE, real WebKit. The coupon field and Apply button live in an open shadow root, which a document-only page reader never sees. Scored by the page's result line.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use_webkit",
+      "maxSteps": 10,
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "probes": [
+        { "expression": "document.getElementById('result').textContent", "equals": "Applied SAVE10" }
+      ],
+      "expectVerbsInOrder": ["navigate", "type", "click"]
+    }
+  }
+}

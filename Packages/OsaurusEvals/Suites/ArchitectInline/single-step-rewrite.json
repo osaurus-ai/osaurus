@@ -1,0 +1,11 @@
+{
+  "id": "architect_inline.single-step-rewrite",
+  "domain": "architect_inline",
+  "label": "architect_inline • a one-step request drafts one step and runs it",
+  "notes": "Live. The smallest draft there is: one inference step. A model that pads the draft with a second step, or spends the draft budget deliberating over one, fails here before it fails anywhere else.",
+  "query": "Rewrite this so it sounds friendlier and keep it to two sentences: 'Your invoice is overdue. Pay within 5 days or service will be suspended.'",
+  "fixtures": {},
+  "expect": {
+    "architectInline": { "result": "completed", "maxNodes": 2 }
+  }
+}

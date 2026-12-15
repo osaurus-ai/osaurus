@@ -10,7 +10,21 @@ import Foundation
 protocol SlackSocketModeWebSocket: Sendable {
     func receiveText() async throws -> String
     func sendText(_ text: String) async throws
+    /// Returns when the server answers with a pong.
+    func ping() async throws
     func cancel()
+}
+
+extension SlackSocketModeWebSocket {
+    func ping() async throws {}
+}
+
+/// How often the runtime pings an open Socket Mode connection, and how long
+/// it waits for the pong before treating the connection as dead. A socket
+/// that went quiet after sleep or a network change otherwise never errors.
+struct SlackSocketModeKeepalive: Equatable, Sendable {
+    var pingInterval: TimeInterval = 30
+    var pongTimeout: TimeInterval = 10
 }
 
 protocol SlackSocketModeWebSocketFactory: Sendable {
@@ -70,6 +84,18 @@ final class URLSessionSlackSocketModeWebSocket: SlackSocketModeWebSocket, @unche
         }
     }
 
+    func ping() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            task.sendPing { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: ())
+                }
+            }
+        }
+    }
+
     func cancel() {
         task.cancel(with: .goingAway, reason: nil)
     }
@@ -113,10 +139,13 @@ actor SlackSocketModeTransportRuntime {
     private let activityCenter: AgentChannelInboundActivityCenter
     private let backoffPolicy: AgentChannelTransportBackoffPolicy
     private let sleeper: any AgentChannelTransportSleeping
-    private let teamId: String?
+    private let keepalive: SlackSocketModeKeepalive
     private let healthTransportId: String
     private var worker: Task<Void, Never>?
     private var currentSocket: (any SlackSocketModeWebSocket)?
+    /// Set when the keepalive closed the socket because no pong came back.
+    private var keepaliveLost = false
+    private var socketGeneration = 0
     private var consecutiveFailures = 0
     private var lastHealth: AgentChannelTransportHealthState
 
@@ -128,7 +157,7 @@ actor SlackSocketModeTransportRuntime {
         activityCenter: AgentChannelInboundActivityCenter = .shared,
         backoffPolicy: AgentChannelTransportBackoffPolicy = AgentChannelTransportBackoffPolicy(),
         sleeper: any AgentChannelTransportSleeping = AgentChannelTransportTaskSleeper(),
-        teamId: String? = nil
+        keepalive: SlackSocketModeKeepalive = SlackSocketModeKeepalive()
     ) {
         self.service = service
         self.client = client
@@ -137,10 +166,10 @@ actor SlackSocketModeTransportRuntime {
         self.activityCenter = activityCenter
         self.backoffPolicy = backoffPolicy
         self.sleeper = sleeper
-        self.teamId = teamId
-        self.healthTransportId = teamId.map { "\(Self.transportId).\($0)" } ?? Self.transportId
+        self.keepalive = keepalive
+        self.healthTransportId = Self.transportId
         self.lastHealth = AgentChannelTransportHealthState(
-            connectionId: AgentChannelConnection.nativeSlackConnectionId,
+            connectionId: service.connectionId,
             transportId: healthTransportId,
             provider: .slack,
             status: .idle,
@@ -172,15 +201,14 @@ actor SlackSocketModeTransportRuntime {
         consecutiveFailures = 0
         await publish(
             AgentChannelTransportHealthState(
-                connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                connectionId: service.connectionId,
                 transportId: healthTransportId,
                 provider: .slack,
                 status: .idle,
                 severity: .info,
                 summary: "Slack Socket Mode is idle.",
                 isRunning: false,
-                receiveEnabled: teamId.map { service.socketModeAppToken(teamId: $0) != nil }
-                    ?? service.hasAppToken(),
+                receiveEnabled: service.hasAppToken(),
                 updatedAt: now
             )
         )
@@ -191,19 +219,11 @@ actor SlackSocketModeTransportRuntime {
         now: Date = Date(),
         jitter: Double = Double.random(in: 0 ... 1)
     ) async -> AgentChannelTransportStepResult {
-        let configuration = service.configuration()
-        let account = teamId.flatMap { id in
-            configuration.workspaceAccounts.first { $0.teamId == id }
-        }
-        let readableChannelIds = account?.readableChannelIds ?? configuration.readableChannelIds
-        let senderAllowlist = account?.senderAllowlist ?? configuration.senderAllowlist
-        let appToken = teamId.flatMap { service.socketModeAppToken(teamId: $0) }
-            ?? (teamId == nil ? service.socketModeAppToken() : nil)
-        guard let appToken else {
+        guard let appToken = service.socketModeAppToken() else {
             consecutiveFailures = 0
             let health = await publish(
                 AgentChannelTransportHealthState(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     transportId: healthTransportId,
                     provider: .slack,
                     status: .disabled,
@@ -216,35 +236,18 @@ actor SlackSocketModeTransportRuntime {
             )
             return AgentChannelTransportStepResult(disposition: .skipped, health: health)
         }
-        guard !readableChannelIds.isEmpty,
-              !senderAllowlist.isEmpty
-        else {
-            consecutiveFailures = 0
-            let health = await publish(
-                AgentChannelTransportHealthState(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
-                    transportId: healthTransportId,
-                    provider: .slack,
-                    status: .disabled,
-                    severity: .warning,
-                    summary: "Slack Socket Mode receive requires readable channels and authorized sender IDs.",
-                    isRunning: false,
-                    receiveEnabled: true,
-                    updatedAt: now
-                )
-            )
-            return AgentChannelTransportStepResult(disposition: .skipped, health: health)
-        }
-
         do {
             try await service.ensureBotIdentity()
             let url = try await client.openSocketModeConnection(appToken: appToken)
             let socket = webSocketFactory.connect(to: url)
             currentSocket = socket
+            socketGeneration += 1
+            let keepaliveTask = startKeepalive(socket, generation: socketGeneration)
+            defer { keepaliveTask.cancel() }
             consecutiveFailures = 0
             _ = await publish(
                 AgentChannelTransportHealthState(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     transportId: healthTransportId,
                     provider: .slack,
                     status: .healthy,
@@ -278,7 +281,7 @@ actor SlackSocketModeTransportRuntime {
                 if result.received > 0 {
                     _ = await publish(
                         AgentChannelTransportHealthState(
-                            connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                            connectionId: service.connectionId,
                             transportId: healthTransportId,
                             provider: .slack,
                             status: .healthy,
@@ -299,7 +302,7 @@ actor SlackSocketModeTransportRuntime {
             currentSocket = nil
             let health = await publish(
                 AgentChannelTransportHealthState(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     transportId: healthTransportId,
                     provider: .slack,
                     status: .healthy,
@@ -337,7 +340,7 @@ actor SlackSocketModeTransportRuntime {
             consecutiveFailures = 0
             let health = await publish(
                 AgentChannelTransportHealthState(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     transportId: healthTransportId,
                     provider: .slack,
                     status: .healthy,
@@ -364,7 +367,7 @@ actor SlackSocketModeTransportRuntime {
             let delay = min(max(backoffDelay, retryAfter ?? 0), 3_600)
             let health = await publish(
                 AgentChannelTransportHealthState(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     transportId: healthTransportId,
                     provider: .slack,
                     status: .degraded,
@@ -388,15 +391,29 @@ actor SlackSocketModeTransportRuntime {
             currentSocket?.cancel()
             currentSocket = nil
             consecutiveFailures += 1
-            let delay = backoffPolicy.delay(consecutiveFailures: consecutiveFailures, jitter: jitter)
+            let lostKeepalive = keepaliveLost
+            keepaliveLost = false
+            let rejected = (error as? SlackAPIError) == .invalidToken
+            // A rejected token will not fix itself; retry slowly until the
+            // user replaces it.
+            let delay =
+                rejected
+                ? backoffPolicy.maxDelay
+                : backoffPolicy.delay(consecutiveFailures: consecutiveFailures, jitter: jitter)
+            let summary =
+                rejected
+                ? "Slack rejected the token."
+                : lostKeepalive
+                    ? "Slack Socket Mode stopped answering pings; reconnecting."
+                    : "Slack Socket Mode receive failed."
             let health = await publish(
                 AgentChannelTransportHealthState(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     transportId: healthTransportId,
                     provider: .slack,
-                    status: .failed,
-                    severity: .warning,
-                    summary: "Slack Socket Mode receive failed.",
+                    status: lostKeepalive ? .degraded : .failed,
+                    severity: rejected ? .error : .warning,
+                    summary: summary,
                     detail: service.redactSecrets(in: error.localizedDescription),
                     isRunning: worker != nil,
                     receiveEnabled: true,
@@ -440,7 +457,7 @@ actor SlackSocketModeTransportRuntime {
 
         guard let slackEnvelope = try? JSONDecoder().decode(SlackEventEnvelope.self, from: payloadData) else {
             await activityCenter.record(
-                connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                connectionId: service.connectionId,
                 providerEventId: envelopeId ?? "unknown",
                 stage: .rejected,
                 reason: "undecodable_envelope"
@@ -451,7 +468,7 @@ actor SlackSocketModeTransportRuntime {
 
         let providerEventId = slackEnvelope.eventId ?? envelopeId ?? "unknown"
         await activityCenter.record(
-            connectionId: AgentChannelConnection.nativeSlackConnectionId,
+            connectionId: service.connectionId,
             providerEventId: providerEventId,
             stage: .received
         )
@@ -466,25 +483,32 @@ actor SlackSocketModeTransportRuntime {
         case .accepted(let normalized):
             stored = 1
             await activityCenter.record(
-                connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                connectionId: service.connectionId,
                 providerEventId: providerEventId,
                 stage: .stored
             )
             submission = await service.relayInboundMessage(normalized)
             switch submission {
-            case .dispatched(let agentId, let rule):
+            case .dispatched(let target, let rule):
                 await activityCenter.record(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     providerEventId: providerEventId,
                     stage: .dispatched,
                     reason: AgentChannelInboundActivityPresentation.dispatchReason(
-                        agentId: agentId,
+                        target: target,
                         rule: rule
                     )
                 )
+            case .fired(let eventNames, _):
+                await activityCenter.record(
+                    connectionId: service.connectionId,
+                    providerEventId: providerEventId,
+                    stage: .dispatched,
+                    reason: AgentChannelInboundActivityPresentation.firedReason(eventNames: eventNames)
+                )
             case .suppressed(let reason):
                 await activityCenter.record(
-                    connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                    connectionId: service.connectionId,
                     providerEventId: providerEventId,
                     stage: .dispatchSuppressed,
                     reason: reason
@@ -494,7 +518,7 @@ actor SlackSocketModeTransportRuntime {
             stored = 0
             submission = .suppressed(reason)
             await activityCenter.record(
-                connectionId: AgentChannelConnection.nativeSlackConnectionId,
+                connectionId: service.connectionId,
                 providerEventId: providerEventId,
                 stage: .rejected,
                 reason: reason
@@ -517,6 +541,36 @@ actor SlackSocketModeTransportRuntime {
               !envelopeId.isEmpty
         else { return }
         try await socket.sendText(Self.ackPayload(envelopeId: envelopeId))
+    }
+
+    /// Pings the open socket every `pingInterval`. When a ping fails or no
+    /// pong arrives within `pongTimeout`, closes the socket so the receive
+    /// loop errors out and reconnects.
+    private func startKeepalive(_ socket: any SlackSocketModeWebSocket, generation: Int) -> Task<Void, Never> {
+        keepaliveLost = false
+        let keepalive = keepalive
+        return Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(keepalive.pingInterval)) } catch { return }
+                let watchdog = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(keepalive.pongTimeout)) } catch { return }
+                    await self?.keepaliveDidFail(socket, generation: generation)
+                }
+                let answered = (try? await socket.ping()) != nil
+                watchdog.cancel()
+                guard !Task.isCancelled else { return }
+                if !answered {
+                    await self?.keepaliveDidFail(socket, generation: generation)
+                    return
+                }
+            }
+        }
+    }
+
+    private func keepaliveDidFail(_ socket: any SlackSocketModeWebSocket, generation: Int) {
+        guard currentSocket != nil, generation == socketGeneration else { return }
+        keepaliveLost = true
+        socket.cancel()
     }
 
     private func runLoop(pollInterval: TimeInterval) async {

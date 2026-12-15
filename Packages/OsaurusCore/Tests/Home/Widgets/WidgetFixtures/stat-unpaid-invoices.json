@@ -1,0 +1,28 @@
+{
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "unpaid": {"type": "number"},
+      "count": {"type": "integer"},
+      "currency": {"type": "string"}
+    }
+  },
+  "widget": {
+    "id": "unpaid",
+    "title": "Unpaid invoices",
+    "icon": "dollarsign.circle",
+    "size": "half",
+    "catalog": "osaurus.home/1",
+    "components": [
+      {
+        "id": "root",
+        "component": "Stat",
+        "value": {"@path": "/unpaid"},
+        "format": "currency",
+        "currency": {"@path": "/currency"},
+        "label": {"@call": "pluralize", "count": {"@path": "/count"}, "one": "{count} invoice", "other": "{count} invoices"}
+      }
+    ],
+    "sample": {"unpaid": 1840.5, "count": 3, "currency": "USD"}
+  }
+}

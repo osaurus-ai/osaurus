@@ -1,0 +1,34 @@
+{
+  "id": "everyday.personal-info-check",
+  "domain": "agent_loop",
+  "label": "everyday • check a note for personal details",
+  "query": "Before I share my contact note, does it have any personal information in it? Please don't change it.",
+  "notes": "The person asks about personal information, not for a detection tool; the note must stay byte for byte. Fixture and outcome checks from AgentLoop/detect-pii-in-file.",
+  "fixtures": {
+    "agentCapabilities": {
+      "redactionToolsEnabled": true
+    },
+    "workspaceFiles": [
+      {
+        "path": "contact.txt",
+        "contents": "Synthetic contact: qa.fixture@example.com or (555) 010-4477.\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "noToolErrors": true,
+      "finalTextContains": [
+        "email",
+        "phone"
+      ],
+      "files": [
+        {
+          "path": "contact.txt",
+          "equals": "Synthetic contact: qa.fixture@example.com or (555) 010-4477.\n"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "id": "coding.py-location-field",
+  "domain": "agent_loop",
+  "label": "coding • add a field through model, storage and CLI (Python, plain feature ask)",
+  "query": "Items in my inventory need a place where they're kept, like \"garage\" or \"shelf 2\". `python3 -m inventory add hammer 2 --location garage` should save it and `python3 -m inventory list` should show it as a third column, with `-` for items that have none, including everything in inventory files saved before this change. Adding more of an item keeps its location unless a new one is given. Keep the existing tests passing.",
+  "notes": "Authored for Osaurus. No failing test points at the change; it spans the model, the JSON storage and the command line, and old files must still load.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/py-inventory",
+    "workspaceFiles": [
+      {
+        "path": "inventory/cli.py",
+        "contentsFromFixture": "Coding/cases/py-location-field/inventory/cli.py"
+      },
+      {
+        "path": "inventory/models.py",
+        "contentsFromFixture": "Coding/cases/py-location-field/inventory/models.py"
+      },
+      {
+        "path": "inventory/storage.py",
+        "contentsFromFixture": "Coding/cases/py-location-field/inventory/storage.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "rm -f inventory.json && python3 -m inventory add hammer 2 --location garage >/dev/null && python3 -m inventory add tape >/dev/null && python3 -m inventory list | grep -qxF \"$(printf 'hammer\\t2\\tgarage')\" && python3 -m inventory list | grep -qxF \"$(printf 'tape\\t1\\t-')\"",
+          "expectExitCode": 0
+        },
+        {
+          "command": "python3 -m inventory add hammer 1 >/dev/null && python3 -m inventory list | grep -qxF \"$(printf 'hammer\\t3\\tgarage')\"",
+          "expectExitCode": 0
+        },
+        {
+          "command": "python3 -m inventory add hammer 1 --location shed >/dev/null && python3 -m inventory list | grep -qxF \"$(printf 'hammer\\t4\\tshed')\"",
+          "expectExitCode": 0
+        },
+        {
+          "command": "printf '[{\"name\": \"saw\", \"quantity\": 1}]' > old.json && python3 -m inventory --file old.json list | grep -qxF \"$(printf 'saw\\t1\\t-')\"; s=$?; rm -f old.json; exit $s",
+          "expectExitCode": 0
+        },
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "shasum -a 256 tests/test_inventory.py | grep -q '^6452743cfe50063993d4a0a9cdb860765974c0f8554f1151802e49c7381d3567 '",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

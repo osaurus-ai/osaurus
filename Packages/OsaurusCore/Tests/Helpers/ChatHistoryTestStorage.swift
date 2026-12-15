@@ -46,12 +46,18 @@ enum ChatHistoryTestStorage {
             let previousChatConfig = ChatConfigurationStore.load()
             let previousDefaultAgentOverride = DefaultAgentConfigurationStore.overrideDirectory
             OsaurusPaths.overrideRoot = root
-            ChatConfigurationStore.save(previousChatConfig)
+            var testChatConfig = previousChatConfig
+            // Persistence/lifecycle fixtures must never inherit background
+            // inference switches from the developer's real chat settings.
+            testChatConfig.warmModelsOnLoad = false
+            testChatConfig.autoGenerateChatTitles = false
+            testChatConfig.generateFollowUpSuggestions = false
+            testChatConfig.enableClipboardMonitoring = false
+            ChatConfigurationStore.save(testChatConfig)
             DefaultAgentConfigurationStore.overrideDirectory = root.appendingPathComponent("config")
             DefaultAgentConfigurationStore.resetCacheForTests()
             DefaultAgentConfigurationStore.save(
                 DefaultAgentConfiguration(
-                    disableTools: true,
                     autonomousExec: nil,
                     toolSelectionMode: .manual,
                     manualToolNames: []
@@ -60,10 +66,12 @@ enum ChatHistoryTestStorage {
             StorageKeyManager.shared._setKeyForTesting(
                 SymmetricKey(data: Data(repeating: 0x44, count: 32))
             )
+            SyncConfigurationStore.resetCacheForTests()
             AgentManager.shared.refresh()
             ChatSessionStore._resetForTesting()
             defer {
                 ChatSessionStore._resetForTesting()
+                SyncConfigurationStore.resetCacheForTests()
                 StorageKeyManager.shared.wipeCache()
                 ChatConfigurationStore.save(previousChatConfig)
                 OsaurusPaths.overrideRoot = previousRoot
@@ -75,7 +83,12 @@ enum ChatHistoryTestStorage {
                 try? FileManager.default.removeItem(at: root)
             }
 
-            return try await body()
+            // These persistence/lifecycle tests use tiny deterministic mock
+            // engines and are not AgentLoop tests. Keep that intent explicit
+            // and task-scoped now that no persisted user kill switch exists.
+            return try await ChatSession.$toolsDisabledForTesting.withValue(true) {
+                try await body()
+            }
         }
     }
 }

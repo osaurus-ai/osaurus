@@ -1,0 +1,17 @@
+{
+  "createdAt" : "2026-10-01T17:00:00Z",
+  "frequency" : {
+    "daily" : {
+      "hour" : 18,
+      "minute" : 30
+    }
+  },
+  "id" : "C1A55100-0000-4000-8000-0000000000F2",
+  "instructions" : "List open tasks.",
+  "isEnabled" : false,
+  "name" : "Evening wrap-up",
+  "parameters" : {
+
+  },
+  "updatedAt" : "2026-10-01T17:00:00Z"
+}

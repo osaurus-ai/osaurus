@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Search</title></head><body>
+<h1>Product search</h1>
+<button id="load">Show results</button>
+<div id="results" aria-live="polite"></div>
+<script>
+  document.getElementById('load').addEventListener('click', async () => {
+    const r = await fetch('/api/items?delay=900&start=1&count=3&label=Result');
+    const items = await r.json();
+    document.getElementById('results').innerHTML =
+      '<h2>Results</h2>' + items.map((i) => '<p>' + i + '</p>').join('');
+  });
+</script>
+</body></html>

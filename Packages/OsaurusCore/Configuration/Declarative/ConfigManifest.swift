@@ -52,8 +52,12 @@ public indirect enum ConfigValueSpec: Sendable {
     case scalar(ConfigScalarType, example: String, allowed: [String]? = nil, nullable: Bool = false)
     /// A list of scalars (`models`, `plugins`, ranking, UUID lists).
     case scalarList(ConfigScalarType, example: [String])
+    case nullableScalarList(ConfigScalarType, example: [String])
     /// Fixed-key mapping — unknown keys are validation errors.
     case mapping([ConfigKeySpec])
+    case nullableMapping([ConfigKeySpec])
+    /// An object whose values may be arbitrary JSON, including nested nulls and arrays.
+    case jsonObject(nullable: Bool)
     /// A list of fixed-key mappings. Items match existing entities by
     /// `requiredKey` (case-insensitive), which every item must carry.
     case entityList([ConfigKeySpec], requiredKey: String)
@@ -84,6 +88,12 @@ public struct ConfigKeySpec: Sendable {
     }
 }
 
+/// A retired top-level section still accepted on input.
+public struct ConfigLegacySectionSpec: Sendable {
+    public let name: String
+    public let value: ConfigValueSpec
+}
+
 /// One top-level document section.
 public struct ConfigSectionSpec: Sendable {
     public let id: ConfigSectionID
@@ -106,8 +116,9 @@ public enum ConfigManifest {
     public static let version = 1
 
     /// Every section, in canonical render order. This table IS the schema.
-    /// Server runtime, chat behavior, and app shell sections were removed
-    /// in scope reduction 2 — those live in the Settings UI only.
+    /// Server runtime settings were removed in scope reduction 2 and live in
+    /// the Settings UI only, as does everything on the Chat and General
+    /// pages that `chat` / `app` do not list.
     public static let sections: [ConfigSectionSpec] = [
         ConfigSectionSpec(
             .memory,
@@ -123,12 +134,41 @@ public enum ConfigManifest {
             ])),
 
         ConfigSectionSpec(
+            .harnessRuntimes,
+            comment: "external agent harnesses an agent can run on (Settings → Agent Runtimes)",
+            value: .entityList(
+                [
+                    ConfigKeySpec(
+                        "name", .scalar(.string, example: "Spotlight"),
+                        comment: "agents name it in `runtime`; \"builtin\" is reserved"),
+                    ConfigKeySpec(
+                        "kind",
+                        .scalar(.string, example: "pi_rpc", allowed: ConfigHarness.kindKeys),
+                        comment: "claude_code | pi_rpc; required to create;",
+                        moreComments: ["immutable after"]),
+                    ConfigKeySpec(
+                        "executable", .scalar(.string, example: "~/.local/bin/spotlight"),
+                        comment: "command on PATH or a path; launching it is",
+                        moreComments: ["HIGH RISK (runs a local program)"]),
+                    ConfigKeySpec(
+                        "arguments", .scalarList(.string, example: ["--mode", "rpc", "--session-id", "\"{chat_id}\""]),
+                        comment: "replaces the list; {chat_id} {agent_id} {cwd}",
+                        moreComments: ["{system_prompt_file} are filled per launch"]),
+                    ConfigKeySpec(
+                        "environment",
+                        .freeformMap(.string, exampleKey: "PI_LOG_LEVEL", exampleValue: "info"),
+                        comment: "plain values only (exported; never secrets);",
+                        moreComments: ["merge; OSAURUS_* variables always win"]),
+                ],
+                requiredKey: "name")),
+
+        ConfigSectionSpec(
             .defaultAgent,
             comment: "the built-in Default agent (the Orchestrator)",
             value: .mapping([
                 ConfigKeySpec(
                     "name", .scalar(.string, example: "null", nullable: true),
-                    comment: "custom display name; null = \"Osaurus\""),
+                    comment: "renames the Default agent; null = \"Osaurus\" (switching agents is new_chat_agent)"),
                 ConfigKeySpec(
                     "model", .scalar(.string, example: "null", nullable: true),
                     comment: "\"foundation\", local id, or \"<provider>/<model>\"",
@@ -144,13 +184,99 @@ public enum ConfigManifest {
                 ConfigKeySpec(
                     "system_prompt", .scalar(.string, example: "\"\""),
                     comment: "the persona"),
-                ConfigKeySpec("disable_tools", .scalar(.boolean, example: "false")),
+                ConfigKeySpec(
+                    "runtime", .scalar(.string, example: "builtin"),
+                    comment: "\"builtin\" or a harness_runtimes name"),
+                ConfigKeySpec(
+                    "claude_code", .mapping(ConfigManifest.claudeCodeKeys(includeConfigWrites: true)),
+                    comment: "used when runtime is a claude_code harness"),
+            ])),
+
+        ConfigSectionSpec(
+            .configurator,
+            comment: "the built-in helper behind Osaurus questions and settings changes (Settings → Agents → Configurator; its name is fixed)",
+            value: .mapping([
+                ConfigKeySpec(
+                    "model", .scalar(.string, example: "null", nullable: true),
+                    comment: "same format as default_agent.model",
+                    moreComments: ["null = use the Orchestrator's model"]),
+                ConfigKeySpec(
+                    "temperature", .scalar(.number, example: "null", nullable: true),
+                    comment: "0..2 or null (the model's own default)"),
+                ConfigKeySpec(
+                    "system_prompt", .scalar(.string, example: "\"\""),
+                    comment: "extra instructions after the built-in ones"),
             ])),
 
         ConfigSectionSpec(
             .activeAgent,
-            comment: "\"default\" or a custom agent's name",
+            comment: "which agent NEW chats open with: \"default\" or a custom agent's name (legacy key: active_agent)",
             value: .scalar(.string, example: "default")),
+
+        ConfigSectionSpec(
+            .modelDefaults,
+            comment: "model roles from Models → Model Defaults (the chat's own model is per agent: default_agent.model / agents[].model)",
+            value: .mapping([
+                ConfigKeySpec(
+                    "core_model", .scalar(.string, example: "foundation", nullable: true),
+                    comment: "memory, chat titles, follow-ups, transcription cleanup; same format as default_agent.model",
+                    moreComments: ["null = use the chat's model"]),
+                ConfigKeySpec(
+                    "compaction_model", .scalar(.string, example: "null", nullable: true),
+                    comment: "summarizes older messages near the context limit",
+                    moreComments: ["null = use the chat's model"]),
+            ])),
+
+        ConfigSectionSpec(
+            .chat,
+            comment: "everyday Chat page switches, plus the global context window cap (Top P and Max Tool Attempts stay in Settings)",
+            value: .mapping([
+                ConfigKeySpec(
+                    "smooth_streaming", .scalar(.boolean, example: "true"),
+                    comment: "pace the visible reveal evenly"),
+                ConfigKeySpec(
+                    "group_activity", .scalar(.boolean, example: "true"),
+                    comment: "Group Thinking & Tool Activity into one \"Worked for …\" row"),
+                ConfigKeySpec(
+                    "expand_thinking", .scalar(.boolean, example: "false"),
+                    comment: "Expand Thinking While Streaming"),
+                ConfigKeySpec(
+                    "spell_check", .scalar(.boolean, example: "false"),
+                    comment: "Check Spelling While Typing"),
+                ConfigKeySpec(
+                    "auto_titles", .scalar(.boolean, example: "true"),
+                    comment: "Automatically Name Chats"),
+                ConfigKeySpec(
+                    "follow_up_suggestions", .scalar(.boolean, example: "true"),
+                    comment: "Suggest Follow-Up Questions"),
+                ConfigKeySpec(
+                    "clipboard_monitoring", .scalar(.boolean, example: "true"),
+                    comment: "offer copied text when the hotkey opens chat"),
+                ConfigKeySpec(
+                    "keep_mac_awake", .scalar(.boolean, example: "true"),
+                    comment: "Keep Mac Awake While Agents Run"),
+                ConfigKeySpec(
+                    "context_length_cap", .scalar(.integer, example: "null", nullable: true),
+                    comment: "global Context Window Cap in tokens; null follows each model",
+                    moreComments: [
+                        "2048...4194304; only lowers a model's window",
+                        "a custom agent can set a lower cap in generation_settings.context_length_cap",
+                    ]),
+            ])),
+
+        ConfigSectionSpec(
+            .app,
+            comment: "app basics from Settings → General (dock icon, updates, and reset stay in Settings)",
+            value: .mapping([
+                ConfigKeySpec(
+                    "hotkey", .scalar(.string, example: "\"cmd+;\"", nullable: true),
+                    comment: "Global Hotkey: cmd/shift/option/ctrl + one key, e.g. \"cmd+shift+o\"",
+                    moreComments: ["null = no hotkey"]),
+                ConfigKeySpec("start_at_login", .scalar(.boolean, example: "false")),
+                ConfigKeySpec(
+                    "show_notifications", .scalar(.boolean, example: "true"),
+                    comment: "toasts for background tasks and events"),
+            ])),
 
         ConfigSectionSpec(
             .agents,
@@ -158,16 +284,37 @@ public enum ConfigManifest {
             value: .entityList(
                 [
                     ConfigKeySpec("name", .scalar(.string, example: "Research Agent")),
-                    ConfigKeySpec("description", .scalar(.string, example: "\"\"")),
+                    ConfigKeySpec(
+                        "template", .scalar(.string, example: "researcher", nullable: true),
+                        comment: "optional starter: coder | researcher | writer | assistant | productivity",
+                        moreComments: ["(fills system_prompt when omitted; missing description is generated by the core model before plan/apply)"]),
+                    ConfigKeySpec(
+                        "description", .scalar(.string, example: "Researches sources for questions requiring evidence and citations."),
+                        comment: "required on create; one line, 1..160 characters and at most 1024 UTF-8 bytes"),
                     ConfigKeySpec("system_prompt", .scalar(.string, example: "\"\"")),
                     ConfigKeySpec(
+                        "avatar", .scalar(.string, example: "green"),
+                        comment: "mascot: " + AgentMascot.allCases.map(\.rawValue).joined(separator: " | ")
+                            + "; \"\" = the name's initial"),
+                    ConfigKeySpec(
                         "model", .scalar(.string, example: "null", nullable: true),
-                        comment: "same format as default_agent.model"),
+                        comment: "same format as default_agent.model; omitted = the Orchestrator's model"),
+                    ConfigKeySpec(
+                        "model_locked", .scalar(.boolean, example: "false"),
+                        comment: "true: chats always run on model, the chat picker is fixed,",
+                        moreComments: ["and a missing model fails instead of falling back"]),
                     ConfigKeySpec(
                         "temperature", .scalar(.number, example: "null", nullable: true),
                         comment: "0..2"),
                     ConfigKeySpec(
                         "max_tokens", .scalar(.integer, example: "null", nullable: true)),
+                    ConfigKeySpec("show_response_metrics", .scalar(.boolean, example: "false")),
+                    ConfigKeySpec(
+                        "follow_up_suggestions", .scalar(.boolean, example: "true"),
+                        comment: "false hides follow-up suggestions in this agent's chats; chat.follow_up_suggestions still gates all agents"),
+                    ConfigKeySpec(
+                        "generation_settings", .nullableMapping(agentGenerationKeys),
+                        comment: "replaces advanced overrides; absent preserves, null clears"),
                     ConfigKeySpec(
                         "capabilities",
                         .mapping([
@@ -192,15 +339,166 @@ public enum ConfigManifest {
                             ConfigKeySpec(
                                 "browser_use_enabled", .scalar(.boolean, example: "false"),
                                 comment: "HIGH RISK"),
+                            ConfigKeySpec(
+                                "image_enabled", .scalar(.boolean, example: "false"),
+                                comment: "image generation/editing (needs an installed image model)"),
                             ConfigKeySpec("speak_enabled", .scalar(.boolean, example: "false")),
                             ConfigKeySpec(
                                 "render_chart_enabled", .scalar(.boolean, example: "false")),
                             ConfigKeySpec(
+                                "calculator_enabled", .scalar(.boolean, example: "false"),
+                                comment: "exact arithmetic tool; enable for agents that work with numbers",
+                                moreComments: ["(finance, budgets, invoices, data analysis, unit conversions)"]),
+                            ConfigKeySpec(
+                                "redaction_tools_enabled", .scalar(.boolean, example: "false"),
+                                comment: "detect_pii + redact_file in host-folder chats (PII scrubbing)"),
+                            ConfigKeySpec(
+                                "task_checklist_enabled", .scalar(.boolean, example: "true"),
+                                comment: "todo checklist + complete; default on"),
+                            ConfigKeySpec(
+                                "clarify_enabled", .scalar(.boolean, example: "true"),
+                                comment: "ask the user a question mid-task; default on"),
+                            ConfigKeySpec(
+                                "artifacts_enabled", .scalar(.boolean, example: "true"),
+                                comment: "share_artifact file cards in chat; default on"),
+                            ConfigKeySpec(
+                                "skills_enabled", .scalar(.boolean, example: "false"),
+                                comment: "skills listed in the prompt + add_skill from the catalog; default off",
+                                moreComments: ["(off: skills are still found and loaded on demand)"]),
+                            ConfigKeySpec(
+                                "code_mode_enabled", .scalar(.boolean, example: "false"),
+                                comment: "Code Mode: chats start on the lean coding setup, in the folder or sandbox",
+                                moreComments: ["(default on for the Builder teammate, off otherwise)"]),
+                            ConfigKeySpec(
                                 "relay_enabled", .scalar(.boolean, example: "false"),
-                                comment: "relay tunnel forwards to this agent",
+                                comment: "remote access: the agent relay forwards to this agent",
                                 moreComments: ["(HIGH RISK: reachable from outside)"]),
+                            ConfigKeySpec(
+                                "apple_apps", .scalarList(.string, example: ["calendar", "reminders"]),
+                                comment: "built-in Apple app tools this agent may use; list REPLACES the set",
+                                moreComments: [
+                                    "(calendar | reminders | contacts | notes | mail | messages |",
+                                    " maps | music | shortcuts; [] disables all;",
+                                    " macOS asks the user for the app's permission on first use)",
+                                ]),
                         ]),
                         comment: "only provided keys change"),
+                    ConfigKeySpec(
+                        "tools",
+                        .mapping([
+                            ConfigKeySpec(
+                                "mode", .scalar(.string, example: "manual", allowed: ["auto", "manual"]),
+                                comment: "auto = RAG-picked, manual = only `enabled`"),
+                            ConfigKeySpec(
+                                "enabled", .scalarList(.string, example: ["get_current_time", "web_search"]),
+                                comment: "tool names; MCP/plugin tools go under mcp_servers / plugins"),
+                            ConfigKeySpec(
+                                "policies",
+                                .freeformMap(
+                                    .string, allowedValues: ["auto", "ask", "deny", "default"],
+                                    exampleKey: "file_write", exampleValue: "ask"),
+                                comment: "this agent's own policy per tool; default clears it;",
+                                moreComments: ["a global deny still wins (auto is HIGH RISK)"]),
+                        ]),
+                        comment: "per-agent tool selection and policies"),
+                    ConfigKeySpec(
+                        "mcp_servers",
+                        .mapping([
+                            ConfigKeySpec("enabled", .scalarList(.string, example: [])),
+                            ConfigKeySpec("disabled", .scalarList(.string, example: [])),
+                        ]),
+                        comment: "MCP server NAMES; enabled adds all its tools, disabled removes them"),
+                    ConfigKeySpec(
+                        "plugins",
+                        .mapping([
+                            ConfigKeySpec("enabled", .scalarList(.string, example: [])),
+                            ConfigKeySpec("disabled", .scalarList(.string, example: [])),
+                        ]),
+                        comment: "plugin registry ids; same semantics as mcp_servers"),
+                    ConfigKeySpec(
+                        "skills", .scalarList(.string, example: ["code-review"]),
+                        comment: "skill allow-list by name or slug; the list REPLACES the set;",
+                        moreComments: ["null = every installed skill (the default); [] = none"]),
+                    ConfigKeySpec(
+                        "plugin_instructions",
+                        .freeformMap(.string, exampleKey: "osaurus.notes", exampleValue: "\"\""),
+                        comment: "plugin id -> extra instructions for that plugin's tools"),
+                    ConfigKeySpec(
+                        "sandbox",
+                        .mapping([
+                            ConfigKeySpec("enabled", .scalar(.boolean, example: "true")),
+                            ConfigKeySpec(
+                                "network_enabled", .scalar(.boolean, example: "true"),
+                                comment: "outbound network for this agent's sandbox commands"),
+                            ConfigKeySpec(
+                                "allowed_domains", .scalarList(.string, example: []),
+                                comment: "egress allowlist; empty = unrestricted"),
+                            ConfigKeySpec("max_commands_per_turn", .scalar(.integer, example: "10")),
+                            ConfigKeySpec(
+                                "background_process_enabled", .scalar(.boolean, example: "false")),
+                            ConfigKeySpec("plugin_create", .scalar(.boolean, example: "true")),
+                        ]),
+                        comment: "autonomous code execution sandbox"),
+                    ConfigKeySpec(
+                        "subagents",
+                        .mapping([
+                            ConfigKeySpec(
+                                "enabled", .scalar(.boolean, example: "false"),
+                                comment: "exposes spawn tools to this agent"),
+                            ConfigKeySpec(
+                                "agents", .scalarList(.string, example: []),
+                                comment: "agent NAMES this agent may spawn"),
+                            ConfigKeySpec(
+                                "models", .scalarList(.string, example: []),
+                                comment: "deprecated, ignored: spawning by model id was removed"),
+                        ]),
+                        comment: "per-agent delegation (Default agent uses `delegation`)"),
+                    ConfigKeySpec(
+                        "orchestrator_spawnable", .scalar(.boolean, example: "true"),
+                        comment: "creation only: false keeps a new agent out of the",
+                        moreComments: ["Orchestrator's delegation list; ignored when patching"]),
+                    ConfigKeySpec(
+                        "working_folder", .scalar(.string, example: "null", nullable: true),
+                        comment: "folder PATH hint; attached when it exists locally,",
+                        moreComments: ["otherwise the apply asks the user to pick it"]),
+                    ConfigKeySpec(
+                        "working_folder_read_only", .scalar(.boolean, example: "false"),
+                        comment: "true: the agent reads and searches its folder but never",
+                        moreComments: ["writes, edits, copies, undoes, redacts, or runs commands there"]),
+                    ConfigKeySpec(
+                        "source_template", .scalar(.string, example: "\"\""),
+                        comment: "provenance: agent template this agent came from"),
+                    ConfigKeySpec(
+                        "workflows", .scalarList(.string, example: []),
+                        comment: "installed workflow NAMES this agent may call (as workflow_<slug> tools);",
+                        moreComments: ["list REPLACES the set; [] turns them off; installing stays in Main window → Workflows"]),
+                    ConfigKeySpec(
+                        "runtime", .scalar(.string, example: "builtin"),
+                        comment: "\"builtin\" or a harness_runtimes name; a harness",
+                        moreComments: ["runs this agent's chats (HIGH RISK: local program)"]),
+                    ConfigKeySpec(
+                        "claude_code", .mapping(ConfigManifest.claudeCodeKeys(includeConfigWrites: false)),
+                        comment: "used when runtime is a claude_code harness"),
+                    ConfigKeySpec(
+                        "shared_tool_approval",
+                        .mapping([
+                            ConfigKeySpec(
+                                "mode", .scalar(.string, example: "deny", allowed: ["deny", "ask_owner"]),
+                                comment: "deny | ask_owner"),
+                            ConfigKeySpec(
+                                "timeout_seconds", .scalar(.integer, example: "600"),
+                                comment: "30..86400; declined when the owner doesn't answer"),
+                        ]),
+                        comment: "a teammate / remote caller hits an ask tool on this shared agent:",
+                        moreComments: ["deny fails the call; ask_owner waits for your approval"]),
+                    ConfigKeySpec(
+                        "tool_approvals",
+                        .scalar(.string, example: "use_global", allowed: AgentToolApprovalMode.allCases.map(\.rawValue)),
+                        comment: "approval cards for this agent's ask tools: use_global follows",
+                        moreComments: [
+                            "Auto-Allow All Tool Calls; ask always shows them; never_ask skips them",
+                            "(HIGH RISK; deny, send/delete, config changes, delegation still ask)",
+                        ]),
                 ],
                 requiredKey: "name")),
 
@@ -221,63 +519,67 @@ public enum ConfigManifest {
 
         ConfigSectionSpec(
             .delegation,
-            comment: "main-chat subagent delegation and child budgets",
+            comment: "Orchestrator delegation: who it may spawn, permission, worker limits",
             value: .mapping([
                 ConfigKeySpec("local_text_enabled", .scalar(.boolean, example: "true")),
-                ConfigKeySpec("image_enabled", .scalar(.boolean, example: "false")),
-                ConfigKeySpec("video_enabled", .scalar(.boolean, example: "false")),
-                ConfigKeySpec("applescript_enabled", .scalar(.boolean, example: "false")),
-                ConfigKeySpec(
-                    "applescript_execution_mode",
-                    .scalar(
-                        .string, example: "confirm_each",
-                        allowed: ConfigAppBehaviorEnums.applescriptExecutionModes),
-                    comment: "confirm_each | auto_run_with_warning",
-                    moreComments: ["(auto_run is HIGH RISK)"]),
                 ConfigKeySpec(
                     "spawnable_agents", .scalarList(.string, example: []),
-                    comment: "custom agent NAMES the main chat may spawn;",
-                    moreComments: ["replaces the pool"]),
+                    comment: "custom agent NAMES the Orchestrator may spawn;",
+                    moreComments: [
+                        "REPLACES the whole pool: list every agent to keep;",
+                        "[] empties it (HIGH RISK: no hand-offs)",
+                    ]),
                 ConfigKeySpec(
-                    "spawnable_models", .scalarList(.string, example: []),
-                    comment: "raw model ids; replaces the pool"),
+                    "spawnable_workspace_agents", .scalarList(.string, example: []),
+                    comment: "teammates' shared agents as Name@Workspace or",
+                    moreComments: ["<workspace_id>:<0x-address>; replaces the pool"]),
                 ConfigKeySpec(
-                    "spawn_tool_access",
-                    .scalar(
-                        .string, example: "none",
-                        allowed: ConfigAppBehaviorEnums.spawnToolAccessValues),
-                    comment: "none | read_only child tool grant"),
+                    "workspace_auto_join",
+                    .freeformMap(.boolean, exampleKey: "<workspace name or id>", exampleValue: "true"),
+                    comment: "false stops that workspace's shared agents joining",
+                    moreComments: ["the pool (default true); merge"]),
                 ConfigKeySpec(
                     "permission_defaults",
                     .freeformMap(
                         .string, allowedValues: ConfigAppBehaviorEnums.permissionPolicies,
-                        exampleKey: "spawn", exampleValue: "ask"),
-                    comment: "kind id (spawn | image | video | applescript |",
+                        exampleKey: "spawn", exampleValue: "always_allow"),
+                    comment: "kind id (spawn | spawn_workspace | image | video |",
                     moreComments: [
-                        "computer_use | browser_use) -> ask | deny |",
-                        "always_allow (always_allow is HIGH RISK); merge",
+                        "computer_use | browser_use) -> ask |",
+                        "deny | always_allow; merge",
                     ]),
                 ConfigKeySpec(
-                    "budget_max_tokens", .scalar(.integer, example: "2048"),
-                    comment: "256..32768 per child"),
+                    "budget_max_tokens", .scalar(.integer, example: "8192"),
+                    comment: "256..65536 per worker turn"),
                 ConfigKeySpec(
-                    "budget_max_turns", .scalar(.integer, example: "2"),
-                    comment: "1..8"),
+                    "budget_max_turns", .scalar(.integer, example: "24"),
+                    comment: "1..100 tool-call rounds per worker"),
                 ConfigKeySpec(
-                    "budget_max_tool_calls", .scalar(.integer, example: "0"),
-                    comment: "0..32 (0 = built-in default cap)"),
-                ConfigKeySpec(
-                    "budget_max_seconds", .scalar(.integer, example: "120"),
-                    comment: "15..1800"),
+                    "budget_max_seconds", .scalar(.integer, example: "900"),
+                    comment: "15..3600"),
                 ConfigKeySpec(
                     "budget_max_parallel_spawns", .scalar(.integer, example: "3"),
-                    comment: "1..32 (mirrors Server Concurrent Sessions)"),
+                    comment: "1..32 local workers at once (mirrors Server Concurrent Sessions)"),
+                ConfigKeySpec(
+                    "budget_max_remote_parallel_spawns", .scalar(.integer, example: "8"),
+                    comment: "1..32 remote workers at once (independent of local capacity)"),
                 ConfigKeySpec(
                     "ram_safety_preflight", .scalar(.boolean, example: "true"),
                     comment: "false skips the RAM preflight (HIGH RISK)"),
                 ConfigKeySpec(
                     "coexistence_enabled", .scalar(.boolean, example: "false"),
-                    comment: "spawn model may load beside the chat model"),
+                    comment: "legacy compatibility key; no effect (local_text_enabled=false keeps parent loaded)"),
+                ConfigKeySpec(
+                    "helpers",
+                    .freeformMap(.boolean, exampleKey: "computer", exampleValue: "false"),
+                    comment: "built-in helper (" + ConfigAppBehaviorEnums.helperIds.joined(separator: " | ")
+                        + ") -> on/off; merge"),
+                ConfigKeySpec(
+                    "confirm_before_delegating", .scalar(.boolean, example: "false"),
+                    comment: "each run_workflow hand-off waits for the user in the chat"),
+                ConfigKeySpec(
+                    "save_decisions", .scalar(.boolean, example: "true"),
+                    comment: "keep the user's answers in a local file for training"),
             ])),
 
         ConfigSectionSpec(
@@ -322,7 +624,7 @@ public enum ConfigManifest {
 
         ConfigSectionSpec(
             .channels,
-            comment: "channel routing (credentials/routes stay in Settings)",
+            comment: "channels: what each receives (allowlists), who answers (routing), what it sends (write_*, posting)",
             value: .mapping([
                 ConfigKeySpec(
                     "write_enabled", .scalar(.boolean, example: "true"),
@@ -333,26 +635,41 @@ public enum ConfigManifest {
                     .mapping(
                         ConfigManifestChannelExtras.platformKeys(
                             spaceComment: "configured guild ids;",
-                            includeBotTokenRef: true))),
+                            includeBotTokenRef: true,
+                            accountIdExample: "discord-<id>"))),
                 ConfigKeySpec(
                     "slack",
                     .mapping(
                         ConfigManifestChannelExtras.platformKeys(
                             spaceComment: "configured team ids;",
                             includeBotTokenRef: true,
-                            includeAppTokenRef: true))),
+                            includeAppTokenRef: true,
+                            accountIdExample: "slack-<team id>"))),
                 ConfigKeySpec(
                     "telegram",
                     .mapping(
                         ConfigManifestChannelExtras.platformKeys(
                             spaceComment: nil,
-                            includeBotTokenRef: true))),
+                            includeBotTokenRef: true,
+                            accountIdExample: "telegram-<id>"))),
                 ConfigKeySpec(
                     "imessage",
                     .mapping(ConfigManifestChannelExtras.platformKeys(spaceComment: nil))),
                 ConfigKeySpec(
                     "whatsapp",
                     .mapping(ConfigManifestChannelExtras.platformKeys(spaceComment: nil))),
+                ConfigKeySpec("email", .mapping(ConfigManifestChannelExtras.emailKeys)),
+                ConfigKeySpec(
+                    "connections",
+                    .entityList(
+                        [
+                            ConfigKeySpec(
+                                "connection", .scalar(.string, example: "Ops bridge"),
+                                comment: "n8n / custom HTTP connection name or id"),
+                            ConfigManifestChannelExtras.routingKey,
+                        ],
+                        requiredKey: "connection"),
+                    comment: "routing for n8n / custom HTTP connections (created in Settings)"),
             ])),
 
         ConfigSectionSpec(
@@ -415,6 +732,14 @@ public enum ConfigManifest {
                             "values are read at apply and stored in the",
                             "Keychain; keys become secret env — never exported",
                         ]),
+                    ConfigKeySpec(
+                        "secret_header_refs",
+                        .freeformMap(.string, exampleKey: "X-API-Key", exampleValue: "keychain:com.example/api-key"),
+                        comment: "write-only (http): request header -> secret ref;",
+                        moreComments: [
+                            "values are read at apply and stored in the",
+                            "Keychain; headers become secret headers — never exported",
+                        ]),
                 ],
                 requiredKey: "name")),
 
@@ -440,12 +765,12 @@ public enum ConfigManifest {
                             .string, example: "anthropic",
                             allowed: [
                                 "anthropic", "openai", "codex_oauth", "azure_openai",
-                                "google", "xai", "deepseek", "venice", "openrouter",
+                                "google", "xai", "deepseek", "openrouter",
                                 "ollama", "custom", "osaurus_agent",
                             ]),
                         comment: "anthropic | openai | codex_oauth | azure_openai |",
                         moreComments: [
-                            "google | xai | deepseek | venice | openrouter |",
+                            "google | xai | deepseek | openrouter |",
                             "ollama | custom | osaurus_agent",
                             "required to create; immutable after",
                         ]),
@@ -472,7 +797,7 @@ public enum ConfigManifest {
                         comment: "create-only: changing an existing provider's",
                         moreComments: [
                             "endpoint under a stored credential is refused —",
-                            "recreate the provider instead",
+                            "the user edits it in Settings → Providers",
                         ]),
                     ConfigKeySpec(
                         "protocol",
@@ -517,14 +842,28 @@ public enum ConfigManifest {
             ])),
 
         ConfigSectionSpec(
-            .schedules,
-            comment: "scheduled runs of CUSTOM agents",
+            .automations,
+            comment: "automations: a trigger (schedule, folder, webhook, rss, sse, run_failed, app, mac_app) that runs an installed workflow, one tool-less model answer (instructions alone), or a CUSTOM agent for tool work; channel messages are channels.<platform>.routing",
+            value: .entityList(ConfigManifestEventKeys.itemKeys, requiredKey: "name")),
+    ]
+
+    /// Pre-automations sections still accepted on input (translated to
+    /// `automations:` before planning). Validated like any section; never
+    /// rendered in the schema reference, JSON schema, or example.
+    static let legacySections: [ConfigLegacySectionSpec] = [
+        ConfigLegacySectionSpec(
+            name: "events",
+            value: .entityList(ConfigManifestEventKeys.itemKeys, requiredKey: "name")),
+        ConfigLegacySectionSpec(
+            name: "schedules",
             value: .entityList(
                 [
                     ConfigKeySpec("name", .scalar(.string, example: "Morning news")),
                     ConfigKeySpec(
                         "agent", .scalar(.string, example: "Research Agent"),
-                        comment: "custom agent name (never \"default\")"),
+                        comment:
+                            "custom agent name (never \"default\"), or a shared workspace agent as <workspaceId>:<0x-address>"
+                    ),
                     ConfigKeySpec(
                         "instructions", .scalar(.string, example: "Summarize the news.")),
                     ConfigKeySpec(
@@ -551,13 +890,15 @@ public enum ConfigManifest {
                 ],
                 requiredKey: "name")),
 
-        ConfigSectionSpec(
-            .watchers,
-            comment: "folder watchers running CUSTOM agents",
+        ConfigLegacySectionSpec(
+            name: "watchers",
             value: .entityList(
                 [
                     ConfigKeySpec("name", .scalar(.string, example: "Downloads sorter")),
-                    ConfigKeySpec("agent", .scalar(.string, example: "Research Agent")),
+                    ConfigKeySpec(
+                        "agent", .scalar(.string, example: "Research Agent"),
+                        comment: "custom agent name, or a shared workspace agent as <workspaceId>:<0x-address>"
+                    ),
                     ConfigKeySpec(
                         "instructions", .scalar(.string, example: "Organize new files.")),
                     ConfigKeySpec(
@@ -579,16 +920,87 @@ public enum ConfigManifest {
                 requiredKey: "name")),
     ]
 
+    /// Retired `channels.<platform>` keys still accepted on input
+    /// (translated to the platform's default `automations:` entry).
+    static let legacyChannelPlatformKeys: Set<String> = [
+        "inbound_enabled", "inbound_agent", "require_mention", "continue_threads", "auto_reply_enabled",
+    ]
+
+    static func claudeCodeKeys(includeConfigWrites: Bool) -> [ConfigKeySpec] {
+        var keys = [
+            ConfigKeySpec(
+                "model", .scalar(.string, example: "sonnet"),
+                comment: "sonnet | opus | fable | haiku | a full model id"),
+            ConfigKeySpec(
+                "effort", .scalar(.string, example: "default", allowed: ConfigHarness.effortKeys),
+                comment: "default | low | medium | high | xhigh | max"),
+            ConfigKeySpec(
+                "mode", .scalar(.string, example: "agent", allowed: ConfigHarness.modeKeys),
+                comment: "agent | text_only"),
+            ConfigKeySpec(
+                "allow_writes", .scalar(.boolean, example: "false"),
+                comment: "file edits, limited to the chat folder"),
+            ConfigKeySpec(
+                "allow_shell", .scalar(.boolean, example: "false"),
+                comment: "HIGH RISK: unconfined shell on this Mac"),
+            ConfigKeySpec(
+                "osaurus_tools", .scalar(.boolean, example: "true"),
+                comment: "this agent's Osaurus tools over MCP"),
+        ]
+        if includeConfigWrites {
+            keys.append(
+                ConfigKeySpec(
+                    "allow_osaurus_config_writes", .scalar(.boolean, example: "false"),
+                    comment: "HIGH RISK: osaurus_config (Default agent only)"))
+        }
+        return keys
+    }
+
+    private static let agentGenerationKeys: [ConfigKeySpec] = [
+        ConfigKeySpec("top_p", .scalar(.number, example: "null", nullable: true)),
+        ConfigKeySpec("top_k", .scalar(.integer, example: "null", nullable: true)),
+        ConfigKeySpec("min_p", .scalar(.number, example: "null", nullable: true)),
+        ConfigKeySpec("repetition_penalty", .scalar(.number, example: "null", nullable: true)),
+        ConfigKeySpec("frequency_penalty", .scalar(.number, example: "null", nullable: true)),
+        ConfigKeySpec("presence_penalty", .scalar(.number, example: "null", nullable: true)),
+        ConfigKeySpec("seed", .scalar(.integer, example: "null", nullable: true)),
+        ConfigKeySpec("stop", .nullableScalarList(.string, example: [])),
+        ConfigKeySpec("enable_thinking", .scalar(.boolean, example: "null", nullable: true)),
+        ConfigKeySpec("reasoning_effort", .scalar(.string, example: "null", nullable: true)),
+        ConfigKeySpec("template_kwargs", .jsonObject(nullable: true)),
+        ConfigKeySpec("speculative_decoding", .scalar(.boolean, example: "null", nullable: true)),
+        ConfigKeySpec(
+            "keep_cache_in_ram", .scalar(.boolean, example: "null", nullable: true),
+            comment: "host-only: null inherits Server, false uses SSD cache, true keeps KV cache in RAM"
+        ),
+        ConfigKeySpec(
+            "context_length_cap", .scalar(.integer, example: "null", nullable: true),
+            comment: "per-agent context window cap in tokens; null inherits",
+            moreComments: [
+                "2048...4194304",
+                "effective window is min(this, chat.context_length_cap, the model window)",
+            ]),
+    ]
+
     // MARK: - Derived: strict validation tables
 
     /// Keys allowed in each mapping of the document, addressed by a
     /// dotted path (`""` = root, `"agents[]"` = one agents item, ...).
     public static let knownKeys: [String: Set<String>] = {
         var out: [String: Set<String>] = [
-            "": Set(sections.map { $0.id.rawValue } + ["version"])
+            "": Set(sections.map { $0.id.rawValue } + legacySections.map(\.name) + ["version"])
         ]
         for section in sections {
             collectKnownKeys(path: section.id.rawValue, value: section.value, into: &out)
+        }
+        for section in legacySections {
+            collectKnownKeys(path: section.name, value: section.value, into: &out)
+        }
+        for platform in ConfigChannelPlatform.allCases {
+            out["channels.\(platform.rawValue)", default: []].formUnion(legacyChannelPlatformKeys)
+        }
+        for path in out.keys where path.hasSuffix(".claude_code") {
+            out[path]?.formUnion(AgentClaudeCodeEntry.importAliases.keys)
         }
         return out
     }()
@@ -597,9 +1009,9 @@ public enum ConfigManifest {
         path: String, value: ConfigValueSpec, into out: inout [String: Set<String>]
     ) {
         switch value {
-        case .scalar, .scalarList, .freeformMap:
+        case .scalar, .scalarList, .nullableScalarList, .freeformMap, .jsonObject:
             return
-        case .mapping(let keys):
+        case .mapping(let keys), .nullableMapping(let keys):
             out[path] = Set(keys.map { $0.key })
             for key in keys {
                 collectKnownKeys(path: "\(path).\(key.key)", value: key.value, into: &out)
@@ -618,6 +1030,9 @@ public enum ConfigManifest {
         for section in sections {
             collectRequiredKeys(path: section.id.rawValue, value: section.value, into: &out)
         }
+        for section in legacySections {
+            collectRequiredKeys(path: section.name, value: section.value, into: &out)
+        }
         return out
     }()
 
@@ -625,9 +1040,9 @@ public enum ConfigManifest {
         path: String, value: ConfigValueSpec, into out: inout [String: String]
     ) {
         switch value {
-        case .scalar, .scalarList, .freeformMap:
+        case .scalar, .scalarList, .nullableScalarList, .freeformMap, .jsonObject:
             return
-        case .mapping(let keys):
+        case .mapping(let keys), .nullableMapping(let keys):
             for key in keys {
                 collectRequiredKeys(path: "\(path).\(key.key)", value: key.value, into: &out)
             }
@@ -653,11 +1068,11 @@ public enum ConfigManifest {
         path: String, value: ConfigValueSpec, into out: inout [String: [String]]
     ) {
         switch value {
-        case .scalar, .scalarList:
+        case .scalar, .scalarList, .nullableScalarList, .jsonObject:
             return
         case .freeformMap(_, let allowedValues, _, _):
             if let allowedValues { out[path] = allowedValues }
-        case .mapping(let keys):
+        case .mapping(let keys), .nullableMapping(let keys):
             for key in keys {
                 collectFreeformConstraints(
                     path: "\(path).\(key.key)", value: key.value, into: &out)
@@ -675,6 +1090,7 @@ public enum ConfigManifest {
     static let sectionValueByName: [String: ConfigValueSpec] = {
         var out: [String: ConfigValueSpec] = [:]
         for section in sections { out[section.id.rawValue] = section.value }
+        for section in legacySections { out[section.name] = section.value }
         return out
     }()
 
@@ -725,6 +1141,14 @@ public enum ConfigManifest {
                 "type": "array",
                 "items": ["type": type.jsonType],
             ]
+        case .nullableScalarList(let type, _):
+            return ["type": ["array", "null"], "items": ["type": type.jsonType]]
+        case .jsonObject(let nullable):
+            return ["type": nullable ? ["object", "null"] : ["object"], "additionalProperties": true]
+        case .nullableMapping(let keys):
+            var schema = jsonSchema(for: .mapping(keys))
+            schema["type"] = ["object", "null"]
+            return schema
         case .mapping(let keys):
             var properties: [String: Any] = [:]
             for key in keys {
@@ -808,13 +1232,13 @@ public enum ConfigManifest {
                     "\(section.id.rawValue): \(example)", comment: section.comment,
                     moreComments: [])
             ]
-        case .scalarList(_, let example):
+        case .scalarList(_, let example), .nullableScalarList(_, let example):
             var lines = [withComment("\(section.id.rawValue):", comment: section.comment, moreComments: [])]
             for item in example {
                 lines.append("  - \(item)")
             }
             return lines
-        case .mapping(let keys):
+        case .mapping(let keys), .nullableMapping(let keys):
             var lines = [withComment("\(section.id.rawValue):", comment: section.comment, moreComments: [])]
             for key in keys {
                 lines.append(contentsOf: renderKey(key, indent: 2, listItemHead: false))
@@ -824,6 +1248,8 @@ public enum ConfigManifest {
             var lines = [withComment("\(section.id.rawValue):", comment: section.comment, moreComments: [])]
             lines.append(contentsOf: renderEntityItem(keys, indent: 2))
             return lines
+        case .jsonObject:
+            return ["\(section.id.rawValue): {}"]
         case .freeformMap:
             return [withComment("\(section.id.rawValue):", comment: section.comment, moreComments: [])]
         }
@@ -852,7 +1278,7 @@ public enum ConfigManifest {
                     "\(pad)\(prefix)\(key.key): \(example)",
                     comment: key.comment, moreComments: key.moreComments)
             ]
-        case .scalarList(_, let example):
+        case .scalarList(_, let example), .nullableScalarList(_, let example):
             if example.isEmpty {
                 return [
                     withComment(
@@ -866,7 +1292,7 @@ public enum ConfigManifest {
                     "\(pad)\(prefix)\(key.key): [\(inline)]",
                     comment: key.comment, moreComments: key.moreComments)
             ]
-        case .mapping(let keys):
+        case .mapping(let keys), .nullableMapping(let keys):
             var lines = [
                 withComment(
                     "\(pad)\(prefix)\(key.key):",
@@ -886,6 +1312,8 @@ public enum ConfigManifest {
             ]
             lines.append(contentsOf: renderEntityItem(keys, indent: indent + 2))
             return lines
+        case .jsonObject:
+            return [withComment("\(pad)\(prefix)\(key.key): {}", comment: key.comment, moreComments: key.moreComments)]
         case .freeformMap(_, _, let exampleKey, let exampleValue):
             var lines = [
                 withComment(
@@ -937,9 +1365,9 @@ public enum ConfigManifest {
 
     private static func collectKeywords(value: ConfigValueSpec, add: (String) -> Void) {
         switch value {
-        case .scalar, .scalarList, .freeformMap:
+        case .scalar, .scalarList, .nullableScalarList, .freeformMap, .jsonObject:
             return
-        case .mapping(let keys), .entityList(let keys, _):
+        case .mapping(let keys), .nullableMapping(let keys), .entityList(let keys, _):
             for key in keys {
                 add(key.key)
                 collectKeywords(value: key.value, add: add)

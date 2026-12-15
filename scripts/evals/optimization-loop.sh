@@ -23,7 +23,7 @@ set -uo pipefail
 #                  default stays resolvable). Pass a full repo id to pin a local
 #                  model, e.g. MODELS="foundation mlx-community/Qwen3.5-4B-OptiQ-4bit".
 #                  Add a remote frontier with e.g.
-#                  MODELS="foundation auto xai/grok-4.3" (requires XAI_API_KEY).
+#                  MODELS="foundation auto xai/grok-4.7" (requires XAI_API_KEY).
 #   DET_MODEL      model for the deterministic / model-independent suites
 #                  (no LLM call). Default: "auto".
 #   LLM_SUITES     space-separated per-model suites to run. Default is the full
@@ -99,6 +99,21 @@ set -uo pipefail
 #                  the real ~/.osaurus. The sandbox-VM suite is still
 #                  serialized across lanes with a lock (Apple Containerization
 #                  is host-global). "0" restores the fully sequential order.
+#   MIN_FREE_GB    minimum free disk space (GiB) required before starting a
+#                  suite or batch; pauses when free space falls below this
+#                  threshold and resumes only once free space reaches
+#                  RESUME_FREE_GB. Default 6 / 10. Set SKIP_DISK_GUARD=1 to
+#                  disable.
+#   REQUIRE_AC     "1" → abort if the Mac is not on AC power (default 0: warn
+#                  only). `caffeinate -i -s` is held automatically unless
+#                  NO_CAFFEINATE=1.
+#   OUT_DIR        explicit output directory (default build/evals/loop/<stamp>).
+#   BIN_SNAPSHOT_ROOT  parent dir for per-SHA binary snapshots (default
+#                  <LOOP_OUT_ROOT>/bins). Copies osaurus-evals + bundles +
+#                  frameworks + metallib so later rebuilds cannot clobber a
+#                  long-running pass. Set SNAPSHOT_BIN=0 to run in-place.
+#   EVALS_THINKING optional "on" or "off" → pass `--thinking <mode>` to runs.
+#   EVALS_RESUME   "1" → pass `--resume` when re-running into an existing OUT_DIR.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -107,6 +122,7 @@ EVALS_PKG="${REPO_ROOT}/Packages/OsaurusEvals"
 MODELS="${MODELS:-foundation auto}"
 DET_MODEL="${DET_MODEL:-auto}"
 LOOP_OUT_ROOT="${LOOP_OUT_ROOT:-${REPO_ROOT}/build/evals/loop}"
+OUT_DIR="${OUT_DIR:-}"
 BASELINE="${BASELINE:-}"
 FILTER="${FILTER:-}"
 STRICT="${STRICT:-0}"
@@ -116,6 +132,17 @@ SNAPSHOT_DIR="${SNAPSHOT_DIR:-${REPO_ROOT}/reports}"
 SKIP_DET="${SKIP_DET:-0}"
 SUITE_TIMEOUT_SEC="${SUITE_TIMEOUT_SEC:-2700}"
 EVALS_BUILD_CONFIGURATION="${EVALS_BUILD_CONFIGURATION:-debug}"
+MIN_FREE_GB="${MIN_FREE_GB:-6}"
+RESUME_FREE_GB="${RESUME_FREE_GB:-10}"
+DISK_GUARD_POLL_SEC="${DISK_GUARD_POLL_SEC:-60}"
+SKIP_DISK_GUARD="${SKIP_DISK_GUARD:-0}"
+REQUIRE_AC="${REQUIRE_AC:-0}"
+NO_CAFFEINATE="${NO_CAFFEINATE:-0}"
+SNAPSHOT_BIN="${SNAPSHOT_BIN:-1}"
+BIN_SNAPSHOT_ROOT="${BIN_SNAPSHOT_ROOT:-${LOOP_OUT_ROOT}/bins}"
+EVALS_THINKING="${EVALS_THINKING:-}"
+EVALS_RESUME="${EVALS_RESUME:-0}"
+EVALS_TRANSCRIPTS_ALL="${EVALS_TRANSCRIPTS_ALL:-0}"
 
 # Resolve a `timeout`-compatible command once (GNU coreutils ships `gtimeout`
 # on macOS via Homebrew; Linux/CI has `timeout`). Empty when neither exists,
@@ -142,12 +169,8 @@ read -ra DET_SUITES <<< "${DET_SUITES:-AgentChannels ArgumentCoercion Capability
 # the run model, so it lands real `subagent` rows in the cross-model matrix.
 # Override with a space-separated LLM_SUITES env var to scope a run, e.g.
 # LLM_SUITES="Subagent ComputerUseLoop SandboxFrontier" for a subagent-focused matrix.
-# `AppleScript` runs all AppleScript flows through the one AppleScriptLoop: its
-# scripted cases are model-independent (identical per model) while the live lanes
-# (real-model + mock/real executor) vary with the run model, so it lands real
-# `apple_script` rows in the cross-model matrix (same rationale as `Subagent`).
 # `read -ra` splits the override/default into the array (SC2206-clean, bash 3.2-safe).
-read -ra LLM_SUITES <<< "${LLM_SUITES:-AgentDB AgentLoop AgentLoopFrontier AppleScript CacheProof CapabilityClaims ComputerUseLoop DefaultAgent HTTPAPI Memory MicroPerf PromptInjection ReasoningChannel SandboxFrontier Subagent}"
+read -ra LLM_SUITES <<< "${LLM_SUITES:-AgentDB AgentLoop AgentLoopFrontier CacheProof CapabilityClaims Coding ComputerUseLoop Configurator Everyday HTTPAPI Memory MicroPerf Orchestrator PromptInjection ReasoningChannel SandboxFrontier Subagent}"
 
 log() { printf '[opt-loop] %s\n' "$*"; }
 
@@ -177,39 +200,203 @@ if ! validate_suite_list; then
   exit 2
 fi
 
-# ── 1. Prep + build ──────────────────────────────────────────────────────
-if [[ "${OSAURUS_EVALS_SKIP_PREP:-0}" != "1" ]]; then
-  log "Preparing eval assets (metallib + embedder)…"
-  bash "${SCRIPT_DIR}/prepare-evals-env.sh"
-fi
+# ── 0. Host power + free-disk guards ─────────────────────────────────────
+# Keep the Mac awake across long local-model passes and warn/abort when on
+# battery (macOS `caffeinate -s` only prevents sleep on AC power).
+check_ac_power() {
+  if ! command -v pmset >/dev/null 2>&1; then
+    return 0
+  fi
+  local batt
+  batt="$(pmset -g batt 2>/dev/null || true)"
+  if [[ -n "${batt}" ]] && ! printf '%s\n' "${batt}" | grep -q 'AC Power'; then
+    if [[ "${REQUIRE_AC}" == "1" ]]; then
+      log "ERROR: Mac is not on AC power (REQUIRE_AC=1). Plug in power and retry."
+      exit 2
+    fi
+    log "WARNING: Mac is not on AC power — caffeinate -s will not prevent sleep if the lid closes (set REQUIRE_AC=1 to abort on battery)."
+  fi
+}
 
-log "Building osaurus-evals…"
-swift build --package-path "${EVALS_PKG}" -c "${EVALS_BUILD_CONFIGURATION}" >/dev/null
-BIN="$(swift build --package-path "${EVALS_PKG}" -c "${EVALS_BUILD_CONFIGURATION}" --show-bin-path)/osaurus-evals"
-if [[ ! -x "${BIN}" ]]; then
-  log "ERROR: osaurus-evals binary not found at ${BIN}"
-  exit 2
-fi
+CAFFEINATE_PID=""
+# shellcheck disable=SC2329  # invoked via trap EXIT
+cleanup_caffeinate() {
+  if [[ -n "${CAFFEINATE_PID}" ]]; then
+    kill "${CAFFEINATE_PID}" 2>/dev/null || true
+  fi
+}
 
-# Re-sign with the eval entitlements (com.apple.security.virtualization et
-# al). SwiftPM's ad-hoc signature carries no entitlements, so without this
-# every SandboxFrontier case skips with a vmnet "Container networking
-# failed" — the VM can't attach its NAT interface. Idempotent: skipped when
-# the current signature already carries the virtualization key (signing
-# changes the binary's code-directory hash, which would re-trigger the
-# macOS Keychain consent prompt for no reason).
-ENTITLEMENTS="${EVALS_PKG}/osaurus-evals.entitlements"
-if [[ -f "${ENTITLEMENTS}" ]] \
-  && ! codesign -d --entitlements - "${BIN}" 2>/dev/null \
-       | grep -q 'com.apple.security.virtualization'; then
-  log "Signing osaurus-evals with eval entitlements (sandbox VM support)…"
-  codesign --force --sign - --entitlements "${ENTITLEMENTS}" "${BIN}" \
-    || log "WARNING: codesign failed — SandboxFrontier cases will skip"
-fi
+start_caffeinate() {
+  if [[ "${NO_CAFFEINATE}" == "1" ]] || ! command -v caffeinate >/dev/null 2>&1; then
+    return 0
+  fi
+  caffeinate -i -s -w "$$" &
+  CAFFEINATE_PID=$!
+  trap cleanup_caffeinate EXIT
+  log "Holding wake assertion via caffeinate -i -s (pid=${CAFFEINATE_PID})."
+}
+
+free_gb_on() {
+  local target="$1"
+  while [[ ! -e "${target}" && "${target}" != "/" ]]; do
+    target="$(dirname "${target}")"
+  done
+  df -Pk "${target}" | awk 'NR==2 {printf "%d", int($4 / 1048576)}'
+}
+
+wait_for_disk_space() {
+  [[ "${SKIP_DISK_GUARD}" == "1" ]] && return 0
+  local target="${1:-${LOOP_OUT_ROOT}}"
+  local free_gb
+  free_gb="$(free_gb_on "${target}")"
+  if (( free_gb >= MIN_FREE_GB )); then
+    return 0
+  fi
+  log "WARNING: free disk space ${free_gb} GB < ${MIN_FREE_GB} GB on ${target}; pausing until >= ${RESUME_FREE_GB} GB…"
+  while (( free_gb < RESUME_FREE_GB )); do
+    sleep "${DISK_GUARD_POLL_SEC}"
+    free_gb="$(free_gb_on "${target}")"
+    log "  free disk space: ${free_gb} GB (resuming at ${RESUME_FREE_GB} GB)…"
+  done
+  log "Free disk space recovered (${free_gb} GB >= ${RESUME_FREE_GB} GB); resuming."
+}
+
+# Resolve relative paths against REPO_ROOT before any subshell `cd`s into
+# Packages/OsaurusEvals (otherwise relative OUT_DIR / BIN_SNAPSHOT_ROOT / BIN
+# break with rc=127 inside `run_suite` / `run_suites_batch`).
+abs_path() {
+  case "$1" in
+    /*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "${REPO_ROOT}" "$1" ;;
+  esac
+}
+
+LOOP_OUT_ROOT="$(abs_path "${LOOP_OUT_ROOT}")"
+[[ -n "${OUT_DIR}" ]] && OUT_DIR="$(abs_path "${OUT_DIR}")"
+[[ -n "${BASELINE}" ]] && BASELINE="$(abs_path "${BASELINE}")"
+BIN_SNAPSHOT_ROOT="$(abs_path "${BIN_SNAPSHOT_ROOT}")"
+[[ -n "${BIN:-}" ]] && BIN="$(abs_path "${BIN}")"
+
+check_ac_power
+start_caffeinate
+wait_for_disk_space "${LOOP_OUT_ROOT}"
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
-OUT="${LOOP_OUT_ROOT}/${STAMP}"
-mkdir -p "${OUT}"
+OUT="${OUT_DIR:-${LOOP_OUT_ROOT}/${STAMP}}"
+mkdir -p "${OUT}" "${LOOP_OUT_ROOT}"
+
+# Copy a path using APFS clonefile (-c) when available so per-SHA binary
+# snapshots cost almost zero extra disk space, falling back to plain cp.
+clone_copy() {
+  local src="$1" dst="$2"
+  cp -cR "${src}" "${dst}" 2>/dev/null || cp -R "${src}" "${dst}"
+}
+
+# ── 1. Prep + build + per-SHA binary snapshot ────────────────────────────
+ENTITLEMENTS="${EVALS_PKG}/osaurus-evals.entitlements"
+ensure_signed_eval_binary() {
+  local bin_path="$1"
+  if [[ -f "${ENTITLEMENTS}" ]] \
+    && ! codesign -d --entitlements - "${bin_path}" 2>/dev/null \
+         | grep -q 'com.apple.security.virtualization'; then
+    log "Signing ${bin_path} with eval entitlements (sandbox VM support)…"
+    codesign --force --sign - --entitlements "${ENTITLEMENTS}" "${bin_path}" \
+      || log "WARNING: codesign failed — SandboxFrontier cases will skip"
+  fi
+}
+
+if [[ -n "${BIN:-}" && -x "${BIN}" ]]; then
+  log "Using prebuilt osaurus-evals binary: ${BIN}"
+  ensure_signed_eval_binary "${BIN}"
+else
+  if [[ "${OSAURUS_EVALS_SKIP_PREP:-0}" != "1" ]]; then
+    log "Preparing eval assets (metallib + embedder)…"
+    bash "${SCRIPT_DIR}/prepare-evals-env.sh"
+  fi
+
+  log "Building osaurus-evals…"
+  swift build --package-path "${EVALS_PKG}" -c "${EVALS_BUILD_CONFIGURATION}" >/dev/null
+  BUILT_BIN_DIR="$(swift build --package-path "${EVALS_PKG}" -c "${EVALS_BUILD_CONFIGURATION}" --show-bin-path)"
+  BUILT_BIN="${BUILT_BIN_DIR}/osaurus-evals"
+  if [[ ! -x "${BUILT_BIN}" ]]; then
+    log "ERROR: osaurus-evals binary not found at ${BUILT_BIN}"
+    exit 2
+  fi
+  ensure_signed_eval_binary "${BUILT_BIN}"
+
+  if [[ "${SNAPSHOT_BIN}" == "1" ]]; then
+    GIT_SHA="$(git -C "${REPO_ROOT}" rev-parse --short=9 HEAD 2>/dev/null || echo unknown)"
+    IS_DIRTY=0
+    if [[ -n "$(git -C "${REPO_ROOT}" status --porcelain -- Packages/OsaurusCore Packages/OsaurusEvals 2>/dev/null || true)" ]]; then
+      IS_DIRTY=1
+    fi
+    if [[ "${IS_DIRTY}" == "1" ]]; then
+      BIN_TAG="${GIT_SHA}-dirty-${STAMP}"
+    else
+      BIN_TAG="${GIT_SHA}"
+    fi
+    SNAP_DIR="${BIN_SNAPSHOT_ROOT}/${BIN_TAG}"
+    if [[ ! -x "${SNAP_DIR}/osaurus-evals" || "${IS_DIRTY}" == "1" ]]; then
+      rm -rf "${SNAP_DIR}"
+      mkdir -p "${SNAP_DIR}"
+      clone_copy "${BUILT_BIN}" "${SNAP_DIR}/osaurus-evals"
+      shopt -s nullglob
+      for asset in "${BUILT_BIN_DIR}"/*.bundle "${BUILT_BIN_DIR}"/*.framework; do
+        clone_copy "${asset}" "${SNAP_DIR}/$(basename "${asset}")"
+      done
+      shopt -u nullglob
+      if [[ -d "${BUILT_BIN_DIR}/PackageFrameworks" ]]; then
+        clone_copy "${BUILT_BIN_DIR}/PackageFrameworks" "${SNAP_DIR}/PackageFrameworks"
+      fi
+      for metallib in default.metallib mlx.metallib; do
+        if [[ -f "${BUILT_BIN_DIR}/${metallib}" ]]; then
+          clone_copy "${BUILT_BIN_DIR}/${metallib}" "${SNAP_DIR}/${metallib}"
+        fi
+      done
+      ensure_signed_eval_binary "${SNAP_DIR}/osaurus-evals"
+    fi
+    if ! "${SNAP_DIR}/osaurus-evals" --help >/dev/null 2>&1; then
+      log "ERROR: snapshotted binary failed smoke check: ${SNAP_DIR}/osaurus-evals"
+      exit 2
+    fi
+    BIN="${SNAP_DIR}/osaurus-evals"
+    log "Pinned eval binary: ${BIN}"
+  else
+    BIN="${BUILT_BIN}"
+  fi
+fi
+
+# Auto-wire osaurus-js-host when workflow/architect/orchestrator/firstrun suites
+# are selected and the caller did not already provide OSAURUS_JS_HOST_PATH.
+if [[ -z "${OSAURUS_JS_HOST_PATH:-}" ]]; then
+  need_js_host=0
+  for s in "${LLM_SUITES[@]}"; do
+    case "${s}" in
+      Workflow|Architect|ArchitectInline|FirstRun|Orchestrator|Onboarding)
+        need_js_host=1
+        break
+        ;;
+    esac
+  done
+  if [[ "${need_js_host}" == "1" ]]; then
+    log "Building osaurus-js-host for workflow/orchestrator suites…"
+    if swift build --package-path "${REPO_ROOT}/Packages/OsaurusCore" --product osaurus-js-host -c "${EVALS_BUILD_CONFIGURATION}" >/dev/null; then
+      JS_HOST_BIN="$(swift build --package-path "${REPO_ROOT}/Packages/OsaurusCore" --show-bin-path -c "${EVALS_BUILD_CONFIGURATION}")/osaurus-js-host"
+      if [[ -x "${JS_HOST_BIN}" ]]; then
+        if [[ "${SNAPSHOT_BIN}" == "1" && -n "${SNAP_DIR:-}" && -d "${SNAP_DIR}" ]]; then
+          clone_copy "${JS_HOST_BIN}" "${SNAP_DIR}/osaurus-js-host"
+          export OSAURUS_JS_HOST_PATH="${SNAP_DIR}/osaurus-js-host"
+        else
+          export OSAURUS_JS_HOST_PATH="${JS_HOST_BIN}"
+        fi
+        log "Wired OSAURUS_JS_HOST_PATH=${OSAURUS_JS_HOST_PATH}"
+      fi
+    else
+      log "WARNING: failed to build osaurus-js-host; workflow code nodes may fail."
+    fi
+  fi
+fi
+
 log "Run dir: ${OUT}"
 
 # ── Context-optimization mode (CTX_OPTIMIZE=1) ───────────────────────────
@@ -284,7 +471,17 @@ repeat_args=()
 # Failed-case transcript sidecars (on by default: the run dir is git-ignored,
 # and a failed row without its transcript usually means a re-run).
 transcript_args=()
-[[ "${EVALS_TRANSCRIPTS:-1}" == "1" ]] && transcript_args=(--transcripts)
+if [[ "${EVALS_TRANSCRIPTS_ALL}" == "1" ]]; then
+  transcript_args=(--transcripts-all)
+elif [[ "${EVALS_TRANSCRIPTS:-1}" == "1" ]]; then
+  transcript_args=(--transcripts)
+fi
+
+thinking_args=()
+[[ -n "${EVALS_THINKING}" ]] && thinking_args=(--thinking "${EVALS_THINKING}")
+
+resume_args=()
+[[ "${EVALS_RESUME}" == "1" ]] && resume_args=(--resume)
 
 # Sanitize a model id into a filename-safe label (xai/grok-4.3 → xai-grok-4.3).
 label_for() { printf '%s' "$1" | tr '/' '-'; }
@@ -293,7 +490,7 @@ label_for() { printf '%s' "$1" | tr '/' '-'; }
 # mirror `EvalRemoteProviderBootstrap.presets`. A slash alone doesn't mean
 # remote (local HF repo ids like mlx-community/Qwen3-4B also have one); only
 # a known provider prefix routes off-device.
-REMOTE_PREFIXES="xai openai groq openrouter anthropic google deepseek"
+REMOTE_PREFIXES="xai openai groq openrouter anthropic google huggingface deepseek nearai"
 is_remote_model() {
   local model="$1"
   case "${model}" in */*) ;; *) return 1 ;; esac
@@ -306,23 +503,50 @@ is_remote_model() {
   return 1
 }
 
+# Default OSAURUS_HOST_VERSION from docs/appcast.xml (matching Makefile) when
+# unset so standalone runs of optimization-loop.sh can load version-gated local
+# model bundles instead of failing every case with "app's version could not be read".
+if [[ -z "${OSAURUS_HOST_VERSION:-}" && -f "${REPO_ROOT}/docs/appcast.xml" ]]; then
+  _appcast_ver="$(sed -n 's:.*<sparkle\:shortVersionString>\(.*\)</sparkle\:shortVersionString>.*:\1:p' "${REPO_ROOT}/docs/appcast.xml" | head -1)"
+  if [[ -n "${_appcast_ver}" ]]; then
+    export OSAURUS_HOST_VERSION="${_appcast_ver}"
+  fi
+fi
+
 # Serialize sandbox-VM suites across parallel lanes: Apple Containerization
 # state (rootfs, container name) is host-global, and two concurrent boots can
-# corrupt the guest. mkdir is the atomic test-and-set; the lock lives inside
-# this run's OUT dir so a crashed previous run can never wedge a new one.
+# corrupt the guest. mkdir is the atomic test-and-set; record the owning PID
+# inside the lock dir so an interrupted run reusing OUT_DIR can recover a
+# stale lock instead of waiting forever.
 SANDBOX_LOCK_DIR="${OUT}/.sandbox-vm.lock"
 with_sandbox_lock() {
   local waited=0
   while ! mkdir "${SANDBOX_LOCK_DIR}" 2>/dev/null; do
+    if [[ -f "${SANDBOX_LOCK_DIR}/pid" ]]; then
+      local owner_pid
+      owner_pid="$(cat "${SANDBOX_LOCK_DIR}/pid" 2>/dev/null || true)"
+      if [[ "${owner_pid}" =~ ^[0-9]+$ ]] && ! kill -0 "${owner_pid}" 2>/dev/null; then
+        log "  breaking stale sandbox-VM lock held by dead pid=${owner_pid}"
+        rm -rf "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
+        continue
+      fi
+    elif (( waited >= 15 )); then
+      # Legacy/empty lock dir without a pid file from an interrupted prior run
+      # reusing OUT_DIR; break it after a short grace period.
+      log "  breaking stale ownerless sandbox-VM lock (${SANDBOX_LOCK_DIR})"
+      rm -rf "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
+      continue
+    fi
     sleep 5
     waited=$((waited + 5))
     if (( waited % 300 == 0 )); then
       log "  (waited ${waited}s for the sandbox-VM lock…)"
     fi
   done
+  printf '%s\n' "$$" > "${SANDBOX_LOCK_DIR}/pid" 2>/dev/null || true
   "$@"
   local rc=$?
-  rmdir "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
+  rm -rf "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
   return ${rc}
 }
 
@@ -331,6 +555,7 @@ run_suite() {
   local model="$1" label="$2" suite="$3"
   local out_path="${OUT}/${label}-${suite}.json"
   local log_path="${OUT}/${label}-${suite}.log"
+  wait_for_disk_space "${OUT}"
   log "  ${label} / ${suite} …"
   # NOTE: `${filter_args[@]+"${filter_args[@]}"}` (not a bare
   # `"${filter_args[@]}"`) — under `set -u`, macOS's stock bash 3.2 treats an
@@ -351,6 +576,8 @@ run_suite() {
       --out "${out_path}" \
       ${repeat_args[@]+"${repeat_args[@]}"} \
       ${transcript_args[@]+"${transcript_args[@]}"} \
+      ${thinking_args[@]+"${thinking_args[@]}"} \
+      ${resume_args[@]+"${resume_args[@]}"} \
       ${filter_args[@]+"${filter_args[@]}"} ) >"${log_path}" 2>&1
   local rc=$?
   if [[ ${rc} -eq 124 || ${rc} -eq 137 ]]; then
@@ -389,6 +616,7 @@ run_suites_batch() {
   for s in "${suites[@]}"; do
     suite_args+=(--suite "Suites/${s}")
   done
+  wait_for_disk_space "${OUT}"
   log "  ${label} / ${#suites[@]} suites in one process: ${suites[*]}"
   # SUITE_TIMEOUT_SEC is a per-suite cap; the batch process gets cap × count.
   local batch_timeout=$((SUITE_TIMEOUT_SEC * ${#suites[@]}))
@@ -403,6 +631,8 @@ run_suites_batch() {
       --out-prefix "${label}-" \
       ${repeat_args[@]+"${repeat_args[@]}"} \
       ${transcript_args[@]+"${transcript_args[@]}"} \
+      ${thinking_args[@]+"${thinking_args[@]}"} \
+      ${resume_args[@]+"${resume_args[@]}"} \
       ${filter_args[@]+"${filter_args[@]}"} ) >"${log_path}" 2>&1
   local rc=$?
   if [[ ${rc} -eq 124 || ${rc} -eq 137 ]]; then
@@ -433,9 +663,7 @@ run_suites_batch() {
 # LLM suites that boot the Apple Containerization VM — split out of the batch
 # so with_sandbox_lock can serialize them across the parallel lanes. The VM is
 # the only host-global resource worth a lock: ComputerUseLoop drives an
-# in-process scripted world, and AppleScript's single real-executor case
-# writes a fixed-content scratch note (identical across lanes — a concurrent
-# write is benign), so serializing those suites would only cost the local
+# in-process scripted world, so serializing it would only cost the local
 # lane an extra model load for no safety gain.
 SANDBOX_VM_SUITES="SandboxFrontier"
 
@@ -478,8 +706,12 @@ fi
 # handful of judge calls (~1 per case). Skipped alongside SKIP_DET so the
 # crowdsourced contribute flow (per-model compat only) is unchanged; skip
 # individually with JUDGE_CAL=0.
-JUDGE_CAL="${JUDGE_CAL:-1}"
-if [[ "${SKIP_DET}" == "1" || "${JUDGE_CAL}" != "1" ]]; then
+if [[ "${SKIP_DET}" == "1" ]]; then
+  JUDGE_CAL="${JUDGE_CAL:-0}"
+else
+  JUDGE_CAL="${JUDGE_CAL:-1}"
+fi
+if [[ "${JUDGE_CAL}" != "1" ]]; then
   log "Skipping judge calibration (SKIP_DET=${SKIP_DET}, JUDGE_CAL=${JUDGE_CAL})."
 else
   log "Judge calibration (measures the judge itself):"

@@ -1,0 +1,15 @@
+# cargo-about: ../THIRD_PARTY_NOTICES.md for the static library (scripts/build-osaurus-tee.sh).
+accepted = [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+targets = ["aarch64-apple-darwin", "aarch64-apple-ios", "aarch64-apple-ios-sim"]
+ignore-dev-dependencies = true
+ignore-build-dependencies = true
+private = { ignore = true }

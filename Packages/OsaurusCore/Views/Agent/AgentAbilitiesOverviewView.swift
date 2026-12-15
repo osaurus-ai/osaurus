@@ -42,17 +42,19 @@ struct AgentAbilityContextPreviewBar: View {
     @Environment(\.theme) private var theme
     @State private var showsDetails = false
 
+    private static let popoverWidth: CGFloat = 360
+
     var body: some View {
         Button {
             showsDetails.toggle()
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.space.s6) {
                 Image(systemName: "brain.head.profile")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .glyphSize(.footnote, weight: .semibold)
                     .foregroundColor(statusColor)
                 Text("Context", bundle: .module)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(theme.secondaryText)
+                    .font(SettingsFont.chip)
+                    .foregroundColor(theme.text.secondary)
 
                 if let delta {
                     deltaChip(delta)
@@ -60,33 +62,21 @@ struct AgentAbilityContextPreviewBar: View {
                 }
 
                 Text(compactEstimateText)
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundColor(theme.primaryText)
+                    .font(SettingsFont.monoSmall)
+                    .foregroundColor(theme.text.primary)
                     .contentTransition(.numericText())
 
-                Text(compactImpactLabel)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(statusColor)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(statusColor.opacity(0.11)))
+                StatusChip(compactImpactLabel, tint: statusColor)
 
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 7.5, weight: .semibold))
-                    .foregroundColor(theme.tertiaryText)
+                    .glyphSize(.tiny, weight: .semibold)
+                    .foregroundColor(theme.text.tertiary)
             }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            Capsule()
-                .fill(controlFill)
-                .overlay(
-                    Capsule()
-                        .stroke(controlBorder, lineWidth: 1)
-                )
-        )
+        .padding(.horizontal, theme.space.s8)
+        .padding(.vertical, theme.space.s6)
+        .settingsChrome(controlChrome)
         .localizedHelp("Show how much model context this agent uses")
         .popover(isPresented: $showsDetails, arrowEdge: .bottom) {
             contextPopover
@@ -94,56 +84,40 @@ struct AgentAbilityContextPreviewBar: View {
     }
 
     private var contextPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "brain.head.profile")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(statusColor)
-                    .frame(width: 30, height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(statusColor.opacity(0.12))
-                    )
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("Context impact", bundle: .module)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-                            .fixedSize()
-                        Text(abilityCountText)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundColor(theme.tertiaryText)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(theme.tertiaryBackground))
-                    }
-                    Text(summaryText)
-                        .font(.system(size: 10))
-                        .foregroundColor(theme.tertiaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(fullEstimateText)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundColor(theme.primaryText)
-                    Text(impactLabel)
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(statusColor)
-                }
-            }
-
+        VStack(alignment: .leading, spacing: theme.space.s16) {
+            popoverHeader
             if let preview {
-                AgentAbilityContextDetailsView(preview: preview)
+                AgentAbilityContextDetailsView(
+                    preview: preview,
+                    estimateText: compactEstimateText,
+                    summaryText: summaryText
+                )
+            } else {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    SettingsSkeletonBar(width: 140, height: 20)
+                    SettingsSkeletonBar(height: 6)
+                }
+                .settingsShimmer()
             }
         }
-        .padding(14)
-        .frame(width: 390)
+        .padding(theme.settingsCardPadding)
+        .frame(width: Self.popoverWidth)
+    }
+
+    private var popoverHeader: some View {
+        HStack(spacing: theme.space.s10) {
+            SettingsIconTile(icon: "brain.head.profile", tint: statusColor)
+            VStack(alignment: .leading, spacing: theme.settingsTitleToDescription) {
+                Text("Context impact", bundle: .module)
+                    .font(SettingsFont.sectionTitle)
+                    .foregroundColor(theme.text.primary)
+                Text(verbatim: countsText)
+                    .font(SettingsFont.caption)
+                    .foregroundColor(theme.text.tertiary)
+            }
+            Spacer(minLength: theme.space.s8)
+            StatusChip(impactLabel, tint: statusColor)
+        }
     }
 
     private var compactEstimateText: String {
@@ -156,15 +130,15 @@ struct AgentAbilityContextPreviewBar: View {
         return "~\(low)"
     }
 
-    private var fullEstimateText: String {
-        guard preview != nil else { return L("Estimating…") }
-        return "\(compactEstimateText) tokens"
-    }
-
-    private var abilityCountText: String {
-        totalCount == 1
+    /// "7 of 16 abilities on · 2 workflows".
+    private var countsText: String {
+        let abilities =
+            totalCount == 1
             ? L("\(enabledCount) of 1 ability on")
             : L("\(enabledCount) of \(totalCount) abilities on")
+        guard let workflows = preview?.workflowCount, workflows > 0 else { return abilities }
+        let workflowText = workflows == 1 ? L("1 workflow") : L("\(workflows) workflows")
+        return "\(abilities) · \(workflowText)"
     }
 
     private var summaryText: String {
@@ -180,11 +154,21 @@ struct AgentAbilityContextPreviewBar: View {
     }
 
     private var statusColor: Color {
-        guard let preview else { return theme.accentColor }
+        guard let preview else { return theme.action.primary.default.background }
         switch preview.severity {
-        case .normal: return theme.accentColor
-        case .warning: return theme.warningColor
-        case .critical: return theme.errorColor
+        case .normal: return theme.action.primary.default.background
+        case .warning: return theme.status.warning.foreground
+        case .critical: return theme.status.error.foreground
+        }
+    }
+
+    /// The compact control takes the status surface once the estimate is a
+    /// concern, so the warning reads without opening the popover.
+    private var controlChrome: SettingsChrome {
+        switch preview?.severity {
+        case .warning: return .status(.warning)
+        case .critical: return .status(.error)
+        case .normal, nil: return .control
         }
     }
 
@@ -214,34 +198,11 @@ struct AgentAbilityContextPreviewBar: View {
         }
     }
 
-    private var controlFill: Color {
-        guard let preview else { return theme.cardBackground }
-        switch preview.severity {
-        case .normal: return theme.cardBackground
-        case .warning: return theme.warningColor.opacity(0.055)
-        case .critical: return theme.errorColor.opacity(0.055)
-        }
-    }
-
-    private var controlBorder: Color {
-        guard let preview else { return theme.cardBorder }
-        switch preview.severity {
-        case .normal: return theme.cardBorder
-        case .warning: return theme.warningColor.opacity(0.45)
-        case .critical: return theme.errorColor.opacity(0.45)
-        }
-    }
-
     private func deltaChip(_ delta: Int) -> some View {
         let magnitude = AgentAbilityContextPreview.format(tokens: abs(delta))
         let text = delta > 0 ? "+\(magnitude)" : "−\(magnitude)"
-        let color = delta > 0 ? theme.warningColor : theme.accentColor
-        return Text(text)
-            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-            .foregroundColor(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(color.opacity(0.12)))
+        let color = delta > 0 ? theme.status.warning.foreground : theme.action.primary.default.background
+        return StatusChip(text, tint: color)
     }
 
     private func windowPercent(_ fraction: Double) -> String {
@@ -250,101 +211,133 @@ struct AgentAbilityContextPreviewBar: View {
     }
 }
 
-/// Plain-language explanation and grouped costs. Raw manifest labels such as
-/// "Platform" and "Enabled Capabilities" are intentionally not user-facing.
+/// The estimate, what it is made of (a composition bar over a color-keyed
+/// legend), then plain-language notes on what context is and how the tool
+/// mode affects it.
 private struct AgentAbilityContextDetailsView: View {
     let preview: AgentAbilityContextPreview
+    let estimateText: String
+    let summaryText: String
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Divider().foregroundColor(theme.cardBorder)
+        VStack(alignment: .leading, spacing: theme.space.s16) {
+            hero
+            legend
+            ThemeHairlineDivider(color: theme.rowRule)
+            notes
+        }
+    }
 
-            Text(
-                "Context is the model's working space. Agent instructions and tool descriptions use some of it before your first message; memory can add more on each turn. A larger setup can slow the first reply and leave less room for a very long conversation.",
-                bundle: .module
-            )
-            .font(.system(size: 10.5))
-            .foregroundColor(theme.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
+    // MARK: Hero
 
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(displayRows) { row in
-                    HStack(spacing: 8) {
-                        Text(row.label, bundle: .module)
-                            .font(.system(size: 10.5))
-                            .foregroundColor(theme.secondaryText)
-                        Spacer()
-                        Text("~\(AgentAbilityContextPreview.format(tokens: row.tokens)) tokens")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                }
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.space.s4) {
+                Text(verbatim: estimateText)
+                    .font(SettingsFont.detailTitle.monospacedDigit())
+                    .foregroundColor(theme.text.primary)
+                    .contentTransition(.numericText())
+                Text("tokens", bundle: .module)
+                    .font(SettingsFont.body)
+                    .foregroundColor(theme.text.secondary)
             }
-
-            Text(toolModeExplanation, bundle: .module)
-                .font(.system(size: 10))
-                .foregroundColor(theme.tertiaryText)
+            SettingsCompositionBar(segments: segments)
+            Text(verbatim: summaryText)
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
+    private var segments: [SettingsCompositionBar.Segment] {
+        preview.categories.map {
+            .init(id: $0.id, value: $0.tokens, tint: tint(for: $0.kind), projected: $0.isPerMessage)
+        }
+    }
+
+    // MARK: Legend
+
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            ForEach(preview.categories) { category in
+                HStack(spacing: theme.space.s8) {
+                    SettingsLegendSwatch(tint: tint(for: category.kind), projected: category.isPerMessage)
+                    Text(label(for: category.kind), bundle: .module)
+                        .font(SettingsFont.caption)
+                        .foregroundColor(theme.text.secondary)
+                    if category.kind == .workflows, preview.workflowCount > 0 {
+                        CountBadge(preview.workflowCount)
+                    }
+                    Spacer(minLength: theme.space.s8)
+                    Text(verbatim: "~\(AgentAbilityContextPreview.format(tokens: category.tokens))")
+                        .font(SettingsFont.monoSmall.monospacedDigit())
+                        .foregroundColor(theme.text.primary)
+                        .contentTransition(.numericText())
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func label(for kind: AgentAbilityContextPreview.Category.Kind) -> LocalizedStringKey {
+        switch kind {
+        case .instructions: return "Agent instructions"
+        case .abilities: return "Enabled abilities"
+        case .tools: return "Tool descriptions"
+        case .workflows: return "Workflows"
+        case .memory: return "Memory added per message (up to)"
+        }
+    }
+
+    /// The same inks the chat's context budget uses where the categories
+    /// overlap (instructions, tools, memory), so the two read alike.
+    private func tint(for kind: AgentAbilityContextPreview.Category.Kind) -> Color {
+        switch kind {
+        case .instructions: return theme.dataInk(.indigo)
+        case .abilities: return theme.dataInk(.teal)
+        case .tools: return theme.dataInk(.orange)
+        case .workflows: return theme.dataInk(.green)
+        case .memory: return theme.dataInk(.blue)
+        }
+    }
+
+    // MARK: Notes
+
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: theme.space.s10) {
             if let notice = autoDisableNotice {
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9))
-                        .foregroundColor(theme.warningColor)
-                    Text(notice)
-                        .font(.system(size: 10))
-                        .foregroundColor(theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                note(icon: "exclamationmark.triangle.fill", tint: theme.status.warning.foreground) {
+                    Text(verbatim: notice)
                 }
             }
-        }
-    }
-
-    private struct DisplayRow: Identifiable {
-        let id: String
-        let label: LocalizedStringKey
-        let tokens: Int
-    }
-
-    private var displayRows: [DisplayRow] {
-        let entries = preview.breakdown.context
-        let instructions = entries
-            .filter { $0.id == "platform" || $0.id == "persona" }
-            .reduce(0) { $0 + $1.tokens }
-        let tools = entries
-            .filter { $0.id == "tools" }
-            .reduce(0) { $0 + $1.tokens }
-        let abilities = entries
-            .filter {
-                $0.id != "platform"
-                    && $0.id != "persona"
-                    && $0.id != "tools"
-                    && $0.id != "memory"
-            }
-            .reduce(0) { $0 + $1.tokens }
-
-        var rows: [DisplayRow] = []
-        if instructions > 0 {
-            rows.append(DisplayRow(id: "instructions", label: "Agent instructions", tokens: instructions))
-        }
-        if abilities > 0 {
-            rows.append(DisplayRow(id: "abilities", label: "Enabled abilities", tokens: abilities))
-        }
-        if tools > 0 {
-            rows.append(DisplayRow(id: "tools", label: "Tool descriptions", tokens: tools))
-        }
-        if preview.memoryUpperTokens > 0 {
-            rows.append(
-                DisplayRow(
-                    id: "memory",
-                    label: "Memory added per message (up to)",
-                    tokens: preview.memoryUpperTokens
+            note(icon: "info.circle", tint: theme.text.tertiary) {
+                Text(
+                    "Context is the model's working space. Agent instructions and tool descriptions use some of it before your first message; memory can add more on each turn. A larger setup can slow the first reply and leave less room for a very long conversation.",
+                    bundle: .module
                 )
-            )
+            }
+            note(icon: preview.toolMode == .auto ? "wand.and.stars" : "square.stack.3d.up", tint: theme.text.tertiary) {
+                Text(toolModeExplanation, bundle: .module)
+            }
         }
-        return rows
+    }
+
+    private func note<Content: View>(
+        icon: String,
+        tint: Color,
+        @ViewBuilder text: () -> Content
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+            Image(systemName: icon)
+                .glyphSize(.tiny, weight: .semibold)
+                .foregroundColor(tint)
+            text()
+                .font(SettingsFont.footnote)
+                .foregroundColor(theme.text.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var toolModeExplanation: LocalizedStringKey {
@@ -371,224 +364,6 @@ private struct AgentAbilityContextDetailsView: View {
             format: L("%@ turned off for %@ because its working space is too small."),
             what,
             model
-        )
-    }
-}
-
-// MARK: - Ability Group Header
-
-/// Small-caps group label + optional one-line description above a run of
-/// ability cards, so the overview reads as distinct domains rather than a
-/// wall of switches.
-struct AgentAbilityGroupHeader: View {
-    @Environment(\.theme) private var theme
-
-    let label: LocalizedStringKey
-    var description: LocalizedStringKey? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            AgentSheetSectionLabel(label)
-            if let description {
-                Text(description, bundle: .module)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.leading, 2)
-        .padding(.top, 4)
-    }
-}
-
-// MARK: - Ability Card
-
-/// The canonical ability card: tinted icon tile, title + subtitle, and an
-/// accent switch. The card visibly "lights up" when active (icon tint,
-/// border, tile fill), shows a paused chip when a dependency suppresses it
-/// (Tools off), and can carry a configure deep link plus arbitrary
-/// accessory content (disclaimers, folder pickers, shortcuts).
-struct AgentAbilityCard<Accessory: View>: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    let title: LocalizedStringKey
-    let subtitle: LocalizedStringKey
-    let icon: String
-    /// Switch binding; nil renders a card without a switch (e.g. Host
-    /// Files, whose state is a folder grant rather than a toggle).
-    var isOn: Binding<Bool>? = nil
-    /// Visual active state when there is no switch.
-    var isActive: Bool? = nil
-    /// False dims the card and disables the switch (e.g. sandbox not
-    /// running) while keeping the copy readable.
-    var isInteractive: Bool = true
-    /// Rendered as a warning chip when the ability is gated off by a
-    /// dependency even though its own switch may be on.
-    var pausedNote: LocalizedStringKey? = nil
-    /// Makes the paused chip tappable — a "take me to the cause"
-    /// affordance (e.g. scroll to and highlight the Tools master card).
-    var onPausedNoteTap: (() -> Void)? = nil
-    var configureLabel: LocalizedStringKey? = nil
-    var onConfigure: (() -> Void)? = nil
-    @ViewBuilder let accessory: () -> Accessory
-
-    init(
-        title: LocalizedStringKey,
-        subtitle: LocalizedStringKey,
-        icon: String,
-        isOn: Binding<Bool>? = nil,
-        isActive: Bool? = nil,
-        isInteractive: Bool = true,
-        pausedNote: LocalizedStringKey? = nil,
-        onPausedNoteTap: (() -> Void)? = nil,
-        configureLabel: LocalizedStringKey? = nil,
-        onConfigure: (() -> Void)? = nil,
-        @ViewBuilder accessory: @escaping () -> Accessory
-    ) {
-        self.title = title
-        self.subtitle = subtitle
-        self.icon = icon
-        self.isOn = isOn
-        self.isActive = isActive
-        self.isInteractive = isInteractive
-        self.pausedNote = pausedNote
-        self.onPausedNoteTap = onPausedNoteTap
-        self.configureLabel = configureLabel
-        self.onConfigure = onConfigure
-        self.accessory = accessory
-    }
-
-    private var active: Bool {
-        isOn?.wrappedValue ?? isActive ?? false
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                iconTile
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title, bundle: .module)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(theme.primaryText)
-                    Text(subtitle, bundle: .module)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 12)
-
-                if let isOn {
-                    Toggle(title, isOn: isOn)
-                        .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                        .labelsHidden()
-                        .disabled(!isInteractive)
-                }
-            }
-
-            if let pausedNote {
-                let chip = HStack(spacing: 4) {
-                    Image(systemName: "pause.circle.fill")
-                        .font(.system(size: 9, weight: .semibold))
-                    Text(pausedNote, bundle: .module)
-                        .font(.system(size: 10, weight: .medium))
-                }
-                .foregroundColor(theme.warningColor)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(theme.warningColor.opacity(0.12)))
-
-                Group {
-                    if let onPausedNoteTap {
-                        Button(action: onPausedNoteTap) { chip.contentShape(Capsule()) }
-                            .buttonStyle(.plain)
-                            .help(Text("Show the switch this depends on", bundle: .module))
-                    } else {
-                        chip
-                    }
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            accessory()
-
-            if active, let configureLabel, let onConfigure {
-                Button(action: onConfigure) {
-                    HStack(spacing: 4) {
-                        Text(configureLabel, bundle: .module)
-                            .font(.system(size: 11, weight: .medium))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8, weight: .semibold))
-                    }
-                    .foregroundColor(theme.accentColor)
-                }
-                .buttonStyle(.plain)
-                .transition(.opacity)
-            }
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(theme.cardBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(
-                            active ? theme.accentColor.opacity(0.5) : theme.cardBorder,
-                            lineWidth: 1
-                        )
-                )
-        )
-        .opacity(isInteractive ? 1 : 0.55)
-        .animation(
-            reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85),
-            value: active
-        )
-    }
-
-    private var iconTile: some View {
-        Image(systemName: icon)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(active ? theme.accentColor : theme.secondaryText)
-            .frame(width: 30, height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(
-                        active
-                            ? theme.accentColor.opacity(0.14)
-                            : theme.tertiaryBackground.opacity(0.6)
-                    )
-            )
-    }
-}
-
-extension AgentAbilityCard where Accessory == EmptyView {
-    /// Convenience for the common accessory-free card.
-    init(
-        title: LocalizedStringKey,
-        subtitle: LocalizedStringKey,
-        icon: String,
-        isOn: Binding<Bool>? = nil,
-        isActive: Bool? = nil,
-        isInteractive: Bool = true,
-        pausedNote: LocalizedStringKey? = nil,
-        onPausedNoteTap: (() -> Void)? = nil,
-        configureLabel: LocalizedStringKey? = nil,
-        onConfigure: (() -> Void)? = nil
-    ) {
-        self.init(
-            title: title,
-            subtitle: subtitle,
-            icon: icon,
-            isOn: isOn,
-            isActive: isActive,
-            isInteractive: isInteractive,
-            pausedNote: pausedNote,
-            onPausedNoteTap: onPausedNoteTap,
-            configureLabel: configureLabel,
-            onConfigure: onConfigure,
-            accessory: { EmptyView() }
         )
     }
 }

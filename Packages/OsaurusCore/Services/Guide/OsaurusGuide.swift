@@ -38,15 +38,150 @@ public enum OsaurusGuide {
     /// first and fall back to prefix-filtered root enumeration.
     static let resourcePrefix = "guide-"
 
-    /// All topics sorted by (`order`, `id`). Parsed once per process.
+    /// All available topics sorted by (`order`, `id`). Parsed once per
+    /// process.
     public static var topics: [OsaurusGuideTopic] { cached }
 
     /// Look up one topic by id (case-insensitive, tolerant of a stray
     /// `guide-` prefix so `guide-local-models` also resolves).
     public static func topic(id: String) -> OsaurusGuideTopic? {
         let normalized = normalizeTopicId(id)
-        return cached.first { $0.id == normalized }
+        let resolved = topicAliases[normalized] ?? normalized
+        return topics.first { $0.id == resolved }
     }
+
+    /// One `##`-level section of a topic body.
+    public struct Section: Sendable, Equatable {
+        public let topicId: String
+        public let heading: String
+        public let body: String
+    }
+
+    /// The guide sections that best match the content words of `message`,
+    /// best first, by BM25: a rare shared word counts for more than a common
+    /// one, and a long section does not win just by containing more words.
+    /// A section needs at least two distinct shared words, so a lone common
+    /// word never pulls one in. Bodies are clipped to `maxCharacters`.
+    public static func relevantSections(
+        toMessage message: String,
+        limit: Int = 2,
+        maxCharacters: Int = 1500
+    ) -> [Section] {
+        let words = Set(
+            SearchService.tokenize(message).filter {
+                $0.count > 2 && !SettingsSearchIndex.messageStopWords.contains($0)
+            })
+        guard !words.isEmpty else { return [] }
+        let index = sectionIndex
+        let k1 = 1.2
+        let b = 0.75
+        var scored: [(section: Section, score: Double, order: Int)] = []
+        for (order, entry) in index.entries.enumerated() {
+            let shared = words.filter { entry.termCounts[$0] != nil }
+            guard shared.count >= 2 else { continue }
+            let lengthNorm = 1 - b + b * Double(entry.length) / index.averageLength
+            let score = shared.reduce(0.0) { total, word in
+                let tf = Double(entry.termCounts[word] ?? 0)
+                let df = Double(index.documentFrequency[word] ?? 0)
+                let idf = log(1 + (Double(index.entries.count) - df + 0.5) / (df + 0.5))
+                return total + idf * tf * (k1 + 1) / (tf + k1 * lengthNorm)
+            }
+            scored.append((entry.section, score, order))
+        }
+        return scored
+            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
+            .prefix(limit)
+            .map { item in
+                let body = item.section.body
+                guard body.count > maxCharacters else { return item.section }
+                return Section(
+                    topicId: item.section.topicId,
+                    heading: item.section.heading,
+                    body: String(body.prefix(maxCharacters)) + "…")
+            }
+    }
+
+    struct SectionIndex: Sendable {
+        struct Entry: Sendable {
+            let section: Section
+            let termCounts: [String: Int]
+            let length: Int
+        }
+        let entries: [Entry]
+        let documentFrequency: [String: Int]
+        let averageLength: Double
+    }
+
+    /// A heading word counts as this many body words: the heading says what
+    /// the section is about.
+    static let headingWeight = 3
+
+    /// Every section's word counts, built once: the corpus cannot change at
+    /// runtime.
+    static let sectionIndex: SectionIndex = {
+        var entries: [SectionIndex.Entry] = []
+        var documentFrequency: [String: Int] = [:]
+        for topic in topics {
+            for section in sections(of: topic) {
+                let heading = SearchService.tokenize(topic.title + " " + section.heading)
+                let tokens = SearchService.tokenize(section.body)
+                var counts: [String: Int] = [:]
+                for token in tokens { counts[token, default: 0] += 1 }
+                for token in heading { counts[token, default: 0] += headingWeight }
+                for token in counts.keys { documentFrequency[token, default: 0] += 1 }
+                entries.append(.init(section: section, termCounts: counts, length: tokens.count))
+            }
+        }
+        let total = entries.reduce(0) { $0 + $1.length }
+        return SectionIndex(
+            entries: entries, documentFrequency: documentFrequency,
+            averageLength: entries.isEmpty ? 1 : max(Double(total) / Double(entries.count), 1))
+    }()
+
+    /// Split a topic body on `## ` headings. Text before the first heading
+    /// is a section under the topic title.
+    static func sections(of topic: OsaurusGuideTopic) -> [Section] {
+        var result: [Section] = []
+        var heading = topic.title
+        var lines: [String] = []
+        func flush() {
+            let body = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !body.isEmpty { result.append(Section(topicId: topic.id, heading: heading, body: body)) }
+            lines = []
+        }
+        for line in topic.body.components(separatedBy: "\n") {
+            if line.hasPrefix("## ") {
+                flush()
+                heading = String(line.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+            } else {
+                lines.append(line)
+            }
+        }
+        flush()
+        return result
+    }
+
+    /// Retired topic ids (and their singular forms) and the topic that now
+    /// covers them.
+    static let topicAliases: [String: String] = [
+        "event": "automations",
+        "events": "automations",
+        "schedule": "automations",
+        "schedules": "automations",
+        "watcher": "automations",
+        "watchers": "automations",
+        "history": "automations",
+        "automation-history": "automations",
+        "automation": "automations",
+        "trigger": "automations",
+        "triggers": "automations",
+        "computer": "computer-use",
+        "browser-use": "computer-use",
+        "sandbox": "computer-use",
+        "theme": "settings",
+        "themes": "settings",
+        "appearance": "settings",
+    ]
 
     /// Lowercase, trim, and strip an optional `guide-` prefix.
     static func normalizeTopicId(_ raw: String) -> String {

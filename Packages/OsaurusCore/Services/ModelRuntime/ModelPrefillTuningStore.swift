@@ -34,10 +34,16 @@ enum ModelPrefillTuningStore {
         let benchTTFTMs: Double?
     }
 
-    /// Test-only injection point, scoped per task tree (same pattern as
+    /// Test-only injection points, scoped per task tree (same pattern as
     /// `ModelRuntime.sidecarFetcherForTests`) so parallel tests don't race.
     @TaskLocal
     static var fileURLOverrideForTests: URL?
+
+    @TaskLocal
+    static var currentChipOverrideForTests: String?
+
+    static let minimumValidStepSize = 64
+    static let maximumValidStepSize = 16_384
 
     static var fileURL: URL {
         fileURLOverrideForTests
@@ -55,14 +61,41 @@ enum ModelPrefillTuningStore {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cache = CacheBox()
 
-    /// Tuned step size for `modelName`, or nil when no measurement exists.
-    /// Keys are matched case-insensitively because the chat router
-    /// lowercases model names while the picker preserves bundle casing.
+    /// Tuned step size for `modelName`, or nil when no valid measurement exists
+    /// for the active chip. Keys are matched case-insensitively because the chat
+    /// router lowercases model names while the picker preserves bundle casing.
     static func tunedStepSize(for modelName: String) -> Int? {
         let records = currentRecords()
-        if let record = records[modelName] { return record.prefillStepSize }
-        let lowered = modelName.lowercased()
-        return records.first { $0.key.lowercased() == lowered }?.value.prefillStepSize
+        let matched: Record?
+        if let record = records[modelName] {
+            matched = record
+        } else {
+            let lowered = modelName.lowercased()
+            matched = records.first { $0.key.lowercased() == lowered }?.value
+        }
+        guard let record = matched, isValidRecord(record) else { return nil }
+        return record.prefillStepSize
+    }
+
+    private static func isValidRecord(_ record: Record) -> Bool {
+        guard record.prefillStepSize >= minimumValidStepSize,
+            record.prefillStepSize <= maximumValidStepSize
+        else { return false }
+        guard let recordChip = record.chip?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !recordChip.isEmpty
+        else { return true }
+        let activeChip: String?
+        if let overrideChip = currentChipOverrideForTests {
+            activeChip = overrideChip
+        } else if fileURLOverrideForTests != nil {
+            activeChip = nil
+        } else {
+            activeChip = ChipProfile.current.brandString
+        }
+        guard let hostChip = activeChip?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !hostChip.isEmpty
+        else { return true }
+        return recordChip.caseInsensitiveCompare(hostChip) == .orderedSame
     }
 
     private static func currentRecords() -> [String: Record] {

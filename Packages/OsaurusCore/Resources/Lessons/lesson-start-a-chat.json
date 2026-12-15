@@ -1,0 +1,39 @@
+{
+  "id": "start-a-chat",
+  "title": "Start a Chat",
+  "summary": "Ask Osaurus a question and get an answer in seconds.",
+  "icon": "bubble.left.and.bubble.right",
+  "minutes": 2,
+  "accomplishment": "You can chat with Osaurus.",
+  "steps": [
+    {
+      "id": "open",
+      "title": "Send your first message",
+      "body": "A chat is where you talk with Osaurus, like texting a helpful friend. We've typed a first question into the message box for you. Click the send arrow (or press Return) to send it.",
+      "go": "newChat",
+      "highlight": "lessons.composer",
+      "actions": [{ "setText": { "field": "chatInput", "text": "What can you help me with on this Mac?" } }],
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "Osaurus needs a model to answer, and none is picked yet.",
+          "offer": "osaurusCloud"
+        }
+      ],
+      "completeWhen": { "increased": "chats" }
+    },
+    {
+      "id": "reply",
+      "title": "Ask a follow-up",
+      "body": "Reply the way you would to a person, like “Tell me more about that.” Osaurus remembers everything said earlier in this chat.",
+      "highlight": "lessons.composer"
+    },
+    {
+      "id": "find",
+      "title": "Find your chats later",
+      "body": "Every chat is saved in the sidebar on the left, newest first. Click **New Chat** whenever you want a fresh start.",
+      "go": "chat"
+    }
+  ]
+}

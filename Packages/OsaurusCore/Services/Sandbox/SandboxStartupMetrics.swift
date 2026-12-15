@@ -65,6 +65,71 @@ import Foundation
             self.totalToRunning = totalToRunning
             self.firstAgentReady = firstAgentReady
         }
+
+        /// Every value `dominantPhase` can return.
+        public static let dominantPhases = ["asset", "create", "vm_boot", "configure", "unknown"]
+
+        /// The longest measured phase, so a slow boot can be attributed to
+        /// downloads, unpack, VM boot, or in-guest setup without shipping
+        /// raw durations.
+        public var dominantPhase: String {
+            let phases: [(String, Double?)] = [
+                ("asset", assetResolution), ("create", containerCreate),
+                ("vm_boot", vmBoot), ("configure", configure),
+            ]
+            let measured = phases.compactMap { name, seconds in seconds.map { (name, $0) } }
+            return measured.max { $0.1 < $1.1 }?.0 ?? "unknown"
+        }
+    }
+
+    /// Sanitized startup/provisioning failure record. These closed enum-like
+    /// tokens deliberately exclude error messages, paths, domains,
+    /// environment values, and agent identity.
+    public struct SandboxStartupFailureSample: Codable, Sendable, Equatable {
+        public let recordedAt: Date
+        public let category: String
+        public let backend: String
+        public let phase: String
+        /// Closed error-class token (`SandboxToolRegistrar.failureErrorClass`).
+        /// Optional so samples persisted before the field existed still
+        /// decode.
+        public let errorClass: String?
+        /// Closed `SandboxToolRegistrar.RegistrationTrigger` raw value.
+        public let trigger: String?
+        /// `true` when the attempt was a first-run cold provision
+        /// (`setupComplete == false`), `false` for a warm restart.
+        public let coldStart: Bool?
+        /// `vmnet_in_use` only: closed `SandboxVMOwnershipLease.OwnerState`.
+        public let ownerState: String?
+        /// Failed bootstrap-script step: closed `SandboxProvisionStepError.BootstrapStep`.
+        public let bootstrapStep: String?
+        /// `vmnet_in_use` only, local-only: `"<pid> <path>"` for each process
+        /// holding the lease file open. Never sent.
+        public let lockHolders: [String]?
+
+        public init(
+            recordedAt: Date = Date(),
+            category: String,
+            backend: String,
+            phase: String,
+            errorClass: String? = nil,
+            trigger: String? = nil,
+            coldStart: Bool? = nil,
+            ownerState: String? = nil,
+            bootstrapStep: String? = nil,
+            lockHolders: [String]? = nil
+        ) {
+            self.recordedAt = recordedAt
+            self.category = category
+            self.backend = backend
+            self.phase = phase
+            self.errorClass = errorClass
+            self.trigger = trigger
+            self.coldStart = coldStart
+            self.ownerState = ownerState
+            self.bootstrapStep = bootstrapStep
+            self.lockHolders = lockHolders
+        }
     }
 
     /// Ring-buffer persistence for boot samples. Local-only diagnostics;
@@ -73,42 +138,119 @@ import Foundation
     public enum SandboxStartupMetricsStore {
         static let maxSamples = 20
 
+        /// Serial queue that owns every read-modify-write of the metrics
+        /// files. Recording is fire-and-forget on this queue so callers —
+        /// notably the `@MainActor` `SandboxToolRegistrar` — never block on
+        /// disk I/O (an atomic write's `rename(2)` can stall for seconds on
+        /// a busy volume and hang the UI). Reads hop onto the same queue so
+        /// they observe every write enqueued before them.
+        private static let ioQueue = DispatchQueue(
+            label: "ai.osaurus.sandbox.startup-metrics",
+            qos: .utility
+        )
+
         static func fileURL() -> URL {
             OsaurusPaths.container().appendingPathComponent("startup-metrics.json")
         }
 
+        static func failureFileURL() -> URL {
+            OsaurusPaths.container().appendingPathComponent("startup-failures.json")
+        }
+
         public static func load() -> [SandboxBootSample] {
-            guard let data = try? Data(contentsOf: fileURL()) else { return [] }
-            return (try? JSONDecoder().decode([SandboxBootSample].self, from: data)) ?? []
+            let url = fileURL()
+            return ioQueue.sync { readSamples(from: url) }
         }
 
         public static func record(_ sample: SandboxBootSample) {
-            var samples = load()
-            samples.append(sample)
-            if samples.count > maxSamples {
-                samples.removeFirst(samples.count - maxSamples)
+            let url = fileURL()
+            let directory = OsaurusPaths.container()
+            ioQueue.async {
+                var samples = readSamples(from: url)
+                samples.append(sample)
+                if samples.count > maxSamples {
+                    samples.removeFirst(samples.count - maxSamples)
+                }
+                write(samples, to: url, directory: directory)
             }
-            persist(samples)
         }
 
         /// Attach the first-agent-ready duration to the most recent boot
         /// sample. Called once per boot by `SandboxAgentProvisioner` for
         /// the first agent that completes provisioning.
         public static func recordFirstAgentReady(seconds: Double) {
-            var samples = load()
-            guard let last = samples.indices.last,
-                samples[last].firstAgentReady == nil
-            else { return }
-            samples[last].firstAgentReady = seconds
-            persist(samples)
+            let url = fileURL()
+            let directory = OsaurusPaths.container()
+            ioQueue.async {
+                var samples = readSamples(from: url)
+                guard let last = samples.indices.last,
+                    samples[last].firstAgentReady == nil
+                else { return }
+                samples[last].firstAgentReady = seconds
+                write(samples, to: url, directory: directory)
+            }
         }
 
-        private static func persist(_ samples: [SandboxBootSample]) {
-            OsaurusPaths.ensureExistsSilent(OsaurusPaths.container())
+        public static func loadFailures() -> [SandboxStartupFailureSample] {
+            let url = failureFileURL()
+            return ioQueue.sync { readFailures(from: url) }
+        }
+
+        public static func recordFailure(_ sample: SandboxStartupFailureSample) {
+            let url = failureFileURL()
+            let directory = OsaurusPaths.container()
+            ioQueue.async {
+                var samples = readFailures(from: url)
+                samples.append(sample)
+                if samples.count > maxSamples {
+                    samples.removeFirst(samples.count - maxSamples)
+                }
+                write(samples, to: url, directory: directory)
+            }
+        }
+
+        /// Block until every write enqueued so far has hit disk. For tests
+        /// that inspect or delete the backing files directly.
+        static func flushPendingWrites() {
+            ioQueue.sync {}
+        }
+
+        private static func readSamples(from url: URL) -> [SandboxBootSample] {
+            guard let data = try? Data(contentsOf: url) else { return [] }
+            return (try? JSONDecoder().decode([SandboxBootSample].self, from: data)) ?? []
+        }
+
+        private static func readFailures(from url: URL) -> [SandboxStartupFailureSample] {
+            guard let data = try? Data(contentsOf: url) else { return [] }
+            return (try? JSONDecoder().decode([SandboxStartupFailureSample].self, from: data)) ?? []
+        }
+
+        private static func write<T: Encodable>(_ samples: [T], to url: URL, directory: URL) {
+            OsaurusPaths.ensureExistsSilent(directory)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             guard let data = try? encoder.encode(samples) else { return }
-            try? data.write(to: fileURL(), options: .atomic)
+            try? data.write(to: url, options: .atomic)
+        }
+
+        /// One-line, copy-pasteable digest of a failure sample for the
+        /// Sandbox settings panel so a user can self-report exactly what
+        /// the telemetry would have said. Tokens only — no message.
+        public static func failureSummary(
+            _ sample: SandboxStartupFailureSample,
+            now: Date = Date()
+        ) -> String {
+            var parts: [String] = [sample.category, sample.phase]
+            if let bootstrapStep = sample.bootstrapStep { parts.append(bootstrapStep) }
+            if let ownerState = sample.ownerState { parts.append(ownerState) }
+            if let errorClass = sample.errorClass { parts.append(errorClass) }
+            if let trigger = sample.trigger { parts.append(trigger) }
+            if let coldStart = sample.coldStart { parts.append(coldStart ? "cold" : "warm") }
+            parts.append(sample.backend)
+            let formatter = RelativeDateTimeFormatter()
+            formatter.unitsStyle = .short
+            let when = formatter.localizedString(for: sample.recordedAt, relativeTo: now)
+            return "Last failure: " + parts.joined(separator: " · ") + " · \(when)"
         }
 
         /// Coarse, low-cardinality latency bucket for consent-gated

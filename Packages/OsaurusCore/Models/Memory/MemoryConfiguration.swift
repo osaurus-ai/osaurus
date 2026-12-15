@@ -39,20 +39,18 @@ public enum MemoryRelevanceGateMode: String, Codable, Sendable {
     /// Cheap rule-based check: pronouns referencing prior context, entity
     /// hits in the graph, temporal markers, and identity-curious phrases.
     case heuristic
-    /// Heuristic first, with a single LLM classifier call when the
-    /// heuristic is ambiguous.
-    case llm
+
+    /// A retired `"llm"` mode (never wired to a classifier) and any unknown
+    /// value decode as `.heuristic`, so an old config keeps loading.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = MemoryRelevanceGateMode(rawValue: raw) ?? .heuristic
+    }
 }
 
 public struct MemoryConfiguration: Codable, Equatable, Sendable {
     /// Master toggle for the memory system.
     public var enabled: Bool
-
-    /// Embedding backend ("mlx" or "none"). When "none", search falls back
-    /// to SQLite text matching.
-    public var embeddingBackend: String
-    /// Embedding model name (used by VecturaKit when `embeddingBackend == "mlx"`).
-    public var embeddingModel: String
 
     /// When the write pipeline runs distillation. Default `sessionEnd`.
     public var extractionMode: MemoryExtractionMode
@@ -80,6 +78,9 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
     /// Episodes (and their parent transcripts) older than this are pruned
     /// by the consolidator. Set to 0 to keep forever.
     public var episodeRetentionDays: Int
+
+    /// Optional second memory store on this Mac (a local MCP server).
+    public var externalProvider: ExternalMemoryProviderConfiguration
 
     // MARK: - Internal Constants (not user-configurable)
 
@@ -123,19 +124,16 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
 
     public init(
         enabled: Bool = true,
-        embeddingBackend: String = "mlx",
-        embeddingModel: String = "nomic-embed-text-v1.5",
         extractionMode: MemoryExtractionMode = .sessionEnd,
         relevanceGateMode: MemoryRelevanceGateMode = .heuristic,
         memoryBudgetTokens: Int = 800,
         summaryDebounceSeconds: Int = 60,
         consolidationIntervalHours: Int = 24,
         salienceFloor: Double = 0.2,
-        episodeRetentionDays: Int = 365
+        episodeRetentionDays: Int = 365,
+        externalProvider: ExternalMemoryProviderConfiguration = ExternalMemoryProviderConfiguration()
     ) {
         self.enabled = enabled
-        self.embeddingBackend = embeddingBackend
-        self.embeddingModel = embeddingModel
         self.extractionMode = extractionMode
         self.relevanceGateMode = relevanceGateMode
         self.memoryBudgetTokens = memoryBudgetTokens
@@ -143,6 +141,7 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
         self.consolidationIntervalHours = consolidationIntervalHours
         self.salienceFloor = salienceFloor
         self.episodeRetentionDays = episodeRetentionDays
+        self.externalProvider = externalProvider
     }
 
     /// Returns a copy with all values clamped to valid ranges.
@@ -153,6 +152,7 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
         c.consolidationIntervalHours = max(1, min(c.consolidationIntervalHours, 168))
         c.salienceFloor = max(0.0, min(c.salienceFloor, 1.0))
         c.episodeRetentionDays = max(0, min(c.episodeRetentionDays, 3650))
+        c.externalProvider = c.externalProvider.validated()
         return c
     }
 
@@ -160,8 +160,6 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
         let defaults = MemoryConfiguration()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? defaults.enabled
-        embeddingBackend = try c.decodeIfPresent(String.self, forKey: .embeddingBackend) ?? defaults.embeddingBackend
-        embeddingModel = try c.decodeIfPresent(String.self, forKey: .embeddingModel) ?? defaults.embeddingModel
         extractionMode =
             try c.decodeIfPresent(MemoryExtractionMode.self, forKey: .extractionMode) ?? defaults.extractionMode
         relevanceGateMode =
@@ -177,9 +175,163 @@ public struct MemoryConfiguration: Codable, Equatable, Sendable {
         salienceFloor = try c.decodeIfPresent(Double.self, forKey: .salienceFloor) ?? defaults.salienceFloor
         episodeRetentionDays =
             try c.decodeIfPresent(Int.self, forKey: .episodeRetentionDays) ?? defaults.episodeRetentionDays
+        externalProvider =
+            (try? c.decodeIfPresent(ExternalMemoryProviderConfiguration.self, forKey: .externalProvider))
+            ?? defaults.externalProvider
     }
 
     public static var `default`: MemoryConfiguration { MemoryConfiguration() }
+}
+
+// MARK: - External Provider
+
+/// Starting points for well-known local MCP memory servers. Tool names and
+/// argument templates stay editable: servers rename tools between versions.
+public enum ExternalMemoryPreset: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// basic-memory (Markdown notes in a local folder).
+    case basicMemory
+    /// @modelcontextprotocol/server-memory (the official knowledge graph server).
+    case knowledgeGraph
+    /// cognee-mcp (local graph + vector memory).
+    case cognee
+    case custom
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .basicMemory: return "Basic Memory"
+        case .knowledgeGraph: return L("Knowledge Graph Memory Server")
+        case .cognee: return "Cognee"
+        case .custom: return L("Custom")
+        }
+    }
+
+    public var recallTool: String {
+        switch self {
+        case .basicMemory: return "search_notes"
+        case .knowledgeGraph: return "search_nodes"
+        case .cognee: return "search"
+        case .custom: return ""
+        }
+    }
+
+    public var recallArguments: String {
+        switch self {
+        case .basicMemory, .knowledgeGraph, .custom: return #"{"query": "{{query}}"}"#
+        case .cognee: return #"{"search_query": "{{query}}", "search_type": "CHUNKS"}"#
+        }
+    }
+
+    public var storeTool: String {
+        switch self {
+        case .basicMemory: return "write_note"
+        case .knowledgeGraph: return "create_entities"
+        case .cognee: return "cognify"
+        case .custom: return ""
+        }
+    }
+
+    public var storeArguments: String {
+        switch self {
+        case .basicMemory:
+            return #"{"title": "Osaurus {{date}} {{id}}", "folder": "osaurus", "content": "{{content}}"}"#
+        case .knowledgeGraph:
+            return
+                #"{"entities": [{"name": "osaurus-{{id}}", "entityType": "memory", "observations": ["{{content}}"]}]}"#
+        case .cognee:
+            return #"{"data": "{{content}}"}"#
+        case .custom:
+            return #"{"content": "{{content}}"}"#
+        }
+    }
+}
+
+/// The external memory provider: one local MCP server whose recall tool is
+/// queried every turn (under a timeout, failing open) and whose store tool
+/// receives the user's exchanges. One shared store for every agent with
+/// memory on: servers like these have no per-agent namespace.
+public struct ExternalMemoryProviderConfiguration: Codable, Equatable, Sendable {
+    public var enabled: Bool
+    public var preset: ExternalMemoryPreset
+    /// `MCPProvider.id` of the server under Settings → Tools → MCP.
+    public var mcpProviderId: UUID?
+    public var recallTool: String
+    /// JSON object template. `{{query}}` is replaced with the JSON-escaped query.
+    public var recallArguments: String
+    /// Empty = recall only; nothing is written to the server.
+    public var storeTool: String
+    /// JSON object template. `{{content}}`, `{{date}}` and `{{id}}` are replaced.
+    public var storeArguments: String
+    /// Write each finished exchange through the store tool.
+    public var recordTurns: Bool
+    /// Recall deadline; past it the turn proceeds with built-in memory only.
+    public var recallTimeoutMs: Int
+
+    public static let defaultRecallTimeoutMs = 2000
+
+    public init(
+        enabled: Bool = false,
+        preset: ExternalMemoryPreset = .basicMemory,
+        mcpProviderId: UUID? = nil,
+        recallTool: String? = nil,
+        recallArguments: String? = nil,
+        storeTool: String? = nil,
+        storeArguments: String? = nil,
+        recordTurns: Bool = true,
+        recallTimeoutMs: Int = ExternalMemoryProviderConfiguration.defaultRecallTimeoutMs
+    ) {
+        self.enabled = enabled
+        self.preset = preset
+        self.mcpProviderId = mcpProviderId
+        self.recallTool = recallTool ?? preset.recallTool
+        self.recallArguments = recallArguments ?? preset.recallArguments
+        self.storeTool = storeTool ?? preset.storeTool
+        self.storeArguments = storeArguments ?? preset.storeArguments
+        self.recordTurns = recordTurns
+        self.recallTimeoutMs = recallTimeoutMs
+    }
+
+    /// A copy with every tool field reset to `preset`'s defaults.
+    public func applying(preset: ExternalMemoryPreset) -> ExternalMemoryProviderConfiguration {
+        var c = self
+        c.preset = preset
+        c.recallTool = preset.recallTool
+        c.recallArguments = preset.recallArguments
+        c.storeTool = preset.storeTool
+        c.storeArguments = preset.storeArguments
+        return c
+    }
+
+    public func validated() -> ExternalMemoryProviderConfiguration {
+        var c = self
+        c.recallTimeoutMs = max(250, min(c.recallTimeoutMs, 10_000))
+        c.recallTool = c.recallTool.trimmingCharacters(in: .whitespacesAndNewlines)
+        c.storeTool = c.storeTool.trimmingCharacters(in: .whitespacesAndNewlines)
+        return c
+    }
+
+    /// Enabled with a server and a recall tool chosen.
+    public var isActive: Bool {
+        enabled && mcpProviderId != nil && !recallTool.isEmpty
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let preset = try c.decodeIfPresent(ExternalMemoryPreset.self, forKey: .preset) ?? .basicMemory
+        self.init(
+            enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
+            preset: preset,
+            mcpProviderId: try c.decodeIfPresent(UUID.self, forKey: .mcpProviderId),
+            recallTool: try c.decodeIfPresent(String.self, forKey: .recallTool),
+            recallArguments: try c.decodeIfPresent(String.self, forKey: .recallArguments),
+            storeTool: try c.decodeIfPresent(String.self, forKey: .storeTool),
+            storeArguments: try c.decodeIfPresent(String.self, forKey: .storeArguments),
+            recordTurns: try c.decodeIfPresent(Bool.self, forKey: .recordTurns) ?? true,
+            recallTimeoutMs: try c.decodeIfPresent(Int.self, forKey: .recallTimeoutMs)
+                ?? Self.defaultRecallTimeoutMs
+        )
+    }
 }
 
 // MARK: - Store

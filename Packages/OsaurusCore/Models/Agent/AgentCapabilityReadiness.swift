@@ -30,7 +30,6 @@ public enum AgentCapabilityBlocker: String, Sendable, Hashable, CaseIterable {
     case checkingTargets = "checking_targets"
     case noImageModel = "no_image_model"
     case noVideoModel = "no_video_model"
-    case noAppleScriptModel = "no_applescript_model"
     case noKnowledgeCollections = "no_knowledge_collections"
     case permissionDenied = "permission_denied"
     case systemPermissionMissing = "system_permission_missing"
@@ -50,23 +49,21 @@ public enum AgentCapabilityBlocker: String, Sendable, Hashable, CaseIterable {
         case .noModelSelected:
             return L("Needs setup: choose a model")
         case .noConfiguredTargets:
-            return L("Needs setup: add an allowed agent or model")
+            return L("Add at least one allowed subagent to turn this on")
         case .noRunnableTargets:
-            return L("Unavailable: no configured target can run right now")
+            return L("Unavailable: none of the allowed subagents can run right now")
         case .checkingTargets:
-            return L("Checking configured targets…")
+            return L("Checking allowed subagents…")
         case .noImageModel:
             return L("Needs setup: install a compatible image model")
         case .noVideoModel:
             return L("Needs setup: connect a compatible video provider")
-        case .noAppleScriptModel:
-            return L("Needs setup: install an AppleScript model")
         case .noKnowledgeCollections:
             return L("Needs setup: grant at least one knowledge collection")
         case .permissionDenied:
             return L("Unavailable: denied by policy")
         case .systemPermissionMissing:
-            return L("Unavailable: required macOS permission is missing")
+            return L("Unavailable: Accessibility permission is missing")
         case .providerDisconnected:
             return L("Unavailable: the configured provider is disconnected")
         case .unsupportedSurface:
@@ -80,7 +77,7 @@ public enum AgentCapabilityBlocker: String, Sendable, Hashable, CaseIterable {
             return .disabled
         case .toolsDisabled, .globalToolsDisabled, .contextLimit:
             return .paused
-        case .noModelSelected, .noConfiguredTargets, .noImageModel, .noVideoModel, .noAppleScriptModel,
+        case .noModelSelected, .noConfiguredTargets, .noImageModel, .noVideoModel,
             .noKnowledgeCollections:
             return .needsSetup
         case .noRunnableTargets, .checkingTargets, .permissionDenied,
@@ -140,13 +137,20 @@ public struct AgentCapabilityReadiness: Sendable, Equatable {
         isCheckingSpawnTargets: Bool = false,
         hasReadyImageModel: Bool = false,
         hasReadyVideoModel: Bool = false,
-        hasReadyAppleScriptModel: Bool = false,
-        permission: SubagentPermissionPolicy = .ask
+        permission: SubagentPermissionPolicy = .ask,
+        hasRequiredSystemPermissions: Bool = true
     ) -> AgentCapabilityReadiness {
         var blockers: [AgentCapabilityBlocker] = []
 
         switch flag {
-        case .computerUse, .browserUse:
+        case .computerUse:
+            if !hasResolvedModel { blockers.append(.noModelSelected) }
+            // Accessibility is the runtime floor (`ComputerUseTool.requirements`):
+            // `ToolRegistry.runPermissionGate` fails the very first call without
+            // it, so a card that said "Active" here was promising a run that
+            // could not start.
+            if !hasRequiredSystemPermissions { blockers.append(.systemPermissionMissing) }
+        case .browserUse:
             if !hasResolvedModel { blockers.append(.noModelSelected) }
         case .spawn:
             if configuredSpawnTargetCount == 0 {
@@ -161,8 +165,6 @@ public struct AgentCapabilityReadiness: Sendable, Equatable {
         case .video:
             if !hasReadyVideoModel { blockers.append(.noVideoModel) }
             if permission == .deny { blockers.append(.permissionDenied) }
-        case .appleScript:
-            if !hasReadyAppleScriptModel { blockers.append(.noAppleScriptModel) }
         }
 
         return resolve(

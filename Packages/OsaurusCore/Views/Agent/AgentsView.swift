@@ -5,16 +5,20 @@ import UniformTypeIdentifiers
 
 // MARK: - Shared Helpers
 
-func agentColorFor(_ name: String) -> Color {
-    let hue = Double(abs(name.hashValue % 360)) / 360.0
-    return Color(hue: hue, saturation: 0.6, brightness: 0.8)
-}
 
 private func formatModelName(_ model: String) -> String {
     if let last = model.split(separator: "/").last {
         return String(last)
     }
     return model
+}
+
+/// Tooltip for the Shared chip on an agent card and the agent page.
+private func sharedChipHelp(_ workspaceNames: [String]) -> String {
+    String(
+        format: L("Shared with %@. Click to open Sharing."),
+        ListFormatter.localizedString(byJoining: workspaceNames)
+    )
 }
 
 // MARK: - Agents View
@@ -24,14 +28,14 @@ struct AgentsView: View {
     /// horizontal slide) so opening an agent reads like the rest of the app's
     /// tab/content swaps rather than a push. Centralized so it feels identical
     /// whether the user opens a local agent, a remote agent, or a duplicate.
-    fileprivate static let navTransition = Animation.easeInOut(duration: 0.2)
+    @MainActor fileprivate static var navTransition: Animation { ThemeManager.shared.currentTheme.motion.quick }
 
     /// Two-column grid layout reused by the main agent grid and the
     /// "Paired Remote Agents" section in the empty state.
-    fileprivate static let gridColumns: [GridItem] = [
-        GridItem(.flexible(minimum: 300), spacing: 20),
-        GridItem(.flexible(minimum: 300), spacing: 20),
-    ]
+    @MainActor fileprivate static var gridColumns: [GridItem] {
+        let gap = ThemeManager.shared.currentTheme.libraryGridGap
+        return [GridItem(.flexible(minimum: 300), spacing: gap), GridItem(.flexible(minimum: 300), spacing: gap)]
+    }
 
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var agentManager = AgentManager.shared
@@ -42,22 +46,30 @@ struct AgentsView: View {
     /// back to the grid, where the anchored controls live.
     @ObservedObject private var highlightCoordinator = SettingsHighlightCoordinator.shared
 
-    private var theme: ThemeProtocol { themeManager.currentTheme }
-
-    /// One-shot deep-link target: when set on construction (e.g. from the chat
-    /// header's gear button), the matching local agent is opened in detail
-    /// view as soon as the tab appears. Consumed exactly once via
-    /// `consumedDeeplinkAgentId` so subsequent navigation back to the grid
-    /// doesn't re-fire the auto-select.
-    let deeplinkAgentId: UUID?
+    private var theme: any ThemeProtocol { themeManager.currentTheme }
 
     @State private var selectedAgent: Agent?
     @State private var selectedRemoteAgentId: UUID?
-    @State private var isCreating = false
     @State private var isReordering = false
     @State private var hasAppeared = false
     @State private var successMessage: String?
-    @State private var consumedDeeplinkAgentId: UUID?
+    /// Agents | Templates switch under the header.
+    @State private var section: AgentsSection = .agents
+    /// Template library sheets. `templateImportText` is non-nil while the
+    /// import sheet is up (empty string = open on the paste field).
+    @State private var templateImportText: String?
+    /// Where an install link downloaded the import sheet's text from, and
+    /// the registry listing it names; nil for files and pastes.
+    @State private var templateImportSourceHost: String?
+    @State private var templateImportRegistry: RegistryImportSource?
+    @State private var templateSourceAgent: Agent?
+    @State private var templateToRename: AgentTemplate?
+    @State private var templateHistory: AgentTemplate?
+    @ObservedObject private var templateStore = TemplateStore.shared
+    /// What the Set Up Agent wizard is working on: a saved agent (Run
+    /// Setup, first-open prompt) or a template draft (Use Template).
+    @State private var setupSubject: AgentSetupSubject?
+    @ObservedObject private var setupState = SetupStateStore.shared
     /// One-shot inner-tab target paired with an agent id, set by the
     /// `.agentDetailDeeplink` handler so the detail view opens on a specific
     /// tab (e.g. Subagents). Kept as the RAW deep-link string (not a resolved
@@ -67,10 +79,7 @@ struct AgentsView: View {
     /// survives a cold window open; matched on id so it only affects the
     /// deep-linked agent, and cleared on back.
     @State private var deeplinkTab: (agentId: UUID, tabRaw: String)?
-
-    init(deeplinkAgentId: UUID? = nil) {
-        self.deeplinkAgentId = deeplinkAgentId
-    }
+    @ObservedObject private var draftStore = AgentDraftStore.shared
 
     private var customAgents: [Agent] {
         agentManager.agents.filter { !$0.isBuiltIn }
@@ -169,59 +178,128 @@ struct AgentsView: View {
                     Spacer()
                     ThemedToastView(message, type: .success)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .padding(.bottom, 20)
+                        .padding(.bottom, theme.space.s16)
                 }
                 .zIndex(100)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
-        .environment(\.theme, themeManager.currentTheme)
-        .sheet(isPresented: $isCreating) {
-            AgentEditorSheet(
-                onSave: { agent in
-                    agentManager.add(agent)
-                    isCreating = false
-                    showSuccess("Created \"\(agent.name)\"")
+        .background(theme.surface.canvas)
+        .environment(\.theme, theme)
+        .sheet(
+            isPresented: Binding(
+                get: { templateImportText != nil },
+                set: { if !$0 { closeTemplateImport() } }
+            )
+        ) {
+            TemplateImportSheet(
+                initialText: templateImportText ?? "",
+                sourceHost: templateImportSourceHost,
+                expectedKind: .agent,
+                onImported: { template, bundled in
+                    let registry = templateImportRegistry
+                    closeTemplateImport()
+                    showSuccess("Imported \"\(template.name)\"")
+                    Self.countInstall(registry, bundled: bundled)
                 },
-                onCancel: {
-                    isCreating = false
+                onCancel: { closeTemplateImport() }
+            )
+            .environment(\.theme, theme)
+        }
+        .sheet(item: $templateSourceAgent) { agent in
+            SaveAgentTemplateSheet(
+                agent: agent,
+                onSaved: { template in
+                    templateSourceAgent = nil
+                    showSuccess("Saved template \"\(template.name)\"")
+                    withAnimation(Self.navTransition) { section = .templates }
+                },
+                onShare: { template in
+                    templateSourceAgent = nil
+                    managementState.pendingTemplateShare = template.id
+                },
+                onCancel: { templateSourceAgent = nil }
+            )
+            .environment(\.theme, theme)
+        }
+        .sheet(item: $templateToRename) { template in
+            RenameAgentTemplateSheet(template: template, onDone: { templateToRename = nil })
+                .environment(\.theme, theme)
+        }
+        .sheet(item: $templateHistory) { template in
+            TemplateVersionHistorySheet(templateID: template.id, onDone: { templateHistory = nil })
+                .environment(\.theme, theme)
+        }
+        .sheet(item: $setupSubject) { subject in
+            AgentSetupWizardView(
+                subject: subject,
+                onClose: { setupSubject = nil },
+                onFinished: { agent in
+                    if subject.isDraft {
+                        showSuccess("Created \"\(agent.name)\"")
+                        withAnimation(Self.navTransition) { section = .agents }
+                    }
                 }
             )
+            .environment(\.theme, theme)
+        }
+        .onPendingRequest(managementState.$pendingAgentSetupId) {
+            guard let pending = managementState.pendingAgentSetupId else { return }
+            managementState.pendingAgentSetupId = nil
+            withAnimation(Self.navTransition) {
+                selectedAgent = nil
+                section = .agents
+            }
+            setupSubject = .saved(pending)
+        }
+        .onPendingRequest(managementState.$pendingSetupSubject) {
+            resumeParkedSetupIfNeeded()
         }
         .sheet(isPresented: $isReordering) {
             AgentReorderSheet()
-                .environment(\.theme, themeManager.currentTheme)
+                .environment(\.theme, theme)
         }
         .onAppear {
             agentManager.refresh()
-            withAnimation(.easeOut(duration: 0.25).delay(0.05)) {
+            withAnimation(theme.motion.standard.delay(0.05)) {
                 hasAppeared = true
             }
-            consumeDeeplinkIfPossible()
             applyPendingRemoteAgentDetail()
+            applyPendingAgentDetail()
+            // The wizard parks itself here when it sends the user to another
+            // tab. Coming back rebuilds this view, so the publisher has
+            // already fired by now and the value has to be read directly.
+            resumeParkedSetupIfNeeded()
+            consumePendingTemplateImport()
+            routeSettingsLanding(highlightCoordinator.pending)
+        }
+        .onPendingRequest(managementState.$pendingTemplateImport) { consumePendingTemplateImport() }
+        .onReceive(managementState.$pendingTemplateShare) { pending in
+            // Templates mounts and opens Share for it.
+            guard pending != nil else { return }
+            withAnimation(Self.navTransition) {
+                selectedAgent = nil
+                selectedRemoteAgentId = nil
+                section = .templates
+            }
         }
         .onChange(of: agentManager.agents) { _, _ in
             // Agent list may load asynchronously after the view appears.
-            consumeDeeplinkIfPossible()
+            applyPendingAgentDetail()
         }
         .onChange(of: remoteAgentManager.remoteAgents) { _, _ in
             // Paired remote agents can load after the view appears; retry the
             // pending deep-link once the target record is known.
             applyPendingRemoteAgentDetail()
         }
-        .onReceive(managementState.$pendingRemoteAgentDetailId) { _ in
+        .onPendingRequest(managementState.$pendingRemoteAgentDetailId) {
             applyPendingRemoteAgentDetail()
         }
+        .onPendingRequest(managementState.$pendingAgentDetailId) {
+            applyPendingAgentDetail()
+        }
         .onChange(of: highlightCoordinator.pending) { _, pending in
-            // Settings-search landings target the grid (header / agent
-            // cards); pop any open detail so the anchored control is
-            // actually on screen to glow.
-            guard let pending, pending.hasPrefix("agents.") else { return }
-            withAnimation(Self.navTransition) {
-                selectedAgent = nil
-                selectedRemoteAgentId = nil
-            }
+            routeSettingsLanding(pending)
         }
         .onReceive(NotificationCenter.default.publisher(for: .agentDetailDeeplink)) { note in
             // Notification-tap deep-link router (spec §3.3). Resolves
@@ -250,93 +328,240 @@ struct AgentsView: View {
         }
     }
 
+    /// Settings-search landing router. Also invoked from `onAppear`: the
+    /// coordinator publishes the id BEFORE the Management tab switches, so a
+    /// cold-mounted Agents tab never sees the `onChange`.
+    private func routeSettingsLanding(_ pending: String?) {
+        guard let pending, pending.hasPrefix("agents.") else { return }
+        if (pending == "agents.description" || pending == "agents.avatar"
+            || AgentAdvancedSettingsLanding.matches(pending)),
+            let target = detailAgent ?? customAgents.first
+        {
+            let tabRaw = AgentAdvancedSettingsLanding.matches(pending) ? "advanced" : "configure"
+            selectedRemoteAgentId = nil
+            deeplinkTab = (target.id, tabRaw)
+            selectedAgent = target
+            NotificationCenter.default.post(
+                name: .agentDetailDeeplink, object: nil,
+                userInfo: ["agentId": target.id, "tab": tabRaw]
+            )
+            return
+        }
+        if let tabRaw = Self.customAgentLandingTabRaw(for: pending) {
+            // The Apple app groups and the skill allow-list live inside a
+            // custom agent's Abilities → Tools picker, not on the grid: route into the
+            // first custom agent's Tools tab (or keep the currently open
+            // custom agent) so the anchored group can scroll and glow.
+            // With no custom agent yet there is nothing to land on; the
+            // grid's onboarding CTA is the right place to be.
+            guard let target = Self.appleAppsLandingAgent(open: detailAgent, all: agentManager.agents) else {
+                withAnimation(Self.navTransition) {
+                    selectedAgent = nil
+                    selectedRemoteAgentId = nil
+                }
+                return
+            }
+            deeplinkTab = (target.id, tabRaw)
+            if detailAgent?.id == target.id {
+                // Already mounted: the detail view flips its own tab via
+                // the deeplink notification.
+                NotificationCenter.default.post(
+                    name: .agentDetailDeeplink, object: nil,
+                    userInfo: ["agentId": target.id, "tab": tabRaw]
+                )
+            } else {
+                withAnimation(Self.navTransition) {
+                    selectedRemoteAgentId = nil
+                    selectedAgent = target
+                }
+            }
+            return
+        }
+        // Publishing rows land on the Templates page, where the cards and
+        // their share sheet carry the anchors.
+        if pending.hasPrefix("agents.templates.") {
+            withAnimation(Self.navTransition) {
+                selectedAgent = nil
+                selectedRemoteAgentId = nil
+                section = .templates
+            }
+            return
+        }
+        // Other settings-search landings target the grid (header /
+        // agent cards); pop any open detail so the anchored control is
+        // actually on screen to glow.
+        withAnimation(Self.navTransition) {
+            selectedAgent = nil
+            selectedRemoteAgentId = nil
+        }
+    }
+
+    /// Detail tab raw value the `agents.appleApps*` landings open.
+    static let appleAppsLandingTabRaw = "capabilities"
+
+    /// Detail tab a custom-agent-only landing opens, or nil for grid landings.
+    static func customAgentLandingTabRaw(for pending: String) -> String? {
+        if pending.hasPrefix("agents.appleApps") || pending == "agents.skills" { return appleAppsLandingTabRaw }
+        if pending == "agents.toolApprovals" || pending == "agents.toolPolicies" { return appleAppsLandingTabRaw }
+        if pending == "agents.workflows" { return "workflows" }
+        if pending.hasPrefix("agents.sandbox.") { return "sandbox" }
+        if pending == "agents.automation.recentTasks" { return "automation" }
+        if pending == "agents.followUpSuggestions" || pending == "agents.model.locked"
+            || pending == "agents.emptyState" || pending == "agents.actionBar"
+        {
+            return "configure"
+        }
+        if pending == "agents.autoSpeak" { return "voice" }
+        return nil
+    }
+
+    /// Which custom agent an `agents.appleApps*` settings-search landing
+    /// should open: the custom agent already on screen, else the first
+    /// custom (non-built-in) agent in display order. `nil` when there is no
+    /// custom agent (the Default agent has no Apple app groups).
+    static func appleAppsLandingAgent(open: Agent?, all: [Agent]) -> Agent? {
+        if let open, !open.isBuiltIn { return open }
+        return all.first { !$0.isBuiltIn }
+    }
+
+    /// The id a lesson step points at this card by: the Planner, Courier
+    /// and Keeper by role, and the person's newest agent of their own.
+    static func lessonAnchor(for agent: Agent, in agents: [Agent]) -> String? {
+        switch agent.teammate {
+        case .planner?, .courier?, .keeper?:
+            return agent.teammate.map { "lessons.agent.\($0.rawValue)" }
+        case .scout?, .builder?:
+            return nil
+        case nil:
+            let newest = agents.filter { $0.teammate == nil }.max { $0.createdAt < $1.createdAt }
+            return newest?.id == agent.id ? "lessons.agent.newest" : nil
+        }
+    }
+
     // MARK: - Grid Content
 
     private var gridContent: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.space.s0) {
             headerView
-                .managerHeaderEntrance(hasAppeared: hasAppeared)
                 .settingsLandingAnchor("agents.overview")
 
-            // First-agent onboarding stays reachable as long as the user has no
-            // *local* agents — even if they've already paired a remote agent.
-            // That way the "Create Your First Agent" CTA never silently
-            // disappears just because someone else's agent is sitting in the
-            // grid. When both lists exist, we fall through to the normal grid.
-            if customAgents.isEmpty {
+            if section == .templates {
+                templatesContent
+                    .transition(.opacity)
+            } else if customAgents.isEmpty {
+                // First-agent onboarding stays reachable as long as the user has no
+                // *local* agents — even if they've already paired a remote agent.
+                // That way the "Create Your First Agent" CTA never silently
+                // disappears just because someone else's agent is sitting in the
+                // grid. When both lists exist, we fall through to the normal grid.
                 ScrollView {
-                    VStack(spacing: 24) {
+                    SettingsPageContent {
+                        unfinishedDraftRow
+                        builtInAgentRows
                         SettingsEmptyState(
                             icon: "theatermasks.fill",
-                            title: L("Create Your First Agent"),
-                            subtitle: L("Custom AI assistants with unique prompts, tools, and styles."),
+                            title: "Create Your First Agent",
+                            subtitle: "Custom AI assistants with unique prompts, tools, and styles.",
                             examples: [
-                                .init(
-                                    icon: "calendar",
-                                    title: L("Daily Planner"),
-                                    description: L("Manage your schedule")
-                                ),
-                                .init(
-                                    icon: "message.fill",
-                                    title: L("Message Assistant"),
-                                    description: L("Draft and send texts")
-                                ),
-                                .init(icon: "map.fill", title: L("Local Guide"), description: L("Find places nearby")),
+                                exampleAgent("calendar", L("Daily Planner"), L("Manage your schedule")),
+                                exampleAgent("message.fill", L("Message Assistant"), L("Draft and send texts")),
+                                exampleAgent("map.fill", L("Local Guide"), L("Find places nearby")),
                             ],
                             primaryAction: .init(
-                                title: L("Create Agent"),
+                                title: L("New Agent"),
                                 icon: "plus",
-                                handler: { isCreating = true }
+                                handler: { AgentCreatorLauncher.open(source: .agentsPage) }
                             ),
                             hasAppeared: hasAppeared
                         )
 
                         if !remoteAgents.isEmpty {
                             remoteAgentsSection
-                                .padding(.horizontal, 24)
-                                .padding(.bottom, 24)
                         }
                     }
                 }
                 .opacity(hasAppeared ? 1 : 0)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: Self.gridColumns, spacing: 20) {
-                        ForEach(Array(customAgents.enumerated()), id: \.element.id) { index, agent in
-                            AgentCard(
-                                agent: agent,
-                                isActive: agentManager.activeAgentId == agent.id,
-                                animationDelay: Double(index) * 0.05,
-                                hasAppeared: hasAppeared,
-                                onSelect: {
-                                    withAnimation(Self.navTransition) { selectedAgent = agent }
-                                },
-                                onDuplicate: { duplicateAgent(agent) },
-                                onDelete: { deleteAgent(agent) },
-                                onOpenDatabase: { openDatabase(for: agent) }
-                            )
-                            .gridDiffCell()
-                        }
-
-                        // Remote (paired) agents follow local ones with their own
-                        // "Remote" treatment. Tap → RemoteAgentDetailView; the
-                        // underlying chat plumbing lives in RemoteProviderManager
-                        // (created at pair time) so the chat window already lists
-                        // this agent in its picker.
-                        ForEach(Array(remoteAgents.enumerated()), id: \.element.id) { index, remote in
-                            remoteCardCell(remote: remote, indexInGrid: customAgents.count + index)
+                    SettingsPageContent {
+                        unfinishedDraftRow
+                        builtInAgentRows
+                        LazyVGrid(columns: Self.gridColumns, spacing: theme.libraryGridGap) {
+                            ForEach(Array(customAgents.enumerated()), id: \.element.id) { index, agent in
+                                AgentCard(
+                                    agent: agent,
+                                    isActive: agentManager.activeAgentId == agent.id,
+                                    animationDelay: Double(index) * 0.05,
+                                    hasAppeared: hasAppeared,
+                                    onSelect: {
+                                        withAnimation(Self.navTransition) { selectedAgent = agent }
+                                    },
+                                    onDuplicate: { duplicateAgent(agent) },
+                                    onSaveTemplate: { templateSourceAgent = agent },
+                                    needsSetup: setupState.needsSetup(agent.id),
+                                    onRunSetup: { setupSubject = .saved(agent.id) },
+                                    onDelete: { deleteAgent(agent) },
+                                    onOpenDatabase: { openDatabase(for: agent) },
+                                    onOpenSharing: { openSharing(for: agent) }
+                                )
+                                .lessonAnchor(Self.lessonAnchor(for: agent, in: customAgents), radius: theme.radius.large)
                                 .gridDiffCell()
+                            }
+
+                            // Remote (paired) agents follow local ones with their own
+                            // "Remote" treatment. Tap → RemoteAgentDetailView; the
+                            // underlying chat plumbing lives in RemoteProviderManager
+                            // (created at pair time) so the chat window already lists
+                            // this agent in its picker.
+                            ForEach(Array(remoteAgents.enumerated()), id: \.element.id) { index, remote in
+                                remoteCardCell(remote: remote, indexInGrid: customAgents.count + index)
+                                    .gridDiffCell()
+                            }
                         }
+                        .gridDiffAnimation(token: gridChangeToken)
+                        // Landing target for the "Agent Database" settings-search
+                        // entry: the grid glows, and each card's Database
+                        // status/menu shortcut is the direct entry point.
+                        .settingsLandingAnchor("agents.database")
                     }
-                    .padding(24)
-                    .gridDiffAnimation(token: gridChangeToken)
-                    // Landing target for the "Agent Database" settings-search
-                    // entry: the grid glows, and each card's Database
-                    // status/menu shortcut is the direct entry point.
-                    .settingsLandingAnchor("agents.database")
                 }
                 .opacity(hasAppeared ? 1 : 0)
             }
+        }
+    }
+
+    /// An onboarding example that opens the creator already asked to build it.
+    private func exampleAgent(_ icon: String, _ title: String, _ description: String) -> SettingsEmptyState.Example {
+        .init(icon: icon, title: title, description: description) {
+            AgentCreatorLauncher.open(brief: L("Make me a \(title) agent: \(description)."), source: .agentsPage)
+        }
+    }
+
+    /// "Continue" for a New Agent draft left unfinished, above the list.
+    @ViewBuilder
+    private var unfinishedDraftRow: some View {
+        if let draft = AgentCreatorLauncher.resumableDraft {
+            let name = draft.agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            HStack(spacing: theme.space.s12) {
+                AgentAvatarView(
+                    mascotId: draft.agent.avatar, name: name.isEmpty ? "?" : name,
+                    tint: theme.dataInk(seed: name), diameter: 32)
+                SettingsRowText {
+                    Text(name.isEmpty ? L("Untitled agent") : name)
+                } description: {
+                    Text("A new agent in progress. Nothing is created until you click Create Agent.", bundle: .module)
+                }
+                Spacer(minLength: theme.space.s8)
+                SettingsButton(.tertiary, L("Discard"), verbatim: true) {
+                    withAnimation(theme.motion.standard) { AgentCreatorLauncher.discard(draft) }
+                }
+                SettingsButton(.secondary, L("Continue"), icon: "arrow.right", verbatim: true) {
+                    AgentCreatorLauncher.resume(draft)
+                }
+            }
+            .padding(theme.space.s12)
+            .settingsChrome(.card)
+            .transition(.opacity)
         }
     }
 
@@ -351,21 +576,30 @@ struct AgentsView: View {
         }
     }
 
+    /// Opens `agent`'s detail view on its Sharing tab, from the card's Shared chip.
+    private func openSharing(for agent: Agent) {
+        deeplinkTab = (agent.id, "network")
+        withAnimation(Self.navTransition) {
+            selectedRemoteAgentId = nil
+            selectedAgent = agent
+        }
+    }
+
     /// Standalone "Paired Remote Agents" group rendered below the empty-state
     /// CTA when the user has zero local agents but does have remotes paired.
     /// Keeps remotes discoverable without obscuring the create-first-agent
     /// onboarding above.
     private var remoteAgentsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            HStack(spacing: theme.space.s6) {
                 Image(systemName: "antenna.radiowaves.left.and.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(theme.tertiaryText)
-                AgentSheetSectionLabel("Paired Remote Agents")
+                    .glyphSize(.footnote, weight: .semibold)
+                    .foregroundColor(theme.text.tertiary)
+                SettingsFieldLabel("Paired Remote Agents")
                 Spacer()
             }
 
-            LazyVGrid(columns: Self.gridColumns, spacing: 20) {
+            LazyVGrid(columns: Self.gridColumns, spacing: theme.libraryGridGap) {
                 ForEach(Array(remoteAgents.enumerated()), id: \.element.id) { index, remote in
                     remoteCardCell(remote: remote, indexInGrid: index)
                         .gridDiffCell()
@@ -399,35 +633,116 @@ struct AgentsView: View {
 
     // MARK: - Header
 
+    @ViewBuilder
     private var headerView: some View {
         let totalCount = customAgents.count + remoteAgents.count
-        return ManagerHeaderWithActions(
-            title: L("Agents"),
-            subtitle: L("Create custom assistant personalities with unique behaviors"),
-            count: totalCount == 0 ? nil : totalCount
-        ) {
-            HeaderIconButton("arrow.clockwise", help: "Refresh agents") {
-                agentManager.refresh()
-            }
-            if !customAgents.isEmpty {
-                HeaderIconButton("list.bullet.indent", help: "Reorder agents") {
-                    isReordering = true
+        switch section {
+        case .agents:
+            SettingsPageHeader(
+                title: "Agents",
+                subtitle: "Create custom assistant personalities with unique behaviors",
+                count: totalCount,
+                onRefresh: { agentManager.refresh() },
+                refreshHelp: "Refresh agents",
+                utilities: {
+                    if !customAgents.isEmpty {
+                        SettingsIconButton("list.bullet.indent", help: "Reorder agents") {
+                            isReordering = true
+                        }
+                    }
+                },
+                secondary: {
+                    SettingsButton(.secondary, "Templates", icon: AgentsSection.templates.icon) {
+                        withAnimation(Self.navTransition) { section = .templates }
+                    }
+                    .settingsLandingAnchor("agents.templates")
+                },
+                primary: {
+                    SettingsButton(.primary, "New Agent", icon: "plus") {
+                        AgentCreatorLauncher.open(source: .agentsPage)
+                    }
                 }
-            }
-            HeaderPrimaryButton("Create Agent", icon: "plus") {
-                isCreating = true
+            )
+        case .templates:
+            SettingsPageHeader(
+                title: "Templates",
+                subtitle: "Start a new agent from a ready-made setup, or share yours as a file or a page",
+                count: templateStore.allTemplates(kind: .agent).count,
+                onRefresh: { templateStore.reload() },
+                refreshHelp: "Refresh templates",
+                primary: {
+                    SettingsButton(.primary, "Add Template", icon: "plus", help: "Import Template") {
+                        openTemplateImport("")
+                    }
+                }
+            )
+            .settingsBackDestination(L("Agents"), verbatim: true) {
+                withAnimation(Self.navTransition) { section = .agents }
             }
         }
+    }
+
+    /// Orchestrator, Architect and Configurator, pinned above the agent grid,
+    /// then the Delegation page they and every agent share.
+    private var builtInAgentRows: some View {
+        VStack(alignment: .leading, spacing: theme.settingsSectionGap) {
+            ManagementChildLinks(
+                parent: .agents, title: L("Built-in"), tabs: [.orchestrator, .architect, .configurator]
+            )
+            .settingsLandingAnchor("agents.builtIn")
+            ManagementChildLinks(parent: .agents, title: L("Working Together"), tabs: [.delegation])
+        }
+    }
+
+    /// Templates tab body. Using a template builds an unsaved draft through
+    /// the same mapping `osaurus_config apply` uses and opens the Create
+    /// Agent sheet prefilled; unresolved requirements ride along as notices.
+    private var templatesContent: some View {
+        AgentTemplatesView(
+            columns: Self.gridColumns,
+            hasAppeared: hasAppeared,
+            onUse: { template in useTemplate(template) },
+            onImport: { openTemplateImport("") },
+            onImportText: { text in openTemplateImport(text) },
+            onRename: { template in templateToRename = template },
+            onVersionHistory: { template in templateHistory = template },
+            showSuccess: showSuccess,
+            showError: { message in _ = ToastManager.shared.error(L("Template"), message: message) }
+        )
+    }
+
+    /// Use Template: open the setup wizard on an UNSAVED draft. The agent
+    /// is created only when the wizard's Create Agent passes the readiness
+    /// check, so a template this Mac cannot honour never yields a broken
+    /// agent. The template's requested model stays on the draft even when it
+    /// is missing, so the Brain step can show it instead of silently falling
+    /// back; a `preferred` policy makes that step advisory.
+    private func useTemplate(_ template: AgentTemplate) {
+        var entry = template.resolvedEntry()
+        if case .available = template.modelResolution() {} else if let requested = template.agent.model.valueOrNil {
+            entry.model = .value(requested)
+        }
+        var draft = ConfigApplier.draftAgent(from: entry).agent
+        // The applier attaches a folder only when it can mint a bookmark;
+        // keep the author's path as a hint so the Working Folder step shows.
+        if let hint = entry.workingFolder.valueOrNil, draft.workingFolderPath == nil {
+            draft.workingFolderPath = (hint as NSString).expandingTildeInPath
+        }
+        if let actions = template.quickActions { draft.chatQuickActions = actions }
+        // Lets the setup check find the template's MCP servers and plugins,
+        // which add no tool names to the draft when missing here.
+        draft.sourceTemplateName = template.name
+        setupSubject = .draft(draft, template: template)
     }
 
     // MARK: - Success Toast
 
     private func showSuccess(_ message: String) {
-        withAnimation(theme.springAnimation()) {
+        withAnimation(theme.motion.springAnimation) {
             successMessage = message
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            withAnimation(theme.animationQuick()) {
+            withAnimation(theme.motion.quick) {
                 successMessage = nil
             }
         }
@@ -435,27 +750,80 @@ struct AgentsView: View {
 
     // MARK: - Deeplink
 
-    /// Auto-selects a non-built-in agent when the tab was opened with a
-    /// deeplink target (e.g. via the chat header's gear button). Runs at
-    /// most once per construction.
-    private func consumeDeeplinkIfPossible() {
-        guard let target = deeplinkAgentId,
-            consumedDeeplinkAgentId != target,
-            let agent = agentManager.agents.first(where: { $0.id == target }),
-            !agent.isBuiltIn
-        else { return }
-        consumedDeeplinkAgentId = target
-        withAnimation(Self.navTransition) {
-            selectedRemoteAgentId = nil
-            selectedAgent = agent
-        }
-    }
-
     /// Open a paired remote agent's detail view in response to a deep-link
     /// (`ManagementStateManager.pendingRemoteAgentDetailId`, e.g. from the chat
     /// empty-state gear). Mirrors `PluginsView.applyPendingPluginDetailRequest`:
     /// waits until the matching `RemoteAgent` record is known (the list can load
     /// after this view appears), then navigates and clears the request.
+    /// Reopen a wizard that stepped aside for another tab, with whatever
+    /// the user had already filled in.
+    private func resumeParkedSetupIfNeeded() {
+        guard case .agent(let parked)? = managementState.pendingSetupSubject else { return }
+        managementState.pendingSetupSubject = nil
+        withAnimation(Self.navTransition) {
+            selectedAgent = nil
+            section = .agents
+        }
+        setupSubject = parked
+    }
+
+    private func consumePendingTemplateImport() {
+        guard let pending = managementState.pendingTemplateImport, pending.kind == .agent else { return }
+        managementState.pendingTemplateImport = nil
+        withAnimation(Self.navTransition) {
+            selectedAgent = nil
+            section = .templates
+        }
+        guard templateImportText != nil || setupSubject != nil else {
+            openTemplateImport(pending.text, sourceHost: pending.sourceHost, registry: pending.registry)
+            return
+        }
+        // One sheet at a time: close what is up, then open the import.
+        closeTemplateImport()
+        setupSubject = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            openTemplateImport(pending.text, sourceHost: pending.sourceHost, registry: pending.registry)
+        }
+    }
+
+    private func openTemplateImport(
+        _ text: String, sourceHost: String? = nil, registry: RegistryImportSource? = nil
+    ) {
+        templateImportSourceHost = sourceHost
+        templateImportRegistry = registry
+        templateImportText = text
+    }
+
+    private func closeTemplateImport() {
+        templateImportText = nil
+        templateImportSourceHost = nil
+        templateImportRegistry = nil
+    }
+
+    /// Tells the registry an agent template from one of its links was
+    /// added, the same signed receipt a workflow install sends, and credits
+    /// the pages of the workflows it brought into the library.
+    private static func countInstall(_ registry: RegistryImportSource?, bundled: [Template]) {
+        guard let registry else { return }
+        Task { @MainActor in
+            let counted = await WorkflowShareService.shared.recordAgentInstall(registry, bundled: bundled)
+            for (id, value) in counted {
+                print("[WorkflowsRegistry] install receipt \(id.uuidString.lowercased()) counted=\(String(describing: value))")
+            }
+        }
+    }
+
+    private func applyPendingAgentDetail() {
+        guard let pendingId = managementState.pendingAgentDetailId,
+            let target = agentManager.agents.first(where: { $0.id == pendingId })
+        else { return }
+        managementState.pendingAgentDetailId = nil
+        withAnimation(Self.navTransition) {
+            selectedRemoteAgentId = nil
+            selectedAgent = target
+        }
+    }
+
     private func applyPendingRemoteAgentDetail() {
         guard let pendingId = managementState.pendingRemoteAgentDetailId else { return }
         guard remoteAgentManager.remoteAgent(for: pendingId) != nil else { return }
@@ -469,6 +837,17 @@ struct AgentsView: View {
     // MARK: - Actions
 
     private func deleteAgent(_ agent: Agent) {
+        // Belt and braces behind the card/detail gates: a shared agent must
+        // be unshared in its workspace before it can go, or teammates are
+        // left with a roster row nobody can reach.
+        if let address = agent.agentAddress,
+            !WorkspaceRosterStore.shared.workspacesSharing(agentAddress: address).isEmpty
+        {
+            ToastManager.shared.errorLocalized(
+                "Agent is shared", message: "Unshare it from its workspace before deleting."
+            )
+            return
+        }
         Task { @MainActor in
             let result = await agentManager.delete(id: agent.id)
             guard result.deleted else {
@@ -504,22 +883,7 @@ struct AgentsView: View {
             newName = "\(agent.name) Copy \(counter)"
         }
 
-        let duplicated = Agent(
-            id: UUID(),
-            name: newName,
-            description: agent.description,
-            systemPrompt: agent.systemPrompt,
-            themeId: agent.themeId,
-            defaultModel: agent.defaultModel,
-            temperature: agent.temperature,
-            maxTokens: agent.maxTokens,
-            chatQuickActions: agent.chatQuickActions,
-            chatGreeting: agent.chatGreeting,
-            chatSubtitle: agent.chatSubtitle,
-            isBuiltIn: false,
-            createdAt: Date(),
-            updatedAt: Date()
-        )
+        let duplicated = AgentManager.duplicateRecord(from: agent, name: newName)
 
         AgentStore.save(duplicated)
         agentManager.refresh()
@@ -538,10 +902,12 @@ struct AgentsView: View {
 // MARK: - Agent Card
 
 private struct AgentCard: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
     @ObservedObject private var agentManager = AgentManager.shared
-    private var scheduleManager = ScheduleManager.shared
-    private var watcherManager = WatcherManager.shared
+    @ObservedObject private var rosterStore = WorkspaceRosterStore.shared
+    private var eventManager = EventManager.shared
 
     let agent: Agent
     let isActive: Bool
@@ -549,11 +915,19 @@ private struct AgentCard: View {
     let hasAppeared: Bool
     let onSelect: () -> Void
     let onDuplicate: () -> Void
+    /// Snapshots the agent into the template library (Templates tab).
+    let onSaveTemplate: () -> Void
+    /// First-run setup still pending (`SetupStateStore`).
+    var needsSetup: Bool = false
+    /// Opens the Set Up Agent wizard for this agent.
+    var onRunSetup: () -> Void = {}
     let onDelete: () -> Void
     /// Opens the agent's detail view directly on the Database workspace
     /// (Knowledge › Database) — surfaced in the card menu so users can jump
     /// straight to their agent's data without hunting through tabs.
     let onOpenDatabase: () -> Void
+    /// Opens the agent's detail view on its Sharing tab (the Shared chip).
+    let onOpenSharing: () -> Void
 
     init(
         agent: Agent,
@@ -562,33 +936,33 @@ private struct AgentCard: View {
         hasAppeared: Bool,
         onSelect: @escaping () -> Void,
         onDuplicate: @escaping () -> Void,
+        onSaveTemplate: @escaping () -> Void,
+        needsSetup: Bool = false,
+        onRunSetup: @escaping () -> Void = {},
         onDelete: @escaping () -> Void,
-        onOpenDatabase: @escaping () -> Void
+        onOpenDatabase: @escaping () -> Void,
+        onOpenSharing: @escaping () -> Void
     ) {
+        self.onOpenSharing = onOpenSharing
+        self.needsSetup = needsSetup
+        self.onRunSetup = onRunSetup
         self.agent = agent
         self.isActive = isActive
         self.animationDelay = animationDelay
         self.hasAppeared = hasAppeared
         self.onSelect = onSelect
         self.onDuplicate = onDuplicate
+        self.onSaveTemplate = onSaveTemplate
         self.onDelete = onDelete
         self.onOpenDatabase = onOpenDatabase
     }
 
-    @State private var isHovered = false
     @State private var showDeleteConfirm = false
+    @State private var showDeleteBlockedByShare = false
 
-    private var agentColor: Color { agentColorFor(agent.name) }
+    private var agentColor: Color { theme.dataInk(seed: agent.name) }
 
-    private var scheduleCount: Int {
-        scheduleManager.scheduleCount(forAgentId: agent.id)
-    }
-
-    private var watcherCount: Int {
-        watcherManager.watcherCount(forAgentId: agent.id)
-    }
-
-    private var automationCount: Int { scheduleCount + watcherCount }
+    private var automationCount: Int { eventManager.eventCount(forAgentId: agent.id) }
 
     /// Number of explicitly-enabled tools. `nil` when the agent has never
     /// engaged the capability picker (legacy / fresh agent that uses the
@@ -598,144 +972,108 @@ private struct AgentCard: View {
     }
 
     var body: some View {
-        Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 12) {
-                    AgentAvatarView(
-                        mascotId: agent.avatar,
-                        name: agent.name,
-                        tint: agentColor,
-                        diameter: 36,
-                        customImageURL: agent.customAvatarURL
+        LibraryCard(
+            title: agent.name,
+            subtitle: agent.routingDescription.isEmpty ? L("No description") : agent.routingDescription,
+            subtitleIsPlaceholder: agent.routingDescription.isEmpty,
+            isSelected: isActive,
+            animationDelay: animationDelay,
+            hasAppeared: hasAppeared,
+            action: onSelect
+        ) {
+            AgentAvatarView(
+                mascotId: agent.avatar,
+                name: agent.name,
+                tint: agentColor,
+                diameter: 36,
+                customImageURL: agent.customAvatarURL
+            )
+        } badges: {
+            if isActive {
+                StatusChip(L("Active"), tone: .success)
+            }
+            if needsSetup {
+                StatusChip(
+                    L("Needs setup"),
+                    tone: .warning,
+                    help: L("Run Setup from the card menu to finish configuring this agent")
+                )
+            }
+            if !sharedWorkspaces.isEmpty {
+                StatusChipButton(
+                    L("Shared"),
+                    icon: "person.2",
+                    help: sharedChipHelp(sharedWorkspaces.map(\.name)),
+                    action: onOpenSharing
+                )
+            }
+        } content: {
+            LibraryCardPreview(text: agent.systemPrompt, placeholder: "No system prompt")
+        } footer: {
+            VStack(alignment: .leading, spacing: theme.space.s6) {
+                // Provenance sits on its own line above the stats: that band
+                // is the same width on every card, so a long template name
+                // can neither crowd the agent name nor squeeze the stat chips.
+                if let source = agent.sourceTemplateName, !source.isEmpty {
+                    StatusChip(
+                        L("From the \(source) template"),
+                        tint: theme.status.info.foreground,
+                        icon: "square.on.square.dashed",
+                        help: L("Created from the \(source) template")
                     )
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(agent.name)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(theme.primaryText)
-                                .lineLimit(1)
-
-                            if isActive {
-                                Text("Active", bundle: .module)
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundColor(theme.successColor)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        Capsule()
-                                            .fill(theme.successColor.opacity(0.12))
-                                    )
-                            }
-                        }
-
-                        // Always render the description line so card heights line
-                        // up across the grid — placeholder when the agent has none.
-                        Text(
-                            agent.description.isEmpty
-                                ? L("No description")
-                                : agent.description
-                        )
-                        .font(.system(size: 11))
-                        .foregroundColor(
-                            agent.description.isEmpty ? theme.tertiaryText : theme.secondaryText
-                        )
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Menu {
-                        Button(action: onSelect) {
-                            Label {
-                                Text("Open", bundle: .module)
-                            } icon: {
-                                Image(systemName: "arrow.right.circle")
-                            }
-                        }
-                        Button(action: onDuplicate) {
-                            Label {
-                                Text("Duplicate", bundle: .module)
-                            } icon: {
-                                Image(systemName: "doc.on.doc")
-                            }
-                        }
-                        Button(action: onOpenDatabase) {
-                            Label {
-                                Text("Open Database", bundle: .module)
-                            } icon: {
-                                Image(systemName: "cylinder.split.1x2")
-                            }
-                        }
-                        Divider()
-                        Button(role: .destructive) {
-                            showDeleteConfirm = true
-                        } label: {
-                            Label {
-                                Text("Delete", bundle: .module)
-                            } icon: {
-                                Image(systemName: "trash")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(theme.secondaryText)
-                            .frame(width: 24, height: 24)
-                            .background(
-                                Circle()
-                                    .fill(theme.tertiaryBackground)
-                            )
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .frame(width: 24)
                 }
-
-                // System-prompt preview slot — always 2-line tall to keep
-                // card rhythm uniform. Italic placeholder when empty.
-                if agent.systemPrompt.isEmpty {
-                    Text("No system prompt", bundle: .module)
-                        .font(.system(size: 12).italic())
-                        .foregroundColor(theme.tertiaryText)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Text(agent.systemPrompt)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
-                        .lineLimit(2)
-                        .lineSpacing(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                Spacer(minLength: 0)
                 compactStats
             }
-            .frame(maxWidth: .infinity, minHeight: 140, alignment: .top)
-            .padding(16)
-            .background(cardBackground)
-            .overlay(hoverGradient)
-            .overlay(alignment: .bottomTrailing) { hoverChevron }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(cardBorder)
-            .shadow(
-                color: Color.black.opacity(isHovered ? 0.08 : 0.04),
-                radius: isHovered ? 10 : 5,
-                x: 0,
-                y: isHovered ? 3 : 2
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-        .scaleEffect(isHovered ? 1.01 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovered)
-        .opacity(hasAppeared ? 1 : 0)
-        .offset(y: hasAppeared ? 0 : 20)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8).delay(animationDelay), value: hasAppeared)
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.15)) { isHovered = hovering }
+        } menu: {
+            Button(action: onSelect) {
+                Label {
+                    Text("Open", bundle: .module)
+                } icon: {
+                    Image(systemName: "arrow.right.circle")
+                }
+            }
+            Button(action: onDuplicate) {
+                Label {
+                    Text("Duplicate", bundle: .module)
+                } icon: {
+                    Image(systemName: "doc.on.doc")
+                }
+            }
+            Button(action: onSaveTemplate) {
+                Label {
+                    Text("Save as Template", bundle: .module)
+                } icon: {
+                    Image(systemName: "square.on.square.dashed")
+                }
+            }
+            Button(action: onRunSetup) {
+                Label {
+                    Text("Run Setup", bundle: .module)
+                } icon: {
+                    Image(systemName: "checklist")
+                }
+            }
+            Button(action: onOpenDatabase) {
+                Label {
+                    Text("Open Database", bundle: .module)
+                } icon: {
+                    Image(systemName: "cylinder.split.1x2")
+                }
+            }
+            Divider()
+            Button(role: .destructive) {
+                if sharedWorkspaces.isEmpty {
+                    showDeleteConfirm = true
+                } else {
+                    showDeleteBlockedByShare = true
+                }
+            } label: {
+                Label {
+                    Text("Delete", bundle: .module)
+                } icon: {
+                    Image(systemName: "trash")
+                }
+            }
         }
         .themedAlert(
             L("Delete Agent"),
@@ -747,63 +1085,40 @@ private struct AgentCard: View {
             primaryButton: .destructive(L("Delete"), action: onDelete),
             secondaryButton: .cancel(L("Cancel"))
         )
+        .themedAlert(
+            L("Agent is shared"),
+            isPresented: $showDeleteBlockedByShare,
+            message: String(
+                format: L(
+                    "\"%@\" is shared with %@. Unshare it from the workspace first, then delete it. Teammates lose access when it's unshared."
+                ),
+                agent.name,
+                ListFormatter.localizedString(byJoining: sharedWorkspaces.map(\.name))
+            ),
+            primaryButton: sharedWorkspaces.count == 1
+                ? .primary(L("Open workspace"), action: {
+                    if let workspace = sharedWorkspaces.first {
+                        RemoteAgentWorkspaceAttribution.openWorkspace(id: workspace.id)
+                    }
+                })
+                : .primary(L("OK"), action: {}),
+            secondaryButton: sharedWorkspaces.count == 1 ? .cancel(L("OK")) : nil
+        )
     }
 
-    // MARK: - Card Background
-
-    private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(theme.cardBackground)
-    }
-
-    private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .strokeBorder(
-                isHovered
-                    ? agentColor.opacity(0.25)
-                    : (isActive ? agentColor.opacity(0.3) : theme.cardBorder),
-                lineWidth: isActive || isHovered ? 1.5 : 1
-            )
-    }
-
-    private var hoverGradient: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(
-                LinearGradient(
-                    colors: [
-                        agentColor.opacity(isHovered ? 0.06 : 0),
-                        Color.clear,
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .allowsHitTesting(false)
-            .animation(.easeOut(duration: 0.15), value: isHovered)
+    /// Workspaces this agent is shared into; delete is refused while any.
+    private var sharedWorkspaces: [OsaurusRouterWorkspaceSummary] {
+        AgentSharedWithSection.sharedWorkspaces(for: agent, rosterStore: rosterStore)
     }
 
     // MARK: - Compact Stats
 
-    /// Always-on metadata strip. Builds the chips eagerly so we can intersperse
-    /// `statDot` separators without nested `if` chains.
     private var compactStats: some View {
-        HStack(spacing: 0) {
-            let chips = buildStatChips()
-            ForEach(Array(chips.enumerated()), id: \.offset) { index, chip in
-                if index > 0 { statDot }
-                statItem(icon: chip.icon, text: chip.text)
-            }
-            Spacer(minLength: 0)
-        }
+        LibraryStatRow(stats: buildStatChips())
     }
 
-    private struct StatChip {
-        let icon: String
-        let text: String
-    }
-
-    private func buildStatChips() -> [StatChip] {
-        var chips: [StatChip] = []
+    private func buildStatChips() -> [LibraryStat] {
+        var chips: [LibraryStat] = []
 
         // Model: always shown, "Default" when the agent inherits the global one.
         let modelText = agent.defaultModel.map(formatModelName) ?? L("Default")
@@ -820,7 +1135,7 @@ private struct AgentCard: View {
             chips.append(.init(icon: "wrench.and.screwdriver", text: "\(count) · \(modeLabel)"))
         }
 
-        // Automation: schedules + watchers, shown when non-zero.
+        // Automation: events targeting this agent, shown when non-zero.
         if automationCount > 0 {
             chips.append(.init(icon: "clock.badge.checkmark", text: "\(automationCount)"))
         }
@@ -839,39 +1154,6 @@ private struct AgentCard: View {
 
         return chips
     }
-
-    private func statItem(icon: String, text: String) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: icon)
-                .font(.system(size: 9, weight: .medium))
-            Text(text)
-                .font(.system(size: 10, weight: .medium))
-                .lineLimit(1)
-        }
-        .foregroundColor(theme.tertiaryText)
-    }
-
-    private var statDot: some View {
-        Circle()
-            .fill(theme.tertiaryText.opacity(0.4))
-            .frame(width: 3, height: 3)
-            .padding(.horizontal, 8)
-    }
-
-    /// Subtle "open" affordance that fades in on hover. Pinned to the
-    /// card's bottom-trailing corner so it never collides with the menu.
-    private var hoverChevron: some View {
-        Image(systemName: "arrow.up.right")
-            .font(.system(size: 10, weight: .bold))
-            .foregroundColor(agentColor)
-            .frame(width: 22, height: 22)
-            .background(Circle().fill(agentColor.opacity(0.12)))
-            .padding(10)
-            .opacity(isHovered ? 1 : 0)
-            .scaleEffect(isHovered ? 1 : 0.85)
-            .allowsHitTesting(false)
-            .animation(.easeOut(duration: 0.15), value: isHovered)
-    }
 }
 
 // MARK: - Detail Tab
@@ -884,11 +1166,17 @@ private enum DetailTab: String, CaseIterable {
     /// configuration stays in the specialist tabs it links to.
     case abilities
     case capabilities
+    /// The installed workflows this custom agent may call, each opt-in.
+    /// Hidden for the Architect, which never calls workflows.
+    case workflows
     /// Per-agent subagent helpers (Computer Use, spawn, image) and their
     /// inline config, bound to `AgentSettings`. Custom agents only — the built-in
     /// Default agent has no detail view, so it never configures subagents here.
     case subagents
-    case customization
+    /// Abilities → Voice: auto-speak and the agent's own voice.
+    case voice
+    /// Response metrics, generation overrides and the Danger Zone.
+    case advanced
     case network
     /// Host-side "who can reach this agent" surface. Lists the access keys /
     /// invites granted to remote peers, their inbound usage, and a Revoke
@@ -929,120 +1217,89 @@ private enum DetailTab: String, CaseIterable {
         return (tab, route.databaseSection)
     }
 
+    /// The page's name: its header tab, or its Abilities sub-tab.
     var label: String {
         switch self {
-        case .configure: return L("Configure")
+        case .configure: return L("General")
         case .abilities: return L("Overview")
         case .capabilities: return L("Tools")
+        case .workflows: return L("Workflows")
         case .subagents: return L("Subagents")
-        case .customization: return L("Appearance")
-        case .network: return L("Network")
-        case .connections: return L("Remote Connections")
+        case .voice: return L("Voice")
+        case .advanced: return L("Advanced")
+        case .network: return L("Sharing")
+        case .connections: return L("Guests")
         case .channels: return L("Channels")
         case .sandbox: return L("Sandbox")
-        case .automation: return L("Automation")
+        case .automation: return L("Automations")
+        case .memory: return L("Memory")
+        case .database: return L("Database")
+        }
+    }
+}
+
+/// The agent page's header tabs. Abilities holds Tools, Subagents, Sandbox,
+/// Voice and plugins as sub-tabs; Sharing holds Guests and Channels.
+private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
+    case general, abilities, sharing, automations, memory, database, advanced
+
+    var title: String {
+        switch self {
+        case .general: return L("General")
+        case .abilities: return L("Abilities")
+        case .advanced: return L("Advanced")
+        case .sharing: return L("Sharing")
+        case .automations: return L("Automations")
         case .memory: return L("Memory")
         case .database: return L("Database")
         }
     }
 
-    var icon: String {
-        switch self {
-        case .configure: return "gear"
-        case .abilities: return "switch.2"
-        case .capabilities: return "wrench.and.screwdriver"
-        case .subagents: return "person.2.wave.2"
-        case .customization: return "paintpalette.fill"
-        case .network: return "network"
-        case .connections: return "person.2.badge.key"
-        case .channels: return "bubble.left.and.bubble.right"
-        case .sandbox: return "shippingbox"
-        case .automation: return "clock.badge.checkmark"
-        case .memory: return "brain.head.profile"
-        case .database: return "cylinder.split.1x2"
+    init(_ tab: AgentTab) {
+        switch tab {
+        case .builtIn(.configure): self = .general
+        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
+            .builtIn(.sandbox), .builtIn(.voice), .plugin, .failedPlugin:
+            self = .abilities
+        case .builtIn(.advanced): self = .advanced
+        case .builtIn(.network), .builtIn(.connections), .builtIn(.channels): self = .sharing
+        case .builtIn(.automation): self = .automations
+        case .builtIn(.memory): self = .memory
+        case .builtIn(.database): self = .database
         }
     }
 
-    var helperText: String {
+    /// The page a tab opens on.
+    var root: AgentTab {
         switch self {
-        case .configure: return L("Identity, model, and behavior overrides.")
-        case .abilities:
-            return L(
-                "Everything this agent can do. Context impact updates as you turn abilities on or off."
-            )
-        case .capabilities:
-            return L("Pick which tools this agent can use. Skills come from the shared library and are always available.")
-        case .subagents:
-            return L(
-                "Let this agent delegate work — control your Mac, hand tasks to other agents, or generate images."
-            )
-        case .customization: return L("Avatar, empty state, and visual theme.")
-        case .network: return L("Bonjour discovery and relay tunnel.")
-        case .connections:
-            return L("Peers granted access to this agent — usage and revocation.")
-        case .channels:
-            return L(
-                "Where this agent replies on Discord, Slack, Telegram, and iMessage — and where it may start messages of its own."
-            )
-        case .sandbox: return L("Sandboxed code execution.")
-        case .automation: return L("Schedules and file watchers for autonomous behavior.")
-        case .memory: return L("Conversation history, pinned facts, and episode summaries.")
-        case .database:
-            return L("Everything this agent stores — browse tables, saved views, and history.")
+        case .general: return .builtIn(.configure)
+        case .abilities: return .builtIn(.abilities)
+        case .advanced: return .builtIn(.advanced)
+        case .sharing: return .builtIn(.network)
+        case .automations: return .builtIn(.automation)
+        case .memory: return .builtIn(.memory)
+        case .database: return .builtIn(.database)
         }
     }
 }
 
-// MARK: - Detail Tab Groups
+/// One Abilities sub-tab: Overview, Tools, Workflows, Subagents, Sandbox, or a plugin.
+/// The list is built per agent, so `allCases` is empty and callers pass it.
+private struct AbilitiesPage: AnimatedTabItem {
+    let tab: AgentTab
+    let title: String
 
-/// Top-level navigation groups for the agent detail view. Five stable,
-/// plain-language buckets replace the old flat strip of 14+ tabs; agent
-/// plugins (and failed plugins) join the Abilities group.
-private enum DetailTabGroup: String, CaseIterable {
-    case general
-    case abilities
-    case connections
-    case automation
-    case knowledge
+    static var allCases: [AbilitiesPage] { [] }
+}
 
-    var label: String {
+extension AgentDatabaseSection: AnimatedTabItem {
+    var title: String {
         switch self {
-        case .general: return L("General")
-        case .abilities: return L("Abilities")
-        case .connections: return L("Connections")
-        case .automation: return L("Automation")
-        // Labeled "Memory" (the group holds the Memory and Database tabs)
-        // so it can't be confused with the knowledge-collections feature,
-        // which lives in Abilities and in the main window's Knowledge
-        // section.
-        case .knowledge: return L("Memory")
+        case .overview: return L("Overview")
+        case .tables: return L("Tables")
+        case .savedViews: return L("Saved Views")
+        case .history: return L("History")
         }
-    }
-
-    var icon: String {
-        switch self {
-        case .general: return "gear"
-        case .abilities: return "wrench.and.screwdriver"
-        case .connections: return "network"
-        case .automation: return "clock.badge.checkmark"
-        case .knowledge: return "brain.head.profile"
-        }
-    }
-
-    /// Built-in tabs that live inside this group, in display order.
-    var builtInTabs: [DetailTab] {
-        switch self {
-        case .general: return [.configure, .customization]
-        case .abilities: return [.abilities, .capabilities, .subagents, .sandbox]
-        case .connections: return [.network, .connections, .channels]
-        case .automation: return [.automation]
-        case .knowledge: return [.memory, .database]
-        }
-    }
-
-    /// The group that hosts `tab`.
-    static func group(for tab: DetailTab) -> DetailTabGroup {
-        allCases.first { $0.builtInTabs.contains(tab) } ?? .general
     }
 }
 
@@ -1063,13 +1320,8 @@ struct AgentDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var agentManager = AgentManager.shared
-    private let scheduleManager = ScheduleManager.shared
-    private let watcherManager = WatcherManager.shared
-    /// Reference held for the "Enable Relay" alert callback only.
-    /// Tunnel-status observation lives in `AgentDetailRelaySection` /
-    /// `AgentRelayBaseURLProvider` so this view doesn't re-render on
-    /// every relay heartbeat.
-    private let relayManager = RelayTunnelManager.shared
+    @ObservedObject private var recentFolders = RecentFoldersStore.shared
+    private let eventManager = EventManager.shared
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
@@ -1101,14 +1353,14 @@ struct AgentDetailView: View {
         self.onSwitchAgent = onSwitchAgent
         self.onSwitchRemoteAgent = onSwitchRemoteAgent
         self.showSuccess = showSuccess
-        // Seed the inner tab at construction so a deep-link (e.g. the What's New
-        // "Open Subagent settings" CTA) lands on the right tab even on a cold
+        // Seed the inner tab at construction so a deep-link (e.g. to the
+        // Subagents tab) lands on the right tab even on a cold
         // window open, where a post-mount notification would race the view.
         // Legacy database-surface raws (`home` / `schema` / `data` / `views` /
         // `activity`) resolve to the Database tab plus a workspace section.
         let resolved = initialTab.flatMap(DetailTab.fromDeeplink)
         _selectedTab = State(initialValue: .builtIn(resolved?.tab ?? .configure))
-        _pendingDatabaseSection = State(initialValue: resolved?.dbSection)
+        _databaseSection = State(initialValue: resolved?.dbSection ?? .overview)
     }
 
     // MARK: - Editable State
@@ -1118,9 +1370,15 @@ struct AgentDetailView: View {
     @State private var systemPrompt: String = ""
     @State private var temperature: String = ""
     @State private var maxTokens: String = ""
-    @State private var selectedThemeId: UUID?
+    @State private var generationSettings: AgentGenerationSettings?
+    @State private var claudeCodeConfig: ClaudeCodeAgentConfig = .default
+    @State private var agentRuntime: AgentRuntime = .builtIn
+    @ObservedObject private var harnessRuntimeStore = HarnessRuntimeStore.shared
     @State private var chatQuickActions: [AgentQuickAction]?
+    @State private var chatQuickActionsHidden: Bool?
     @State private var editingQuickActionId: UUID?
+    @State private var pickingQuickActionIconId: UUID?
+    @State private var showResetQuickActionsConfirm = false
     @State private var pluginInstructionsMap: [String: String] = [:]
     /// Positive-polarity local mirrors of `Agent.toolsEnabled` /
     /// `Agent.memoryEnabled` (default true). The Abilities overview cards
@@ -1145,10 +1403,31 @@ struct AgentDetailView: View {
     /// overview binds individual cards to these; `saveAgent` folds
     /// them back into the persisted `AgentSettings` block.
     @State private var renderChartEnabled: Bool = false
+    /// Specialist (`calculate`, redaction pair) and agent-loop
+    /// (`todo`+`complete`, `clarify`, `share_artifact`) tool gates.
+    @State private var calculatorEnabled: Bool = false
+    /// Code Mode as the user set it; nil until they choose (`Agent.codeModeOn`).
+    @State private var codeModeChoice: Bool?
+    @State private var redactionToolsEnabled: Bool = false
+    @State private var taskChecklistEnabled: Bool = true
+    @State private var clarifyEnabled: Bool = true
+    @State private var artifactsEnabled: Bool = true
+    @State private var skillsEnabled: Bool = false
+    /// The working folder is read only (`AgentSettings.workingFolderReadOnly`).
+    @State private var workingFolderReadOnly: Bool = false
+    @State private var showResponseMetrics: Bool = false
     @State private var speakEnabled: Bool = false
+    /// "Phone Calls": the agent may have the call tools (`AgentCallPolicy`).
+    @State private var phoneCallsEnabled: Bool = true
+    /// "Call You": the agent may ring the user's iPhone on its own (`AgentCallPolicy`, kept
+    /// outside the agent's settings).
+    @State private var callYouEnabled: Bool = false
+    /// "Calls a Day": the agent's limit on calls in any 24 hours, arranged ones included.
+    @State private var callsPerDay: Int = AgentCallPolicy.defaultDailyCap
     @State private var searchMemoryEnabled: Bool = false
     /// Native `web_search` gate — default ON (free providers need no setup).
     @State private var webSearchEnabled: Bool = true
+    @State private var followUpEnabled: Bool = true
     /// Per-agent follow-up model override (only active while the global switch
     /// is on). Empty inherits the shared core model. Model-only by design — a
     /// per-agent suggester prompt would bust the chat model's KV cache.
@@ -1175,18 +1454,12 @@ struct AgentDetailView: View {
     private var spawnDelegationEnabled: Bool { subagentToggles[.spawn] ?? false }
     private var imageEnabled: Bool { subagentToggles[.image] ?? false }
     private var videoEnabled: Bool { subagentToggles[.video] ?? false }
-    private var appleScriptEnabled: Bool { subagentToggles[.appleScript] ?? false }
-    /// Per-agent `spawn_agent` allow-list (which agents this agent may spawn).
-    /// Mirrored from / into `AgentSettings.spawnableAgentIDs`; empty hides the
-    /// `spawn_agent` tool.
+    /// Per-agent delegation allow-list (which agents this agent may hand work
+    /// to). Mirrored from / into `AgentSettings.spawnableAgentIDs`.
     @State private var spawnableAgentIDs: [UUID] = []
-    /// Per-agent `spawn_model` allow-list (raw model ids this agent may spawn).
-    /// Mirrored from / into `AgentSettings.spawnableModelNames`; empty hides the
-    /// `spawn_model` tool.
-    @State private var spawnableModelNames: [String] = []
-    /// Per-agent "when/how to use" notes keyed by spawnable model id. Mirrored
-    /// from / into `AgentSettings.spawnableModelNotes`; pruned to the pool on save.
-    @State private var spawnableModelNotes: [String: String] = [:]
+    /// Per-agent shared workspace agents this agent may delegate to. Mirrored
+    /// from / into `AgentSettings.spawnableWorkspaceAgents`.
+    @State private var spawnableWorkspaceAgents: [WorkspaceAgentRef] = []
     /// Per-agent autonomy ceiling for Computer Use (PR2). `nil` means no
     /// ceiling. Mirrored from / into `AgentSettings.computerUseCeiling`.
     @State private var computerUseCeiling: AutonomyCeiling? = nil
@@ -1204,12 +1477,6 @@ struct AgentDetailView: View {
     @State private var imageEditModelId: String? = nil
     @State private var textToVideoTarget: MediaModelTarget? = nil
     @State private var imageToVideoTarget: MediaModelTarget? = nil
-    /// Per-agent AppleScript model bundle id (`nil` resolves to the first
-    /// installed catalog model at run time) and execution mode (confirm each
-    /// script vs auto-run with a warning). Mirrored from / into
-    /// `AgentSettings.appleScriptModelId` / `appleScriptExecutionMode`.
-    @State private var appleScriptModelId: String? = nil
-    @State private var appleScriptExecutionMode: AppleScriptExecutionMode = .default
     /// Per-agent delegation permissions (spawn / image) + spawn budgets. Mirrored
     /// from / into `AgentSettings`.
     @State private var subagentPermissions: SubagentPermissionDefaults = SubagentPermissionDefaults()
@@ -1220,7 +1487,6 @@ struct AgentDetailView: View {
     @State private var loadedSubagentPermissions: SubagentPermissionDefaults =
         SubagentPermissionDefaults()
     @State private var subagentBudgets: SubagentBudgets = SubagentBudgets()
-    @State private var spawnToolAccess: SpawnToolAccess = .none
     /// Per-agent subagent model overrides keyed by capability id (computer_use /
     /// spawn). Empty/absent = inherit the kind's default model.
     /// Mirrored from / into `AgentSettings.subagentModelOverrides`.
@@ -1269,11 +1535,12 @@ struct AgentDetailView: View {
             }
         )
     }
-    /// Display mirror of `Agent.hostWorkspacePath`. Drives the Host Files row
-    /// so the selected folder updates immediately after the user picks/clears
-    /// it (the persisted bookmark on `Agent.hostWorkspaceBookmark` is the real
-    /// grant). `nil` means no host folder is granted.
-    @State private var hostWorkspacePath: String? = nil
+    /// Display mirror of `Agent.workingFolderPath`. Drives the Working Folder
+    /// row so the selected folder updates immediately after the user
+    /// picks/clears it (the persisted bookmark on
+    /// `Agent.workingFolderBookmark` is the real grant). `nil` means the
+    /// agent has no working folder.
+    @State private var workingFolderPath: String? = nil
     /// One live startup-context estimate shared by every Abilities sub-tab.
     /// Specialist editors report local values here before persistence lands.
     @State private var abilityContextPreview: AgentAbilityContextPreview?
@@ -1281,6 +1548,9 @@ struct AgentDetailView: View {
     @State private var abilityContextDeltaDismissTask: Task<Void, Never>?
     @State private var abilityPreviewToolMode: ToolSelectionMode?
     @State private var abilityPreviewToolNames: Set<String>?
+    @State private var abilityPreviewAppleApps: Set<AppleApp>?
+    @Environment(\.settingsLandingPending) private var settingsLandingPending
+    @State private var renderedSettingsAnchors: Set<String> = []
     @State private var abilityPreviewAutonomousConfig: AutonomousExecConfig?
     @State private var abilityPreviewRegistryRevision = 0
     /// Editable mirror of `AutonomousExecConfig.sandboxAllowedDomains`
@@ -1335,16 +1605,12 @@ struct AgentDetailView: View {
 
     /// Drives the share-agent sheet (cross-device deeplink invite flow).
     @State private var showingShareSheet: Bool = false
-
-    /// Local UI state: which tabs the user has dropped into the "Advanced" disclosure
-    /// of the Configure tab. Persists only for the lifetime of this view (intentional —
-    /// the disclosure defaults to collapsed each time the agent is opened so the
-    /// primary settings always greet the user first).
-    @State private var showAdvancedSettings: Bool = false
-
+    /// Drives the Save as Template sheet from the share menu.
+    @State private var showingSaveTemplateSheet: Bool = false
     // MARK: - UI State
 
     @State private var selectedTab: AgentTab = .builtIn(.configure)
+    @State private var scrollerGutter = SettingsScrollerGutter()
     /// Optional saved-view name to focus when the user lands on the
     /// Database workspace via the notification deep-link (spec §3.3).
     /// Passed through to `DatabaseWorkspaceView`, which uses it as an
@@ -1360,26 +1626,28 @@ struct AgentDetailView: View {
     /// the deep-link raw tab value (legacy `home` / `schema` / `data` /
     /// `views` / `activity` map to sections). Cleared once the user
     /// navigates away so manual re-entry lands on the default section.
-    @State private var pendingDatabaseSection: AgentDatabaseSection? = nil
+    @State private var databaseSection: AgentDatabaseSection = .overview
+    @State private var abilitiesRowWidth: CGFloat = 0
+    @State private var abilitiesTabsWidth: CGFloat = 0
+    @State private var abilitiesContextWidth: CGFloat = 0
     @State private var saveIndicator: String?
     @State private var saveDebounceTask: Task<Void, Never>?
     @State private var showDeleteConfirm = false
-    @State private var showRelayConfirmation = false
-    @State private var copiedRelayURL = false
+    /// Delete was requested while the agent is shared with a workspace:
+    /// explains that it has to be unshared first instead of confirming.
+    @State private var showDeleteBlockedByShare = false
+    /// Observed so the delete gate follows roster changes (share / unshare
+    /// from anywhere).
+    @ObservedObject private var rosterStore = WorkspaceRosterStore.shared
     @State private var copiedRouteURL: String?
     @State private var pickerItems: [ModelPickerItem] = []
-    @State private var showModelPicker = false
-    @State private var showFollowUpModelPicker = false
     @State private var selectedModel: String?
-    @State private var showCreateSchedule = false
-    @State private var showCreateWatcher = false
+    @State private var eventEditor: EventEditorRequest?
     @State private var pinnedFacts: [PinnedFact] = []
     @State private var episodes: [Episode] = []
     @State private var sessionTurnCounts: [UUID: Int] = [:]
     @State private var showAllSummaries = false
     @State private var isInitialLoadComplete = false
-    @State private var agentSecrets: [AgentSecretEntry] = []
-    @State private var editingSecretEntryId: AgentSecretEntry.ID?
 
     /// Pending plugin id for the failed-plugin Retry / Uninstall
     /// confirmation alerts. Kept separate so the two destructive
@@ -1400,8 +1668,7 @@ struct AgentDetailView: View {
     /// Per-agent slices of the cross-manager data this detail screen
     /// renders. Refreshed by `refreshDetailCaches()` so the body
     /// doesn't have to re-filter the source arrays on every publish.
-    @State private var linkedSchedules: [Schedule] = []
-    @State private var linkedWatchers: [Watcher] = []
+    @State private var linkedEvents: [OsaurusEvent] = []
     @State private var chatSessions: [ChatSessionData] = []
     @State private var agentPlugins: [PluginManager.LoadedPlugin] = []
     @State private var agentFailedPlugins: [PluginManager.FailedPlugin] = []
@@ -1410,15 +1677,14 @@ struct AgentDetailView: View {
         agentManager.agent(for: agent.id) ?? agent
     }
 
-    private var agentColor: Color { agentColorFor(name) }
+    private var agentColor: Color { theme.dataInk(seed: name) }
 
     /// Recompute the per-agent caches consumed by the tab strip and
     /// sub-sections. Called from `.onAppear`, `.onChange(of: agent.id)`,
-    /// `loadedPluginsRefreshNonce` flips, and the `.schedulesChanged` /
-    /// `.watchersChanged` notifications.
+    /// `loadedPluginsRefreshNonce` flips, and the `.eventsChanged`
+    /// notification; `chatSessions` also follows `$sessions`.
     private func refreshDetailCaches() {
-        linkedSchedules = scheduleManager.schedules.filter { $0.agentId == agent.id }
-        linkedWatchers = watcherManager.watchers.filter { $0.agentId == agent.id }
+        linkedEvents = eventManager.events(targeting: agent.id)
         chatSessions = ChatSessionsManager.shared.sessions(for: agent.id)
         agentPlugins = PluginManager.shared.plugins.filter(pluginAppearsInAgentDetailTabs)
         agentFailedPlugins = PluginManager.shared.failedPlugins.values
@@ -1461,6 +1727,17 @@ struct AgentDetailView: View {
         return hasConfig || hasInstructions || hasSecrets
     }
 
+    /// The Tools picker hosts every Apple app group, so it is the landing
+    /// target for the group row and for each per-app catalog row. One anchor
+    /// id at a time (stacked `.id()`s would shadow each other): whichever
+    /// `agents.appleApps*` id is pending, else the group id.
+    private var appleAppsLandingAnchorId: String {
+        if let pending = settingsLandingPending, pending.hasPrefix("agents.appleApps") {
+            return pending
+        }
+        return "agents.appleApps"
+    }
+
     @ViewBuilder
     private var tabContent: some View {
         switch selectedTab {
@@ -1468,19 +1745,23 @@ struct AgentDetailView: View {
             AgentCapabilityManagerView(
                 agentId: agent.id,
                 onDismiss: nil,
-                onSelectionChanged: { mode, names in
+                onSelectionChanged: { mode, names, appleApps in
                     abilityPreviewToolMode = mode
                     abilityPreviewToolNames = names
+                    abilityPreviewAppleApps = appleApps
                 }
             )
                 .environment(\.theme, themeManager.currentTheme)
+                // Built-in Apple apps live in this picker (one group per
+                // app); the `agents.appleApps[.<app>]` catalog rows land here.
+                .settingsLandingAnchor(appleAppsLandingAnchorId)
                 .id(selectedTab)
         case .builtIn(.database):
             DatabaseWorkspaceView(
                 agentId: agent.id,
                 isEnabled: dbEnabled,
                 isRemoteProvider: isUsingRemoteProvider,
-                initialSection: pendingDatabaseSection,
+                section: $databaseSection,
                 initialTableName: pendingFocusedTableName,
                 initialViewName: pendingFocusedViewName,
                 isBundleBusy: isBundleBusy,
@@ -1497,18 +1778,40 @@ struct AgentDetailView: View {
         default:
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    SettingsPageContent {
                         scrollableTabContent
                     }
-                    .padding(24)
-                    .id(selectedTab)
+                    .measuresScrollerGutter($scrollerGutter)
                 }
+                .measuresScrollerGutterViewport($scrollerGutter)
+                .id(selectedTab)
                 .animation(nil, value: selectedTab)
+                .onPreferenceChange(SettingsLandingAnchorsKey.self) { anchors in
+                    renderedSettingsAnchors = anchors
+                    scrollToSettingsLanding(settingsLandingPending, proxy: proxy)
+                }
+                .onChange(of: settingsLandingPending) { _, pending in
+                    scrollToSettingsLanding(pending, proxy: proxy)
+                }
+                .onAppear {
+                    scrollToSettingsLanding(settingsLandingPending, proxy: proxy)
+                }
                 .onChange(of: scrollToToolsNonce) { _, _ in
-                    withAnimation(.easeInOut(duration: 0.3)) {
+                    withAnimation(theme.motion.standard) {
                         proxy.scrollTo(Self.toolsToggleScrollId, anchor: .center)
                     }
                 }
+            }
+        }
+    }
+
+    /// Use the same rendered-anchor contract as SettingsPage. Expanding Advanced
+    /// adds its anchors after navigation; wait for layout before positioning.
+    private func scrollToSettingsLanding(_ id: String?, proxy: ScrollViewProxy) {
+        guard let id, id.hasPrefix("agents."), renderedSettingsAnchors.contains(id) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            withAnimation(theme.motion.standard) {
+                proxy.scrollTo(id, anchor: .center)
             }
         }
     }
@@ -1517,39 +1820,44 @@ struct AgentDetailView: View {
     /// same compact control visible for built-in and plugin tabs in the group.
     private var isAbilitiesGroupSelected: Bool {
         switch selectedTab {
-        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.subagents),
-            .builtIn(.sandbox), .plugin, .failedPlugin:
+        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
+            .builtIn(.sandbox), .builtIn(.voice), .plugin, .failedPlugin:
             return true
         default:
             return false
         }
     }
 
+    /// Capabilities and Database scroll inside their own tables; every other
+    /// tab scrolls in `tabContent`'s shared ScrollView.
+    private var tabUsesSharedScroll: Bool {
+        switch selectedTab {
+        case .builtIn(.capabilities), .builtIn(.database): return false
+        default: return true
+        }
+    }
+
     private var bodyCore: some View {
-        VStack(spacing: 0) {
-            detailHeaderBar
+        VStack(spacing: theme.space.s0) {
+            VStack(spacing: theme.space.s0) {
+                detailHeaderBar
 
-            // Next Run panel (spec §9.4) sits above the tab strip for any
-            // user-created agent that has self-scheduling switched on. The
-            // panel renders one of three banner shapes — paused, scheduled,
-            // or idle — and is the only place Pause/Resume is reachable
-            // at-a-glance. The mode picker itself moved into the Configure
-            // tab; a read-only mode chip here links back to it. With
-            // self-scheduling off the agent never manages a next-run slot,
-            // so the whole panel is hidden.
-            if agent.id != Agent.defaultId, selfSchedulingEnabled {
-                NextRunPanelView(agentId: agent.id)
-                    .environment(\.theme, theme)
+                // Next Run panel (spec §9.4) sits above the tab strip for any
+                // user-created agent that has self-scheduling switched on. The
+                // panel renders one of three banner shapes — paused, scheduled,
+                // or idle — and is the only place Pause/Resume is reachable
+                // at-a-glance. The mode picker itself moved into the Configure
+                // tab; a read-only mode chip here links back to it. With
+                // self-scheduling off the agent never manages a next-run slot,
+                // so the whole panel is hidden.
+                if agent.id != Agent.defaultId, selfSchedulingEnabled {
+                    NextRunPanelView(agentId: agent.id)
+                        .environment(\.theme, theme)
+                }
             }
+            .settingsScrollerGutter(tabUsesSharedScroll ? scrollerGutter : SettingsScrollerGutter())
 
-            VStack(alignment: .leading, spacing: 0) {
-                // The grouped strip owns its padding + the sub-row's
-                // full-bleed background, so it sits flush here.
-                tabBar
-
-                Divider()
-                    .foregroundColor(theme.primaryBorder)
-
+            VStack(alignment: .leading, spacing: theme.space.s0) {
                 // Capabilities + the Database workspace host their own
                 // scrolling (NSTableView / NSOutlineView). Rendering them
                 // directly — without the outer ScrollView the other tabs
@@ -1560,7 +1868,7 @@ struct AgentDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
+        .background(theme.surface.canvas)
         // No internal fade-in here: the parent's navigation transition
         // (spring slide + opacity) already animates this view's entrance. A
         // second easeOut opacity curve on top read as an inconsistent
@@ -1568,8 +1876,10 @@ struct AgentDetailView: View {
         .onAppear {
             loadAgentData()
             loadMemoryData()
-            loadAgentSecrets()
             selectedModel = currentAgent.defaultModel
+            if AgentAdvancedSettingsLanding.matches(settingsLandingPending) {
+                selectedTab = .builtIn(.advanced)
+            }
             refreshDetailCaches()
             DispatchQueue.main.async {
                 isInitialLoadComplete = true
@@ -1578,22 +1888,41 @@ struct AgentDetailView: View {
         .task(id: abilityDraft) {
             await refreshAbilityContextPreview()
         }
+        .onChange(of: settingsLandingPending) { _, pending in
+            if AgentAdvancedSettingsLanding.matches(pending) {
+                selectedTab = .builtIn(.advanced)
+            }
+        }
         .onDisappear {
             abilityContextDeltaDismissTask?.cancel()
         }
         .onChange(of: agent.id) { _, _ in
             refreshDetailCaches()
         }
+        .onChange(of: currentAgent.defaultModel) { _, value in
+            selectedModel = value
+        }
+        .onChange(of: currentAgent.temperature) { _, value in
+            temperature = value.map { String($0) } ?? ""
+        }
+        .onChange(of: currentAgent.maxTokens) { _, value in
+            maxTokens = value.map { String($0) } ?? ""
+        }
+        .onChange(of: currentAgent.generationSettings) { _, value in
+            generationSettings = value
+        }
         .onChange(of: loadedPluginsRefreshNonce) { _, _ in
             refreshDetailCaches()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .schedulesChanged)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .eventsChanged)) { _ in
             refreshDetailCaches()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .watchersChanged)) { _ in
-            refreshDetailCaches()
+        // `$sessions` fires in willSet; one main-actor hop reads the new list,
+        // so a chat deleted anywhere leaves History here too.
+        .onReceive(ChatSessionsManager.shared.$sessions.dropFirst()) { _ in
+            Task { @MainActor in chatSessions = ChatSessionsManager.shared.sessions(for: agent.id) }
         }
-        // The Spawn editor reads Local Orchestrator Handoff from the shared
+        // The subagent editor reads "Swap local models for subagents" from the shared
         // global store. Keep an already-open custom agent in sync when the
         // setting changes elsewhere, matching ConfigurationView's
         // notification-driven refresh instead of requiring the user to close
@@ -1648,7 +1977,7 @@ struct AgentDetailView: View {
             {
                 pendingFocusedViewName = info["viewRef"] as? String
                 pendingFocusedTableName = info["tableRef"] as? String
-                pendingDatabaseSection = resolved.dbSection
+                databaseSection = resolved.dbSection ?? .overview
                 selectedTab = .builtIn(resolved.tab)
             }
         }
@@ -1661,7 +1990,7 @@ struct AgentDetailView: View {
             if newValue != .builtIn(.database) {
                 pendingFocusedViewName = nil
                 pendingFocusedTableName = nil
-                pendingDatabaseSection = nil
+                databaseSection = .overview
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .toolsListChanged)) { _ in
@@ -1772,23 +2101,17 @@ struct AgentDetailView: View {
             .themedAlert(
                 L("Delete Agent"),
                 isPresented: $showDeleteConfirm,
-                message:
-                    L(
-                        "Are you sure you want to delete \"\(currentAgent.name)\"? This action cannot be undone. Any sandbox resources provisioned for this agent will also be removed."
-                    ),
+                message: deleteAgentMessage,
                 primaryButton: .destructive(L("Delete")) { onDelete(currentAgent) },
                 secondaryButton: .cancel(L("Cancel"))
             )
             .themedAlert(
-                L("Expose Agent to Internet?"),
-                isPresented: $showRelayConfirmation,
-                message:
-                    L(
-                        "This will create a public URL for this agent via agent.osaurus.ai. Anyone with the URL can send requests to your local server. Your access keys still protect the API endpoints."
-                    ),
-                primaryButton: .destructive(L("Enable Relay")) {
-                    relayManager.setTunnelEnabled(true, for: agent.id)
-                },
+                L("Reset Action Bar?"),
+                isPresented: $showResetQuickActionsConfirm,
+                message: L(
+                    "This removes this agent's \(chatQuickActions?.count ?? 0) actions and shows the built-in prompts instead. It can't be undone."
+                ),
+                primaryButton: .destructive(L("Reset")) { resetQuickActions() },
                 secondaryButton: .cancel(L("Cancel"))
             )
             .themedAlert(
@@ -1831,44 +2154,15 @@ struct AgentDetailView: View {
 
     var body: some View {
         bodyWithAlerts
-            .sheet(isPresented: $showCreateSchedule) {
-                ScheduleEditorSheet(
-                    mode: .create,
-                    onSave: { schedule in
-                        ScheduleManager.shared.create(
-                            name: schedule.name,
-                            instructions: schedule.instructions,
-                            agentId: schedule.agentId,
-                            frequency: schedule.frequency,
-                            isEnabled: schedule.isEnabled
-                        )
-                        showCreateSchedule = false
-                        showSuccess("Created schedule \"\(schedule.name)\"")
+            .sheet(item: $eventEditor) { request in
+                EventEditorSheet(
+                    request: request,
+                    onSave: { event in
+                        eventManager.create(event)
+                        eventEditor = nil
+                        showSuccess("Created automation \"\(event.name)\"")
                     },
-                    onCancel: { showCreateSchedule = false },
-                    initialAgentId: agent.id
-                )
-                .environment(\.theme, themeManager.currentTheme)
-            }
-            .sheet(isPresented: $showCreateWatcher) {
-                WatcherEditorSheet(
-                    mode: .create,
-                    onSave: { watcher in
-                        watcherManager.create(
-                            name: watcher.name,
-                            instructions: watcher.instructions,
-                            agentId: watcher.agentId,
-                            watchPath: watcher.watchPath,
-                            watchBookmark: watcher.watchBookmark,
-                            isEnabled: watcher.isEnabled,
-                            recursive: watcher.recursive,
-                            responsiveness: watcher.responsiveness
-                        )
-                        showCreateWatcher = false
-                        showSuccess("Created watcher \"\(watcher.name)\"")
-                    },
-                    onCancel: { showCreateWatcher = false },
-                    initialAgentId: agent.id
+                    onCancel: { eventEditor = nil }
                 )
                 .environment(\.theme, themeManager.currentTheme)
             }
@@ -1876,69 +2170,101 @@ struct AgentDetailView: View {
 
     // MARK: - Detail Header Bar
 
-    /// Compact identity bar: back, avatar + name + optional description, actions.
-    /// Tapping the identity block opens the agent switcher popover; editing the
-    /// name / description happens inside the Configure tab's Identity section.
+    /// Avatar (click to change it), name with the agent switcher beside it,
+    /// actions, then the page tabs. The description is edited (and read in
+    /// full) under General → Identity, so the header leaves it out. Abilities
+    /// adds its own sub-tabs and the context estimate under the tabs.
     private var detailHeaderBar: some View {
-        AgentDetailHeaderBar(
-            onBack: onBack,
-            identity: { identityButton },
+        SettingsPageHeader(
+            title: name.isEmpty ? L("Untitled Agent") : name,
+            verbatimTitle: true,
+            titleAccessory: AnyView(agentSwitcherButton),
+            leading: {
+                AgentAvatarEditButton(
+                    name: name,
+                    tint: agentColor,
+                    mascotId: avatar,
+                    customImageURL: currentAgent.customAvatarURL,
+                    actions: avatarActions
+                )
+            },
             status: {
                 if let indicator = saveIndicator {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 10))
-                        Text(indicator)
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundColor(theme.successColor)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    StatusChip(indicator, tone: .success, showsDot: true)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
             },
-            actions: {
-                HStack(spacing: 6) {
-                    AgentDetailHeaderActionButton(
-                        icon: "square.and.arrow.up",
-                        tint: theme.accentColor,
-                        help: "Share Agent",
-                        action: { showingShareSheet = true }
+            utilities: {
+                SettingsOverflowMenu(icon: "square.and.arrow.up", help: "Share Agent") {
+                    Button {
+                        showingShareSheet = true
+                    } label: {
+                        Label(L("Share…"), systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(currentAgent.isBuiltIn)
+                    Divider()
+                    Button {
+                        showingSaveTemplateSheet = true
+                    } label: {
+                        Label(L("Save as Template"), systemImage: "square.on.square.dashed")
+                    }
+                }
+            },
+            overflow: {
+                Button(role: .destructive, action: { presentDeleteAllData() }) {
+                    Label(L("Delete All Data…"), systemImage: "eraser")
+                }
+                Button(role: .destructive, action: { requestDelete() }) {
+                    Label(L("Delete Agent…"), systemImage: "trash")
+                }
+            },
+            toolbar: {
+                VStack(alignment: .leading, spacing: theme.space.s12) {
+                    SettingsTabsRow(
+                        selection: pageTabBinding,
+                        counts: pageTabCounts,
+                        badges: agentFailedPlugins.isEmpty ? nil : [.abilities: agentFailedPlugins.count]
                     )
-                    AgentDetailHeaderActionButton(
-                        icon: "trash",
-                        tint: theme.errorColor,
-                        help: "Delete",
-                        action: { showDeleteConfirm = true }
-                    )
+                    if isAbilitiesGroupSelected {
+                        abilitiesSubTabs
+                    } else if selectedTab == .builtIn(.database), dbEnabled {
+                        databaseSubTabs
+                    }
                 }
             }
+        )
+        .settingsBackDestination(L("Agents"), verbatim: true) { onBack() }
+        .themedAlert(
+            L("Agent is shared"),
+            isPresented: $showDeleteBlockedByShare,
+            message: deleteBlockedMessage,
+            primaryButton: sharedWorkspaces.count == 1
+                ? .primary(L("Open workspace"), action: {
+                    if let workspace = sharedWorkspaces.first {
+                        RemoteAgentWorkspaceAttribution.openWorkspace(id: workspace.id)
+                    }
+                })
+                : .primary(L("OK"), action: {}),
+            secondaryButton: sharedWorkspaces.count == 1 ? .cancel(L("OK")) : nil
         )
         .sheet(isPresented: $showingShareSheet) {
             ShareAgentSheet(agent: currentAgent)
                 .environment(\.theme, themeManager.currentTheme)
         }
-    }
-
-    /// Compact tappable identity block (avatar + name + optional description) inside
-    /// the header bar. Tap opens an agent switcher so the user can jump straight to
-    /// another agent's detail view. Editing the name / description happens inside the
-    /// Configure tab's "Identity" section, not here — the title bar is for navigation.
-    private var identityButton: some View {
-        Button {
-            showingAgentSwitcher = true
-        } label: {
-            AgentDetailIdentityLabel(
-                mascotId: avatar,
-                name: name,
-                tint: agentColor,
-                subtitle: description,
-                showsChevron: true
+        .sheet(isPresented: $showingSaveTemplateSheet) {
+            SaveAgentTemplateSheet(
+                agent: currentAgent,
+                onSaved: { template in
+                    showingSaveTemplateSheet = false
+                    showSuccess("Saved template \"\(template.name)\"")
+                },
+                onShare: { template in
+                    showingSaveTemplateSheet = false
+                    ManagementStateManager.shared.pendingTemplateShare = template.id
+                },
+                onCancel: { showingSaveTemplateSheet = false }
             )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-        .localizedHelp("Switch agent")
-        .popover(isPresented: $showingAgentSwitcher, arrowEdge: .bottom) {
-            agentSwitcherPopover
+            .environment(\.theme, themeManager.currentTheme)
         }
     }
 
@@ -1966,163 +2292,167 @@ struct AgentDetailView: View {
         .environment(\.theme, themeManager.currentTheme)
     }
 
-    // MARK: - Tab Bar
+    // MARK: - Tabs
 
-    private func tabBadgeCount(for tab: AgentTab) -> Int? {
-        switch tab {
-        case .builtIn(let dt):
-            switch dt {
-            case .configure, .abilities, .capabilities, .subagents, .customization, .network,
-                .connections, .channels, .sandbox, .database:
-                return nil
-            case .automation:
-                let count = linkedSchedules.count + linkedWatchers.count
-                return count > 0 ? count : nil
-            case .memory:
-                let count = chatSessions.count
-                return count > 0 ? count : nil
-            }
-        case .plugin:
-            return nil
-        case .failedPlugin:
-            // Suppress the badge so the warning icon (set in the strip)
-            // is the only visual signal for the failed state — adding
-            // a count on top would compete for attention.
-            return nil
+    private var agentSwitcherButton: some View {
+        SettingsIconButton("chevron.down", help: "Switch Agent", size: .compact) {
+            showingAgentSwitcher = true
+        }
+        .popover(isPresented: $showingAgentSwitcher, arrowEdge: .bottom) {
+            agentSwitcherPopover
         }
     }
 
-    /// Two-level navigation: five stable groups on top, the active
-    /// group's tabs as pills below. `AgentDetailGroupedTabStrip` owns the
-    /// chrome; this view only maps the agent's tab sources into groups.
-    private var tabBar: some View {
-        AgentDetailGroupedTabStrip(
-            groups: tabGroups,
-            selection: $selectedTab,
-            trailingAccessory:
-                isAbilitiesGroupSelected
-                ? AnyView(
-                    AgentAbilityContextPreviewBar(
-                        preview: abilityContextPreview,
-                        delta: abilityContextDelta,
-                        enabledCount: abilityFlagValues.filter { $0 }.count,
-                        totalCount: abilityFlagValues.count
-                    )
-                )
-                : nil
-        )
-    }
-
-    private func tabItem(for tab: DetailTab) -> AgentDetailTabItem<AgentTab> {
-        AgentDetailTabItem(
-            id: .builtIn(tab),
-            label: tab.label,
-            icon: tab.icon,
-            badgeCount: tabBadgeCount(for: .builtIn(tab)),
-            help: tab.helperText
-        )
-    }
-
-    /// Built-in tabs mapped into their groups, with agent plugins (and
-    /// failed plugins) appended to the Abilities group. Group badges
-    /// surface the automation count and the memory-session count; a
-    /// failed plugin marks the Abilities group with the warning tint so
-    /// the problem is visible before the group is opened.
-    private var tabGroups: [AgentDetailTabGroup<AgentTab>] {
-        DetailTabGroup.allCases.map { group in
-            var items = group.builtInTabs.map(tabItem(for:))
-            if group == .abilities {
-                for loaded in agentPlugins {
-                    items.append(
-                        AgentDetailTabItem(
-                            id: .plugin(loaded.plugin.id),
-                            label: loaded.plugin.manifest.name ?? loaded.plugin.id,
-                            icon: "puzzlepiece.extension",
-                            badgeCount: tabBadgeCount(for: .plugin(loaded.plugin.id))
-                        )
-                    )
-                }
-                // Failed plugins surface AFTER successfully loaded ones so
-                // the warning pills cluster on the trailing edge. Each shows
-                // a structured error + Retry via `failedPluginTabContent`.
-                for failed in agentFailedPlugins {
-                    items.append(
-                        AgentDetailTabItem(
-                            id: .failedPlugin(failed.pluginId),
-                            label: failedPluginTabLabel(for: failed),
-                            icon: "exclamationmark.triangle.fill",
-                            isWarning: true
-                        )
-                    )
-                }
+    private var pageTabBinding: Binding<AgentPageTab> {
+        Binding(
+            get: { AgentPageTab(selectedTab) },
+            set: { tab in
+                guard AgentPageTab(selectedTab) != tab else { return }
+                selectedTab = tab.root
             }
-            let badge: Int? = {
-                switch group {
-                case .automation:
-                    let count = linkedSchedules.count + linkedWatchers.count
-                    return count > 0 ? count : nil
-                case .knowledge:
-                    let count = chatSessions.count
-                    return count > 0 ? count : nil
-                case .general, .abilities, .connections:
-                    return nil
-                }
-            }()
-            return AgentDetailTabGroup(
-                id: group.rawValue,
-                label: group.label,
-                icon: group.icon,
-                items: items,
-                badgeCount: badge,
-                isWarning: group == .abilities && !agentFailedPlugins.isEmpty
+        )
+    }
+
+    /// Automations and chats, hidden at zero.
+    private var pageTabCounts: [AgentPageTab: Int] {
+        var counts: [AgentPageTab: Int] = [:]
+        if !linkedEvents.isEmpty { counts[.automations] = linkedEvents.count }
+        if !chatSessions.isEmpty { counts[.memory] = chatSessions.count }
+        return counts
+    }
+
+    private var abilitiesPages: [AbilitiesPage] {
+        let builtIn: [DetailTab] =
+            agent.id == Agent.architectId
+            ? [.abilities, .capabilities, .subagents, .sandbox, .voice]
+            : [.abilities, .capabilities, .workflows, .subagents, .sandbox, .voice]
+        return builtIn.map { AbilitiesPage(tab: .builtIn($0), title: $0.label) }
+            + agentPlugins.map { AbilitiesPage(tab: .plugin($0.plugin.id), title: pageTitle(for: .plugin($0.plugin.id))) }
+            + agentFailedPlugins.map {
+                AbilitiesPage(tab: .failedPlugin($0.pluginId), title: pageTitle(for: .failedPlugin($0.pluginId)))
+            }
+    }
+
+    private var abilitiesPageBinding: Binding<AbilitiesPage> {
+        let pages = abilitiesPages
+        return Binding(
+            get: { pages.first { $0.tab == selectedTab } ?? pages[0] },
+            set: { selectedTab = $0.tab }
+        )
+    }
+
+    /// Overview, Tools, Workflows, Subagents, Sandbox, Voice and this agent's plugins, with the
+    /// context estimate every Abilities page shares.
+    private var abilitiesSubTabs: some View {
+        let pages = abilitiesPages
+        let failed = pages.filter { if case .failedPlugin = $0.tab { return true } else { return false } }
+        let tabs = ScrollView(.horizontal) {
+            AnimatedTabSelector(
+                selection: abilitiesPageBinding,
+                tabs: pages,
+                badges: Dictionary(uniqueKeysWithValues: failed.map { ($0, 1) })
             )
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesTabsWidth = $0 }
+        }
+        .scrollIndicators(.never)
+        let context = AgentAbilityContextPreviewBar(
+            preview: abilityContextPreview,
+            delta: abilityContextDelta,
+            enabledCount: abilityFlagValues.filter { $0 }.count,
+            totalCount: abilityFlagValues.count
+        )
+        .fixedSize()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesContextWidth = $0 }
+        // The estimate drops under the tabs rather than cutting them off.
+        let stacks = abilitiesRowWidth > 0
+            && abilitiesTabsWidth + theme.settingsInlineGap + abilitiesContextWidth > abilitiesRowWidth
+        return Group {
+            if stacks {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    tabs
+                    context
+                }
+            } else {
+                HStack(spacing: theme.settingsInlineGap) {
+                    tabs
+                    context
+                }
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesRowWidth = $0 }
+    }
+
+    /// Overview, Tables, Saved Views and History, with the workspace-wide
+    /// storage and write-activity status.
+    private var databaseSubTabs: some View {
+        HStack(spacing: theme.settingsInlineGap) {
+            AnimatedTabSelector(selection: $databaseSection, tabs: AgentDatabaseSection.allCases)
+                .fixedSize()
+            Spacer(minLength: theme.space.s8)
+            StorageQuotaBadge(agentId: agent.id, theme: theme)
+            MutationsInFlightIndicator(agentId: agent.id, theme: theme)
         }
     }
 
-    private func tabHelperText(_ text: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle")
-                .font(.system(size: 10))
-                .foregroundColor(theme.tertiaryText)
-            Text(text)
-                .font(.system(size: 12))
-                .foregroundColor(theme.tertiaryText)
+    private func pageTitle(for tab: AgentTab) -> String {
+        switch tab {
+        case .builtIn(let detail): return detail.label
+        case .plugin(let pid):
+            return agentPlugins.first { $0.plugin.id == pid }?.plugin.manifest.name ?? pid
+        case .failedPlugin(let pid):
+            return agentFailedPlugins.first { $0.pluginId == pid }.map(failedPluginTabLabel(for:)) ?? pid
         }
-        .padding(.bottom, 4)
+    }
+
+    /// Saves avatar choices from the header and the Identity card.
+    private var avatarActions: AgentAvatarActions {
+        AgentAvatarActions(
+            upload: { presentCustomAvatarPicker() },
+            removeImage: { removeCustomAvatar() },
+            pick: { pickAvatar($0) }
+        )
     }
 
     // MARK: - Tab Content
 
-    /// Configure tab content. The Capabilities, Customization, and Network
-    /// tabs handle their own concerns now, so this tab leads with the three
-    /// fields that DEFINE an agent and tucks the rarely-touched knobs behind
-    /// the Advanced disclosure.
-    ///
-    ///   PRIMARY: Identity, System Prompt, Model.
-    ///   ADVANCED: Generation overrides (Temperature, Max Tokens) and the
-    ///   Disable Tools / Disable Memory toggles.
+    /// General: who the agent is, what it runs on, how it behaves, and what a
+    /// new chat with it looks like.
     @ViewBuilder
     private var configureTabContent: some View {
-        tabHelperText(DetailTab.configure.helperText)
         identitySection
-        voiceSection
+        modelSection
+        if case .resolved(let runtime) = selectedHarness, runtime.kind == .claudeCode {
+            claudeCodeSection
+        }
         systemPromptSection
-        defaultModelSection
+        emptyStateSection
+        actionBarSection
         // Follow-up model override is a custom-agent lever; the Default agent
         // always uses the shared core model.
         if agent.id != Agent.defaultId {
             followUpSection
         }
-        // The schedule-mode picker is configuration for the self-scheduling
-        // feature, so it only appears once that capability is switched on
-        // (the master toggle lives in Abilities → Overview). With it off
-        // the agent has no scheduler tools, so the bounds picker would be
-        // dead UI.
+        // The schedule-mode picker configures self-scheduling, so it appears
+        // once that ability is on (Abilities → Overview).
         if agent.id != Agent.defaultId, selfSchedulingEnabled {
             scheduleSection
         }
-        advancedSettingsDisclosure
-        deleteAllDataSection
+    }
+
+    /// Advanced: rarely touched display and generation overrides, then the
+    /// destructive actions at the bottom.
+    @ViewBuilder
+    private var advancedTabContent: some View {
+        if agent.id != Agent.defaultId {
+            SettingsSection(title: "Response Metrics") {
+                AgentResponseMetricsToggle(isOn: $showResponseMetrics)
+                    .onChange(of: showResponseMetrics) { debouncedSave() }
+            }
+        }
+        generationOverridesSection
+        dangerZoneSection
     }
 
     /// Routed by `selectedTab` from the body. Capabilities is rendered
@@ -2135,15 +2465,17 @@ struct AgentDetailView: View {
             configureTabContent
         case .builtIn(.abilities):
             abilitiesTabContent
+        case .builtIn(.workflows):
+            AgentWorkflowsTab(agentId: agent.id)
         case .builtIn(.subagents):
             subagentsTabContent
-        case .builtIn(.customization):
-            customizationTabContent
-        case .builtIn(.network):
+        case .builtIn(.voice):
+            voiceSection
+        case .builtIn(.advanced):
+            advancedTabContent
+        case .builtIn(.network), .builtIn(.connections), .builtIn(.channels):
             networkTabContent
-        case .builtIn(.connections):
             connectionsTabContent
-        case .builtIn(.channels):
             channelsTabContent
         case .builtIn(.sandbox):
             sandboxTabContent
@@ -2167,243 +2499,112 @@ struct AgentDetailView: View {
         }
     }
 
-    /// Editable identity card — name, description, and "Created" footer. Lives at
-    /// the top of the Configure tab now that the title bar's avatar/dropdown is
-    /// dedicated to switching between agents.
+    /// The background-generated routing summary, shown as the description
+    /// field's placeholder while the user has not written their own. Read
+    /// from the live record so a summary that lands while this pane is open
+    /// appears without reopening it.
+    private var generatedDescriptionPlaceholder: String? {
+        guard AgentDescriptionPolicy.normalized(description).isEmpty,
+            let live = agentManager.agent(for: agent.id),
+            AgentDescriptionPolicy.normalized(live.description).isEmpty
+        else { return nil }
+        let generated = AgentDescriptionPolicy.normalized(live.generatedDescription ?? "")
+        return generated.isEmpty ? nil : generated
+    }
+
+    /// Avatar beside the name and description. The avatar opens the same
+    /// choices as the header avatar.
     private var identitySection: some View {
-        AgentDetailSection(title: L("editor.section.identity"), icon: "person.crop.circle") {
-            VStack(alignment: .leading, spacing: 10) {
-                StyledTextField(
-                    placeholder: L("e.g., Code Assistant"),
-                    text: $name,
-                    icon: "textformat"
-                )
+        SettingsSection(title: "editor.section.identity") {
+            HStack(spacing: theme.space.s6) {
+                if !sharedWorkspaces.isEmpty {
+                    StatusChipButton(
+                        L("Shared"),
+                        icon: "person.2",
+                        help: sharedChipHelp(sharedWorkspaceNames)
+                    ) {
+                        selectedTab = .builtIn(.network)
+                    }
+                    .accessibilityIdentifier("agent.sharedChip")
+                }
+                if let source = currentAgent.sourceTemplateName, !source.isEmpty {
+                    StatusChip(L("From the \(source) template"), help: L("Created from the \(source) template"))
+                }
+            }
+        } content: {
+            HStack(alignment: .top, spacing: theme.space.s20) {
+                VStack(spacing: theme.space.s8) {
+                    AgentAvatarEditButton(
+                        name: name,
+                        tint: agentColor,
+                        mascotId: avatar,
+                        customImageURL: currentAgent.customAvatarURL,
+                        actions: avatarActions,
+                        diameter: 72,
+                        anchorId: "agents.avatar"
+                    )
+                    .accessibilityIdentifier("agent.avatar")
+                    Text("Avatar", bundle: .module)
+                        .font(SettingsFont.footnote)
+                        .foregroundColor(theme.text.tertiary)
+                }
+                .padding(.top, theme.space.s4)
 
-                StyledTextField(
-                    placeholder: L("Brief description (optional)"),
-                    text: $description,
-                    icon: "text.alignleft"
-                )
-
-                HStack(spacing: 6) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundColor(theme.tertiaryText)
+                VStack(alignment: .leading, spacing: theme.space.s12) {
+                    SettingsFieldRow(label: "Name") {
+                        SettingsTextField(placeholder: L("e.g., Code Assistant"), text: $name)
+                    }
+                    SettingsFieldRow(
+                        label: "Description",
+                        hint: generatedDescriptionPlaceholder != nil
+                            ? "Auto-generated from the system prompt; type to override." : nil
+                    ) {
+                        SettingsTextField(
+                            placeholder: generatedDescriptionPlaceholder ?? L("Brief description (optional)"),
+                            text: $description
+                        )
+                        .accessibilityIdentifier("agent.description")
+                        .settingsLandingAnchor("agents.description")
+                    }
                     Text(
                         "Created \(agent.createdAt.formatted(date: .abbreviated, time: .omitted))",
                         bundle: .module
                     )
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(theme.tertiaryText)
+                    .font(SettingsFont.footnote)
+                    .foregroundColor(theme.text.tertiary)
                 }
-                .padding(.top, 2)
             }
             .onChange(of: name) { debouncedSave() }
             .onChange(of: description) { debouncedSave() }
         }
     }
 
-    private var advancedSettingsDisclosure: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    showAdvancedSettings.toggle()
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(theme.tertiaryText)
-                        .rotationEffect(.degrees(showAdvancedSettings ? 90 : 0))
-
-                    Image(systemName: "wrench.adjustable")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(theme.secondaryText)
-
-                    Text("Advanced Settings", bundle: .module)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
-
-                    Text(advancedSummary)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-
-                    Spacer()
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(theme.cardBackground.opacity(0.6))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(theme.cardBorder.opacity(0.5), lineWidth: 1)
-                        )
-                )
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if showAdvancedSettings {
-                VStack(alignment: .leading, spacing: 16) {
-                    generationOverridesSection
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
-
-    /// Tiny one-line summary shown next to "Advanced Settings" so users can see at
-    /// a glance whether anything in there is overridden. The capability toggles
-    /// live on Abilities → Overview, so only generation overrides remain behind
-    /// this disclosure.
-    private var advancedSummary: String {
-        var parts: [String] = []
-        if !temperature.isEmpty || !maxTokens.isEmpty { parts.append("generation") }
-        return parts.isEmpty ? L("Defaults") : parts.joined(separator: " · ")
-    }
-
-    @ViewBuilder
-    private var customizationTabContent: some View {
-        tabHelperText(DetailTab.customization.helperText)
-        avatarSection
-        emptyStateSection
-        themeSection
-    }
-
-    /// Customization → Empty State. Provides user-authored Greeting, Message,
-    /// and Action Bar controls.
+    /// General → Empty State: the greeting and message a new chat shows.
     private var emptyStateSection: some View {
-        AgentDetailSection(title: L("Empty State"), icon: "sparkles") {
-            manualEmptyStateBody
-                .onChange(of: chatGreetingDraft) { debouncedSave() }
-                .onChange(of: chatSubtitleDraft) { debouncedSave() }
-        }
-    }
-
-    /// Manual side: Greeting / Message / Action Bar. The Action Bar's
-    /// own group header (icon + label + Default/Custom badge + enable
-    /// toggle, rendered by `quickActionsModeGroup`) is the only header
-    /// — we no longer wrap it in an outer "Action Bar" Text since
-    /// there's just one quick-actions block now that work mode is gone.
-    private var manualEmptyStateBody: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Greeting", bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                StyledTextField(
-                    placeholder: L("Welcome back, friend"),
-                    text: $chatGreetingDraft,
-                    icon: "text.cursor"
-                )
+        SettingsSection(
+            title: "Empty State",
+            subtitle: "What a new chat with this agent shows before the first message.",
+            anchorId: "agents.emptyState"
+        ) {
+            SettingsFieldRow(label: "Greeting") {
+                SettingsTextField(placeholder: L("Welcome back, friend"), text: $chatGreetingDraft)
             }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Message", bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                StyledTextField(
-                    placeholder: L("How can I help today?"),
-                    text: $chatSubtitleDraft,
-                    icon: "text.cursor"
-                )
-            }
-
-            actionBarBlock
-        }
-    }
-
-    private var avatarSection: some View {
-        AgentDetailSection(title: L("Avatar"), icon: "person.crop.circle") {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    if currentAgent.customAvatarURL != nil {
-                        customAvatarPreview
-                    }
-                    customAvatarUploadButton
-                    avatarOption(mascotId: nil)
-                    ForEach(AgentMascot.allCases) { mascot in
-                        avatarOption(mascotId: mascot.id)
-                    }
-                    Spacer(minLength: 0)
-                }
-
-                Text("Upload a custom image, pick a mascot, or fall back to the agent's first letter.", bundle: .module)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
+            SettingsFieldRow(label: "Message") {
+                SettingsTextField(placeholder: L("How can I help today?"), text: $chatSubtitleDraft)
             }
         }
-    }
-
-    /// Square tile rendering the live custom avatar; tap clears it.
-    private var customAvatarPreview: some View {
-        Button {
-            agentManager.clearCustomAvatar(for: agent.id)
-            if let url = currentAgent.customAvatarURL {
-                AvatarImageCache.shared.invalidate(url: url)
-            }
-        } label: {
-            AgentAvatarView(
-                mascotId: nil,
-                name: name,
-                tint: agentColor,
-                diameter: 40,
-                customImageURL: currentAgent.customAvatarURL,
-                monogramFontSize: 16,
-                borderWidth: 1.5
-            )
-            .overlay(
-                Circle()
-                    .strokeBorder(theme.accentColor, lineWidth: 2)
-                    .padding(-3)
-            )
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(theme.secondaryText)
-                    .background(Circle().fill(theme.primaryBackground))
-                    .offset(x: 4, y: -4)
-            }
-        }
-        .buttonStyle(.plain)
-        .localizedHelp("Remove custom avatar")
-    }
-
-    /// "Upload…" tile: opens an NSOpenPanel and writes the selected image
-    /// (downscaled to 256×256 PNG) as this agent's custom avatar.
-    private var customAvatarUploadButton: some View {
-        Button(action: presentCustomAvatarPicker) {
-            ZStack {
-                Circle()
-                    .fill(theme.secondaryBackground.opacity(theme.isDark ? 0.4 : 0.5))
-                Circle()
-                    .strokeBorder(theme.inputBorder, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
-                Image(systemName: "photo.badge.plus")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(theme.secondaryText)
-            }
-            .frame(width: 40, height: 40)
-        }
-        .buttonStyle(.plain)
-        .localizedHelp("Upload custom image")
+        .onChange(of: chatGreetingDraft) { debouncedSave() }
+        .onChange(of: chatSubtitleDraft) { debouncedSave() }
     }
 
     @MainActor
     private func presentCustomAvatarPicker() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .gif, .image]
-        panel.prompt = L("Choose")
         Task { @MainActor in
-            guard await panel.beginModal() == .OK, let url = panel.url else { return }
-
-            guard let original = NSImage(contentsOf: url) else { return }
-            let downscaled = downscaleAvatar(original, maxDimension: 256)
-            guard let pngData = pngData(from: downscaled) else { return }
-            agentManager.setCustomAvatar(pngData, ext: "png", for: agent.id)
+            guard let pngData = await AvatarImageImport.choosePNG() else { return }
+            guard agentManager.setCustomAvatar(pngData, ext: "png", for: agent.id) else { return }
+            // The store clears the dino when an image is set; match it so the
+            // next save doesn't write the old dino back.
+            avatar = nil
             // Bust the cache for this agent's avatar URL so the new bytes show
             // up immediately in inline chat + sidebar without an mtime race.
             if let updated = agentManager.agent(for: agent.id), let newURL = updated.customAvatarURL {
@@ -2412,147 +2613,147 @@ struct AgentDetailView: View {
         }
     }
 
-    /// Downscale `image` so its longer edge is at most `maxDimension` while
-    /// preserving aspect ratio. Source images are typically much larger; this
-    /// keeps disk + memory bounded and decode-time cheap on each redraw.
-    private func downscaleAvatar(_ image: NSImage, maxDimension: CGFloat) -> NSImage {
-        let srcSize = image.size
-        guard srcSize.width > 0, srcSize.height > 0 else { return image }
-        let scale = min(1.0, maxDimension / max(srcSize.width, srcSize.height))
-        guard scale < 1.0 else { return image }
-        let target = NSSize(width: floor(srcSize.width * scale), height: floor(srcSize.height * scale))
-        let result = NSImage(size: target)
-        result.lockFocus()
-        NSGraphicsContext.current?.imageInterpolation = .high
-        image.draw(
-            in: NSRect(origin: .zero, size: target),
-            from: NSRect(origin: .zero, size: srcSize),
-            operation: .copy,
-            fraction: 1.0
-        )
-        result.unlockFocus()
-        return result
+    private func removeCustomAvatar() {
+        let url = currentAgent.customAvatarURL
+        agentManager.clearCustomAvatar(for: agent.id)
+        if let url { AvatarImageCache.shared.invalidate(url: url) }
     }
 
-    private func pngData(from image: NSImage) -> Data? {
-        guard let tiff = image.tiffRepresentation,
-            let rep = NSBitmapImageRep(data: tiff)
-        else { return nil }
-        return rep.representation(using: .png, properties: [:])
-    }
-
-    private func avatarOption(mascotId: String?) -> some View {
-        let isSelected = avatar == mascotId
-        return Button {
-            avatar = mascotId
-            saveAgent()
-        } label: {
-            AgentAvatarView(
-                mascotId: mascotId,
-                name: name,
-                tint: agentColor,
-                diameter: 40,
-                monogramFontSize: 16,
-                borderWidth: 1.5
-            )
-            .overlay(
-                Circle()
-                    .strokeBorder(
-                        isSelected ? theme.accentColor : Color.clear,
-                        lineWidth: 2
-                    )
-                    .padding(-3)
-            )
-        }
-        .buttonStyle(.plain)
-        .help(Text(mascotId.map { "Mascot: \($0)" } ?? "Initial", bundle: .module))
+    /// A dino or the monogram. An uploaded image wins over both, so picking
+    /// one removes the image.
+    private func pickAvatar(_ mascotId: String?) {
+        if currentAgent.customAvatarURL != nil { removeCustomAvatar() }
+        avatar = mascotId
+        saveAgent()
     }
 
     @ViewBuilder
     private var networkTabContent: some View {
-        tabHelperText(DetailTab.network.helperText)
-        bonjourSection
-        relaySection
+        if currentAgent.agentAddress != nil, currentAgent.agentIndex != nil {
+            RemoteAccessSection(agentId: agent.id)
+        }
+        if agent.id != Agent.defaultId {
+            AgentSharedWithSection(agent: currentAgent)
+        }
+    }
+
+    /// Workspaces this agent is shared into right now (roster-derived).
+    /// Workspaces this agent is currently shared into.
+    private var sharedWorkspaces: [OsaurusRouterWorkspaceSummary] {
+        AgentSharedWithSection.sharedWorkspaces(for: currentAgent, rosterStore: rosterStore)
+    }
+
+    private var sharedWorkspaceNames: [String] { sharedWorkspaces.map(\.name) }
+
+    private var deleteAgentMessage: String {
+        L(
+            "Are you sure you want to delete \"\(currentAgent.name)\"? This action cannot be undone. Any sandbox resources provisioned for this agent will also be removed."
+        )
+    }
+
+    /// Why delete is refused while shared: teammates would be cut off and
+    /// the roster would keep a row nobody can reach. Unsharing is a
+    /// deliberate step in the workspace, never a side effect of delete.
+    private var deleteBlockedMessage: String {
+        String(
+            format: L(
+                "\"%@\" is shared with %@. Unshare it from the workspace first, then delete it. Teammates lose access when it's unshared."
+            ),
+            currentAgent.name,
+            ListFormatter.localizedString(byJoining: sharedWorkspaceNames)
+        )
+    }
+
+    /// Trash button: a shared agent gets the explanation, anything else
+    /// the usual confirmation.
+    private func requestDelete() {
+        if sharedWorkspaces.isEmpty {
+            showDeleteConfirm = true
+        } else {
+            showDeleteBlockedByShare = true
+        }
     }
 
     @ViewBuilder
     private var connectionsTabContent: some View {
-        tabHelperText(DetailTab.connections.helperText)
-        AgentConnectionsSection(agent: currentAgent)
+        if currentAgent.agentAddress != nil {
+            GuestAccessLedger(agents: [currentAgent])
+        }
     }
 
     @ViewBuilder
     private var sandboxTabContent: some View {
-        tabHelperText(DetailTab.sandbox.helperText)
         // Execution permissions (master switch + plugin creation, network,
         // background processes, secret reads). The master switch is also
         // surfaced as the Code Execution card on Abilities → Overview,
         // which links here for the full permission set.
         if agent.id != Agent.defaultId {
-            AgentDetailSection(
-                title: L("Execution"),
-                icon: "terminal",
-                subtitle: L("What the agent may do inside the sandbox.")
+            SettingsSection(
+                title: "Execution",
+                subtitle: "What the agent may do inside the sandbox.",
+                footer: sandboxExecFooter
             ) {
-                VStack(alignment: .leading, spacing: 12) {
-                    sandboxExecSubsection
-                }
+                sandboxExecSubsection
             }
         }
         sandboxSection
+        if SandboxManager.State.shared.availability.isAvailable {
+            AgentKeysSection(agentId: agent.id)
+        }
+    }
+
+    /// State that applies to every Execution row, so it reads once under
+    /// the group instead of between rows.
+    private var sandboxExecFooter: String? {
+        let sandboxAvailable = SandboxManager.State.shared.availability.isAvailable
+        let sandboxRunning = SandboxManager.State.shared.status == .running
+        let execOn = (abilityPreviewAutonomousConfig ?? agentManager.effectiveAutonomousExec(for: agent.id))?.enabled == true
+        var parts: [String] = []
+        if !sandboxAvailable {
+            parts.append(L("Sandboxed execution is unavailable on this device."))
+        } else if !sandboxRunning {
+            parts.append(L("Changes will apply when the sandbox starts."))
+        }
+        if execOn {
+            parts.append(
+                L("While on, chats ignore their working folder. Picking a folder in a chat or project turns the sandbox off again.")
+            )
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     @ViewBuilder
     private var automationTabContent: some View {
-        tabHelperText(DetailTab.automation.helperText)
-        schedulesSection
-        watchersSection
+        eventsSection
+        recentTasksSection
     }
 
-    /// The agent's channel messaging surface (Connections → Channels):
-    /// where it replies to incoming messages and where it may start new
-    /// messages. Both mirror the global Channels pane (same store, same
-    /// editor), scoped to this one agent.
+    /// The agent's last few tasks; See All opens Tasks → History for it.
+    private var recentTasksSection: some View {
+        SettingsSection(title: "Recent Tasks", subtitle: L("What this agent ran on its own, newest first")) {
+            SettingsButton(.tertiary, "See All", size: .compact) {
+                TaskControl.showHistory(.agent(agent.id))
+            }
+        } content: {
+            RecentTasksList(query: TaskQuery(agentId: agent.id, limit: 5))
+        }
+        .settingsLandingAnchor("agents.automation.recentTasks")
+    }
+
+    /// The agent's channel presence, read-only: which channels it answers
+    /// on and where it may post. Edited on the channel itself (Channels →
+    /// platform → Routing / Sending).
     @ViewBuilder
     private var channelsTabContent: some View {
-        tabHelperText(DetailTab.channels.helperText)
-        channelRepliesSection
-        channelNewMessagesSection
+        onChannelsSection
     }
 
-    /// Read-only summary of where this agent answers incoming messages.
-    /// Reply routing is configured per channel (Settings → Channels), so
-    /// this section reports the current state and links there.
-    private var channelRepliesSection: some View {
-        AgentDetailSection(
-            title: L("Replies"),
-            icon: "arrowshape.turn.up.left",
-            subtitle: L(
-                "Channels where this agent answers incoming messages. Configured on each connected channel, in Channels settings."
-            )
-        ) {
-            AgentChannelAgentRepliesSection(agentId: agent.id)
-        }
-    }
-
-    /// This agent's proactive destinations — automatic ones derived from
-    /// the channel setup plus any customized ones. The Channels pane shows
-    /// the same rows across all agents (same store, same editor).
-    private var channelNewMessagesSection: some View {
-        AgentDetailSection(
-            title: L("Messages It Can Start"),
-            icon: "paperplane",
-            subtitle: L(
-                "Where this agent may bring things up on its own — it asks you first unless you change a destination's setting."
-            )
-        ) {
-            AgentChannelAgentDestinationsSection(agentId: agent.id)
-        }
+    private var onChannelsSection: some View {
+        AgentChannelAgentOnChannelsSection(agentId: agent.id)
     }
 
     @ViewBuilder
     private var memoryTabContent: some View {
-        tabHelperText(DetailTab.memory.helperText)
         historySection
         pinnedFactsSection
         episodesSection
@@ -2561,194 +2762,189 @@ struct AgentDetailView: View {
     // MARK: - Configure Tab Sections
 
     private var systemPromptSection: some View {
-        AgentDetailSection(title: L("System Prompt"), icon: "brain") {
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack(alignment: .topLeading) {
-                    if systemPrompt.isEmpty {
-                        Text("Enter instructions for this agent...", bundle: .module)
-                            .font(.system(size: 13, design: .monospaced))
-                            .foregroundColor(theme.placeholderText)
-                            .padding(.top, 12)
-                            .padding(.leading, 16)
-                            .allowsHitTesting(false)
-                    }
-
-                    TextEditor(text: $systemPrompt)
-                        .font(.system(size: 13, design: .monospaced))
-                        .foregroundColor(theme.primaryText)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: 160, maxHeight: 300)
-                        .padding(12)
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
+        SettingsSection(title: "System Prompt") {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                SettingsTextEditor(text: $systemPrompt, placeholder: L("Enter instructions for this agent..."), minHeight: 160, maxHeight: 300, monospaced: true)
 
                 Text(
                     "Instructions that define this agent's behavior. Leave empty to use global settings.",
                     bundle: .module
                 )
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.tertiary)
             }
             .onChange(of: systemPrompt) { debouncedSave() }
         }
     }
 
-    /// Primary "what model does this agent use?" picker. Lives at the top of the
-    /// Configure tab next to System Prompt and Capabilities — the three things users
-    /// reach for most. Temperature / Max Tokens overrides moved into the Advanced
-    /// disclosure below.
-    private var defaultModelSection: some View {
-        AgentDetailSection(title: L("Model"), icon: "cube.fill") {
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    showModelPicker.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        if let model = selectedModel {
-                            Text(formatModelName(model))
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(theme.primaryText)
-                                .lineLimit(1)
-                        } else {
-                            Text("Default (from global settings)", bundle: .module)
-                                .font(.system(size: 13))
-                                .foregroundColor(theme.placeholderText)
+    /// What runs the agent, then (on the built-in runtime) its model and
+    /// whether chats may switch it.
+    private var modelSection: some View {
+        let isLocked = currentAgent.modelLocked == true
+        let hasModel = selectedModel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        return SettingsSection(title: "Model") {
+            SettingsButton(.tertiary, "Manage Runtimes", icon: "arrow.right", size: .compact) {
+                ManagementStateManager.shared.selectedTab = .agentRuntimes
+            }
+        } content: {
+            runtimeRow
+
+            if selectedHarness == nil {
+                ModelSearchablePicker(
+                    items: pickerItems,
+                    selection: Binding(
+                        get: { selectedModel },
+                        set: { newModel in
+                            selectedModel = newModel
+                            agentManager.updateDefaultModel(for: agent.id, model: newModel)
+                            showSaveIndicator()
                         }
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(theme.inputBackground)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(theme.inputBorder, lineWidth: 1)
-                            )
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-                .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
-                    ModelPickerView(
-                        options: pickerItems,
-                        selectedModel: Binding(
-                            get: { selectedModel },
-                            set: { newModel in
-                                selectedModel = newModel
-                                agentManager.updateDefaultModel(for: agent.id, model: newModel)
+                    ),
+                    noneTitle: L("Default (from global settings)")
+                )
+
+                if !currentAgent.isBuiltIn {
+                    SettingsToggle(
+                        title: "Lock Model",
+                        description: "Chats with this agent always use this model and hide the model picker.",
+                        anchorId: "agents.model.locked",
+                        isOn: Binding(
+                            get: { isLocked },
+                            set: { locked in
+                                agentManager.updateModelLocked(for: agent.id, locked: locked)
                                 showSaveIndicator()
                             }
-                        ),
-                        agentId: agent.id,
-                        onDismiss: { showModelPicker = false }
+                        )
                     )
+                    .accessibilityIdentifier("agent.modelLocked")
+                    .disabled(!isLocked && !hasModel)
                 }
+            }
+        }
+        .onAppear { harnessRuntimeStore.loadIfNeeded() }
+    }
 
-                if selectedModel != nil {
-                    Button {
-                        selectedModel = nil
-                        agentManager.updateDefaultModel(for: agent.id, model: nil)
+    private var claudeCodeSection: some View {
+        ClaudeCodeOptionsSection(
+            agentId: agent.id,
+            config: $claudeCodeConfig,
+            anchorPrefix: "agents.claudeCode",
+            onSave: showSaveIndicator
+        )
+    }
+
+    // MARK: - Runtime
+
+    private var selectedHarness: HarnessSelection? {
+        guard let id = agentRuntime.harnessId else { return nil }
+        if let runtime = harnessRuntimeStore.runtimes.first(where: { $0.id == id }) {
+            return .resolved(runtime)
+        }
+        return .missing(id)
+    }
+
+    private var runtimeRow: some View {
+        SettingsRow(title: "Runs on", anchorId: "agents.runtime") {
+            runtimeExplanation
+        } trailing: {
+            SettingsMenuPicker(
+                selection: Binding(
+                    get: { agentRuntime },
+                    set: { runtime in
+                        agentRuntime = runtime
+                        agentManager.updateRuntime(runtime, for: agent.id)
                         showSaveIndicator()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 10))
-                            Text("Reset to default", bundle: .module)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(theme.accentColor)
                     }
-                    .buttonStyle(PlainButtonStyle())
+                )
+            ) {
+                Text("Osaurus (built-in)", bundle: .module).tag(AgentRuntime.builtIn)
+                ForEach(harnessRuntimeStore.runtimes) { runtime in
+                    Text(verbatim: runtime.displayName).tag(AgentRuntime.harness(runtime.id))
+                }
+                if case .missing(let id) = selectedHarness {
+                    Text("Missing runtime", bundle: .module).tag(AgentRuntime.harness(id))
+                }
+            }
+            .accessibilityLabel(Text("Runs on", bundle: .module))
+        }
+    }
+
+    @ViewBuilder
+    private var runtimeExplanation: some View {
+        switch selectedHarness {
+        case nil:
+            runtimeNote(
+                L("Osaurus runs this agent itself, on its model, with its tools, memory, and sandbox.")
+            )
+        case .missing:
+            runtimeNote(
+                L("The runtime this agent used was deleted, so its chats can't start. Pick another runtime or switch back to built-in."),
+                isWarning: true
+            )
+        case .resolved(let runtime):
+            VStack(alignment: .leading, spacing: theme.space.s6) {
+                runtimeNote(
+                    String(
+                        format: L(
+                            "%@ runs this agent's chats as a process on this Mac, with its own model, tools, and conversation history. Osaurus sends each message and shows the reply; Osaurus abilities, memory, and the sandbox don't apply."
+                        ),
+                        runtime.displayName
+                    )
+                )
+                if runtime.kind == .piRPC {
+                    runtimeNote(
+                        L("Osaurus can't confine this runtime's tools. Narrow them with --tools in the runtime's arguments.")
+                    )
                 }
             }
         }
     }
 
-    /// Per-agent model override for follow-up suggestion generation. Applies
-    /// only while the global "Suggest Follow-Up Questions" switch is on. Model
-    /// is the only knob by design — routing follow-ups to a separate model
-    /// keeps them off the resident chat model so its KV cache survives.
+    private func runtimeNote(_ text: String, isWarning: Bool = false) -> some View {
+        Text(text)
+            .font(SettingsFont.footnote)
+            .foregroundColor(isWarning ? theme.status.warning.foreground : theme.text.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Per-agent follow-up suggestions: an opt-out for this agent's chats and
+    /// a model override. Both apply only while the global "Suggest Follow-Up
+    /// Questions" switch is on. Model is the only generation knob by design —
+    /// routing follow-ups to a separate model keeps them off the resident chat
+    /// model so its KV cache survives.
     private var followUpSection: some View {
-        AgentDetailSection(title: L("Follow-Up Model"), icon: "lightbulb") {
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    showFollowUpModelPicker.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        if !followUpModel.isEmpty {
-                            Text(formatModelName(followUpModel))
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(theme.primaryText)
-                                .lineLimit(1)
-                        } else {
-                            Text("Default (shared core model)", bundle: .module)
-                                .font(.system(size: 13))
-                                .foregroundColor(theme.placeholderText)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(theme.inputBackground)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(theme.inputBorder, lineWidth: 1)
-                            )
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-                .popover(isPresented: $showFollowUpModelPicker, arrowEdge: .bottom) {
-                    ModelPickerView(
-                        options: pickerItems,
-                        selectedModel: Binding(
+        SettingsSection(title: "Follow-Up Suggestions") {
+            SettingsToggle(
+                title: "Show Follow-Up Suggestions",
+                description:
+                    "Offer a few suggested next questions under this agent's replies. Turn off for agents that end their turns by asking you something. Applies only while Suggest Follow-Up Questions is on in Chat settings.",
+                anchorId: "agents.followUpSuggestions",
+                isOn: $followUpEnabled
+            )
+            .accessibilityIdentifier("agent.followUpSuggestions")
+            .onChange(of: followUpEnabled) { debouncedSave() }
+
+            if followUpEnabled {
+                VStack(alignment: .leading, spacing: theme.space.s10) {
+                    ModelSearchablePicker(
+                        items: pickerItems,
+                        selection: Binding(
                             get: { followUpModel.isEmpty ? nil : followUpModel },
                             set: { newModel in
                                 followUpModel = newModel ?? ""
                                 debouncedSave()
                             }
                         ),
-                        agentId: agent.id,
-                        onDismiss: { showFollowUpModelPicker = false }
+                        noneTitle: L("Default (shared core model)")
                     )
-                }
 
-                if !followUpModel.isEmpty {
-                    Button {
-                        followUpModel = ""
-                        debouncedSave()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 10))
-                            Text("Reset to default", bundle: .module)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(theme.accentColor)
-                    }
-                    .buttonStyle(PlainButtonStyle())
+                    Text(
+                        "Generates this agent's follow-up questions on a separate, usually cheaper or faster model, so the chat model is never interrupted.",
+                        bundle: .module
+                    )
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
                 }
-
-                Text(
-                    "Generates this agent's follow-up questions on a separate, usually cheaper or faster model, so the chat model is never interrupted. Applies only while Suggest Follow-Up Questions is on in Chat settings.",
-                    bundle: .module
-                )
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
             }
         }
     }
@@ -2763,21 +2959,13 @@ struct AgentDetailView: View {
     /// `AgentScheduleSettings.defaults(for:)`. The read-only chip in the
     /// Next Run banner deep-links here.
     private var scheduleSection: some View {
-        AgentDetailSection(title: L("Scheduling"), icon: "calendar.badge.clock") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(
-                    "How often this agent is allowed to run itself in the background. The agent picks its own next time within these bounds.",
-                    bundle: .module
-                )
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-
-                VStack(spacing: 8) {
-                    ForEach(Self.selectableScheduleModes, id: \.self) { mode in
-                        scheduleModeCard(mode: mode)
-                    }
-                }
+        SettingsSection(
+            title: "Scheduling",
+            subtitle:
+                "How often this agent is allowed to run itself in the background. The agent picks its own next time within these bounds."
+        ) {
+            ForEach(Self.selectableScheduleModes, id: \.self) { mode in
+                scheduleModeRow(mode: mode)
             }
         }
     }
@@ -2789,51 +2977,22 @@ struct AgentDetailView: View {
     private static let selectableScheduleModes: [AgentScheduleMode] =
         AgentScheduleMode.allCases.filter { $0 != .manual }
 
-    /// One radio-card in the schedule-mode list. Filled circle when
+    /// One radio row in the schedule-mode list. Filled circle when
     /// selected; the body lays out title + tagline + concrete preset
     /// numbers so the user sees exactly what changing the mode does.
-    @ViewBuilder
-    private func scheduleModeCard(mode: AgentScheduleMode) -> some View {
+    private func scheduleModeRow(mode: AgentScheduleMode) -> some View {
         let isSelected = (currentAgent.settings.schedule.mode == mode)
-        Button {
-            selectScheduleMode(mode)
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 16))
-                    .foregroundColor(isSelected ? theme.accentColor : theme.tertiaryText)
-                    .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(Self.scheduleModeTitle(mode))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-                        Text(Self.scheduleModeTagline(mode))
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.secondaryText)
-                    }
-                    Text(Self.scheduleModePresetSummary(mode))
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isSelected ? theme.accentColor.opacity(0.08) : theme.inputBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(
-                                isSelected ? theme.accentColor.opacity(0.6) : theme.inputBorder,
-                                lineWidth: 1
-                            )
-                    )
-            )
-            .contentShape(Rectangle())
+        return LibraryRow(
+            title: Self.scheduleModeTitle(mode),
+            subtitle: Self.scheduleModeTagline(mode) + "\n" + Self.scheduleModePresetSummary(mode),
+            isSelected: isSelected,
+            action: { selectScheduleMode(mode) }
+        ) {
+            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                .glyphSize(.medium)
+                .foregroundColor(isSelected ? theme.text.link : theme.text.tertiary)
         }
-        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // TODO(mode-merge): the spec (§9.4 / §13) allows per-field overrides
@@ -2890,46 +3049,42 @@ struct AgentDetailView: View {
         }
     }
 
-    /// Power-user generation overrides. Tucked inside the Advanced disclosure so
-    /// the Configure tab leads with model + capabilities + system prompt for the
-    /// 90% case.
+    /// Power-user generation overrides on the Advanced tab, as one card.
     private var generationOverridesSection: some View {
-        AgentDetailSection(title: L("Generation Overrides"), icon: "slider.horizontal.3") {
-            VStack(spacing: 12) {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label {
-                            Text("Temperature", bundle: .module)
-                        } icon: {
-                            Image(systemName: "thermometer.medium")
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(theme.secondaryText)
-
-                        StyledTextField(placeholder: "0.7", text: $temperature, icon: nil)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label {
-                            Text("Max Tokens", bundle: .module)
-                        } icon: {
-                            Image(systemName: "number")
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(theme.secondaryText)
-
-                        StyledTextField(placeholder: "4096", text: $maxTokens, icon: nil)
-                    }
+        SettingsSection(title: "Generation Overrides") {
+            if agentRuntime != .builtIn {
+                Text(
+                    "These generation defaults apply to Osaurus (built-in). The selected external runtime owns its generation settings.",
+                    bundle: .module
+                )
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                let matchedPickerItem = generationModelID.flatMap { id in
+                    pickerItems.first(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame })
                 }
-
-                Text("Leave empty to use default values from global settings.", bundle: .module)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                AgentGenerationSettingsEditor(
+                    modelID: generationModelID,
+                    modelIsLocal: matchedPickerItem?.source == .local,
+                    catalogCapabilities: matchedPickerItem?.reasoningCapabilities,
+                    savedTemperature: Float(temperature), savedMaxTokens: Int(maxTokens),
+                    savedSettings: generationSettings
+                ) { values in
+                    temperature = values.temperature.map { String($0) } ?? ""
+                    maxTokens = values.maxTokens.map { String($0) } ?? ""
+                    generationSettings = values.settings
+                    saveAgent(generationValues: values)
+                }
+                .id(agent.id)
             }
-            .onChange(of: temperature) { debouncedSave() }
-            .onChange(of: maxTokens) { debouncedSave() }
         }
+    }
+
+    private var generationModelID: String? {
+        var draftAgent = currentAgent
+        draftAgent.defaultModel = selectedModel
+        return agentManager.effectiveModel(for: draftAgent)
     }
 
     // MARK: - Voice
@@ -2954,7 +3109,6 @@ struct AgentDetailView: View {
     /// Database, Sandbox) for detailed configuration.
     @ViewBuilder
     private var abilitiesTabContent: some View {
-        tabHelperText(DetailTab.abilities.helperText)
         AgentAbilitiesOverviewView {
             abilityCards
         }
@@ -2970,6 +3124,12 @@ struct AgentDetailView: View {
         let toolNames =
             abilityPreviewToolNames
             ?? Set(agentManager.effectiveEnabledToolNames(for: agent.id) ?? [])
+        // Apple apps are written by the Tools picker straight through
+        // `AgentManager` (like `manualToolNames`); mirror the picker's
+        // in-flight value first, then the persisted set.
+        let enabledAppleApps =
+            agent.id == Agent.defaultId
+            ? [] : (abilityPreviewAppleApps ?? currentAgent.settings.enabledAppleApps)
         let autonomous =
             abilityPreviewAutonomousConfig
             ?? agentManager.effectiveAutonomousExec(for: agent.id)
@@ -2980,15 +3140,13 @@ struct AgentDetailView: View {
             .map(\.grantDescriptor)
         let spawnConfiguration = AgentSpawnConfigSnapshot(
             agentIDs: spawnableAgentIDs.filter { $0 != agent.id },
-            modelNames: spawnableModelNames,
-            modelNotes: spawnableModelNotes,
             budgets: SpawnBatchConcurrencyContract.applyingSharedLimit(
                 from: globalSubagentConfig,
                 to: subagentBudgets
             ),
-            toolAccess: spawnToolAccess,
             launcherModelOverride:
-                subagentModelOverrides[SubagentCapabilityRegistry.spawn.id]
+                subagentModelOverrides[SubagentCapabilityRegistry.spawn.id],
+            workspaceAgents: spawnableWorkspaceAgents
         )
 
         return AgentAbilityContextPreview.Draft(
@@ -3011,13 +3169,19 @@ struct AgentDetailView: View {
             spawnDelegationEnabled: spawnDelegationEnabled,
             imageEnabled: imageEnabled,
             videoEnabled: videoEnabled,
-            appleScriptEnabled: appleScriptEnabled,
             spawnableAgentIDs: spawnableAgentIDs,
-            spawnableModelNames: spawnableModelNames,
-            spawnableModelNotes: spawnableModelNotes,
             spawnConfiguration: spawnConfiguration,
+            enabledAppleApps: enabledAppleApps,
+            calculatorEnabled: calculatorEnabled,
+            redactionToolsEnabled: redactionToolsEnabled,
+            taskChecklistEnabled: taskChecklistEnabled,
+            clarifyEnabled: clarifyEnabled,
+            artifactsEnabled: artifactsEnabled,
+            skillsEnabled: skillsEnabled,
+            codeModeEnabled: codeModeOn,
             autonomousConfig: autonomous,
             knowledgeCollections: collections,
+            workflowToolNames: WorkflowTool.toolNames(enabled: currentAgent.settings.enabledWorkflowIDs),
             registryRevision: abilityPreviewRegistryRevision
         )
     }
@@ -3040,20 +3204,23 @@ struct AgentDetailView: View {
                 abilityContextDeltaDismissTask = Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 2_600_000_000)
                     guard !Task.isCancelled else { return }
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                    withAnimation(theme.motion.standard) {
                         abilityContextDelta = nil
                     }
                 }
             }
         }
 
-        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.9)) {
+        withAnimation(theme.motion.springAnimation) {
             abilityContextPreview = next
         }
     }
 
     /// On/off values behind the hero's "N of M abilities on" counter, in
-    /// card order. Host Files counts as on when a folder grant exists.
+    /// card order. Working Folder counts as on when the agent has a folder.
+    /// Apple apps are deliberately NOT counted: they have no Overview card
+    /// (they are groups in the Tools tab), so counting them made the
+    /// denominator disagree with the cards on screen.
     private var abilityFlagValues: [Bool] {
         var flags = [toolsEnabled]
         if agent.id != Agent.defaultId {
@@ -3061,6 +3228,15 @@ struct AgentDetailView: View {
                 memoryEnabled,
                 renderChartEnabled,
                 speakEnabled,
+                artifactsEnabled,
+                skillsEnabled,
+                taskChecklistEnabled,
+                clarifyEnabled,
+                calculatorEnabled,
+                redactionToolsEnabled,
+            ]
+            if selectedHarness == nil { flags.append(codeModeOn) }
+            flags += [
                 searchMemoryEnabled,
                 knowledgeEnabled,
                 webSearchEnabled,
@@ -3069,7 +3245,7 @@ struct AgentDetailView: View {
                 abilityPreviewAutonomousConfig?.enabled
                     ?? agentManager.effectiveAutonomousExec(for: agent.id)?.enabled
                     ?? false,
-                hostWorkspacePath != nil,
+                workingFolderPath != nil,
             ]
         }
         return flags
@@ -3088,29 +3264,26 @@ struct AgentDetailView: View {
             }
             debouncedSave()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.space.s8) {
                 Image(systemName: granted ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 14))
-                    .foregroundColor(granted ? theme.accentColor : theme.tertiaryText)
-                VStack(alignment: .leading, spacing: 1) {
+                    .glyphSize(.body)
+                    .foregroundColor(granted ? theme.text.link : theme.text.tertiary)
+                SettingsRowText(compact: true) {
                     Text(collection.name)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(theme.primaryText)
+                } description: {
                     if !collection.summary.isEmpty {
                         Text(collection.summary)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
                             .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
                 if !collection.isEnabled {
                     Text("Disabled", bundle: .module)
-                        .font(.system(size: 10))
-                        .foregroundColor(theme.tertiaryText)
+                        .font(SettingsFont.footnote)
+                        .foregroundColor(theme.text.tertiary)
                 }
             }
-            .padding(8)
+            .padding(theme.space.s8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -3132,17 +3305,15 @@ struct AgentDetailView: View {
     /// Chip shown on tool-backed cards while the Tools master switch is
     /// off: those abilities keep their configured state but ship no tool
     /// schema until Tools comes back.
-    private var toolsPausedNote: LocalizedStringKey? {
+    private var toolsPausedNote: String? {
         let readiness = AgentCapabilityReadiness.resolve(
             configured: true,
             toolsEnabled: toolsEnabled
         )
-        return readiness.isCallable
-            ? nil
-            : readiness.statusMessage.map { LocalizedStringKey($0) }
+        return readiness.isCallable ? nil : readiness.statusMessage
     }
 
-    private var knowledgeReadinessNote: LocalizedStringKey? {
+    private var knowledgeReadinessNote: String? {
         let readiness = AgentCapabilityReadiness.resolve(
             configured: knowledgeEnabled,
             toolsEnabled: toolsEnabled,
@@ -3150,7 +3321,7 @@ struct AgentDetailView: View {
         )
         return readiness.isCallable || !readiness.configured
             ? nil
-            : readiness.statusMessage.map { LocalizedStringKey($0) }
+            : readiness.statusMessage
     }
 
     /// Scroll anchor for the Tools master card in the Abilities overview.
@@ -3161,6 +3332,44 @@ struct AgentDetailView: View {
     /// snaps back, and the view scrolls to and pulses the Tools master
     /// card instead. Turning OFF still lands, so a paused ability can be
     /// unconfigured without re-enabling Tools first.
+    /// "Call You" is kept by `AgentCallPolicy`, not the agent's settings, so it saves there.
+    private var callYouBinding: Binding<Bool> {
+        Binding(
+            get: { callYouEnabled },
+            set: { newValue in
+                if newValue, !toolsEnabled {
+                    callYouEnabled = false
+                    flashToolsToggle()
+                    return
+                }
+                callYouEnabled = newValue
+                AgentCallPolicy.shared.setAllowed(newValue, agentId: agent.id)
+            }
+        )
+    }
+
+    /// "Phone Calls" is kept by `AgentCallPolicy` too.
+    private var phoneCallsBinding: Binding<Bool> {
+        Binding(
+            get: { phoneCallsEnabled },
+            set: { newValue in
+                if newValue, !toolsEnabled {
+                    phoneCallsEnabled = false
+                    flashToolsToggle()
+                    return
+                }
+                phoneCallsEnabled = newValue
+                AgentCallPolicy.shared.setCallsEnabled(
+                    newValue, agentId: agent.id, nowMs: SyncHostedRunContract.nowMs())
+            }
+        )
+    }
+
+    /// Effective Code Mode for the editor, matching `Agent.codeModeOn`.
+    private var codeModeOn: Bool {
+        codeModeChoice ?? (currentAgent.teammate == .builder)
+    }
+
     private func toolBackedSaveBinding(_ source: Binding<Bool>) -> Binding<Bool> {
         Binding(
             get: { source.wrappedValue },
@@ -3202,112 +3411,241 @@ struct AgentDetailView: View {
     private var abilityCards: some View {
         let isCustomAgent = agent.id != Agent.defaultId
 
-        AgentAbilityGroupHeader(
-            label: "Model Access",
-            description: "What the model can draw on by default."
-        )
-        AgentAbilityCard(
-            title: "Tools",
-            subtitle:
-                "Let the agent use tools to take actions and look things up. Turn off for a chat-only agent.",
-            icon: "wrench.and.screwdriver",
-            isOn: abilitySaveBinding($toolsEnabled),
-            configureLabel: "Choose tools & skills",
-            onConfigure: { selectedTab = .builtIn(.capabilities) }
-        )
-        .id(Self.toolsToggleScrollId)
-        .settingsSearchHighlight(toolsHighlightActive)
-        // The default agent has no per-agent memory flag: its memory is
-        // governed globally (Settings > Enable memory), so a per-agent
-        // toggle here would be a dead control.
-        if isCustomAgent {
-            AgentAbilityCard(
-                title: "Memory",
-                subtitle:
-                    "Pull relevant memories into prompts and save new ones as you chat. Injected per turn, so it widens the context estimate into a range.",
-                icon: "brain.head.profile",
-                isOn: abilitySaveBinding($memoryEnabled),
-                configureLabel: "History, facts & episodes",
-                onConfigure: { selectedTab = .builtIn(.memory) }
+        SettingsSection(title: "Model Access", subtitle: "What the model can draw on by default.") {
+            SettingsAbilityRow(
+                title: "Tools",
+                description:
+                    "Let the agent use tools to take actions and look things up. Turn off for a chat-only agent.",
+                icon: "wrench.and.screwdriver",
+                isOn: abilitySaveBinding($toolsEnabled),
+                configureLabel: "Choose tools & skills",
+                onConfigure: { selectedTab = .builtIn(.capabilities) }
             )
-        } else {
-            Text(
-                "Memory for the default agent is controlled globally in Settings > Enable memory.",
-                bundle: .module
-            )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
+            .id(Self.toolsToggleScrollId)
+            .settingsSearchHighlight(toolsHighlightActive)
+            // The default agent has no per-agent memory flag: its memory is
+            // governed globally (Settings > Enable memory), so a per-agent
+            // toggle here would be a dead control.
+            if isCustomAgent {
+                SettingsAbilityRow(
+                    title: "Memory",
+                    description:
+                        "Pull relevant memories into prompts and save new ones as you chat. Injected per turn, so it widens the context estimate into a range.",
+                    icon: "brain.head.profile",
+                    isOn: abilitySaveBinding($memoryEnabled),
+                    configureLabel: "History, facts & episodes",
+                    onConfigure: { selectedTab = .builtIn(.memory) }
+                )
+            } else {
+                SettingsRow(
+                    title: "Memory",
+                    description:
+                        "Memory for the default agent is controlled globally in Settings → Memory → Enable Memory."
+                ) {
+                    EmptyView()
+                }
+            }
         }
 
-        // Custom-agent-only cards. The default agent is locked to its
+        // Custom-agent-only sections. The default agent is locked to its
         // fixed baseline (DB hard-off, no sandbox), so these would be
         // dead UI for it.
         if isCustomAgent {
-            AgentAbilityGroupHeader(
-                label: "Output",
-                description: "Extra ways the agent can present results."
-            )
-            AgentAbilityCard(
-                title: "Charts",
-                subtitle: "Render data as inline chart cards.",
-                icon: "chart.bar.xaxis",
-                isOn: toolBackedSaveBinding($renderChartEnabled),
-                pausedNote: toolsPausedNote,
-                onPausedNoteTap: flashToolsToggle
-            )
-            AgentAbilityCard(
-                title: "Speak Tool",
-                subtitle:
-                    "Give the agent a tool it can call to read a reply aloud when you ask. For always-speak, use Auto Speak Responses in the Voice section.",
-                icon: "speaker.wave.2",
-                isOn: toolBackedSaveBinding($speakEnabled),
-                pausedNote: toolsPausedNote,
-                onPausedNoteTap: flashToolsToggle
-            )
-
-            AgentAbilityGroupHeader(
-                label: "Memory & Recall",
-                description: "Active lookups into the agent's memory."
-            )
-            AgentAbilityCard(
-                title: "Memory Recall",
-                subtitle:
-                    "Let the agent search its own memory mid-conversation to pull up past details on demand. Separate from Memory above, which only auto-injects and saves.",
-                icon: "magnifyingglass",
-                isOn: toolBackedSaveBinding($searchMemoryEnabled),
-                pausedNote: toolsPausedNote,
-                onPausedNoteTap: flashToolsToggle
-            )
-
-            AgentAbilityGroupHeader(
-                label: "Knowledge",
-                description: "Curated reference material the agent can consult on demand."
-            )
-            AgentAbilityCard(
-                title: "Knowledge",
-                subtitle:
-                    "Let the agent search, read and update the knowledge collections granted below: curated guides, templates, and standards. The agent shows you every change and waits for your approval before saving, and you can undo anything it writes from the Knowledge section.",
-                icon: "books.vertical",
-                isOn: toolBackedSaveBinding($knowledgeEnabled),
-                pausedNote: knowledgeReadinessNote,
-                onPausedNoteTap: {
-                    if !toolsEnabled { flashToolsToggle() }
+            SettingsSection(title: "Output", subtitle: "Extra ways the agent can present results.") {
+                SettingsAbilityRow(
+                    title: "Charts",
+                    description: "Render data as inline chart cards.",
+                    icon: "chart.bar.xaxis",
+                    isOn: toolBackedSaveBinding($renderChartEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                SettingsAbilityRow(
+                    title: "Speak Tool",
+                    description:
+                        "Give the agent a tool it can call to read a reply aloud when you ask. For always-speak, use Auto Speak Responses in the Voice section.",
+                    icon: "speaker.wave.2",
+                    isOn: toolBackedSaveBinding($speakEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                SettingsAbilityRow(
+                    title: "Phone Calls",
+                    description:
+                        "Let the agent call your iPhone when you ask it to. Its call tools load only when a call is needed. Turning this off cancels calls it has arranged.",
+                    icon: "phone.connection",
+                    isOn: phoneCallsBinding,
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                .settingsLandingAnchor("agents.phoneCalls")
+                if phoneCallsEnabled {
+                    SettingsAbilityRow(
+                        title: "Call You",
+                        description:
+                            "Let the agent ring your iPhone on its own when something can't wait. A call you ask for in a chat doesn't need this: you approve that one when you ask.",
+                        icon: "phone",
+                        isOn: callYouBinding,
+                        pausedNote: toolsPausedNote,
+                        onPausedNoteTap: flashToolsToggle
+                    )
+                    .settingsLandingAnchor("agents.callYou")
+                    SettingsStepperRow(
+                        label: "Calls a Day",
+                        help: "The most times the agent can call you in any 24 hours, calls you ask for included.",
+                        value: Binding(
+                            get: { callsPerDay },
+                            set: { newValue in
+                                callsPerDay = newValue
+                                AgentCallPolicy.shared.setDailyCap(newValue, agentId: agent.id)
+                            }
+                        ),
+                        range: AgentCallPolicy.dailyCapRange
+                    )
+                    .settingsLandingAnchor("agents.callsPerDay")
                 }
-            ) {
-                if knowledgeEnabled {
-                    if knowledgeManager.collections.isEmpty {
-                        Text(
-                            "No knowledge collections yet. Add one in the Knowledge section of this window.",
-                            bundle: .module
-                        )
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                    } else {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(knowledgeManager.collections) { collection in
-                                knowledgeGrantRow(collection)
+                SettingsAbilityRow(
+                    title: "Share Artifacts",
+                    description: "Let the agent post finished files, images, and reports as cards in the chat.",
+                    icon: "square.and.arrow.up",
+                    isOn: toolBackedSaveBinding($artifactsEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                .settingsLandingAnchor("agents.artifacts")
+            }
+            SettingsSection(title: "Task Tools", subtitle: "Built-in helpers for working through a task.") {
+                SettingsAbilityRow(
+                    title: "Skills",
+                    description:
+                        "List the agent's most-used skills in every chat and let it offer skills from the catalog, which you approve before anything is added. Off, it still finds and loads installed skills when a task calls for one.",
+                    icon: "sparkles",
+                    isOn: toolBackedSaveBinding($skillsEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle,
+                    configureLabel: "Choose skills",
+                    onConfigure: { selectedTab = .builtIn(.capabilities) }
+                )
+                .settingsLandingAnchor("agents.skillsEnabled")
+                SettingsAbilityRow(
+                    title: "Task Checklist",
+                    description: "Let the agent keep a visible checklist for multi-step work and close out a blocked task.",
+                    icon: "checklist",
+                    isOn: toolBackedSaveBinding($taskChecklistEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                .settingsLandingAnchor("agents.taskChecklist")
+                SettingsAbilityRow(
+                    title: "Clarifying Questions",
+                    description: "Let the agent pause and ask you a question when a task is ambiguous.",
+                    icon: "questionmark.bubble",
+                    isOn: toolBackedSaveBinding($clarifyEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                .settingsLandingAnchor("agents.clarify")
+                SettingsAbilityRow(
+                    title: "Calculator",
+                    description: "Exact arithmetic for agents that work with numbers: totals, percentages, budgets, conversions.",
+                    icon: "function",
+                    isOn: toolBackedSaveBinding($calculatorEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                .settingsLandingAnchor("agents.calculator")
+                SettingsAbilityRow(
+                    title: "Redaction Tools",
+                    description: "Find and mask names, emails, phone numbers, and other personal data in files of the working folder.",
+                    icon: "eye.slash",
+                    isOn: toolBackedSaveBinding($redactionToolsEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                .settingsLandingAnchor("agents.redactionTools")
+                // A harness agent brings its own coding loop and tools.
+                if selectedHarness == nil {
+                    SettingsAbilityRow(
+                        title: "Code Mode",
+                        description:
+                            "Start every chat on a lean coding setup: write, edit, and run code in the working folder, or in the sandbox when there is none. Web search loads only when a task asks for it.",
+                        icon: "chevron.left.forwardslash.chevron.right",
+                        isOn: toolBackedSaveBinding(
+                            Binding(get: { codeModeOn }, set: { codeModeChoice = $0 })
+                        ),
+                        pausedNote: toolsPausedNote,
+                        onPausedNoteTap: flashToolsToggle
+                    )
+                    .settingsLandingAnchor("agents.codeMode")
+                }
+            }
+
+            SettingsSection(title: "Information", subtitle: "What the agent can look up and keep.") {
+                SettingsAbilityRow(
+                    title: "Web Search",
+                    description:
+                        "Let the agent search the web through your search providers. Works out of the box with built-in sources; configure providers in Settings → Web Search.",
+                    icon: "globe",
+                    isOn: toolBackedSaveBinding($webSearchEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                SettingsAbilityRow(
+                    title: "Memory Recall",
+                    description:
+                        "Let the agent search its own memory mid-conversation to pull up past details on demand, and save a fact when you ask it to remember something. Separate from Memory above, which only auto-injects and saves.",
+                    icon: "magnifyingglass",
+                    isOn: toolBackedSaveBinding($searchMemoryEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle
+                )
+                SettingsAbilityRow(
+                    title: "Knowledge",
+                    description:
+                        "Let the agent search, read and update the knowledge collections granted below: curated guides, templates, and standards. The agent shows you every change and waits for your approval before saving, and you can undo anything it writes from the Knowledge section.",
+                    icon: "books.vertical",
+                    isOn: toolBackedSaveBinding($knowledgeEnabled),
+                    pausedNote: knowledgeReadinessNote,
+                    onPausedNoteTap: {
+                        if !toolsEnabled { flashToolsToggle() }
+                    }
+                ) {
+                    if knowledgeEnabled {
+                        if knowledgeManager.collections.isEmpty {
+                            Text(
+                                "No knowledge collections yet. Add one in the Knowledge section of this window.",
+                                bundle: .module
+                            )
+                            .font(SettingsFont.rowDescription)
+                            .foregroundColor(theme.text.tertiary)
+                        } else {
+                            VStack(alignment: .leading, spacing: theme.space.s2) {
+                                ForEach(knowledgeManager.collections) { collection in
+                                    knowledgeGrantRow(collection)
+                                }
                             }
                         }
+                    }
+                }
+                SettingsAbilityRow(
+                    title: "Database",
+                    description:
+                        "Give this agent a private encrypted database to remember structured data across runs.",
+                    icon: "cylinder.split.1x2",
+                    isOn: toolBackedSaveBinding($dbEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle,
+                    configureLabel: "Open Database",
+                    onConfigure: { selectedTab = .builtIn(.database) }
+                ) {
+                    if dbEnabled, isUsingRemoteProvider {
+                        // Spec §5.5.5 / line 340: when the agent's effective
+                        // model is a remote (cloud) provider, surface the
+                        // schema-leak disclaimer right under the toggle so the
+                        // user knows exactly what crosses the wire.
+                        sandboxFeatureHint(
+                            "Schema (table names and column types) is sent with each request. Row data is not."
+                        )
                     }
                 }
             }
@@ -3318,106 +3656,59 @@ struct AgentDetailView: View {
             // time. `knowledgeCuratorEnabled` remains on the model only so
             // existing agent JSON still decodes; nothing reads it.
 
-            AgentAbilityGroupHeader(
-                label: "Web",
-                description: "Live information from the internet."
-            )
-            AgentAbilityCard(
-                title: "Web Search",
-                subtitle:
-                    "Let the agent search the web through your search providers. Works out of the box with built-in sources; configure providers in Settings > Search.",
-                icon: "globe",
-                isOn: toolBackedSaveBinding($webSearchEnabled),
-                pausedNote: toolsPausedNote,
-                onPausedNoteTap: flashToolsToggle
-            )
+            SettingsSection(title: "Autonomy", subtitle: "Let the agent act between your messages and run code.") {
+                SettingsAbilityRow(
+                    title: "Self-scheduling",
+                    description:
+                        "Let the agent schedule its own follow-up runs and send you notifications. Run frequency and limits are under Scheduling on this agent's General tab.",
+                    icon: "calendar.badge.clock",
+                    isOn: toolBackedSaveBinding($selfSchedulingEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle,
+                    configureLabel: "Automations",
+                    onConfigure: { selectedTab = .builtIn(.automation) }
+                )
+                codeExecutionAbilityCard
+            }
 
-            AgentAbilityGroupHeader(
-                label: "Autonomy",
-                description: "Let the agent act between your messages."
-            )
-            AgentAbilityCard(
-                title: "Self-scheduling",
+            SettingsSection(
+                title: "Working Folder",
                 subtitle:
-                    "Let the agent schedule its own follow-up runs and send you notifications. Run frequency and limits live in General → Configure → Scheduling.",
-                icon: "calendar.badge.clock",
-                isOn: toolBackedSaveBinding($selfSchedulingEnabled),
-                pausedNote: toolsPausedNote,
-                onPausedNoteTap: flashToolsToggle,
-                configureLabel: "Schedules & watchers",
-                onConfigure: { selectedTab = .builtIn(.automation) }
-            )
-
-            AgentAbilityGroupHeader(
-                label: "Data",
-                description: "Durable storage for this agent."
-            )
-            AgentAbilityCard(
-                title: "Database",
-                subtitle:
-                    "Give this agent a private encrypted database to remember structured data across runs.",
-                icon: "cylinder.split.1x2",
-                isOn: toolBackedSaveBinding($dbEnabled),
-                pausedNote: toolsPausedNote,
-                onPausedNoteTap: flashToolsToggle,
-                configureLabel: "Open Database",
-                onConfigure: { selectedTab = .builtIn(.database) }
+                    "The one macOS folder this agent works inside. Remembered from the chat Folder chip or set here.",
+                footer:
+                    "Voice output is set under Abilities → Voice; the greeting text and personality are in General → Empty State."
             ) {
-                if dbEnabled, isUsingRemoteProvider {
-                    // Spec §5.5.5 / line 340: when the agent's effective
-                    // model is a remote (cloud) provider, surface the
-                    // schema-leak disclaimer right under the toggle so the
-                    // user knows exactly what crosses the wire.
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "info.circle")
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
-                        Text(
-                            "Schema (table names and column types) is sent with each request. Row data is not.",
-                            bundle: .module
-                        )
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
+                SettingsAbilityRow(
+                    title: "Working Folder",
+                    description:
+                        "New chats with this agent open in this folder, and automations and other background runs that don't set their own folder work here too. Authenticated remote agent runs (Secure Channel, agent-scoped key) get file read/write confined to it; shell and git stay disabled for them. Picking or clearing the Folder chip in a chat updates this setting.",
+                    icon: "folder.badge.person.crop",
+                    isActive: workingFolderPath != nil
+                ) {
+                    workingFolderRow
                 }
+                SettingsAbilityRow(
+                    title: "Read Only",
+                    description:
+                        "The agent can read and search its working folder but never writes, edits, copies, undoes, redacts, or runs commands there. Workflow steps that run as this agent follow the same rule.",
+                    icon: "lock.doc",
+                    isOn: Binding(
+                        get: { workingFolderReadOnly },
+                        set: { newValue in
+                            workingFolderReadOnly = newValue
+                            debouncedSave()
+                        }
+                    )
+                )
+                .settingsLandingAnchor("agents.workingFolderReadOnly")
             }
-
-            AgentAbilityGroupHeader(
-                label: "Code Execution",
-                description: "Run code and commands in an isolated sandbox."
-            )
-            codeExecutionAbilityCard
-
-            AgentAbilityGroupHeader(
-                label: "Host Files",
-                description: "Let the agent read and write files inside a folder you choose."
-            )
-            AgentAbilityCard(
-                title: "Host Files",
-                subtitle:
-                    "Grant access to one macOS folder, including over authenticated remote agent runs. Writes stay inside the folder; shell and git remain disabled.",
-                icon: "folder.badge.person.crop",
-                isActive: hostWorkspacePath != nil
-            ) {
-                hostWorkspaceFolderRow
-            }
-
-            Text(
-                "Voice output lives in General → Configure → Voice; the greeting text and personality are in General → Appearance → Empty State.",
-                bundle: .module
-            )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
         }
     }
 
     /// Code Execution master switch. Writes through `updateAutonomousExec`
     /// immediately (no debounce) like the sandbox tab's toggles; the
-    /// sub-permissions (plugin creation, network, background processes,
-    /// secret reads) stay in Abilities → Sandbox → Execution, which the
-    /// card links into.
+    /// sub-permissions (plugin creation, network, background processes)
+    /// stay in Abilities → Sandbox → Execution, which the card links into.
     @ViewBuilder
     private var codeExecutionAbilityCard: some View {
         let sandboxAvailable = SandboxManager.State.shared.availability.isAvailable
@@ -3426,9 +3717,9 @@ struct AgentDetailView: View {
             abilityPreviewAutonomousConfig
             ?? agentManager.effectiveAutonomousExec(for: agent.id)
 
-        AgentAbilityCard(
+        SettingsAbilityRow(
             title: "Autonomous Execution",
-            subtitle: "Allow the agent to run arbitrary commands in the sandbox.",
+            description: "Allow the agent to run arbitrary commands in the sandbox.",
             icon: "terminal",
             isOn: Binding(
                 get: { execConfig?.enabled ?? false },
@@ -3436,18 +3727,31 @@ struct AgentDetailView: View {
                     updateAutonomousExec(from: execConfig) { $0.enabled = enabled }
                 }
             ),
-            isInteractive: sandboxRunning,
+            isInteractive: sandboxAvailable,
             configureLabel: "Sandbox permissions & secrets",
             onConfigure: { selectedTab = .builtIn(.sandbox) }
         ) {
             if !sandboxAvailable {
-                sandboxFeatureHint("Container-based execution requires macOS 26 or later.")
+                sandboxFeatureHint("Sandboxed execution is unavailable on this device.")
             } else if !sandboxRunning {
                 sandboxFeatureHint(
-                    "Start the sandbox container from the Sandbox status bar to enable this."
+                    "This setting will apply when the sandbox starts."
                 )
             }
+            if sandboxAvailable, execConfig?.enabled == true {
+                sandboxFolderSuspensionHint
+            }
         }
+    }
+
+    /// The sandbox and a working folder are mutually exclusive, and the
+    /// sandbox wins. Picking a folder (chat chip or project page) turns the
+    /// sandbox off automatically, but turning it back on here silently
+    /// suspends any folder those chats still show, so say so.
+    private var sandboxFolderSuspensionHint: some View {
+        sandboxFeatureHint(
+            "While on, chats ignore their working folder. Picking a folder in a chat or project turns the sandbox off again."
+        )
     }
 
     /// Whether the agent's effective model resolves to a connected
@@ -3466,21 +3770,23 @@ struct AgentDetailView: View {
 
     @ViewBuilder
     private var bundleExportPassphraseSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: theme.space.s14) {
             Text("Seal Bundle", bundle: .module)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(theme.primaryText)
+                .font(SettingsFont.cardTitle)
+                .foregroundColor(theme.text.primary)
             Text(
                 "Choose a passphrase (≥ 8 characters) to encrypt this agent's bundle. You'll need the same passphrase to import it on another Mac.",
                 bundle: .module
             )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
+            .font(SettingsFont.rowDescription)
+            .foregroundColor(theme.text.tertiary)
             .fixedSize(horizontal: false, vertical: true)
-            SecureField("Passphrase", text: $bundlePassphraseInput)
-                .textFieldStyle(.roundedBorder)
-            SecureField("Confirm passphrase", text: $bundleConfirmPassphraseInput)
-                .textFieldStyle(.roundedBorder)
+            SettingsTextField(placeholder: L("Passphrase"), text: $bundlePassphraseInput, isSecure: true)
+            SettingsTextField(
+                placeholder: L("Confirm passphrase"),
+                text: $bundleConfirmPassphraseInput,
+                isSecure: true
+            )
             HStack {
                 Spacer()
                 Button(localized: "Cancel") {
@@ -3488,11 +3794,11 @@ struct AgentDetailView: View {
                     bundlePassphraseInput = ""
                     bundleConfirmPassphraseInput = ""
                 }
-                .controlSize(.small)
+                .assignedSettingsButtonStyle(.secondary, size: .compact)
                 Button(localized: "Export") {
                     performBundleExport()
                 }
-                .controlSize(.small)
+                .assignedSettingsButtonStyle(.primary, size: .compact)
                 .keyboardShortcut(.defaultAction)
                 .disabled(
                     bundlePassphraseInput.count < 8
@@ -3500,61 +3806,63 @@ struct AgentDetailView: View {
                 )
             }
         }
-        .padding(20)
+        .padding(theme.space.s16)
         .frame(width: 380)
     }
 
     @ViewBuilder
     private var bundleImportPassphraseSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: theme.space.s14) {
             Text("Open Bundle", bundle: .module)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(theme.primaryText)
+                .font(SettingsFont.cardTitle)
+                .foregroundColor(theme.text.primary)
             if let url = bundleImportSource {
                 Text(url.lastPathComponent)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(theme.tertiaryText)
+                    .font(SettingsFont.monoSmall)
+                    .foregroundColor(theme.text.tertiary)
             }
             Text("Enter the passphrase used when the bundle was exported.", bundle: .module)
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
-            SecureField("Passphrase", text: $bundlePassphraseInput)
-                .textFieldStyle(.roundedBorder)
+            SettingsTextField(placeholder: L("Passphrase"), text: $bundlePassphraseInput, isSecure: true)
             HStack {
                 Spacer()
                 Button(localized: "Cancel") {
                     bundleImportSource = nil
                     bundlePassphraseInput = ""
                 }
-                .controlSize(.small)
+                .assignedSettingsButtonStyle(.secondary, size: .compact)
                 Button(localized: "Unlock") {
                     performBundleImport()
                 }
-                .controlSize(.small)
+                .assignedSettingsButtonStyle(.primary, size: .compact)
                 .keyboardShortcut(.defaultAction)
                 .disabled(bundlePassphraseInput.count < 8)
             }
         }
-        .padding(20)
+        .padding(theme.space.s16)
         .frame(width: 380)
     }
 
     @ViewBuilder
     private var bundleImportReviewSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: theme.space.s14) {
             Text("Review Bundle", bundle: .module)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(theme.primaryText)
+                .font(SettingsFont.cardTitle)
+                .foregroundColor(theme.text.primary)
             if let preview = bundleImportPreview {
                 bundleManifestSummary(preview.manifest)
+                if let note = preview.identityNote {
+                    bundleIdentityNote(note)
+                }
             }
             Text(
                 "Activate copies the agent into ~/.osaurus/agents/<id>/, rekeys its database to your local key, and registers the agent for use. Discard wipes the unpacked scratch directory and changes nothing on disk.",
                 bundle: .module
             )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
+            .font(SettingsFont.rowDescription)
+            .foregroundColor(theme.text.tertiary)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -3569,37 +3877,74 @@ struct AgentDetailView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
+        .padding(theme.space.s16)
         .frame(width: 440)
     }
 
     @ViewBuilder
     private func bundleManifestSummary(_ manifest: AgentBundleManifest) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text(localized: "Agent:").font(.system(size: 11, weight: .semibold))
-                Text(manifest.agentName).font(.system(size: 11))
+        VStack(alignment: .leading, spacing: theme.space.s4) {
+            HStack(spacing: theme.space.s6) {
+                Text(localized: "Agent:").font(SettingsFont.smallLabel)
+                Text(manifest.agentName).font(SettingsFont.rowDescription)
             }
             if !manifest.agentDescription.isEmpty {
                 Text(manifest.agentDescription)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 12) {
-                Text(localized: "Tables: \(manifest.schemaTables)").font(.system(size: 11))
-                Text(localized: "Views: \(manifest.savedViews)").font(.system(size: 11))
+            HStack(spacing: theme.space.s12) {
+                Text(localized: "Tables: \(manifest.schemaTables)").font(SettingsFont.rowDescription)
+                Text(localized: "Views: \(manifest.savedViews)").font(SettingsFont.rowDescription)
                 Spacer()
             }
-            .foregroundColor(theme.secondaryText)
+            .foregroundColor(theme.text.secondary)
             Text(localized: "Exported on \(manifest.exportedAt.formatted(date: .abbreviated, time: .shortened))")
-                .font(.system(size: 10))
-                .foregroundColor(theme.tertiaryText)
+                .font(SettingsFont.footnote)
+                .foregroundColor(theme.text.tertiary)
         }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 6).fill(theme.tertiaryBackground)
-        )
+        .padding(theme.space.s8)
+        .settingsChrome(.inset)
+    }
+
+    /// What activating will do to the bundled agent's address. Moving an
+    /// agent between your own devices keeps its address (pairings and
+    /// shares survive); a clash with a local agent re-mints it.
+    @ViewBuilder
+    private func bundleIdentityNote(_ note: AgentBundleService.IdentityNote) -> some View {
+        let (symbol, text): (String, String) = {
+            switch note {
+            case .mintedOnAnotherDevice:
+                return (
+                    "laptopcomputer.and.iphone",
+                    L(
+                        "This agent's address was created on another device. It keeps that address, so existing pairings and workspace shares keep working — but if the other device is still serving it, the relay will route to whichever device connected last."
+                    )
+                )
+            case .collidesWithLocalAgent(let name):
+                return (
+                    "exclamationmark.triangle",
+                    L(
+                        "Its address is already used by your agent “\(name)”. The imported copy gets a new address on activation; clients paired to the old one must pair again."
+                    )
+                )
+            case .legacyV1:
+                return (
+                    "key",
+                    L("This agent uses a legacy (non device-scoped) address. It is kept as-is; rotate the key later to move it to the current layout.")
+                )
+            }
+        }()
+        HStack(alignment: .top, spacing: theme.space.s6) {
+            Image(systemName: symbol)
+                .glyphSize(.footnote)
+                .foregroundColor(theme.status.warning.foreground)
+            Text(text)
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func beginBundleExport() {
@@ -3745,8 +4090,9 @@ struct AgentDetailView: View {
     /// the copy lives here in the view layer.
     private struct PerAgentFeature {
         let flag: SubagentCapability.PerAgentFlag
-        let title: LocalizedStringKey
-        let subtitle: LocalizedStringKey
+        let title: String
+        let subtitle: String
+        let icon: String
     }
 
     /// The per-agent capability cards to render in the Subagents tab, derived
@@ -3762,42 +4108,40 @@ struct AgentDetailView: View {
                     flag: .computerUse,
                     title: "Computer Use",
                     subtitle:
-                        "Let the agent control macOS apps for you — clicking, typing, and reading the screen. Reads and navigation run automatically; edits and anything consequential pause for your approval."
+                        "Let the agent control macOS apps for you — clicking, typing, and reading the screen. Reads and navigation run automatically; edits and anything consequential pause for your approval.",
+                    icon: "cursorarrow.rays"
                 )
             case .spawn:
                 return PerAgentFeature(
                     flag: .spawn,
-                    title: "Spawn",
+                    title: "Delegate to subagents",
                     subtitle:
-                        "Let this agent hand a bounded task to another agent or model you allow below — the subagent runs it and returns just the result."
+                        "Let this agent delegate a bounded task to an agent or model you allow below. The subagent runs it and returns only the result.",
+                    icon: "arrow.triangle.branch"
                 )
             case .image:
                 return PerAgentFeature(
                     flag: .image,
                     title: "Image",
                     subtitle:
-                        "Let the agent generate images with a configured local or hosted model, and edit with a local model."
+                        "Let the agent generate images with a configured local or hosted model, and edit with a local model.",
+                    icon: "photo"
                 )
             case .video:
                 return PerAgentFeature(
                     flag: .video,
                     title: "Video",
                     subtitle:
-                        "Let the agent queue billable text-to-video or image-to-video jobs after a quote-aware approval."
-                )
-            case .appleScript:
-                return PerAgentFeature(
-                    flag: .appleScript,
-                    title: "AppleScript",
-                    subtitle:
-                        "Let the agent automate this Mac by writing and running AppleScript with an on-device model. Each script is shown for your approval or auto-run with a warning, per the mode below."
+                        "Let the agent generate local or cloud text-to-video and image-to-video jobs. Cloud jobs require a price quote.",
+                    icon: "film"
                 )
             case .browserUse:
                 return PerAgentFeature(
                     flag: .browserUse,
                     title: "Browser Use",
                     subtitle:
-                        "Let the agent browse the web in its own persistent browser session — sign-ins stick around between chats. Reads and navigation run automatically; typing and anything consequential pause for your approval."
+                        "Let the agent browse the web in its own persistent browser session — sign-ins stick around between chats. Reads and navigation run automatically; typing and anything consequential pause for your approval.",
+                    icon: "safari"
                 )
             }
         }
@@ -3829,10 +4173,18 @@ struct AgentDetailView: View {
     ) -> AgentCapabilityReadiness {
         let configured = subagentToggles[flag] ?? false
         let capability = SubagentCapabilityRegistry.capability(forPerAgentFlag: flag)
-        let override = capability.flatMap { subagentModelOverrides[$0.id] }?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var draftSettings = agent.settings
+        draftSettings.subagentModelOverrides = subagentModelOverrides
+        let override = capability.flatMap {
+            SubagentToolVisibility.effectiveSubagentModel(
+                capabilityId: $0.id,
+                isDefault: agent.id == Agent.defaultId,
+                config: SubagentConfigurationStore.snapshot(),
+                settings: draftSettings
+            )
+        }
         let hasResolvedModel =
-            !(override?.isEmpty ?? true)
+            override != nil
             || agentManager.effectiveModel(for: agent.id) != nil
 
         var configuredSpawnTargetCount = 0
@@ -3841,20 +4193,18 @@ struct AgentDetailView: View {
         if flag == .spawn {
             let configuredAgentIDs = spawnableAgentIDs.filter { $0 != agent.id }
             configuredSpawnTargetCount =
-                configuredAgentIDs.count + spawnableModelNames.count
+                configuredAgentIDs.count + spawnableWorkspaceAgents.count
             let availability = SpawnDescriptors.resolveForPreview(
                 agentIDs: configuredAgentIDs,
-                modelNames: spawnableModelNames,
-                modelNotes: spawnableModelNotes,
                 launcherModelOverride:
-                    subagentModelOverrides[SubagentCapabilityRegistry.spawn.id]
+                    subagentModelOverrides[SubagentCapabilityRegistry.spawn.id],
+                workspaceAgents: spawnableWorkspaceAgents
             )
             runnableSpawnTargetCount =
                 availability.runnableAgentIDs.count
-                + availability.runnableModelIds.count
+                + availability.runnableWorkspaceAgents.count
             checkingSpawnTargets =
                 availability.agentTargets.contains { $0.state == .checking }
-                || availability.modelTargets.contains { $0.state == .checking }
         }
 
         let permissionKindId: String = {
@@ -3879,8 +4229,12 @@ struct AgentDetailView: View {
             isCheckingSpawnTargets: checkingSpawnTargets,
             hasReadyImageModel: ModelPickerItemCache.shared.hasReadyImageModel,
             hasReadyVideoModel: ModelPickerItemCache.shared.hasReadyVideoGenerationModel,
-            hasReadyAppleScriptModel: ModelPickerItemCache.shared.hasReadyAppleScriptModel,
-            permission: permission
+            permission: permission,
+            // Computer Use's runtime floor is Accessibility (the registry
+            // permission gate fails the first call without it). Only that
+            // flag consults TCC; `AXIsProcessTrusted` is a cheap local read.
+            hasRequiredSystemPermissions: flag != .computerUse
+                || SystemPermissionService.shared.isGranted(.accessibility)
         )
     }
 
@@ -3898,140 +4252,77 @@ struct AgentDetailView: View {
 
     // MARK: - Subagents tab
 
-    /// The Subagents tab: one card per per-agent capability (Computer Use,
-    /// spawn, image), each with its full config (model / targets / permission /
-    /// budgets) revealed inline when the toggle is on. Every card binds to this
-    /// agent's `AgentSettings` (custom agents only — the built-in Default agent
-    /// has no detail view).
+    /// The Subagents tab: one ability row per per-agent capability, the same
+    /// row the Overview uses, with its readiness and full config (model /
+    /// targets / permission / budgets) under it while it is on. Every row
+    /// binds to this agent's `AgentSettings` (custom agents only — the
+    /// built-in Default agent has no detail view).
     @ViewBuilder
     private var subagentsTabContent: some View {
-        tabHelperText(DetailTab.subagents.helperText)
-        AgentDetailSection(
-            title: L("Subagents"),
-            icon: "person.2.wave.2",
-            subtitle:
+        SettingsSection(
+            title: "Subagents",
+            caption:
                 "\(callableSubagentCount) \(L("callable")) · "
-                + "\(configuredSubagentCount) \(L("configured"))"
+                + "\(configuredSubagentCount) \(L("configured"))",
+            subtitle: "Work this agent hands to a dedicated model, app or helper agent."
         ) {
-            VStack(alignment: .leading, spacing: 18) {
-                ForEach(perAgentFeatures, id: \.flag) { feature in
-                    let isOn = subagentToggleBinding(feature.flag)
-                    let readiness = subagentReadiness(for: feature.flag)
-                    VStack(alignment: .leading, spacing: 6) {
-                        subagentCapabilityCard(
-                            title: feature.title,
-                            subtitle: feature.subtitle,
-                            isOn: isOn,
-                            readiness: readiness
+            ForEach(perAgentFeatures, id: \.flag) { feature in
+                let isOn = subagentToggleBinding(feature.flag)
+                let readiness = subagentReadiness(for: feature.flag)
+                SettingsAbilityRow(
+                    title: feature.title,
+                    description: feature.subtitle,
+                    icon: feature.icon,
+                    isOn: isOn
+                ) {
+                    if readiness.configured, let status = readiness.statusMessage {
+                        StatusChip(
+                            status,
+                            tone: subagentReadinessTone(readiness.state),
+                            icon: readiness.isCallable ? "checkmark.circle.fill" : "info.circle.fill"
                         )
-                        if isOn.wrappedValue {
-                            subagentConfigPanel {
-                                // The standard model-override row is rendered from
-                                // the registry flag (`supportsModelOverride`), so a
-                                // new chat-driven kind gets the picker for free —
-                                // the kind-specific config follows it.
-                                if let capability = SubagentCapabilityRegistry.capability(
-                                    forPerAgentFlag: feature.flag
-                                ), capability.supportsModelOverride, feature.flag != .spawn {
-                                    subagentModelOverrideRow(capability)
-                                    subagentPanelDivider
-                                }
-                                subagentInlineConfig(for: feature.flag)
+                    }
+                    if isOn.wrappedValue {
+                        VStack(alignment: .leading, spacing: theme.space.s12) {
+                            // The standard model-override row is rendered from
+                            // the registry flag (`supportsModelOverride`), so a
+                            // new chat-driven kind gets the picker for free —
+                            // the kind-specific config follows it.
+                            if let capability = SubagentCapabilityRegistry.capability(
+                                forPerAgentFlag: feature.flag
+                            ), capability.supportsModelOverride, feature.flag != .spawn {
+                                subagentModelOverrideRow(capability)
+                                subagentPanelDivider
                             }
+                            subagentInlineConfig(for: feature.flag)
                         }
+                        .padding(.top, theme.space.s4)
                     }
                 }
             }
         }
     }
 
-    /// Capability toggle card for the Subagents tab. Mirrors `featureCard`'s
-    /// chrome so it matches the other toggle rows, but binds directly to the
-    /// per-capability enable binding (which routes the right save) and tints its
-    /// border with the accent color when on, so an active capability is
-    /// scannable at a glance.
-    private func subagentCapabilityCard(
-        title: LocalizedStringKey,
-        subtitle: LocalizedStringKey,
-        isOn: Binding<Bool>,
-        readiness: AgentCapabilityReadiness
-    ) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title, bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                Text(subtitle, bundle: .module)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                if readiness.configured, let status = readiness.statusMessage {
-                    HStack(spacing: 5) {
-                        Image(systemName: readiness.isCallable ? "checkmark.circle.fill" : "info.circle.fill")
-                            .font(.system(size: 9, weight: .semibold))
-                        Text(verbatim: status)
-                            .font(.system(size: 10, weight: .medium))
-                    }
-                    .foregroundColor(subagentReadinessColor(readiness.state))
-                }
-            }
-            Spacer(minLength: 12)
-            Toggle("", isOn: isOn)
-                .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                .labelsHidden()
-        }
-        .padding(10)
-        .background(
-            roundedSurface(
-                fill: theme.inputBackground,
-                stroke:
-                    isOn.wrappedValue
-                    ? subagentReadinessColor(readiness.state).opacity(0.5)
-                    : theme.inputBorder
-            )
-        )
-    }
-
-    private func subagentReadinessColor(_ state: AgentCapabilityReadinessState) -> Color {
+    private func subagentReadinessTone(_ state: AgentCapabilityReadinessState) -> StatusChip.Tone {
         switch state {
-        case .disabled:
-            return theme.tertiaryText
-        case .active:
-            return theme.successColor
-        case .paused, .needsSetup:
-            return theme.warningColor
-        case .unavailable:
-            return theme.errorColor
+        case .disabled: return .neutral
+        case .active: return .success
+        case .paused, .needsSetup: return .warning
+        case .unavailable: return .error
         }
-    }
-
-    /// Calm, clearly subordinate container for a capability's expanded settings.
-    /// Sits just under its toggle card, indented, with a quieter background and a
-    /// single hairline border — so the controls read as "settings for this card"
-    /// instead of more top-level cards.
-    private func subagentConfigPanel<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(roundedSurface(fill: theme.tertiaryBackground, stroke: theme.inputBorder))
-        .padding(.leading, 12)
     }
 
     /// Hairline separator between control clusters inside `subagentConfigPanel`.
     private var subagentPanelDivider: some View {
-        Divider().overlay(theme.inputBorder)
+        Divider().overlay(theme.border.subtle)
     }
 
     /// Small footnote line (system-setting pointers, permission requirements)
     /// inside a subagent config panel.
     private func subagentFootnote(_ text: LocalizedStringKey) -> some View {
         Text(text, bundle: .module)
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
+            .font(SettingsFont.rowDescription)
+            .foregroundColor(theme.text.tertiary)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -4043,37 +4334,17 @@ struct AgentDetailView: View {
         subtitle: LocalizedStringKey? = nil,
         @ViewBuilder control: () -> Control
     ) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: theme.space.s12) {
+            SettingsRowText(compact: true) {
                 Text(title, bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
+            } description: {
                 if let subtitle {
                     Text(subtitle, bundle: .module)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)
             control()
         }
-    }
-
-    /// Rounded fill plus a hairline border — the shared surface chrome for the
-    /// Subagents capability cards, the nested config panel, and the ceiling
-    /// menu button.
-    private func roundedSurface(
-        fill: Color,
-        stroke: Color,
-        cornerRadius: CGFloat = 8
-    ) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(fill)
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .stroke(stroke, lineWidth: 1)
-            )
     }
 
     /// The inline config panel revealed under a subagent toggle when it is on.
@@ -4092,7 +4363,7 @@ struct AgentDetailView: View {
             subagentPanelDivider
             computerUseCeilingRow
             subagentFootnote(
-                "Requires Accessibility permission. Grant it and review status in Settings > Computer Use."
+                "Requires Accessibility permission. Grant it and review status in Settings → Computer Use."
             )
         case .spawn:
             // This shared editor is also used for the built-in main chat's
@@ -4104,15 +4375,13 @@ struct AgentDetailView: View {
                 localHandoffEnabled: globalSubagentConfig.localTextDelegationEnabled,
                 modelOverride: spawnModelOverrideBinding,
                 spawnableAgentIDs: $spawnableAgentIDs,
-                spawnableModelNames: $spawnableModelNames,
-                spawnableModelNotes: $spawnableModelNotes,
+                spawnableWorkspaceAgents: $spawnableWorkspaceAgents,
                 permissionDefaults: $subagentPermissions,
                 budgets: sharedSpawnBudgetsBinding,
-                toolAccess: $spawnToolAccess,
                 onChange: debouncedSave
             )
             subagentFootnote(
-                "Local handoff and RAM-safety for spawn jobs are system settings in Settings → Subagents."
+                "Local model swapping and memory checks for subagents are system settings in Settings → Orchestrator."
             )
         case .image:
             imageModelPickerRows
@@ -4132,19 +4401,7 @@ struct AgentDetailView: View {
                 label: "Permission"
             )
             subagentFootnote(
-                "The approval includes the current price. Queued paid jobs continue recovery after Stop or relaunch."
-            )
-        case .appleScript:
-            // AppleScript owns its own dedicated model (supportsModelOverride is
-            // false, so the generic override row above is skipped): pick which
-            // installed AppleScript model this agent uses, plus how each script
-            // is gated. The consent surface is the execution-mode gate, so there
-            // is no permission row.
-            appleScriptModelPickerRow
-            subagentPanelDivider
-            appleScriptExecutionModeRow
-            subagentFootnote(
-                "AppleScript runs on this Mac. The first time the agent controls an app, macOS asks you to allow Automation for Osaurus. Download AppleScript models in Settings → Computer Use → Models."
+                "Local jobs are free and cancellable. Cloud approval includes the current price; queued paid jobs continue recovery after Stop or relaunch."
             )
         case .browserUse:
             // The model-override row is rendered generically above (registry
@@ -4152,7 +4409,7 @@ struct AgentDetailView: View {
             // Autonomy policy (same read/navigate/edit/consequential gate as
             // Computer Use), so there is no per-agent permission row here.
             subagentFootnote(
-                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Browser."
+                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Browser Use."
             )
         }
     }
@@ -4162,37 +4419,33 @@ struct AgentDetailView: View {
     /// Generation + edit model pickers for the Image card. `nil` (Choose
     /// automatically) resolves to the first ready model at run time.
     private var imageModelPickerRows: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AgentSheetSectionLabel("Models")
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            SettingsFieldLabel("Models")
             subagentModelPicker(
                 title: "Generation model",
                 selection: imageGenerationModelSelection,
-                candidates: pickerItems.imageGenerationDelegateCandidates,
-                currentId: currentImageGenerationModelId
+                candidates: pickerItems.imageGenerationDelegateCandidates
             )
             subagentModelPicker(
-                title: "Edit model",
+                title: "Edit Model",
                 selection: imageEditModelSelection,
-                candidates: pickerItems.imageEditDelegateCandidates,
-                currentId: currentImageEditModelId
+                candidates: pickerItems.imageEditDelegateCandidates
             )
         }
     }
 
     private var videoModelPickerRows: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AgentSheetSectionLabel("Models")
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            SettingsFieldLabel("Models")
             subagentModelPicker(
                 title: "Text-to-video",
                 selection: textToVideoModelSelection,
-                candidates: videoCandidates(.textToVideo),
-                currentId: mediaPickerID(for: textToVideoTarget)
+                candidates: videoCandidates(.textToVideo)
             )
             subagentModelPicker(
                 title: "Image-to-video",
                 selection: imageToVideoModelSelection,
-                candidates: videoCandidates(.imageToVideo),
-                currentId: mediaPickerID(for: imageToVideoTarget)
+                candidates: videoCandidates(.imageToVideo)
             )
         }
     }
@@ -4201,100 +4454,38 @@ struct AgentDetailView: View {
         pickerItems.videoGenerationDelegateCandidates.filter { $0.mediaModel?.kind == kind }
     }
 
-    /// The installed AppleScript models this agent can pick. AppleScript bundles
-    /// stay in the picker cache (only hidden from the chat picker), so they're
-    /// filtered straight out of `pickerItems`.
-    private var appleScriptModelCandidates: [ModelPickerItem] {
-        pickerItems.filter(\.isAppleScriptCatalogModel)
-    }
-
-    /// AppleScript model picker for the AppleScript card. `nil` (Choose
-    /// automatically) inherits the global Computer Use AppleScript model, then
-    /// falls back to the first installed catalog model when no global model is
-    /// configured. A stored id no longer on disk shows an "(unavailable)" row.
-    private var appleScriptModelPickerRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AgentSheetSectionLabel("Model")
-            subagentModelPicker(
-                title: "AppleScript model",
-                selection: appleScriptModelSelection,
-                candidates: appleScriptModelCandidates,
-                currentId: appleScriptModelId
-            )
-            if appleScriptModelCandidates.isEmpty {
-                subagentFootnote(
-                    "No AppleScript models installed yet. Download one in Settings → Computer Use → Models."
-                )
-            }
-        }
-    }
-
-    /// Execution-mode control for the AppleScript card: confirm each script
-    /// (safe default) vs auto-run with a warning. The caption spells out the
-    /// safety trade-off of the selected mode.
-    private var appleScriptExecutionModeRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            subagentControlRow("Script execution") {
-                Picker("", selection: appleScriptExecutionModeSelection) {
-                    ForEach(AppleScriptExecutionMode.allCases, id: \.self) { mode in
-                        Text(verbatim: mode.displayName).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
-            Text(verbatim: appleScriptExecutionMode.caption)
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// A labeled image-model `Picker` styled for the inline card. Mirrors the
-    /// global Settings picker: a "Choose automatically" empty tag plus a stale
-    /// "(unavailable)" tag when the stored id is no longer downloaded.
+    /// A labeled model picker for the inline card: an empty choice ("Choose
+    /// automatically") first, and a stored id no longer offered shown as
+    /// "(unavailable)".
     private func subagentModelPicker(
         title: LocalizedStringKey,
         selection: Binding<String>,
         candidates: [ModelPickerItem],
-        currentId: String?,
-        emptyLabel: LocalizedStringKey = "Choose automatically"
+        emptyLabel: String = L("Choose automatically")
     ) -> some View {
         subagentControlRow(title) {
-            Picker("", selection: selection) {
-                Text(emptyLabel, bundle: .module).tag("")
-                if let currentId,
-                    !currentId.isEmpty,
-                    !candidates.contains(where: { $0.id == currentId })
-                {
-                    Text("\(currentId) (unavailable)", bundle: .module).tag(currentId)
-                }
-                ForEach(candidates) { item in
-                    Text(item.displayName).tag(item.id)
-                }
-            }
-            .labelsHidden()
-            .frame(maxWidth: 220, alignment: .trailing)
+            ModelSearchablePicker(
+                items: candidates, selection: selection.emptyAsNil, noneTitle: emptyLabel, style: .compact)
         }
     }
 
     /// The standard per-capability model-override picker for any chat-driven
     /// kind that sets `supportsModelOverride` (computer_use /
     /// spawn). Empty selection = inherit the kind's default model source; the
-    /// empty-tag label is derived from the kind's `modelSource` ("Use the agent's
-    /// model" for spawn, else "Inherit parent model") so the row needs no
-    /// per-kind copy. Lists chat-capable candidates; a stale stored id shows an
-    /// "(unavailable)" tag. Binds per-agent via `subagentModelOverrideBinding`.
+    /// empty-tag label is derived from the kind ("Use Model Defaults" when it
+    /// has an app-wide default, "Use the agent's model" for spawn, else "Inherit
+    /// parent model") so the row needs no per-kind copy. Lists chat-capable
+    /// candidates; a stale stored id shows an "(unavailable)" tag. Binds
+    /// per-agent via `subagentModelOverrideBinding`.
     private func subagentModelOverrideRow(_ capability: SubagentCapability) -> some View {
-        let inheritLabel: LocalizedStringKey =
-            capability.modelSource == .agent ? "Use the agent's model" : "Inherit parent model"
-        let selection = subagentModelOverrideBinding(for: capability.id)
+        let inheritLabel =
+            capability.hasGlobalModelDefault
+            ? L("Use Model Defaults")
+            : capability.modelSource == .agent ? L("Use the agent's model") : L("Inherit parent model")
         return subagentModelPicker(
             title: "Model",
-            selection: selection,
+            selection: subagentModelOverrideBinding(for: capability.id),
             candidates: pickerItems.chatModelCandidates,
-            currentId: normalizedModelSelection(selection.wrappedValue),
             emptyLabel: inheritLabel
         )
     }
@@ -4341,14 +4532,12 @@ struct AgentDetailView: View {
     /// bound per-agent. Borderless — it lives inside `subagentConfigPanel`.
     private func subagentPermissionRow(for kindId: String, label: LocalizedStringKey) -> some View {
         subagentControlRow(label) {
-            Picker("", selection: subagentPermissionBinding(for: kindId)) {
-                ForEach(SubagentPermissionPolicy.allCases, id: \.self) { policy in
-                    Text(LocalizedStringKey(policy.displayName), bundle: .module).tag(policy)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 240)
+            AssignedBaseSegmentedPicker(
+                selection: subagentPermissionBinding(for: kindId),
+                options: SubagentPermissionPolicy.allCases.map { .init($0, $0.displayName) }
+            )
+            .fixedSize()
+            .accessibilityLabel(Text(label, bundle: .module))
         }
     }
 
@@ -4378,12 +4567,6 @@ struct AgentDetailView: View {
             }
         )
     }
-
-    private var currentImageGenerationModelId: String? {
-        mediaPickerID(for: imageGenerationTarget)
-    }
-
-    private var currentImageEditModelId: String? { imageEditModelId }
 
     private var textToVideoModelSelection: Binding<String> {
         Binding(
@@ -4429,26 +4612,6 @@ struct AgentDetailView: View {
         return item.mediaModel?.target ?? MediaModelTarget(backend: .local, modelID: item.id)
     }
 
-    private var appleScriptModelSelection: Binding<String> {
-        Binding(
-            get: { appleScriptModelId ?? "" },
-            set: {
-                appleScriptModelId = normalizedModelSelection($0)
-                debouncedSave()
-            }
-        )
-    }
-
-    private var appleScriptExecutionModeSelection: Binding<AppleScriptExecutionMode> {
-        Binding(
-            get: { appleScriptExecutionMode },
-            set: {
-                appleScriptExecutionMode = $0
-                debouncedSave()
-            }
-        )
-    }
-
     private func subagentPermissionBinding(for kindId: String) -> Binding<SubagentPermissionPolicy> {
         Binding(
             get: { subagentPermissions.policy(for: kindId) },
@@ -4465,43 +4628,24 @@ struct AgentDetailView: View {
     }
 
     /// Plain toggle-row visual used by the Sandbox tab's execution
-    /// permissions and the Appearance tab's greetings switch. The Abilities
-    /// overview renders the richer `AgentAbilityCard` instead.
+    /// permissions and the General tab's greetings switch. The Abilities
+    /// overview renders the richer `SettingsAbilityRow` instead.
     /// `interactive: false` dims and disables the switch (sandbox rows use
     /// it when the container isn't running) while keeping the copy
     /// readable. Subtitles wrap instead of truncating.
     private func featureCard(
-        title: LocalizedStringKey,
-        subtitle: LocalizedStringKey,
+        title: String,
+        subtitle: String,
         isOn: Bool,
         interactive: Bool = true,
+        anchorId: String? = nil,
         onChange: @escaping (Bool) -> Void
     ) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title, bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                Text(subtitle, bundle: .module)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
+        SettingsRow(title: title, description: subtitle, anchorId: anchorId) {
             Toggle("", isOn: Binding(get: { isOn }, set: onChange))
-                .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                .labelsHidden()
+                .settingsSwitch()
                 .disabled(!interactive)
         }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(theme.inputBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(theme.inputBorder, lineWidth: 1)
-                )
-        )
         .opacity(interactive ? 1 : 0.55)
     }
 
@@ -4511,7 +4655,7 @@ struct AgentDetailView: View {
     /// captures is described in the row subtitle, and the Preview link below
     /// shows exactly what a new chat would freeze and share.
     private var screenContextToggleRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
             subagentControlRow(
                 "Share screen context",
                 subtitle:
@@ -4527,8 +4671,7 @@ struct AgentDetailView: View {
                         }
                     )
                 )
-                .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                .labelsHidden()
+                .settingsSwitch()
             }
             screenContextPreviewLink
         }
@@ -4541,19 +4684,19 @@ struct AgentDetailView: View {
         Button {
             showScreenContextPreview = true
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: theme.space.s4) {
                 Image(systemName: "eye")
-                    .font(.system(size: 10))
+                    .glyphSize(.micro)
                 Text(L("Preview screen context"))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(SettingsFont.smallLabel)
             }
-            .foregroundColor(theme.accentColor)
+            .foregroundColor(theme.text.link)
         }
         .buttonStyle(PlainButtonStyle())
         .popover(isPresented: $showScreenContextPreview, arrowEdge: .bottom) {
             ScreenContextPreview(previewHeight: 220)
                 .frame(width: 440)
-                .padding(16)
+                .padding(theme.space.s16)
         }
     }
 
@@ -4567,61 +4710,25 @@ struct AgentDetailView: View {
             "Autonomy ceiling",
             subtitle: "Cap how far this agent can act, even when your global policy is more permissive."
         ) {
-            Menu {
-                Button {
-                    computerUseCeiling = nil
-                    debouncedSave()
-                } label: {
-                    if computerUseCeiling == nil {
-                        Label {
-                            Text(L("No ceiling"))
-                        } icon: {
-                            Image(systemName: "checkmark")
-                        }
-                    } else {
-                        Text(L("No ceiling"))
+            SettingsMenuPicker(
+                selection: Binding<AutonomyPreset?>(
+                    get: { computerUseCeiling?.matchingPreset },
+                    set: { preset in
+                        computerUseCeiling = preset.map { AutonomyCeiling.cappedAt($0) }
+                        debouncedSave()
                     }
+                )
+            ) {
+                if computerUseCeiling != nil, selectedPreset == nil {
+                    Text("Custom", bundle: .module).tag(AutonomyPreset?.none)
+                } else {
+                    Text("No ceiling", bundle: .module).tag(AutonomyPreset?.none)
                 }
                 Divider()
                 ForEach(AutonomyPreset.allCases) { preset in
-                    let label = String(format: L("At most: %@"), preset.displayLabel)
-                    Button {
-                        computerUseCeiling = AutonomyCeiling.cappedAt(preset)
-                        debouncedSave()
-                    } label: {
-                        if selectedPreset == preset {
-                            Label {
-                                Text(label)
-                            } icon: {
-                                Image(systemName: "checkmark")
-                            }
-                        } else {
-                            Text(label)
-                        }
-                    }
+                    Text(String(format: L("At most: %@"), preset.displayLabel)).tag(AutonomyPreset?.some(preset))
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(ceilingMenuLabel)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(theme.primaryText)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9))
-                        .foregroundColor(theme.secondaryText)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    roundedSurface(
-                        fill: theme.tertiaryBackground,
-                        stroke: theme.inputBorder,
-                        cornerRadius: 6
-                    )
-                )
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
         }
     }
 
@@ -4638,15 +4745,12 @@ struct AgentDetailView: View {
     @ViewBuilder
     private func pluginTabContent(for pid: String) -> some View {
         if let loaded = PluginManager.shared.loadedPlugin(for: pid) {
-            let pluginName = loaded.plugin.manifest.name ?? pid
-            tabHelperText(String(format: L("Configure %@ settings for this agent."), pluginName))
-
             if loaded.plugin.manifest.instructions != nil || pluginInstructionsMap[pid] != nil {
                 pluginInstructionsCard(for: loaded)
             }
 
             if let configSpec = loaded.plugin.manifest.capabilities.config {
-                AgentDetailSection(title: L("Configuration"), icon: "slider.horizontal.3") {
+                SettingsSection(title: "Configuration") {
                     PluginConfigView(
                         pluginId: pid,
                         agentId: agent.id,
@@ -4674,8 +4778,8 @@ struct AgentDetailView: View {
     private func pluginDiagnosticsCard(for pluginId: String) -> some View {
         let entries = PluginOnceLogger.entries(forPlugin: pluginId)
         if !entries.isEmpty {
-            AgentDetailSection(title: L("Diagnostics"), icon: "exclamationmark.triangle") {
-                VStack(alignment: .leading, spacing: 8) {
+            SettingsSection(title: "Diagnostics") {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
                     Text(
                         String(
                             format: L("Host emitted %d one-shot warning%@ for this plugin."),
@@ -4683,33 +4787,30 @@ struct AgentDetailView: View {
                             entries.count == 1 ? "" : "s"
                         )
                     )
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.secondaryText)
-                    .padding(.horizontal, 16)
+                    .textStyle(.footnote)
+                    .foregroundColor(theme.text.secondary)
+                    .padding(.horizontal, theme.space.s16)
 
                     // Most-recent first so the latest issue is at the
                     // top — matches how console viewers usually order.
                     ForEach(entries.reversed()) { entry in
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.space.s2) {
                             Text(entry.message)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(theme.primaryText)
+                                .font(SettingsFont.monoSmall)
+                                .foregroundColor(theme.text.primary)
                                 .textSelection(.enabled)
                             Text(entry.date.formatted(date: .omitted, time: .standard))
-                                .font(.system(size: 10))
-                                .foregroundColor(theme.tertiaryText)
+                                .font(SettingsFont.footnote)
+                                .foregroundColor(theme.text.tertiary)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, theme.space.s16)
+                        .padding(.vertical, theme.space.s8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.cardBackground.opacity(0.4))
-                        )
-                        .padding(.horizontal, 16)
+                        .settingsChrome(.surface)
+                        .padding(.horizontal, theme.space.s16)
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, theme.space.s8)
             }
         }
     }
@@ -4731,39 +4832,27 @@ struct AgentDetailView: View {
     /// directory and secrets — the escape hatch).
     @ViewBuilder
     private func failedPluginTabContent(for pid: String) -> some View {
-        let display = PluginManager.shared.failedPlugins[pid]?.lastKnownManifest?.name ?? pid
         let error =
             PluginManager.shared.loadError(for: pid)
             ?? "The host failed to load this plugin and the underlying error was not captured."
         let installPath = PluginInstallManager.toolsPluginDirectory(pluginId: pid).path
 
-        tabHelperText(
-            String(format: L("\u{201C}%@\u{201D} could not be loaded for this agent."), display)
-        )
-
-        AgentDetailSection(title: L("Plugin failed to load"), icon: "exclamationmark.triangle.fill") {
-            VStack(alignment: .leading, spacing: 14) {
+        SettingsSection(title: "Plugin Failed to Load") {
+            VStack(alignment: .leading, spacing: theme.space.s14) {
                 failedPluginField(label: "Error") {
                     Text(error)
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(theme.primaryText)
+                        .font(SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.primary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.cardBackground.opacity(0.6))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(Color.orange.opacity(0.4), lineWidth: 1)
-                                )
-                        )
+                        .padding(theme.space.s12)
+                        .settingsChrome(.surface)
                 }
 
                 failedPluginField(label: "Plugin id") {
                     Text(pid)
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
+                        .font(SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.secondary)
                         .textSelection(.enabled)
                 }
 
@@ -4772,8 +4861,8 @@ struct AgentDetailView: View {
                     trailing: { revealInFinderButton(path: installPath) }
                 ) {
                     Text(installPath)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(theme.secondaryText)
+                        .font(SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.secondary)
                         .textSelection(.enabled)
                         .lineLimit(2)
                         .truncationMode(.middle)
@@ -4781,21 +4870,19 @@ struct AgentDetailView: View {
 
                 failedPluginField(label: "Most likely cause") {
                     Text(
-                        "The plugin's `osr_host_api` mirror struct does not match the host's v6 layout — most often the v5 `log_structured` slot is skipped, which shifts every later slot by 8 bytes. The plugin then dispatches `host->free_string` to the wrong host trampoline and `libc free()` aborts on a non-malloc pointer, killing the host. See `docs/plugins/HOST_API.md → Mirror Struct Audit` and `docs/plugins/ABI_VERSIONS.md` for the pinned offsets and the documented v1..v6 evolution.",
+                        "The plugin's `osr_host_api` mirror struct does not match the host's v6 layout — most often the v5 `log_structured` slot is skipped, which shifts every later slot by 8 bytes. The plugin then dispatches `host->free_string` to the wrong host trampoline and `libc free()` aborts on a non-malloc pointer, killing the host.",
                         bundle: .module
                     )
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.secondaryText)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
 
-                HStack(spacing: 10) {
+                HStack(spacing: theme.space.s10) {
                     failedPluginActionButton(
                         title: "Retry Load",
                         icon: "arrow.clockwise",
-                        tint: theme.primaryText,
-                        background: theme.cardBackground.opacity(0.6),
-                        border: theme.tertiaryText.opacity(0.4),
+                        role: .secondary,
                         helpText: "Re-load this plugin. Will crash again if the underlying bug is unfixed."
                     ) {
                         pendingFailedPluginRetry = pid
@@ -4804,9 +4891,7 @@ struct AgentDetailView: View {
                     failedPluginActionButton(
                         title: "Uninstall Plugin",
                         icon: "trash",
-                        tint: .red,
-                        background: Color.red.opacity(0.15),
-                        border: Color.red.opacity(0.5),
+                        role: .destructive,
                         helpText: "Permanently delete this plugin from disk so the host stops trying to load it."
                     ) {
                         pendingFailedPluginUninstall = pid
@@ -4814,8 +4899,8 @@ struct AgentDetailView: View {
 
                     Spacer()
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                .padding(.horizontal, theme.space.s16)
+                .padding(.bottom, theme.space.s8)
             }
         }
 
@@ -4831,18 +4916,17 @@ struct AgentDetailView: View {
         @ViewBuilder trailing: () -> Trailing,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            HStack(spacing: theme.space.s6) {
                 Text(label, bundle: .module)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(theme.tertiaryText)
-                    .textCase(.uppercase)
+                    .font(SettingsFont.compactLabel)
+                    .foregroundColor(theme.text.tertiary)
                 Spacer()
                 trailing()
             }
             content()
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, theme.space.s16)
     }
 
     @ViewBuilder
@@ -4857,13 +4941,13 @@ struct AgentDetailView: View {
         Button {
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: theme.space.s4) {
                 Image(systemName: "folder")
-                    .font(.system(size: 10, weight: .semibold))
+                    .glyphSize(.micro, weight: .semibold)
                 Text("Reveal in Finder", bundle: .module)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(SettingsFont.smallLabel)
             }
-            .foregroundColor(theme.accentColor)
+            .foregroundColor(theme.text.link)
         }
         .buttonStyle(.plain)
     }
@@ -4871,26 +4955,19 @@ struct AgentDetailView: View {
     private func failedPluginActionButton(
         title: LocalizedStringKey,
         icon: String,
-        tint: Color,
-        background: Color,
-        border: Color,
+        role: SettingsButtonRole,
         helpText: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.space.s6) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .glyphSize(.footnote, weight: .semibold)
                 Text(title, bundle: .module)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(SettingsFont.compactLabel)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(background))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(border, lineWidth: 1))
-            .foregroundColor(tint)
         }
-        .buttonStyle(.plain)
+        .assignedSettingsButtonStyle(role, size: .compact)
         .help(helpText)
     }
 
@@ -4922,12 +4999,12 @@ struct AgentDetailView: View {
         let pid = loaded.plugin.id
         let manifestDefault = loaded.plugin.manifest.instructions ?? ""
 
-        AgentDetailSection(title: L("Instructions"), icon: "text.bubble") {
-            VStack(alignment: .leading, spacing: 8) {
+        SettingsSection(title: "Instructions") {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
                 HStack {
                     Text("Customize how the AI uses this plugin.", bundle: .module)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
+                        .font(SettingsFont.caption)
+                        .foregroundColor(theme.text.secondary)
 
                     Spacer()
 
@@ -4941,42 +5018,20 @@ struct AgentDetailView: View {
                             debouncedSave()
                         } label: {
                             Text("Reset to Default", bundle: .module)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(SettingsFont.smallLabel)
                         }
                         .buttonStyle(.plain)
-                        .foregroundColor(theme.accentColor)
+                        .foregroundColor(theme.text.link)
                     }
                 }
 
-                ZStack(alignment: .topLeading) {
-                    if (pluginInstructionsMap[pid] ?? "").isEmpty {
-                        Text("Custom instructions for this plugin...", bundle: .module)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.placeholderText)
-                            .padding(.top, 10)
-                            .padding(.leading, 14)
-                            .allowsHitTesting(false)
-                    }
-
-                    TextEditor(
-                        text: Binding(
-                            get: { pluginInstructionsMap[pid] ?? manifestDefault },
-                            set: { pluginInstructionsMap[pid] = $0 }
-                        )
-                    )
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.primaryText)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 80, maxHeight: 160)
-                    .padding(10)
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
+                SettingsTextEditor(
+                    text: Binding(
+                        get: { pluginInstructionsMap[pid] ?? manifestDefault },
+                        set: { pluginInstructionsMap[pid] = $0 }
+                    ),
+                    placeholder: L("Custom instructions for this plugin..."),
+                    maxHeight: 160
                 )
             }
             .onChange(of: pluginInstructionsMap) { debouncedSave() }
@@ -5000,59 +5055,52 @@ struct AgentDetailView: View {
     ) -> some View {
         let pid = loaded.plugin.id
 
-        AgentDetailSection(title: L("Route Endpoints"), icon: "arrow.left.arrow.right") {
-            VStack(alignment: .leading, spacing: 16) {
+        SettingsSection(title: "Route Endpoints") {
+            VStack(alignment: .leading, spacing: theme.space.s16) {
                 if let baseURL = tunnelBaseURL {
                     routeBaseURLRow(
                         label: "Public URL",
                         url: baseURL,
-                        dotColor: theme.successColor
+                        dotColor: theme.status.success.foreground
                     )
                 } else {
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.space.s6) {
                         Image(systemName: "info.circle")
-                            .font(.system(size: 10))
-                            .foregroundColor(theme.tertiaryText)
-                        Text("Enable relay in the Sandbox tab to get a public URL.", bundle: .module)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
+                            .glyphSize(.micro)
+                            .foregroundColor(theme.text.tertiary)
+                        Text("Turn on remote access in Sharing → Access to get a public URL.", bundle: .module)
+                            .font(SettingsFont.rowDescription)
+                            .foregroundColor(theme.text.tertiary)
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: theme.space.s0) {
                     ForEach(Array(loaded.routes.enumerated()), id: \.element.id) { idx, route in
                         if idx > 0 {
-                            Divider().opacity(0.3)
+                            ThemeHairlineDivider()
                         }
                         routeRow(route: route, pluginId: pid, baseURL: tunnelBaseURL)
                     }
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.tertiaryBackground.opacity(0.3))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
+                .settingsChrome(.subtle)
             }
         }
     }
 
     private func routeBaseURLRow(label: String, url: String, dotColor: Color) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: theme.space.s8) {
             Circle()
                 .fill(dotColor)
                 .frame(width: 6, height: 6)
 
             Text(label)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundColor(theme.tertiaryText)
+                .font(SettingsFont.chip)
+                .foregroundColor(theme.text.tertiary)
                 .frame(width: 60, alignment: .leading)
 
             Text(url)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundColor(theme.accentColor)
+                .font(SettingsFont.monoSmall)
+                .foregroundColor(theme.text.link)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
@@ -5061,48 +5109,34 @@ struct AgentDetailView: View {
 
             routeCopyButton(url: url)
         }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(dotColor.opacity(0.06))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(dotColor.opacity(0.15), lineWidth: 1)
-                )
-        )
+        .padding(theme.space.s8)
+        .settingsChrome(.tinted(dotColor))
     }
 
     private func routeRow(route: PluginManifest.RouteSpec, pluginId: String, baseURL: String?) -> some View {
         let fullPath = "/plugins/\(pluginId)\(route.path)"
         let fullURL = baseURL.map { "\($0)\(route.path)" }
 
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.space.s6) {
+            HStack(spacing: theme.space.s8) {
                 Text(route.methods.joined(separator: ", "))
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(SettingsFont.monoSmall)
                     .foregroundColor(routeMethodColor(route.methods.first ?? "GET"))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, theme.space.s6)
+                    .padding(.vertical, theme.space.s2)
                     .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(routeMethodColor(route.methods.first ?? "GET").opacity(0.12))
+                        RoundedRectangle(cornerRadius: theme.radius.small)
+                            .fill(routeMethodWash(route.methods.first ?? "GET"))
                     )
 
                 Text(fullPath)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(theme.primaryText)
+                    .font(SettingsFont.monoSmall)
+                    .foregroundColor(theme.text.primary)
                     .lineLimit(1)
 
                 Spacer()
 
-                Text(route.auth.rawValue)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(routeAuthColor(route.auth))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        Capsule().fill(routeAuthColor(route.auth).opacity(0.12))
-                    )
+                StatusChip(route.auth.rawValue, tint: routeAuthColor(route.auth))
 
                 if let url = fullURL {
                     routeCopyButton(url: url)
@@ -5111,88 +5145,74 @@ struct AgentDetailView: View {
 
             if let desc = route.description, !desc.isEmpty {
                 Text(desc)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
                     .lineLimit(2)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, theme.space.s8)
+        .padding(.vertical, theme.space.s8)
     }
 
     private func routeCopyButton(url: String) -> some View {
         let isCopied = copiedRouteURL == url
-        return Button {
+        return SettingsIconButton(isCopied ? "checkmark" : "doc.on.doc", help: isCopied ? "Copied" : "Copy URL", size: .extraSmall) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(url, forType: .string)
             copiedRouteURL = url
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 if copiedRouteURL == url { copiedRouteURL = nil }
             }
-        } label: {
-            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                .font(.system(size: 9, weight: .medium))
-                .foregroundColor(isCopied ? theme.successColor : theme.tertiaryText)
-                .frame(width: 20, height: 20)
-                .background(Circle().fill(theme.tertiaryBackground.opacity(0.5)))
         }
-        .buttonStyle(PlainButtonStyle())
-        .help(isCopied ? Text(localized: "Copied") : Text(localized: "Copy URL"))
     }
 
     private func routeMethodColor(_ method: String) -> Color {
-        switch method.uppercased() {
-        case "GET": return .green
-        case "POST": return .blue
-        case "PUT", "PATCH": return .orange
-        case "DELETE": return .red
-        default: return theme.accentColor
-        }
+        DataInk.httpMethod(method).map(theme.dataInk) ?? theme.action.primary.default.background
+    }
+
+    private func routeMethodWash(_ method: String) -> Color {
+        DataInk.httpMethod(method).map(theme.dataWash) ?? theme.surface.hover
     }
 
     private func routeAuthColor(_ auth: PluginManifest.RouteAuth) -> Color {
         switch auth {
-        case .none: return .green
-        case .verify: return .orange
-        case .owner: return .blue
+        case .none: return theme.dataInk(.green)
+        case .verify: return theme.dataInk(.orange)
+        case .owner: return theme.dataInk(.blue)
         }
     }
 
     // MARK: - Sandbox Tab Sections
 
-    @ViewBuilder
     private var sandboxSection: some View {
         let sandboxAvailable = SandboxManager.State.shared.availability.isAvailable
         let sandboxRunning = SandboxManager.State.shared.status == .running
 
-        let subtitle: String = {
-            if sandboxRunning { return L("Running") }
-            if sandboxAvailable { return L("Not Running") }
-            return L("Unavailable")
-        }()
+        let status: String
+        let statusTone: StatusChip.Tone
+        let statusDetail: String
+        if sandboxRunning {
+            status = L("Running")
+            statusTone = .success
+            statusDetail = L("This agent's commands run in its own isolated Linux environment.")
+        } else if sandboxAvailable {
+            status = L("Not Running")
+            statusTone = .neutral
+            statusDetail = L(
+                "It starts on its own the first time this agent runs a command, once Autonomous Execution is on above."
+            )
+        } else {
+            status = L("Unavailable")
+            statusTone = .warning
+            statusDetail = L("Sandboxed execution is unavailable on this device. Native plugins continue to work normally.")
+        }
 
-        AgentDetailSection(title: L("Sandbox"), icon: "shippingbox", subtitle: subtitle) {
-            VStack(alignment: .leading, spacing: 16) {
-                if !sandboxAvailable {
-                    AgentSectionEmptyState(
-                        icon: "shippingbox",
-                        title: "Sandbox unavailable",
-                        hint:
-                            "Sandboxed execution is unavailable on this device. Native plugins continue to work normally."
-                    )
-                } else if !sandboxRunning {
-                    workspaceFolderRow
-                    AgentSectionEmptyState(
-                        icon: "shippingbox",
-                        title: "Sandbox not running",
-                        hint:
-                            "Start the sandbox from the Sandbox status bar, then enable autonomous execution and plugin creation in the Execution section above."
-                    )
-                    secretsSubsection
-                } else {
-                    workspaceFolderRow
-                    secretsSubsection
-                }
+        return SettingsSection(title: "Sandbox") {
+            SettingsRow(title: "Status", description: statusDetail, verbatimDescription: true) {
+                StatusChip(status, tone: statusTone, showsDot: true)
+            }
+            if sandboxAvailable {
+                workspaceFolderRow
             }
         }
     }
@@ -5209,122 +5229,93 @@ struct AgentDetailView: View {
         let workspaceURL = OsaurusPaths.containerAgentDir(linuxName)
         let isProvisioned = SandboxManager.State.shared.status != .notProvisioned
 
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Workspace Folder", bundle: .module)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                Text(
-                    "Browse and edit files in this agent's /workspace/agents/… home.",
-                    bundle: .module
-                )
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
-            }
-            Spacer()
-            Button {
-                OsaurusPaths.revealInFinder(workspaceURL)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "folder")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text("Open in Finder", bundle: .module)
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .foregroundColor(theme.accentColor)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(theme.accentColor.opacity(0.08))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .stroke(theme.accentColor.opacity(0.2), lineWidth: 1)
-                        )
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(!isProvisioned)
-            .opacity(isProvisioned ? 1 : 0.45)
-            .help(
-                isProvisioned
+        return SettingsRow(
+            title: "Workspace Folder",
+            description: "Browse and edit files in this agent's /workspace/agents/… home."
+        ) {
+            SettingsButton(
+                .secondary,
+                "Open in Finder",
+                icon: "folder",
+                size: .compact,
+                help: isProvisioned
                     ? "Reveal this agent's sandbox home folder in Finder."
                     : "Set up the sandbox to enable the workspace."
-            )
+            ) {
+                OsaurusPaths.revealInFinder(workspaceURL)
+            }
+            .disabled(!isProvisioned)
         }
+        .environment(\.settingsInGroup, true)
+        .settingsLandingAnchor("agents.sandbox.workspaceFolder")
     }
 
-    /// Host Files row (Abilities → Overview). Lets the user grant this agent a
-    /// real macOS folder it may read and write inside — including over an
-    /// authenticated remote agent run (Secure Channel, agent-scoped key). The
-    /// grant is a security-scoped bookmark persisted on the agent; writes are
-    /// confined to the folder and shell/git stay denied on the remote surface.
+    /// Working Folder row (Abilities → Overview). Shows and edits the agent's
+    /// sticky working folder (`Agent.workingFolderBookmark`) — the same record
+    /// the chat Folder chip writes. Fresh chats for the agent open in it
+    /// (`ChatWindowState.adoptAgentWorkingFolder`), folder-less background
+    /// dispatches run in it (`BackgroundTaskManager.resolveDispatchFolder`),
+    /// and an authenticated remote agent run (Secure Channel, agent-scoped
+    /// key) mounts it as its confined file-tool root
+    /// (`HTTPHandler.handleAgentRunEndpoint` →
+    /// `ChatExecutionContext.authenticatedHostFolderRoot`) with shell/git
+    /// denied on that surface.
     /// Independent of the Linux sandbox, so it renders regardless of sandbox
     /// availability.
     @ViewBuilder
-    private var hostWorkspaceFolderRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text(hostWorkspacePath ?? L("No folder selected"))
-                    .font(.system(size: 12, weight: .medium))
+    private var workingFolderRow: some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            Text(
+                "Applies to new chats and to background runs without a folder of their own. A project's folder still wins for chats started inside that project.",
+                bundle: .module
+            )
+            .font(SettingsFont.rowDescription)
+            .foregroundColor(theme.text.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: theme.space.s12) {
+                Text(workingFolderPath ?? L("No folder selected"))
+                    .font(SettingsFont.compactLabel)
                     .foregroundColor(
-                        hostWorkspacePath == nil ? theme.tertiaryText : theme.primaryText
+                        workingFolderPath == nil ? theme.text.tertiary : theme.text.primary
                     )
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .accessibilityIdentifier("agentEditor.workingFolderPath")
                 Spacer()
-                Button {
-                    chooseHostWorkspaceFolder()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "folder")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(
-                            hostWorkspacePath == nil ? L("Choose…") : L("Change…")
-                        )
-                        .font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundColor(theme.accentColor)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(theme.accentColor.opacity(0.08))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(theme.accentColor.opacity(0.2), lineWidth: 1)
-                            )
-                    )
+                SettingsButton(
+                    .secondary,
+                    workingFolderPath == nil ? "Choose…" : "Change…",
+                    icon: "folder",
+                    size: .compact,
+                    action: chooseWorkingFolder
+                )
+                if workingFolderPath != nil {
+                    SettingsIconButton("xmark", help: "Clear working folder", size: .compact) { clearWorkingFolder() }
+                    .accessibilityIdentifier("agentEditor.clearWorkingFolder")
                 }
-                .buttonStyle(.plain)
-                if hostWorkspacePath != nil {
-                    Button {
-                        clearHostWorkspaceFolder()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(theme.tertiaryText)
-                            .padding(6)
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("Remove host folder access"))
+            }
+            if !recentFolders.entries.isEmpty {
+                RecentFoldersList(activePath: workingFolderPath, showsPath: true, horizontalInset: 0) { entry in
+                    applyRecentWorkingFolder(entry)
                 }
+                .environment(\.theme, theme)
+                .padding(.top, theme.space.s4)
             }
         }
     }
 
     /// Present a folder picker, mint a security-scoped bookmark, and persist it
-    /// on the agent. Mirrors `FolderContextService.selectFolder`'s panel but
-    /// stores the grant per-agent instead of in the process-wide context.
-    private func chooseHostWorkspaceFolder() {
+    /// as the agent's working folder — the same record the chat Folder chip
+    /// writes, so the two surfaces always agree.
+    private func chooseWorkingFolder() {
         Task { @MainActor in
             let panel = NSOpenPanel()
             panel.canChooseFiles = false
             panel.canChooseDirectories = true
             panel.canCreateDirectories = true
             panel.allowsMultipleSelection = false
-            panel.title = L("Select Host Workspace Folder")
-            panel.message = L("Choose a folder this agent may read and write inside.")
+            panel.title = L("Select Working Folder")
+            panel.message = L("Choose the folder this agent works inside.")
             panel.prompt = L("Select")
 
             guard await panel.beginModal() == .OK, let url = panel.url else { return }
@@ -5332,29 +5323,48 @@ struct AgentDetailView: View {
                 ToastManager.shared.error(L("Failed to grant folder access"))
                 return
             }
-            guard var updated = agentManager.agent(for: agent.id) else { return }
-            updated.hostWorkspaceBookmark = bookmark
-            updated.hostWorkspacePath = url.path
-            agentManager.update(updated)
-            hostWorkspacePath = url.path
+            let path = url.standardizedFileURL.path
+            agentManager.updateWorkingFolder(for: agent.id, bookmark: bookmark, path: path)
+            RecentFoldersStore.shared.record(path: path, bookmark: bookmark)
+            workingFolderPath = path
         }
     }
 
-    /// Revoke the agent's host folder grant.
-    private func clearHostWorkspaceFolder() {
-        guard var updated = agentManager.agent(for: agent.id) else { return }
-        updated.hostWorkspaceBookmark = nil
-        updated.hostWorkspacePath = nil
-        agentManager.update(updated)
-        hostWorkspacePath = nil
+    /// Apply a remembered folder as the agent's working folder. Resolves the
+    /// entry off the main actor and mints a fresh bookmark, then persists it
+    /// exactly as a panel pick does. A folder that no longer resolves is
+    /// dropped from the list and reported.
+    private func applyRecentWorkingFolder(_ entry: RecentFoldersStore.Entry) {
+        Task { @MainActor in
+            guard let url = await RecentFoldersStore.resolveURL(for: entry) else {
+                recentFolders.remove(path: entry.path)
+                ToastManager.shared.error(L("Folder no longer available"), message: entry.path)
+                return
+            }
+            let bookmark = await Task.detached(priority: .userInitiated) {
+                FolderContextService.makeSecurityScopedBookmark(for: url)
+            }.value
+            guard let bookmark else {
+                ToastManager.shared.error(L("Failed to grant folder access"))
+                return
+            }
+            let path = url.standardizedFileURL.path
+            agentManager.updateWorkingFolder(for: agent.id, bookmark: bookmark, path: path)
+            workingFolderPath = path
+            recentFolders.record(path: path, bookmark: bookmark)
+        }
+    }
+
+    /// Forget the agent's working folder.
+    private func clearWorkingFolder() {
+        agentManager.clearWorkingFolder(for: agent.id)
+        workingFolderPath = nil
     }
 
     /// Sandbox execution toggles, surfaced in the Sandbox tab's Execution
     /// section via the shared `featureCard` visual. `interactive` is false
-    /// when the sandbox is unavailable / not running: the rows still render
-    /// (so the capability is discoverable) but the switches are disabled
-    /// and dimmed, paired with an explanatory hint from
-    /// `sandboxExecSubsection`.
+    /// only when the sandbox is unavailable: users can configure execution
+    /// before first provisioning without triggering a runtime start.
     @ViewBuilder
     private func sandboxExecToggles(
         execConfig: AutonomousExecConfig?,
@@ -5364,7 +5374,8 @@ struct AgentDetailView: View {
             title: "Autonomous Execution",
             subtitle: "Allow the agent to run arbitrary commands in the sandbox.",
             isOn: execConfig?.enabled ?? false,
-            interactive: interactive
+            interactive: interactive,
+            anchorId: "agents.sandbox.autonomousExecution"
         ) { enabled in
             updateAutonomousExec(from: execConfig) { $0.enabled = enabled }
         }
@@ -5374,37 +5385,30 @@ struct AgentDetailView: View {
                 title: "Plugin Creation",
                 subtitle: "Let the agent create its own tools as plugins.",
                 isOn: execConfig?.pluginCreate ?? false,
-                interactive: interactive
+                interactive: interactive,
+                anchorId: "agents.sandbox.pluginCreation"
             ) { create in
                 updateAutonomousExec(from: execConfig) { $0.pluginCreate = create }
             }
 
+            // The filtering egress proxy is a vmnet construct — on the
+            // Seatbelt backend a domain allowlist would fail closed to NO
+            // network, so the field is only offered on the VM backend.
+            let offersAllowlist = SandboxBackend.current == .virtualMachine
             featureCard(
                 title: "Sandbox Network",
-                subtitle:
-                    "Allow outbound network from the sandbox. Turn off to cut data exfiltration (takes effect on next sandbox start).",
+                subtitle: offersAllowlist
+                    ? "Let this agent's sandbox commands reach the internet. Applies to this agent only; if the running sandbox has to change, it restarts once running commands finish."
+                    : "Let this agent's sandbox commands reach the internet. Applies to this agent only. Per-domain allowlists require the VM sandbox (macOS 26 or later), so on this device it is all-or-nothing.",
                 isOn: execConfig?.sandboxNetworkEnabled ?? true,
-                interactive: interactive
+                interactive: interactive,
+                anchorId: "agents.sandbox.network"
             ) { networkOn in
                 updateAutonomousExec(from: execConfig) { $0.sandboxNetworkEnabled = networkOn }
             }
 
-            if execConfig?.sandboxNetworkEnabled ?? true {
-                // The filtering egress proxy is a vmnet construct — on the
-                // Seatbelt backend a domain allowlist would fail closed to
-                // NO network, so don't offer the field there.
-                if SandboxBackend.current == .virtualMachine {
-                    sandboxAllowedDomainsField(execConfig: execConfig, interactive: interactive)
-                } else {
-                    Text(
-                        "Per-domain network allowlists require the VM sandbox (macOS 26 or later). On this device sandbox network access is all-or-nothing — use the Sandbox Network toggle above.",
-                        bundle: .module
-                    )
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 2)
-                }
+            if execConfig?.sandboxNetworkEnabled ?? true, offersAllowlist {
+                sandboxAllowedDomainsField(execConfig: execConfig, interactive: interactive)
             }
 
             featureCard(
@@ -5412,43 +5416,35 @@ struct AgentDetailView: View {
                 subtitle:
                     "Let the agent run long-lived processes (servers, watchers) detached and manage them. Off by default to keep the tool surface lean.",
                 isOn: execConfig?.backgroundProcessEnabled ?? false,
-                interactive: interactive
+                interactive: interactive,
+                anchorId: "agents.sandbox.backgroundProcesses"
             ) { backgroundOn in
                 updateAutonomousExec(from: execConfig) { $0.backgroundProcessEnabled = backgroundOn }
             }
 
-            Text(
-                "Sandbox execution cannot access a selected Mac folder. Disable Sandbox to resume the writable Trusted Folder.",
-                bundle: .module
-            )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, 2)
+            featureCard(
+                title: "Code Can Use Osaurus",
+                subtitle:
+                    "Let commands in this agent's sandbox run model completions, start agent tasks, and register plugins through Osaurus (osaurus-host inference, agent dispatch, plugin create). Off by default.",
+                isOn: execConfig?.hostServicesEnabled ?? false,
+                interactive: interactive,
+                anchorId: "agents.sandbox.hostServices"
+            ) { hostOn in
+                updateAutonomousExec(from: execConfig) { $0.hostServicesEnabled = hostOn }
+            }
         }
     }
 
     /// Sandbox execution rows for the Sandbox tab's Execution section.
-    /// Shows the toggles in every sandbox state: dimmed + disabled (with an
-    /// explanatory hint) when the sandbox is unavailable or not running,
-    /// fully interactive once it's running. The tab gates this on
+    /// Shows the toggles in every sandbox state: disabled only when the
+    /// sandbox is unavailable, and otherwise configurable before first
+    /// provisioning. The tab gates this on
     /// `isCustomAgent`.
-    @ViewBuilder
     private var sandboxExecSubsection: some View {
-        let sandboxAvailable = SandboxManager.State.shared.availability.isAvailable
-        let sandboxRunning = SandboxManager.State.shared.status == .running
-        let execConfig =
-            abilityPreviewAutonomousConfig
-            ?? agentManager.effectiveAutonomousExec(for: agent.id)
-
-        sandboxExecToggles(execConfig: execConfig, interactive: sandboxRunning)
-        if !sandboxAvailable {
-            sandboxFeatureHint("Sandboxed execution is unavailable on this device.")
-        } else if !sandboxRunning {
-            sandboxFeatureHint(
-                "Start the sandbox from the Sandbox status bar to enable these."
-            )
-        }
+        sandboxExecToggles(
+            execConfig: abilityPreviewAutonomousConfig ?? agentManager.effectiveAutonomousExec(for: agent.id),
+            interactive: SandboxManager.State.shared.availability.isAvailable
+        )
     }
 
     /// Egress domain allowlist editor. Empty keeps unrestricted outbound
@@ -5462,32 +5458,24 @@ struct AgentDetailView: View {
         execConfig: AutonomousExecConfig?,
         interactive: Bool
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Allowed Domains", bundle: .module)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(theme.primaryText)
-            TextField(
-                "Leave empty for unrestricted outbound",
-                text: $sandboxAllowedDomainsText
+        SettingsFieldRow(
+            label: "Allowed Domains",
+            hint:
+                "Comma-separated (e.g. api.github.com, *.example.com). When set, this agent reaches only these domains and the ones its plugins declare, over HTTP and HTTPS through a filtering proxy. Other connections, such as SSH, are blocked."
+        ) {
+            SettingsTextField(
+                placeholder: L("Leave empty for unrestricted outbound"),
+                text: $sandboxAllowedDomainsText,
+                onSubmit: { commitSandboxAllowedDomains(execConfig: execConfig) }
             )
-            .textFieldStyle(.roundedBorder)
-            .font(.system(size: 12))
             .disabled(!interactive)
-            .onSubmit { commitSandboxAllowedDomains(execConfig: execConfig) }
             .onAppear {
                 sandboxAllowedDomainsText =
                     execConfig?.sandboxAllowedDomains?.joined(separator: ", ") ?? ""
             }
-            Text(
-                "Comma-separated (e.g. api.github.com, *.example.com). When set, sandbox traffic goes through a host proxy that only permits these domains. Takes effect on next sandbox start.",
-                bundle: .module
-            )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.leading, 2)
         .opacity(interactive ? 1 : 0.5)
+        .settingsLandingAnchor("agents.sandbox.allowedDomains")
     }
 
     private func commitSandboxAllowedDomains(execConfig: AutonomousExecConfig?) {
@@ -5505,17 +5493,17 @@ struct AgentDetailView: View {
     /// Small explanatory line shown under the sandbox toggles when they're
     /// disabled because the sandbox isn't ready.
     private func sandboxFeatureHint(_ text: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: theme.space.s6) {
             Image(systemName: "info.circle")
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
+                .glyphSize(.footnote)
+                .foregroundColor(theme.text.tertiary)
             Text(text, bundle: .module)
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(.leading, 2)
+        .padding(.leading, theme.space.s2)
     }
 
     private func updateAutonomousExec(
@@ -5539,253 +5527,30 @@ struct AgentDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var secretsSubsection: some View {
-        let savedCount = agentSecrets.filter { !$0.isNew }.count
+    /// General → Action Bar: the quick prompts under a new chat's
+    /// composer. `nil` is the defaults, anything else is the agent's own
+    /// list. Hiding only sets the flag, so the list survives.
+    private var actionBarSection: some View {
+        let actions = $chatQuickActions
+        let defaults = AgentQuickAction.defaultChatQuickActions
+        let enabled = chatQuickActionsHidden != true && chatQuickActions?.isEmpty != true
+        let resolved = chatQuickActions ?? defaults
+        let isCustomized = chatQuickActions?.isEmpty == false
 
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                AgentSheetSectionLabel("SECRETS")
-                if savedCount > 0 {
-                    Text("\(savedCount)", bundle: .module)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundColor(theme.tertiaryText)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(theme.tertiaryBackground))
-                }
-                Spacer()
-                addSecretButton
-            }
-
-            Text(
-                "Secrets are injected as environment variables when this agent runs commands or plugins in the sandbox.",
-                bundle: .module
-            )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
-
-            if agentSecrets.isEmpty {
-                Text("No secrets configured", bundle: .module)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.tertiaryText)
-                    .padding(.vertical, 6)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(agentSecrets.enumerated()), id: \.element.id) { index, entry in
-                        if index > 0 {
-                            Divider().background(theme.primaryBorder)
-                        }
-                        AgentSecretRow(
-                            entry: entry,
-                            isEditing: editingSecretEntryId == entry.id,
-                            theme: theme,
-                            onCommit: { commitAgentSecret(entryId: entry.id, key: $0, value: $1) },
-                            onDelete: { deleteAgentSecret(entryId: entry.id, key: entry.key) },
-                            onStartEditing: { editingSecretEntryId = entry.id }
-                        )
-                    }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-        }
-    }
-
-    private var addSecretButton: some View {
-        Button(action: addAgentSecret) {
-            HStack(spacing: 4) {
-                Image(systemName: "plus")
-                    .font(.system(size: 10, weight: .bold))
-                Text("Add", bundle: .module)
-                    .font(.system(size: 11, weight: .semibold))
-            }
-            .foregroundColor(theme.accentColor)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(theme.accentColor.opacity(0.08))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(theme.accentColor.opacity(0.2), lineWidth: 1)
-                    )
-            )
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    @ViewBuilder
-    private var bonjourSection: some View {
-        AgentDetailSection(title: "Bonjour", icon: "antenna.radiowaves.left.and.right") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(
-                    "Advertise this agent on your local network via Bonjour so nearby devices can discover it automatically.",
-                    bundle: .module
-                )
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Local Network Discovery", bundle: .module)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(theme.primaryText)
-                        Text("Broadcast this agent as a \(BonjourAdvertiser.serviceType) service", bundle: .module)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-
-                    Spacer()
-
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { currentAgent.bonjourEnabled },
-                            set: { newValue in
-                                var updated = currentAgent
-                                updated.bonjourEnabled = newValue
-                                agentManager.update(updated)
-                                showSaveIndicator()
-                            }
-                        )
-                    )
-                    .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                    .labelsHidden()
-                }
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
-
-                if currentAgent.bonjourEnabled {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.warningColor)
-                        Text("Your server is exposed to the local network while Bonjour is enabled.", bundle: .module)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.secondaryText)
-                    }
-                }
-            }
-        }
-    }
-
-    /// Relay tunnel toggle + live status. Live reads happen inside
-    /// `AgentDetailRelaySection`, the only place observing
-    /// `RelayTunnelManager.shared`.
-    @ViewBuilder
-    private var relaySection: some View {
-        let hasIdentity = currentAgent.agentAddress != nil && currentAgent.agentIndex != nil
-        if hasIdentity {
-            AgentDetailRelaySection(
-                theme: theme,
-                agentId: agent.id,
-                agentAddress: currentAgent.agentAddress,
-                showRelayConfirmation: $showRelayConfirmation,
-                copiedRelayURL: $copiedRelayURL
-            )
-        }
-    }
-
-    /// Single quick-actions block surfaced under Custom in the merged
-    /// Empty State section. Now that work mode is gone, there's only
-    /// one list — `chatQuickActions` — so we label the group "Action
-    /// Bar" rather than "Chat" to match the surrounding section copy.
-    private var actionBarBlock: some View {
-        quickActionsModeGroup(
-            label: L("Action Bar"),
-            icon: "bolt.fill",
-            actions: $chatQuickActions,
-            defaults: AgentQuickAction.defaultChatQuickActions
-        )
-    }
-
-    private func quickActionsModeGroup(
-        label: String,
-        icon: String,
-        actions: Binding<[AgentQuickAction]?>,
-        defaults: [AgentQuickAction]
-    ) -> some View {
-        let enabled = actions.wrappedValue == nil || !actions.wrappedValue!.isEmpty
-        let resolved = actions.wrappedValue ?? defaults
-        let isCustomized = actions.wrappedValue != nil
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(theme.accentColor)
-                    .frame(width: 16)
-                Text(label)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.primaryText)
-
-                Text(!enabled ? "Hidden" : isCustomized ? "\(resolved.count) custom" : "Default")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(theme.tertiaryText)
-
-                Spacer()
-
-                Toggle(
-                    "",
-                    isOn: Binding(
-                        get: { enabled },
-                        set: { newEnabled in
-                            if newEnabled {
-                                actions.wrappedValue = nil
-                            } else {
-                                actions.wrappedValue = []
-                            }
-                            editingQuickActionId = nil
-                            debouncedSave()
-                        }
-                    )
-                )
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
-            }
-
+        return SettingsSection(
+            title: "Action Bar",
+            caption: !enabled ? L("Hidden") : isCustomized ? L("\(resolved.count) custom") : L("Default"),
+            subtitle: "Quick prompts shown under the composer in a new chat.",
+            anchorId: "agents.actionBar"
+        ) {
             if enabled {
-                VStack(spacing: 0) {
-                    ForEach(Array(resolved.enumerated()), id: \.element.id) { index, action in
-                        if index > 0 {
-                            Divider().background(theme.primaryBorder)
+                HStack(spacing: theme.space.s8) {
+                    if isCustomized {
+                        SettingsButton(.tertiary, "Reset to Defaults", icon: "arrow.uturn.backward", size: .compact) {
+                            showResetQuickActionsConfirm = true
                         }
-                        quickActionRow(
-                            action: action,
-                            index: index,
-                            actions: actions,
-                            isCustomized: isCustomized
-                        )
                     }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                HStack(spacing: 12) {
-                    Button {
+                    SettingsButton(.secondary, "Add Action", icon: "plus", size: .compact) {
                         if actions.wrappedValue == nil {
                             actions.wrappedValue = defaults
                         }
@@ -5793,39 +5558,39 @@ struct AgentDetailView: View {
                         actions.wrappedValue!.append(newAction)
                         editingQuickActionId = newAction.id
                         debouncedSave()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text("Add", bundle: .module)
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundColor(theme.accentColor)
                     }
-                    .buttonStyle(PlainButtonStyle())
-
-                    if isCustomized {
-                        Button {
-                            actions.wrappedValue = nil
-                            editingQuickActionId = nil
-                            debouncedSave()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.uturn.backward")
-                                    .font(.system(size: 10))
-                                Text("Reset to Defaults", bundle: .module)
-                                    .font(.system(size: 12, weight: .medium))
-                            }
-                            .foregroundColor(theme.secondaryText)
-                        }
-                        .buttonStyle(PlainButtonStyle())
+                }
+            }
+        } content: {
+            SettingsToggle(
+                title: "Show Action Bar",
+                description: isCustomized ? "" : "Showing the default prompts. Add an action to make your own list.",
+                isOn: Binding(
+                    get: { enabled },
+                    set: { newEnabled in
+                        chatQuickActionsHidden = newEnabled ? nil : true
+                        // A list saved empty by an older build has nothing to
+                        // restore; showing the bar again shows the defaults.
+                        if newEnabled, actions.wrappedValue?.isEmpty == true { actions.wrappedValue = nil }
+                        editingQuickActionId = nil
+                        debouncedSave()
                     }
-
-                    Spacer()
+                )
+            )
+            if enabled {
+                ForEach(Array(resolved.enumerated()), id: \.element.id) { index, action in
+                    quickActionRow(
+                        action: action,
+                        index: index,
+                        actions: actions,
+                        isCustomized: isCustomized
+                    )
                 }
             }
         }
     }
+
+    private static let quickActionTileSize: CGFloat = 26
 
     private func quickActionRow(
         action: AgentQuickAction,
@@ -5834,77 +5599,42 @@ struct AgentDetailView: View {
         isCustomized: Bool
     ) -> some View {
         let isEditing = editingQuickActionId == action.id
+        let count = actions.wrappedValue?.count ?? 0
 
-        return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: action.icon)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(theme.accentColor)
-                    .frame(width: 20)
+        return VStack(alignment: .leading, spacing: theme.space.s12) {
+            HStack(spacing: theme.space.s12) {
+                SettingsIconTile(icon: action.icon.isEmpty ? "star" : action.icon, size: Self.quickActionTileSize)
 
-                VStack(alignment: .leading, spacing: 2) {
+                SettingsRowText {
                     Text(action.text.isEmpty ? L("Untitled") : action.text)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(action.text.isEmpty ? theme.placeholderText : theme.primaryText)
+                        .foregroundColor(action.text.isEmpty ? theme.text.placeholder : theme.text.primary)
                         .lineLimit(1)
+                } description: {
                     Text(action.prompt.isEmpty ? L("No prompt") : action.prompt)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
                         .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: theme.space.s8)
 
                 if isCustomized {
-                    HStack(spacing: 4) {
-                        Button {
+                    HStack(spacing: theme.space.s2) {
+                        SettingsIconButton("chevron.up", help: "Move Up", size: .compact) {
+                            moveQuickAction(in: actions, from: index, direction: -1)
+                        }
+                        .disabled(index == 0)
+                        SettingsIconButton("chevron.down", help: "Move Down", size: .compact) {
+                            moveQuickAction(in: actions, from: index, direction: 1)
+                        }
+                        .disabled(index >= count - 1)
+                        SettingsIconButton(isEditing ? "checkmark" : "pencil", help: isEditing ? "Done" : "Edit", size: .compact) {
                             editingQuickActionId = isEditing ? nil : action.id
-                        } label: {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(isEditing ? theme.accentColor : theme.tertiaryText)
-                                .frame(width: 24, height: 24)
                         }
-                        .buttonStyle(PlainButtonStyle())
-
-                        if index > 0 {
-                            Button {
-                                moveQuickAction(in: actions, from: index, direction: -1)
-                            } label: {
-                                Image(systemName: "chevron.up")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundColor(theme.tertiaryText)
-                                    .frame(width: 24, height: 24)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-
-                        if index < (actions.wrappedValue?.count ?? 0) - 1 {
-                            Button {
-                                moveQuickAction(in: actions, from: index, direction: 1)
-                            } label: {
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundColor(theme.tertiaryText)
-                                    .frame(width: 24, height: 24)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-
-                        Button {
+                        SettingsIconButton("trash", help: "Remove", size: .compact, isDestructive: true) {
                             deleteQuickAction(in: actions, at: index)
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(theme.tertiaryText)
-                                .frame(width: 24, height: 24)
                         }
-                        .buttonStyle(PlainButtonStyle())
                     }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
             .contentShape(Rectangle())
             .onTapGesture {
                 if isCustomized {
@@ -5913,36 +5643,45 @@ struct AgentDetailView: View {
             }
 
             if isEditing, isCustomized {
-                VStack(spacing: 10) {
-                    Divider().background(theme.primaryBorder)
-
-                    HStack(spacing: 10) {
-                        StyledTextField(
-                            placeholder: L("SF Symbol name"),
-                            text: quickActionBinding(in: actions, for: action.id, keyPath: \.icon),
-                            icon: "star"
+                VStack(spacing: theme.space.s10) {
+                    HStack(spacing: theme.space.s10) {
+                        SettingsSymbolPicker(
+                            source: .catalog(.shared, allowsCustom: true),
+                            selection: quickActionIconBinding(in: actions, for: action.id),
+                            isPresented: Binding(
+                                get: { pickingQuickActionIconId == action.id },
+                                set: { pickingQuickActionIconId = $0 ? action.id : nil }
+                            ),
+                            help: "Choose Icon"
                         )
-                        .frame(width: 160)
 
-                        StyledTextField(
+                        SettingsTextField(
                             placeholder: L("Display text"),
                             text: quickActionBinding(in: actions, for: action.id, keyPath: \.text),
                             icon: "textformat"
                         )
                     }
 
-                    StyledTextField(
-                        placeholder: L("Prompt prefix (e.g. 'Explain ')"),
+                    SettingsTextField(
+                        placeholder: L("Starter prompt (e.g. 'Help me plan my meals for the next 7 days.')"),
                         text: quickActionBinding(in: actions, for: action.id, keyPath: \.prompt),
-                        icon: "text.cursor"
+                        icon: "text.cursor",
+                        axis: .vertical,
+                        lineLimit: 6,
+                        minLines: 2
                     )
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
+                .padding(.leading, Self.quickActionTileSize + theme.space.s12)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: isEditing)
+        .animation(theme.motion.quick, value: isEditing)
+    }
+
+    /// An empty icon shows as `star`, matching the row's tile.
+    private func quickActionIconBinding(in actions: Binding<[AgentQuickAction]?>, for id: UUID) -> Binding<String> {
+        let icon = quickActionBinding(in: actions, for: id, keyPath: \.icon)
+        return Binding(get: { icon.wrappedValue.isEmpty ? "star" : icon.wrappedValue }, set: { icon.wrappedValue = $0 })
     }
 
     private func quickActionBinding(
@@ -5957,10 +5696,19 @@ struct AgentDetailView: View {
             set: { newValue in
                 if let idx = actions.wrappedValue?.firstIndex(where: { $0.id == id }) {
                     actions.wrappedValue?[idx][keyPath: keyPath] = newValue
+                    // Editing a template- or bundle-imported starter makes it
+                    // user-owned so future re-imports preserve the change.
+                    actions.wrappedValue?[idx].source = nil
                     debouncedSave()
                 }
             }
         )
+    }
+
+    private func resetQuickActions() {
+        chatQuickActions = nil
+        editingQuickActionId = nil
+        debouncedSave()
     }
 
     private func moveQuickAction(in actions: Binding<[AgentQuickAction]?>, from index: Int, direction: Int) {
@@ -5982,403 +5730,162 @@ struct AgentDetailView: View {
         debouncedSave()
     }
 
-    private var themeSection: some View {
-        AgentDetailSection(title: L("Visual Theme"), icon: "paintpalette.fill") {
-            VStack(alignment: .leading, spacing: 12) {
-                themePickerGrid
-
-                Text("Optionally assign a visual theme to this agent.", bundle: .module)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var themePickerGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
-            ThemeOptionCard(
-                name: "Default",
-                colors: [theme.accentColor, theme.primaryBackground, theme.successColor],
-                isSelected: selectedThemeId == nil,
-                onSelect: {
-                    selectedThemeId = nil; saveAgent()
-                }
-            )
-
-            ForEach(themeManager.installedThemes, id: \.metadata.id) { customTheme in
-                ThemeOptionCard(
-                    name: customTheme.metadata.name,
-                    colors: [
-                        Color(themeHex: customTheme.colors.accentColor),
-                        Color(themeHex: customTheme.colors.primaryBackground),
-                        Color(themeHex: customTheme.colors.successColor),
-                    ],
-                    isSelected: selectedThemeId == customTheme.metadata.id,
-                    onSelect: {
-                        selectedThemeId = customTheme.metadata.id; saveAgent()
-                    }
-                )
-            }
-        }
-    }
-
     // MARK: - Automation Tab Sections
 
-    private var schedulesSection: some View {
-        AgentDetailSection(
-            title: L("Schedules"),
-            icon: "clock.fill",
-            subtitle: linkedSchedules.isEmpty ? L("None") : "\(linkedSchedules.count)"
+    private var eventsSection: some View {
+        SettingsSection(
+            title: "Automations",
+            caption: linkedEvents.isEmpty ? nil : "\(linkedEvents.count)",
+            subtitle: "Run this agent on a schedule, when files change, when a webhook is called, or when a channel message arrives."
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                if linkedSchedules.isEmpty {
-                    AgentSectionEmptyState(
-                        icon: "clock.badge.questionmark",
-                        title: "No schedules yet",
-                        hint:
-                            "Schedule this agent to run on a recurring cadence — perfect for daily briefings or automated check-ins.",
-                        actionLabel: "Create Schedule",
-                        action: { showCreateSchedule = true }
-                    )
-                } else {
-                    ForEach(linkedSchedules) { schedule in
-                        HStack(spacing: 12) {
-                            Circle()
-                                .fill(schedule.isEnabled ? theme.successColor : theme.tertiaryText)
-                                .frame(width: 8, height: 8)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(schedule.name)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(theme.primaryText)
-
-                                HStack(spacing: 8) {
-                                    Text(schedule.frequency.displayDescription)
-                                        .font(.system(size: 11))
-                                        .foregroundColor(theme.secondaryText)
-
-                                    if let nextRun = schedule.nextRunDescription {
-                                        Text("Next: \(nextRun)", bundle: .module)
-                                            .font(.system(size: 10))
-                                            .foregroundColor(theme.tertiaryText)
-                                    }
-                                }
-                            }
-
-                            Spacer()
-
-                            Text(schedule.isEnabled ? L("Active") : L("Paused"))
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(schedule.isEnabled ? theme.successColor : theme.tertiaryText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(
-                                    Capsule()
-                                        .fill(
-                                            (schedule.isEnabled ? theme.successColor : theme.tertiaryText).opacity(0.1)
-                                        )
-                                )
-                        }
-                        .padding(10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(theme.inputBackground)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(theme.inputBorder, lineWidth: 1)
-                                )
-                        )
+            HStack(spacing: theme.space.s8) {
+                if !linkedEvents.isEmpty {
+                    SettingsButton(.tertiary, "Manage", size: .compact, help: "Manage in Automations") {
+                        AppDelegate.shared?.showManagementWindow(initialTab: .automations)
                     }
-
-                    Button {
-                        showCreateSchedule = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus.circle")
-                                .font(.system(size: 11))
-                            Text("Create Schedule", bundle: .module)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(theme.accentColor)
-                    }
-                    .buttonStyle(PlainButtonStyle())
+                }
+                SettingsButton(.secondary, "Add Automation", icon: "plus", size: .compact) {
+                    eventEditor = EventEditorRequest(initialAgentId: agent.id)
+                }
+            }
+        } content: {
+            if linkedEvents.isEmpty {
+                SettingsEmptyState(inline: "bolt.badge.clock", title: "No automations yet")
+            } else {
+                ForEach(linkedEvents) { event in
+                    eventRow(event)
                 }
             }
         }
     }
 
-    private var watchersSection: some View {
-        AgentDetailSection(
-            title: L("Watchers"),
-            icon: "eye.fill",
-            subtitle: linkedWatchers.isEmpty ? L("None") : "\(linkedWatchers.count)"
+    private func eventRow(_ event: OsaurusEvent) -> some View {
+        SettingsRow(
+            title: event.name,
+            verbatimTitle: true,
+            leading: {
+                SettingsIconTile(
+                    icon: EventSourceTemplate.icon(for: event),
+                    tint: event.isEnabled ? nil : theme.text.tertiary
+                )
+            },
+            description: {
+                HStack(spacing: theme.space.s8) {
+                    Text(event.sourceSummary)
+                        .lineLimit(1)
+                    if let nextRun = event.nextRunDescription {
+                        Text("Next: \(nextRun)", bundle: .module)
+                    } else if let last = event.lastFiredAt {
+                        Text("Last: \(last.formatted(date: .abbreviated, time: .shortened))", bundle: .module)
+                    }
+                }
+            }
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                if linkedWatchers.isEmpty {
-                    AgentSectionEmptyState(
-                        icon: "eye.slash",
-                        title: "No watchers yet",
-                        hint: "Watch a folder for new files — the agent runs automatically whenever something changes.",
-                        actionLabel: "Create Watcher",
-                        action: { showCreateWatcher = true }
-                    )
-                } else {
-                    ForEach(linkedWatchers) { watcher in
-                        watcherRow(watcher)
-                    }
-
-                    Button {
-                        showCreateWatcher = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus.circle")
-                                .font(.system(size: 11))
-                            Text("Create Watcher", bundle: .module)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(theme.accentColor)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-            }
+            StatusChip(event.isEnabled ? L("Active") : L("Paused"), tone: event.isEnabled ? .success : .neutral)
         }
-    }
-
-    private func watcherRow(_ watcher: Watcher) -> some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(watcher.isEnabled ? theme.successColor : theme.tertiaryText)
-                .frame(width: 8, height: 8)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(watcher.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-
-                HStack(spacing: 8) {
-                    if let path = watcher.watchPath {
-                        Text(path)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.secondaryText)
-                            .lineLimit(1)
-                    }
-
-                    if let lastTriggered = watcher.lastTriggeredAt {
-                        Text("Last: \(lastTriggered.formatted(date: .abbreviated, time: .shortened))", bundle: .module)
-                            .font(.system(size: 10))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                }
-            }
-
-            Spacer()
-
-            Text(watcher.isEnabled ? "Active" : "Paused")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundColor(watcher.isEnabled ? theme.successColor : theme.tertiaryText)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(
-                    Capsule()
-                        .fill((watcher.isEnabled ? theme.successColor : theme.tertiaryText).opacity(0.1))
-                )
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(theme.inputBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(theme.inputBorder, lineWidth: 1)
-                )
-        )
     }
 
     // MARK: - Memory Tab Sections
 
+    private static let historyPreviewLimit = 5
+
     private var historySection: some View {
-        AgentDetailSection(
-            title: L("History"),
-            icon: "clock.arrow.circlepath",
-            subtitle: L("\(chatSessions.count) chat\(chatSessions.count == 1 ? "" : "s")")
+        let count = chatSessions.count
+        return SettingsSection(
+            title: "History",
+            caption: count == 0 ? nil : L("\(count) chat\(count == 1 ? "" : "s")"),
+            subtitle: "Recent conversations with this agent. Open one to pick up where you left off.",
+            footer: count > Self.historyPreviewLimit
+                ? L("Showing the \(Self.historyPreviewLimit) most recent of \(count) chats.") : nil
         ) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        HStack(spacing: 6) {
-                            Image(systemName: "bubble.left.and.bubble.right.fill")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(theme.accentColor)
-                            Text("RECENT CHATS", bundle: .module)
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(theme.secondaryText)
-                                .tracking(0.3)
-                        }
-                        Spacer()
-                        Button {
-                            ChatWindowManager.shared.createWindow(agentId: agent.id)
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 9, weight: .semibold))
-                                Text("New Chat", bundle: .module)
-                                    .font(.system(size: 10, weight: .medium))
-                            }
-                            .foregroundColor(theme.accentColor)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-
-                    if chatSessions.isEmpty {
-                        AgentSectionEmptyState(
-                            icon: "bubble.left.and.bubble.right.fill",
-                            title: "No chats yet",
-                            hint:
-                                "Start a conversation to build this agent's memory — history, pinned facts, and episode summaries all flow from here.",
-                            actionLabel: "New Chat",
-                            action: { ChatWindowManager.shared.createWindow(agentId: agent.id) }
-                        )
-                    } else {
-                        ForEach(chatSessions.prefix(5)) { session in
-                            ClickableHistoryRow {
-                                ChatWindowManager.shared.createWindow(
-                                    agentId: agent.id,
-                                    sessionData: session
-                                )
-                            } content: {
-                                HStack(spacing: 10) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(session.title)
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundColor(theme.primaryText)
-                                            .lineLimit(1)
-
-                                        Text(session.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                            .font(.system(size: 10))
-                                            .foregroundColor(theme.tertiaryText)
-                                    }
-                                    Spacer()
-                                    HStack(spacing: 4) {
-                                        let turnCount =
-                                            sessionTurnCounts[session.id]
-                                            ?? session.turns.count
-                                        Text(turnCount == 1 ? L("1 turn") : L("\(turnCount) turns"))
-                                            .font(.system(size: 10))
-                                            .foregroundColor(theme.tertiaryText)
-                                        Image(systemName: "arrow.up.right")
-                                            .font(.system(size: 8, weight: .medium))
-                                            .foregroundColor(theme.tertiaryText)
-                                    }
-                                }
-                            }
-                        }
-                        if chatSessions.count > 5 {
-                            Text("and \(chatSessions.count - 5) more...", bundle: .module)
-                                .font(.system(size: 11))
-                                .foregroundColor(theme.tertiaryText)
-                                .padding(.leading, 4)
-                        }
-                    }
-                }
-
+            SettingsButton(.secondary, "New Chat", icon: "plus", size: .compact) {
+                ChatWindowManager.shared.createWindow(agentId: agent.id)
             }
+        } content: {
+            if chatSessions.isEmpty {
+                SettingsEmptyState(
+                    inline: "bubble.left.and.bubble.right",
+                    title: "No chats yet",
+                    hint: "Start a conversation to build this agent's memory — history, pinned facts, and episode summaries all flow from here."
+                )
+            } else {
+                ForEach(chatSessions.prefix(Self.historyPreviewLimit)) { session in
+                    historyRow(session)
+                }
+            }
+        }
+    }
+
+    private func historyRow(_ session: ChatSessionData) -> some View {
+        let turnCount = sessionTurnCounts[session.id] ?? session.turns.count
+        return LibraryRow(
+            title: session.title,
+            subtitle: session.updatedAt.formatted(date: .abbreviated, time: .shortened),
+            showsChevron: true,
+            action: { ChatWindowManager.shared.createWindow(agentId: agent.id, sessionData: session) }
+        ) {
+            SettingsIconTile(icon: "bubble.left.and.bubble.right")
+        } trailing: {
+            Text(turnCount == 1 ? L("1 turn") : L("\(turnCount) turns"))
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.tertiary)
         }
     }
 
     private var pinnedFactsSection: some View {
-        AgentDetailSection(
-            title: L("Pinned Facts"),
-            icon: "pin.fill",
-            subtitle: pinnedFacts.isEmpty ? L("None") : "\(pinnedFacts.count)"
-        ) {
-            if pinnedFacts.isEmpty {
-                AgentSectionEmptyState(
-                    icon: "pin.slash",
-                    title: "No pinned facts yet",
-                    hint:
-                        "Facts are promoted from session distillations once they accumulate enough salience. Keep chatting and they'll show up here."
-                )
-            } else {
-                PinnedFactsPanel(
-                    facts: pinnedFacts,
-                    onDelete: { factId in
-                        deletePinnedFact(factId)
-                    }
-                )
-            }
+        PinnedFactsSection(facts: pinnedFacts) { factId in
+            deletePinnedFact(factId)
         }
     }
+
+    private static let episodePreviewLimit = 10
 
     private var episodesSection: some View {
-        AgentDetailSection(
-            title: L("Episodes"),
-            icon: "doc.text",
-            subtitle: episodes.isEmpty ? L("None") : "\(episodes.count)"
+        SettingsSection(
+            title: "Episodes",
+            caption: episodes.isEmpty ? nil : "\(episodes.count)",
+            subtitle: "Short summaries the agent distills after each chat so it can recall past sessions."
         ) {
+            if episodes.count > Self.episodePreviewLimit {
+                SettingsButton(
+                    .tertiary,
+                    showAllSummaries ? L("Show Less") : L("Show All \(episodes.count)"),
+                    size: .compact,
+                    verbatim: true
+                ) {
+                    withAnimation(theme.motion.quick) { showAllSummaries.toggle() }
+                }
+            }
+        } content: {
             if episodes.isEmpty {
-                AgentSectionEmptyState(
-                    icon: "doc.text.magnifyingglass",
-                    title: "No episodes yet",
-                    hint:
-                        "After each chat, the agent distills the conversation into a short summary. Episodes accumulate here so the agent can recall past sessions."
-                )
+                SettingsEmptyState(inline: "doc.text.magnifyingglass", title: "No episodes yet")
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    let displayed = showAllSummaries ? episodes : Array(episodes.prefix(10))
-
-                    ForEach(Array(displayed.enumerated()), id: \.element.id) { index, episode in
-                        if index > 0 {
-                            Divider().opacity(0.5)
-                        }
-                        EpisodeRow(episode: episode)
-                    }
-
-                    if episodes.count > 10 {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                showAllSummaries.toggle()
-                            }
-                        } label: {
-                            Text(showAllSummaries ? "Show Less" : "View All \(episodes.count) Episodes")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(theme.accentColor)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .padding(.top, 8)
-                    }
+                ForEach(showAllSummaries ? episodes : Array(episodes.prefix(Self.episodePreviewLimit)), id: \.id) { episode in
+                    EpisodeRow(episode: episode)
                 }
             }
         }
     }
 
-    /// Danger-zone card at the end of the General tab. Lets the user wipe the
-    /// agent's accumulated data (chats, facts, episodes) without deleting the
-    /// agent itself, which was previously the only way to start over.
-    private var deleteAllDataSection: some View {
-        AgentDetailSection(title: L("Delete All Data"), icon: "trash") {
-            Text("Remove this agent's chats and memory. The agent itself stays.", bundle: .module)
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
-
-            Button {
+    private var dangerZoneSection: some View {
+        SettingsDestructiveZone {
+            SettingsDestructiveRow(
+                title: "Delete All Data",
+                description: "Remove this agent's chats and memory. The agent itself stays.",
+                actionTitle: "Delete Data…",
+                severity: .warning,
+                anchorId: "agents.deleteData"
+            ) {
                 presentDeleteAllData()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11, weight: .medium))
-                    Text("Delete Data…", bundle: .module)
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .foregroundColor(theme.errorColor)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.errorColor.opacity(0.1))
-                )
             }
-            .buttonStyle(PlainButtonStyle())
+            SettingsDestructiveRow(
+                title: "Delete Agent",
+                description: "Remove this agent and any sandbox resources it uses. This can't be undone.",
+                actionTitle: "Delete Agent…",
+                anchorId: "agents.delete"
+            ) {
+                requestDelete()
+            }
         }
     }
 
@@ -6441,32 +5948,52 @@ struct AgentDetailView: View {
         // Memory DB deletes run off the main actor — same rationale as
         // `loadMemoryData`: these calls dispatch-sync onto the DB's
         // serial queue and can otherwise stall the appear path.
-        await Task.detached(priority: .userInitiated) {
-            let db = MemoryDatabase.shared
-            if !db.isOpen { try? db.open() }
-            if wipeFacts { try? db.deletePinnedFacts(forAgent: agentScope) }
-            if wipeEpisodes { try? db.deleteEpisodes(forAgent: agentScope) }
-            if wipeChats { try? db.deleteConversationMemory(forAgent: agentScope) }
+        let outcome = await Task.detached(priority: .userInitiated) {
+            AgentDataWiper.wipeMemory(
+                agentScope: agentScope,
+                wipeFacts: wipeFacts,
+                wipeEpisodes: wipeEpisodes,
+                wipeChats: wipeChats
+            )
         }.value
-        if wipeFacts && wipeEpisodes && wipeChats {
-            // Full wipe: the on-disk vector index has nothing left to
-            // serve, so remove it rather than leaving deleted content
-            // in the encrypted store.
+
+        // Only update vector indices for categories whose SQL deletes actually
+        // succeeded, keeping SQL and vector storage consistent.
+        switch outcome.vectorCleanup(
+            requestedChats: wipeChats,
+            requestedFacts: wipeFacts,
+            requestedEpisodes: wipeEpisodes
+        ) {
+        case .deleteAgentIndex:
             await MemorySearchService.shared.deleteAgentIndex(agentId: agentScope)
-        } else if wipeFacts || wipeEpisodes {
-            // Partial wipe: drop the in-memory instance; stale on-disk
-            // vectors resolve to missing SQL rows and are filtered on
-            // read, same as single-item deletes.
+        case .evictAgent:
             await MemorySearchService.shared.evictAgent(agentId: agentScope)
+        case .none:
+            break
         }
         guard agentId == agent.id else { return }
         refreshDetailCaches()
         loadMemoryData()
-        showSuccess(L("Selected data deleted"))
+        if outcome.allSucceeded {
+            showSuccess(L("Selected data deleted"))
+        } else {
+            _ = ToastManager.shared.error(
+                L("Failed to delete selected memory data"),
+                message: outcome.failureSummary
+            )
+        }
     }
 
     private func deletePinnedFact(_ factId: String) {
-        try? MemoryDatabase.shared.deletePinnedFact(id: factId)
+        do {
+            try MemoryDatabase.shared.deletePinnedFact(id: factId)
+        } catch {
+            _ = ToastManager.shared.error(
+                L("Failed to delete pinned fact"),
+                message: error.localizedDescription
+            )
+            return
+        }
         // Drop the matching vector so search can't keep surfacing a fact that
         // no longer exists in SQL (SQL<->vector consistency).
         let agentScope = agent.id.uuidString
@@ -6478,23 +6005,41 @@ struct AgentDetailView: View {
     // MARK: - Data Loading
 
     private func loadAgentData() {
+        // The navigation selection can predate a change made in chat.
+        let agent = currentAgent
         let globalSpawnConfiguration = SubagentConfigurationStore.snapshot()
         name = agent.name
         description = agent.description
         systemPrompt = agent.systemPrompt
         temperature = agent.temperature.map { String($0) } ?? ""
         maxTokens = agent.maxTokens.map { String($0) } ?? ""
-        selectedThemeId = agent.themeId
+        generationSettings = agent.generationSettings
+        claudeCodeConfig = agentManager.effectiveClaudeCodeConfig(for: agent.id)
+        agentRuntime = agentManager.effectiveRuntime(for: agent)
         chatQuickActions = agent.chatQuickActions
+        chatQuickActionsHidden = agent.chatQuickActionsHidden
         chatGreetingDraft = agent.chatGreeting ?? ""
         chatSubtitleDraft = agent.chatSubtitle ?? ""
         toolsEnabled = agent.toolsEnabled
         memoryEnabled = agent.memoryEnabled
         dbEnabled = agent.settings.dbEnabled
         renderChartEnabled = agent.settings.renderChartEnabled
+        calculatorEnabled = agent.settings.calculatorEnabled
+        codeModeChoice = agent.settings.codeModeEnabled
+        redactionToolsEnabled = agent.settings.redactionToolsEnabled
+        taskChecklistEnabled = agent.settings.taskChecklistEnabled
+        clarifyEnabled = agent.settings.clarifyEnabled
+        artifactsEnabled = agent.settings.artifactsEnabled
+        skillsEnabled = agent.settings.skillsEnabled
+        workingFolderReadOnly = agent.settings.workingFolderReadOnly
+        showResponseMetrics = agent.settings.showResponseMetrics
         speakEnabled = agent.settings.speakEnabled
+        phoneCallsEnabled = AgentCallPolicy.shared.callsEnabled(agent.id)
+        callYouEnabled = AgentCallPolicy.shared.isAllowed(agent.id)
+        callsPerDay = AgentCallPolicy.shared.dailyCap(for: agent.id)
         searchMemoryEnabled = agent.settings.searchMemoryEnabled
         webSearchEnabled = agent.settings.webSearchEnabled
+        followUpEnabled = agent.settings.followUp.enabled
         followUpModel = agent.settings.followUp.model
         selfSchedulingEnabled = agent.settings.selfSchedulingEnabled
         knowledgeEnabled = agent.settings.knowledgeEnabled
@@ -6508,14 +6053,11 @@ struct AgentDetailView: View {
         computerUseCeiling = agent.settings.computerUseCeiling
         screenContextEnabled = agent.settings.screenContextEnabled
         spawnableAgentIDs = agent.settings.spawnableAgentIDs
-        spawnableModelNames = agent.settings.spawnableModelNames
-        spawnableModelNotes = agent.settings.spawnableModelNotes
+        spawnableWorkspaceAgents = agent.settings.spawnableWorkspaceAgents
         imageGenerationTarget = agent.settings.imageGenerationTarget
         imageEditModelId = agent.settings.imageEditModelId
         textToVideoTarget = agent.settings.textToVideoTarget
         imageToVideoTarget = agent.settings.imageToVideoTarget
-        appleScriptModelId = agent.settings.appleScriptModelId
-        appleScriptExecutionMode = agent.settings.appleScriptExecutionMode
         subagentPermissions = agent.settings.subagentPermissions
         loadedSubagentPermissions = agent.settings.subagentPermissions
         subagentBudgets = SpawnBatchConcurrencyContract.applyingSharedLimit(
@@ -6523,10 +6065,9 @@ struct AgentDetailView: View {
             to: agent.settings.subagentBudgets
         )
         subagentModelOverrides = agent.settings.subagentModelOverrides
-        spawnToolAccess = agent.settings.spawnToolAccess
         // Snapshot the global subagent config for the spawn-handoff warning.
         globalSubagentConfig = globalSpawnConfiguration
-        hostWorkspacePath = agent.hostWorkspacePath
+        workingFolderPath = agent.workingFolderPath
         abilityPreviewToolMode = agentManager.effectiveToolSelectionMode(for: agent.id)
         abilityPreviewToolNames = Set(agentManager.effectiveEnabledToolNames(for: agent.id) ?? [])
         abilityPreviewAutonomousConfig = agentManager.effectiveAutonomousExec(for: agent.id)
@@ -6547,8 +6088,7 @@ struct AgentDetailView: View {
     private func loadMemoryData() {
         // Every database call here dispatch-syncs onto the DB's serial queue;
         // when that queue is busy with background writes the wait has hung
-        // the appear path. Read off the main actor and publish back — same
-        // pattern as `loadAgentSecrets`.
+        // the appear path. Read off the main actor and publish back.
         let agentId = agent.id
         Task {
             let (facts, loadedEpisodes, counts) = await Task.detached(priority: .userInitiated) {
@@ -6557,81 +6097,18 @@ struct AgentDetailView: View {
                 let facts = (try? db.loadPinnedFacts(agentId: agentId.uuidString, limit: 200)) ?? []
                 let loadedEpisodes =
                     (try? db.loadEpisodes(agentId: agentId.uuidString, limit: 100)) ?? []
-                // Counts come from `sessions.turn_count` directly so the row's
+                // Counts come from the store's message counts so the row's
                 // "N turns" label is accurate without hydrating each session's
                 // turn array (which only happens on click — the prior root cause
                 // of the persistent "0 turns" display).
                 let agentFilter: UUID? = (agentId == Agent.defaultId) ? nil : agentId
-                let counts = ChatHistoryDatabase.shared.turnCounts(forAgent: agentFilter)
+                let counts = ConversationStores.current.turnCounts(forAgent: agentFilter)
                 return (facts, loadedEpisodes, counts)
             }.value
             guard agentId == agent.id else { return }
             pinnedFacts = facts
             episodes = loadedEpisodes
             sessionTurnCounts = counts
-        }
-    }
-
-    // MARK: - Agent Secrets
-
-    private func loadAgentSecrets() {
-        // Keychain reads are securityd IPC round-trips (one per secret) and
-        // hung the appear path for 2+ seconds on slow machines. Fetch off
-        // the main actor, publish the result back.
-        let agentId = agent.id
-        Task {
-            let stored = await Task.detached(priority: .userInitiated) {
-                AgentSecretsKeychain.getAllSecrets(agentId: agentId)
-            }.value
-            guard agentId == agent.id else { return }
-            agentSecrets =
-                stored
-                .map { AgentSecretEntry(key: $0.key, value: $0.value, isNew: false) }
-                .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
-        }
-    }
-
-    private func addAgentSecret() {
-        let entry = AgentSecretEntry(key: "", value: "", isNew: true)
-        agentSecrets.append(entry)
-        editingSecretEntryId = entry.id
-    }
-
-    private func commitAgentSecret(entryId: AgentSecretEntry.ID, key: String, value: String) {
-        let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !trimmedKey.isEmpty, !trimmedValue.isEmpty else {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                agentSecrets.removeAll { $0.id == entryId }
-            }
-            editingSecretEntryId = nil
-            return
-        }
-
-        if let existing = agentSecrets.first(where: { $0.id == entryId }),
-            !existing.isNew, existing.key != trimmedKey
-        {
-            AgentSecretsKeychain.deleteSecret(id: existing.key, agentId: agent.id)
-        }
-
-        AgentSecretsKeychain.saveSecret(trimmedValue, id: trimmedKey, agentId: agent.id)
-
-        if let idx = agentSecrets.firstIndex(where: { $0.id == entryId }) {
-            agentSecrets[idx] = AgentSecretEntry(key: trimmedKey, value: trimmedValue, isNew: false)
-        }
-        editingSecretEntryId = nil
-    }
-
-    private func deleteAgentSecret(entryId: AgentSecretEntry.ID, key: String) {
-        if !key.isEmpty {
-            AgentSecretsKeychain.deleteSecret(id: key, agentId: agent.id)
-        }
-        withAnimation(.easeInOut(duration: 0.2)) {
-            agentSecrets.removeAll { $0.id == entryId }
-        }
-        if editingSecretEntryId == entryId {
-            editingSecretEntryId = nil
         }
     }
 
@@ -6648,8 +6125,32 @@ struct AgentDetailView: View {
         }
     }
 
+    /// Preserve fields saved directly by pickers, and the template the agent
+    /// came from, which the form never edits (a teammate is its template:
+    /// helper coverage and Builder's Code Mode default read it). Only the
+    /// generation editor's explicit Save may replace live generation
+    /// defaults; a rename must not write a stale snapshot back over a newer
+    /// chat-picker choice.
+    static func carryDirectlySavedFields(
+        from current: Agent, into updated: inout Agent,
+        generationValues: AgentGenerationDraft.Values? = nil
+    ) {
+        updated.sourceTemplateID = current.sourceTemplateID
+        updated.sourceTemplateName = current.sourceTemplateName
+        updated.workingFolderBookmark = current.workingFolderBookmark
+        updated.workingFolderPath = current.workingFolderPath
+        updated.defaultModel = current.defaultModel
+        let values = generationValues ?? .init(
+            temperature: current.temperature, maxTokens: current.maxTokens,
+            settings: current.generationSettings
+        )
+        updated.temperature = values.temperature
+        updated.maxTokens = values.maxTokens
+        updated.generationSettings = values.settings
+    }
+
     @MainActor
-    private func saveAgent() {
+    private func saveAgent(generationValues: AgentGenerationDraft.Values? = nil) {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
 
@@ -6675,16 +6176,26 @@ struct AgentDetailView: View {
         // pass through `current.*` values rather than this view's local mirrors,
         // which only get refreshed via `loadAgentData()`. Otherwise the debounced
         // save could lose a picker change made between load and save.
-        let updated = Agent(
+        let trimmedPrompt = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The background summary lives on the live record, not in this form;
+        // carry it through so a save does not discard it and force a
+        // regeneration. A summary of a different prompt is stale routing
+        // metadata, so drop it and let `AgentDescriptionBackfill` redo it.
+        let promptUnchanged =
+            current.generatedDescriptionPromptHash == AgentDescriptionPolicy.promptHash(trimmedPrompt)
+        var updated = Agent(
             id: agent.id,
             name: trimmedName,
-            description: description.trimmingCharacters(in: .whitespacesAndNewlines),
-            systemPrompt: systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines),
-            themeId: selectedThemeId,
+            description: AgentDescriptionPolicy.normalized(description),
+            generatedDescription: promptUnchanged ? current.generatedDescription : nil,
+            generatedDescriptionPromptHash: promptUnchanged ? current.generatedDescriptionPromptHash : nil,
+            systemPrompt: trimmedPrompt,
             defaultModel: selectedModel,
             temperature: Float(temperature),
             maxTokens: Int(maxTokens),
+            generationSettings: generationSettings,
             chatQuickActions: chatQuickActions,
+            chatQuickActionsHidden: chatQuickActionsHidden,
             chatGreeting: {
                 let trimmed = chatGreetingDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.isEmpty ? nil : trimmed
@@ -6698,11 +6209,14 @@ struct AgentDetailView: View {
             updatedAt: Date(),
             agentIndex: current.agentIndex,
             agentAddress: current.agentAddress,
+            agentDeviceScope: current.agentDeviceScope,
             autonomousExec: current.autonomousExec,
+            claudeCode: current.claudeCode,
+            runtime: current.runtime,
             pluginInstructions: effectivePluginInstructions,
-            bonjourEnabled: current.bonjourEnabled,
             toolSelectionMode: current.toolSelectionMode,
             manualToolNames: current.manualToolNames,
+            skillNames: current.skillNames,
             toolsEnabled: toolsEnabled,
             memoryEnabled: memoryEnabled,
             avatar: avatar,
@@ -6714,11 +6228,12 @@ struct AgentDetailView: View {
                 dbEnabled: dbEnabled,
                 schedule: current.settings.schedule,
                 limits: current.settings.limits,
+                showResponseMetrics: showResponseMetrics,
                 renderChartEnabled: renderChartEnabled,
                 speakEnabled: speakEnabled,
                 searchMemoryEnabled: searchMemoryEnabled,
                 webSearchEnabled: webSearchEnabled,
-                followUp: AgentFollowUpConfig(model: followUpModel),
+                followUp: AgentFollowUpConfig(enabled: followUpEnabled, model: followUpModel),
                 selfSchedulingEnabled: selfSchedulingEnabled,
                 computerUseEnabled: computerUseEnabled,
                 computerUseCeiling: computerUseEnabled ? computerUseCeiling : nil,
@@ -6727,28 +6242,11 @@ struct AgentDetailView: View {
                 spawnDelegationEnabled: spawnDelegationEnabled,
                 imageEnabled: imageEnabled,
                 videoEnabled: videoEnabled,
-                // AppleScript enable + model + execution mode, declared right
-                // after imageEnabled to match the AgentSettings initializer's
-                // parameter order. Persist unconditionally (like the image
-                // fields): a stored choice is ignored while the capability is
-                // off, so a toggle round-trip keeps the user's pick.
-                appleScriptEnabled: appleScriptEnabled,
-                appleScriptModelId: appleScriptModelId,
-                appleScriptExecutionMode: appleScriptExecutionMode,
-                // Persist the configured pools even while Spawn is off. The
-                // capability flag still hides/refuses the tools, while a later
-                // re-enable restores the user's deliberate agents, models, and
-                // routing notes instead of silently destroying them.
+                // Persist the configured pool even while Spawn is off. The
+                // capability flag still hides/refuses the tool, while a later
+                // re-enable restores the user's deliberate agents instead of
+                // silently destroying them.
                 spawnableAgentIDs: spawnableAgentIDs,
-                spawnableModelNames: SubagentConfiguration.normalizedSpawnableModelNames(
-                    spawnableModelNames
-                ),
-                spawnableModelNotes: SubagentConfiguration.normalizedSpawnableModelNotes(
-                    spawnableModelNotes,
-                    names: SubagentConfiguration.normalizedSpawnableModelNames(
-                        spawnableModelNames
-                    )
-                ),
                 // Image models / permissions / budgets persist unconditionally —
                 // a stored model id is ignored while the capability is off, so a
                 // toggle round-trip keeps the user's choices (unlike the spawn
@@ -6767,11 +6265,29 @@ struct AgentDetailView: View {
                 knowledgeEnabled: knowledgeEnabled,
                 knowledgeCollectionIds: knowledgeCollectionIds,
                 knowledgeCuratorEnabled: knowledgeCuratorEnabled,
-                spawnToolAccess: spawnToolAccess
+                spawnableWorkspaceAgents: spawnableWorkspaceAgents,
+                // Apple app families are written by the Tools picker through
+                // `AgentManager.updateEnabledAppleApps` (instant save, like
+                // `manualToolNames`), so pass the persisted value through.
+                // The Default agent never carries any.
+                enabledAppleApps: agent.id == Agent.defaultId ? [] : current.settings.enabledAppleApps,
+                calculatorEnabled: calculatorEnabled,
+                redactionToolsEnabled: redactionToolsEnabled,
+                taskChecklistEnabled: taskChecklistEnabled,
+                clarifyEnabled: clarifyEnabled,
+                artifactsEnabled: artifactsEnabled,
+                skillsEnabled: skillsEnabled,
+                workingFolderReadOnly: agent.id == Agent.defaultId ? false : workingFolderReadOnly,
+                // Written by the Tools tab's approvals card and policy menus
+                // through `AgentManager` (instant save), so pass them through.
+                toolApprovalMode: current.settings.toolApprovalMode,
+                toolPolicies: current.settings.toolPolicies
             ),
             order: current.order
         )
 
+        updated.settings.codeModeEnabled = codeModeChoice
+        Self.carryDirectlySavedFields(from: current, into: &updated, generationValues: generationValues)
         agentManager.update(updated)
         // Advance both editor and baseline to the exact state just persisted.
         // A later unrelated save can now distinguish new local permission edits
@@ -6783,12 +6299,12 @@ struct AgentDetailView: View {
 
     @MainActor
     private func showSaveIndicator() {
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(theme.motion.quick) {
             saveIndicator = "Saved"
         }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            withAnimation(.easeOut(duration: 0.3)) {
+            withAnimation(theme.motion.standard) {
                 saveIndicator = nil
             }
         }
@@ -6822,29 +6338,26 @@ private struct AgentDataWipeDialogContent: View {
     let onDelete: () async -> Void
 
     @State private var isDeleting = false
-    @State private var hoveredButton: String?
-
     private var nothingSelected: Bool {
         !selection.chats && !selection.pinnedFacts && !selection.episodes
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.space.s0) {
             Text(message)
-                .font(.system(size: 13))
-                .foregroundColor(theme.secondaryText)
+                .font(SettingsFont.body)
+                .foregroundColor(theme.text.secondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: theme.space.s12) {
                 row(L("Chat history"), count: chatCount, isOn: $selection.chats)
 
-                Text(L("Memory").uppercased())
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(theme.secondaryText)
-                    .tracking(0.3)
-                    .padding(.top, 10)
+                Text(L("Memory"))
+                    .font(SettingsFont.compactLabel)
+                    .foregroundColor(theme.text.secondary)
+                    .padding(.top, theme.space.s8)
 
                 row(L("Pinned facts"), count: factCount, isOn: $selection.pinnedFacts)
                 row(L("Episodes"), count: episodeCount, isOn: $selection.episodes)
@@ -6853,99 +6366,59 @@ private struct AgentDataWipeDialogContent: View {
                     "Chat history also removes the raw transcripts memory keeps for this agent.",
                     bundle: .module
                 )
-                .font(.system(size: 10))
-                .foregroundColor(theme.tertiaryText)
-                .padding(.top, 2)
+                .font(SettingsFont.footnote)
+                .foregroundColor(theme.text.tertiary)
+                .padding(.top, theme.space.s2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 12)
+            .padding(.top, theme.space.s12)
             .disabled(isDeleting)
             .opacity(isDeleting ? 0.6 : 1)
 
-            Rectangle()
-                .fill(theme.primaryBorder.opacity(0.3))
-                .frame(height: 1)
-                .padding(.top, 16)
+            ThemeHairlineDivider()
+                .padding(.top, theme.space.s16)
 
-            HStack(spacing: 12) {
+            HStack(spacing: theme.space.s8) {
+                Spacer()
                 cancelButton
                 deleteButton
             }
-            .padding(.top, 16)
+            .padding(.top, theme.space.s16)
         }
     }
 
     private func row(_ title: String, count: Int, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.space.s6) {
             Toggle(isOn: isOn) {
                 Text(title)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.primaryText)
+                    .font(SettingsFont.caption)
+                    .foregroundColor(theme.text.primary)
             }
-            .toggleStyle(.checkbox)
+            .settingsCheckbox()
 
             Spacer()
 
             Text(verbatim: "\(count)")
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(theme.text.tertiary)
         }
         .frame(maxWidth: .infinity)
     }
 
     private var cancelButton: some View {
-        let isHovered = hoveredButton == "cancel" && !isDeleting
-        return Button {
-            onCancel()
-        } label: {
-            Text(L("Cancel"))
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(theme.primaryText)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(theme.tertiaryBackground.opacity(isHovered ? 0.8 : 0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(isHovered ? theme.primaryBorder : theme.cardBorder, lineWidth: 1)
-                )
-        }
-        .buttonStyle(PlainButtonStyle())
-        .keyboardShortcut(.cancelAction)
-        .disabled(isDeleting)
-        .opacity(isDeleting ? 0.5 : 1)
-        .onHover { hoveredButton = $0 ? "cancel" : nil }
+        SettingsButton(.secondary, "Cancel", action: onCancel)
+            .keyboardShortcut(.cancelAction)
+            .disabled(isDeleting)
     }
 
     private var deleteButton: some View {
-        let disabled = isDeleting || nothingSelected
-        let isHovered = hoveredButton == "delete" && !disabled
-        let labelColor: Color = theme.isDark ? theme.primaryBackground : .white
-        return Button {
+        SettingsButton(.destructive, "Delete Selected", isLoading: isDeleting) {
             guard !isDeleting else { return }
             isDeleting = true
             Task { await onDelete() }
-        } label: {
-            HStack(spacing: 6) {
-                if isDeleting {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(labelColor)
-                }
-                Text(L("Delete Selected"))
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .foregroundColor(labelColor)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(theme.errorColor.opacity(isHovered ? 0.9 : 1.0))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(PlainButtonStyle())
-        .keyboardShortcut(.defaultAction)
-        .disabled(disabled)
-        .opacity(disabled && !isDeleting ? 0.5 : 1)
-        .onHover { hoveredButton = $0 ? "delete" : nil }
+        .allowsWindowActivationEvents(false)
+        .disabled(isDeleting || nothingSelected)
     }
 }
 
@@ -6960,247 +6433,91 @@ private struct AgentDetailVoiceSection: View {
     @Binding var autoSpeak: Bool
     @Binding var ttsVoice: String
     let onSave: () -> Void
+    @State private var ttsConfig = TTSConfigurationStore.load()
+
+    /// Downloaded is enough: the model loads on first speak, not here.
+    private var voiceAvailable: Bool {
+        ttsService.isModelReady || ttsService.modelFilesOnDisk
+    }
 
     var body: some View {
-        AgentDetailSection(title: L("Voice"), icon: "speaker.wave.2") {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Auto Speak Responses", bundle: .module)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(theme.primaryText)
-                        Text(
-                            ttsService.isModelReady
-                                ? "Read every reply aloud automatically after streaming completes. For on-request only, use the Speak Tool feature instead."
-                                : "Download the PocketTTS model in Voice settings to enable.",
-                            bundle: .module
-                        )
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                    }
-                    Spacer()
-                    Toggle("", isOn: $autoSpeak)
-                        .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                        .labelsHidden()
-                        .disabled(!ttsService.isModelReady)
-                        .onChange(of: autoSpeak) { onSave() }
-                }
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
+        SettingsSection(title: "Voice") {
+            SettingsToggle(
+                title: "Auto Speak Responses",
+                description: voiceAvailable
+                    ? "Read every reply aloud automatically after streaming completes. For on-request only, use the Speak Tool feature instead."
+                    : "Download the voice model in Voice settings to enable.",
+                anchorId: "agents.autoSpeak",
+                isOn: $autoSpeak
+            )
+            .disabled(!voiceAvailable)
+            .onChange(of: autoSpeak) { onSave() }
 
-                if !ttsService.isModelReady {
-                    Button {
-                        NotificationCenter.default.post(
-                            name: .openTTSSettingsRequested,
-                            object: nil
-                        )
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.down.circle")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text("Open Voice Settings", bundle: .module)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundColor(theme.accentColor)
-                    }
-                    .buttonStyle(.plain)
+            if !voiceAvailable {
+                SettingsLinkRow(
+                    title: "Voice Model",
+                    icon: "arrow.right",
+                    actionTitle: "Open Voice Settings"
+                ) {
+                    NotificationCenter.default.post(name: .openTTSSettingsRequested, object: nil)
                 }
+            }
 
-                if autoSpeak && ttsService.isModelReady {
-                    HStack {
-                        Text("Voice", bundle: .module)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText)
-                        Spacer()
-                        Picker("", selection: $ttsVoice) {
-                            Text("Default (global)", bundle: .module).tag("")
-                            ForEach(agentVoiceOptions, id: \.self) { voice in
-                                Text(PocketTTSVoiceCatalog.displayName(for: voice))
-                                    .tag(voice)
-                            }
+            if autoSpeak && voiceAvailable {
+                SettingsRow(title: "Voice", description: unavailableVoiceHint ?? "", verbatimDescription: true) {
+                    SettingsMenuPicker(selection: $ttsVoice) {
+                        Text("Default (global)", bundle: .module).tag("")
+                        ForEach(agentVoiceOptions, id: \.self) { voice in
+                            Text(verbatim: displayName(for: voice)).tag(voice)
                         }
-                        .labelsHidden()
-                        .pickerStyle(MenuPickerStyle())
-                        .frame(maxWidth: 200)
-                        .onChange(of: ttsVoice) { onSave() }
                     }
-                    .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(theme.inputBackground)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(theme.inputBorder, lineWidth: 1)
-                            )
-                    )
+                    .frame(maxWidth: 220)
+                    .onChange(of: ttsVoice) { onSave() }
                 }
             }
         }
-        .onAppear { ttsService.refreshModelState() }
+        .onAppear { ttsService.probeModelFiles() }
+        .onReceive(NotificationCenter.default.publisher(for: .ttsConfigurationChanged)) { _ in
+            ttsConfig = TTSConfigurationStore.load()
+        }
     }
 
-    /// Built-in catalog plus any stored custom voice (preserves legacy values).
+    /// Voices of the engine that will speak. Kokoro's depend on its language
+    /// and runtime; the remote engine keeps the PocketTTS names it always offered.
+    private var engineVoices: [String] {
+        switch ttsConfig.provider {
+        case .kokoro:
+            return KokoroVoiceCatalog.voices(
+                language: ttsConfig.kokoroLanguage, runtime: KokoroVoiceCatalog.effectiveRuntime(for: ttsConfig))
+        case .pocketTTS, .openAICompatible:
+            return PocketTTSVoiceCatalog.availableVoices
+        }
+    }
+
+    private func displayName(for voice: String) -> String {
+        ttsConfig.provider == .kokoro
+            ? KokoroVoiceCatalog.displayName(for: voice)
+            : PocketTTSVoiceCatalog.displayName(for: voice)
+    }
+
+    /// Engine catalog plus any stored voice it lacks (preserves the choice
+    /// for when the user switches back to the engine that has it).
     private var agentVoiceOptions: [String] {
-        let builtIn = PocketTTSVoiceCatalog.availableVoices
+        let builtIn = engineVoices
         let current = ttsVoice.trimmingCharacters(in: .whitespacesAndNewlines)
         if !current.isEmpty && !builtIn.contains(current) {
             return [current] + builtIn
         }
         return builtIn
     }
-}
 
-// MARK: - Agent Detail Relay Section
-
-/// Relay tunnel toggle + live status badge. Localizes
-/// `RelayTunnelManager.shared` observation so per-second tunnel
-/// ticks don't invalidate `AgentDetailView`.
-private struct AgentDetailRelaySection: View {
-    @ObservedObject private var relayManager = RelayTunnelManager.shared
-    let theme: ThemeProtocol
-    let agentId: UUID
-    let agentAddress: String?
-    @Binding var showRelayConfirmation: Bool
-    @Binding var copiedRelayURL: Bool
-
-    var body: some View {
-        let status = relayManager.agentStatuses[agentId] ?? .disconnected
-        let isEnabled = relayManager.isTunnelEnabled(for: agentId)
-
-        AgentDetailSection(title: "Relay", icon: "globe") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(
-                    "Expose this agent to the public internet via a relay tunnel so external services can reach it.",
-                    bundle: .module
-                )
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
-
-                HStack(spacing: 12) {
-                    relayStatusDot(status)
-                        .frame(width: 20)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        if let address = agentAddress {
-                            let truncated = String(address.prefix(8)) + "..." + String(address.suffix(4))
-                            Text(truncated)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(theme.tertiaryText)
-                        }
-
-                        if case .connected(let url) = status {
-                            HStack(spacing: 4) {
-                                Text(url)
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(theme.accentColor)
-                                    .lineLimit(1)
-
-                                Button {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(url, forType: .string)
-                                    copiedRelayURL = true
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                                        copiedRelayURL = false
-                                    }
-                                } label: {
-                                    Image(systemName: copiedRelayURL ? "checkmark" : "doc.on.doc")
-                                        .font(.system(size: 9, weight: .medium))
-                                        .foregroundColor(copiedRelayURL ? theme.successColor : theme.tertiaryText)
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                                .localizedHelp("Copy relay URL")
-                            }
-                        }
-
-                        if case .error(let msg) = status {
-                            Text(msg)
-                                .font(.system(size: 10))
-                                .foregroundColor(theme.errorColor)
-                        }
-                    }
-
-                    Spacer()
-
-                    relayStatusBadge(status)
-
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { isEnabled },
-                            set: { newValue in
-                                if newValue {
-                                    showRelayConfirmation = true
-                                } else {
-                                    relayManager.setTunnelEnabled(false, for: agentId)
-                                }
-                            }
-                        )
-                    )
-                    .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                    .labelsHidden()
-                }
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func relayStatusDot(_ status: AgentRelayStatus) -> some View {
-        switch status {
-        case .disconnected:
-            Circle()
-                .fill(theme.tertiaryText.opacity(0.4))
-                .frame(width: 8, height: 8)
-        case .connecting:
-            Circle()
-                .fill(theme.warningColor)
-                .frame(width: 8, height: 8)
-                .overlay(
-                    Circle()
-                        .fill(theme.warningColor.opacity(0.3))
-                        .frame(width: 16, height: 16)
-                )
-        case .connected:
-            Circle()
-                .fill(theme.successColor)
-                .frame(width: 8, height: 8)
-        case .error:
-            Circle()
-                .fill(theme.errorColor)
-                .frame(width: 8, height: 8)
-        }
-    }
-
-    private func relayStatusBadge(_ status: AgentRelayStatus) -> some View {
-        let (label, color): (String, Color) = {
-            switch status {
-            case .disconnected: return ("Disconnected", theme.tertiaryText)
-            case .connecting: return ("Connecting", theme.warningColor)
-            case .connected: return ("Connected", theme.successColor)
-            case .error: return ("Error", theme.errorColor)
-            }
-        }()
-        return Text(label)
-            .font(.system(size: 10, weight: .medium))
-            .foregroundColor(color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(color.opacity(0.1)))
+    /// An on-device engine can't speak a voice outside its catalog and uses
+    /// the global voice instead; say so rather than look like it applies.
+    private var unavailableVoiceHint: String? {
+        let current = ttsVoice.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !current.isEmpty, ttsConfig.provider != .openAICompatible, !engineVoices.contains(current)
+        else { return nil }
+        return L("This voice isn't available on the current engine, so the global voice is used.")
     }
 }
 
@@ -7223,1249 +6540,6 @@ private struct AgentRelayBaseURLProvider<Content: View>: View {
             return nil
         }()
         content(tunnelBaseURL)
-    }
-}
-
-// MARK: - Clickable History Row
-
-private struct ClickableHistoryRow<Content: View>: View {
-    @Environment(\.theme) private var theme
-
-    let action: () -> Void
-    @ViewBuilder let content: () -> Content
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            content()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(
-                            isHovered
-                                ? theme.tertiaryBackground.opacity(0.7)
-                                : theme.inputBackground.opacity(0.5)
-                        )
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.1)) {
-                isHovered = hovering
-            }
-        }
-    }
-}
-
-// MARK: - Remote Connections (host side)
-
-/// A single peer/grant row in the host-side "Remote Connections" tab. Backed
-/// either by a minted agent-scoped access key (a LAN pairing or a redeemed
-/// relay invite) or by a still-pending relay invite that hasn't been redeemed
-/// into a key yet. `internal` (not file-private) so the pure assembly in
-/// `RemoteConnectionsModel` is unit-testable.
-struct ConnectionRow: Identifiable, Equatable {
-    enum Status: Equatable {
-        case active
-        /// LAN pairing key that lives only for this app session
-        /// (`TemporaryPairedKeyStore`).
-        case temporary
-        case expired
-        case revoked
-        /// Issued relay invite that nobody has redeemed yet — no key exists.
-        case pending
-    }
-
-    /// Stable id — `key-<uuid>` for minted keys, `invite-<nonce>` for pending
-    /// invites — so SwiftUI keeps row identity stable across reloads.
-    let id: String
-    let title: String
-    let status: Status
-    let createdAt: Date?
-    let expiresAt: Date?
-    /// Key nonce used to attribute inbound Insights rows. `nil` for pending
-    /// invites (no key minted until redemption).
-    let accessKeyNonce: String?
-    /// Revoke target — exactly one of these is set per row.
-    let keyId: UUID?
-    let inviteNonce: String?
-
-    var canRevoke: Bool {
-        switch status {
-        case .active, .temporary, .pending: return true
-        case .expired, .revoked: return false
-        }
-    }
-}
-
-/// Pure assembly for the host-side Remote Connections list. Kept free of any
-/// singletons or `@MainActor` UI state so the merge / status-mapping contract
-/// (revoked → `.revoked`, expired → `.expired`, temporary LAN keys →
-/// `.temporary`, unredeemed invites → `.pending`) is unit-testable. The live
-/// view feeds it `APIKeyManager` keys, `AgentInviteStore` invites, and a
-/// `TemporaryPairedKeyStore` predicate.
-enum RemoteConnectionsModel {
-    static func rows(
-        keys: [AccessKeyInfo],
-        invites: [IssuedInviteRecord],
-        isTemporary: (UUID) -> Bool
-    ) -> [ConnectionRow] {
-        var result: [ConnectionRow] = []
-
-        for key in keys.sorted(by: { $0.createdAt > $1.createdAt }) {
-            let status: ConnectionRow.Status
-            if key.revoked {
-                status = .revoked
-            } else if key.isExpired {
-                status = .expired
-            } else if isTemporary(key.id) {
-                status = .temporary
-            } else {
-                status = .active
-            }
-            result.append(
-                ConnectionRow(
-                    id: "key-\(key.id.uuidString)",
-                    title: key.label,
-                    status: status,
-                    createdAt: key.createdAt,
-                    expiresAt: key.expiresAt,
-                    accessKeyNonce: key.nonce,
-                    keyId: key.id,
-                    inviteNonce: nil
-                )
-            )
-        }
-
-        // Still-pending relay invites: issued, not yet redeemed (no key), and
-        // not past expiry. Redeemed invites already appear above as their
-        // minted key, so only surface the ones that haven't connected yet.
-        for invite in invites
-        where invite.displayStatus == .active && invite.accessKeyId == nil {
-            result.append(
-                ConnectionRow(
-                    id: "invite-\(invite.nonce)",
-                    title: L("Pending invite · \(String(invite.nonce.prefix(8)))…"),
-                    status: .pending,
-                    createdAt: invite.issuedAt,
-                    expiresAt: invite.expirationDate,
-                    accessKeyNonce: nil,
-                    keyId: nil,
-                    inviteNonce: invite.nonce
-                )
-            )
-        }
-
-        return result
-    }
-}
-
-/// Owner-side view of who can reach a shared agent: the granted keys / invites,
-/// their inbound usage (attributed via `RequestConnectionInfo.accessKeyId`), and
-/// a per-peer Revoke. Gates itself to agents that have a shareable identity.
-@MainActor
-private struct AgentConnectionsSection: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
-    @ObservedObject private var insights = InsightsService.shared
-    private var theme: ThemeProtocol { themeManager.currentTheme }
-
-    let agent: Agent
-
-    @State private var rows: [ConnectionRow] = []
-    @State private var revokeConfirm: ConnectionRow?
-
-    var body: some View {
-        Group {
-            if agent.agentAddress == nil {
-                notShareableState
-            } else if rows.isEmpty {
-                noConnectionsState
-            } else {
-                connectionsList
-            }
-        }
-        .onAppear(perform: reload)
-        // Inbound attribution shows up as new Insights rows; the debounced
-        // `totalRequestCount` is the cheapest "something changed" signal to
-        // re-summarize per-key usage without polling.
-        .onChange(of: insights.totalRequestCount) { _, _ in reload() }
-        .onChange(of: agent.id) { _, _ in reload() }
-        .themedAlert(
-            L("Revoke access?"),
-            isPresented: Binding(
-                get: { revokeConfirm != nil },
-                set: { if !$0 { revokeConfirm = nil } }
-            ),
-            message: revokeConfirm.map(revokeMessage(for:)) ?? "",
-            primaryButton: .destructive(L("Revoke")) {
-                if let target = revokeConfirm { revoke(target) }
-                revokeConfirm = nil
-            },
-            secondaryButton: .cancel(L("Cancel"))
-        )
-    }
-
-    // MARK: States
-
-    private var notShareableState: some View {
-        AgentDetailSection(title: L("Remote Connections"), icon: "person.2.badge.key") {
-            AgentSectionEmptyState(
-                icon: "person.crop.circle.badge.xmark",
-                title: "Not shared yet",
-                hint:
-                    "This agent has no shareable identity. Pair it over your network or generate a relay invite from the header Share button, then connected peers will appear here."
-            )
-        }
-    }
-
-    private var noConnectionsState: some View {
-        AgentDetailSection(title: L("Remote Connections"), icon: "person.2.badge.key") {
-            AgentSectionEmptyState(
-                icon: "antenna.radiowaves.left.and.right.slash",
-                title: "No connections yet",
-                hint:
-                    "Peers you pair with — or who redeem an invite to this agent — show up here with their usage and a way to revoke access."
-            )
-        }
-    }
-
-    private var connectionsList: some View {
-        AgentDetailSection(title: L("Remote Connections"), icon: "person.2.badge.key") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(
-                    "Peers granted access to this agent. Revoking takes effect immediately.",
-                    bundle: .module
-                )
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
-
-                ForEach(rows) { row in
-                    connectionRow(row)
-                }
-            }
-        }
-    }
-
-    // MARK: Row
-
-    @ViewBuilder
-    private func connectionRow(_ row: ConnectionRow) -> some View {
-        let activity = row.accessKeyNonce.map { insights.activity(forAccessKeyId: $0) }
-        HStack(spacing: 10) {
-            statusBadge(for: row.status)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                    .lineLimit(1)
-
-                metaLine(row)
-
-                if let activity, !activity.isEmpty {
-                    usageLine(activity)
-                } else if row.status == .pending {
-                    Text("Waiting to be redeemed", bundle: .module)
-                        .font(.system(size: 9))
-                        .foregroundColor(theme.tertiaryText)
-                } else {
-                    Text("No requests yet", bundle: .module)
-                        .font(.system(size: 9))
-                        .foregroundColor(theme.tertiaryText)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            if activity?.isEmpty == false {
-                Button {
-                    viewInInsights(row)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("Insights", bundle: .module)
-                            .font(.system(size: 11, weight: .medium))
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 9, weight: .semibold))
-                    }
-                    .foregroundColor(theme.accentColor)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .localizedHelp("View this connection's requests in Insights")
-            }
-
-            if row.canRevoke {
-                Button {
-                    revokeConfirm = row
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 10))
-                        Text("Revoke", bundle: .module)
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundColor(theme.errorColor)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .localizedHelp("Revoke this peer's access")
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(theme.inputBackground.opacity(0.5))
-        )
-    }
-
-    private func metaLine(_ row: ConnectionRow) -> some View {
-        HStack(spacing: 6) {
-            if let created = row.createdAt {
-                Text(
-                    "Added \(created.formatted(date: .abbreviated, time: .omitted))",
-                    bundle: .module
-                )
-            }
-            if let expires = row.expiresAt {
-                Text(verbatim: "·")
-                Text(
-                    "Expires \(expires.formatted(date: .abbreviated, time: .omitted))",
-                    bundle: .module
-                )
-            } else if row.status != .pending {
-                Text(verbatim: "·")
-                Text("No expiry", bundle: .module)
-            }
-        }
-        .font(.system(size: 9))
-        .foregroundColor(theme.tertiaryText)
-        .lineLimit(1)
-    }
-
-    private func usageLine(_ activity: ConnectionActivitySummary) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "chart.bar.fill")
-                .font(.system(size: 8))
-            Text(
-                activity.requestCount == 1
-                    ? L("1 request")
-                    : L("\(activity.requestCount) requests")
-            )
-            if let last = activity.lastUsed {
-                Text(verbatim: "·")
-                Text(
-                    "Last \(last.formatted(.relative(presentation: .named)))",
-                    bundle: .module
-                )
-            }
-            if activity.averageSpeed > 0 {
-                Text(verbatim: "·")
-                Text(verbatim: String(format: "%.0f tok/s", activity.averageSpeed))
-            }
-        }
-        .font(.system(size: 9))
-        .foregroundColor(theme.secondaryText)
-        .lineLimit(1)
-    }
-
-    private func statusBadge(for status: ConnectionRow.Status) -> some View {
-        let (color, label, icon): (Color, String, String) = {
-            switch status {
-            case .active:
-                return (theme.successColor, L("Active"), "checkmark.circle.fill")
-            case .temporary:
-                return (theme.accentColor, L("Temporary"), "clock.arrow.circlepath")
-            case .pending:
-                return (theme.warningColor, L("Pending"), "hourglass")
-            case .expired:
-                return (theme.tertiaryText, L("Expired"), "clock.badge.xmark.fill")
-            case .revoked:
-                return (theme.errorColor, L("Revoked"), "xmark.circle.fill")
-            }
-        }()
-        return HStack(spacing: 3) {
-            Image(systemName: icon).font(.system(size: 8))
-            Text(label).font(.system(size: 9, weight: .semibold))
-        }
-        .foregroundColor(color)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(color.opacity(0.12)))
-    }
-
-    // MARK: Behaviour
-
-    private func reload() {
-        guard let address = agent.agentAddress else {
-            rows = []
-            return
-        }
-        rows = RemoteConnectionsModel.rows(
-            keys: APIKeyManager.shared.listKeys(forAudience: address),
-            invites: AgentInviteStore.list(for: agent.id),
-            isTemporary: { TemporaryPairedKeyStore.shared.isTemporary(id: $0) }
-        )
-    }
-
-    private func revoke(_ row: ConnectionRow) {
-        if let keyId = row.keyId {
-            // Mark revoked (keep the row so it flips to a "Revoked" badge and
-            // preserves the audit trail) — takes effect immediately via the
-            // validator epoch bump inside `revoke(id:)`.
-            APIKeyManager.shared.revoke(id: keyId)
-        } else if let nonce = row.inviteNonce {
-            // Revoking an invite removes it from the ledger and, if it had
-            // already minted a key, revokes that key too.
-            let linkedKeyId = AgentInviteStore.revoke(nonce: nonce, for: agent.id)
-            if let linkedKeyId {
-                APIKeyManager.shared.revoke(id: linkedKeyId)
-            }
-        }
-        reload()
-    }
-
-    /// Copy varies with what the peer is mid-flight: an active grant cuts a
-    /// live connection, a pending invite just stops the link from working.
-    private func revokeMessage(for row: ConnectionRow) -> String {
-        switch row.status {
-        case .pending:
-            return L("The invite link will stop working. Anyone trying to use it will be turned away.")
-        default:
-            return L("This peer will lose access immediately. Their access key will be revoked.")
-        }
-    }
-
-    private func viewInInsights(_ row: ConnectionRow) {
-        if let nonce = row.accessKeyNonce {
-            _ = InsightsService.shared.focus(accessKeyId: nonce)
-        }
-        ManagementStateManager.shared.selectedTab = .insights
-    }
-}
-
-// MARK: - Agent Editor Sheet (Smart Create)
-
-private struct AgentEditorSheet: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
-
-    private var theme: ThemeProtocol { themeManager.currentTheme }
-
-    let onSave: (Agent) -> Void
-    let onCancel: () -> Void
-
-    @State private var selectedTemplate: AgentStarterTemplate = .blank
-    @State private var name: String = ""
-    /// Flips to `true` the first time the user types into the name field.
-    /// Until then, switching presets is allowed to overwrite the name with
-    /// the new preset's default — so toggling between Writer/Coder/etc. keeps
-    /// the suggested name in sync. Once the user types their own value, the
-    /// name is theirs and presets stop touching it.
-    @State private var nameUserEdited: Bool = false
-    @State private var selectedAvatar: String? = nil
-    @State private var systemPrompt: String = ""
-    @State private var selectedModel: String?
-    @State private var pickerItems: [ModelPickerItem] = []
-    @State private var showModelPicker: Bool = false
-    @State private var hasAppeared: Bool = false
-
-    /// When true, the form column is replaced in place by an embedded
-    /// `AgentCapabilityManagerView` operating in draft mode. Toggling this
-    /// is purely a within-sheet view swap — no agent is created, no parent
-    /// navigation occurs.
-    @State private var inlineCustomize: Bool = false
-
-    /// Draft tool state. Seeded on first appear from the live registry
-    /// (matching what `AgentManager.seedEnabledCapabilitiesIfNeeded` would have
-    /// written on first picker open) and then mutated in place by the embedded
-    /// picker. Baked into the saved Agent's `manualToolNames` so the seed
-    /// step is a no-op for newly created agents.
-    @State private var draftMode: ToolSelectionMode = .auto
-    @State private var draftToolNames: Set<String> = []
-    @State private var draftSeeded: Bool = false
-
-    @FocusState private var nameFocused: Bool
-
-    private var agentColor: Color { agentColorFor(name) }
-
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            headerView
-
-            ZStack {
-                if inlineCustomize {
-                    capabilitiesPane
-                        .transition(
-                            .asymmetric(
-                                insertion: .move(edge: .trailing).combined(with: .opacity),
-                                removal: .move(edge: .trailing).combined(with: .opacity)
-                            )
-                        )
-                } else {
-                    HStack(spacing: 0) {
-                        formColumn
-                            .frame(width: 500)
-                        Divider()
-                        previewColumn
-                            .frame(maxWidth: .infinity)
-                    }
-                    .transition(
-                        .asymmetric(
-                            insertion: .move(edge: .leading).combined(with: .opacity),
-                            removal: .move(edge: .leading).combined(with: .opacity)
-                        )
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.primaryBackground)
-            .clipped()
-
-            footerView
-        }
-        .fittedSheetFrame(width: 860, height: 580)
-        .background(theme.primaryBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(theme.primaryBorder.opacity(0.5), lineWidth: 1)
-        )
-        .opacity(hasAppeared ? 1 : 0)
-        .scaleEffect(hasAppeared ? 1 : 0.97)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hasAppeared)
-        .onAppear {
-            withAnimation { hasAppeared = true }
-            seedDraftIfNeeded()
-            // Slight delay so the sheet is fully presented before focus lands.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                nameFocused = true
-            }
-        }
-        .onReceive(ModelPickerItemCache.shared.$items) { pickerItems = $0 }
-    }
-
-    /// Embedded picker pane shown when the user clicks "Customize…". Operates
-    /// in draft mode so toggles update local @State only — nothing is
-    /// persisted until the user clicks "Create Agent" in the footer.
-    /// `compact: true` drops the picker's own title row + bottom rule so it
-    /// reads as a continuation of the editor's header rather than a stacked
-    /// secondary chrome.
-    private var capabilitiesPane: some View {
-        AgentCapabilityManagerView(
-            draftMode: $draftMode,
-            draftTools: $draftToolNames,
-            onDismiss: {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
-                    inlineCustomize = false
-                }
-            },
-            compact: true
-        )
-        .environment(\.theme, theme)
-    }
-
-    /// One-shot seed of the draft sets to the same defaults
-    /// `seedEnabledCapabilitiesIfNeeded` would have written. Idempotent: only
-    /// runs once per sheet open so re-renders don't clobber user edits.
-    private func seedDraftIfNeeded() {
-        guard !draftSeeded else { return }
-        draftSeeded = true
-        draftToolNames = Set(ToolRegistry.shared.listDynamicTools().map(\.name))
-    }
-
-    // MARK: Form column
-
-    private var formColumn: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                templatesStrip
-                nameField
-                avatarField
-                modelField
-                capabilitiesField
-                promptField
-            }
-            .padding(20)
-        }
-    }
-
-    private var templatesStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AgentSheetSectionLabel("Start From")
-            HStack(spacing: 6) {
-                ForEach(AgentStarterTemplate.allCases) { template in
-                    templateChip(template)
-                }
-            }
-        }
-    }
-
-    private func templateChip(_ template: AgentStarterTemplate) -> some View {
-        let isSelected = selectedTemplate == template
-        return Button {
-            applyTemplate(template)
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: template.icon)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(LocalizedStringKey(template.label), bundle: .module)
-                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                    .lineLimit(1)
-            }
-            .foregroundColor(isSelected ? theme.accentColor : theme.secondaryText)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isSelected ? theme.accentColor.opacity(0.12) : theme.inputBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(
-                                isSelected ? theme.accentColor.opacity(0.35) : theme.inputBorder,
-                                lineWidth: 1
-                            )
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var nameField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            AgentSheetSectionLabel("Name")
-            StyledTextField(
-                placeholder: L("e.g., Code Assistant"),
-                text: $name,
-                icon: "textformat"
-            )
-            .focused($nameFocused)
-            // Distinguish "user typed something the preset wouldn't have"
-            // from "preset just wrote its defaultName here". Only the former
-            // locks the name. Equality covers the harmless case where the
-            // user types the exact preset name themselves.
-            .onChange(of: name) { _, newValue in
-                if newValue != selectedTemplate.defaultName {
-                    nameUserEdited = true
-                }
-            }
-        }
-    }
-
-    private var avatarField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            AgentSheetSectionLabel("Avatar")
-            HStack(spacing: 10) {
-                avatarChip(mascotId: nil)
-                ForEach(AgentMascot.allCases) { mascot in
-                    avatarChip(mascotId: mascot.id)
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    private func avatarChip(mascotId: String?) -> some View {
-        let isSelected = selectedAvatar == mascotId
-        return Button {
-            selectedAvatar = mascotId
-        } label: {
-            AgentAvatarView(
-                mascotId: mascotId,
-                name: name,
-                tint: agentColor,
-                diameter: 36,
-                monogramFontSize: 14,
-                borderWidth: 1.5
-            )
-            .overlay(
-                Circle()
-                    .strokeBorder(
-                        isSelected ? theme.accentColor : Color.clear,
-                        lineWidth: 2
-                    )
-                    .padding(-3)
-            )
-        }
-        .buttonStyle(.plain)
-        .help(Text(mascotId.map { "Mascot: \($0)" } ?? "Initial", bundle: .module))
-    }
-
-    private var modelField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            AgentSheetSectionLabel("Default Model")
-            Button {
-                showModelPicker.toggle()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "cube.fill")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(selectedModel == nil ? theme.tertiaryText : theme.accentColor)
-                    if let model = selectedModel {
-                        Text(formatModelName(model))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(theme.primaryText)
-                            .lineLimit(1)
-                    } else {
-                        Text("Default (from global settings)", bundle: .module)
-                            .font(.system(size: 13))
-                            .foregroundColor(theme.placeholderText)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(theme.tertiaryText)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(theme.inputBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10).stroke(theme.inputBorder, lineWidth: 1)
-                        )
-                )
-            }
-            .buttonStyle(PlainButtonStyle())
-            .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
-                ModelPickerView(
-                    options: pickerItems,
-                    selectedModel: $selectedModel,
-                    agentId: nil,
-                    onDismiss: { showModelPicker = false }
-                )
-            }
-        }
-    }
-
-    /// Tools row in the create sheet. Mirrors the Auto-discover affordance
-    /// from the picker but renders against the draft set so the count line
-    /// stays honest as the user toggles things in the embedded picker pane.
-    /// "Customize…" performs an inline view swap (no save) — the embedded
-    /// picker writes back to the same draft bindings, so closing it and
-    /// reopening it preserves all selections.
-    private var capabilitiesField: some View {
-        let isAuto = draftMode == .auto
-        return VStack(alignment: .leading, spacing: 6) {
-            AgentSheetSectionLabel("Tools")
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: isAuto ? "sparkles" : "list.bullet.rectangle")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(isAuto ? theme.accentColor : theme.secondaryText)
-                        .frame(width: 22, height: 22)
-                        .background(
-                            Circle().fill(
-                                isAuto
-                                    ? theme.accentColor.opacity(0.12)
-                                    : theme.inputBackground
-                            )
-                        )
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Auto-discover relevant tools", bundle: .module)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-                        Text(capabilitiesSubtitle)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { draftMode == .auto },
-                            set: { draftMode = $0 ? .auto : .manual }
-                        )
-                    )
-                    .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                    .labelsHidden()
-                }
-
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
-                        inlineCustomize = true
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("Customize…", bundle: .module)
-                            .font(.system(size: 12, weight: .semibold))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                    .foregroundColor(theme.accentColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(theme.accentColor.opacity(0.10))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(
-                                        theme.accentColor.opacity(0.25),
-                                        lineWidth: 1
-                                    )
-                            )
-                    )
-                }
-                .buttonStyle(.plain)
-                .localizedHelp("Pick which tools this agent can use")
-            }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(theme.inputBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10).stroke(theme.inputBorder, lineWidth: 1)
-                    )
-            )
-        }
-    }
-
-    /// Honest one-liner for the Tools row: the count comes from the draft
-    /// set, so editing inside the embedded picker is reflected as soon as
-    /// the user returns to the form.
-    private var capabilitiesSubtitle: String {
-        let toolCount = draftToolNames.count
-        let modeBlurb =
-            draftMode == .auto
-            ? L("Loaded on demand from your assigned set.")
-            : L("All assigned tools are sent every turn.")
-        let countLabel = toolCount == 1 ? L("1 tool assigned") : L("\(toolCount) tools assigned")
-        return "\(countLabel) · \(modeBlurb)"
-    }
-
-    private var promptField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            AgentSheetSectionLabel("System Prompt")
-            ZStack(alignment: .topLeading) {
-                if systemPrompt.isEmpty {
-                    Text("Enter instructions for this agent…", bundle: .module)
-                        .font(.system(size: 13, design: .monospaced))
-                        .foregroundColor(theme.placeholderText)
-                        .padding(.top, 12)
-                        .padding(.leading, 16)
-                        .allowsHitTesting(false)
-                }
-                TextEditor(text: $systemPrompt)
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundColor(theme.primaryText)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 120, maxHeight: 180)
-                    .padding(12)
-            }
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(theme.inputBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10).stroke(theme.inputBorder, lineWidth: 1)
-                    )
-            )
-            Text(
-                "Tools, generation overrides, and theme are editable after creation in the Configure tab.",
-                bundle: .module
-            )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
-        }
-    }
-
-    // MARK: Preview column
-
-    private var previewColumn: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 6) {
-                Image(systemName: "eye")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(theme.tertiaryText)
-                AgentSheetSectionLabel("Preview")
-            }
-
-            previewCard
-
-            Text(
-                "This is how your agent will look in the grid.",
-                bundle: .module
-            )
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
-
-            Spacer()
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(theme.secondaryBackground.opacity(0.4))
-    }
-
-    private var previewCard: some View {
-        let displayName = name.isEmpty ? L("Untitled Agent") : name
-        let modelText = selectedModel.map(formatModelName) ?? L("Default")
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                AgentAvatarView(
-                    mascotId: selectedAvatar,
-                    name: name,
-                    tint: agentColor,
-                    diameter: 36
-                )
-                .animation(.spring(response: 0.3), value: name)
-                .animation(.spring(response: 0.3), value: selectedAvatar)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(displayName)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
-                        .lineLimit(1)
-                    Text("No description", bundle: .module)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-
-            if systemPrompt.isEmpty {
-                Text("No system prompt", bundle: .module)
-                    .font(.system(size: 12).italic())
-                    .foregroundColor(theme.tertiaryText)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text(systemPrompt)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.secondaryText)
-                    .lineLimit(2)
-                    .lineSpacing(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                Image(systemName: "cube")
-                    .font(.system(size: 9, weight: .medium))
-                Text(modelText)
-                    .font(.system(size: 10, weight: .medium))
-                    .lineLimit(1)
-            }
-            .foregroundColor(theme.tertiaryText)
-        }
-        .frame(maxWidth: .infinity, minHeight: 140, alignment: .top)
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(theme.cardBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(theme.cardBorder, lineWidth: 1)
-                )
-        )
-        .shadow(color: Color.black.opacity(0.04), radius: 5, x: 0, y: 2)
-    }
-
-    // MARK: Header / Footer
-
-    private var headerView: some View {
-        AgentSheetHeader(
-            icon: "person.crop.circle.badge.plus",
-            title: "Create Agent",
-            subtitle: "Pick a starter, name it, write a prompt",
-            onClose: onCancel
-        )
-    }
-
-    private var footerView: some View {
-        AgentSheetFooter(
-            primary: AgentSheetFooter.Action(
-                label: "Create Agent",
-                isEnabled: canSave,
-                handler: { saveAgent() }
-            ),
-            secondary: AgentSheetFooter.Action(
-                label: "Cancel",
-                handler: onCancel
-            ),
-            hint: "+ Enter to create"
-        )
-    }
-
-    // MARK: Actions
-
-    /// Apply a starter template's prompt to the form. The name follows the
-    /// preset until the user types their own value (tracked by
-    /// `nameUserEdited`); after that, presets stop touching the name. Picking
-    /// `.blank` resets the name back to empty, which is the right "blank
-    /// slate" behavior when the user is just sampling presets.
-    private func applyTemplate(_ template: AgentStarterTemplate) {
-        selectedTemplate = template
-        systemPrompt = template.systemPrompt
-        if !nameUserEdited {
-            name = template.defaultName
-        }
-    }
-
-    @MainActor
-    private func saveAgent() {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return }
-
-        // Bake the (possibly user-edited) draft sets directly into the new
-        // agent so `seedEnabledCapabilitiesIfNeeded` is a no-op on first
-        // Capabilities-tab open. The auto-grow path keeps these sets fresh
-        // when new plugins are installed later.
-        let agent = Agent(
-            id: UUID(),
-            name: trimmedName,
-            description: "",
-            systemPrompt: systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines),
-            themeId: nil,
-            defaultModel: selectedModel,
-            temperature: nil,
-            maxTokens: nil,
-            isBuiltIn: false,
-            createdAt: Date(),
-            updatedAt: Date(),
-            autonomousExec: AgentManager.sandboxDefaultAutonomousExec,
-            toolSelectionMode: draftMode,
-            manualToolNames: Array(draftToolNames),
-            avatar: selectedAvatar
-        )
-
-        onSave(agent)
-    }
-}
-
-// MARK: - Theme Option Card
-
-private struct ThemeOptionCard: View {
-    @Environment(\.theme) private var theme
-
-    let name: String
-    let colors: [Color]
-    let isSelected: Bool
-    let onSelect: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: onSelect) {
-            VStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    ForEach(0 ..< min(3, colors.count), id: \.self) { index in
-                        Circle()
-                            .fill(colors[index])
-                            .frame(width: 14, height: 14)
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
-                            )
-                    }
-                }
-
-                Text(name)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(theme.primaryText)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .padding(.horizontal, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(theme.inputBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(
-                                isSelected ? theme.accentColor : theme.inputBorder,
-                                lineWidth: isSelected ? 2 : 1
-                            )
-                    )
-            )
-            .scaleEffect(isHovered ? 1.02 : 1.0)
-            .animation(.spring(response: 0.2), value: isHovered)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            isHovered = hovering
-        }
-    }
-}
-
-// MARK: - Agent Secret Entry
-
-fileprivate struct AgentSecretEntry: Identifiable, Equatable {
-    let id = UUID()
-    var key: String
-    var value: String
-    var isNew: Bool
-}
-
-// MARK: - Agent Secret Row
-
-fileprivate struct AgentSecretRow: View {
-    let entry: AgentSecretEntry
-    let isEditing: Bool
-    let theme: ThemeProtocol
-    let onCommit: (_ key: String, _ value: String) -> Void
-    let onDelete: () -> Void
-    let onStartEditing: () -> Void
-
-    @State private var editKey: String = ""
-    @State private var editValue: String = ""
-    @State private var showValue = false
-    @State private var isHovering = false
-
-    private var isEditable: Bool { isEditing || entry.isNew }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if isEditable {
-                editableContent
-            } else {
-                readOnlyContent
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(isHovering ? theme.primaryBackground.opacity(0.5) : Color.clear)
-        .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
-        .animation(.easeInOut(duration: 0.12), value: isHovering)
-        .onAppear {
-            editKey = entry.key
-            editValue = entry.value
-        }
-    }
-
-    // MARK: - Subviews
-
-    private var editableContent: some View {
-        HStack(spacing: 10) {
-            secretField(placeholder: "SECRET_NAME", text: $editKey, weight: .medium, secure: false)
-                .frame(maxWidth: 200)
-            secretField(placeholder: L("value"), text: $editValue, secure: !showValue)
-            visibilityButton
-            iconButton("checkmark", color: .white, bg: theme.accentColor) {
-                onCommit(editKey, editValue)
-            }
-            deleteButton
-        }
-    }
-
-    private var readOnlyContent: some View {
-        HStack(spacing: 10) {
-            Text(entry.key)
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .foregroundColor(theme.primaryText)
-                .frame(maxWidth: 200, alignment: .leading)
-
-            Group {
-                if showValue {
-                    Text(entry.value)
-                        .foregroundColor(theme.secondaryText)
-                } else {
-                    Text(String(repeating: "\u{2022}", count: min(entry.value.count, 24)))
-                        .foregroundColor(theme.tertiaryText)
-                }
-            }
-            .font(.system(size: 12, design: .monospaced))
-            .lineLimit(1)
-
-            Spacer()
-            visibilityButton
-
-            if isHovering {
-                iconButton(
-                    "pencil",
-                    color: theme.secondaryText,
-                    bg: theme.tertiaryBackground,
-                    action: onStartEditing
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.8)))
-                deleteButton
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
-            }
-        }
-    }
-
-    // MARK: - Field & Button Helpers
-
-    @ViewBuilder
-    private func secretField(
-        placeholder: String,
-        text: Binding<String>,
-        weight: Font.Weight = .regular,
-        secure: Bool
-    ) -> some View {
-        Group {
-            if secure {
-                SecureField(placeholder, text: text)
-            } else {
-                TextField(placeholder, text: text)
-            }
-        }
-        .textFieldStyle(.plain)
-        .font(.system(size: 12, weight: weight, design: .monospaced))
-        .foregroundColor(theme.primaryText)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(theme.inputBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(theme.accentColor.opacity(0.4), lineWidth: 1)
-                )
-        )
-    }
-
-    private var visibilityButton: some View {
-        iconButton(
-            showValue ? "eye.slash.fill" : "eye.fill",
-            color: theme.tertiaryText,
-            bg: theme.tertiaryBackground
-        ) { showValue.toggle() }
-        .help(showValue ? Text(localized: "Hide value") : Text(localized: "Show value"))
-    }
-
-    private var deleteButton: some View {
-        iconButton(
-            "trash",
-            color: theme.errorColor,
-            bg: theme.errorColor.opacity(0.1),
-            action: onDelete
-        )
-        .localizedHelp("Delete secret")
-    }
-
-    private func iconButton(
-        _ icon: String,
-        color: Color,
-        bg: Color,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(color)
-                .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: 6).fill(bg))
-        }
-        .buttonStyle(PlainButtonStyle())
     }
 }
 

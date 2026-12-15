@@ -62,20 +62,36 @@ public actor MemoryService {
 
     private init() {}
 
+    /// Test seam for the distill model call, receiving (prompt, system
+    /// prompt). Nil in production, where `CoreModelService` answers.
+    private var distillGenerateOverride: (@Sendable (String, String) async throws -> String)?
+
+    func setDistillGenerateOverrideForTests(_ override: (@Sendable (String, String) async throws -> String)?) {
+        distillGenerateOverride = override
+    }
+
     // MARK: - Buffer Turn (no LLM)
+
+    public enum TurnProvenance: Sendable, Equatable {
+        case user
+        case delegated
+    }
 
     /// Buffer a conversation turn for later distillation. This is the hot
     /// path for every chat turn — no LLM call, no extraction, no scoring.
     /// The debounce timer is (re)armed; if no new turn arrives within
     /// `summaryDebounceSeconds`, the session is distilled. Switching to a
     /// different conversation flushes the previous session immediately.
+    /// A real delegated ChatSession uses this same tracking path, but its
+    /// captured provenance prevents the agent's words writing user identity.
     public func bufferTurn(
         userMessage: String,
         assistantMessage: String?,
         agentId: String,
         conversationId: String,
         sessionDate: String? = nil,
-        projectId: UUID? = nil
+        projectId: UUID? = nil,
+        provenance: TurnProvenance = .user
     ) async {
         await bufferTurnCore(
             userMessage: userMessage,
@@ -84,7 +100,8 @@ public actor MemoryService {
             conversationId: conversationId,
             sessionDate: sessionDate,
             projectId: projectId,
-            startsSession: true
+            startsSession: true,
+            delegated: provenance == .delegated
         )
     }
 
@@ -108,7 +125,8 @@ public actor MemoryService {
             agentId: agentId,
             conversationId: conversationId,
             sessionDate: sessionDate,
-            startsSession: false
+            startsSession: false,
+            delegated: true
         )
     }
 
@@ -119,7 +137,8 @@ public actor MemoryService {
         conversationId: String,
         sessionDate: String?,
         projectId: UUID? = nil,
-        startsSession: Bool
+        startsSession: Bool,
+        delegated: Bool = false
     ) async {
         // Telemetry intentionally precedes the early-return guards so
         // "attempts" reflects every caller invocation. The diagnostics
@@ -140,6 +159,12 @@ public actor MemoryService {
         }
 
         do {
+            // Record provenance before a signal can become eligible for any
+            // distillation path (including restart recovery). If this fails,
+            // do not enqueue an agent's instructions as the user's words.
+            if delegated {
+                try db.markDelegatedConversation(conversationId)
+            }
             try db.insertPendingSignal(
                 PendingSignal(
                     agentId: agentId,
@@ -522,7 +547,7 @@ public actor MemoryService {
 
     // MARK: - Chat-history Backfill
 
-    /// Walk every session in `chat_history.db`, buffer its turns into
+    /// Walk every session in the conversation store, buffer its turns into
     /// `pending_signals`, then drain everything via `syncNow()` so each
     /// session becomes an episode.
     ///
@@ -536,8 +561,8 @@ public actor MemoryService {
     /// column from a pre-shipping schema iteration. Every `bufferTurn`
     /// hit `SQLITE_CONSTRAINT_NOTNULL` (extended 1299) and the silent
     /// `executeUpdate` swallowed the failure, so for affected installs
-    /// the entire chat history accumulated in `chat_history.db` without
-    /// ever reaching the memory pipeline. This backfill closes the gap.
+    /// the entire chat history accumulated without ever reaching the
+    /// memory pipeline. This backfill closes the gap.
     ///
     /// - Parameters:
     ///   - distillAfterBuffering: when true (default), runs `syncNow()`
@@ -564,12 +589,7 @@ public actor MemoryService {
             return snapshot
         }
 
-        // Gather candidate sessions on the MainActor (ChatSessionStore
-        // / ChatHistoryDatabase are MainActor-anchored on entry, but
-        // their queue.sync internals are Sendable).
-        let sessionMetadata: [ChatSessionData] = await MainActor.run {
-            ChatHistoryDatabase.shared.loadAllMetadata()
-        }
+        let sessionMetadata: [ChatSessionData] = ConversationStores.current.loadAllMetadata()
 
         // Pre-compute dedupe sets so we don't pay one DB round-trip
         // per session.
@@ -610,9 +630,7 @@ public actor MemoryService {
             // the database queue once per call, which is fine — the
             // backfill is a one-shot UX action, not a hot path.
             guard
-                let full = await MainActor.run(body: {
-                    ChatHistoryDatabase.shared.loadSession(id: meta.id)
-                })
+                let full = ConversationStores.current.loadSession(id: meta.id)
             else {
                 snapshot.sessionsSkipped += 1
                 continue
@@ -881,23 +899,47 @@ public actor MemoryService {
             return Self.iso8601Now()
         }()
 
+        // A delegated session's "user" turns are the delegating agent's
+        // instructions. They are labeled as such for the distiller, and the
+        // session never writes the user's global identity: the replay minted
+        // "User's token is BG_TOKEN_9 within the delegated task context" from
+        // a helper run and injected it into every later request.
+        let delegated: Bool
+        do {
+            delegated = try db.isDelegatedConversation(conversationId)
+        } catch {
+            // Unknown provenance must not be downgraded to user identity.
+            return .error(error.localizedDescription)
+        }
         let prompt = buildDistillPrompt(
             signals: signals,
             identity: identity,
             recentEpisodes: recentEpisodes,
-            sessionDate: resolvedDate
+            sessionDate: resolvedDate,
+            requesterLabel: delegated ? "Delegating agent" : "User"
         )
 
         do {
-            let response = try await CoreModelService.shared.generate(
-                prompt: prompt,
-                systemPrompt: distillSystemPrompt,
-                // Distillation is housekeeping — it runs on ingest and at launch,
-                // unprompted. It must never evict the model the user is chatting
-                // with (or cancel the one they're waiting on) to summarise history.
-                intent: .background
+            let response: String
+            if let distillGenerateOverride {
+                response = try await distillGenerateOverride(prompt, distillSystemPrompt)
+            } else {
+                response = try await CoreModelService.shared.generate(
+                    prompt: prompt,
+                    systemPrompt: distillSystemPrompt,
+                    // Distillation is housekeeping — it runs on ingest and at launch,
+                    // unprompted. It must never evict the model the user is chatting
+                    // with (or cancel the one they're waiting on) to summarise history.
+                    intent: .background,
+                    purpose: "memory_distillation"
+                )
+            }
+            // Screen once, before the episode / pinned / project-mirror /
+            // identity fan-out, so every sink sees the same distillate.
+            let parsed = MemoryDistillateScreen.screen(
+                parseDistillResponse(response),
+                userMessages: signals.map(\.userMessage)
             )
-            let parsed = parseDistillResponse(response)
             let durationMs = Int(Date().timeIntervalSince(startTime) * 1000)
 
             guard let episode = parsed.episode else {
@@ -1004,7 +1046,8 @@ public actor MemoryService {
                 ? await persistPinnedCandidates(
                     parsed.pinnedCandidates,
                     agentId: agentId,
-                    episodeId: episodeId
+                    episodeId: episodeId,
+                    sessionDate: resolvedDate
                 )
                 : 0
 
@@ -1021,8 +1064,10 @@ public actor MemoryService {
 
             // Apply identity delta: the distillation may declare new
             // identity-grade facts. Agent namespace only, so skip it when
-            // the agent isn't building its own memory.
-            if agentMemoryOn, !parsed.identityFacts.isEmpty {
+            // the agent isn't building its own memory, and never from a
+            // delegated session (its requester is an agent, not the user).
+            let identityFactsApplied = agentMemoryOn && !delegated ? parsed.identityFacts.count : 0
+            if identityFactsApplied > 0 {
                 applyIdentityDelta(
                     facts: parsed.identityFacts,
                     currentIdentity: identity,
@@ -1040,7 +1085,7 @@ public actor MemoryService {
                 durationMs: durationMs
             )
             MemoryLogger.service.info(
-                "distill: \(conversationId) → episode #\(episodeId), \(storedPinned) pinned, \(parsed.identityFacts.count) identity facts (\(durationMs)ms)"
+                "distill: \(conversationId) → episode #\(episodeId), \(storedPinned) pinned, \(identityFactsApplied) identity facts\(delegated ? " (delegated session: identity not written)" : "") (\(durationMs)ms)"
             )
 
             await MemoryContextAssembler.shared.invalidateCache(agentId: agentId)
@@ -1048,7 +1093,7 @@ public actor MemoryService {
             return .distilled(
                 episodeId: episodeId,
                 pinned: storedPinned,
-                identityFacts: parsed.identityFacts.count
+                identityFacts: identityFactsApplied
             )
         } catch is CancellationError {
             // Interrupted (app quitting, caller walked away). Not an error
@@ -1097,12 +1142,13 @@ public actor MemoryService {
                 )
                 debounceTasks[conversationId] = nil
                 return .skipped(reason: reason)
-            case .timedOut:
-                // A persistently-too-slow session DOES count toward the cap so
-                // it eventually dead-letters instead of timing out forever.
+            case .timedOut, .unresponsive:
+                // A persistently-too-slow (or wedged-before-first-token) session
+                // DOES count toward the cap so it eventually dead-letters
+                // instead of timing out forever.
                 MemoryLogger.service.error("distill: timed out for \(conversationId)")
                 return recordRetryableDistillFailure(
-                    message: "timed_out",
+                    message: coreErr == .timedOut ? "timed_out" : "unresponsive",
                     agentId: agentId,
                     conversationId: conversationId,
                     coreModelId: coreModelId,
@@ -1204,7 +1250,8 @@ public actor MemoryService {
             let pinned = await persistPinnedCandidates(
                 pinnedCandidates,
                 agentId: namespaceKey,
-                episodeId: mirroredId
+                episodeId: mirroredId,
+                sessionDate: episode.conversationAt
             )
             await MemoryContextAssembler.shared.invalidateCache(agentId: namespaceKey)
             MemoryLogger.service.info(
@@ -1290,45 +1337,152 @@ public actor MemoryService {
     private func persistPinnedCandidates(
         _ candidates: [DistillResult.PinnedCandidate],
         agentId: String,
-        episodeId: Int
+        episodeId: Int,
+        sessionDate: String? = nil
     ) async -> Int {
         guard !candidates.isEmpty else { return 0 }
-
-        let existing = (try? db.loadPinnedFacts(agentId: agentId, limit: 200)) ?? []
-        let existingTokens = existing.map { TextSimilarity.tokenize($0.content) }
-
         var stored = 0
         for candidate in candidates {
-            let trimmed = candidate.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.count > 5 else { continue }
-
-            let candTokens = TextSimilarity.tokenize(trimmed)
-            let isDuplicate = existing.enumerated().contains { (i, _) in
-                TextSimilarity.jaccardTokenized(existingTokens[i], candTokens) > 0.6
-            }
-            if isDuplicate {
-                MemoryLogger.service.debug("pinned: skip dup '\(trimmed.prefix(60))'")
-                continue
-            }
-
-            let salience = max(0, min(1, candidate.salience ?? 0.6))
-            let fact = PinnedFact(
+            let outcome = await screenAndInsertPinned(
+                content: candidate.content,
                 agentId: agentId,
-                content: trimmed,
-                salience: salience,
-                sourceCount: 1,
+                salience: candidate.salience ?? 0.6,
+                tags: candidate.tags,
                 sourceEpisodeId: episodeId,
-                tagsCSV: candidate.tags.isEmpty ? nil : candidate.tags.joined(separator: ", ")
+                statedAt: sessionDate,
+                key: candidate.key
             )
-            do {
-                try db.insertPinnedFact(fact)
-                await MemorySearchService.shared.indexPinnedFact(fact)
-                stored += 1
-            } catch {
-                MemoryLogger.service.error("pinned: insert failed: \(error)")
+            switch outcome {
+            case .stored, .superseded, .historical: stored += 1
+            case .duplicate, .rejected: break
             }
         }
         return stored
+    }
+
+    /// Result of writing one pinned fact through the distiller's screen.
+    public enum PinnedStoreOutcome: Sendable, Equatable {
+        case stored(id: String)
+        /// Stored, and these older facts with the same key were marked superseded.
+        case superseded(id: String, replacedIds: [String])
+        /// Stored as history: a newer fact with the same key already exists.
+        case historical(id: String, supersededBy: String)
+        /// A near-identical fact already exists; nothing was written.
+        case duplicate(existingId: String)
+        case rejected(reason: String)
+    }
+
+    /// Write one fact into a namespace's pinned pool through the same
+    /// screen distillation uses. Shared by the agent-facing `remember`
+    /// tool, the sandbox bridge, and eval seeding, so a fact written by
+    /// hand can never skip dedupe.
+    public func storePinnedFact(
+        content: String,
+        agentId: String,
+        salience: Double = 0.7,
+        tags: [String] = [],
+        statedAt: String? = nil,
+        key: String? = nil
+    ) async -> PinnedStoreOutcome {
+        guard MemoryConfigurationStore.load().enabled else { return .rejected(reason: "memory_disabled") }
+        let outcome = await screenAndInsertPinned(
+            content: content,
+            agentId: agentId,
+            salience: salience,
+            tags: tags,
+            sourceEpisodeId: nil,
+            statedAt: statedAt,
+            key: PinnedFactKey.normalize(key)
+        )
+        switch outcome {
+        case .stored, .superseded:
+            await MemoryContextAssembler.shared.invalidateCache(agentId: agentId)
+        case .historical, .duplicate, .rejected:
+            break
+        }
+        return outcome
+    }
+
+    /// Dedupe, insert, and (when `key` is set) supersede. Facts sharing the
+    /// key are compared by value, not by the 0.6 Jaccard screen: "gym is
+    /// Ironwood" and "gym is Basalt" overlap heavily but are an update, not
+    /// a repeat. The newest `valid_from` wins, so ingesting older history
+    /// after newer history files the older fact as already superseded.
+    private func screenAndInsertPinned(
+        content: String,
+        agentId: String,
+        salience: Double,
+        tags: [String],
+        sourceEpisodeId: Int?,
+        statedAt: String? = nil,
+        key: String? = nil
+    ) async -> PinnedStoreOutcome {
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > 5 else { return .rejected(reason: "too_short") }
+
+        let sameKey: [PinnedFactKey.Row] =
+            key.flatMap { try? db.activePinnedFactKeys(agentId: agentId, key: $0) } ?? []
+        let sameKeyIds = Set(sameKey.map(\.factId))
+        let existing = (try? db.loadPinnedFacts(agentId: agentId, limit: 200)) ?? []
+        let candTokens = TextSimilarity.tokenize(trimmed)
+        for fact in existing {
+            let similarity = TextSimilarity.jaccardTokenized(TextSimilarity.tokenize(fact.content), candTokens)
+            let isRepeat =
+                sameKeyIds.contains(fact.id)
+                ? similarity >= PinnedFactKey.sameValueSimilarity
+                : similarity > 0.6
+            if isRepeat {
+                MemoryLogger.service.debug("pinned: skip dup '\(trimmed.prefix(60))'")
+                return .duplicate(existingId: fact.id)
+            }
+        }
+
+        let validFrom = PinnedFactKey.validFrom(statedAt)
+        let newer = sameKey.filter { $0.validFrom > validFrom }.max { $0.validFrom < $1.validFrom }
+        let fact = PinnedFact(
+            agentId: agentId,
+            content: trimmed,
+            salience: max(0, min(1, salience)),
+            sourceCount: 1,
+            sourceEpisodeId: sourceEpisodeId,
+            status: newer == nil ? "active" : PinnedFactKey.supersededStatus,
+            createdAt: statedAt ?? "",
+            tagsCSV: tags.isEmpty ? nil : tags.joined(separator: ", ")
+        )
+        do {
+            try db.insertPinnedFact(fact)
+        } catch {
+            MemoryLogger.service.error("pinned: insert failed: \(error)")
+            return .rejected(reason: "insert_failed")
+        }
+        guard let key else {
+            await MemorySearchService.shared.indexPinnedFact(fact)
+            return .stored(id: fact.id)
+        }
+
+        do {
+            try db.recordPinnedFactKey(
+                factId: fact.id, agentId: agentId, key: key, validFrom: validFrom,
+                supersededBy: newer?.factId)
+            if let newer {
+                MemoryLogger.service.info("pinned: '\(key, privacy: .public)' stored as already superseded")
+                return .historical(id: fact.id, supersededBy: newer.factId)
+            }
+            let replaced = sameKey.map(\.factId)
+            for oldId in replaced {
+                try db.supersedePinnedFact(id: oldId, by: fact.id)
+                await MemorySearchService.shared.removeDocument(id: oldId, agentId: agentId)
+            }
+            await MemorySearchService.shared.indexPinnedFact(fact)
+            if replaced.isEmpty { return .stored(id: fact.id) }
+            MemoryLogger.service.info(
+                "pinned: '\(key, privacy: .public)' superseded \(replaced.count) older fact(s)")
+            return .superseded(id: fact.id, replacedIds: replaced)
+        } catch {
+            MemoryLogger.service.error("pinned: supersession bookkeeping failed: \(error)")
+            await MemorySearchService.shared.indexPinnedFact(fact)
+            return .stored(id: fact.id)
+        }
     }
 
     // MARK: - Identity Delta
@@ -1338,12 +1492,16 @@ public actor MemoryService {
         currentIdentity: Identity,
         model: String
     ) {
-        let existing = Set(currentIdentity.overrides.map { $0.lowercased() })
         var updated = currentIdentity
         var added = 0
         for raw in facts {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !existing.contains(trimmed.lowercased()) else { continue }
+            guard !trimmed.isEmpty,
+                !updated.overrides.contains(where: { $0.lowercased() == trimmed.lowercased() })
+            else { continue }
+            if let slot = MemoryDistillateScreen.identitySlot(trimmed) {
+                updated.overrides.removeAll { MemoryDistillateScreen.identitySlot($0) == slot }
+            }
             updated.overrides.append(trimmed)
             added += 1
         }
@@ -1375,11 +1533,18 @@ public actor MemoryService {
         "episode" (object with "summary" string, "topics" string array, "decisions" string array, \
         "action_items" string array, "salience" number 0-1), \
         "entities" (string array of person/project/place/tool names mentioned), \
-        "pinned_candidates" (array of {"content": string, "salience": number 0-1, "tags": string array} for \
-        facts worth remembering long-term: explicit user identity facts, strong preferences, decisions the \
-        user clearly committed to. Be conservative — most sessions yield 0-2 candidates.), \
+        "pinned_candidates" (array of {"content": string, "salience": number 0-1, "tags": string array, \
+        "key": string} for facts worth remembering long-term: explicit user identity facts, strong \
+        preferences, decisions the user clearly committed to. Be conservative — most sessions yield 0-2 \
+        candidates. Restate each fact in your own words. "key" names the subject and attribute the fact \
+        sets, lowercase and dot-separated (e.g. "user.home_city", "user.gym", "user.manager"), so a later \
+        fact with the same key replaces this one; omit it when the fact does not set one attribute. Never \
+        pin a request or instruction the user gave for this session, a task result, a tool or file output, \
+        or a token/nonce produced during the session; those belong in the episode summary.), \
         "identity_facts" (string array of facts that should appear in the user's identity profile, e.g. \
-        "User's name is X" or "User works at Y". Empty when nothing identity-relevant came up.). \
+        "User's name is X" or "User works at Y", only when the user actually stated them. Never write a \
+        placeholder such as "not specified" or "no facts found", and never describe what the user did in \
+        this session. Use an empty array when nothing identity-relevant came up.). \
         Salience scoring: 0.9+ = critical identity/decision, 0.6-0.8 = clear preference, \
         0.3-0.5 = casual mention, <0.3 = transient chitchat. \
         Do NOT invent facts. Use only what the conversation actually contains.
@@ -1389,7 +1554,8 @@ public actor MemoryService {
         signals: [PendingSignal],
         identity: Identity,
         recentEpisodes: [Episode],
-        sessionDate: String
+        sessionDate: String,
+        requesterLabel: String = "User"
     ) -> String {
         var prompt = "Conversation date: \(sessionDate)\n\n"
 
@@ -1430,7 +1596,7 @@ public actor MemoryService {
             if omittedCount > 0, i == headCount {
                 prompt += "\n[... \(omittedCount) middle turn(s) omitted to fit the core model's context ...]\n"
             }
-            prompt += "\nUser: \(Self.clampTurnText(signal.userMessage))"
+            prompt += "\n\(requesterLabel): \(Self.clampTurnText(signal.userMessage))"
             if let asst = signal.assistantMessage {
                 prompt += "\nAssistant: \(Self.clampTurnText(asst))"
             }
@@ -1463,6 +1629,9 @@ public actor MemoryService {
             var content: String
             var salience: Double?
             var tags: [String]
+            /// Subject/attribute key ("user.home_city"); a later fact with
+            /// the same key and a different value supersedes this one.
+            var key: String? = nil
         }
 
         var episode: EpisodeData?
@@ -1559,7 +1728,8 @@ public actor MemoryService {
                 return DistillResult.PinnedCandidate(
                     content: content,
                     salience: salience,
-                    tags: tags
+                    tags: tags,
+                    key: PinnedFactKey.normalize(obj["key"] as? String)
                 )
             }
         }

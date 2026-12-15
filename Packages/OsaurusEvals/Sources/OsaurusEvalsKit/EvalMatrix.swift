@@ -27,19 +27,134 @@ public struct EvalMatrixDomainCell: Sendable, Codable, Equatable {
     /// compatibility report can distinguish "nothing skipped" (skipped == 0)
     /// from "skipped but why is unknown" (skipped > 0, skipReasons == nil).
     public let skipReasons: [String: Int]?
+    /// Privacy-safe error-category histogram. Unlike skip reasons this never
+    /// carries the raw note, which may contain a local path or provider text.
+    /// nil means either no errors or a pre-schema contribution.
+    public let errorCategories: [String: Int]?
+    /// Scored failures that ran out of the per-case time budget (already
+    /// inside `scored`, never inside `errored`). nil when none.
+    public let timedOut: Int?
 
     public init(
         passed: Int,
         scored: Int,
         skipped: Int,
         errored: Int,
-        skipReasons: [String: Int]? = nil
+        skipReasons: [String: Int]? = nil,
+        errorCategories: [String: Int]? = nil,
+        timedOut: Int? = nil
     ) {
         self.passed = passed
         self.scored = scored
         self.skipped = skipped
         self.errored = errored
         self.skipReasons = skipReasons
+        self.errorCategories = errorCategories
+        self.timedOut = timedOut
+    }
+}
+
+/// Privacy-safe termination taxonomy for agent-loop rows. Counts only: no
+/// prompts, model output, tool arguments, paths, or case identifiers leave the
+/// contributor's machine.
+public struct EvalMatrixAgentLoopDiagnostics: Sendable, Codable, Equatable {
+    public let measuredRows: Int
+    public let rowsWithExitTelemetry: Int
+    public let exitCounts: [String: Int]
+    public let exitOriginCounts: [String: Int]
+    public let recoveryRetriesTotal: Int
+
+    public init(
+        measuredRows: Int,
+        rowsWithExitTelemetry: Int,
+        exitCounts: [String: Int],
+        exitOriginCounts: [String: Int],
+        recoveryRetriesTotal: Int
+    ) {
+        self.measuredRows = measuredRows
+        self.rowsWithExitTelemetry = rowsWithExitTelemetry
+        self.exitCounts = exitCounts
+        self.exitOriginCounts = exitOriginCounts
+        self.recoveryRetriesTotal = recoveryRetriesTotal
+    }
+}
+
+/// Additive runtime-cache counters across all telemetered rows in a model
+/// column. Keeping each architecture's companion signal separate prevents a
+/// hybrid model's valid SSM reuse from being reported as a KV-prefix miss.
+public struct EvalMatrixCacheTotals: Sendable, Codable, Equatable {
+    public let kvPrefixHits: Int?
+    public let kvPrefixMisses: Int?
+    public let pagedEvictions: Int?
+    public let ssmCompanionHits: Int?
+    public let ssmCompanionMisses: Int?
+    public let ssmCompanionReDerives: Int?
+    public let diskL2Hits: Int?
+    public let diskL2Misses: Int?
+    public let diskL2Stores: Int?
+    public let diskL2Evictions: Int?
+
+    public init(
+        kvPrefixHits: Int? = nil,
+        kvPrefixMisses: Int? = nil,
+        pagedEvictions: Int? = nil,
+        ssmCompanionHits: Int? = nil,
+        ssmCompanionMisses: Int? = nil,
+        ssmCompanionReDerives: Int? = nil,
+        diskL2Hits: Int? = nil,
+        diskL2Misses: Int? = nil,
+        diskL2Stores: Int? = nil,
+        diskL2Evictions: Int? = nil
+    ) {
+        self.kvPrefixHits = kvPrefixHits
+        self.kvPrefixMisses = kvPrefixMisses
+        self.pagedEvictions = pagedEvictions
+        self.ssmCompanionHits = ssmCompanionHits
+        self.ssmCompanionMisses = ssmCompanionMisses
+        self.ssmCompanionReDerives = ssmCompanionReDerives
+        self.diskL2Hits = diskL2Hits
+        self.diskL2Misses = diskL2Misses
+        self.diskL2Stores = diskL2Stores
+        self.diskL2Evictions = diskL2Evictions
+    }
+
+    public var isEmpty: Bool {
+        kvPrefixHits == nil && kvPrefixMisses == nil && pagedEvictions == nil
+            && ssmCompanionHits == nil && ssmCompanionMisses == nil
+            && ssmCompanionReDerives == nil && diskL2Hits == nil
+            && diskL2Misses == nil && diskL2Stores == nil && diskL2Evictions == nil
+    }
+}
+
+/// Native-MTP work totals across all telemetered rows. These are runtime token
+/// counters, not an inference from a selected setting.
+public struct EvalMatrixMTPTotals: Sendable, Codable, Equatable {
+    public let stepsWithMTP: Int?
+    public let verifyCalls: Int?
+    public let acceptedDraftTokens: Int?
+    public let bonusTokens: Int?
+    public let rejectedTokens: Int?
+    public let arFallbackTokens: Int?
+
+    public init(
+        stepsWithMTP: Int? = nil,
+        verifyCalls: Int? = nil,
+        acceptedDraftTokens: Int? = nil,
+        bonusTokens: Int? = nil,
+        rejectedTokens: Int? = nil,
+        arFallbackTokens: Int? = nil
+    ) {
+        self.stepsWithMTP = stepsWithMTP
+        self.verifyCalls = verifyCalls
+        self.acceptedDraftTokens = acceptedDraftTokens
+        self.bonusTokens = bonusTokens
+        self.rejectedTokens = rejectedTokens
+        self.arFallbackTokens = arFallbackTokens
+    }
+
+    public var isEmpty: Bool {
+        stepsWithMTP == nil && verifyCalls == nil && acceptedDraftTokens == nil
+            && bonusTokens == nil && rejectedTokens == nil && arFallbackTokens == nil
     }
 }
 
@@ -50,11 +165,11 @@ public struct EvalMatrixModelColumn: Sendable, Codable, Equatable {
     public let perDomain: [String: EvalMatrixDomainCell]
     public let totalPassed: Int
     public let totalScored: Int
-    /// Passed/scored excluding subsystem rows (AppleScript live/liveProof +
-    /// live image subagent) — the chat-model attributable column.
+    /// Passed/scored excluding subsystem rows (live image subagent) — the
+    /// chat-model attributable column.
     public let chatModelPassed: Int
     public let chatModelScored: Int
-    /// Passed/scored for subsystem-only rows (AppleScript-16B + image stack).
+    /// Passed/scored for subsystem-only rows (image stack).
     public let subsystemPassed: Int
     public let subsystemScored: Int
     /// Mean decode tok/s across telemetered rows for this model.
@@ -71,6 +186,8 @@ public struct EvalMatrixModelColumn: Sendable, Codable, Equatable {
     /// Share of completed agent-loop transcripts that avoided dedupe replays
     /// and iteration-cap exits.
     public let loopFreeRate: Double?
+    /// Exact aggregate exit/origin taxonomy behind `loopFreeRate`.
+    public let agentLoopDiagnostics: EvalMatrixAgentLoopDiagnostics?
     /// Mean case wall time across agent-loop rows.
     public let meanAgentLoopWallTimeMs: Double?
     /// Share of file-writing agent-loop rows whose scored workspace outcome
@@ -103,6 +220,10 @@ public struct EvalMatrixModelColumn: Sendable, Codable, Equatable {
     /// `name=tokens`, largest first — the "where do the tokens go" line the
     /// plan requires successful cases to surface.
     public let topContextContributors: [String]?
+    /// Architecture-aware cache and native-MTP totals retained from case
+    /// telemetry so community matrices can diagnose family-specific misses.
+    public let cacheTotals: EvalMatrixCacheTotals?
+    public let mtpTotals: EvalMatrixMTPTotals?
     /// Number of cases whose repeat trials disagreed (`--repeat N` runs) —
     /// the per-model flakiness signal. nil when no row carried trial data
     /// (single-execution runs), 0 when trials ran and all agreed.
@@ -129,6 +250,7 @@ public struct EvalMatrixModelColumn: Sendable, Codable, Equatable {
         actionCompletionCoverage: Double? = nil,
         medianModelSteps: Double? = nil,
         loopFreeRate: Double? = nil,
+        agentLoopDiagnostics: EvalMatrixAgentLoopDiagnostics? = nil,
         meanAgentLoopWallTimeMs: Double? = nil,
         correctFileDeliveryRate: Double? = nil,
         meanFrictionCalls: Double? = nil,
@@ -139,6 +261,8 @@ public struct EvalMatrixModelColumn: Sendable, Codable, Equatable {
         meanTotalTokensPerTask: Double? = nil,
         meanFirstStepContextTokens: Double? = nil,
         topContextContributors: [String]? = nil,
+        cacheTotals: EvalMatrixCacheTotals? = nil,
+        mtpTotals: EvalMatrixMTPTotals? = nil,
         flakyCases: Int? = nil,
         environment: RunEnvironment? = nil
     ) {
@@ -158,6 +282,7 @@ public struct EvalMatrixModelColumn: Sendable, Codable, Equatable {
         self.actionCompletionCoverage = actionCompletionCoverage
         self.medianModelSteps = medianModelSteps
         self.loopFreeRate = loopFreeRate
+        self.agentLoopDiagnostics = agentLoopDiagnostics
         self.meanAgentLoopWallTimeMs = meanAgentLoopWallTimeMs
         self.correctFileDeliveryRate = correctFileDeliveryRate
         self.meanFrictionCalls = meanFrictionCalls
@@ -168,6 +293,8 @@ public struct EvalMatrixModelColumn: Sendable, Codable, Equatable {
         self.meanTotalTokensPerTask = meanTotalTokensPerTask
         self.meanFirstStepContextTokens = meanFirstStepContextTokens
         self.topContextContributors = topContextContributors
+        self.cacheTotals = cacheTotals
+        self.mtpTotals = mtpTotals
         self.flakyCases = flakyCases
         self.environment = environment
     }
@@ -278,6 +405,7 @@ public struct EvalMatrix: Sendable, Codable, Equatable {
             let cells = models.map { col -> String in
                 guard let cell = col.perDomain[domain] else { return "—" }
                 var s = "\(cell.passed)/\(cell.scored)"
+                if let timedOut = cell.timedOut, timedOut > 0 { s += " (timeout \(timedOut))" }
                 if cell.skipped > 0 { s += " (skip \(cell.skipped))" }
                 if cell.errored > 0 { s += " (err \(cell.errored))" }
                 return s
@@ -296,6 +424,23 @@ public struct EvalMatrix: Sendable, Codable, Equatable {
             "| **subsystem** | "
                 + models.map { "\($0.subsystemPassed)/\($0.subsystemScored)" }.joined(separator: " | ") + " |"
         )
+        if models.contains(where: { column in
+            column.perDomain.values.contains { !($0.errorCategories ?? [:]).isEmpty }
+        }) {
+            lines.append("")
+            lines.append("## Error Categories")
+            lines.append("")
+            for col in models {
+                for domain in domains {
+                    guard let categories = col.perDomain[domain]?.errorCategories,
+                        !categories.isEmpty
+                    else { continue }
+                    lines.append(
+                        "- `\(columnTitle(col))` / `\(domain)` — \(formatCounts(categories))"
+                    )
+                }
+            }
+        }
         lines.append("")
         lines.append("## Performance")
         lines.append("")
@@ -394,6 +539,56 @@ public struct EvalMatrix: Sendable, Codable, Equatable {
                 lines.append("- `\(columnTitle(col))` — \(top.joined(separator: ", "))")
             }
         }
+        if models.contains(where: { $0.agentLoopDiagnostics != nil }) {
+            lines.append("")
+            lines.append("## Agent Loop Termination")
+            lines.append("")
+            for col in models {
+                guard let diagnostics = col.agentLoopDiagnostics else { continue }
+                let exits = formatCounts(diagnostics.exitCounts)
+                let origins = formatCounts(diagnostics.exitOriginCounts)
+                lines.append(
+                    "- `\(columnTitle(col))` — exits \(exits); origins \(origins); "
+                        + "recovery retries \(diagnostics.recoveryRetriesTotal); "
+                        + "exit telemetry \(diagnostics.rowsWithExitTelemetry)/"
+                        + "\(diagnostics.measuredRows) measured rows"
+                )
+            }
+        }
+        if models.contains(where: { $0.cacheTotals != nil || $0.mtpTotals != nil }) {
+            lines.append("")
+            lines.append("## Runtime Cache and MTP Totals")
+            lines.append("")
+            for col in models {
+                var parts: [String] = []
+                if let c = col.cacheTotals {
+                    parts.append(
+                        "KV hit/miss \(formatPair(c.kvPrefixHits, c.kvPrefixMisses))"
+                    )
+                    parts.append("paged evictions \(c.pagedEvictions.map(String.init) ?? "—")")
+                    parts.append(
+                        "SSM hit/miss/rederive "
+                            + formatTriple(
+                                c.ssmCompanionHits,
+                                c.ssmCompanionMisses,
+                                c.ssmCompanionReDerives
+                            )
+                    )
+                    parts.append(
+                        "L2 hit/miss/store \(formatTriple(c.diskL2Hits, c.diskL2Misses, c.diskL2Stores))"
+                    )
+                    parts.append("L2 evictions \(c.diskL2Evictions.map(String.init) ?? "—")")
+                }
+                if let m = col.mtpTotals {
+                    parts.append(
+                        "MTP steps/verify/accepted/rejected/AR "
+                            + formatMTP(m)
+                    )
+                }
+                guard !parts.isEmpty else { continue }
+                lines.append("- `\(columnTitle(col))` — \(parts.joined(separator: "; "))")
+            }
+        }
         let warnings = comparabilityWarnings
         if !warnings.isEmpty {
             lines.append("")
@@ -448,10 +643,35 @@ public struct EvalMatrix: Sendable, Codable, Equatable {
     }
 
     private func columnTitle(_ column: EvalMatrixModelColumn) -> String {
-        guard let harness = column.harness, harness != "osaurus" else {
-            return shortModel(column.modelId)
-        }
-        return "\(shortModel(column.modelId)) [\(harness)]"
+        var title = shortModel(column.modelId)
+        if let harness = column.harness, harness != "osaurus" { title += " [\(harness)]" }
+        if let profile = column.environment?.experimentProfile { title += " {\(profile)}" }
+        return title
+    }
+
+    private func formatCounts(_ counts: [String: Int]) -> String {
+        guard !counts.isEmpty else { return "—" }
+        return counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }
+            .joined(separator: ", ")
+    }
+
+    private func formatPair(_ first: Int?, _ second: Int?) -> String {
+        "\(first.map(String.init) ?? "—")/\(second.map(String.init) ?? "—")"
+    }
+
+    private func formatTriple(_ first: Int?, _ second: Int?, _ third: Int?) -> String {
+        "\(first.map(String.init) ?? "—")/\(second.map(String.init) ?? "—")/"
+            + "\(third.map(String.init) ?? "—")"
+    }
+
+    private func formatMTP(_ totals: EvalMatrixMTPTotals) -> String {
+        [
+            totals.stepsWithMTP,
+            totals.verifyCalls,
+            totals.acceptedDraftTokens,
+            totals.rejectedTokens,
+            totals.arFallbackTokens,
+        ].map { $0.map(String.init) ?? "—" }.joined(separator: "/")
     }
 }
 
@@ -466,9 +686,34 @@ public enum EvalMatrixBuilder {
         let telemetry: EvalCaseTelemetry?
         let context: ContextAttribution?
         let blocker: EvalBlockerReason?
+        var timedOut = false
     }
 
-    private static func samples(for row: EvalCaseReport) -> [MatrixSample] {
+    /// A run that used up its per-case time budget did not solve the task in
+    /// the time every harness was given, so it is a scored failure rather
+    /// than an error. External harness runners enforce that budget as their
+    /// watchdog; Osaurus enforces it with `OSAURUS_EVALS_AGENT_WALL_SEC`. The
+    /// Osaurus process watchdog is a hang backstop and stays an error.
+    static func isTimeBudgetFailure(notes: [String], harness: String) -> Bool {
+        if notes.contains(where: { $0.contains("agent wall-clock budget exhausted") }) { return true }
+        return harness != "osaurus" && errorCategory(for: notes) == "watchdog_timeout"
+    }
+
+    private static func samples(for row: EvalCaseReport, harness: String) -> [MatrixSample] {
+        samplesAsRecorded(for: row).map { sample in
+            guard sample.outcome == .errored, isTimeBudgetFailure(notes: sample.notes, harness: harness) else {
+                return sample
+            }
+            var failed = MatrixSample(
+                id: sample.id, domain: sample.domain, outcome: .failed, notes: sample.notes,
+                latencyMs: sample.latencyMs, toolUsage: sample.toolUsage, telemetry: sample.telemetry,
+                context: sample.context, blocker: sample.blocker)
+            failed.timedOut = true
+            return failed
+        }
+    }
+
+    private static func samplesAsRecorded(for row: EvalCaseReport) -> [MatrixSample] {
         if let trials = row.trialSummaries, !trials.isEmpty {
             return trials.map {
                 MatrixSample(
@@ -499,27 +744,63 @@ public enum EvalMatrixBuilder {
         ]
     }
 
-    /// True when a case belongs on the subsystem scoreboard (AppleScript-16B
-    /// live/liveProof lanes + live image subagent), not the chat-model column.
+    /// True when a case belongs on the subsystem scoreboard (live image
+    /// subagent), not the chat-model column.
     public static func isSubsystemCase(id: String, domain: String) -> Bool {
-        if domain == "apple_script" {
-            let lower = id.lowercased()
-            return lower.contains("liveproof") || lower.contains(".live-")
-        }
         if domain == "subagent", id.hasPrefix("subagent.image-") {
             return true
         }
         return false
     }
 
-    private static func scoreTotals(for cases: [EvalCaseReport]) -> (passed: Int, scored: Int) {
-        let scoredRows = cases.flatMap { samples(for: $0) }.filter {
+    private static func scoreTotals(for cases: [EvalCaseReport], harness: String) -> (passed: Int, scored: Int) {
+        let scoredRows = cases.flatMap { samples(for: $0, harness: harness) }.filter {
             $0.outcome == .passed || $0.outcome == .failed
         }
         return (
             scoredRows.filter { $0.outcome == .passed }.count,
             scoredRows.count
         )
+    }
+
+    /// Collapse a raw error note into a stable, non-sensitive category for a
+    /// shared matrix. Detailed notes remain in the contributor's local report.
+    static func errorCategory(for notes: [String]) -> String {
+        let lower = notes.joined(separator: " ").lowercased()
+        if lower.contains("watchdog timeout") || lower.contains("case exceeded") {
+            return "watchdog_timeout"
+        }
+        if lower.contains("not installed") || lower.contains("model not found")
+            || lower.contains("no local model")
+        {
+            return "model_unavailable"
+        }
+        if lower.contains("failed to load") || lower.contains("load failed")
+            || lower.contains("unhandled keys") || lower.contains("weight")
+        {
+            return "model_load"
+        }
+        if lower.contains("terminated") || lower.contains("signal")
+            || lower.contains("crash") || lower.contains("fatal")
+        {
+            return "process_termination"
+        }
+        if lower.contains("parse") || lower.contains("malformed")
+            || (lower.contains("tool call") && lower.contains("invalid"))
+        {
+            return "parser_or_protocol"
+        }
+        if lower.contains("permission") || lower.contains("denied")
+            || lower.contains("not authorized")
+        {
+            return "permission"
+        }
+        if lower.contains("out of memory") || lower.contains("memory pressure")
+            || lower.contains("metal") || lower.contains("allocation")
+        {
+            return "runtime_memory"
+        }
+        return lower.isEmpty ? "unspecified" : "runtime_other"
     }
 
     /// Load every file that decodes as an `EvalReport` under `dir`
@@ -585,12 +866,14 @@ public enum EvalMatrixBuilder {
         let allDomains = Set(reports.flatMap { $0.cases.map(\.domain) }).sorted()
         let columns = byModel.keys.sorted().map { columnKey -> EvalMatrixModelColumn in
             let cases = byModel[columnKey] ?? []
-            let samples = cases.flatMap { Self.samples(for: $0) }
+            let harness = harnessByColumn[columnKey] ?? "osaurus"
+            let samples = cases.flatMap { Self.samples(for: $0, harness: harness) }
             var perDomain: [String: EvalMatrixDomainCell] = [:]
             for domain in allDomains {
                 let rows = samples.filter { $0.domain == domain }
                 guard !rows.isEmpty else { continue }
                 let skippedRows = rows.filter { $0.outcome == .skipped }
+                let erroredRows = rows.filter { $0.outcome == .errored }
                 var skipReasons: [String: Int] = [:]
                 for row in skippedRows {
                     let reason =
@@ -599,12 +882,18 @@ public enum EvalMatrixBuilder {
                         ?? "unspecified"
                     skipReasons[reason, default: 0] += 1
                 }
+                var errorCategories: [String: Int] = [:]
+                for row in erroredRows {
+                    errorCategories[errorCategory(for: row.notes), default: 0] += 1
+                }
                 perDomain[domain] = EvalMatrixDomainCell(
                     passed: rows.filter { $0.outcome == .passed }.count,
                     scored: rows.filter { $0.outcome == .passed || $0.outcome == .failed }.count,
                     skipped: skippedRows.count,
-                    errored: rows.filter { $0.outcome == .errored }.count,
-                    skipReasons: skipReasons.isEmpty ? nil : skipReasons
+                    errored: erroredRows.count,
+                    skipReasons: skipReasons.isEmpty ? nil : skipReasons,
+                    errorCategories: errorCategories.isEmpty ? nil : errorCategories,
+                    timedOut: rows.contains(where: \.timedOut) ? rows.filter(\.timedOut).count : nil
                 )
             }
             let telem = samples.compactMap(\.telemetry).filter { !$0.isEmpty }
@@ -642,6 +931,62 @@ public enum EvalMatrixBuilder {
             let measuredAgentCases = agentCases.filter {
                 $0.outcome != .skipped
             }
+            var exitCounts: [String: Int] = [:]
+            var exitOriginCounts: [String: Int] = [:]
+            var rowsWithExitTelemetry = 0
+            var recoveryRetriesTotal = 0
+            for row in measuredAgentCases {
+                guard let telemetry = row.telemetry else { continue }
+                var hasExitTelemetry = false
+                if let exit = telemetry.loopExit {
+                    exitCounts[exit, default: 0] += 1
+                    hasExitTelemetry = true
+                }
+                if let origin = telemetry.loopExitOrigin {
+                    exitOriginCounts[origin, default: 0] += 1
+                    hasExitTelemetry = true
+                }
+                if hasExitTelemetry { rowsWithExitTelemetry += 1 }
+                recoveryRetriesTotal += telemetry.loopRecoveryRetries ?? 0
+            }
+            let agentLoopDiagnostics: EvalMatrixAgentLoopDiagnostics? =
+                rowsWithExitTelemetry == 0
+                && measuredAgentCases.allSatisfy { $0.telemetry?.loopRecoveryRetries == nil }
+                ? nil
+                : EvalMatrixAgentLoopDiagnostics(
+                    measuredRows: measuredAgentCases.count,
+                    rowsWithExitTelemetry: rowsWithExitTelemetry,
+                    exitCounts: exitCounts,
+                    exitOriginCounts: exitOriginCounts,
+                    recoveryRetriesTotal: recoveryRetriesTotal
+                )
+
+            func sumIfMeasured(_ values: [Int?]) -> Int? {
+                let measured = values.compactMap { $0 }
+                return measured.isEmpty ? nil : measured.reduce(0, +)
+            }
+            let cacheTotalsCandidate = EvalMatrixCacheTotals(
+                kvPrefixHits: sumIfMeasured(telem.map(\.kvPrefixHitsDelta)),
+                kvPrefixMisses: sumIfMeasured(telem.map(\.kvPrefixMissesDelta)),
+                pagedEvictions: sumIfMeasured(telem.map(\.pagedEvictionsDelta)),
+                ssmCompanionHits: sumIfMeasured(telem.map(\.ssmCompanionHitsDelta)),
+                ssmCompanionMisses: sumIfMeasured(telem.map(\.ssmCompanionMissesDelta)),
+                ssmCompanionReDerives: sumIfMeasured(telem.map(\.ssmCompanionReDerivesDelta)),
+                diskL2Hits: sumIfMeasured(telem.map(\.diskL2HitsDelta)),
+                diskL2Misses: sumIfMeasured(telem.map(\.diskL2MissesDelta)),
+                diskL2Stores: sumIfMeasured(telem.map(\.diskL2StoresDelta)),
+                diskL2Evictions: sumIfMeasured(telem.map(\.diskL2EvictionsDelta))
+            )
+            let cacheTotals = cacheTotalsCandidate.isEmpty ? nil : cacheTotalsCandidate
+            let mtpTotalsCandidate = EvalMatrixMTPTotals(
+                stepsWithMTP: sumIfMeasured(telem.map(\.mtpStepsWithMTP)),
+                verifyCalls: sumIfMeasured(telem.map(\.mtpVerifyCalls)),
+                acceptedDraftTokens: sumIfMeasured(telem.map(\.mtpAcceptedDraftTokens)),
+                bonusTokens: sumIfMeasured(telem.map(\.mtpBonusTokens)),
+                rejectedTokens: sumIfMeasured(telem.map(\.mtpRejectedTokens)),
+                arFallbackTokens: sumIfMeasured(telem.map(\.mtpARFallbackTokens))
+            )
+            let mtpTotals = mtpTotalsCandidate.isEmpty ? nil : mtpTotalsCandidate
             let actionCount = measuredAgentCases.filter { row in
                 row.telemetry?.firstActionMs != nil
                     || row.toolUsage?.contains(where: { $0.calls > 0 }) == true
@@ -703,8 +1048,8 @@ public enum EvalMatrixBuilder {
             let agentLatencies = agentCases.compactMap(\.latencyMs)
             let chatCases = cases.filter { !isSubsystemCase(id: $0.id, domain: $0.domain) }
             let subsystemCases = cases.filter { isSubsystemCase(id: $0.id, domain: $0.domain) }
-            let chatTotals = scoreTotals(for: chatCases)
-            let subsystemTotals = scoreTotals(for: subsystemCases)
+            let chatTotals = scoreTotals(for: chatCases, harness: harness)
+            let subsystemTotals = scoreTotals(for: subsystemCases, harness: harness)
             return EvalMatrixModelColumn(
                 modelId: modelIdByColumn[columnKey] ?? columnKey,
                 harness: harnessByColumn[columnKey],
@@ -725,6 +1070,7 @@ public enum EvalMatrixBuilder {
                 medianModelSteps: median(modelSteps),
                 loopFreeRate: measuredAgentCases.isEmpty
                     ? nil : Double(loopFreeCount) / Double(measuredAgentCases.count),
+                agentLoopDiagnostics: agentLoopDiagnostics,
                 meanAgentLoopWallTimeMs: agentLatencies.isEmpty
                     ? nil : agentLatencies.reduce(0, +) / Double(agentLatencies.count),
                 correctFileDeliveryRate: fileDeliveryCases.isEmpty
@@ -743,6 +1089,8 @@ public enum EvalMatrixBuilder {
                 meanFirstStepContextTokens: firstSteps.isEmpty
                     ? nil : Double(firstSteps.reduce(0, +)) / Double(firstSteps.count),
                 topContextContributors: topContributors.isEmpty ? nil : Array(topContributors),
+                cacheTotals: cacheTotals,
+                mtpTotals: mtpTotals,
                 flakyCases: trialed.isEmpty ? nil : trialed.filter(\.isFlaky).count,
                 environment: envByModel[columnKey]
             )

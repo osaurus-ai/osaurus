@@ -1,0 +1,59 @@
+{
+  "id": "workspace_delegation.workspace-deny-wins",
+  "domain": "subagent",
+  "label": "Workspace delegation • Deny on the workspace kind refuses the shared agent, not the local one",
+  "query": "The user set shared-agent delegation to Deny; in a mixed message only the shared agent's step is refused.",
+  "notes": "Model-free. Each step runs under its own kind's policy: `spawn_workspace` on Deny refuses the shared agent while the local agent's Always Allow still runs it.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "workspace",
+      "workspaceDelegation": {
+        "scenario": {
+          "localAgents": [
+            "Coder"
+          ],
+          "sharedAgents": [
+            {
+              "name": "Analyst",
+              "workspaceId": "ws-acme",
+              "workspaceName": "Acme",
+              "address": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01",
+              "online": true,
+              "lastSeenSecondsAgo": null
+            }
+          ],
+          "localPolicy": "always_allow",
+          "workspacePolicy": "deny",
+          "steps": [
+            {
+              "targets": [
+                "Coder",
+                "Analyst@Acme"
+              ],
+              "artifacts": null
+            }
+          ]
+        },
+        "expected": [
+          {
+            "resolutions": [
+              "local:Coder",
+              "workspace:Analyst@Acme"
+            ],
+            "refusals": [
+              "",
+              ""
+            ],
+            "policies": [
+              "always_allow",
+              "deny"
+            ],
+            "returnedArtifacts": [],
+            "omittedArtifacts": []
+          }
+        ]
+      }
+    }
+  }
+}

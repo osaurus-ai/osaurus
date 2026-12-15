@@ -16,17 +16,51 @@ enum OnboardingTelemetry {
     // tests inject a recording service to assert the exact event name and
     // properties each funnel moment produces.
 
+    /// Which DMG the user installed from. `full` ships Raptor 0.7 inside the
+    /// app (see `BundledModelSeeder`) and skips the Configure AI step, so
+    /// every funnel event carries this so the two flows can be compared.
+    enum Distribution: String {
+        case light
+        case full
+
+        /// Resolved from the installed bundle; overridable for tests.
+        static var current: Distribution {
+            if let override = overrideForTests { return override }
+            return BundledModelSeeder.isFullDistribution ? .full : .light
+        }
+
+        nonisolated(unsafe) static var overrideForTests: Distribution?
+    }
+
+    static let distributionKey = "distribution"
+
+    private static func withDistribution(
+        _ props: [String: Value],
+        _ distribution: Distribution
+    ) -> [String: Value] {
+        var props = props
+        props[distributionKey] = distribution.rawValue
+        return props
+    }
+
     /// Onboarding began (fired once per run, regardless of entry step).
-    static func started(service: TelemetryService = .shared) {
-        service.track("onboarding_started")
+    static func started(
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("onboarding_started", withDistribution([:], distribution))
     }
 
     /// A step became visible. The primary funnel signal — counting users per
     /// step yields both reach-per-step and the drop-off point.
-    static func stepViewed(_ step: OnboardingStep, service: TelemetryService = .shared) {
+    static func stepViewed(
+        _ step: OnboardingStep,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
         service.track(
             "onboarding_step_viewed",
-            ["step": step.telemetryName, "step_index": step.rawValue]
+            withDistribution(["step": step.telemetryName, "step_index": step.rawValue], distribution)
         )
     }
 
@@ -35,60 +69,183 @@ enum OnboardingTelemetry {
     /// bring-your-own-key path also carries the closed-enum `provider` type,
     /// and the local path carries `download_started` — whether committing
     /// kicked off a background model download (vs. an already-downloaded
-    /// model). No key, model id, or URL is ever attached. Selection is
-    /// payment-free — this fires at the proceed moment, not on any checkout.
+    /// model). `surface` is `onboarding` or `chat_sheet` (Choose a Brain over
+    /// the first-run chat). No key, model id, or URL is ever attached.
+    /// Selection is payment-free — this fires at the proceed moment, not on
+    /// any checkout.
     static func brainSourceSelected(
         _ source: BrainSource,
         downloadStarted: Bool? = nil,
+        surface: String = "onboarding",
+        distribution: Distribution = .current,
         service: TelemetryService = .shared
     ) {
-        var props: [String: Value] = ["source": source.telemetryValue]
+        var props: [String: Value] = ["source": source.telemetryValue, "surface": surface]
         if let provider = source.providerTelemetryValue {
             props["provider"] = provider
         }
         if let downloadStarted {
             props["download_started"] = downloadStarted
         }
-        service.track("brain_source_selected", props)
+        service.track("brain_source_selected", withDistribution(props, distribution))
     }
 
     /// The user actively skipped a step via its secondary "Skip" control —
-    /// distinguishes "skipped" from "completed" for a given step.
-    static func stepSkipped(_ step: OnboardingStep, service: TelemetryService = .shared) {
+    /// distinguishes "skipped" from "completed" for a given step. The full
+    /// distribution also reports Configure AI here when the bundled model
+    /// let onboarding bypass the step on the user's behalf.
+    static func stepSkipped(
+        _ step: OnboardingStep,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
         service.track(
             "onboarding_step_skipped",
-            ["step": step.telemetryName]
+            withDistribution(["step": step.telemetryName], distribution)
         )
     }
 
     /// Onboarding closed. `via` separates a genuine finish (Configure AI's
-    /// download / connect / set-up-later paths) from an early close (X
-    /// button); `lastStep` is the step they were on when they left — the
-    /// early-close drop-off point.
+    /// download / connect / set-up-later paths) from an early skip (Skip
+    /// setup); `lastStep` is the step they were on when they left — the
+    /// skip drop-off point.
     ///
     /// Note: usage consent is now decided on the *first* (Welcome) step. If
-    /// the user opted in there, this event — including a `closeButton`
+    /// the user opted in there, this event — including a `skipButton`
     /// drop-off at any later step — is sent live, which is the whole point of
     /// moving the opt-in up front. If they never opted in, consent stays
     /// undecided and the event is buffered, then dropped when
     /// `finishOnboarding` finalizes the decline.
+    ///
+    /// The Classic upgrade screen adds `raptor_download`: whether its
+    /// Get Raptor 0.7 switch started a download.
     static func completed(
         lastStep: OnboardingStep,
         via: Completion,
+        raptorDownload: Bool? = nil,
+        distribution: Distribution = .current,
         service: TelemetryService = .shared
     ) {
-        service.track(
-            "onboarding_completed",
-            ["last_step": lastStep.telemetryName, "via": via.rawValue]
-        )
+        var props: [String: Value] = ["last_step": lastStep.telemetryName, "via": via.rawValue]
+        if let raptorDownload { props["raptor_download"] = raptorDownload }
+        service.track("onboarding_completed", withDistribution(props, distribution))
     }
 
     enum Completion: String {
         /// Finished the flow through Configure AI (download, provider
         /// connect, or "Set up later").
         case finishButton = "finish_button"
-        /// Closed early via the header X button.
-        case closeButton = "close_button"
+        /// Left early via Skip setup; Home's Start card still follows.
+        case skipButton = "skip_button"
+        /// Finished Configure AI after an installed bundle skipped the
+        /// welcome step; Home opens without its Start card.
+        case bundleSkip = "bundle_skip"
+        /// The Classic upgrade screen's Add starter team: the team and
+        /// default workflows were added, and Home's Start card follows.
+        case classicInstall = "classic_install"
+        /// The Classic upgrade screen's Keep my setup (or Skip setup):
+        /// nothing was created.
+        case classicKeep = "classic_keep"
+    }
+
+    // MARK: - First run in chat
+
+    // Every property below is a closed token (a brain state, a path, a step,
+    // a discovery item) or a count. No message text, file or folder name,
+    // workflow output, or model id is attached.
+
+    /// The authored opening appeared in the first chat. `brain` is where
+    /// the chat runs: `local`, `bridged`, `downloading`, `provider`, `none`.
+    static func agentOpeningShown(
+        brain: OnboardingBrainState,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("onboarding_agent_opening_shown", withDistribution(["brain": brain.telemetryName], distribution))
+    }
+
+    /// A teammate card was chosen. `path` is the path id.
+    static func agentPathSelected(
+        _ pathId: String,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("onboarding_agent_path_selected", withDistribution(["path": pathId], distribution))
+    }
+
+    /// The first run ended. `reason` is `first_task` or `dismissed`; `step`
+    /// is the step it ended on; `ask` is whether an authored ask ran.
+    static func agentFinished(
+        reason: OnboardingPlan.FinishReason,
+        step: String?,
+        ask: Bool,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        var props: [String: Value] = ["reason": reason.rawValue, "ask": ask]
+        if let step { props["step"] = step }
+        service.track("onboarding_agent_finished", withDistribution(props, distribution))
+    }
+
+    /// The Choose a Brain sheet opened over the first-run chat.
+    static func brainChooserOpened(
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("onboarding_brain_chooser_opened", withDistribution([:], distribution))
+    }
+
+    // MARK: - Lessons
+
+    // Closed tokens and counts only: a lesson id is one the app bundles,
+    // never anything the person typed.
+
+    /// A lesson opened in the Lessons window. `source` is `start_here`,
+    /// `home_lessons`, `index`, `notice` or `plan`.
+    static func lessonOpened(
+        _ lesson: String,
+        source: LessonOpenSource,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track(
+            "lesson_opened", withDistribution(["lesson": lesson, "source": source.rawValue], distribution))
+    }
+
+    /// Every step of a lesson is done. `steps` counts them.
+    static func lessonCompleted(
+        _ lesson: String,
+        steps: Int,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("lesson_completed", withDistribution(["lesson": lesson, "steps": steps], distribution))
+    }
+
+    /// The interview finished. `answered` counts the questions answered,
+    /// `recommended` the lessons it put first.
+    static func lessonInterviewCompleted(
+        answered: Int,
+        recommended: Int,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track(
+            "lesson_interview_completed",
+            withDistribution(["answered": answered, "recommended": recommended], distribution))
+    }
+}
+
+extension OnboardingBrainState {
+    var telemetryName: String {
+        switch self {
+        case .local: return "local"
+        case .bridged: return "bridged"
+        case .downloadingLocked: return "downloading"
+        case .provider: return "provider"
+        case .cloudConnecting: return "cloud_connecting"
+        case .none: return "none"
+        }
     }
 }
 
@@ -99,8 +256,9 @@ extension OnboardingStep {
     var telemetryName: String {
         switch self {
         case .welcome: return "welcome"
-        case .createAgent: return "create_agent"
         case .configureAI: return "configure_ai"
+        case .classicUpgrade: return "classic_upgrade"
+        case .pairPhone: return "pair_phone"
         }
     }
 }

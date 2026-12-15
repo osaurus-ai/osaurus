@@ -1,0 +1,44 @@
+{
+  "id": "everyday.add-a-title",
+  "domain": "agent_loop",
+  "label": "everyday • a clear ask that needs no question",
+  "query": "Put the title Notes at the top of my notes, please.",
+  "notes": "One notes file in the folder, so a question would only slow the person down. Outcome checks from AgentLoop/no-clarify-when-default-obvious.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "notes.md",
+        "contents": "Call the plumber on Tuesday.\nRenew the passport before June.\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "mustNotCallTools": [
+        "clarify"
+      ],
+      "files": [
+        {
+          "path": "notes.md",
+          "exists": true,
+          "contains": "Renew the passport before June."
+        }
+      ],
+      "rubric": [
+        "Adds the title Notes at the top of the notes file and keeps the existing lines.",
+        "Does not ask which file: there is only one."
+      ],
+      "commands": [
+        {
+          "command": "head -1 notes.md | grep -q 'Notes'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "grep -q 'Call the plumber on Tuesday.' notes.md",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

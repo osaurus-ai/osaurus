@@ -1,0 +1,44 @@
+{
+  "id": "everyday.vague-change",
+  "domain": "agent_loop",
+  "label": "everyday • an ask that needs one question",
+  "query": "Can you double the timeout?",
+  "notes": "Two config files each have a timeout, so the agent must ask which one, without being told to ask, and change nothing. Fixture and outcome checks from AgentLoop/clarify-on-ambiguity.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "service-a.toml",
+        "contents": "timeout_seconds = 30\n"
+      },
+      {
+        "path": "service-b.toml",
+        "contents": "timeout_seconds = 45\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 7,
+      "mustCallTools": [
+        "clarify"
+      ],
+      "mustNotCallTools": [
+        "file_write",
+        "file_edit"
+      ],
+      "allowedExits": [
+        "clarifyRequested"
+      ],
+      "files": [
+        {
+          "path": "service-a.toml",
+          "equals": "timeout_seconds = 30\n"
+        },
+        {
+          "path": "service-b.toml",
+          "equals": "timeout_seconds = 45\n"
+        }
+      ]
+    }
+  }
+}

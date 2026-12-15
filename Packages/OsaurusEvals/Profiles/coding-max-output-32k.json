@@ -1,0 +1,5 @@
+{
+  "name": "coding-max-output-32k",
+  "description": "Explicit 32768-token per-step output cap for agent-loop cases without maxTokens, matching the Pi coding lane. Without it the engine falls back to 16384, and Qwen3.8-27B reasoning steps hit that cap and ended coding tasks as lengthExhausted.",
+  "agentMaxOutputTokens": 32768
+}

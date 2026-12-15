@@ -45,6 +45,50 @@ suites (e.g. `PluginAgentScopingTests`) still fail by design under
 `OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1`; run those without the flag when you
 need real Keychain proof.
 
+## Settings catalog (required with every setting change)
+
+`SettingsSearchIndex` is the single catalog for Management search and the
+Orchestrator (`osaurus_help` action `find`). If you add, remove, rename, move,
+or change the on-screen label of a user-facing setting:
+
+1. Add or update the row in
+   `Packages/OsaurusCore/Models/Configuration/SettingsSearchIndex.swift`: id,
+   tab, section, **exact UI title**, keywords/aliases, `subTab` when the
+   destination has inner nav, plus `disambiguation` / `declarativeSection`
+   when the setting is easy to confuse or writable via `osaurus_config`.
+2. Put the same id on the control (`settingsLandingAnchor` / `anchorId`) so
+   search scrolls and glows.
+3. Update `Packages/OsaurusCore/Resources/Guide/guide-settings.md` (and any
+   topic that names the old path). Do not leave stale
+   “Settings → Chat → …” leftovers.
+4. Add the on-screen label to
+   `Packages/OsaurusCore/Tests/Configuration/SettingsSearchSelfFindProbe.swift`.
+5. Do **not** invent a second list in the orchestrator prompt. The model
+   queries the catalog.
+
+A control that is not in the catalog is not shipped. A guide path that
+disagrees with the catalog is a bug.
+
+## Branches and releases
+
+Two products ship from this repository. Read `docs/RELEASING.md` before
+tagging, publishing, or editing release scripts or feeds.
+
+- `main` is Osaurus 1.x: tags `1.Y.Z` / `1.Y.Z-beta.N`, feed
+  `docs/appcast-next.xml`, Latest on GitHub.
+- `classic` is Osaurus Classic: frozen after 0.25.34, feed
+  `docs/appcast.xml`, never Latest. Every stable 1.x release offers itself to
+  all Classic users there (release channel, phased). Do not tag another
+  `0.25.N`; Classic's release scripts refuse to publish next to that offer.
+- Never tag a 0.x version on 1.x code or a 1.x version on Classic code, and
+  never edit either appcast by hand. The release pipeline writes both.
+- Tag only a commit whose CI is green, and only when the user asks for a
+  release.
+- Nightlies of `main` are automatic (`.github/workflows/nightly.yml`): built
+  after green CI, published to the Hugging Face dataset's `nightly/` feed, and
+  marked by the movable `nightly` tag, which only that workflow moves. Never
+  put a nightly item in either appcast or create a GitHub release for one.
+
 ## Osaurus Release Proof and PR Reporting
 
 For every change that can affect a runtime, parser, tool call, agent loop,

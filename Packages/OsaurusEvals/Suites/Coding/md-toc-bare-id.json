@@ -1,0 +1,35 @@
+{
+  "id": "coding.md-toc-bare-id",
+  "domain": "agent_loop",
+  "label": "coding • toc crash on a valueless {id} (traceback-led)",
+  "query": "Rendering a heading with a bare `{id}` attribute crashes when the toc and attr_list extensions are both enabled: `python3 -c \"import markdown; print(markdown.markdown('#d {id}', extensions=['toc', 'attr_list']))\"` raises a TypeError. A valueless id should count as no id at all, so the heading gets the normal generated slug (`<h1 id=\"d\">d</h1>`). Fix the library without changing anything under tests/; `python3 -m unittest discover -s tests -t .` must pass.",
+  "notes": "Upstream Python-Markdown dc26ab5 reverted. The traceback names the failing line, so this is the easy control case for the set.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/markdown",
+    "workspaceFiles": [
+      {
+        "path": "markdown/extensions/toc.py",
+        "contentsFromFixture": "Coding/cases/md-toc-bare-id/markdown/extensions/toc.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "python3 -c 'import markdown; assert markdown.markdown(\"#d {id}\", extensions=[\"toc\", \"attr_list\"]) == \"<h1 id=\\\"d\\\">d</h1>\"'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 08a3c476f621ff46fedac9c4aa8e41d0d4eda956322a3573db1abbc080f100f6",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

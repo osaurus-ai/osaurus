@@ -42,42 +42,122 @@ extension Array where Element == ChatMessage {
     /// independently — keeps the model's input distribution close to
     /// what it was trained on (one user utterance at a time), rather
     /// than concatenating everything into one blob.
-    func scrubbableTexts() -> [String] {
+    /// `only`: the indices of the messages to read (`scanForLeaks`'s changed messages), nil for all. Which call a
+    /// tool result answers is always told from the whole list, which a subset can leave the call out of.
+    /// `stepIds`: this chat's draft step ids, blanked in tool arguments and results (`blankingStepIds`).
+    func scrubbableTexts(only: Set<Int>? = nil, stepIds: Set<String> = []) -> [String] {
         var pieces: [String] = []
         pieces.reserveCapacity(count)
-        for message in self {
+        let kinds = toolResultKinds()
+        for (index, message) in enumerated() {
+            if let only, !only.contains(index) { continue }
             // System content is app-controlled boilerplate, not a
             // place user PII appears. Detection on system prompts
             // poisons the classifier output for the whole batch.
             if message.role == "system" { continue }
-            message.appendScrubbableTexts(into: &pieces)
+            if kinds[index] == .appWritten { continue }
+            message.appendScrubbableTexts(into: &pieces, framed: kinds[index] == .test, stepIds: stepIds)
         }
         return pieces
     }
 
-    /// Scrubbable segments contributed by the latest user turn only —
-    /// i.e. the slice starting at the most recent `role == "user"`
-    /// message and extending to the end of the array. Detection only
-    /// needs to scan new originals, because anything already scrubbed
-    /// on a prior turn is captured by the per-session `RedactionMap`
-    /// and re-applied via `applyingScrub(approved:)`.
-    ///
-    /// Returns the whole-history segments as a fallback when there is
-    /// no user message in scope (e.g. a system-only kickoff or an
-    /// assistant-led plugin agent transcript) so we don't accidentally
-    /// skip detection on a turn that actually does carry PII.
-    func latestUserTurnSegments() -> [String] {
-        guard let lastUserIdx = lastIndex(where: { $0.role == "user" }) else {
-            return scrubbableTexts()
+    /// A tool result Osaurus reads other than as outside text, by the call it answers.
+    enum ToolResultKind: Equatable {
+        /// Written entirely by Osaurus from this Mac's own lists, with nothing from the person in it:
+        /// `workflow_discover`'s `models`. Skipped by detection and the leak scan alike, as system prompts are: the
+        /// classifier read model names (Qwen, Kling, Wan) as people and context sizes as addresses, and held the
+        /// Architect's every turn for review. What the model receives is unchanged. `agents` (a shared workspace's
+        /// agent and workspace names, written by other people) and `apps` (its hint repeats the model's query) are
+        /// scanned, as are `docs`, `registry`, `mcp` and `templates`, which bring outside text in.
+        case appWritten
+        /// A `workflow_test` result: the Desktop's own frame (run and step ids, models, statuses) round what the steps
+        /// took in and gave out. Only the frame's fixed positions are blanked before scanning
+        /// (`ChatMessage.unframedTestResult`): the classifier read a model id as an address and a run id as a secret,
+        /// and held the Architect's test for review. Everything else in the result is scanned as ever.
+        case test
+    }
+
+    /// Each tool result's kind, by message index, from the one call it answers: the call with its id in the nearest
+    /// message before it that makes calls. The id is the model's own and models reuse them, so a result is never
+    /// matched by id across the conversation. A result whose call can't be told (its id twice in that message, or a
+    /// second result answering the same call) has no kind and is scanned as any other.
+    func toolResultKinds() -> [Int: ToolResultKind] {
+        var latest: [String: (ref: ToolCallRef, function: ToolCallFunction?)] = [:]
+        var answered: [Int: (ref: ToolCallRef, function: ToolCallFunction?)] = [:]
+        var claims: [ToolCallRef: Int] = [:]
+        for (index, message) in enumerated() {
+            if let calls = message.tool_calls, !calls.isEmpty {
+                var seen: [String: Int] = [:]
+                for call in calls { seen[call.id, default: 0] += 1 }
+                for call in calls {
+                    latest[call.id] = (ToolCallRef(message: index, id: call.id), seen[call.id] == 1 ? call.function : nil)
+                }
+            }
+            if message.role == "tool", let id = message.tool_call_id, let call = latest[id] {
+                answered[index] = call
+                claims[call.ref, default: 0] += 1
+            }
         }
-        let slice = self[lastUserIdx...]
-        var pieces: [String] = []
-        pieces.reserveCapacity(slice.count)
-        for message in slice {
+        var kinds: [Int: ToolResultKind] = [:]
+        for (index, call) in answered {
+            guard claims[call.ref] == 1, let function = call.function else { continue }
+            if Self.isAppWritten(function) {
+                kinds[index] = .appWritten
+            } else if function.name == WorkflowTestTool.toolName {
+                kinds[index] = .test
+            }
+        }
+        return kinds
+    }
+
+    static let appWrittenDiscoverActions: Set<String> = ["models"]
+
+    static func isAppWritten(_ function: ToolCallFunction) -> Bool {
+        guard function.name == WorkflowDiscoverTool.toolName,
+            let data = function.arguments.data(using: .utf8),
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+            let action = object["action"] as? String
+        else { return false }
+        return appWrittenDiscoverActions.contains(action)
+    }
+
+    /// Start of the latest user turn: the most recent `role == "user"`
+    /// message, or 0 when there is none (a system-only kickoff or an
+    /// assistant-led plugin transcript), so the whole array counts as
+    /// the turn and detection never skips one that carries PII.
+    var latestUserTurnStart: Int {
+        lastIndex(where: { $0.role == "user" }) ?? 0
+    }
+
+    /// Every scrubbable segment outside `system` messages, tagged with
+    /// the index of its message and who wrote it: the user (`user` and
+    /// any non-assistant, non-tool role), a tool (`tool`, named from the
+    /// matching assistant tool call), or the model (`assistant`: replies,
+    /// reasoning, tool-call arguments).
+    func originSegments(stepIds: Set<String> = []) -> [(index: Int, text: String, origin: PrivacySegmentOrigin)] {
+        var toolNames: [String: String] = [:]
+        for message in self {
+            for call in message.tool_calls ?? [] {
+                toolNames[call.id] = call.function.name
+            }
+        }
+        var out: [(index: Int, text: String, origin: PrivacySegmentOrigin)] = []
+        out.reserveCapacity(count)
+        let kinds = toolResultKinds()
+        for (index, message) in enumerated() {
             if message.role == "system" { continue }
-            message.appendScrubbableTexts(into: &pieces)
+            if kinds[index] == .appWritten { continue }
+            let origin: PrivacySegmentOrigin
+            switch message.role {
+            case "assistant": origin = .modelOutput
+            case "tool": origin = .toolResult(message.tool_call_id.flatMap { toolNames[$0] })
+            default: origin = .userInput
+            }
+            var pieces: [String] = []
+            message.appendScrubbableTexts(into: &pieces, framed: kinds[index] == .test, stepIds: stepIds)
+            out.append(contentsOf: pieces.map { (index: index, text: $0, origin: origin) })
         }
-        return pieces
+        return out
     }
 
     /// Produce new messages with every scrubbable field rewritten by
@@ -99,6 +179,134 @@ extension Array where Element == ChatMessage {
 }
 
 extension ChatMessage {
+    /// `content`, a `workflow_test` result (`WorkflowTestTool.summary` in a tool envelope), with the Desktop's own
+    /// values at the frame's fixed positions blanked (`testResultFrameValues`): each quoted value as the JSON has it,
+    /// spaces in its place. What's left to detect stands exactly as in the content, so a detail found there is still
+    /// replaced in it. A value also found anywhere else in the result (a step's output, say) stays. Not JSON: all of
+    /// it scanned.
+    static func unframedTestResult(_ content: String) -> String {
+        guard let data = content.data(using: .utf8),
+            let root = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        else { return content }
+        var frame: [String: Int] = [:]
+        for value in testResultFrameValues(root) { frame[value, default: 0] += 1 }
+        guard !frame.isEmpty else { return content }
+        var everywhere: [String: Int] = [:]
+        var leaves: [String] = []
+        collectStringLeaves(root, into: &leaves)
+        for leaf in leaves { everywhere[leaf, default: 0] += 1 }
+        let blanked = frame.filter { everywhere[$0.key] == $0.value }
+        var out = content
+        // Longest first, so a value inside a longer one isn't blanked before it.
+        for (value, count) in blanked.sorted(by: { $0.key.count > $1.key.count }) {
+            // As the content may spell it: slashes escaped or not.
+            let spellings = Set(
+                [JSONSerialization.WritingOptions.withoutEscapingSlashes, []].compactMap { options in
+                    (try? JSONSerialization.data(withJSONObject: value, options: options.union(.fragmentsAllowed)))
+                        .flatMap { String(data: $0, encoding: .utf8) }
+                })
+            // Only where the text holds it exactly as often as the frame does: the same quoted run as an object's key
+            // or at the end of an escaped quote (`"say \"fetch"`) is outside text, and so is everything here then.
+            guard spellings.reduce(0, { $0 + Self.occurrences(of: $1, in: content) }) == count else { continue }
+            for quoted in spellings {
+                out = out.replacingOccurrences(of: quoted, with: String(repeating: " ", count: quoted.count))
+            }
+        }
+        return out
+    }
+
+    private static func occurrences(of token: String, in text: String) -> Int {
+        guard !token.isEmpty else { return 0 }
+        return text.components(separatedBy: token).count - 1
+    }
+
+    /// The Desktop's own values in a `workflow_test` result, at fixed positions only: the run's `run_id` and
+    /// `status`, each of `nodes[]`'s `id`, `status` and `model`, each of `files[]`'s `field`, `source`, `node` and
+    /// `media`; the same in each of `failures[]` (a run's summary, `examples` mode) and each `examples[]` row's
+    /// `run_id` and `status`. Each only in the shape Osaurus writes it (a UUID, a status it knows, a step slug, a
+    /// model id), so text that merely sits there is still scanned. Nothing under a step's or the run's `output`,
+    /// `input`, `logs`, `fetches`, `tool_calls`, `error`, `failure`, `settings` or any other key is ever read here:
+    /// a fetched record's `{"id": "jane@acme.com"}` is outside text, whatever its key.
+    static func testResultFrameValues(_ root: Any) -> [String] {
+        guard let top = root as? [String: Any] else { return [] }
+        let result = (top["result"] as? [String: Any]) ?? top
+        var out: [String] = []
+        func take(_ object: [String: Any], _ key: String, _ shape: (String) -> Bool) {
+            if let value = object[key] as? String, !value.isEmpty, shape(value) { out.append(value) }
+        }
+        func run(_ summary: [String: Any]) {
+            take(summary, "run_id", isRunId)
+            take(summary, "status", isRunStatus)
+            for node in summary["nodes"] as? [[String: Any]] ?? [] {
+                take(node, "id", isStepSlug)
+                take(node, "status", isNodeStatus)
+                take(node, "model", isModelId)
+            }
+            for file in summary["files"] as? [[String: Any]] ?? [] {
+                take(file, "field", isFieldKey)
+                take(file, "source", { WorkflowArtifact.Source(rawValue: $0) != nil })
+                take(file, "node", isStepSlug)
+                take(file, "media", { $0 == "image" || $0 == "video" })
+            }
+        }
+        run(result)
+        for failure in result["failures"] as? [[String: Any]] ?? [] { run(failure) }
+        for row in result["examples"] as? [[String: Any]] ?? [] {
+            take(row, "run_id", isRunId)
+            take(row, "status", isRunStatus)
+        }
+        return out
+    }
+
+    private static func isRunId(_ value: String) -> Bool { UUID(uuidString: value) != nil }
+    private static func isRunStatus(_ value: String) -> Bool { WorkflowRunStatus(rawValue: value) != nil }
+    private static func isNodeStatus(_ value: String) -> Bool { NodeRunStatus(rawValue: value) != nil }
+    /// `WorkflowValidator`'s node id: a lowercase slug.
+    private static func isStepSlug(_ value: String) -> Bool {
+        value.range(of: #"^[a-z0-9_-]{1,64}$"#, options: .regularExpression) != nil
+    }
+    /// An input schema field key (`WorkflowDraft`).
+    private static func isFieldKey(_ value: String) -> Bool {
+        value.range(of: #"^[A-Za-z_][A-Za-z0-9_]{0,63}$"#, options: .regularExpression) != nil
+    }
+    /// A provider or local model id (`anthropic/claude-haiku-5-5`, `mlx-community/Qwen3-8B-4bit`, `qwen3:8b`):
+    /// never spaces or `@`.
+    private static func isModelId(_ value: String) -> Bool {
+        value.range(of: #"^[A-Za-z0-9._:/+-]{1,200}$"#, options: .regularExpression) != nil
+    }
+
+    /// `text` with each of `stepIds` blanked where it stands alone, spaces in its place so what's left stands as
+    /// written: between spaces, double quotes, backticks, brackets, commas or semicolons (a sentence's closing `.`,
+    /// `:`, `!` or `?` too), or as the step of a `{{nodes.<id>…}}` reference. As written only: the same word in other
+    /// casing is still found. Never inside `prefetch` or `fetch_all`, nor any part of an address, domain, URL, path or
+    /// number (`jane@acme.com`, `"jane"@acme.com`, `fetch.example.com`, `\/Users\/jane`, `C:\Users\jane`, `?q=jane`,
+    /// `bob@café.jane`): none of those characters is a delimiter here, and blanking there would hide the rest from
+    /// detection. A word of a folder name with spaces in it is blanked as any word; the rest of the path is scanned.
+    /// Only slugs with a letter are blanked, so a phone number's digits never are.
+    static func blankingStepIds(_ text: String, _ stepIds: Set<String>) -> String {
+        guard !stepIds.isEmpty, !text.isEmpty else { return text }
+        let present = stepIds.filter {
+            isStepSlug($0) && $0.contains(where: { $0.isASCII && $0.isLetter }) && text.contains($0)
+        }
+        guard !present.isEmpty else { return text }
+        let alternation = present.sorted { $0.count > $1.count }
+            .map { NSRegularExpression.escapedPattern(for: $0) }
+            .joined(separator: "|")
+        let standalone = #"(?<![^\s"`(\[,;])(?:"# + alternation + #")(?=[\s"`)\],;]|[.:!?](?![^\s"`])|$)"#
+        let reference = #"(?<=\{\{nodes\.|\{\{ nodes\.)(?:"# + alternation + #")(?=[.}\s])"#
+        guard let regex = try? NSRegularExpression(pattern: standalone + "|" + reference),
+            let quotedLocalPart = try? NSRegularExpression(pattern: #"(["`])[^"`\n]{0,64}\1@"#)
+        else { return text }
+        let ns = NSMutableString(string: text)
+        let whole = NSRange(location: 0, length: ns.length)
+        let addresses = quotedLocalPart.matches(in: text, range: whole).map(\.range)
+        for match in regex.matches(in: text, range: whole).reversed()
+        where !addresses.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) {
+            ns.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))
+        }
+        return ns as String
+    }
+
     /// Hard cap on the per-segment character count handed to the
     /// classifier. Segments above this size are split into chunks of
     /// `maxSegmentChars` characters so a single multi-megabyte paste
@@ -123,14 +331,25 @@ extension ChatMessage {
     /// pasted screenshot bypasses the filter. This is documented in
     /// `docs/PRIVACY_FILTER.md#limitations` and in the master toggle
     /// description.
-    fileprivate func appendScrubbableTexts(into out: inout [String]) {
+    ///
+    /// `stepIds` (this chat's draft step ids) are blanked in tool results and tool-call arguments only: Osaurus's
+    /// own names for a draft's steps, which the classifier read as people (`fetch`). The same word in the person's
+    /// text, the model's reply or its reasoning is scanned as ever.
+    fileprivate func appendScrubbableTexts(
+        into out: inout [String],
+        framed: Bool = false,
+        stepIds: Set<String> = []
+    ) {
+        let toolPayload = role == "tool"
+        func payload(_ text: String) -> String { Self.blankingStepIds(text, stepIds) }
         if let content, !content.isEmpty {
-            ChatMessage.appendCapped(content, into: &out)
+            let read = framed ? Self.unframedTestResult(content) : content
+            ChatMessage.appendCapped(toolPayload ? payload(read) : read, into: &out)
         }
         if let parts = contentParts {
             for part in parts {
                 if case .text(let text) = part, !text.isEmpty {
-                    ChatMessage.appendCapped(text, into: &out)
+                    ChatMessage.appendCapped(toolPayload ? payload(text) : text, into: &out)
                 }
             }
         }
@@ -151,13 +370,16 @@ extension ChatMessage {
                     // raw string on parse failure, matching the
                     // substitution fallback.
                     for leaf in ChatMessage.jsonStringLeaves(argsText) {
-                        ChatMessage.appendCapped(leaf, into: &out)
+                        ChatMessage.appendCapped(payload(leaf), into: &out)
                     }
                 }
             }
         }
         if let reasoning_content, !reasoning_content.isEmpty {
             ChatMessage.appendCapped(reasoning_content, into: &out)
+        }
+        for text in ResponsesItemPayload.scrubbableTexts((responses_output_items ?? []) + (anthropic_thinking_blocks ?? [])) {
+            ChatMessage.appendCapped(text, into: &out)
         }
     }
 
@@ -210,36 +432,36 @@ extension ChatMessage {
         }
         let newReasoning = reasoning_content.map { Self.substitute($0, mapping: mapping, order: order) }
 
-        // The `init(role:content:contentParts:)` and
-        // `init(role:content:tool_calls:tool_call_id:reasoning_content:)`
-        // overloads exist but neither carries both contentParts and
-        // tool_calls. Use the encode-side memberwise representation
-        // by reaching through a Codable round-trip when the message
-        // has both — extremely rare in practice (assistant tool-call
-        // turn doesn't use multimodal content).
-        if newParts != nil && newToolCalls != nil {
-            return ChatMessage(
-                role: role,
-                content: newContent,
-                tool_calls: newToolCalls,
-                tool_call_id: tool_call_id,
-                reasoning_content: newReasoning,
-                reasoning_item_id: reasoning_item_id,
-                reasoning_encrypted: reasoning_encrypted
-            )
-        }
-        if newParts != nil {
-            return ChatMessage(role: role, content: newContent, contentParts: newParts)
+        let newItems = responses_output_items.map { items in
+            ResponsesItemPayload.applyingScrub(items, mapping: mapping, order: order)
         }
         return ChatMessage(
-            role: role,
-            content: newContent,
-            tool_calls: newToolCalls,
-            tool_call_id: tool_call_id,
-            reasoning_content: newReasoning,
-            reasoning_item_id: reasoning_item_id,
-            reasoning_encrypted: reasoning_encrypted
+            scrubbing: self, content: newContent, parts: newParts,
+            calls: newToolCalls, reasoning: newReasoning, providerItems: newItems,
+            mappingForAnthropic: mapping, orderForAnthropic: order
         )
+    }
+
+    /// Preserve every in-process field, including media/audio and opaque
+    /// provider identity, while replacing only the scanned payload fields.
+    private init(
+        scrubbing source: ChatMessage, content: String?, parts: [MessageContentPart]?,
+        calls: [ToolCall]?, reasoning: String?, providerItems: [JSONValue]?,
+        mappingForAnthropic: [String: String], orderForAnthropic: [String]
+    ) {
+        self.role = source.role
+        self.content = content
+        self.contentParts = parts
+        self.localAudioSamples = source.localAudioSamples
+        self.tool_calls = calls
+        self.tool_call_id = source.tool_call_id
+        self.reasoning_content = reasoning
+        self.reasoning_item_id = source.reasoning_item_id
+        self.reasoning_encrypted = source.reasoning_encrypted
+        self.responses_output_items = providerItems
+        self.anthropic_thinking_blocks = source.anthropic_thinking_blocks.map {
+            ResponsesItemPayload.applyingScrub($0, mapping: mappingForAnthropic, order: orderForAnthropic)
+        }
     }
 
     /// Single-pass substitution. Builds one alternation regex from
@@ -385,6 +607,9 @@ extension ChatMessage {
             return substitute(raw, mapping: mapping, order: order)
         }
         let scrubbed = scrubJSONValue(value, mapping: mapping, order: order)
+        // A privacy map on another field must not rewrite unaffected argument
+        // bytes and break the next turn's exact template/prefix match.
+        if (value as? NSObject)?.isEqual(scrubbed) == true { return raw }
         guard
             let outData = try? JSONSerialization.data(
                 withJSONObject: scrubbed,
@@ -419,4 +644,102 @@ extension ChatMessage {
             return value
         }
     }
+}
+
+
+/// Payload traversal shared by privacy detection and substitution. Provider
+/// identity/discriminators/encrypted blobs and binary media are not language.
+/// Unknown payload fields are walked rather than silently bypassing scanning.
+enum ResponsesItemPayload {
+    private static let rootIdentity: Set<String> = [
+        "id", "type", "role", "status", "phase", "call_id", "name", "encrypted_content", "signature",
+    ]
+    private static let mediaTypes: Set<String> = [
+        "input_image", "image_url", "input_audio", "audio_input", "input_video", "video_url", "input_file",
+    ]
+    private static let mediaPayload: Set<String> = [
+        "image_url", "audio_url", "video_url", "file_url", "url", "data", "file_data", "file_id", "format", "detail",
+    ]
+
+    static func scrubbableTexts(_ items: [JSONValue]) -> [String] {
+        var strings: [String] = []
+        for item in items {
+            _ = transform(item, root: true, scanning: true) { text, arguments in
+                strings += arguments ? ChatMessage.jsonStringLeaves(text) : [text]
+                return text
+            }
+        }
+        return strings.filter { !$0.isEmpty }
+    }
+
+    static func signedThinkingWouldChange(_ items: [JSONValue], mapping: [String: String], order: [String]) -> Bool {
+        func containsChange(_ value: JSONValue) -> Bool {
+            switch value {
+            case .object(let fields):
+                if fields["type"] == .string("redacted_thinking") { return false }
+                if fields["type"] == .string("thinking"),
+                    case .string(let signature) = fields["signature"], !signature.isEmpty {
+                    let changed = transform(value, root: true, scanning: true) { text, arguments in
+                        arguments
+                            ? ChatMessage.substituteJSONArguments(text, mapping: mapping, order: order)
+                            : ChatMessage.substitute(text, mapping: mapping, order: order)
+                    }
+                    if changed != value { return true }
+                }
+                return fields.values.contains(where: containsChange)
+            case .array(let values): return values.contains(where: containsChange)
+            default: return false
+            }
+        }
+        return items.contains(where: containsChange)
+    }
+
+    static func applyingScrub(_ items: [JSONValue], mapping: [String: String], order: [String]) -> [JSONValue] {
+        items.map { item in
+            transform(item, root: true) { text, arguments in
+                arguments
+                    ? ChatMessage.substituteJSONArguments(text, mapping: mapping, order: order)
+                    : ChatMessage.substitute(text, mapping: mapping, order: order)
+            }
+        }
+    }
+
+    private static func transform(
+        _ value: JSONValue, root: Bool, scanning: Bool = false,
+        payload: (String, Bool) -> String
+    ) -> JSONValue {
+        switch value {
+        case .string(let text): return .string(payload(text, false))
+        case .array(let values): return .array(values.map { transform($0, root: root, scanning: scanning, payload: payload) })
+        case .object(let fields):
+            let type: String? = { if case .string(let value) = fields["type"] { return value }; return nil }()
+            if root && type == "redacted_thinking" { return value }
+            if root && type == "thinking", !scanning,
+                case .string(let signature) = fields["signature"], !signature.isEmpty { return value }
+            let media = type.map { mediaTypes.contains($0) } ?? false
+            var updated = fields
+            for key in fields.keys.sorted() {
+                guard let value = fields[key] else { continue }
+                if root && rootIdentity.contains(key) { continue }
+                if type != nil && key == "type" { continue }
+                if media && mediaPayload.contains(key) { continue }
+                if root && ((type == "function_call" && key == "arguments")
+                    || (type == "function_call_output" && key == "output")), case .string(let text) = value {
+                    updated[key] = .string(payload(text, true))
+                } else {
+                    let childIsItem = root && (key == "item" || key == "response"
+                        || (key == "output" && fields["object"] == .string("response")))
+                    updated[key] = transform(value, root: childIsItem, scanning: scanning, payload: payload)
+                }
+            }
+            return .object(updated)
+        default: return value
+        }
+    }
+}
+
+/// One tool call: the message that makes it and its id there.
+private struct ToolCallRef: Hashable {
+    var message: Int
+    var id: String
 }

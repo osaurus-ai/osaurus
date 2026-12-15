@@ -14,6 +14,21 @@ import Testing
 @Suite("Remote provider model discovery")
 struct RemoteProviderModelDiscoveryTests {
 
+    @Test func emptyOllamaCatalog_nullDataDecodesAsNoModels() throws {
+        // Ollama with zero models pulled serializes the list as
+        // `"data": null` (Go nil slice), not `[]`; that's a reachable,
+        // protocol-correct server and must not read as a decode failure.
+        let body = Data(#"{"object":"list","data":null}"#.utf8)
+
+        let models = try RemoteProviderService.decodeOpenAICompatibleModelsResponse(
+            data: body,
+            statusCode: 200,
+            provider: makeProvider()
+        )
+
+        #expect(models.isEmpty)
+    }
+
     @Test func openAICompatibleDiscovery_usesManualModelsWhenModelsEndpointIsMissing() throws {
         let provider = makeProvider(
             manualModelIds: [" MiniMax-Text-01 ", "", "minimax-text-01"]
@@ -290,6 +305,35 @@ struct RemoteProviderModelDiscoveryTests {
         #expect(discovery.contextLengths == ["DeepSeek4-Flash": 524288])
     }
 
+    @Test func openAICompatibleDiscovery_readsDeclaredInputModalities() throws {
+        let body = Data(
+            """
+            {
+              "data": [
+                {"id": "Qwen/Qwen3.8-27B", "input_modalities": ["text", "image"],
+                 "architecture": {"inputModalities": ["text", "image"]}},
+                {"id": "openrouter-style", "architecture": {"input_modalities": ["Text", "Image", "Video"]}},
+                {"id": "camel-only", "architecture": {"inputModalities": ["text"]}},
+                {"id": "no-claim"},
+                {"id": "empty-claim", "input_modalities": []},
+                {"id": "off-spec", "input_modalities": "text", "architecture": "transformer"}
+              ]
+            }
+            """.utf8
+        )
+
+        let discovery = try RemoteProviderService.decodeOpenAICompatibleModelsDiscovery(
+            data: body, statusCode: 200, provider: makeProvider())
+
+        #expect(discovery.models.count == 6)
+        #expect(
+            discovery.inputModalities == [
+                "Qwen/Qwen3.8-27B": ["text", "image"],
+                "openrouter-style": ["text", "image", "video"],
+                "camel-only": ["text"],
+            ])
+    }
+
     @Test func openAICompatibleDiscovery_prefersVendorContextKeysInOrder() throws {
         let provider = makeProvider()
         let body = Data(
@@ -356,6 +400,83 @@ struct RemoteProviderModelDiscoveryTests {
                 "string-window": 32768,
             ]
         )
+    }
+
+    @Test func deepInfraModelsResponse_capturesNestedMetadataContextLength() throws {
+        let provider = makeProvider()
+        let body = Data(
+            """
+            {
+              "object": "list",
+              "data": [
+                {
+                  "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+                  "object": "model",
+                  "created": 0,
+                  "owned_by": "deepinfra",
+                  "metadata": {
+                    "context_length": 1048576,
+                    "max_tokens": 163840,
+                    "pricing": {"input_tokens": 0.5},
+                    "tags": ["chat", "reasoning"]
+                  }
+                },
+                {"id": "top-level-wins", "context_length": 131072, "metadata": {"context_length": 8192}},
+                {"id": "string-nested", "metadata": {"context_length": "163840"}},
+                {"id": "null-nested", "metadata": {"context_length": null, "max_tokens": null}},
+                {"id": "zero-nested", "metadata": {"context_length": 0}},
+                {"id": "max-tokens-only", "metadata": {"max_tokens": 4096}}
+              ]
+            }
+            """.utf8
+        )
+
+        let discovery = try RemoteProviderService.decodeOpenAICompatibleModelsDiscovery(
+            data: body,
+            statusCode: 200,
+            provider: provider
+        )
+
+        #expect(discovery.models.count == 6)
+        #expect(
+            discovery.contextLengths == [
+                "deepseek-ai/DeepSeek-V4.1-Flash": 1_048_576,
+                "top-level-wins": 131072,
+                "string-nested": 163840,
+            ]
+        )
+    }
+
+    @Test func nonObjectMetadata_degradesToNilWithoutFailingDiscovery() throws {
+        let provider = makeProvider()
+        let body = Data(
+            """
+            {
+              "data": [
+                {"id": "null-metadata", "metadata": null},
+                {"id": "string-metadata", "metadata": "chat"},
+                {"id": "array-metadata", "metadata": ["chat"]},
+                {"id": "number-metadata", "metadata": 7},
+                {"id": "empty-metadata", "metadata": {}},
+                {"id": "metadata-beside-window", "metadata": "chat", "max_model_len": 32768}
+              ]
+            }
+            """.utf8
+        )
+
+        let discovery = try RemoteProviderService.decodeOpenAICompatibleModelsDiscovery(
+            data: body,
+            statusCode: 200,
+            provider: provider
+        )
+
+        #expect(
+            discovery.models == [
+                "null-metadata", "string-metadata", "array-metadata", "number-metadata",
+                "empty-metadata", "metadata-beside-window",
+            ]
+        )
+        #expect(discovery.contextLengths == ["metadata-beside-window": 32768])
     }
 
     @Test func manualModelFallback_reportsNoContextLengths() throws {

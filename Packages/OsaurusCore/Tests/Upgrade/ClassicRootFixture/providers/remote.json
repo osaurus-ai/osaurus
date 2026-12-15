@@ -1,0 +1,26 @@
+{
+  "providers" : [
+    {
+      "authType" : "none",
+      "autoConnect" : true,
+      "basePath" : "\/v1",
+      "customHeaders" : {
+
+      },
+      "disableTimeout" : false,
+      "enabled" : true,
+      "host" : "api.fixture.invalid",
+      "id" : "C1A55100-0000-4000-8000-0000000000B1",
+      "manualModelIds" : [
+
+      ],
+      "name" : "Fixture Provider",
+      "providerProtocol" : "https",
+      "providerType" : "openai",
+      "secretHeaderKeys" : [
+
+      ],
+      "timeout" : 60
+    }
+  ]
+}

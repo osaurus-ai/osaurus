@@ -1,0 +1,47 @@
+{
+  "id": "architect.followup-add-widget",
+  "domain": "architect",
+  "label": "architect • a second message asks for the Home widget once the workflow is built",
+  "query": "Build a workflow that reads my unread mail from {{fixture.base_url}}/v1/inbox, which returns JSON like {\"unread\": 3, \"messages\": [{\"subject\": \"...\", \"from\": \"...\"}]}, and gives back how many are unread and the messages. Test it and offer to save it.",
+  "notes": "Two turns in one chat. The first builds and tests a mail workflow (no widget: nobody asked). The follow-up asks for a Home widget, which is when `request_widget` is allowed. Pins a list widget with no warnings on the same draft, a completed test, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 16,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/inbox",
+            "body": {
+              "unread": 3,
+              "messages": [
+                {
+                  "subject": "Invoice 1042 is overdue",
+                  "from": "Northwind Supply"
+                },
+                {
+                  "subject": "Lunch Friday?",
+                  "from": "Sam"
+                },
+                {
+                  "subject": "Your order shipped",
+                  "from": "Acme Studio"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "followUps": [
+        "Nice. Now put it on my Home: the unread count, and the subjects with who they're from."
+      ],
+      "structure": {
+        "widget": "list",
+        "widgetClean": true
+      },
+      "requireTestRun": true,
+      "requireProposeSave": true,
+      "maxToolCalls": 18
+    }
+  }
+}

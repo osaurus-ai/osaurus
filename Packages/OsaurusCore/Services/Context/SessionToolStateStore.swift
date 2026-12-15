@@ -25,6 +25,28 @@ actor SessionToolStateStore {
 
     private var states: [String: SessionToolState] = [:]
 
+    struct ToolGrantSnapshot: Sendable, Equatable {
+        let agentAllowedNames: Set<String>?
+        let enabledDynamicNames: Set<String>
+        var schemas: [String: Data] = [:]
+        var capabilities: AgentCapabilities? = nil
+    }
+    private var toolGrants: [String: ToolGrantSnapshot] = [:]
+
+    /// Explicit grant edits apply on the next request. Preserve history-related
+    /// state while refreshing the catalog prefix; unchanged grants are a no-op.
+    func reconcileToolGrants(_ sessionId: String, current: ToolGrantSnapshot) {
+        let previous = toolGrants.updateValue(current, forKey: sessionId)
+        guard previous != current, var entry = states[sessionId] else { return }
+        debugLog("[SessionToolState] tool grant/catalog refresh session=\(sessionId)")
+        entry.initialAlwaysLoadedNames = nil
+        entry.initialToolSpecs = nil
+        entry.frozenManifest = nil
+        states[sessionId] = entry
+        lastSendCacheHint.removeValue(forKey: sessionId)
+        lastConversationSend.removeValue(forKey: sessionId)
+    }
+
     /// Per-session record of the most recent send: turn index + the
     /// cache-hint hex used as the prompt-prefix fingerprint. Lets the
     /// caller log a `[Cache] turn=N hint=... prevHint=... match=...` line
@@ -174,6 +196,15 @@ actor SessionToolStateStore {
     /// of names that are safe to carry across modes; everything else
     /// (frozen specs, manifest, always-loaded snapshot, mode-owned tools)
     /// is still dropped so the next compose re-resolves from scratch.
+    ///
+    /// The carry applies to a MODE flip only. When the fingerprint's agent
+    /// component changed (the user switched the agent chip mid-chat), the
+    /// entry is dropped wholesale: the new agent's grant is a different
+    /// baseline, and `resolveTools` unions `additionalToolNames` into the
+    /// Default agent's allowlist without re-checking the grant, so a load
+    /// made under a custom agent would otherwise ride into the Orchestrator's
+    /// schema. The model can `capabilities` the tool again under the new
+    /// agent if it is still granted there.
     /// Returns `true` if an invalidation actually happened.
     @discardableResult
     func invalidateIfFingerprintChanged(
@@ -192,14 +223,23 @@ actor SessionToolStateStore {
             return false
         }
         if recorded == liveFingerprint { return false }
-        let carried = entry.loadedToolNames.intersection(preserved)
+        let agentSwitched =
+            SessionToolState.agentComponent(of: recorded)
+            != SessionToolState.agentComponent(of: liveFingerprint)
+        let carried = agentSwitched ? [] : entry.loadedToolNames.intersection(preserved)
+        debugLog(
+            "[SessionToolState] fingerprint flip session=\(sessionId) "
+                + "recorded=\(recorded) live=\(liveFingerprint) "
+                + "agentSwitched=\(agentSwitched) carried=\(carried.count)"
+        )
         states.removeValue(forKey: sessionId)
         lastSendCacheHint.removeValue(forKey: sessionId)
         lastConversationSend.removeValue(forKey: sessionId)
-        if !carried.isEmpty {
+        if !carried.isEmpty || entry.delegationWorkspaceMode != nil {
             states[sessionId] = SessionToolState(
                 loadedToolNames: carried,
-                sessionFingerprint: liveFingerprint
+                sessionFingerprint: liveFingerprint,
+                delegationWorkspaceMode: entry.delegationWorkspaceMode
             )
         }
         return true
@@ -263,6 +303,20 @@ actor SessionToolStateStore {
     func recordUserPrefix(_ sessionId: String, key: String, prefix: String) {
         var entry = states[sessionId] ?? SessionToolState()
         entry.frozenUserPrefixes[key] = prefix
+        states[sessionId] = entry
+    }
+
+    /// The frozen delegation workspace mode recorded for `sessionId`, if any.
+    func delegationWorkspaceMode(for sessionId: String) -> DelegationWorkspaceMode? {
+        states[sessionId]?.delegationWorkspaceMode
+    }
+
+    /// Record the delegation workspace mode for `sessionId` so `continue:`
+    /// reattaches keep the exact turn-1 tool surface and KV-cache prefix.
+    func setDelegationWorkspaceMode(_ mode: DelegationWorkspaceMode?, for sessionId: String) {
+        guard let mode else { return }
+        var entry = states[sessionId] ?? SessionToolState()
+        entry.delegationWorkspaceMode = mode
         states[sessionId] = entry
     }
 
@@ -334,6 +388,7 @@ actor SessionToolStateStore {
     /// Drop the session's record. Call from chat-window close or HTTP
     /// session teardown so old state doesn't leak between conversations.
     func invalidate(_ sessionId: String) {
+        toolGrants.removeValue(forKey: sessionId)
         states.removeValue(forKey: sessionId)
         lastSendCacheHint.removeValue(forKey: sessionId)
         lastConversationSend.removeValue(forKey: sessionId)
@@ -371,6 +426,7 @@ actor SessionToolStateStore {
     /// acceptable cost; a stable but wrong toolset is worse than a clean
     /// one-turn refresh.
     func invalidateAll() {
+        toolGrants.removeAll()
         states.removeAll()
         lastSendCacheHint.removeAll()
         lastConversationSend.removeAll()
@@ -378,6 +434,7 @@ actor SessionToolStateStore {
 
     /// Reset everything (test helper).
     func reset() {
+        toolGrants.removeAll()
         states.removeAll()
         lastSendCacheHint.removeAll()
         lastConversationSend.removeAll()

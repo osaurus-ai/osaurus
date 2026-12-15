@@ -21,7 +21,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
     case fireworks
     case mistral
     case minimax
-    case venice
     case openrouter
     case ollama
     case custom
@@ -41,7 +40,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "Fireworks AI"
         case .mistral: return "Mistral"
         case .minimax: return "MiniMax"
-        case .venice: return "Venice AI"
         case .openrouter: return "OpenRouter"
         case .ollama: return "Ollama"
         case .custom: return "Custom"
@@ -57,11 +55,10 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .openai: return L("ChatGPT/Codex or Platform API")
         case .google: return L("Gemini models")
         case .xai: return L("Grok models")
-        case .deepseek: return "deepseek-v4-pro / v4-flash"
+        case .deepseek: return "deepseek-flash / deepseek-v4-pro"
         case .fireworks: return L("Serverless open models")
         case .mistral: return L("Mistral Small/Medium models")
         case .minimax: return L("MiniMax M-series models")
-        case .venice: return L("Privacy-first AI")
         case .openrouter: return L("Multi-provider")
         case .ollama: return L("Run models locally via Ollama")
         case .custom: return L("Custom endpoint")
@@ -81,30 +78,9 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "flame.fill"
         case .mistral: return "wind"
         case .minimax: return "m.square.fill"
-        case .venice: return "lock.shield.fill"
         case .openrouter: return "arrow.triangle.branch"
         case .ollama: return "shippingbox.fill"
         case .custom: return "slider.horizontal.3"
-        }
-    }
-
-    /// Gradient colors for visual accents
-    var gradient: [Color] {
-        switch self {
-        case .anthropic: return [Color(red: 0.85, green: 0.55, blue: 0.35), Color(red: 0.75, green: 0.4, blue: 0.25)]
-        case .azureOpenAI: return [Color(red: 0.0, green: 0.47, blue: 0.84), Color(red: 0.0, green: 0.62, blue: 0.72)]
-        case .atlasCloud: return [Color(red: 0.03, green: 0.23, blue: 0.21), Color(red: 0.07, green: 0.39, blue: 0.34)]
-        case .openai: return [Color(red: 0.0, green: 0.65, blue: 0.52), Color(red: 0.0, green: 0.5, blue: 0.4)]
-        case .google: return [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.18, green: 0.38, blue: 0.85)]
-        case .xai: return [Color(red: 0.1, green: 0.1, blue: 0.1), Color(red: 0.2, green: 0.2, blue: 0.2)]
-        case .deepseek: return [Color(red: 0.18, green: 0.36, blue: 0.95), Color(red: 0.34, green: 0.52, blue: 0.98)]
-        case .fireworks: return [Color(red: 0.42, green: 0.16, blue: 0.94), Color(red: 0.56, green: 0.31, blue: 0.98)]
-        case .mistral: return [Color(red: 0.98, green: 0.42, blue: 0.11), Color(red: 0.87, green: 0.24, blue: 0.09)]
-        case .minimax: return [Color(red: 0.93, green: 0.27, blue: 0.23), Color(red: 0.83, green: 0.15, blue: 0.18)]
-        case .venice: return [Color(red: 0.83, green: 0.66, blue: 0.33), Color(red: 0.72, green: 0.53, blue: 0.17)]
-        case .openrouter: return [Color(red: 0.95, green: 0.55, blue: 0.25), Color(red: 0.85, green: 0.4, blue: 0.2)]
-        case .ollama: return [Color(red: 0.36, green: 0.36, blue: 0.4), Color(red: 0.22, green: 0.22, blue: 0.26)]
-        case .custom: return [Color(red: 0.55, green: 0.55, blue: 0.6), Color(red: 0.4, green: 0.4, blue: 0.45)]
         }
     }
 
@@ -121,7 +97,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "https://app.fireworks.ai/settings/users/api-keys"
         case .mistral: return "https://console.mistral.ai/api-keys"
         case .minimax: return "https://platform.minimax.io/user-center/basic-information/interface-key"
-        case .venice: return "https://venice.ai/settings/api"
         case .openrouter: return "https://openrouter.ai/keys"
         case .ollama: return "https://ollama.com/download"
         case .custom: return ""
@@ -132,7 +107,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
     var badge: String? {
         switch self {
         case .azureOpenAI: return "Azure"
-        case .venice: return L("Privacy")
         case .ollama: return L("Local")
         default: return nil
         }
@@ -147,17 +121,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "https://docs.fireworks.ai"
         case .mistral: return "https://docs.mistral.ai/api"
         case .minimax: return "https://platform.minimax.io/docs/api-reference/api-overview"
-        case .venice: return "https://docs.venice.ai"
         case .ollama: return "https://github.com/ollama/ollama"
-        default: return nil
-        }
-    }
-
-    /// Optional custom image asset name (from the app's asset catalog).
-    /// When non-nil, `ProviderIcon` renders this instead of the SF Symbol.
-    var imageAssetName: String? {
-        switch self {
-        case .venice: return "venice-keys"
         default: return nil
         }
     }
@@ -184,13 +148,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
                 L("Go to the OpenAI Platform API keys page"),
                 L("Sign in to your developer account"),
                 L("Create a new API key"),
-                L("Copy and paste it here"),
-            ]
-        case .venice:
-            return [
-                L("Go to Venice AI settings page"),
-                L("Sign in or create an account"),
-                L("Generate a new API key"),
                 L("Copy and paste it here"),
             ]
         case .deepseek:
@@ -422,16 +379,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
                     "MiniMax-M2",
                 ]
             )
-        case .venice:
-            return ProviderPresetConfiguration(
-                name: "Venice AI",
-                host: "api.venice.ai",
-                providerProtocol: .https,
-                port: nil,
-                basePath: "/api/v1",
-                authType: .apiKey,
-                providerType: .openaiLegacy
-            )
         case .openrouter:
             return ProviderPresetConfiguration(
                 name: "OpenRouter",
@@ -470,7 +417,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
     /// Best-effort lookup keyed by `RemoteProviderType` (used by the credential
     /// prompt service to pick a preset for an existing provider) — picks the
     /// unambiguous preset for distinctive types and `nil` for `.openaiLegacy`
-    /// (shared by xAI, DeepSeek, Venice, OpenRouter, Ollama, and custom) so the
+    /// (shared by xAI, DeepSeek, OpenRouter, Ollama, and custom) so the
     /// caller can fall back to `.custom`.
     static func preferred(for providerType: RemoteProviderType) -> ProviderPreset? {
         switch providerType {
@@ -502,7 +449,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         // custom-host Anthropic/OpenAI/Gemini provider keeps its branded card and
         // native editor instead of looking like a generic custom provider.
         // `openaiLegacy` is intentionally excluded as it's shared by many presets
-        // (xAI, DeepSeek, Venice, OpenRouter, Ollama) so it can't identify one.
+        // (xAI, DeepSeek, OpenRouter, Ollama) so it can't identify one.
         switch provider.providerType {
         case .anthropic: return .anthropic
         case .gemini: return .google
@@ -548,24 +495,23 @@ struct ProviderPresetConfiguration {
 
 // MARK: - Provider Badge View
 
-/// Reusable badge pill shown next to a provider name (e.g. "Privacy" for Venice AI).
+/// Reusable badge pill shown next to a provider name (e.g. "Local" for Ollama).
 struct ProviderBadge: View {
+    @Environment(\.theme) private var theme
     let text: String
     let gradient: [Color]
-    let fontSize: CGFloat
 
-    init(_ text: String, gradient: [Color], fontSize: CGFloat = 9) {
+    init(_ text: String, gradient: [Color]) {
         self.text = text
         self.gradient = gradient
-        self.fontSize = fontSize
     }
 
     var body: some View {
         Text(text)
-            .font(.system(size: fontSize, weight: .bold))
-            .foregroundColor(.white)
-            .padding(.horizontal, fontSize < 10 ? 5 : 7)
-            .padding(.vertical, fontSize < 10 ? 1.5 : 2)
+            .font(SettingsFont.footnote.weight(.bold))
+            .foregroundColor(FixedPalette.onMedia)
+            .padding(.horizontal, theme.space.s4)
+            .padding(.vertical, theme.space.s2)
             .background(
                 Capsule()
                     .fill(
@@ -581,24 +527,16 @@ struct ProviderBadge: View {
 
 // MARK: - Provider Icon View
 
-/// Renders a provider's icon, using a custom image asset when available or an SF Symbol as fallback.
+/// Renders a provider's SF Symbol icon.
 struct ProviderIcon: View {
     let preset: ProviderPreset
     let size: CGFloat
     let color: Color
 
     var body: some View {
-        if let assetName = preset.imageAssetName {
-            Image(assetName)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: size, height: size)
-                .foregroundColor(color)
-        } else {
-            Image(systemName: preset.icon)
-                .font(.system(size: size, weight: .medium))
-                .foregroundColor(color)
-        }
+        Image(systemName: preset.icon)
+            .glyphSize(points: size, weight: .medium)
+            .foregroundColor(color)
     }
 }
 
@@ -606,12 +544,13 @@ struct ProviderIcon: View {
 
 /// Reusable console + documentation link buttons for provider help sections.
 struct ProviderHelpLinks: View {
+    @Environment(\.theme) private var theme
     let preset: ProviderPreset
     let accentColor: Color
     let secondaryTextColor: Color
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: theme.space.s16) {
             Button {
                 if let url = URL(string: preset.consoleURL) {
                     // Async open: the synchronous `open(_:)` blocks the main
@@ -624,16 +563,16 @@ struct ProviderHelpLinks: View {
                     )
                 }
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: theme.space.s6) {
                     Text(
                         preset.configuration.authType == .none
                             ? "Install \(preset.name)"
                             : "Open \(preset.name) Console",
                         bundle: .module
                     )
-                    .font(.system(size: 13, weight: .medium))
+                    .font(SettingsFont.rowTitle.weight(.medium))
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .glyphSize(.footnote, weight: .semibold)
                 }
                 .foregroundColor(accentColor)
             }
@@ -651,11 +590,11 @@ struct ProviderHelpLinks: View {
                         )
                     }
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.space.s6) {
                         Text("View Docs", bundle: .module)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(SettingsFont.rowTitle.weight(.medium))
                         Image(systemName: "book")
-                            .font(.system(size: 11, weight: .semibold))
+                            .glyphSize(.footnote, weight: .semibold)
                     }
                     .foregroundColor(secondaryTextColor)
                 }

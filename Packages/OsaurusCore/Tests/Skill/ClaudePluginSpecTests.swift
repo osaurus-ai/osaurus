@@ -1032,20 +1032,20 @@ struct ClaudePluginSpecTests {
             // Foreign plugin id — also ignored.
             Skill(name: "Sandbox", pluginId: "sandbox-plugin:unrelated"),
         ]
-        let schedules: [Schedule] = [
-            Schedule(
+        let schedules: [OsaurusEvent] = [
+            OsaurusEvent(
                 name: "Daily summary",
-                instructions: "Summarize the day's contracts.",
-                parameters: [ScheduleManager.pluginIdParameterKey: pluginA],
-                folderPath: "/tmp/work",
-                frequency: .daily(hour: 9, minute: 0)
+                source: .schedule(ScheduleSourceConfig(frequency: .daily(hour: 9, minute: 0))),
+                action: .agent(
+                    AgentEventAction(instructions: "Summarize the day's contracts.", folderPath: "/tmp/work")),
+                parameters: [OsaurusEvent.pluginIdParameterKey: pluginA]
             ),
-            Schedule(
+            OsaurusEvent(
                 name: "Hourly check",
-                instructions: "check",
-                parameters: [ScheduleManager.pluginIdParameterKey: pluginB],
-                frequency: .hourly(minute: 0),
-                isEnabled: false
+                isEnabled: false,
+                source: .schedule(ScheduleSourceConfig(frequency: .hourly(minute: 0))),
+                action: .agent(AgentEventAction(instructions: "check")),
+                parameters: [OsaurusEvent.pluginIdParameterKey: pluginB]
             ),
         ]
         let commands: [SlashCommand] = [
@@ -1221,6 +1221,45 @@ struct ClaudePluginSpecTests {
         #expect(plugin.missingDeclaredCounts.mcp == 2)
         #expect(plugin.hasPartialImport)
         #expect(plugin.needsPostInstallAttention)
+    }
+
+    /// An `agents/*.md` file that names no schedule becomes a custom agent,
+    /// not a schedule. That agent answers for the declared count, so the pack
+    /// is not flagged as partly imported.
+    @Test func aggregatorCountsPackAgentsTowardDeclaredAgents() {
+        let pluginId = "github:owner/repo/personas"
+        let snapshot = ClaudePluginManifestSnapshot(
+            pluginId: pluginId,
+            name: "personas",
+            displayName: "Personas",
+            description: nil,
+            version: nil,
+            sourceOwner: "owner",
+            sourceRepo: "repo",
+            installedAt: Date(),
+            declaredCounts: .init(skills: 1, agents: 2, commands: 0, mcp: 0)
+        )
+
+        let complete = InstalledClaudePluginsAggregator.buildPlugins(
+            snapshots: [snapshot],
+            skills: [Skill(name: "Imported", pluginId: pluginId)],
+            schedules: [],
+            commands: [],
+            providers: [],
+            agentPluginIds: [pluginId, pluginId, "github:owner/repo/other"]
+        )
+        #expect(complete.first { $0.pluginId == pluginId }?.agentCount == 2)
+        #expect(complete.first { $0.pluginId == pluginId }?.hasPartialImport == false)
+
+        let missingOne = InstalledClaudePluginsAggregator.buildPlugins(
+            snapshots: [snapshot],
+            skills: [Skill(name: "Imported", pluginId: pluginId)],
+            schedules: [],
+            commands: [],
+            providers: [],
+            agentPluginIds: [pluginId]
+        )
+        #expect(missingOne.first?.missingDeclaredCounts.schedule == 1)
     }
 
     // MARK: - Helpers

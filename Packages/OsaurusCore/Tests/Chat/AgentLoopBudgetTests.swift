@@ -182,6 +182,63 @@ struct AgentLoopBudgetTests {
         #expect(!history.contains { ($0.content ?? "").hasPrefix("[System Notice]") })
     }
 
+    @Test func batchedReadsCannotMasqueradeAsFiveCompactableIterations() {
+        let calls = (1 ... 5).map { index in
+            ToolCall(
+                id: "read_\(index)",
+                type: "function",
+                function: ToolCallFunction(name: "file_read", arguments: "{}")
+            )
+        }
+        let results = calls.map { call in
+            ChatMessage(
+                role: "tool",
+                content: String(repeating: "ordinary log line\n", count: 900),
+                tool_calls: nil,
+                tool_call_id: call.id
+            )
+        }
+        let prefix = [
+            ChatMessage(role: "system", content: "Read the logs."), ChatMessage(role: "user", content: "Find ERROR."),
+        ]
+        let batched = prefix + [ChatMessage(role: "assistant", content: nil, tool_calls: calls, tool_call_id: nil)] + results
+        var sequential = prefix
+        for (call, result) in zip(calls, results) {
+            sequential.append(ChatMessage(role: "assistant", content: nil, tool_calls: [call], tool_call_id: nil))
+            sequential.append(result)
+        }
+        // Enough room for three full read turns, but not all five results.
+        // The estimator determines the window so this tests grouping, not a
+        // brittle hardcoded tokenizer ratio.
+        let manager = ContextBudgetManager(
+            contextLength: Int(Double(ContextBudgetManager.estimateTokens(for: batched)) * 0.9)
+        )
+        let batchedWatermark = CompactionWatermark()
+        let batchResult = AgentLoopBudget.composeIterationMessages(
+            batched,
+            notices: [],
+            manager: manager,
+            watermark: batchedWatermark
+        )
+        #expect(batchResult.overBudget)
+        #expect(!batchedWatermark.hasCompacted)
+        let batchToolIDs: [String?] = batchResult.messages.filter { $0.role == "tool" }.map(\.tool_call_id)
+        let expectedToolIDs: [String?] = calls.map { $0.id }
+        #expect(batchToolIDs == expectedToolIDs)
+        let sequentialWatermark = CompactionWatermark()
+        let sequentialResult = AgentLoopBudget.composeIterationMessages(
+            sequential,
+            notices: [],
+            manager: manager,
+            watermark: sequentialWatermark
+        )
+        #expect(!sequentialResult.overBudget)
+        #expect(sequentialWatermark.hasCompacted)
+        let recentToolIDs: [String?] = sequentialResult.messages.filter { $0.role == "tool" }.suffix(3).map(\.tool_call_id)
+        let expectedRecentToolIDs: [String?] = calls.suffix(3).map { $0.id }
+        #expect(recentToolIDs == expectedRecentToolIDs)
+    }
+
     @Test func composeIterationMessagesWithoutManagerStillAppendsNotices() {
         let history = [ChatMessage(role: "user", content: "hi")]
         let composed = AgentLoopBudget.composeIterationMessages(
@@ -365,5 +422,20 @@ struct AgentLoopBudgetTests {
             }
             #expect(ui == runtime)
         }
+    }
+    // MARK: - Notices staged before a mid-run steer
+
+    /// The driver stages notices before chat's `buildMessages` hook injects a
+    /// queued steer and resets the task state. A "you have made the exact same
+    /// call 3+ times" nudge staged for the PREVIOUS message must not ride into
+    /// the first request of the new one; the run-scoped budget warning does.
+    @Test
+    func noticesStagedForThePreviousMessageAreDroppedAfterASteer() {
+        let budget = AgentToolLoop.budgetWarningNotice(remaining: 3, maxIterations: 15)
+        let stale = "[System Notice] You have now made the exact same `osaurus_inspect` call with identical arguments 3+ times. Repeating it will not change the outcome — change your approach, or report what is blocking you."
+        let todo = "[System Notice] Update the todo list before continuing."
+        #expect(AgentToolLoop.noticesSurvivingNewUserMessage([budget, stale, todo]) == [budget])
+        #expect(AgentToolLoop.noticesSurvivingNewUserMessage([stale]).isEmpty)
+        #expect(AgentToolLoop.noticesSurvivingNewUserMessage([]).isEmpty)
     }
 }

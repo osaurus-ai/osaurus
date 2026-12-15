@@ -301,10 +301,10 @@ public struct MemoryManagementConsoleService: Sendable {
     ) async -> MemoryContextPreview {
         var previewConfig = config.validated()
         previewConfig.memoryBudgetTokens = max(100, min(maxTokens, 4000))
-        let assembled = await MemoryContextAssembler.assembleContext(
+        let assembled = await MemoryCoordinator.shared.previewContext(
             agentId: agentId,
-            config: previewConfig,
-            query: query
+            query: query,
+            config: previewConfig
         )
         let trimmed = assembled.trimmingCharacters(in: .whitespacesAndNewlines)
         let maxChars = max(1, maxTokens) * MemoryConfiguration.charsPerToken

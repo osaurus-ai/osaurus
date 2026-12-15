@@ -7,6 +7,12 @@
 
 import Foundation
 
+enum ModelChatEndpointCapability: String, Codable, Sendable {
+    case supported
+    case unsupported
+    case unknown
+}
+
 /// Represents a model in the model picker with rich metadata
 struct ModelPickerItem: Identifiable, Hashable {
     /// The source/provider of the model
@@ -48,7 +54,7 @@ struct ModelPickerItem: Identifiable, Hashable {
             case .imageGeneration:
                 return 2
             case .remote:
-                return 3
+                return 4
             }
         }
 
@@ -95,9 +101,21 @@ struct ModelPickerItem: Identifiable, Hashable {
     /// model2vec, etc.). Set from `MLXModel.isEmbedding` for local items so
     /// `isLikelyChatCapable` can exclude them without re-reading config.json.
     let isEmbedding: Bool
+    let isDecision: Bool
+    /// Provider-scoped chat endpoint support. OpenAI's `/v1/models` listing
+    /// exposes only ids, so those rows remain explicitly unknown instead of a
+    /// successful listing being misrepresented as a chat capability claim.
+    let chatEndpointCapability: ModelChatEndpointCapability
 
     /// Description of the model (optional)
     let description: String?
+
+    /// Human-readable provenance for externally-discovered local bundles
+    /// (e.g. "LM Studio", "Hugging Face cache"), from
+    /// `MLXModel.externalSource`. `nil` for Osaurus-managed local models and
+    /// every non-local source. Drives the Local tab's source filter so users
+    /// with other apps' models on disk can narrow to Osaurus-managed ones.
+    let externalSource: String?
 
     /// Input price in micro-USD per million tokens, parsed from the Osaurus
     /// router metadata. Used only to sort the Osaurus tab by price; `nil` for
@@ -120,6 +138,13 @@ struct ModelPickerItem: Identifiable, Hashable {
     /// choose a lower-cost model that can still run the agent experience.
     let supportsToolCalling: Bool?
 
+    /// Router privacy level (who can read a plaintext prompt) and whether the
+    /// end-to-end encrypted route serves the model. Nil / false off-router.
+    let privacyLevel: OsaurusRouterPrivacyLevel?
+    let supportsEncryptedChat: Bool
+    /// The enclave-side model name of the encrypted route, when it serves this model.
+    let encryptedUpstreamModel: String?
+
     /// Catalog-driven reasoning-effort capabilities for remote models: the
     /// live ChatGPT/Codex catalog contract, or the documented official
     /// OpenAI GPT-5.6 API-key contract. Nil for models without a dynamic
@@ -128,9 +153,12 @@ struct ModelPickerItem: Identifiable, Hashable {
 
     /// Image-generation metadata. Nil for text/remote chat models.
     let imageKind: String?
+    let imageCanonicalName: String?
     let imageCapabilities: ImageModelCapabilities?
     let imageDefaultSteps: Int?
     let imageDefaultGuidance: Float?
+    /// The engine's request limits, when the bundle's family publishes them.
+    let imageRequestLimits: ImageRequestLimits?
     let imageReady: Bool
     /// Provider-neutral media metadata for remote image/video rows. Local
     /// image rows retain their existing `image*` fields.
@@ -146,16 +174,24 @@ struct ModelPickerItem: Identifiable, Hashable {
         modelType: String? = nil,
         isMLXFormat: Bool = true,
         isEmbedding: Bool = false,
+        isDecision: Bool = false,
+        chatEndpointCapability: ModelChatEndpointCapability = .supported,
         description: String? = nil,
+        externalSource: String? = nil,
         inputPriceMicroPerMTok: Int64? = nil,
         outputPriceMicroPerMTok: Int64? = nil,
         contextLength: Int? = nil,
         supportsToolCalling: Bool? = nil,
+        privacyLevel: OsaurusRouterPrivacyLevel? = nil,
+        supportsEncryptedChat: Bool = false,
+        encryptedUpstreamModel: String? = nil,
         reasoningCapabilities: ModelReasoningCapabilities? = nil,
         imageKind: String? = nil,
+        imageCanonicalName: String? = nil,
         imageCapabilities: ImageModelCapabilities? = nil,
         imageDefaultSteps: Int? = nil,
         imageDefaultGuidance: Float? = nil,
+        imageRequestLimits: ImageRequestLimits? = nil,
         imageReady: Bool = false,
         mediaModel: MediaModelInfo? = nil
     ) {
@@ -168,16 +204,24 @@ struct ModelPickerItem: Identifiable, Hashable {
         self.modelType = modelType
         self.isMLXFormat = isMLXFormat
         self.isEmbedding = isEmbedding
+        self.isDecision = isDecision
+        self.chatEndpointCapability = chatEndpointCapability
         self.description = description
+        self.externalSource = externalSource
         self.inputPriceMicroPerMTok = inputPriceMicroPerMTok
         self.outputPriceMicroPerMTok = outputPriceMicroPerMTok
         self.contextLength = contextLength
         self.supportsToolCalling = supportsToolCalling
+        self.privacyLevel = privacyLevel
+        self.supportsEncryptedChat = supportsEncryptedChat
+        self.encryptedUpstreamModel = supportsEncryptedChat ? encryptedUpstreamModel : nil
         self.reasoningCapabilities = reasoningCapabilities
         self.imageKind = imageKind
+        self.imageCanonicalName = imageCanonicalName
         self.imageCapabilities = imageCapabilities
         self.imageDefaultSteps = imageDefaultSteps
         self.imageDefaultGuidance = imageDefaultGuidance
+        self.imageRequestLimits = imageRequestLimits
         self.imageReady = imageReady
         self.mediaModel = mediaModel
     }
@@ -210,7 +254,10 @@ extension ModelPickerItem {
     }
 
     /// Create a local MLX model picker item from an MLXModel.
-    static func fromMLXModel(_ model: MLXModel) -> ModelPickerItem {
+    static func fromMLXModel(
+        _ model: MLXModel,
+        reasoningCapabilities: ModelReasoningCapabilities? = nil
+    ) -> ModelPickerItem {
         return ModelPickerItem(
             id: model.id,
             displayName: model.name,
@@ -221,7 +268,10 @@ extension ModelPickerItem {
             modelType: model.modelType,
             isMLXFormat: model.isMLXFormat,
             isEmbedding: model.isEmbedding,
-            description: model.description
+            isDecision: model.isDecision,
+            description: model.description,
+            externalSource: model.externalSource,
+            reasoningCapabilities: reasoningCapabilities
         )
     }
 
@@ -234,9 +284,11 @@ extension ModelPickerItem {
             quantization: model.quantizationBits.map { "\($0)-bit" },
             description: model.ready ? nil : model.blockedReasons.first,
             imageKind: model.kind,
+            imageCanonicalName: model.canonicalName,
             imageCapabilities: model.capabilities,
             imageDefaultSteps: model.defaultSteps,
             imageDefaultGuidance: model.defaultGuidance,
+            imageRequestLimits: model.requestLimits,
             imageReady: model.ready
         )
     }
@@ -249,13 +301,18 @@ extension ModelPickerItem {
         modelId: String,
         providerName: String,
         providerId: UUID,
-        contextLength: Int? = nil
+        contextLength: Int? = nil,
+        reasoningCapabilities: ModelReasoningCapabilities? = nil,
+        displayName catalogDisplayName: String? = nil,
+        description: String? = nil
     ) -> ModelPickerItem {
         ModelPickerItem(
             id: modelId,
-            displayName: displayName(fromModelId: modelId),
+            displayName: catalogDisplayName ?? displayName(fromModelId: modelId),
             source: .remote(providerName: providerName, providerId: providerId),
-            contextLength: contextLength
+            description: description,
+            contextLength: contextLength,
+            reasoningCapabilities: reasoningCapabilities
         )
     }
 
@@ -293,6 +350,7 @@ extension ModelPickerItem {
             displayName: (catalogDisplayName?.isEmpty == false ? catalogDisplayName : nil)
                 ?? displayName(fromModelId: modelId),
             source: .remote(providerName: providerName, providerId: providerId),
+            isVLM: metadata?.supportsImageInput ?? true,
             contextLength: metadata?.contextWindow,
             reasoningCapabilities: metadata.flatMap(ModelReasoningCapabilities.init(codex:))
         )
@@ -313,9 +371,47 @@ extension ModelPickerItem {
             id: modelId,
             displayName: displayName(fromModelId: modelId),
             source: .remote(providerName: providerName, providerId: providerId),
+            chatEndpointCapability: .unknown,
+            description:
+                "Chat compatibility is unknown because OpenAI /v1/models does not publish endpoint capabilities.",
             contextLength: officialOpenAIContextWindow(forModelId: modelId),
-            reasoningCapabilities: isPublicGPT56ModelId(modelId) ? .officialOpenAIGPT56 : nil
+            reasoningCapabilities: officialOpenAIReasoningCapabilities(forModelId: modelId)
         )
+    }
+
+    /// Documented public-API reasoning contract for the official host, keyed
+    /// by model family. Nil for families without a documented profile (they
+    /// fall through to the static `ModelProfile` registry).
+    static func officialOpenAIReasoningCapabilities(forModelId modelId: String) -> ModelReasoningCapabilities? {
+        if isPublicGPT6ModelId(modelId) {
+            let bare = (modelId.split(separator: "/").last.map(String.init) ?? modelId).lowercased()
+            let acceptsNone = officialOpenAIGPT6NoneModels.contains { bare.hasPrefix($0) }
+            return acceptsNone ? .officialOpenAIGPT6WithNone : .officialOpenAIGPT6Astra
+        }
+        if isPublicGPT56ModelId(modelId) { return .officialOpenAIGPT56 }
+        return nil
+    }
+
+    /// GPT-6 models whose effort range starts at `none` (verified live). Every
+    /// other GPT-6 slug (`gpt-6-astra`, `gpt-6.1-sol`, unknown snapshots)
+    /// gets the `low`-floored profile, which never sends a value the model
+    /// rejects.
+    private static let officialOpenAIGPT6NoneModels = ["gpt-6.1-terra", "gpt-6-luna", "gpt-6-sol"]
+
+    /// Whether the official API accepts `none` as a real effort for the
+    /// model, so it must reach the wire instead of being stripped. Families
+    /// without a documented profile (GPT-5.1 … 5.5) answer from the static
+    /// profile that offers them `none`; dropping it would fall back to the
+    /// API default (`medium` on GPT-5.5) and keep reasoning on.
+    static func officialOpenAIAcceptsNoneEffort(modelId: String) -> Bool {
+        if let capabilities = officialOpenAIReasoningCapabilities(forModelId: modelId) {
+            return capabilities.levels.contains { $0.id == "none" }
+        }
+        guard let profile = ModelProfileRegistry.profile(for: modelId),
+            let option = profile.options.first(where: { $0.id == "reasoningEffort" }),
+            case .segmented(let segments) = option.kind
+        else { return false }
+        return segments.contains { $0.id == "none" }
     }
 
     /// Context window (tokens) for known `api.openai.com` model families,
@@ -327,7 +423,11 @@ extension ModelPickerItem {
     /// `developers.openai.com/api/docs/models/<slug>`; update when OpenAI ships
     /// a new family. Scoped to the official host only — never applied to
     /// OpenAI-compatible proxies, whose `id` values aren't OpenAI's to trust.
+    /// GPT-6 uses the documented maximum *input* (922,000): its 1.05M window
+    /// includes output, and prompts budgeted against the full window are
+    /// rejected before compaction kicks in.
     private static let officialOpenAIContextWindows: [(prefix: String, tokens: Int)] = [
+        ("gpt-6", 922_000),
         ("gpt-5.6", 1_050_000),
         ("gpt-5.5", 1_050_000),
         ("gpt-5.4", 1_050_000),
@@ -355,6 +455,16 @@ extension ModelPickerItem {
         return bare.lowercased().hasPrefix("gpt-5.6")
     }
 
+    /// Whether a (possibly provider-prefixed) id names a GPT-6 model
+    /// (`gpt-6-astra` and any dated snapshot of it) covered by the documented
+    /// public API reasoning contract.
+    static func isPublicGPT6ModelId(_ id: String) -> Bool {
+        let bare = (id.split(separator: "/").last.map(String.init) ?? id).lowercased()
+        guard bare.hasPrefix("gpt-6") else { return false }
+        let rest = bare.dropFirst("gpt-6".count)
+        return rest.isEmpty || rest.hasPrefix("-") || rest.hasPrefix(".")
+    }
+
     /// Create an Osaurus Router model picker item enriched with the router's
     /// per-model metadata (underlying provider, pricing, context, capabilities).
     /// The metadata is rendered in the picker row's existing second line via
@@ -365,9 +475,11 @@ extension ModelPickerItem {
         providerId: UUID,
         metadata: OsaurusRouterModel
     ) -> ModelPickerItem {
-        ModelPickerItem(
+        let catalogDisplayName = metadata.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ModelPickerItem(
             id: prefixedId,
-            displayName: displayName(fromModelId: prefixedId),
+            displayName: (catalogDisplayName?.isEmpty == false ? catalogDisplayName : nil)
+                ?? displayName(fromModelId: prefixedId),
             source: .remote(providerName: providerName, providerId: providerId),
             isVLM: metadata.supportsVision,
             description: metadata.pickerDescription,
@@ -378,8 +490,44 @@ extension ModelPickerItem {
                 metadata.outputMicroPerMTok.trimmingCharacters(in: .whitespacesAndNewlines)
             ),
             contextLength: metadata.contextLength > 0 ? metadata.contextLength : nil,
-            supportsToolCalling: metadata.supportsToolCalling
+            supportsToolCalling: metadata.supportsToolCalling,
+            privacyLevel: metadata.privacyLevel,
+            supportsEncryptedChat: metadata.privacy?.supportsEncryptedChat ?? false,
+            encryptedUpstreamModel: metadata.privacy?.e2ee?.upstreamModel,
+            reasoningCapabilities: metadata.reasoning?.capabilities
         )
+    }
+
+    /// Cloud token pricing for a picker row, in credits per million tokens,
+    /// input then output: `"2.9K / 11.5K"`. Nil for models without router
+    /// token pricing (local, connected providers, media models).
+    var tokenPriceSummary: String? {
+        guard let input = inputPriceMicroPerMTok else { return nil }
+        let inputLabel = OsaurusRouter.formatCreditsPerMTok(micro: input)
+        guard let output = outputPriceMicroPerMTok else { return inputLabel }
+        return "\(inputLabel) / \(OsaurusRouter.formatCreditsPerMTok(micro: output))"
+    }
+
+    /// The same rates spelled out with their dollar equivalents, for tooltips:
+    /// `"Input 2,900 credits ($0.29) · Output 11,500 credits ($1.15) per 1M tokens"`.
+    var tokenPriceHelp: String? {
+        guard let input = inputPriceMicroPerMTok else { return nil }
+        let inputCredits = OsaurusRouter.formatCreditsPerMTok(micro: input, compact: false)
+        let inputUSD = OsaurusRouter.formatUSDPerMTok(micro: input)
+        guard let output = outputPriceMicroPerMTok else {
+            return LCachedFormat("Input %1$@ credits (%2$@) per 1M tokens", inputCredits, inputUSD)
+        }
+        return LCachedFormat(
+            "Input %1$@ credits (%2$@) · Output %3$@ credits (%4$@) per 1M tokens",
+            inputCredits, inputUSD,
+            OsaurusRouter.formatCreditsPerMTok(micro: output, compact: false),
+            OsaurusRouter.formatUSDPerMTok(micro: output))
+    }
+
+    /// Whether this model's turns go end-to-end encrypted to its attested
+    /// enclave: the route serves it and the user has encrypted chat on.
+    func goesEncrypted(enabled: Bool = OsaurusRouter.isEncryptedChatEnabled) -> Bool {
+        supportsEncryptedChat && enabled
     }
 
     /// Short display name from a (possibly provider-prefixed) model id: the
@@ -482,6 +630,7 @@ extension ModelPickerItem {
     /// picker is never left empty when models exist.
     var isLikelyChatCapable: Bool {
         if mediaModel != nil { return false }
+        if chatEndpointCapability == .unsupported { return false }
         switch source {
         case .foundation:
             // Foundation is Apple's on-device chat model.
@@ -492,9 +641,8 @@ extension ModelPickerItem {
             // catalog, so an embedding repo can appear here. The flag is
             // detected from the bundle's config.json at item construction.
             // Non-MLX bundles can't load locally, so never auto-pick one.
-            // AppleScript bundles only ever emit AppleScript (a dedicated
-            // subagent model), so they are never a chat pick either.
-            return !isEmbedding && isMLXFormat && !isAppleScriptCatalogModel
+            // Retired task bundles never emit normal chat replies.
+            return !isEmbedding && !isDecision && isMLXFormat && !isRetiredBundle
         case .imageGeneration:
             // Image models produce images, not chat completions — never a
             // default chat pick (but still selectable to enter image mode).
@@ -504,15 +652,11 @@ extension ModelPickerItem {
         }
     }
 
-    /// True when this is one of the curated on-device AppleScript models (a
-    /// `.local` MLX bundle whose repo id matches `AppleScriptModelCatalog`).
-    /// These bundles only emit AppleScript, so they're hidden from the chat
-    /// model picker and never auto-selected as a chat model — they're chosen in
-    /// the dedicated AppleScript model picker instead. Their installed-ness
-    /// still drives `ModelPickerItemCache.hasReadyAppleScriptModel`.
-    var isAppleScriptCatalogModel: Bool {
+    /// A `.local` bundle listed in `RetiredModelBundles`: hidden from the chat
+    /// model picker and never auto-selected.
+    var isRetiredBundle: Bool {
         if case .local = source {
-            return AppleScriptModelCatalog.isAppleScriptModel(id: id)
+            return RetiredModelBundles.isRetired(id: id)
         }
         return false
     }
@@ -522,8 +666,18 @@ extension ModelPickerItem {
             || (mediaModel?.kind == .image && mediaModel?.isAvailable == true)
     }
 
+    /// A ready on-device image model, the kind the paired phone can generate
+    /// with (docs/MOBILE_PROTOCOL.md §12.5). Cloud image models reach the
+    /// phone separately, with their price, so it can confirm the spend itself.
+    var isPhoneImageModel: Bool {
+        source.isImageGeneration && isImageGenerationDelegateCandidate
+    }
+
     var isImageEditDelegateCandidate: Bool {
-        source.isImageGeneration && imageReady && (imageCapabilities?.imageEdit == true)
+        (source.isImageGeneration && imageReady && (imageCapabilities?.imageEdit == true))
+            || (mediaModel?.kind == .image
+                && mediaModel?.isAvailable == true
+                && mediaModel?.constraints.supportsImageEdit == true)
     }
 
     var isVideoGenerationDelegateCandidate: Bool {
@@ -612,6 +766,13 @@ enum ModelPickerSortOrder: Hashable {
     case priceHighToLow
 }
 
+/// Sortable columns of the Osaurus Cloud browser's table.
+enum CloudModelSortKey: Hashable, Sendable {
+    case name, context, input, output
+    /// A media model's minimum price per run.
+    case price
+}
+
 /// Minimum-context filter for the Osaurus tab. Each case keeps models whose
 /// context window is at least `minTokens`; `.any` disables the filter.
 enum ModelPickerContextFilter: CaseIterable, Identifiable, Hashable {
@@ -646,6 +807,32 @@ enum ModelPickerContextFilter: CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// Source filter for the Local tab, so users who run other model apps on the
+/// same machine (LM Studio, a shared Hugging Face cache) can narrow the list
+/// to Osaurus-managed models or to one external source. The external cases
+/// are built dynamically from the sources actually present, so the chips only
+/// ever offer real choices.
+enum ModelPickerLocalSourceFilter: Identifiable, Hashable {
+    case any
+    /// Osaurus-managed models: catalog downloads, Foundation, and on-device
+    /// image models — everything without an external provenance.
+    case osaurus
+    /// One externally-discovered provenance, matched against
+    /// `ModelPickerItem.externalSource` (e.g. "LM Studio").
+    case external(String)
+
+    var id: Self { self }
+
+    /// Short chip label. External sources render their provenance verbatim.
+    var label: String {
+        switch self {
+        case .any: return "Any"
+        case .osaurus: return "Osaurus"
+        case .external(let source): return source
+        }
+    }
+}
+
 /// Vision-capability filter for the Osaurus tab.
 enum ModelPickerVisionFilter: CaseIterable, Identifiable, Hashable {
     case any
@@ -673,6 +860,24 @@ extension Array where Element == ModelPickerItem {
         return filter { ($0.contextLength ?? 0) >= minTokens }
     }
 
+    /// Keep only models matching the local source filter; `.any` returns the
+    /// receiver unchanged. `.osaurus` keeps everything without an external
+    /// provenance (Foundation and image models included).
+    func filteredByLocalSource(_ source: ModelPickerLocalSourceFilter) -> [ModelPickerItem] {
+        switch source {
+        case .any: return self
+        case .osaurus: return filter { $0.externalSource == nil }
+        case .external(let name): return filter { $0.externalSource == name }
+        }
+    }
+
+    /// The distinct external provenances present, sorted for stable chip
+    /// order. Empty when every model is Osaurus-managed, which hides the
+    /// Local tab's source filter entirely.
+    var distinctExternalSources: [String] {
+        Set(compactMap(\.externalSource)).sorted()
+    }
+
     /// Keep only models matching the vision filter; `.any` returns the receiver
     /// unchanged.
     func filteredByVision(_ vision: ModelPickerVisionFilter) -> [ModelPickerItem] {
@@ -681,6 +886,29 @@ extension Array where Element == ModelPickerItem {
         case .visionOnly: return filter { $0.isVLM }
         case .nonVision: return filter { !$0.isVLM }
         }
+    }
+
+    /// Sort for the Cloud browser's table, assuming the receiver is already in
+    /// name order (ties keep it). Models without the sorted value (a media
+    /// model's token price, an unknown context) sort last in either direction.
+    func sorted(by key: CloudModelSortKey, ascending: Bool) -> [ModelPickerItem] {
+        let value: (ModelPickerItem) -> Double?
+        switch key {
+        case .name: return ascending ? self : reversed()
+        case .context: value = { $0.contextLength.map(Double.init) }
+        case .input: value = { $0.inputPriceMicroPerMTok.map(Double.init) }
+        case .output: value = { $0.outputPriceMicroPerMTok.map(Double.init) }
+        case .price: value = { $0.mediaModel?.pricing?.minimumUSD.flatMap { $0.isFinite ? $0 : nil } }
+        }
+        let keyed = enumerated().map { (offset: $0.offset, item: $0.element, value: value($0.element)) }
+        return keyed.sorted { lhs, rhs in
+            switch (lhs.value, rhs.value) {
+            case let (l?, r?) where l != r: return ascending ? l < r : l > r
+            case (nil, _?): return false
+            case (_?, nil): return true
+            default: return lhs.offset < rhs.offset
+            }
+        }.map(\.item)
     }
 
     /// Sort by Osaurus router price (input rate primary, output as tiebreak).
@@ -730,6 +958,11 @@ struct ModelPickerTab: Identifiable, Equatable {
     /// `groupedByTab()` pins it). This is the only tab whose models carry
     /// pricing, so it's the only one offering the price-sort control.
     var isOsaurus: Bool { title == "Osaurus" }
+
+    /// The Local tab (Foundation + on-device models), identified by its
+    /// stable key. The only tab whose models carry an external provenance,
+    /// so the only one offering the source filter.
+    var isLocal: Bool { key == "local" }
 }
 
 // MARK: - Grouping
@@ -810,9 +1043,7 @@ extension Array where Element == ModelPickerItem {
         var groups: [ModelPickerItem.Source: [ModelPickerItem]] = [:]
 
         for model in self {
-            // AppleScript bundles surface only in the dedicated AppleScript
-            // model picker, never the chat model picker.
-            if model.isAppleScriptCatalogModel { continue }
+            if model.isRetiredBundle { continue }
             groups[model.source, default: []].append(model)
         }
 
@@ -835,9 +1066,7 @@ extension Array where Element == ModelPickerItem {
         var remoteOrder: [(key: String, title: String)] = []
 
         for model in self {
-            // AppleScript bundles surface only in the dedicated AppleScript
-            // model picker, never the chat model picker's Local tab.
-            if model.isAppleScriptCatalogModel { continue }
+            if model.isRetiredBundle { continue }
             switch model.source {
             case .foundation:
                 foundationModels.append(model)
@@ -943,10 +1172,10 @@ extension Array where Element == ModelPickerItem {
             // remote models (OpenAI-like provider)
             let openAIProviderId = UUID()
             let openAIModels = [
-                ("gpt-4o", "Most advanced GPT-4 model with vision capabilities", true),
-                ("gpt-4-turbo", "High performance GPT-4 variant", false),
-                ("gpt-4", "Original GPT-4 model", false),
-                ("gpt-3.5-turbo", "Fast and efficient for most tasks", false),
+                ("gpt-6-astra", "Most capable GPT-6 model", true),
+                ("gpt-6.1-sol", "Near-Astra performance at lower cost", true),
+                ("gpt-6.1-terra", "Fast visual reasoning and writing", true),
+                ("gpt-6-luna", "Efficient for focused, high-volume tasks", true),
             ]
 
             for (modelId, desc, isVLM) in openAIModels {
@@ -964,9 +1193,10 @@ extension Array where Element == ModelPickerItem {
             // remote models (Anthropic-like provider)
             let anthropicProviderId = UUID()
             let anthropicModels = [
-                ("claude-opus-4", "Most capable Claude model", false),
-                ("claude-sonnet-3.5", "Balanced performance and speed", false),
-                ("claude-haiku-3.5", "Fast and efficient", false),
+                ("claude-fable-5-2", "Demanding reasoning and long-horizon agentic work", false),
+                ("claude-opus-5-5", "Long-running agentic coding and knowledge work", false),
+                ("claude-sonnet-5-5", "Balanced performance and speed", false),
+                ("claude-haiku-5-5", "Fast and efficient", false),
             ]
 
             for (modelId, desc, isVLM) in anthropicModels {
@@ -987,13 +1217,13 @@ extension Array where Element == ModelPickerItem {
                 "meta-llama/llama-3.2-90b-vision-instruct",
                 "meta-llama/llama-3.1-405b-instruct",
                 "meta-llama/llama-3.1-70b-instruct",
-                "google/gemini-pro-1.5",
-                "google/gemini-flash-1.5",
+                "google/gemini-4-argon",
+                "google/gemini-3.8-flash",
                 "mistralai/mistral-large-2",
                 "mistralai/pixtral-12b",
                 "cohere/command-r-plus",
                 "perplexity/llama-3.1-sonar-large",
-                "x-ai/grok-beta",
+                "x-ai/grok-4.7",
             ]
 
             // generate many variants

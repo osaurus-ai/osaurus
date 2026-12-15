@@ -25,38 +25,95 @@ public final class ThemedAlertCenter: ObservableObject {
     /// Global singleton (MainActor/UI only).
     public static let shared = ThemedAlertCenter()
 
-    @Published private var activeByScope: [ThemedAlertScope: ThemedAlertRequest] = [:]
+    /// Per-scope stack, bottom first. Normally one entry: a scope holds a
+    /// single alert and a new one replaces it. A request flagged
+    /// `hostsNestedAlerts` (the chat History dialog) is the exception —
+    /// alerts presented while it is on top push above it and pop back to
+    /// it, so its content raising a confirmation doesn't tear it down.
+    @Published private var stacksByScope: [ThemedAlertScope: [ThemedAlertRequest]] = [:]
 
     func present(_ request: ThemedAlertRequest, scope: ThemedAlertScope) {
-        // A scope holds at most one alert. When a new alert replaces a
-        // different one already showing (e.g. an async sandbox-cleanup
-        // notice landing while a delete-confirmation is open), reset the
-        // clobbered presenter so its `isPresented` binding doesn't wedge
-        // at `true`. Without this, the source view's `@State` stays set
-        // and its `onChange`-driven re-present never fires again, so that
-        // control can never raise its alert a second time.
-        if let existing = activeByScope[scope], existing.id != request.id {
-            existing.onDismiss()
+        if scope == .toastOverlay {
+            // The overlay host panel is created lazily; make sure it exists.
+            ToastWindowController.shared.showOverlayIfNeeded()
         }
-        activeByScope[scope] = request
+        var stack = stacksByScope[scope] ?? []
+        if let index = stack.firstIndex(where: { $0.id == request.id }) {
+            // Re-presenting an id (e.g. a progress alert updating its
+            // content) swaps it in place without touching its presenter.
+            stack[index] = request
+        } else if let top = stack.last, top.hostsNestedAlerts {
+            stack.append(request)
+        } else if let top = stack.last {
+            // Single-slot rule: a new alert replaces the one on top. Reset
+            // the clobbered presenter (e.g. an async sandbox-cleanup notice
+            // landing while a delete-confirmation is open) so its
+            // `isPresented` binding doesn't wedge at `true`. Without this,
+            // the source view's `@State` stays set and its `onChange`-driven
+            // re-present never fires again, so that control can never
+            // raise its alert a second time.
+            top.onDismiss()
+            stack[stack.count - 1] = request
+        } else {
+            stack = [request]
+        }
+        stacksByScope[scope] = stack
+    }
+
+    /// Present a Cancel / destructive confirmation in `scope`. The common
+    /// shape of every "Delete / Remove / Unshare / Leave?" dialog; keeps
+    /// call sites to one line and guarantees the dismiss bookkeeping.
+    func confirmDestructive(
+        scope: ThemedAlertScope,
+        title: String,
+        message: String?,
+        destructiveTitle: String,
+        cancelTitle: String = L("Cancel"),
+        onConfirm: @escaping () -> Void
+    ) {
+        let requestId = UUID()
+        present(
+            ThemedAlertRequest(
+                id: requestId,
+                title: title,
+                message: message,
+                buttons: [
+                    .cancel(cancelTitle),
+                    .destructive(destructiveTitle) { onConfirm() },
+                ],
+                onDismiss: { [weak self] in
+                    self?.dismiss(scope: scope, id: requestId)
+                }
+            ),
+            scope: scope
+        )
     }
 
     func dismiss(scope: ThemedAlertScope, id: UUID) {
-        if activeByScope[scope]?.id == id {
-            activeByScope[scope] = nil
-        }
+        guard var stack = stacksByScope[scope],
+            let index = stack.firstIndex(where: { $0.id == id })
+        else { return }
+        stack.remove(at: index)
+        stacksByScope[scope] = stack.isEmpty ? nil : stack
     }
 
+    /// The topmost (interactive) alert for `scope`.
     func active(for scope: ThemedAlertScope) -> ThemedAlertRequest? {
-        activeByScope[scope]
+        stacksByScope[scope]?.last
+    }
+
+    /// Every alert showing in `scope`, bottom first. Only the last entry
+    /// is interactive; the host renders the rest underneath it.
+    func stack(for scope: ThemedAlertScope) -> [ThemedAlertRequest] {
+        stacksByScope[scope] ?? []
     }
 
     /// True when ANY scope currently owns an alert. Read-only occupancy
     /// signal for callers that must not stack a new dialog on top of an
-    /// existing one anywhere in the app (e.g. the one-time Product Hunt
-    /// launch dialog defers to the next activation instead).
+    /// existing one anywhere in the app (e.g. router announcement dialogs
+    /// defer to the next activation instead).
     public var hasAnyActiveAlert: Bool {
-        !activeByScope.isEmpty
+        stacksByScope.values.contains { !$0.isEmpty }
     }
 
     /// Cancel the active alert for `scope` as if its cancel-role button
@@ -69,11 +126,11 @@ public final class ThemedAlertCenter: ObservableObject {
     /// event before SwiftUI keyboard shortcuts can see it.
     @discardableResult
     public func cancelActive(scope: ThemedAlertScope) -> Bool {
-        guard let request = activeByScope[scope] else { return false }
+        guard let request = active(for: scope) else { return false }
         if let cancel = request.buttons.first(where: { $0.role == .cancel }) {
             cancel.action()
             request.onDismiss()
-            activeByScope[scope] = nil
+            dismiss(scope: scope, id: request.id)
         }
         return true
     }
@@ -84,16 +141,16 @@ public final class ThemedAlertCenter: ObservableObject {
 public enum ThemedAlertScope: Hashable, Sendable {
     /// Alert scoped to a specific chat window
     case chat(UUID)
-    /// Alert scoped to the management/settings view
-    case management
     /// Alert scoped to the main content area
     case content
     /// Alert scoped to toast overlay panels
     case toastOverlay
-    /// Alert scoped to the notch overlay panel
-    case notchOverlay
     /// Alert scoped to a specific tool permission dialog
     case toolPermission(UUID)
+    /// Alert scoped to one presented sheet (see `themedAlertSheetHost()`)
+    case sheet(UUID)
+    /// Alert scoped to the Lessons window
+    case lessons
     /// Fallback scope for unspecified contexts
     case unspecified
 }
@@ -109,9 +166,8 @@ public struct ThemedAlertRequest: Identifiable {
     public let message: String?
     /// Optional asset-catalog images (module bundle) rendered side by side
     /// above the title in place of the standard SF Symbol circle. Use for
-    /// announcement-style dialogs that carry their own artwork (e.g. the
-    /// Product Hunt launch dinosaur + kitty). Empty keeps the existing icon
-    /// header for every other alert.
+    /// announcement-style dialogs that ship their own bundled artwork. Empty
+    /// keeps the existing icon header for every other alert.
     public let headerImageNames: [String]
     /// Accessibility description for the header artwork as a whole. Ignored
     /// when no header images are set.
@@ -131,12 +187,22 @@ public struct ThemedAlertRequest: Identifiable {
     /// page chooser flows that need their own state and navigation.
     public let customContent: AnyView?
     /// Optional fixed width override for the dialog. Defaults to the
-    /// standard alert width (340). Useful for `customContent` flows
+    /// standard alert width (380). Useful for `customContent` flows
     /// that need more breathing room than a text alert.
     public let width: CGFloat?
+    /// True for container dialogs (e.g. chat History) whose content raises
+    /// alerts of its own — a delete confirmation, an export chooser, a
+    /// progress notice. While such a request is on top of its scope, a
+    /// newly presented alert STACKS above it instead of replacing it, and
+    /// the container comes back (state intact) once the nested alert is
+    /// dismissed. Off by default: plain alerts keep the single-slot
+    /// replacement contract that `ThemedAlertCenter.present` documents.
+    public let hostsNestedAlerts: Bool
 
     /// Callback invoked when the alert is dismissed
     public let onDismiss: () -> Void
+    /// Inspector presentation metadata; never persisted or used by execution.
+    var inspectionFamily: Int? = nil
 
     public init(
         id: UUID = UUID(),
@@ -149,6 +215,7 @@ public struct ThemedAlertRequest: Identifiable {
         showsCloseButton: Bool = false,
         customContent: AnyView? = nil,
         width: CGFloat? = nil,
+        hostsNestedAlerts: Bool = false,
         onDismiss: @escaping () -> Void
     ) {
         self.id = id
@@ -161,6 +228,7 @@ public struct ThemedAlertRequest: Identifiable {
         self.showsCloseButton = showsCloseButton
         self.customContent = customContent
         self.width = width
+        self.hostsNestedAlerts = hostsNestedAlerts
         self.onDismiss = onDismiss
     }
 }
@@ -184,6 +252,12 @@ extension View {
 
 /// Configuration for alert dialog buttons
 public struct AlertButtonConfig {
+    /// Cancel owns Escape only. If the only alternative is destructive,
+    /// leave Return unbound; a focused button is still operable with Space.
+    static func defaultTitle(in buttons: [Self]) -> String? {
+        buttons.first { $0.role == nil }?.title
+    }
+
     let title: String
     let role: ButtonRole?
     let action: () -> Void
@@ -210,7 +284,13 @@ public struct AlertButtonConfig {
 
 /// A custom alert dialog with glass background and themed styling
 private struct ThemedAlertDialogContent: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var baseTheme
+    @Environment(\.isEnabled) private var baseComponentEnabled
+    private var theme: any ThemeProtocol { baseTheme.catalogFamily(inspectionFamily ?? 17, enabled: baseComponentEnabled) }
+    private func inspectionMetric(_ property: String, _ fallback: CGFloat) -> CGFloat {
+        guard let inspectionFamily else { return fallback }
+        return theme.assignedMetric("component.library.\(inspectionFamily)." + property, fallback: fallback)
+    }
 
     let title: String
     let message: String?
@@ -222,16 +302,17 @@ private struct ThemedAlertDialogContent: View {
     let customContent: AnyView?
     let width: CGFloat?
     let presentationStyle: ThemedAlertPresentationStyle
+    var inspectionFamily: Int? = nil
     let onDismiss: () -> Void
 
     @State private var isAppearing = false
-    @State private var hoveredButton: String?
 
     var body: some View {
         ZStack {
             // Dimmed overlay
-            overlayColor
-                .opacity(isAppearing ? overlayOpacity : 0)
+            // `color.scrim` carries its own alpha; only fade it in.
+            theme.scrim
+                .opacity(isAppearing ? 1 : 0)
                 .applyIf(presentationStyle == .window) { $0.ignoresSafeArea() }
                 .onTapGesture {
                     if let cancel = cancelButton {
@@ -244,40 +325,41 @@ private struct ThemedAlertDialogContent: View {
                 .overlay(alignment: .topTrailing) {
                     if showsCloseButton, let cancel = cancelButton {
                         closeButton(cancel)
-                            .padding(10)
+                            .padding(.horizontal, theme.space.s10)
+                            // With no artwork above the title, the X
+                            // shares the title row: centre it on the
+                            // heading line below the 24pt top inset.
+                            .padding(.top, titleLeadsHeader ? theme.space.s24 : theme.space.s8)
                     }
                 }
-                .scaleEffect(isAppearing ? 1 : 0.9)
+                .scaleEffect(isAppearing ? 1 : 0.96)
                 .opacity(isAppearing ? 1 : 0)
-                .offset(y: isAppearing ? 0 : 20)
+                .offset(y: isAppearing ? 0 : 8)
         }
         .onAppear {
-            withAnimation(theme.springAnimation()) {
+            withAnimation(theme.motion.springAnimation) {
                 isAppearing = true
             }
         }
     }
 
-    // MARK: - Overlay Styling
-
-    private var overlayColor: Color {
-        theme.isDark ? .black : Color(white: 0.1)
+    private func dialogLayout(_ boundary: String, inheriting value: CGFloat) -> CGFloat {
+        theme.catalogLayoutMetric("component.library.\(inspectionFamily ?? 17).elements.layout.dialog." + boundary, inheriting: value)
     }
-
-    private var overlayOpacity: Double {
-        theme.isDark ? 0.5 : 0.35
+    private func dialogLayoutKey(_ boundary: String) -> String {
+        "component.library.\(inspectionFamily ?? 17).elements.layout.dialog." + boundary
     }
 
     // MARK: - Dialog Content
 
     private var dialogContent: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.space.s0) {
             // Header with icon
             headerSection
 
             if let customContent {
                 customContent
-                    .padding(.top, 16)
+                    .padding(.top, dialogLayout("contentGap", inheriting: inspectionMetric("gap", 16))).catalogLayoutTarget(dialogLayoutKey("contentGap"))
             } else {
                 // Message
                 if let message = message {
@@ -287,50 +369,44 @@ private struct ThemedAlertDialogContent: View {
                 // Optional accessory (e.g. "Don't ask again" toggle)
                 if let accessory = accessory {
                     accessory
-                        .padding(.top, 12)
+                        .frame(maxWidth: .infinity, alignment: frameAlignment)
+                        .padding(.top, theme.space.s14)
                 }
 
                 if !inlineButtons.isEmpty {
                     // Divider
-                    Rectangle()
-                        .fill(theme.primaryBorder.opacity(0.3))
-                        .frame(height: 1)
-                        .padding(.top, 16)
+                    ThemeHairlineDivider()
+                        .padding(.top, theme.space.s16)
 
                     // Buttons
                     buttonSection
                 }
             }
         }
-        .padding(.top, 24)
-        .padding(.horizontal, 24)
-        .padding(.bottom, 16)
-        .frame(width: width ?? 340)
-        .background(dialogBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(
-            color: theme.shadowColor.opacity(theme.shadowOpacity * 2.4),
-            radius: 36,
-            x: 0,
-            y: 18
-        )
-        .shadow(
-            color: theme.shadowColor.opacity(theme.shadowOpacity * 1.2),
-            radius: 8,
-            x: 0,
-            y: 2
-        )
+        .padding(.top, dialogLayout("paddingTop", inheriting: inspectionMetric("padding", 24))).catalogLayoutTarget(dialogLayoutKey("paddingTop"))
+        .padding(.horizontal, dialogLayout("paddingX", inheriting: inspectionMetric("padding", 24))).catalogLayoutTarget(dialogLayoutKey("paddingX"))
+        .padding(.bottom, dialogLayout("paddingBottom", inheriting: inspectionMetric("padding", 16))).catalogLayoutTarget(dialogLayoutKey("paddingBottom"))
+        .frame(width: width ?? defaultWidth)
+        // Measured before the flexible frame below, which reports the height
+        // it was offered rather than the content's.
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(key: ThemedAlertCardHeightKey.self, value: geo.size.height)
+            })
+        .frame(minHeight: inspectionMetric("height", 0))
+        .applyIf(inspectionFamily != nil) { $0.environment(\.theme, theme) }
+        .assignedBaseChrome(inspectionFamily ?? 17, fallback: .overlay)
     }
 
     // MARK: - Header Section
 
+    /// Text dialogs read like the app's sheets: a leading-aligned title and
+    /// message. Announcement artwork keeps a centred hero layout.
+    @ViewBuilder
     private var headerSection: some View {
-        VStack(spacing: 12) {
-            if !headerImageNames.isEmpty {
-                // Custom artwork header (announcement-style dialogs). Kept
-                // small and static — no pulsing ring — so it reads as a
-                // friendly mark, not an attention grab.
-                HStack(alignment: .bottom, spacing: 12) {
+        if !headerImageNames.isEmpty {
+            VStack(spacing: theme.space.s12) {
+                HStack(alignment: .bottom, spacing: theme.space.s12) {
                     ForEach(headerImageNames, id: \.self) { name in
                         Image(name, bundle: .module)
                             .resizable()
@@ -341,73 +417,80 @@ private struct ThemedAlertDialogContent: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(headerImageAccessibilityLabel ?? "")
                 .accessibilityHidden(headerImageAccessibilityLabel == nil)
-            } else {
-                iconHeader
+
+                titleText
             }
-
-            // Title
-            Text(LocalizedStringKey(title), bundle: .module)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(theme.primaryText)
-                .multilineTextAlignment(.center)
+        } else {
+            titleText
+                // Clears the corner X, which shares the title row.
+                .padding(.trailing, showsCloseButton ? theme.space.s20 : theme.space.s0)
         }
     }
 
-    private var iconHeader: some View {
-        ZStack {
-            Circle()
-                .fill(iconBackgroundColor.opacity(0.15))
-                .frame(width: 48, height: 48)
-
-            // Pulsing ring for attention
-            Circle()
-                .stroke(iconBackgroundColor.opacity(0.3), lineWidth: 2)
-                .frame(width: 48, height: 48)
-                .scaleEffect(isAppearing ? 1.2 : 1)
-                .opacity(isAppearing ? 0 : 0.8)
-                .animation(
-                    .easeOut(duration: 1.5).repeatForever(autoreverses: false),
-                    value: isAppearing
-                )
-
-            Image(systemName: iconName)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundColor(iconBackgroundColor)
-        }
+    private var titleText: some View {
+        Text(LocalizedStringKey(title), bundle: .module)
+            .textStyle(.heading)
+            .foregroundColor(theme.text.primary)
+            .multilineTextAlignment(textAlignment)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: frameAlignment)
     }
+
+    /// True when the header is just the title (no artwork).
+    private var titleLeadsHeader: Bool {
+        headerImageNames.isEmpty
+    }
+
+    private var textAlignment: TextAlignment { titleLeadsHeader ? .leading : .center }
+    private var frameAlignment: Alignment { titleLeadsHeader ? .leading : .center }
 
     // MARK: - Message Section
 
     private func messageSection(_ message: String) -> some View {
         Text(message)
-            .font(.system(size: 13))
-            .foregroundColor(theme.secondaryText)
-            .multilineTextAlignment(.center)
+            .textStyle(.bodySmall)
+            .foregroundColor(theme.text.secondary)
+            .multilineTextAlignment(textAlignment)
             .lineSpacing(2)
-            .padding(.top, 8)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: frameAlignment)
+            .padding(.top, theme.space.s6)
     }
 
     // MARK: - Button Section
 
     private var buttonSection: some View {
         let inline = inlineButtons
+        let primaryTitle = AlertButtonConfig.defaultTitle(in: inline)
         return Group {
-            if inline.count <= 2 {
-                HStack(spacing: 12) {
-                    ForEach(Array(inline.enumerated()), id: \.element.title) { idx, button in
-                        alertButton(button, isPrimary: idx == inlinePrimaryIndex)
+            if let footer = footerLayout {
+                // The sheet footer's shape: the destructive action alone on
+                // the leading edge, away from the commit pair.
+                HStack(spacing: theme.space.s8) {
+                    alertButton(footer.destructive, isPrimary: false)
+                    Spacer(minLength: theme.space.s16)
+                    ForEach(footer.trailing, id: \.title) { button in
+                        alertButton(button, isPrimary: button.role == nil)
+                    }
+                }
+            } else if inline.count <= 2 {
+                // Sheet-footer order: Cancel, then the commit action on the
+                // trailing edge.
+                HStack(spacing: theme.space.s8) {
+                    Spacer(minLength: theme.space.s0)
+                    ForEach(inline.filter { $0.role == .cancel } + inline.filter { $0.role != .cancel }, id: \.title) { button in
+                        alertButton(button, isPrimary: button.title == primaryTitle)
                     }
                 }
             } else {
-                VStack(spacing: 10) {
-                    ForEach(Array(inline.enumerated()), id: \.element.title) { idx, button in
-                        alertButton(button, isPrimary: idx == inlinePrimaryIndex)
+                VStack(spacing: theme.space.s8) {
+                    ForEach(inline, id: \.title) { button in
+                        alertButton(button, isPrimary: button.title == primaryTitle, fillsWidth: true)
                     }
                 }
             }
         }
-        .padding(.top, 16)
+        .padding(.top, theme.space.s16)
     }
 
     /// Buttons rendered inline. When the close icon is shown, the cancel
@@ -417,135 +500,68 @@ private struct ThemedAlertDialogContent: View {
         return buttons.filter { $0.role != .cancel }
     }
 
-    private var inlinePrimaryIndex: Int {
-        if showsCloseButton { return -1 }
-        return inlineButtons.firstIndex { $0.role == nil }
-            ?? inlineButtons.firstIndex { $0.role == .destructive }
-            ?? 0
+    /// Cancel, a safer commit action and a destructive one ("Archive
+    /// instead" beside "Delete") lay out as one footer row: the destructive
+    /// action leading, Cancel then the commit action trailing.
+    private var footerLayout: (destructive: AlertButtonConfig, trailing: [AlertButtonConfig])? {
+        let inline = inlineButtons
+        guard inline.count == 3,
+            let destructive = inline.first(where: { $0.role == .destructive }),
+            let cancel = inline.first(where: { $0.role == .cancel }),
+            let primary = inline.first(where: { $0.role == nil })
+        else { return nil }
+        return (destructive, [cancel, primary])
+    }
+
+    /// Wide enough for the footer row's three labels on one line.
+    private var defaultWidth: CGFloat {
+        footerLayout == nil ? 380 : SettingsSheetWidth.compact
     }
 
     private func closeButton(_ cancel: AlertButtonConfig) -> some View {
-        Button {
+        SettingsIconButton("xmark", help: cancel.title, size: .compact) {
             dismissWithAnimation { cancel.action() }
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(theme.secondaryText)
-                .frame(width: 22, height: 22)
-                .background(
-                    Circle().fill(theme.tertiaryBackground.opacity(0.6))
-                )
-                .overlay(
-                    Circle().stroke(theme.cardBorder, lineWidth: 1)
-                )
         }
-        .buttonStyle(PlainButtonStyle())
         // Cancel was promoted to the corner X, so it carries the Esc
         // shortcut here instead of in the inline row.
         .keyboardShortcut(.cancelAction)
-        .help(Text(cancel.title))
     }
 
-    private func alertButton(_ config: AlertButtonConfig, isPrimary: Bool) -> some View {
-        let isHovered = hoveredButton == config.title
+    private func alertButton(_ config: AlertButtonConfig, isPrimary: Bool, fillsWidth: Bool = false) -> some View {
         let isDestructive = config.role == .destructive
         // Return activates the primary action; Esc activates cancel.
         // `keyboardShortcut(nil)` is a no-op for the remaining buttons.
         let shortcut: KeyboardShortcut? =
-            isPrimary
+            isPrimary && config.role == nil
             ? .defaultAction
             : (config.role == .cancel ? .cancelAction : nil)
 
+        // A destructive action stays red even when a safer action owns Return.
+        let role: SettingsButtonRole = isDestructive ? .destructive : (isPrimary ? .primary : .secondary)
         return Button {
             dismissWithAnimation { config.action() }
         } label: {
             Text(config.title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(buttonTextColor(isPrimary: isPrimary))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(buttonBackground(isPrimary: isPrimary, isDestructive: isDestructive, isHovered: isHovered))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(buttonBorderColor(isPrimary: isPrimary, isHovered: isHovered), lineWidth: 1)
-                )
+                .frame(maxWidth: fillsWidth ? .infinity : nil)
         }
-        .buttonStyle(PlainButtonStyle())
+        .assignedSettingsButtonStyle(role)
         .keyboardShortcut(shortcut)
-        .scaleEffect(isHovered ? 1.02 : 1.0)
-        .animation(.easeInOut(duration: 0.15), value: isHovered)
-        .onHover { hovering in
-            hoveredButton = hovering ? config.title : nil
-        }
+        .allowsWindowActivationEvents(false)
     }
 
-    // MARK: - Styling Helpers
-
-    private var dialogBackground: some View {
-        ZStack {
-            ThemedGlassSurface(cornerRadius: 16)
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(cardGradient)
-        }
-    }
-
-    private var cardGradient: LinearGradient {
-        let topOpacity = theme.isDark ? 0.85 : 0.9
-        let bottomOpacity = theme.isDark ? 0.8 : 0.85
-        return LinearGradient(
-            colors: [theme.cardBackground.opacity(topOpacity), theme.cardBackground.opacity(bottomOpacity)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    private var iconName: String {
-        hasDestructiveButton ? "exclamationmark.triangle.fill" : "questionmark.circle.fill"
-    }
-
-    private var iconBackgroundColor: Color {
-        hasDestructiveButton ? theme.warningColor : theme.accentColor
-    }
+    // MARK: - Helpers
 
     private var cancelButton: AlertButtonConfig? {
         buttons.first { $0.role == .cancel }
     }
 
-    private var primaryButtonIndex: Int {
-        buttons.firstIndex { $0.role == nil }
-            ?? buttons.firstIndex { $0.role == .destructive }
-            ?? 0
-    }
-
-    private var hasDestructiveButton: Bool {
-        buttons.contains { $0.role == .destructive }
-    }
-
-    private func buttonTextColor(isPrimary: Bool) -> Color {
-        isPrimary ? (theme.isDark ? theme.primaryBackground : .white) : theme.primaryText
-    }
-
-    private func buttonBackground(isPrimary: Bool, isDestructive: Bool, isHovered: Bool) -> some ShapeStyle {
-        let hoverOpacity = isHovered ? 0.9 : 1.0
-        if isPrimary {
-            let color = isDestructive ? theme.errorColor : theme.accentColor
-            return AnyShapeStyle(color.opacity(hoverOpacity))
-        }
-        return AnyShapeStyle(theme.tertiaryBackground.opacity(isHovered ? 0.8 : 0.5))
-    }
-
-    private func buttonBorderColor(isPrimary: Bool, isHovered: Bool) -> Color {
-        isPrimary ? .clear : (isHovered ? theme.primaryBorder : theme.cardBorder)
-    }
-
     // MARK: - Dismiss Animation
 
     private func dismissWithAnimation(completion: @escaping () -> Void) {
-        withAnimation(theme.springAnimation(responseMultiplier: 0.8)) {
+        withAnimation(theme.motion.springAnimation(responseMultiplier: 0.8)) {
             isAppearing = false
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + theme.animationDurationMedium) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + theme.motion.durationStandard) {
             completion()
             onDismiss()
         }
@@ -647,9 +663,18 @@ private struct ThemedAlertPresenterModifier: ViewModifier {
     }
 }
 
+/// Height of the alert card a `ThemedAlertHost` is showing. A host overlaid
+/// on a view sized to its own content clips a taller card; that view reads
+/// this to grow while the alert is up.
+struct ThemedAlertCardHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 /// Host view that renders the active alert as a global overlay.
 @MainActor
 public struct ThemedAlertHost: View {
+    @Environment(\.theme) private var theme
     @ObservedObject private var center = ThemedAlertCenter.shared
     let scope: ThemedAlertScope
 
@@ -658,8 +683,14 @@ public struct ThemedAlertHost: View {
     }
 
     public var body: some View {
+        let stack = center.stack(for: scope)
+        let topId = stack.last?.id
         ZStack {
-            if let request = center.active(for: scope) {
+            // Bottom first, so a nested alert (delete confirmation, export
+            // chooser) draws over the container dialog that raised it —
+            // each card brings its own dim, which reads as the container
+            // receding behind the modal. Only the top card takes clicks.
+            ForEach(stack) { request in
                 ThemedAlertDialogContent(
                     title: request.title,
                     message: request.message,
@@ -671,6 +702,7 @@ public struct ThemedAlertHost: View {
                     customContent: request.customContent,
                     width: request.width,
                     presentationStyle: .window,
+                    inspectionFamily: request.inspectionFamily,
                     onDismiss: { request.onDismiss() }
                 )
                 // Identity-key by request so a replacement alert gets a
@@ -681,23 +713,53 @@ public struct ThemedAlertHost: View {
                 // (observed live: the PII-model download progress alert
                 // was invisible after Install replaced the ask alert).
                 .id(request.id)
+                // The host is attached as an `.overlay` AFTER the root's
+                // `.themedAlertScope(...)`, so nothing inside the card
+                // inherits that scope. Custom content that reads
+                // `@Environment(\.themedAlertScope)` (e.g. the History
+                // dialog's session rows) would otherwise present its own
+                // alerts into `.unspecified`, which no host renders — the
+                // row's Delete confirmation and Export chooser silently
+                // went nowhere. Stamp the host's scope so nested alerts
+                // land in this window.
+                .themedAlertScope(scope)
+                .allowsHitTesting(request.id == topId)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(center.active(for: scope) != nil)
+        .allowsHitTesting(topId != nil)
         .animation(
-            .spring(response: 0.35, dampingFraction: 0.85),
-            value: center.active(for: scope)?.id
+            theme.motion.springAnimation,
+            value: topId
         )
+    }
+}
+
+/// Gives a sheet its own alert layer. A sheet inherits the window's scope,
+/// whose host draws on the window behind the sheet, so its alerts would be
+/// hidden.
+private struct ThemedAlertSheetHostModifier: ViewModifier {
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .themedAlertScope(.sheet(id))
+            .overlay(ThemedAlertHost(scope: .sheet(id)))
     }
 }
 
 // MARK: - View Extension
 
 extension View {
+    /// Attach at the root of a sheet so `.window` alerts raised inside it
+    /// show over the sheet.
+    func themedAlertSheetHost() -> some View {
+        modifier(ThemedAlertSheetHostModifier())
+    }
+
     /// Present a themed alert dialog with glass effects and spring animations.
     /// Supports 1–3 (or more) buttons; when 3+, buttons stack vertically for better ergonomics.
-    /// `width` overrides the standard 340pt dialog width (honoured by the
+    /// `width` overrides the standard 380pt dialog width (honoured by the
     /// `.contained` style only) — use when button labels would otherwise wrap.
     @ViewBuilder
     func themedAlert(
@@ -790,7 +852,7 @@ private extension View {
     struct ThemedAlertDialog_Previews: PreviewProvider {
         static var previews: some View {
             ZStack {
-                Color.gray.opacity(0.3)
+                CustomizableTheme.dark().text.tertiary
                     .ignoresSafeArea()
 
                 ThemedAlertDialogContent(

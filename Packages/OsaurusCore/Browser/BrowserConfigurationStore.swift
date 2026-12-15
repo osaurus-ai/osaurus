@@ -16,15 +16,22 @@ public struct BrowserConfiguration: Codable, Sendable, Equatable {
     /// One-time marker: the launch sweep that copies `osaurus.browser`
     /// plugin profile UUIDs out of the Keychain has already run.
     public var pluginProfilesMigrated: Bool
+    /// Max Steps per Run: the default and the ceiling for one run's step cap
+    /// (`DelegatedStepLimit.range`).
+    public var maxStepsPerRun: Int
 
-    public init(pluginProfilesMigrated: Bool = false) {
+    public init(pluginProfilesMigrated: Bool = false, maxStepsPerRun: Int = DelegatedStepLimit.defaultValue) {
         self.pluginProfilesMigrated = pluginProfilesMigrated
+        self.maxStepsPerRun = DelegatedStepLimit.clamp(maxStepsPerRun)
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         pluginProfilesMigrated =
             try container.decodeIfPresent(Bool.self, forKey: .pluginProfilesMigrated) ?? false
+        maxStepsPerRun = DelegatedStepLimit.clamp(
+            try container.decodeIfPresent(Int.self, forKey: .maxStepsPerRun) ?? DelegatedStepLimit.defaultValue
+        )
     }
 }
 

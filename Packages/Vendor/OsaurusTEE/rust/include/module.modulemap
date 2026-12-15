@@ -1,0 +1,4 @@
+framework module OsaurusTEEFFI {
+    umbrella header "OsaurusTEEFFI.h"
+    export *
+}

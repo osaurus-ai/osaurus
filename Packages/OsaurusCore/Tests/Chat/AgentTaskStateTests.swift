@@ -295,6 +295,35 @@ struct AgentTaskStateTests {
         )
     }
 
+    /// Raptor-0.6-4B puts `path` inside every `edits` entry (or sends
+    /// `edits` as a JSON string). `FileEditTool` hoists it before validation
+    /// and the edit lands; the state machine sees the raw call and must
+    /// invalidate the same file, or the verify-read replays pre-edit content
+    /// (post4 `edit-pptx-in-place`: "repeated reads continue to show the
+    /// original content").
+    @Test func dedupe_perEntryPathEditInvalidatesRead() {
+        for editArgs in [
+            #"{"dry_run":"false","edits":[{"old_string":"a","new_string":"b","path":"deck.pptx"},{"old_string":"c","new_string":"d","path":"./deck.pptx"}]}"#,
+            #"{"edits":"[{\"old_string\": \"a\", \"new_string\": \"b\", \"path\": \"deck.pptx\"}]"}"#,
+            #"{"edits":[{"op":"fill_form","fields":{"Name":"Ada"},"path":"deck.pptx"}]}"#,
+        ] {
+            let state = AgentTaskState()
+            state.record(
+                name: "file_read", argsJSON: #"{"mode":"content","path":"deck.pptx"}"#,
+                result: fileContentEnvelope(path: "deck.pptx", text: "before"))
+            #expect(state.isDuplicate(name: "file_read", argsJSON: #"{"mode":"content","path":"deck.pptx"}"#))
+            state.record(name: "file_edit", argsJSON: editArgs, result: ToolEnvelope.success(tool: "file_edit", text: "edited"))
+            #expect(
+                state.heldResult(name: "file_read", argsJSON: #"{"mode":"content","path":"deck.pptx"}"#) == nil,
+                "the verify-read after \(editArgs) must re-execute")
+        }
+        // Entries naming different files resolve to no single target.
+        #expect(
+            AgentTaskState.sharedEntryPath(["edits": [["path": "a.txt", "old_string": "x", "new_string": "y"], ["path": "b.txt", "old_string": "x", "new_string": "y"]]])
+                == nil)
+        #expect(AgentTaskState.sharedEntryPath(["edits": [["old_string": "x", "new_string": "y"]]]) == nil)
+    }
+
     @Test func replay_isVerbatimNotCollapsed() {
         let state = AgentTaskState()
         // A long listing whose ContextBudget summary would be much shorter.
@@ -391,6 +420,132 @@ struct AgentTaskStateTests {
         #expect(state.nextStepBias()?.contains("file_search") == true)
     }
 
+    // MARK: - Truncated-read continuation budget
+
+    /// Under the limit the continuation steer is unchanged: it names the exact
+    /// resume range so the model can finish the file (issue #2098's fix).
+    @Test func bias_partialReadSteersContinuationUnderLimit() {
+        let state = AgentTaskState()
+        state.record(
+            name: "file_read",
+            argsJSON: #"{"path":"big.md","start_line":1}"#,
+            result: partialFileEnvelope(path: "big.md", nextStart: 101, nextEnd: 600)
+        )
+        let bias = state.nextStepBias() ?? ""
+        #expect(bias.contains("call `file_read` again"))
+        #expect(bias.contains(#""start_line": 101"#))
+    }
+
+    /// Each continuation costs an agent iteration, so a file that stays
+    /// truncated cannot keep buying them: past the limit the instruction
+    /// switches. Critically it must NOT go silent — silence is what let a
+    /// truncated render be reviewed as the whole file (#2098) — so the bounded
+    /// notice still requires the model to disclose the partial read.
+    @Test func bias_partialReadSwitchesToBoundedNoticeAtLimit() {
+        let state = AgentTaskState()
+        for step in 0...2 {
+            state.record(
+                name: "file_read",
+                argsJSON: #"{"path":"big.md","start_line":\#(step * 100 + 1)}"#,
+                result: partialFileEnvelope(
+                    path: "big.md",
+                    nextStart: (step + 1) * 100 + 1,
+                    nextEnd: 600
+                )
+            )
+        }
+        let bias = state.nextStepBias() ?? ""
+        #expect(bias.contains("Stop re-reading this file"))
+        #expect(bias.contains("state explicitly"))
+        #expect(bias.contains("only read part"))
+        // The whole point of the bound: it stops asking for another read.
+        #expect(!bias.contains("call `file_read` again"))
+    }
+
+    /// The budget is per file. A second file that gets truncated must still
+    /// earn its own continuations rather than inheriting the first file's
+    /// exhausted budget.
+    @Test func bias_partialReadBudgetIsPerPath() {
+        let state = AgentTaskState()
+        for step in 0...2 {
+            state.record(
+                name: "file_read",
+                argsJSON: #"{"path":"big.md","start_line":\#(step * 100 + 1)}"#,
+                result: partialFileEnvelope(
+                    path: "big.md",
+                    nextStart: (step + 1) * 100 + 1,
+                    nextEnd: 600
+                )
+            )
+        }
+        #expect(state.nextStepBias()?.contains("Stop re-reading this file") == true)
+
+        state.record(
+            name: "file_read",
+            argsJSON: #"{"path":"other.md","start_line":1}"#,
+            result: partialFileEnvelope(path: "other.md", nextStart: 101, nextEnd: 400)
+        )
+        let bias = state.nextStepBias() ?? ""
+        #expect(bias.contains("other.md"))
+        #expect(bias.contains("call `file_read` again"))
+    }
+
+    /// A read that comes back whole means the file was finished, so its
+    /// continuation budget is released — a later truncated read of the same
+    /// path starts over instead of landing straight on the bounded notice.
+    @Test func bias_completeReadReleasesPartialReadBudget() {
+        let state = AgentTaskState()
+        for step in 0...2 {
+            state.record(
+                name: "file_read",
+                argsJSON: #"{"path":"big.md","start_line":\#(step * 100 + 1)}"#,
+                result: partialFileEnvelope(
+                    path: "big.md",
+                    nextStart: (step + 1) * 100 + 1,
+                    nextEnd: 600
+                )
+            )
+        }
+        #expect(state.nextStepBias()?.contains("Stop re-reading this file") == true)
+
+        state.record(
+            name: "file_read",
+            argsJSON: #"{"path":"big.md","start_line":400}"#,
+            result: fileContentEnvelope(path: "big.md")
+        )
+        state.record(
+            name: "file_read",
+            argsJSON: #"{"path":"big.md","start_line":1,"end_line":50}"#,
+            result: partialFileEnvelope(path: "big.md", nextStart: 51, nextEnd: 600)
+        )
+        #expect(state.nextStepBias()?.contains("call `file_read` again") == true)
+    }
+
+    /// The budget is per user message: a new send starts with a full one.
+    @Test func bias_partialReadBudgetResetsPerMessage() {
+        let state = AgentTaskState()
+        for step in 0...2 {
+            state.record(
+                name: "file_read",
+                argsJSON: #"{"path":"big.md","start_line":\#(step * 100 + 1)}"#,
+                result: partialFileEnvelope(
+                    path: "big.md",
+                    nextStart: (step + 1) * 100 + 1,
+                    nextEnd: 600
+                )
+            )
+        }
+        #expect(state.nextStepBias()?.contains("Stop re-reading this file") == true)
+
+        state.beginMessage()
+        state.record(
+            name: "file_read",
+            argsJSON: #"{"path":"big.md","start_line":1}"#,
+            result: partialFileEnvelope(path: "big.md", nextStart: 101, nextEnd: 600)
+        )
+        #expect(state.nextStepBias()?.contains("call `file_read` again") == true)
+    }
+
     @Test func bias_fileContentHasNoNudge() {
         let state = AgentTaskState()
         state.record(
@@ -401,26 +556,39 @@ struct AgentTaskStateTests {
         #expect(state.nextStepBias() == nil)
     }
 
-    @Test func bias_oversizedFileWriteRequiresChunkedAppendRecovery() {
+    /// `file_write` no longer declares a `content` length, so a single
+    /// `must contain at most` rejection (which can now only come from a
+    /// foreign MCP/plugin schema) gets no special "split into chunks"
+    /// coaching — and a second consecutive rejection of the same tool
+    /// reaches the ordinary argument-rejection notice that tells the model
+    /// to stop guessing and either fix the arguments or report to the user.
+    @Test func bias_repeatedInvalidArgsSurfacesStopRetryingNotice() {
         let state = AgentTaskState()
+        let rejection = ToolEnvelope.failure(
+            kind: .invalidArgs,
+            message: "Property 'content' must contain at most 30000 characters (got 34172).",
+            field: "content",
+            expected: "at most 30000 characters",
+            tool: "file_write",
+            retryable: false
+        )
         state.record(
             name: "file_write",
-            argsJSON: #"{"path":"index.html","content":"oversized"}"#,
-            result: ToolEnvelope.failure(
-                kind: .invalidArgs,
-                message: "Property 'content' must contain at most 30000 characters (got 32000).",
-                field: "content",
-                expected: "at most 30000 characters",
-                tool: "file_write",
-                retryable: true
-            )
+            argsJSON: #"{"path":"report.docx","content":"oversized"}"#,
+            result: rejection
         )
+        #expect(state.nextStepBias() == nil)
 
+        state.record(
+            name: "file_write",
+            argsJSON: #"{"path":"report.docx","content":"oversized"}"#,
+            result: rejection
+        )
         let bias = state.nextStepBias() ?? ""
-        #expect(bias.contains("did not execute"))
-        #expect(bias.contains("Do not regenerate another complete oversized payload"))
-        #expect(bias.contains("\(WorkspaceToolContract.recommendedWriteChunkCharacters)"))
-        #expect(bias.contains(#"mode: "append""#))
+        #expect(bias.contains("rejected your arguments 2 times in a row"))
+        #expect(bias.contains("must contain at most 30000 characters"))
+        #expect(bias.contains("tell the user plainly what is missing"))
+        #expect(!bias.contains("Do not regenerate another complete oversized payload"))
     }
 
     @Test func bias_runnableWriteRequiresVerificationAndExplainsTruncatedDiff() {
@@ -452,6 +620,77 @@ struct AgentTaskStateTests {
         #expect(bias.contains("Do not rewrite the whole file"))
         #expect(bias.contains("proves persistence, not that runnable code works"))
         #expect(bias.contains("shell_run"))
+        state.biasDelivered()
+
+        // A second edit to the same path with the same truncation state does
+        // not re-emit the identical ~70-token reminder.
+        state.record(
+            name: "file_edit",
+            argsJSON: #"{"path":"./minesweeper.html","old_string":"y","new_string":"z"}"#,
+            result: result
+        )
+        #expect(state.nextStepBias() == nil)
+
+        // A different file still gets its own verification reminder.
+        let otherResult = ToolEnvelope.success(
+            tool: "file_edit",
+            result: [
+                "kind": "workspace_write_result",
+                "path": "solver.py",
+                "applied": true,
+                "dry_run": false,
+                "verification": ["status": "not_run"],
+            ] as [String: Any]
+        )
+        state.record(
+            name: "file_edit",
+            argsJSON: #"{"path":"solver.py","old_string":"a","new_string":"b"}"#,
+            result: otherResult
+        )
+        #expect(state.nextStepBias()?.contains("solver.py") == true)
+        state.biasDelivered()
+
+        // After beginMessage, the first file can emit again.
+        state.beginMessage()
+        state.record(
+            name: "file_edit",
+            argsJSON: #"{"path":"minesweeper.html","old_string":"z","new_string":"w"}"#,
+            result: result
+        )
+        #expect(state.nextStepBias()?.contains("minesweeper.html") == true)
+    }
+
+    /// F7: two edits in one batch used to keep only the last reminder and
+    /// spend the first file's key unseen. Each now reaches the model once.
+    @Test func bias_batchOfRunnableEditsDeliversEachReminderOnce() {
+        let state = AgentTaskState()
+        func edit(_ path: String) {
+            state.record(
+                name: "file_edit",
+                argsJSON: #"{"path":"\#(path)","old_string":"a","new_string":"b"}"#,
+                result: ToolEnvelope.success(
+                    tool: "file_edit",
+                    result: [
+                        "kind": "workspace_write_result", "path": path, "applied": true,
+                        "dry_run": false, "verification": ["status": "not_run"],
+                    ] as [String: Any]
+                )
+            )
+        }
+        edit("a.py")
+        edit("b.py")
+
+        // The surface stages one bias per step; an undelivered one is offered again.
+        #expect(state.nextStepBias()?.contains("`a.py`") == true)
+        #expect(state.nextStepBias()?.contains("`a.py`") == true)
+        state.biasDelivered()
+        #expect(state.nextStepBias()?.contains("`b.py`") == true)
+        state.biasDelivered()
+        #expect(state.nextStepBias() == nil)
+
+        // A later edit to an already-reminded file stays quiet.
+        edit("a.py")
+        #expect(state.nextStepBias() == nil)
     }
 
     @Test func bias_plainTextWriteWithoutVerificationMetadataHasNoNudge() {
@@ -1014,7 +1253,16 @@ struct AgentTaskStateTests {
         let replay = try #require(
             state.heldResult(name: "search_and_extract", argsJSON: extractionArgs)
         )
-        #expect(replay == extractionFailure)
+        // The replay is the held failure marked as a cached replay: the
+        // original fields and message survive, plus `cached_replay: true`,
+        // the replay count, and a message prefix saying no new network
+        // request was made — so the transcript itself cannot read as a retry.
+        #expect(replay != extractionFailure)
+        #expect(replay.contains("\"cached_replay\":true"))
+        #expect(replay.contains("\"cached_replay_count\":1"))
+        #expect(replay.contains("Cached replay of the identical earlier attempt (no new network request was made). "))
+        #expect(replay.contains("do not claim these pages were read"))
+        #expect(replay.contains("\"extraction_failed_count\":1"))
         #expect(state.lastReplayNotice?.contains("was NOT re-executed") == true)
     }
 
@@ -1328,6 +1576,22 @@ struct AgentTaskStateTests {
         )
     }
 
+    @Test func fileUndoInvalidatesRestoredReadsButKeepsUnrelatedReads() {
+        let state = AgentTaskState()
+        let restoredArgs = #"{"path":"./ops.xlsx","mode":"structure"}"#
+        let otherArgs = #"{"path":"other.xlsx","mode":"structure"}"#
+        let stale = ToolEnvelope.success(tool: "file_read", result: ["cells": ["C9: old total"]])
+        state.record(name: "file_read", argsJSON: restoredArgs, result: stale)
+        state.record(name: "file_read", argsJSON: otherArgs, result: stale)
+        state.record(
+            name: "file_undo", argsJSON: #"{"operation_id":"saved-operation"}"#,
+            result: ToolEnvelope.success(tool: "file_undo", result: [
+                "undone_count": 1, "undone": [["path": "ops.xlsx"]],
+            ] as [String: Any]))
+        #expect(state.heldResult(name: "file_read", argsJSON: restoredArgs) == nil)
+        #expect(state.heldResult(name: "file_read", argsJSON: otherArgs) == stale)
+    }
+
     @Test func fileUndoClearsOnlyAffectedEditSnapshot() {
         let state = AgentTaskState()
         state.record(
@@ -1448,5 +1712,355 @@ struct AgentTaskStateTests {
         state.record(name: "image", argsJSON: #"{"prompt":"make a red cube"}"#, result: envelope)
 
         #expect(state.nextStepBias() == nil)
+    }
+
+    // MARK: - Knowledge tools
+
+    /// The knowledge trio participates in dedupe replay like the workspace
+    /// tools: an identical re-issue replays the exact prior envelope instead
+    /// of re-executing (observed live: identical knowledge steps re-executed
+    /// at ~14s each on an 8B with zero dedupe).
+    @Test func knowledge_identicalSearchReadAndListAreHeld() {
+        let state = AgentTaskState()
+
+        let searchArgs = #"{"query":"deployment runbook"}"#
+        let searchEnv = ToolEnvelope.success(
+            tool: "search_knowledge", text: "Found 2 knowledge excerpt(s)")
+        state.record(name: "search_knowledge", argsJSON: searchArgs, result: searchEnv)
+        #expect(AgentTaskState.isReplayEligible(name: "search_knowledge"))
+        #expect(state.heldResult(name: "search_knowledge", argsJSON: searchArgs) == searchEnv)
+
+        let readArgs = #"{"path":"usage/how-to-deploy.md"}"#
+        let readEnv = ToolEnvelope.success(
+            tool: "read_knowledge", text: "# How to deploy\n...")
+        state.record(name: "read_knowledge", argsJSON: readArgs, result: readEnv)
+        #expect(state.heldResult(name: "read_knowledge", argsJSON: readArgs) == readEnv)
+
+        let listArgs = #"{"collection":"ops"}"#
+        let listEnv = ToolEnvelope.success(
+            tool: "list_knowledge", text: "Found 3 knowledge document(s)")
+        state.record(name: "list_knowledge", argsJSON: listArgs, result: listEnv)
+        #expect(state.heldResult(name: "list_knowledge", argsJSON: listArgs) == listEnv)
+
+        // A different query is a different call — never held.
+        #expect(
+            state.heldResult(
+                name: "search_knowledge", argsJSON: #"{"query":"alerts"}"#) == nil)
+    }
+
+    /// `read_knowledge` not_found is deterministic on an unchanged store: the
+    /// held error replays (with the escalation notice) instead of re-reading.
+    @Test func knowledge_readNotFoundHeldErrorReplays() {
+        let state = AgentTaskState()
+        let args = #"{"path":"usage/missing.md"}"#
+        let err = ToolEnvelope.failure(
+            kind: .notFound,
+            message: "No knowledge document at `usage/missing.md`.",
+            tool: "read_knowledge"
+        )
+        state.record(name: "read_knowledge", argsJSON: args, result: err)
+        #expect(state.heldResult(name: "read_knowledge", argsJSON: args) == err)
+        #expect(state.lastReplayNotice?.contains("read_knowledge") == true)
+        // A different document path is a different call — not held.
+        #expect(state.heldResult(name: "read_knowledge", argsJSON: #"{"path":"other.md"}"#) == nil)
+    }
+
+    /// A knowledge write invalidates knowledge SEARCH/LIST wholesale (their
+    /// results span many documents) and the held read/error of each written
+    /// path — while a fresh read of an untouched document stays held.
+    @Test func knowledge_writeInvalidatesSearchListAndWrittenReads() {
+        let state = AgentTaskState()
+        let searchArgs = #"{"query":"deploy"}"#
+        let listArgs = #"{"collection":"ops"}"#
+        let readArgs = #"{"path":"usage/how-to-deploy.md"}"#
+        let otherReadArgs = #"{"path":"reference/alerts.md"}"#
+        state.record(
+            name: "search_knowledge", argsJSON: searchArgs,
+            result: ToolEnvelope.success(tool: "search_knowledge", text: "excerpts"))
+        state.record(
+            name: "list_knowledge", argsJSON: listArgs,
+            result: ToolEnvelope.success(tool: "list_knowledge", text: "documents"))
+        state.record(
+            name: "read_knowledge", argsJSON: readArgs,
+            result: ToolEnvelope.success(tool: "read_knowledge", text: "old content"))
+        state.record(
+            name: "read_knowledge", argsJSON: otherReadArgs,
+            result: ToolEnvelope.success(tool: "read_knowledge", text: "alerts"))
+
+        // Batch write shape: `documents[].path`, no top-level `path`.
+        state.record(
+            name: "write_knowledge",
+            argsJSON:
+                #"{"documents":[{"path":"usage/how-to-deploy.md","content":"new content"}]}"#,
+            result: ToolEnvelope.success(tool: "write_knowledge", text: "written")
+        )
+
+        #expect(
+            state.heldResult(name: "search_knowledge", argsJSON: searchArgs) == nil,
+            "a knowledge write must stale knowledge search results")
+        #expect(
+            state.heldResult(name: "list_knowledge", argsJSON: listArgs) == nil,
+            "a knowledge write must stale knowledge listings")
+        #expect(
+            state.heldResult(name: "read_knowledge", argsJSON: readArgs) == nil,
+            "the verify-read of a written document must re-execute")
+        #expect(
+            state.heldResult(name: "read_knowledge", argsJSON: otherReadArgs) != nil,
+            "a read of an untouched document stays fresh — invalidation is per path")
+    }
+
+    /// Regression check for the 0.24.7 "listing truncated at 50" report:
+    /// the #2632 dedupe keys on the FULL canonical argument set, so paging
+    /// `list_knowledge` with a different `offset` (or a different `limit`)
+    /// is a different call and is executed, never replayed as the first
+    /// page. Only a byte-identical re-issue is held.
+    @Test func knowledge_pagedListingIsNotReplayed() {
+        let state = AgentTaskState()
+        let page0 = #"{"collection":"Obsidian Vault","limit":100,"offset":0}"#
+        let env0 = ToolEnvelope.success(
+            tool: "list_knowledge", text: "Found 312 knowledge document(s) in total; showing 1–100")
+        state.record(name: "list_knowledge", argsJSON: page0, result: env0)
+        #expect(state.heldResult(name: "list_knowledge", argsJSON: page0) == env0)
+        // Same page, keys reordered → same call → replayed.
+        #expect(
+            state.heldResult(
+                name: "list_knowledge",
+                argsJSON: #"{"offset":0,"limit":100,"collection":"Obsidian Vault"}"#) == env0)
+        // Next page → not held.
+        #expect(
+            state.heldResult(
+                name: "list_knowledge",
+                argsJSON: #"{"collection":"Obsidian Vault","limit":100,"offset":100}"#) == nil)
+        // Larger limit → not held.
+        #expect(
+            state.heldResult(
+                name: "list_knowledge",
+                argsJSON: #"{"collection":"Obsidian Vault","limit":500,"offset":0}"#) == nil)
+        // A string limit ("20") is a different signature from the integer:
+        // never confused with a held integer call.
+        let intArgs = #"{"limit":20}"#
+        state.record(
+            name: "list_knowledge", argsJSON: intArgs,
+            result: ToolEnvelope.success(tool: "list_knowledge", text: "20 rows"))
+        #expect(state.heldResult(name: "list_knowledge", argsJSON: #"{"limit":"20"}"#) == nil)
+    }
+
+    /// `write_knowledge` creating the missing document clears the held
+    /// not_found so the identical read re-executes (and can now succeed).
+    @Test func knowledge_writeClearsHeldNotFoundForWrittenPath() {
+        let state = AgentTaskState()
+        let args = #"{"path":"usage/new.md"}"#
+        let err = ToolEnvelope.failure(
+            kind: .notFound,
+            message: "No knowledge document at `usage/new.md`.",
+            tool: "read_knowledge"
+        )
+        state.record(name: "read_knowledge", argsJSON: args, result: err)
+        #expect(state.heldResult(name: "read_knowledge", argsJSON: args) == err)
+
+        state.record(
+            name: "write_knowledge",
+            argsJSON: #"{"documents":[{"path":"usage/new.md","content":"doc body"}]}"#,
+            result: ToolEnvelope.success(tool: "write_knowledge", text: "written")
+        )
+        #expect(
+            state.heldResult(name: "read_knowledge", argsJSON: args) == nil,
+            "the write may have created the document — the read must re-execute")
+    }
+
+    // MARK: - Dynamic-tool same-name run
+
+    /// Four consecutive calls to one DYNAMIC (MCP/plugin) tool with varying
+    /// arguments stage the advisory; three do not. Mirrors the observed
+    /// Raptor 8B loop on `underwriting_underwriter_activity`.
+    @Test func dynamicRun_fourVariedCallsAdviseThreeDoNot() {
+        let state = AgentTaskState()
+        state.dynamicToolClassifier = { $0 == "underwriting_underwriter_activity" }
+        for n in 1 ... 3 {
+            state.record(
+                name: "underwriting_underwriter_activity",
+                argsJSON: #"{"query":"variation \#(n)"}"#,
+                result: ToolEnvelope.success(
+                    tool: "underwriting_underwriter_activity", text: "rows")
+            )
+            #expect(state.nextStepBias() == nil, "call \(n) is still legitimate querying")
+        }
+        state.record(
+            name: "underwriting_underwriter_activity",
+            argsJSON: #"{"query":"variation 4"}"#,
+            result: ToolEnvelope.success(
+                tool: "underwriting_underwriter_activity", text: "rows")
+        )
+        let bias = state.nextStepBias() ?? ""
+        #expect(bias.contains("underwriting_underwriter_activity"))
+        #expect(bias.contains("varying arguments"))
+    }
+
+    /// Any interleaved different tool resets the run — alternating tools are
+    /// work, consecutive varied calls to ONE dynamic name are the signal.
+    @Test func dynamicRun_interleavedToolResets() {
+        let state = AgentTaskState()
+        state.dynamicToolClassifier = { $0 == "underwriting_underwriter_activity" }
+        for n in 1 ... 3 {
+            state.record(
+                name: "underwriting_underwriter_activity",
+                argsJSON: #"{"query":"variation \#(n)"}"#,
+                result: ToolEnvelope.success(
+                    tool: "underwriting_underwriter_activity", text: "rows")
+            )
+        }
+        state.record(
+            name: "file_read",
+            argsJSON: #"{"path":"notes.md"}"#,
+            result: fileContentEnvelope(path: "notes.md")
+        )
+        state.record(
+            name: "underwriting_underwriter_activity",
+            argsJSON: #"{"query":"variation 4"}"#,
+            result: ToolEnvelope.success(
+                tool: "underwriting_underwriter_activity", text: "rows")
+        )
+        #expect(state.nextStepBias() == nil, "the interleaved read reset the same-name run")
+    }
+
+    // MARK: - Pending-job polling
+
+    private func pollResult(_ status: String) -> String {
+        ToolEnvelope.success(tool: "evals_job_status", text: #"{"job_id":"j1","status":"\#(status)","progress":0.4}"#)
+    }
+
+    /// Identical status polls on a job that is still running are waiting,
+    /// not a loop: neither the identical-call nor the dynamic-run nudge arms.
+    @Test func pendingJobPolls_doNotNudge() {
+        let state = AgentTaskState()
+        state.dynamicToolClassifier = { $0 == "evals_job_status" }
+        for _ in 1 ... 14 {
+            state.record(name: "evals_job_status", argsJSON: #"{"job_id":"j1"}"#, result: pollResult("running"))
+            #expect(state.nextStepBias() == nil)
+        }
+    }
+
+    /// Once the job reports a finished state, polling it again counts as usual.
+    @Test func finishedJobPolls_stillNudge() {
+        let state = AgentTaskState()
+        state.dynamicToolClassifier = { $0 == "evals_job_status" }
+        for _ in 1 ... 4 {
+            state.record(name: "evals_job_status", argsJSON: #"{"job_id":"j1"}"#, result: pollResult("completed"))
+        }
+        #expect(state.nextStepBias()?.contains("evals_job_status") == true)
+    }
+
+    /// Chat never sets `dynamicToolClassifier`, so the exemption must not
+    /// depend on it.
+    @Test func pendingJobPolls_doNotNudgeWithoutClassifier() {
+        let state = AgentTaskState()
+        for _ in 1 ... 4 {
+            state.record(name: "evals_job_status", argsJSON: #"{"job_id":"j1"}"#, result: pollResult("running"))
+        }
+        #expect(state.nextStepBias() == nil)
+    }
+
+    /// Exec output is arbitrary text, so a "running" status in it does not
+    /// exempt a repeated shell command.
+    @Test func pendingStatusInExecOutputStillNudges() {
+        let state = AgentTaskState()
+        for _ in 1 ... 3 {
+            state.record(name: "shell_run", argsJSON: #"{"command":"cat job.json"}"#, result: pollResult("running"))
+        }
+        #expect(state.nextStepBias() != nil)
+    }
+
+    /// A job-starting tool answers "queued". Re-submitting it with identical
+    /// arguments must still arm the identical-call nudge.
+    @Test func queuedSubmissionsStillNudge() {
+        let state = AgentTaskState()
+        for _ in 1 ... 3 {
+            state.record(name: "evals_run", argsJSON: #"{"suite":"full"}"#, result: pollResult("queued"))
+        }
+        #expect(state.nextStepBias()?.contains("identical arguments") == true)
+    }
+
+    /// A job stuck on "running" is waiting, but not forever: the 15th poll
+    /// in a row stages the poll-limit notice.
+    @Test func pendingJobPolls_capAtThreshold() {
+        let state = AgentTaskState()
+        for _ in 1 ... 15 {
+            state.record(name: "evals_job_status", argsJSON: #"{"job_id":"j1"}"#, result: pollResult("running"))
+        }
+        #expect(state.nextStepBias()?.contains("still running") == true)
+    }
+
+    @Test func reportsPendingJob_readsTextAndNestedJob() {
+        #expect(AgentTaskState.reportsPendingJob(["text": #"{"state":"WORKING"}"#]))
+        #expect(AgentTaskState.reportsPendingJob(["text": "\n  {\"status\":\"running\"}"]))
+        #expect(!AgentTaskState.reportsPendingJob(["text": #"{"status":"queued"}"#]))
+        #expect(AgentTaskState.reportsPendingJob(["job": ["status": "in_progress"]]))
+        #expect(!AgentTaskState.reportsPendingJob(["text": #"{"status":"failed"}"#]))
+        #expect(!AgentTaskState.reportsPendingJob(["text": "status: running"]))
+        #expect(!AgentTaskState.reportsPendingJob(nil))
+    }
+
+    /// An identical-args repeat past `repeatedCallThreshold` gets the
+    /// (stronger) identical-args notice, never both nudges for one call —
+    /// the identical-args check returns first in `nextStepBias`.
+    @Test func dynamicRun_identicalArgsDuplicateDoesNotDoubleNudge() {
+        let state = AgentTaskState()
+        state.dynamicToolClassifier = { $0 == "underwriting_underwriter_activity" }
+        let args = #"{"query":"open underwriting items"}"#
+        for _ in 1 ... 4 {
+            state.record(
+                name: "underwriting_underwriter_activity",
+                argsJSON: args,
+                result: ToolEnvelope.success(
+                    tool: "underwriting_underwriter_activity", text: "rows")
+            )
+        }
+        let bias = state.nextStepBias() ?? ""
+        #expect(bias.contains("identical arguments"))
+        #expect(!bias.contains("varying arguments"))
+    }
+
+    /// A NON-dynamic unknown tool never triggers the dynamic run — the
+    /// default classifier treats every name as non-dynamic, so un-wired
+    /// surfaces keep their exact prior behavior.
+    @Test func dynamicRun_nonDynamicUnknownToolNeverTriggers() {
+        let state = AgentTaskState()
+        for n in 1 ... 5 {
+            state.record(
+                name: "some_unclassified_tool",
+                argsJSON: #"{"query":"variation \#(n)"}"#,
+                result: ToolEnvelope.success(tool: "some_unclassified_tool", text: "ok")
+            )
+        }
+        #expect(state.nextStepBias() == nil)
+    }
+
+    // MARK: - Repeat count
+
+    /// Display accessor for the "×N" badge: 1 for the first execution, 2 for
+    /// the identical re-issue (replays count — the transcript shows the call
+    /// either way), and reset by `beginMessage` like the rest of the
+    /// within-message tracking.
+    @Test func repeatCount_countsIdenticalCallsAndResetsPerMessage() {
+        let state = AgentTaskState()
+        let args = #"{"path":"config.json"}"#
+        let env = fileContentEnvelope(path: "config.json")
+
+        #expect(state.repeatCount(name: "file_read", argsJSON: args) == 0)
+        state.record(name: "file_read", argsJSON: args, result: env)
+        #expect(state.repeatCount(name: "file_read", argsJSON: args) == 1)
+        state.record(name: "file_read", argsJSON: args, result: env)
+        #expect(state.repeatCount(name: "file_read", argsJSON: args) == 2)
+        // Key-order-insensitive, like the dedupe signature.
+        #expect(
+            state.repeatCount(
+                name: "file_read", argsJSON: #"{ "path" : "config.json" }"#) == 2)
+        // Different args are a different signature.
+        #expect(state.repeatCount(name: "file_read", argsJSON: #"{"path":"other"}"#) == 0)
+
+        state.beginMessage()
+        #expect(state.repeatCount(name: "file_read", argsJSON: args) == 0)
+        state.record(name: "file_read", argsJSON: args, result: env)
+        #expect(state.repeatCount(name: "file_read", argsJSON: args) == 1)
     }
 }

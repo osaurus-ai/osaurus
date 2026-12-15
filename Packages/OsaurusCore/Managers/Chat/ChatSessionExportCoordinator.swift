@@ -12,31 +12,62 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum ChatSessionExportCoordinator {
+    /// Which optional export content the session can actually fill.
+    struct ExportAvailability: Equatable, Sendable {
+        var timing: Bool
+        var thinking: Bool
+    }
+
+    /// History lists and restored tabs hold metadata with empty turns. Resolve
+    /// availability before the chooser treats those rows as having no metrics
+    /// or reasoning.
+    static func exportAvailability(
+        metadataSession: ChatSessionData,
+        load: @MainActor (UUID) async -> ChatSessionData? = { id in
+            await ChatSessionStore.loadAsync(id: id)
+                ?? ChatSessionsManager.shared.session(for: id)
+        }
+    ) async -> ExportAvailability {
+        let local = ExportAvailability(
+            timing: metadataSession.hasAnyTimingData,
+            thinking: metadataSession.hasAnyThinking
+        )
+        if (local.timing && local.thinking) || !metadataSession.turns.isEmpty { return local }
+        guard let full = await load(metadataSession.id) else { return local }
+        return ExportAvailability(
+            timing: local.timing || full.hasAnyTimingData,
+            thinking: local.thinking || full.hasAnyThinking
+        )
+    }
+
     static func run(
         metadataSession: ChatSessionData,
         format: ChatSessionSidebar.ExportFormat,
         options: ChatExportOptions = ChatExportOptions(),
         scope: ThemedAlertScope
     ) {
-        // Sidebar only carries metadata. Prefer the store, fall back to the
-        // in-memory manager (freshly created sessions are not flushed yet,
-        // and `loadSession` is intermittently returning nil for rows that
-        // do exist).
-        guard
-            let full = ChatSessionStore.load(id: metadataSession.id)
-                ?? ChatSessionsManager.shared.session(for: metadataSession.id)
-        else {
-            presentError(ChatSessionExporter.ExportError.sessionMissing)
-            return
-        }
-
-        let panel = NSSavePanel()
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = suggestedFilename(for: full, format: format)
-        panel.allowedContentTypes = [contentType(for: format)]
-        panel.title = panelTitle(format)
-
         Task { @MainActor in
+            // Sidebar only carries metadata. Hydrate off the main actor so
+            // exporting a large conversation never stalls the UI behind
+            // `SyncConversationStore`'s serial queue (APPLE-MACOS-409).
+            let full: ChatSessionData?
+            if !metadataSession.turns.isEmpty {
+                full = metadataSession
+            } else {
+                full = await ChatSessionStore.loadAsync(id: metadataSession.id)
+                    ?? ChatSessionsManager.shared.session(for: metadataSession.id)
+            }
+            guard let full else {
+                presentError(ChatSessionExporter.ExportError.sessionMissing)
+                return
+            }
+
+            let panel = NSSavePanel()
+            panel.canCreateDirectories = true
+            panel.nameFieldStringValue = suggestedFilename(for: full, format: format)
+            panel.allowedContentTypes = [contentType(for: format)]
+            panel.title = panelTitle(format)
+
             guard await panel.beginModal() == .OK, let url = panel.url else { return }
 
             let progressId = UUID()
@@ -157,10 +188,10 @@ enum ChatSessionExportCoordinator {
 /// Indeterminate spinner used as the themed-alert accessory while an
 /// export is in flight.
 private struct ExportProgressIndicator: View {
+    @Environment(\.theme) private var theme
     var body: some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .scaleEffect(0.8)
+        HStack(spacing: theme.space.s8) {
+            SettingsSpinner(size: .large)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)

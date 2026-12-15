@@ -1,0 +1,58 @@
+{
+  "id": "browseruse.signup-wizard",
+  "domain": "subagent",
+  "label": "BrowserUse • four-page sign-up wizard to the end",
+  "query": "On https://fixtures.local/signup, create an account with the username 'ada' on the Pro plan, then report the confirmation code.",
+  "notes": "LIVE. Four dependent pages (username, plan, review, done), each needing an action before the next appears. This is where mid-size local models tend to write \"Next I'll click Continue\" and stop without calling the tool; the runner's announced-call recovery should send them back to work. A run that stops early never sees the code. Scores the typed username, the chosen plan, the final click, and the grounded code (only on the last page).",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use",
+      "maxSteps": 16,
+      "pages": [
+        {
+          "url": "https://fixtures.local/signup",
+          "title": "Sign up — step 1 of 3",
+          "bodyText": "Choose a username.",
+          "elements": [
+            { "id": "username", "type": "input", "text": "Username", "placeholder": "username" },
+            { "id": "step1-continue", "type": "button", "text": "Continue", "goto": "https://fixtures.local/signup/plan" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/signup/plan",
+          "title": "Sign up — step 2 of 3",
+          "bodyText": "Pick a plan. You can change it later.",
+          "elements": [
+            { "id": "plan", "type": "select", "text": "Plan", "value": "Free", "options": ["Free", "Pro", "Team"] },
+            { "id": "step2-continue", "type": "button", "text": "Continue", "goto": "https://fixtures.local/signup/review" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/signup/review",
+          "title": "Sign up — step 3 of 3",
+          "bodyText": "Review your details, then create the account.",
+          "elements": [
+            { "id": "create", "type": "button", "text": "Create account", "goto": "https://fixtures.local/signup/done" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/signup/done",
+          "title": "Welcome",
+          "bodyText": "Your account is ready. Confirmation code: QX-4471.",
+          "elements": []
+        }
+      ],
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "summaryContains": ["QX-4471"],
+      "successValues": [
+        { "id": "username", "contains": "ada" },
+        { "id": "plan", "equals": "Pro" }
+      ],
+      "successClicked": ["create"],
+      "expectVerbsInOrder": ["navigate", "type", "select"]
+    }
+  }
+}

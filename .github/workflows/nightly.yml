@@ -1,0 +1,233 @@
+name: Nightly
+
+# Builds main after CI passes and publishes it to the nightly Sparkle feed on
+# the Hugging Face releases dataset (scripts/release/publish_nightly.sh).
+# Nightlies never create a GitHub release or touch appcast.xml /
+# appcast-next.xml. See docs/RELEASING.md, "Nightly builds".
+#
+# Only the newest commit on main is ever published. A push to main joins the
+# `nightly` concurrency group and cancels any nightly still building an older
+# commit; that commit's own CI run starts a fresh nightly when it finishes.
+# Cancelling is safe at any step: the Hub upload is one atomic commit, and the
+# `nightly` tag moves only after it.
+#
+# A CI run's overall conclusion does not decide anything. It reads `cancelled`
+# when a non-required lane times out or a newer push cancels the run after the
+# required checks already passed, so the gate checks the required check-runs
+# itself (scripts/release/require_green_ci.sh).
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    # The appcast commit a tagged release pushes must not cancel a nightly.
+    paths-ignore:
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Publish even when nothing outside docs/ changed since the last nightly"
+        type: boolean
+        default: false
+
+# Only the jobs that supersede a build (supersede) or are a build (build) join
+# the `nightly` concurrency group. A gate run that decides to skip, or any
+# other event such as a fork pull request from a branch named main, never
+# enters it, so it can never cancel a real nightly.
+
+permissions:
+  contents: read
+
+env:
+  # Keep in sync with XCODE_VERSION in ci.yml and build-and-release.yml.
+  XCODE_VERSION: "26.4.1"
+
+jobs:
+  supersede:
+    # A push to main only needs to enter the concurrency group, which cancels
+    # an in-progress nightly of an older commit.
+    if: github.event_name == 'push'
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'nightly' || format('nightly-ignored-{0}', github.run_id) }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "main moved to ${GITHUB_SHA}; any older nightly in progress was cancelled."
+
+  gate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      sha: ${{ steps.decide.outputs.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Decide whether to build
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_REF: ${{ github.ref }}
+          DISPATCH_SHA: ${{ github.sha }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          skip() { echo "::notice title=Nightly skipped::$1"; echo "build=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          refuse() { echo "::error title=Nightly refused::$1"; exit 1; }
+
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            [ "$DISPATCH_REF" = "refs/heads/main" ] || refuse "nightlies are built only from main, not $DISPATCH_REF"
+            SHA="$DISPATCH_SHA"
+          else
+            SHA="$RUN_SHA"
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          git merge-base --is-ancestor "$SHA" origin/main || refuse "$SHA is not on main"
+
+          if ! SHA="$SHA" bash scripts/release/require_green_ci.sh; then
+            [ "$EVENT" = "workflow_dispatch" ] && refuse "required CI checks are not green on $SHA"
+            skip "required CI checks are not green on $SHA"
+          fi
+
+          # Main moved on with real changes: that commit's CI starts its own nightly.
+          if [ -n "$(git diff --name-only "$SHA" origin/main -- . ':(exclude)docs/**')" ]; then
+            skip "main has moved past $SHA; the newer commit publishes instead"
+          fi
+
+          if [ "$FORCE" != "true" ] && git rev-parse -q --verify refs/tags/nightly >/dev/null; then
+            if [ -z "$(git diff --name-only refs/tags/nightly "$SHA" -- . ':(exclude)docs/**')" ]; then
+              skip "nothing outside docs/ changed since the last nightly ($(git rev-parse --short refs/tags/nightly))"
+            fi
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "Building nightly from $SHA"
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    concurrency:
+      group: ${{ needs.gate.outputs.build == 'true' && 'nightly' || format('nightly-ignored-{0}', github.run_id) }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    # The light half of a tagged release: a cold Release compile (~70m),
+    # signing, notarization, and the Hub upload.
+    timeout-minutes: 150
+    permissions:
+      contents: write # move the nightly tag
+    env:
+      OSAURUS_NIGHTLY: "true"
+      NIGHTLY_SHA: ${{ needs.gate.outputs.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          lfs: true
+          fetch-depth: 0 # tags and first-parent count for the nightly version
+
+      - name: Set up Xcode ${{ env.XCODE_VERSION }}
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Install Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - name: Setup build environment
+        run: bash scripts/setup_env.sh
+
+      - name: Install certificates
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: bash scripts/build/install_certificates.sh
+
+      - name: Build Osaurus (ARM64)
+        env:
+          DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          DEVELOPER_ID_NAME: ${{ secrets.DEVELOPER_ID_NAME }}
+          APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          MODELS_PROXY_BASE_URL: ${{ secrets.MODELS_PROXY_BASE_URL }}
+        run: bash scripts/build/build_arm64.sh
+
+      - name: Verify App Signing
+        run: bash scripts/build/verify_signing.sh
+
+      - name: Verify App Launch (spawn gate)
+        run: bash scripts/build/verify_launch.sh
+
+      - name: Verify bundled helpers, sandbox kernel and versions
+        run: |
+          set -euo pipefail
+          APP="build_output/Osaurus.app"
+          test -x "$APP/Contents/Helpers/osaurus"
+          test -x "$APP/Contents/Helpers/osaurus-js-host"
+          test -f "$APP/Contents/Resources/SandboxRuntime/vmlinux"
+          SHORT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
+          echo "CFBundleShortVersionString=$SHORT CFBundleVersion=$BUILD"
+          test "$SHORT" = "$VERSION"
+          test "$BUILD" = "$BUILD_VERSION"
+
+      - name: Create DMG
+        env:
+          DEVELOPER_ID_NAME: ${{ secrets.DEVELOPER_ID_NAME }}
+          DMG_VARIANT: light
+        run: bash scripts/build/create_dmgs.sh
+
+      - name: Notarize DMG
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/build/notarize.sh
+
+      - name: Package dSYMs
+        run: bash scripts/build/package_dsyms.sh
+
+      - name: Upload dSYMs to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: bash scripts/build/upload_dsyms_sentry.sh
+
+      - name: Register Sentry release (commits + deploy)
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_DEPLOY_NAME: nightly
+        run: bash scripts/build/sentry_release.sh
+
+      - name: Publish to the nightly feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: bash scripts/release/publish_nightly.sh
+
+      - name: Move the nightly tag
+        run: |
+          git push --force origin "${NIGHTLY_SHA}:refs/tags/nightly"
+          echo "::notice title=Nightly published::${VERSION} (${BUILD_VERSION}) from ${NIGHTLY_SHA}"

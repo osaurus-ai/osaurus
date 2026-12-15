@@ -37,6 +37,11 @@ non-agentic surface and does not inherit an Osaurus agent's capabilities.
   `disableTools` key in `chat.json` is ignored as unknown input. Tool
   availability belongs to the target agent or to an explicit request-surface
   override.
+- The Default/Orchestrator agent no longer has a config-only `disableTools`
+  switch either. Legacy `disableTools` in `default-agent.json` and
+  `default_agent.disable_tools` in declarative input are ignored as unknown
+  fields; the Orchestrator always receives its fixed tool surface. Custom
+  agents retain their explicit positive `toolsEnabled` capability.
 - An agent's `toolsEnabled` switch pauses all of its tool-backed abilities.
   Sandbox execution may override only this per-agent switch for the sandbox
   primitives; it never overrides an explicit request-surface restriction.
@@ -51,17 +56,27 @@ non-agentic surface and does not inherit an Osaurus agent's capabilities.
 - Charts, Speak, Memory Recall, Web Search, Self-scheduling, Database, and
   Knowledge are custom-agent settings resolved through `AgentCapabilities`.
 - Knowledge is callable only with at least one enabled granted collection.
-- The built-in Default agent has its fixed configure-oriented baseline and
-  native Web Search. It does not receive Browser Use or Computer Use.
+- The built-in Default agent (the Orchestrator) has a fixed routing schema,
+  `ToolRegistry.orchestratorRoutingToolNames` (`status`, `state`,
+  `configurator_handoff`, `architect_handoff`, `run_workflow`, `clarify`).
+  It receives no Web Search, file, Browser Use, or Computer Use tools; the
+  Configurator's schema is the configure surface (`configureToolNames`).
 - Folder and sandbox tools are session execution-mode capabilities, not
   persisted subagent toggles.
+- In Auto tool mode on a code-only host folder (`FolderContext.isCodeOnlyWorkspace`),
+  `web_search`, `search_and_extract` (loaded together as a pair), `share_artifact`,
+  `file_copy`, `file_undo`, and `file_operation_history` are deferred out of the
+  turn-1 baseline behind `capabilities` without bypassing their authoritative
+  per-agent toggles (`webSearchEnabled`, `artifactsEnabled`). See
+  [Code-Only Working Folder Tool Surface](CODE_WORKSPACE_TOOL_SURFACE.md).
 
 ## Dynamic plugin, MCP, and skill capabilities
 
 - `ToolConfiguration` and the per-agent allow-list decide which dynamic tools
   are enabled.
 - `capabilities_discover` and `capabilities_load` operate only on loadable
-  dynamic capabilities (plus the Default agent's deferred configure writes).
+  dynamic capabilities. Neither the Orchestrator nor the Configurator carries
+  them.
 - The Enabled capabilities manifest describes loadable dynamic tools and
   installed skills. Always-injected gated built-ins are grounded by their live
   schema and capability-specific guidance; they must not be advertised as
@@ -90,9 +105,11 @@ non-agentic surface and does not inherit an Osaurus agent's capabilities.
 
 ### Spawn
 
-- Default agent: configured by the main-chat pools in
-  `SubagentConfiguration`.
-- Custom agent: requires `spawnDelegationEnabled` and its own pool.
+- Default agent: its **Allowed subagents** pool
+  (`SubagentConfiguration.spawnableAgentIDs`) decides which agents
+  `run_workflow` can hand a task to, alongside the built-in helpers.
+- Custom agent: requires `spawnDelegationEnabled`; its `run_workflow` lists
+  only the agents in its own pool (no helpers).
 - At least one target must be runnable. Missing local models, deleted agents,
   disconnected providers, self-only pools, and cold target discovery remain
   visible for repair but are not advertised to the model.
@@ -102,19 +119,20 @@ non-agentic surface and does not inherit an Osaurus agent's capabilities.
 
 ### Image
 
-- Default agent uses `SubagentConfiguration.imageDelegationEnabled`; custom
-  agents use `AgentSettings.imageEnabled`.
+- Custom agents only, through `AgentSettings.imageEnabled`. The former
+  `SubagentConfiguration.imageDelegationEnabled` key is ignored on load.
 - Requires an installed ready generation or edit model. The schema narrows to
   generation-only when no edit model is ready.
 - Permission and residency policy are enforced at execution.
 
-### AppleScript
+### AppleScript (removed)
 
-- Default agent uses `SubagentConfiguration.appleScriptDelegationEnabled`;
-  custom agents use `AgentSettings.appleScriptEnabled`.
-- Requires an installed curated AppleScript model.
-- Script execution mode, macOS Automation consent, read/write classification,
-  and residency policy remain execution-time gates.
+- The `applescript` and `mac_query` tools, their subagent, and the dedicated
+  AppleScript models were removed; Computer Use is the only desktop automation
+  path. Saved `appleScript*` agent and delegation keys are ignored on load,
+  declarative `applescript_*` keys decode with a removed-key hint, workflow
+  steps that call either tool fail validation, and installed AppleScript
+  bundles show as Retired in Local Models.
 
 ## Readiness states
 

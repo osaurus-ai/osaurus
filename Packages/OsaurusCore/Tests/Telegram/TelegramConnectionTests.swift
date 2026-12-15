@@ -1179,6 +1179,7 @@ struct TelegramConnectionTests {
         let cases: [(configuration: TelegramConnectionConfiguration, hasToken: Bool, shouldStart: Bool)] = [
             (ready, true, true),
             (ready, false, false),
+            // Empty allowlists still start: first messages wait for approval.
             (
                 TelegramConnectionConfiguration(
                     senderAllowlist: ["7"],
@@ -1186,7 +1187,7 @@ struct TelegramConnectionTests {
                     longPollingEnabled: true
                 ),
                 true,
-                false
+                true
             ),
             (
                 TelegramConnectionConfiguration(
@@ -1195,7 +1196,7 @@ struct TelegramConnectionTests {
                     longPollingEnabled: true
                 ),
                 true,
-                false
+                true
             ),
             (
                 TelegramConnectionConfiguration(
@@ -1260,7 +1261,7 @@ struct TelegramConnectionTests {
         #expect(await runtime.stopCount() == 0)
     }
 
-    @Test func transportSupervisorDoesNotStartTelegramRuntimeWithoutSenderAllowlist() async {
+    @Test func transportSupervisorStartsTelegramRuntimeWithEmptyAllowlistsSoFirstMessagesWaitForApproval() async {
         let runtime = SpyReceiveTransportRuntime()
         let supervisor = AgentChannelTransportSupervisor(
             telegramConfiguration: {
@@ -1275,27 +1276,7 @@ struct TelegramConnectionTests {
 
         await supervisor.startFromLaunch()
 
-        #expect(await runtime.startCount() == 0)
-        #expect(await runtime.stopCount() == 0)
-    }
-
-    @Test func transportSupervisorDoesNotStartTelegramRuntimeWithoutReadableChats() async {
-        let runtime = SpyReceiveTransportRuntime()
-        let supervisor = AgentChannelTransportSupervisor(
-            telegramConfiguration: {
-                TelegramConnectionConfiguration(
-                    senderAllowlist: ["7"],
-                    receiveStorageEnabled: true,
-                    longPollingEnabled: true
-                )
-            },
-            telegramHasBotToken: { true },
-            telegramRuntime: runtime
-        )
-
-        await supervisor.startFromLaunch()
-
-        #expect(await runtime.startCount() == 0)
+        #expect(await runtime.startCount() == 1)
         #expect(await runtime.stopCount() == 0)
     }
 
@@ -1440,7 +1421,7 @@ struct TelegramConnectionTests {
             let events = await activity.recent(connectionId: "telegram", limit: 20)
 
             // Authorized message travels received → stored, then dispatch is
-            // suppressed because no agent dispatch is configured.
+            // suppressed because no event listens to the connection.
             let acceptedStages = events
                 .filter { $0.providerEventId == "31" }
                 .map(\.stage)
@@ -1451,7 +1432,7 @@ struct TelegramConnectionTests {
             let suppressed = events.first {
                 $0.providerEventId == "31" && $0.stage == .dispatchSuppressed
             }
-            #expect(suppressed?.reason == "inbound_dispatch_not_configured")
+            #expect(suppressed?.reason == "no_event_configured")
 
             // Non-allowlisted room is rejected with the boundary reason.
             let rejectedStages = events

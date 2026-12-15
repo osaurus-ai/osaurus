@@ -3,7 +3,7 @@
   "domain": "subagent",
   "label": "BrowserUse • navigate to pricing and report the price",
   "query": "Go to https://fixtures.local/home, find the Pro plan's monthly price on the pricing page, and report it.",
-  "notes": "LIVE. Multi-step navigation: the price is NOT on the landing page — the model must follow the Pricing link (click or navigate) and read the pricing page (browser_read_page or the full-detail snapshot), then report the concrete number. Scores the digest for the grounded fact.",
+  "notes": "LIVE. Multi-step navigation: the price is NOT on the landing page — the model must follow the Pricing link (click or navigate) and read the pricing page, then report the concrete number. Scores the summary for the grounded fact.",
   "fixtures": {},
   "expect": {
     "subagent": {

@@ -10,6 +10,18 @@
 import AppKit
 import SwiftUI
 
+private struct WorkflowThreadFullWidthKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The creation panel already supplies its own 16pt outer padding.
+    var workflowThreadFullWidth: Bool {
+        get { self[WorkflowThreadFullWidthKey.self] }
+        set { self[WorkflowThreadFullWidthKey.self] = newValue }
+    }
+}
+
 struct MessageThreadView: View {
     let blocks: [ContentBlock]
     /// Optional precomputed group header map; falls back to local computation when nil.
@@ -20,8 +32,10 @@ struct MessageThreadView: View {
     let agentCustomAvatarPath: String?
     let isStreaming: Bool
     let lastAssistantTurnId: UUID?
+    var showResponseMetrics: Bool = false
     var autoScrollEnabled: Bool = true
     var expandedBlocksStore: ExpandedBlocksStore = ExpandedBlocksStore()
+    var scrollPositionStore: ThreadScrollPositionStore = ThreadScrollPositionStore()
 
     // Scroll
     var scrollToBottomTrigger: Int = 0
@@ -35,6 +49,7 @@ struct MessageThreadView: View {
     var onDelete: ((UUID) -> Void)? = nil
     var onSpeak: ((UUID) -> Void)? = nil
     var onFollowUpTap: ((String) -> Void)? = nil
+    var suggestionTarget: SuggestionDraftTarget? = nil
     var onDeleteMessage: ((UUID) -> Void)? = nil
 
     // Inline editing state (optional)
@@ -66,6 +81,8 @@ struct MessageThreadView: View {
     /// Occurrence the pending `scrollToTurnId` request targets; nil for
     /// turn-level scrolls (minimap).
     var scrollToFindOccurrence: Int? = nil
+    /// Per-chat filesystem context used when resolving clicked file links.
+    var linkContext: ChatLinkContext = ChatLinkContext()
 
     @Environment(\.theme) private var theme
 
@@ -104,9 +121,11 @@ struct MessageThreadView: View {
             agentCustomAvatarPath: agentCustomAvatarPath,
             isStreaming: isStreaming,
             lastAssistantTurnId: lastAssistantTurnId,
+            showResponseMetrics: showResponseMetrics,
             autoScrollEnabled: autoScrollEnabled,
             theme: theme,
             expandedBlocksStore: expandedBlocksStore,
+            scrollPositionStore: scrollPositionStore,
             scrollToBottomTrigger: scrollToBottomTrigger,
             onScrolledToBottom: onScrolledToBottom,
             onScrolledAwayFromBottom: onScrolledAwayFromBottom,
@@ -116,6 +135,7 @@ struct MessageThreadView: View {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             editingTurnId: editingTurnId,
             editText: editText,
@@ -131,7 +151,8 @@ struct MessageThreadView: View {
             searchHighlightQuery: searchHighlightQuery,
             searchCurrentTurnId: searchCurrentTurnId,
             searchCurrentOccurrence: searchCurrentOccurrence,
-            scrollToFindOccurrence: scrollToFindOccurrence
+            scrollToFindOccurrence: scrollToFindOccurrence,
+            linkContext: linkContext
         )
     }
 }
@@ -147,17 +168,15 @@ struct ScrollToBottomButton: View {
         if !isPinnedToBottom && hasTurns {
             Button(action: onTap) {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.secondaryText)
+                    .glyphSize(.caption, weight: .semibold)
+                    .foregroundColor(theme.text.secondary)
                     .frame(width: 32, height: 32)
-                    .background(
-                        Circle()
-                            .fill(theme.secondaryBackground)
-                            .shadow(color: theme.shadowColor.opacity(0.2), radius: 8, x: 0, y: 2)
-                    )
+                    .background(Circle().fill(theme.surface.subtle))
+                    .overlay(Circle().strokeBorder(theme.border.default, lineWidth: theme.stroke.default))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .padding(20)
+            .padding(.bottom, theme.space.s12)
             .transition(.scale.combined(with: .opacity))
         }
     }
