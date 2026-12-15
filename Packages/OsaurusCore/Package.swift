@@ -422,9 +422,10 @@ let package = Package(
         // vmlx-swift#872 fixes Sentry APPLE-MACOS-3FJ (AdaptivePrefillChunker + Spark25 last-row logits + Metal 3 deep Qwen35 eval cadence + DFlash2 prefill withError), APPLE-MACOS-4JB (Qwen4Exp language_model.model.* per-layer quant alias + config PLE shard specs + QSA indexer empty-tensor guard), and APPLE-MACOS-48K (Inkling2 NonQuantizableKVCacheSimple TQ/QKV disk restore & compilable promotion guards).
         // vmlx-swift#874 closes residual 3FJ/4JB/48K gaps proven end-to-end: Chungulus/mlx-vlm Qwen4Exp PLE shard prefix resolution, vision_tower->visual rename & quant alias, weight_scale exclusion, zero-centered norm detection, NonQuantizable/QSA compiled-decode promotion guards, and AdaptivePrefillChunker wiring in Inkling2Loop, HyV4FlashModel, and Qwen35/Qwen4Exp DFlash2 media prefill.
         // vmlx-swift#875 fixes Unlimited-SVG MXFP8/JANG_4K (deepseekocr): excludes deepseekocr/deepseek_vl_v2 from DeepSeek reasoning & GLM4 tool parsers, flattens transparent RGBA alpha onto white, eliminates <image> precondition crash, adds chunked AdaptivePrefillChunker prepare + last-row logits + restored-prefix vision skip + multi-image scatter.
+        // vmlx-swift#877 accelerates Qwen4Exp (qwen4_moe) JANGHT native MTP (Raptor-1.0-Preview-JANGHT): linear-chain tree verify + GDN/PLE commitTree, 1-launch 6-bit multi-row GEMV/dual/GateUpSwiGLU kernels for M1-M5, BF16 MTP hidden fix, progressive active-vocab subsetting on proposalHead (-61.2%), flat-verify adaptive depth floors, and load-time NativeMTPWarmup prewarm.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "a996ba914e961ba552843905776cf118cfffbe6f"
+            revision: "66efd57c4f494564812ab6c2b997e4dfdbb76c88"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
