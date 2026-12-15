@@ -33,6 +33,7 @@ public struct InstanceMenu: View {
                     ) {
                         Text(verbatim: InstanceActions.displayName(of: id, in: document))
                     }
+                    .settingsCheckbox()
                 }
 
                 Divider()
@@ -202,11 +203,13 @@ public struct DeveloperMenu: View {
         Toggle(isOn: Binding(get: { pace == value }, set: { if $0 { pace = value } })) {
             Text(verbatim: title)
         }
+        .settingsCheckbox()
     }
 
     private func sceneToggle(_ title: String, _ hour: Int?) -> some View {
         Toggle(isOn: Binding(get: { sceneHour == hour }, set: { if $0 { sceneHour = hour } })) {
             Text(verbatim: title)
         }
+        .settingsCheckbox()
     }
 }
