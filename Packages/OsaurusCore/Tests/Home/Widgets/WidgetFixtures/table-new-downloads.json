@@ -1,0 +1,47 @@
+{
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string"},
+            "kind": {"type": "string"},
+            "size": {"type": "integer"},
+            "path": {"type": "string"}
+          }
+        }
+      }
+    }
+  },
+  "widget": {
+    "id": "downloads",
+    "title": "New downloads",
+    "icon": "arrow.down.circle",
+    "size": "full",
+    "catalog": "osaurus.home/1",
+    "components": [
+      {
+        "id": "root",
+        "component": "Table",
+        "rows": "/files",
+        "limit": 5,
+        "empty_text": "Nothing new.",
+        "columns": [
+          {"title": "Name", "value": {"@path": "name"}},
+          {"title": "Kind", "value": {"@path": "kind"}},
+          {"title": "Size", "value": {"@call": "formatNumber", "value": {"@path": "size"}, "style": "compact"}, "align": "end"}
+        ],
+        "action": {"open": {"@path": "path"}}
+      }
+    ],
+    "sample": {
+      "files": [
+        {"name": "Lease.pdf", "kind": "PDF", "size": 248000, "path": "Lease.pdf"},
+        {"name": "Photo.heic", "kind": "Image", "size": 3100000, "path": "Photo.heic"}
+      ]
+    }
+  }
+}

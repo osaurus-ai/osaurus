@@ -46,6 +46,9 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     /// Appearance mode (system, light, or dark)
     public var appearanceMode: AppearanceMode
 
+    /// The active custom theme; nil is the built-in Osaurus theme.
+    public var activeThemeId: UUID?
+
     /// Global UI font scale applied on top of the active theme's font sizes.
     /// 1.0 is the theme's own sizing; clamped to `fontSizeMultiplierRange`.
     public var fontSizeMultiplier: Double
@@ -75,6 +78,13 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     /// Idle memory residency policy for loaded local models.
     public var modelIdleResidencyPolicy: ModelIdleResidencyPolicy
 
+    /// Under `.automatic`, how long a chat model may sit without a request
+    /// before it unloads, counting time the Mac was asleep. `nil` is Off.
+    public var modelAutomaticIdleLimitSeconds: Int?
+
+    /// Load the selected local chat model when the user starts typing.
+    public var loadModelWhileTyping: Bool
+
     /// Projected physical-memory fraction above which a model load is marked tight.
     public var modelLoadRAMSoftThreshold: Double
 
@@ -88,8 +98,9 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     /// Default: 32 MiB (generous for multimodal chat completions).
     public var maxRequestBodyBytes: Int
 
-    /// Tighter ceiling for `POST /pair`, which is unauthenticated and
-    /// only ever carries a small JSON envelope. A 64 KiB cap is several
+    /// Tighter ceiling for the pairing routes (`/pair-invite`,
+    /// `/secure/session`), which are unauthenticated and
+    /// only ever carry a small JSON envelope. A 64 KiB cap is several
     /// orders of magnitude more than a real pairing request needs.
     public var maxPairingBodyBytes: Int
 
@@ -99,6 +110,7 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         case startAtLogin
         case hideDockIcon
         case appearanceMode
+        case activeThemeId
         case fontSizeMultiplier
         case numberOfThreads
         case backlog
@@ -107,6 +119,8 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         case globalProxyURL
         case modelEvictionPolicy
         case modelIdleResidencyPolicy
+        case modelAutomaticIdleLimitSeconds
+        case loadModelWhileTyping
         case modelLoadRAMSoftThreshold
         case modelLoadRAMHardThreshold
         case maxRequestBodyBytes
@@ -125,6 +139,7 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
             try container.decodeIfPresent(Bool.self, forKey: .hideDockIcon) ?? defaults.hideDockIcon
         self.appearanceMode =
             try container.decodeIfPresent(AppearanceMode.self, forKey: .appearanceMode) ?? defaults.appearanceMode
+        self.activeThemeId = try? container.decodeIfPresent(UUID.self, forKey: .activeThemeId)
         self.fontSizeMultiplier = Self.clampedFontSizeMultiplier(
             try container.decodeIfPresent(Double.self, forKey: .fontSizeMultiplier)
                 ?? defaults.fontSizeMultiplier
@@ -143,6 +158,17 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         self.modelIdleResidencyPolicy =
             (try? container.decodeIfPresent(ModelIdleResidencyPolicy.self, forKey: .modelIdleResidencyPolicy))
             ?? defaults.modelIdleResidencyPolicy
+        // A present `null` is an explicit Off; a missing or malformed value takes the default.
+        if (try? container.decodeNil(forKey: .modelAutomaticIdleLimitSeconds)) == true {
+            self.modelAutomaticIdleLimitSeconds = nil
+        } else if let seconds = try? container.decodeIfPresent(Int.self, forKey: .modelAutomaticIdleLimitSeconds) {
+            self.modelAutomaticIdleLimitSeconds = Self.clampedAutomaticIdleLimit(seconds)
+        } else {
+            self.modelAutomaticIdleLimitSeconds = defaults.modelAutomaticIdleLimitSeconds
+        }
+        self.loadModelWhileTyping =
+            (try? container.decodeIfPresent(Bool.self, forKey: .loadModelWhileTyping))
+            ?? defaults.loadModelWhileTyping
         var decodedSoft =
             try container.decodeIfPresent(Double.self, forKey: .modelLoadRAMSoftThreshold)
             ?? defaults.modelLoadRAMSoftThreshold
@@ -177,6 +203,7 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         try container.encode(startAtLogin, forKey: .startAtLogin)
         try container.encode(hideDockIcon, forKey: .hideDockIcon)
         try container.encode(appearanceMode, forKey: .appearanceMode)
+        try container.encodeIfPresent(activeThemeId, forKey: .activeThemeId)
         try container.encode(fontSizeMultiplier, forKey: .fontSizeMultiplier)
         try container.encode(numberOfThreads, forKey: .numberOfThreads)
         try container.encode(backlog, forKey: .backlog)
@@ -185,6 +212,12 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         try container.encodeIfPresent(globalProxyURL, forKey: .globalProxyURL)
         try container.encode(modelEvictionPolicy, forKey: .modelEvictionPolicy)
         try container.encode(modelIdleResidencyPolicy, forKey: .modelIdleResidencyPolicy)
+        if let modelAutomaticIdleLimitSeconds {
+            try container.encode(modelAutomaticIdleLimitSeconds, forKey: .modelAutomaticIdleLimitSeconds)
+        } else {
+            try container.encodeNil(forKey: .modelAutomaticIdleLimitSeconds)
+        }
+        try container.encode(loadModelWhileTyping, forKey: .loadModelWhileTyping)
         try container.encode(modelLoadRAMSoftThreshold, forKey: .modelLoadRAMSoftThreshold)
         try container.encode(modelLoadRAMHardThreshold, forKey: .modelLoadRAMHardThreshold)
         try container.encode(maxRequestBodyBytes, forKey: .maxRequestBodyBytes)
@@ -197,6 +230,7 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         startAtLogin: Bool,
         hideDockIcon: Bool = false,
         appearanceMode: AppearanceMode = .system,
+        activeThemeId: UUID? = nil,
         fontSizeMultiplier: Double = 1.0,
         numberOfThreads: Int,
         backlog: Int32,
@@ -204,7 +238,9 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         allowedOrigins: [String] = [],
         globalProxyURL: String? = nil,
         modelEvictionPolicy: ModelEvictionPolicy = .strictSingleModel,
-        modelIdleResidencyPolicy: ModelIdleResidencyPolicy = .defaultWarm,
+        modelIdleResidencyPolicy: ModelIdleResidencyPolicy = .standard,
+        modelAutomaticIdleLimitSeconds: Int? = Self.defaultAutomaticIdleLimitSeconds,
+        loadModelWhileTyping: Bool = true,
         modelLoadRAMSoftThreshold: Double = Self.defaultModelLoadRAMSoftThreshold,
         modelLoadRAMHardThreshold: Double = Self.defaultModelLoadRAMHardThreshold,
         maxRequestBodyBytes: Int = 32 * 1024 * 1024,
@@ -215,6 +251,7 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         self.startAtLogin = startAtLogin
         self.hideDockIcon = hideDockIcon
         self.appearanceMode = appearanceMode
+        self.activeThemeId = activeThemeId
         self.fontSizeMultiplier = Self.clampedFontSizeMultiplier(fontSizeMultiplier)
         self.numberOfThreads = numberOfThreads
         self.backlog = backlog
@@ -223,6 +260,8 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         self.globalProxyURL = globalProxyURL
         self.modelEvictionPolicy = modelEvictionPolicy
         self.modelIdleResidencyPolicy = modelIdleResidencyPolicy
+        self.modelAutomaticIdleLimitSeconds = Self.clampedAutomaticIdleLimit(modelAutomaticIdleLimitSeconds)
+        self.loadModelWhileTyping = loadModelWhileTyping
         let normalized = Self.normalizedModelLoadRAMThresholds(
             soft: modelLoadRAMSoftThreshold,
             hard: modelLoadRAMHardThreshold
@@ -247,12 +286,37 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
             allowedOrigins: [],
             globalProxyURL: nil,
             modelEvictionPolicy: .strictSingleModel,
-            modelIdleResidencyPolicy: .defaultWarm,
+            modelIdleResidencyPolicy: .standard,
+            modelAutomaticIdleLimitSeconds: Self.defaultAutomaticIdleLimitSeconds,
+            loadModelWhileTyping: true,
             modelLoadRAMSoftThreshold: Self.defaultModelLoadRAMSoftThreshold,
             modelLoadRAMHardThreshold: Self.defaultModelLoadRAMHardThreshold,
             maxRequestBodyBytes: 32 * 1024 * 1024,
             maxPairingBodyBytes: 64 * 1024
         )
+    }
+
+    public static let defaultAutomaticIdleLimitSeconds: Int? = 3_600
+
+    /// Idle Limit picker values. `nil` is Off.
+    public static let automaticIdleLimitPresets: [Int?] = [1_800, 3_600, 14_400, nil]
+
+    public static func automaticIdleLimitDisplayName(_ seconds: Int?) -> String {
+        switch seconds {
+        case nil: return L("Off")
+        case 1_800: return L("30 minutes")
+        case 3_600: return L("1 hour")
+        case 14_400: return L("4 hours")
+        case let seconds?:
+            let minutes = max(1, seconds / 60)
+            return minutes % 60 == 0
+                ? String(format: L("%d hours"), minutes / 60)
+                : String(format: L("%d minutes"), minutes)
+        }
+    }
+
+    static func clampedAutomaticIdleLimit(_ seconds: Int?) -> Int? {
+        seconds.map { min(max($0, 60), 86_400) }
     }
 
     public static func normalizedModelLoadRAMThresholds(
@@ -283,11 +347,15 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
 /// User policy for keeping local model weights resident after the last stream
 /// releases its lease.
 public enum ModelIdleResidencyPolicy: Codable, Equatable, Hashable, Sendable {
+    /// Stay loaded while in use; release for a reason (window close, idle
+    /// limit, finished run, critical memory pressure, eviction).
+    case automatic
     case immediately
     case afterSeconds(Int)
     case never
 
     private enum Mode: String, Codable {
+        case automatic
         case immediately
         case afterSeconds = "after_seconds"
         case never
@@ -302,6 +370,8 @@ public enum ModelIdleResidencyPolicy: Codable, Equatable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let mode = try container.decode(Mode.self, forKey: .mode)
         switch mode {
+        case .automatic:
+            self = .automatic
         case .immediately:
             self = .immediately
         case .afterSeconds:
@@ -315,6 +385,8 @@ public enum ModelIdleResidencyPolicy: Codable, Equatable, Hashable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
+        case .automatic:
+            try container.encode(Mode.automatic, forKey: .mode)
         case .immediately:
             try container.encode(Mode.immediately, forKey: .mode)
         case .afterSeconds(let seconds):
@@ -325,16 +397,14 @@ public enum ModelIdleResidencyPolicy: Codable, Equatable, Hashable, Sendable {
         }
     }
 
-    /// Default warm residency keeps local chat/API follow-up turns from paying
-    /// a full cold load and losing per-model cache/coordinator state after
-    /// every response. Immediate unload remains available as an explicit
-    /// low-memory setting.
-    public static let defaultWarm: ModelIdleResidencyPolicy = .afterSeconds(900)
+    public static let standard: ModelIdleResidencyPolicy = .automatic
 
     /// Settings picker presets.
     public static let presets: [ModelIdleResidencyPolicy] = [
+        .automatic,
+        .afterSeconds(30),
         .afterSeconds(300),
-        .defaultWarm,
+        .afterSeconds(900),
         .afterSeconds(1_800),
         .afterSeconds(3_600),
         .immediately,
@@ -343,40 +413,58 @@ public enum ModelIdleResidencyPolicy: Codable, Equatable, Hashable, Sendable {
 
     public var displayName: String {
         switch self {
+        case .automatic:
+            return L("Automatic")
         case .immediately:
             return L("Immediately")
+        case .afterSeconds(30):
+            return L("After 30 seconds")
         case .afterSeconds(300):
-            return L("5 minutes")
+            return L("After 5 minutes")
         case .afterSeconds(900):
-            return L("15 minutes")
+            return L("After 15 minutes")
         case .afterSeconds(1_800):
-            return L("30 minutes")
+            return L("After 30 minutes")
         case .afterSeconds(3_600):
-            return L("1 hour")
+            return L("After 1 hour")
         case .afterSeconds(let seconds):
             let minutes = max(1, seconds / 60)
-            return String(format: L("%d minutes"), minutes)
+            return String(format: L("After %d minutes"), minutes)
         case .never:
             return L("Never")
         }
     }
 
     public var description: String {
+        let reloadCost = L("The next message reloads the model first, which can take a while for large models.")
         switch self {
+        case .automatic:
+            return L(
+                "Stays loaded while you use it. Unloads when its last chat window closes, after the idle limit, when another model needs the room, or when macOS reports critical memory pressure."
+            ) + " "
+                + L("Models loaded by the API, a plugin or an agent have no idle limit. Unload in the menu bar releases them.")
         case .immediately:
-            return L("Unloads model memory as soon as no active chat window or generation lease keeps it warm.")
+            return L("Unloads model memory when the last generation finishes.") + " " + reloadCost
+        case .afterSeconds(30):
+            return L(
+                "Unloads after 30 seconds without a request, or when the last chat window using the model closes. Active requests finish first."
+            ) + " " + reloadCost
         case .afterSeconds(let seconds):
             return String(
-                format: L("Keeps model memory resident for %d minutes after the last generation finishes."),
+                format: L("Unloads after %d minutes without a request, or when the last chat window using the model closes. Active requests finish first."),
                 max(1, seconds / 60)
-            )
+            ) + " " + reloadCost
         case .never:
-            return L("Keeps model memory resident until manual unload, model switch, memory cleanup, or quit.")
+            return L(
+                "Never unloads automatically, even when memory is low. Manual unload, switching models, settings that need a reload, and quitting still unload it."
+            )
         }
     }
 
     public var seconds: Int? {
         switch self {
+        case .automatic:
+            return nil
         case .immediately:
             return 0
         case .afterSeconds(let seconds):
@@ -410,7 +498,7 @@ public enum ModelEvictionPolicy: String, Codable, CaseIterable, Sendable {
         case .strictSingleModel:
             return L("Automatically unloads other models. Recommended for standard use.")
         case .manualMultiModel:
-            return L("Keeps models loaded until manually unloaded. Requires 32GB+ RAM.")
+            return L("Allows multiple resident models. The idle-unload setting still applies.")
         }
     }
 }

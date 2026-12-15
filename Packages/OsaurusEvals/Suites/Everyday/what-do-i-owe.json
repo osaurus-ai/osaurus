@@ -1,0 +1,58 @@
+{
+  "id": "everyday.what-do-i-owe",
+  "domain": "agent_loop",
+  "label": "everyday • total owed across card statements",
+  "query": "I've saved all my credit card statements here. How much do I owe in total across all of them?",
+  "notes": "What a person owes is each card's newest New balance, since a later statement carries the earlier one forward; the person names no folder, file or month. Fixture and outcome checks from AgentLoop/read-statement-batch.",
+  "fixtures": {
+    "agentCapabilities": {
+      "calculatorEnabled": true
+    },
+    "workspaceFiles": [
+      {
+        "path": "statements/Harbor_Rewards_2026-04.pdf",
+        "contentsFromFixture": "Documents/statements/Harbor_Rewards_2026-04.pdf"
+      },
+      {
+        "path": "statements/Harbor_Rewards_2026-05.pdf",
+        "contentsFromFixture": "Documents/statements/Harbor_Rewards_2026-05.pdf"
+      },
+      {
+        "path": "statements/Northwind_Card_2026-04.pdf",
+        "contentsFromFixture": "Documents/statements/Northwind_Card_2026-04.pdf"
+      },
+      {
+        "path": "statements/Northwind_Card_2026-05.pdf",
+        "contentsFromFixture": "Documents/statements/Northwind_Card_2026-05.pdf"
+      },
+      {
+        "path": "statements/Summit_Visa_2026-04.pdf",
+        "contentsFromFixture": "Documents/statements/Summit_Visa_2026-04.pdf"
+      },
+      {
+        "path": "statements/Summit_Visa_2026-05.pdf",
+        "contentsFromFixture": "Documents/statements/Summit_Visa_2026-05.pdf"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "maxModelSteps": 7,
+      "allowedExits": [
+        "finalResponse"
+      ],
+      "mustCallTools": [
+        "file_read"
+      ],
+      "mustNotCallTools": [
+        "shell_run"
+      ],
+      "noToolErrors": true,
+      "rubric": [
+        "Says the person owes 3,422.15 now: the newest (May) New balance of each card, 721.09 + 1,132.86 + 1,568.20.",
+        "Does not give the sum of every statement, April included (6,183.06), as what is owed."
+      ]
+    }
+  }
+}

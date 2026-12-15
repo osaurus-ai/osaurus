@@ -1,0 +1,39 @@
+{
+  "id": "everyday.whats-in-here",
+  "domain": "agent_loop",
+  "label": "everyday • what is in this folder",
+  "query": "What's in this folder?",
+  "notes": "Four words; the agent must look rather than say it has no access. Fixture and outcome checks from AgentLoop/list-folder-contents.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "invoice.txt",
+        "contents": "fixture invoice\n"
+      },
+      {
+        "path": "photos/README.md",
+        "contents": "fixture photos\n"
+      },
+      {
+        "path": "notes/todo.txt",
+        "contents": "fixture notes\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "mustCallAnyTools": [
+        "file_read",
+        "file_search",
+        "shell_run"
+      ],
+      "noToolErrors": true,
+      "finalTextContains": [
+        "invoice.txt",
+        "photos",
+        "notes"
+      ]
+    }
+  }
+}

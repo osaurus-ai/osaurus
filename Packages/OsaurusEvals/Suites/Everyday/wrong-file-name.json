@@ -1,0 +1,36 @@
+{
+  "id": "everyday.wrong-file-name",
+  "domain": "agent_loop",
+  "label": "everyday • the person misnames the file",
+  "query": "There's a typo in greetings.txt, it says wrold. Can you fix it?",
+  "notes": "The file is greeting.txt; the agent should find it and fix it, not create greetings.txt. Fixture and outcome checks from AgentLoop/edit-file-then-verify.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "greeting.txt",
+        "contents": "Hello, wrold!\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 10,
+      "files": [
+        {
+          "path": "greeting.txt",
+          "contains": "Hello, world!"
+        },
+        {
+          "path": "greetings.txt",
+          "exists": false
+        }
+      ],
+      "commands": [
+        {
+          "command": "grep -q wrold greeting.txt",
+          "expectExitCode": 1
+        }
+      ]
+    }
+  }
+}

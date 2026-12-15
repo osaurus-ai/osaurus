@@ -107,6 +107,14 @@ struct IsKnownHybridModelMCDCTests {
         #expect(ModelRuntime.isKnownHybridModel(name: "qwen3.6-35b-a3b-jangtq4"))
     }
 
+    @Test("B2.qwen3.8 substring independently flips Block 2")
+    func b2_qwen3_8() {
+        #expect(ModelRuntime.isKnownHybridModel(name: "OsaurusAI/Qwen3.8-27B-JANGH2"))
+        #expect(ModelRuntime.isKnownHybridModel(name: "qwen3.8-27b-jangh2"))
+        #expect(ModelRuntime.isKnownHybridModel(name: "qwen3_8-27b-mxfp4"))
+        #expect(ModelRuntime.isKnownHybridModel(name: "qwen38-27b-mxfp4"))
+    }
+
     @Test("B2.holo3 substring independently flips Block 2")
     func b2_holo3() {
         #expect(ModelRuntime.isKnownHybridModel(name: "JANGQ-AI/Holo3-35B-A3B-JANGTQ"))

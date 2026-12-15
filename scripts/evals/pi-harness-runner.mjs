@@ -5,7 +5,7 @@
 // matrix` command can then compare same-model Osaurus and Pi columns directly.
 
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { arch, cpus, release, totalmem, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -18,7 +18,7 @@ function parseArgs(argv) {
     out[key.slice(2)] = argv[++i];
   }
   if (!out.model || !out.out) {
-    throw new Error("usage: pi-harness-runner.mjs --model <report-model-id> --out <report.json> [--api-model <local-api-id>] [--osaurus-base-url http://127.0.0.1:1337/v1] [--context-window <n>] [--max-tokens <n>] [--timeout-seconds <n>] [--pi <path>] [--suite <dir>] [--filter <regex>] [--repeat <n>]");
+    throw new Error("usage: pi-harness-runner.mjs --model <report-model-id> --out <report.json> [--api-model <local-api-id>] [--osaurus-base-url http://127.0.0.1:1337/v1] [--context-window <n>] [--max-tokens <n>] [--timeout-seconds <n>] [--pi <path>] [--suite <dir>] [--filter <regex>] [--repeat <n>] [--transcripts <dir>]");
   }
   out.repeat = Math.max(1, Number.parseInt(out.repeat ?? "1", 10) || 1);
   out.contextWindow = Math.max(1, Number.parseInt(out["context-window"] ?? "32768", 10) || 32768);
@@ -110,7 +110,10 @@ function run(command, args, options = {}) {
       child.kill("SIGTERM");
       forceKillTimer = setTimeout(() => child.kill("SIGKILL"), 5_000);
     }, timeoutMs);
-    child.stdout.on("data", (chunk) => { stdout += chunk; onStdout?.(chunk.toString()); });
+    child.stdout.setEncoding("utf8");
+    // A streaming consumer owns stdout: Pi's JSON event stream can exceed
+    // V8's maximum string length on a long reasoning turn.
+    child.stdout.on("data", (chunk) => { if (onStdout) onStdout(chunk); else stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("error", (error) => {
       clearTimeout(timeout);
@@ -163,12 +166,62 @@ async function fileCheck(assertion, workspace) {
   }
   if (assertion.exists === false) return !exists;
   if (!exists) return false;
-  if (assertion.contains != null && !contents.includes(assertion.contains)) return false;
+  if (assertion.equals != null) return contents === assertion.equals;
+  if (assertion.contains != null) {
+    const hit = assertion.caseInsensitive
+      ? contents.toLowerCase().includes(assertion.contains.toLowerCase())
+      : contents.includes(assertion.contains);
+    if (!hit) return false;
+  }
   if (assertion.notContains != null && contents.includes(assertion.notContains)) return false;
   return true;
 }
 
-async function runCase(testCase, args) {
+// Same lookup order as EvalRunner.fixtureContentCandidateURLs so a case
+// resolves identically from the repo root or the package directory.
+async function resolveFixturePath(relative, wantDirectory) {
+  const candidates = [
+    relative,
+    join("Packages/OsaurusEvals/Fixtures", relative),
+    join("Packages/OsaurusEvals/Fixtures/AgentDB", relative),
+    join("Fixtures", relative),
+    join("Fixtures/AgentDB", relative),
+  ];
+  for (const candidate of candidates) {
+    try {
+      const info = await stat(candidate);
+      if (wantDirectory ? info.isDirectory() : info.isFile()) return resolve(candidate);
+    } catch {}
+  }
+  throw new Error(`fixture '${relative}' not found (looked in: ${candidates.join(", ")})`);
+}
+
+const skippedFixtureNames = new Set(["__pycache__", ".pytest_cache", ".DS_Store", "node_modules", ".build"]);
+
+async function seedWorkspace(testCase, workspace) {
+  const directory = testCase.fixtures?.workspaceDirectory;
+  if (directory) {
+    const source = await resolveFixturePath(directory, true);
+    await cp(source, workspace, {
+      recursive: true,
+      dereference: true,
+      filter: (path) => !skippedFixtureNames.has(path.split("/").pop()),
+    });
+  }
+  for (const fixture of testCase.fixtures?.workspaceFiles ?? []) {
+    const path = join(workspace, fixture.path);
+    await mkdir(dirname(path), { recursive: true });
+    if (fixture.contents != null) {
+      await writeFile(path, fixture.contents);
+    } else if (fixture.contentsFromFixture) {
+      await writeFile(path, await readFile(await resolveFixturePath(fixture.contentsFromFixture, false)));
+    } else {
+      await writeFile(path, "");
+    }
+  }
+}
+
+async function runCase(testCase, args, trial) {
   if (testCase.domain !== "agent_loop"
     || testCase.fixtures?.sandbox
     || testCase.expect?.agentLoop?.cancelAfterToolCalls != null
@@ -195,14 +248,11 @@ async function runCase(testCase, args) {
   await mkdir(workspace);
   const resolvedQuery = testCase.query.replaceAll("{{WORKSPACE_BASENAME}}", "workspace");
   try {
-    for (const fixture of testCase.fixtures?.workspaceFiles ?? []) {
-      const path = join(workspace, fixture.path);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, fixture.contents ?? "");
-    }
+    await seedWorkspace(testCase, workspace);
 
     const events = [];
     let buffered = "";
+    let lastUpdateLine;
     let firstActionMs;
     const started = performance.now();
     const result = await run(args.pi, [
@@ -226,9 +276,16 @@ async function runCase(testCase, args) {
         const lines = buffered.split("\n");
         buffered = lines.pop() ?? "";
         for (const line of lines) {
+          // message_update re-sends the whole partial message per token and
+          // message_end carries the final copy, so keeping updates is O(n²).
+          if (line.startsWith('{"type":"message_update"')) {
+            lastUpdateLine = line;
+            continue;
+          }
           try {
             const event = JSON.parse(line);
             events.push(event);
+            if (event.type === "message_end") lastUpdateLine = undefined;
             if (event.type === "tool_execution_start" && firstActionMs == null) {
               firstActionMs = performance.now() - started;
             }
@@ -239,6 +296,11 @@ async function runCase(testCase, args) {
     const latencyMs = performance.now() - started;
     if (buffered.trim()) {
       try { events.push(JSON.parse(buffered)); } catch {}
+    }
+    // A turn cut off by the timeout never gets message_end; keep its last
+    // partial copy so the transcript shows what the model was doing.
+    if (lastUpdateLine) {
+      try { events.push({ ...JSON.parse(lastUpdateLine), type: "message_partial" }); } catch {}
     }
 
     const starts = events.filter((event) => event.type === "tool_execution_start");
@@ -297,7 +359,7 @@ async function runCase(testCase, args) {
       if (!(await fileCheck(assertion, workspace))) failures.push(`file assertion failed: ${assertion.path}`);
     }
     for (const assertion of exp.commands ?? []) {
-      const command = await run("/bin/zsh", ["-lc", assertion.command], { cwd: workspace });
+      const command = await run("/bin/zsh", ["-c", assertion.command], { cwd: workspace });
       if (command.code !== (assertion.expectExitCode ?? 0)) failures.push(`command failed: ${assertion.command}`);
     }
     for (const needle of exp.finalTextContains ?? []) {
@@ -322,10 +384,21 @@ async function runCase(testCase, args) {
     const assistantMessages = events
       .filter((event) => event.type === "message_end" && event.message?.role === "assistant")
       .map((event) => event.message);
-    const inputTokens = assistantMessages.reduce((sum, message) => sum + (message.usage?.input ?? 0), 0);
+    // Pi splits the prompt into uncached `input` plus `cacheRead`/`cacheWrite`;
+    // Osaurus reports the full prompt per step, so sum all three.
+    const promptTokens = (message) =>
+      (message.usage?.input ?? 0) + (message.usage?.cacheRead ?? 0) + (message.usage?.cacheWrite ?? 0);
+    const inputTokens = assistantMessages.reduce((sum, message) => sum + promptTokens(message), 0);
+    const firstStepContextTokens = assistantMessages.length > 0 ? promptTokens(assistantMessages[0]) : undefined;
     const outputTokens = assistantMessages.reduce((sum, message) => sum + (message.usage?.output ?? 0), 0);
     const modelSteps = events.filter((event) => event.type === "turn_start").length;
     const exit = result.timedOut ? "watchdogTimeout" : result.code === 0 ? "finalResponse" : "errored";
+    if (args.transcripts) {
+      await mkdir(args.transcripts, { recursive: true });
+      const lines = events.map((event) => JSON.stringify(event));
+      lines.push(JSON.stringify({ type: "runner_result", failures, exitCode: result.code, timedOut: result.timedOut, stderr: result.stderr }));
+      await writeFile(join(args.transcripts, `${testCase.id}.trial${trial}.jsonl`), `${lines.join("\n")}\n`);
+    }
 
     return {
       id: testCase.id,
@@ -335,7 +408,7 @@ async function runCase(testCase, args) {
       outcome: result.timedOut ? "errored" : failures.length === 0 ? "passed" : "failed",
       notes: [
         ...failures,
-        `summary: toolCalls=[${normalizedCalls.map((call) => call.name).join(",")}] iters=${modelSteps} exit=${exit}`,
+        `summary: toolCalls=[${normalizedCalls.map((call) => call.name).join(",")}] iters=${modelSteps} exit=${exit} firstStepCtx=${firstStepContextTokens ?? "—"}`,
         `final: ${finalText.replaceAll("\n", " ")}`,
       ],
       modelId: args.model,
@@ -414,26 +487,38 @@ async function main() {
     ? versionResult.stdout.trim().split("\n")[0]
     : undefined;
   const rows = [];
+  const startedAt = new Date().toISOString();
   for (const testCase of cases) {
     const trials = [];
     const trialsWanted = Math.max(args.repeat, testCase.trials ?? 1);
     for (let trial = 1; trial <= trialsWanted; trial += 1) {
       process.stderr.write(`[pi] ${testCase.id} trial ${trial}/${trialsWanted}\n`);
-      const row = await runCase(testCase, args);
+      const row = await runCase(testCase, args, trial);
       trials.push(row);
       if (row.outcome === "skipped") break;
     }
     rows.push(mergedTrials(trials, args, testCase));
+    // Rewritten after every case so a crash mid-suite keeps finished rows.
+    await writeReport(args, cases, rows, piVersion, startedAt);
   }
+  const passed = rows.filter((row) => row.outcome === "passed").length;
+  process.stderr.write(`[pi] wrote ${args.out}: ${passed}/${rows.length} passed\n`);
+}
+
+async function writeReport(args, cases, rows, piVersion, startedAt) {
   const report = {
     modelId: args.model,
-    startedAt: new Date().toISOString(),
+    startedAt,
     cases: rows,
     environment: {
       runModel: args.model,
       harness: "pi",
       harnessVersion: piVersion,
       apiModel: args.apiModel,
+      // Provider is declared reasoning:false, so Pi sends no thinking
+      // parameters and the served bundle's default reasoning mode applies.
+      thinkingControl: args.osaurusBaseUrl ? "bundle-default" : undefined,
+      commit: process.env.OSAURUS_EVALS_COMMIT,
       contextWindow: args.contextWindow,
       maxOutputTokens: args.maxTokens,
       chip: `${cpus()[0]?.model ?? "unknown"} (${arch()})`,
@@ -446,8 +531,6 @@ async function main() {
   };
   await mkdir(dirname(resolve(args.out)), { recursive: true });
   await writeFile(resolve(args.out), `${JSON.stringify(report, null, 2)}\n`);
-  const passed = rows.filter((row) => row.outcome === "passed").length;
-  process.stderr.write(`[pi] wrote ${args.out}: ${passed}/${rows.length} passed\n`);
 }
 
 main().catch((error) => {

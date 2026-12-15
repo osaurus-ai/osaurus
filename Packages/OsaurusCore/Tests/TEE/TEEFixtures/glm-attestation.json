@@ -1,0 +1,1238 @@
+{
+ "gateway_attestation": {
+  "signing_address": "0xb98a789cdc4817275f5155593ba73ef2a957e779",
+  "signing_algo": "ecdsa",
+  "intel_quote": "040002008100000000000000939a7233f79c4ca9940a0db3957f060730f525e4ad5a007feff2f0a1ed5869f700000000090308000000000000000000000000002d2de102461684f14c8d0984a09d895e3e9e15944ce020a03b977e1f114d5e1ed32ef666a47fd19a5851b3800eda3afa00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000e7020600000000007fe60787222bd394cb516abca2435f22f035ab2cc9c0a4b4b3b148e46297f3d931a237b72f359052c6e657d8c1409173019be55a2dc41b9cb68343e400d4a2daafa411614ba0a0e00abafd5ad9c59863b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d090162bff4b1d1dc74dc59dc548838efc4b811b173da8536efa8e2a9c045da70ee092301293ad90afebee448bcd02114ae609807c765916a31d724786ed74bcb97e168a9d937b04936aeef2015c907eba5ac352c6bcd749c246fd62ffb659ec764489f277a8540189761e72b4238ba36d4d647e11bd958d8ab5522af2a4867b0ff63e06b0c4967f1857236244040a5d76ce2e4cdac2ba7ce6f7f50e2faee79e2773f052e394e9e10921f64e54428a80210886f95e13d7894e911cca2ef18e09b98a789cdc4817275f5155593ba73ef2a957e77900000000000000000000000080e6752c4456ba713595f859d93b6a5c5e6b340098d32cfa305e25bf2496c813cc100000b2165633e0ac4cc1383e911232d8f6a3ccf63a5718cc6d1d73fdb4ad07061e1e68400589acd859911c7979d2547b1bd2791a6f861ee894821be18d8316f2c60b6b5bd57e4815790285e1faa21bf0181d1d65daf6b8c27c9d1a0aea336f83d21e51dfa16e0e48d906945ec776025f50848c0db830c016ee35cd11ba7b5383d89106004610000008080b0b07ff0002000000000000000000000000000000000000000000000000000000000000000000000000000000001500000000000000e700000000000000e5a3a7b5d830c2953b98534c6c59a3a34fdc34e933f7f5898f0a85cf08846bca0000000000000000000000000000000000000000000000000000000000000000dc9e2a7c6f948f17474e34a7fc43ed030f7c1563f1babddf6340c82e0e54a8c5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006505f185a69efdad0c25dfc598908d1fa39e34e277d36133e08e253f5b1aa1760000000000000000000000000000000000000000000000000000000000000000a8c77258d3f1ee70b03013859b83b89dbc2d043f2676cd7a780cd52c138ff8798f1fe9c11a8de4e60fe6fb372584e1ca72a9a75f2eb149c21abd9a0e87a6e5c22000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f05005e0e00002d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d49494538444343424a616741774942416749554463617636433832653137755a6643674a4f346b4255334d42767777436759494b6f5a497a6a3045417749770a634445694d434147413155454177775a535735305a577767553064594946424453794251624746305a6d397962534244515445614d42674741315545436777520a535735305a577767513239796347397959585270623234784644415342674e564241634d43314e68626e526849454e7359584a684d51737743515944565151490a44414a445154454c4d416b474131554542684d4356564d774868634e4d6a59784d5449334d4441304e5441325768634e4d7a4d784d5449334d4441304e5441320a576a42774d534977494159445651514444426c4a626e526c624342545231676755454e4c49454e6c636e52705a6d6c6a5958526c4d526f77474159445651514b0a4442464a626e526c6243424462334a7762334a6864476c76626a45554d424947413155454277774c553246756447456751327868636d4578437a414a42674e560a4241674d416b4e424d517377435159445651514745774a56557a425a4d424d4742797147534d34394167454743437147534d34394177454841304941424757300a6d73616b6d6d483344316d2f755345494d7879796c48534661646f6b5a7a6b7251777873547453473649783558536f37476939657a4f31445758626777396f7a0a4e7348782f68486c4d59633074454a44346a476a67674d4d4d4949444344416642674e5648534d4547444157674253566231334e765276683655424a796454300a4d383442567776655644427242674e56485238455a4442694d47436758714263686c706f64485277637a6f764c32467761533530636e567a6447566b633256790a646d6c6a5a584d75615735305a577775593239744c334e6e6543396a5a584a3061575a7059324630615739754c3359304c33426a61324e796244396a595431770a624746305a6d397962535a6c626d4e765a476c755a7a316b5a584977485159445652304f42425945464462746b68674c6f6e647841566a67542b646e734b77430a4f4b52414d41344741315564447745422f775145417749477744414d42674e5648524d4241663845416a41414d4949434f51594a4b6f5a496876684e415130420a424949434b6a4343416959774867594b4b6f5a496876684e415130424151515169454b776750366f4d492b5052564d66324239467554434341574d47436971470a534962345451454e41514977676746544d42414743797147534962345451454e41514942416745494d42414743797147534962345451454e41514943416745490a4d42414743797147534962345451454e41514944416745434d42414743797147534962345451454e41514945416745434d42414743797147534962345451454e0a41514946416745484d42414743797147534962345451454e41514947416745424d42414743797147534962345451454e41514948416745414d424147437971470a534962345451454e41514949416745434d42414743797147534962345451454e4151494a416745414d42414743797147534962345451454e4151494b416745410a4d42414743797147534962345451454e4151494c416745414d42414743797147534962345451454e4151494d416745414d42414743797147534962345451454e0a4151494e416745414d42414743797147534962345451454e4151494f416745414d42414743797147534962345451454e41514950416745414d424147437971470a534962345451454e41514951416745414d42414743797147534962345451454e415149524167454e4d42384743797147534962345451454e41514953424241490a43414943427745414167414141414141414141414d42414743697147534962345451454e41514d45416741414d42514743697147534962345451454e415151450a426e4367625163414144415042676f71686b69472b45304244514546436745424d42344743697147534962345451454e41515945454a2b316b4e42476b3566330a5050656d52796a6d444d38775241594b4b6f5a496876684e41513042427a41324d42414743797147534962345451454e415163424151482f4d424147437971470a534962345451454e415163434151482f4d42414743797147534962345451454e415163444151482f4d416f4743437147534d343942414d43413067414d4555430a495143674b395838436e735650657973324143366b4e5150526e73696a394a4959424356315149485667515075674967596a6855514261694f7443464552306c0a7777544744774572525051726f786e646b623742506636327432593d0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d4949436c6a4343416a32674177494241674956414a567658633239472b487051456e4a3150517a7a674658433935554d416f4743437147534d343942414d430a4d476778476a415942674e5642414d4d45556c756447567349464e48574342536232393049454e424d526f77474159445651514b4442464a626e526c624342440a62334a7762334a6864476c76626a45554d424947413155454277774c553246756447456751327868636d4578437a414a42674e564241674d416b4e424d5173770a435159445651514745774a56557a4165467730784f4441314d6a45784d4455774d5442614677307a4d7a41314d6a45784d4455774d5442614d484178496a41670a42674e5642414d4d47556c756447567349464e4857434251513073675547786864475a76636d306751304578476a415942674e5642416f4d45556c75644756730a49454e76636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b474131554543417743513045780a437a414a42674e5642415954416c56544d466b77457759484b6f5a497a6a3043415159494b6f5a497a6a304441516344516741454e53422f377432316c58534f0a3243757a7078773734654a423732457944476757357258437478327456544c7136684b6b367a2b5569525a436e71523770734f766771466553786c6d546c4a6c0a65546d693257597a33714f42757a43427544416642674e5648534d4547444157674251695a517a575770303069664f44744a5653763141624f536347724442530a42674e5648523845537a424a4d45656752614244686b466f64485277637a6f764c324e6c636e52705a6d6c6a5958526c63793530636e567a6447566b633256790a646d6c6a5a584d75615735305a577775593239744c306c756447567355306459556d397664454e424c6d526c636a416442674e5648513445466751556c5739640a7a62306234656c4153636e553944504f4156634c336c517744675944565230504151482f42415144416745474d42494741315564457745422f7751494d4159420a4166384341514177436759494b6f5a497a6a30454177494452774177524149675873566b6930772b6936565947573355462f32327561586530594a446a3155650a6e412b546a44316169356343494359623153416d4435786b66545670766f34556f79695359787244574c6d5552344349394e4b7966504e2b0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d4949436a7a4343416a53674177494241674955496d554d316c71644e496e7a6737535655723951477a6b6e42717777436759494b6f5a497a6a3045417749770a614445614d4267474131554541777752535735305a5777675530645949464a766233516751304578476a415942674e5642416f4d45556c756447567349454e760a636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155454341774351304578437a414a0a42674e5642415954416c56544d423458445445344d4455794d5445774e4455784d466f58445451354d54497a4d54497a4e546b314f566f77614445614d4267470a4131554541777752535735305a5777675530645949464a766233516751304578476a415942674e5642416f4d45556c756447567349454e76636e4276636d46300a615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155454341774351304578437a414a42674e56424159540a416c56544d466b77457759484b6f5a497a6a3043415159494b6f5a497a6a3044415163445167414543366e45774d4449595a4f6a2f69505773437a61454b69370a314f694f534c52466857476a626e42564a66566e6b59347533496a6b4459594c304d784f346d717379596a6c42616c54565978465032734a424b357a6c4b4f420a757a43427544416642674e5648534d4547444157674251695a517a575770303069664f44744a5653763141624f5363477244425342674e5648523845537a424a0a4d45656752614244686b466f64485277637a6f764c324e6c636e52705a6d6c6a5958526c63793530636e567a6447566b63325679646d6c6a5a584d75615735300a5a577775593239744c306c756447567355306459556d397664454e424c6d526c636a416442674e564851344546675155496d554d316c71644e496e7a673753560a55723951477a6b6e4271777744675944565230504151482f42415144416745474d42494741315564457745422f7751494d4159424166384341514577436759490a4b6f5a497a6a3045417749445351417752674968414f572f35516b522b533943695344634e6f6f774c7550524c735747662f59693747535839344267775477670a41694541344a306c72486f4d732b586f356f2f7358364f39515778485241765a55474f6452513763767152586171493d0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "event_log": "[{\"imr\":0,\"event_type\":2147483659,\"digest\":\"2e070cda358b5aa00f27cca25c47381bb564f4be3a84d059805a73cbbde764ed8341f7e09915b5e7b370f9c08a743fbd\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483658,\"digest\":\"344bc51c980ba621aaa00da3ed7436f7d6e549197dfe699515dfa2c6583d95e6412af21c097d473155875ffd561d6790\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483649,\"digest\":\"9dc3a1f80bcec915391dcda5ffbb15e7419f77eab462bbf72b42166fb70d50325e37b36f93537a863769bcf9bedae6fb\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483649,\"digest\":\"6f2e3cbc14f9def86980f5f66fd85e99d63e69a73014ed8a5633ce56eca5b64b692108c56110e22acadcef58c3250f1b\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483649,\"digest\":\"d607c0efb41c0d757d69bca0615c3a9ac0b1db06c557d992e906c6b7dee40e0e031640c7bfd7bcd35844ef9edeadc6f9\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483649,\"digest\":\"08a74f8963b337acb6c93682f934496373679dd26af1089cb4eaf0c30cf260a12e814856385ab8843e56a9acea19e127\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483649,\"digest\":\"18cc6e01f0c6ea99aa23f8a280423e94ad81d96d0aeb5180504fc0f7a40cb3619dd39bd6a95ec1680a86ed6ab0f9828d\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":4,\"digest\":\"394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":10,\"digest\":\"05c95712d2254a1d418dfc9abd53fa60e63b874327fbfefeeb19868643c1a6b94dbf6b73a090f7a1d1bb04405c2f528b\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":10,\"digest\":\"bcf576f33bfaca1ede8d8f964ff7d219cde03043c3c305c34ff9869d8e1f8f5943f17aacb707cdf6f601598e505e2960\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":10,\"digest\":\"1ff25d173a9b9a877a2f354410e62300d5c42514affae09d1389fb1e70bc7dd036612cbd8557c7d30c8668cc639ade37\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":1,\"event_type\":2147483651,\"digest\":\"48368ab87e5b8fecfb216bc26bbccfe13081bf8b67d4d2ee7de708e91819eeb56227db2349fc3b04ad5f5719ffd11809\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483650,\"digest\":\"1dd6f7b457ad880d840d41c961283bab688e94e4b59359ea45686581e90feccea3c624b1226113f824f315eb60ae0a7c\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":0,\"event_type\":2147483650,\"digest\":\"23ada07f5261f12f34a0bd8e46760962d6b4d576a416f1fea1c64bc656b1d28eacf7047ae6e967c58fd2a98bfa74c298\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":1,\"event_type\":2147483655,\"digest\":\"77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":1,\"event_type\":4,\"digest\":\"394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":2,\"event_type\":6,\"digest\":\"549e21b8d8898430a0be6e53191717f1d30d66588bdafe0055b20d197e415fae963b06ec925f14b027267812d3734fea\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":2,\"event_type\":6,\"digest\":\"fd01285d396a483667123c1a1a64d83b2dd5c6cef2b8803c97522be00c5255ff27feb79f6ea9b46c6856bbe2769bad66\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":1,\"event_type\":2147483655,\"digest\":\"214b0bef1379756011344877743fdc2a5382bac6e70362d624ccf3f654407c1b4badf7d8f9295dd3dabdef65b27677e0\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":1,\"event_type\":2147483655,\"digest\":\"0a2e01c85deae718a530ad8c6d20a84009babe6c8989269e950d8cf440c6e997695e64d455c4174a652cd080f6230b74\",\"event\":\"\",\"event_payload\":\"\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"system-preparing\",\"event_payload\":\"\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"app-id\",\"event_payload\":\"f550fdfb4eb8ad787c1bcd423f091cbb4a4431ae\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"compose-hash\",\"event_payload\":\"9be55a2dc41b9cb68343e400d4a2daafa411614ba0a0e00abafd5ad9c59863b0\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"instance-id\",\"event_payload\":\"6e12b6af070c3ef3d688157ef5881c7a9f40267c\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"boot-mr-done\",\"event_payload\":\"\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"mr-kms\",\"event_payload\":\"22a6652c0ce74e50b549c0f9c21d53c5861598ec4d58cf3286d158104923bc56\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"os-image-hash\",\"event_payload\":\"8db40cb23008d6213668b5816702d100b37b859a8a5bfd18d938ae3a1b3715bd\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"key-provider\",\"event_payload\":\"7b226e616d65223a226b6d73222c226964223a223330353933303133303630373261383634386365336430323031303630383261383634386365336430333031303730333432303030343339346161656432633734356536613435376362383335663766343734323366353766663365616437316239326162666636626463313464393035623331396632653133393631623432633530373430646165343439386439633531646437613265323237363630633965356335303430383363646130366236633131363832227d\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"storage-fs\",\"event_payload\":\"7a6673\"},{\"imr\":3,\"event_type\":134217729,\"digest\":\"\",\"event\":\"system-ready\",\"event_payload\":\"\"}]",
+  "report_data": "b98a789cdc4817275f5155593ba73ef2a957e77900000000000000000000000080e6752c4456ba713595f859d93b6a5c5e6b340098d32cfa305e25bf2496c813",
+  "request_nonce": "80e6752c4456ba713595f859d93b6a5c5e6b340098d32cfa305e25bf2496c813",
+  "info": {
+   "app_id": "f550fdfb4eb8ad787c1bcd423f091cbb4a4431ae",
+   "instance_id": "6e12b6af070c3ef3d688157ef5881c7a9f40267c",
+   "tcb_info": {
+    "mrtd": "7fe60787222bd394cb516abca2435f22f035ab2cc9c0a4b4b3b148e46297f3d931a237b72f359052c6e657d8c1409173",
+    "rtmr0": "d090162bff4b1d1dc74dc59dc548838efc4b811b173da8536efa8e2a9c045da70ee092301293ad90afebee448bcd0211",
+    "rtmr1": "4ae609807c765916a31d724786ed74bcb97e168a9d937b04936aeef2015c907eba5ac352c6bcd749c246fd62ffb659ec",
+    "rtmr2": "764489f277a8540189761e72b4238ba36d4d647e11bd958d8ab5522af2a4867b0ff63e06b0c4967f1857236244040a5d",
+    "rtmr3": "76ce2e4cdac2ba7ce6f7f50e2faee79e2773f052e394e9e10921f64e54428a80210886f95e13d7894e911cca2ef18e09",
+    "os_image_hash": "8db40cb23008d6213668b5816702d100b37b859a8a5bfd18d938ae3a1b3715bd",
+    "compose_hash": "9be55a2dc41b9cb68343e400d4a2daafa411614ba0a0e00abafd5ad9c59863b0",
+    "device_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app_compose": "{\"manifest_version\":2,\"name\":\"dstack-0.5.12\",\"runner\":\"docker-compose\",\"docker_compose_file\":\"# Docker Compose configuration for Cloud API in a VPC environment\\n# This setup includes the dstack-service for VPC management and an init container\\n# to prepare necessary configuration files before starting the Cloud API service.\\n\\nservices:\\n  \\n  # OpenTelemetry collector sidecar for in-CVM logs/metrics/traces.\\n  otelcol-contrib:\\n    image: otel/opentelemetry-collector-contrib@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea\\n    container_name: otelcol-contrib\\n    command: [\\\"--config=/etc/otelcol-contrib/config.yaml\\\"]\\n    user: \\\"0:0\\\"\\n    mem_limit: \\\"512m\\\"\\n    environment:\\n      - MONITORING_INGEST_TOKEN=${MONITORING_INGEST_TOKEN}\\n      - CVM_NAME=${CVM_NAME}\\n      - CVM_HOST=${CVM_HOST}\\n      - DD_HOSTNAME=${DD_HOSTNAME}\\n      - ENV=${ENV}\\n      - CVM_HOSTMETRICS_ROOT_PATH=/hostfs\\n      \\n    expose:\\n      - \\\"4317\\\"\\n      - \\\"4318\\\"\\n    volumes:\\n      # Required for Prometheus docker_sd_configs. The scrape rules below only\\n      # keep containers explicitly labeled nearai.otel.scrape=true.\\n      - /var/run/docker.sock:/var/run/docker.sock:ro\\n      # Required for CVM guest hostmetrics parity. OTel prefixes host mount\\n      # points with root_path=/hostfs so the collector reports the guest host,\\n      # not the collector container filesystem.\\n      - /:/hostfs:ro\\n      - /var/lib/docker/containers:/var/lib/docker/containers:ro\\n      \\n      - otelcol-identity:/telemetry:ro\\n      \\n      - otelcol-storage:/var/lib/otelcol-contrib\\n    configs:\\n      - source: otelcol_cvm_config\\n        target: /etc/otelcol-contrib/config.yaml\\n        mode: 0444\\n    \\n    # Identity-enabled CVMs declare their startup prerequisites through\\n    # cvm_telemetry_depends_on_config.\\n    depends_on:\\n        api-init:\\n          condition: service_completed_successfully\\n\\n    \\n    restart: unless-stopped\\n    # Avoid the collector tailing its own Docker JSON log and creating a\\n    # feedback loop. The host-side Phase 1 collector still captures VM\\n    # serial/stderr if this sidecar itself needs debugging.\\n    logging:\\n      driver: \\\"local\\\"\\n      options:\\n        max-size: \\\"20m\\\"\\n        max-file: \\\"3\\\"\\n\\n\\n  # Init container to prepare configuration\\n  api-init:\\n    image: alpine@sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412\\n    container_name: api-init\\n    restart: \\\"no\\\"\\n    volumes:\\n      - api_config:/config\\n      - otelcol-identity:/telemetry\\n    environment:\\n      # Base64 survives the host .env / encrypted dstack env / Compose pipeline.\\n      - CLOUD_API_RDS_PASSWORD_B64=${CLOUD_API_RDS_PASSWORD_B64:?RDS password required}\\n      - CLOUD_API_RDS_CA_BUNDLE_B64=${CLOUD_API_RDS_CA_BUNDLE_B64:?RDS CA bundle required}\\n    dns:\\n      - 1.1.1.1\\n    configs:\\n      - source: api_init_script\\n        target: /init.sh\\n        mode: 0755\\n    command: [\\\"/init.sh\\\"]\\n\\n  # Cloud API service\\n  cloud-api:\\n    container_name: cloud-api\\n    image: nearaidev/cloud-api@sha256:d101e2dfb714e4810140cd9c146b997d81d8907935b04f97047f905c121cc5a8\\n    restart: unless-stopped\\n    volumes:\\n      - /var/run/dstack.sock:/var/run/dstack.sock\\n      - api_config:/config:ro\\n      - ingress_certs:/ingress-certs:ro\\n    environment:\\n      - DATABASE_CONNECTION_MODE=direct\\n      - DATABASE_HOST=cloudapi-postgres-prod.cx0gm2caeqha.us-east-1.rds.amazonaws.com\\n      - DATABASE_PORT=5432\\n      - DATABASE_TLS_CA_CERT_PATH=/config/rds-ca-bundle.pem\\n      - SERVER_HOST=0.0.0.0\\n      - SERVER_PORT=3000\\n      - DATABASE_MAX_CONNECTIONS=32\\n      - DATABASE_REFRESH_INTERVAL=300\\n      - MODEL_DISCOVERY_SERVER_URL=${MODEL_DISCOVERY_SERVER_URL}\\n      - MODEL_DISCOVERY_API_KEY=${MODEL_DISCOVERY_API_KEY}\\n      # Per-model GPU allocation and burn metrics for the admin dashboard.\\n      # Values are written to the CVM .env file from the environment-specific\\n      # vars file and must also be forwarded into the cloud-api container.\\n      - INFRA_PROMETHEUS_URL=${INFRA_PROMETHEUS_URL}\\n      - INFRA_PROMETHEUS_BEARER_TOKEN=${INFRA_PROMETHEUS_BEARER_TOKEN}\\n      - INFRA_PROMETHEUS_ENV=${INFRA_PROMETHEUS_ENV}\\n      - INFRA_COST_PER_GPU_HOUR_USD=${INFRA_COST_PER_GPU_HOUR_USD}\\n      - ENABLE_ITA_ATTESTATION=true\\n      - ITA_API_KEY=${ITA_API_KEY}\\n      # Shared service-token for POST /v1/internal/usage. Forwarded\\n      # from the CVM .env file (written by Ansible from the host's\\n      # CLOUD_API_USAGE_TOKEN env var, in turn from the GH Actions\\n      # secret of the same name). When the .env doesn't define the\\n      # var, Docker Compose substitutes \\\"\\\" and cloud-api's config\\n      # layer coerces empty to None \u2192 endpoint stays disabled (503).\\n      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}\\n      - MODEL_DISCOVERY_REFRESH_INTERVAL=60\\n      - MODEL_DISCOVERY_TIMEOUT=5\\n      - LOG_LEVEL=info\\n      - LOG_FORMAT=json\\n      - RUST_LOG=info\\n      - RUST_BACKTRACE=1\\n      - LOG_MODULE_API=info\\n      - LOG_MODULE_SERVICES=info\\n      - DSTACK_CLIENT_URL=http://localhost:8000\\n      - AUTH_MOCK=false\\n      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}\\n      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}\\n      - GITHUB_REDIRECT_URL=https://cloud-api.near.ai/v1/auth/callback\\n      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}\\n      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}\\n      - GOOGLE_REDIRECT_URL=https://cloud-api.near.ai/v1/auth/callback\\n      - NEAR_EXPECTED_RECIPIENT=${NEAR_EXPECTED_RECIPIENT}\\n      - AUTH_ADMIN_EMAILS=${AUTH_ADMIN_EMAILS}\\n      - AUTH_ADMIN_READ_ONLY_TOKENS_ENABLED=${AUTH_ADMIN_READ_ONLY_TOKENS_ENABLED:-false}\\n      - AUTH_REQUIRE_SESSION_BOUND_ACCESS_TOKENS=${AUTH_REQUIRE_SESSION_BOUND_ACCESS_TOKENS:-false}\\n      - AUTH_ADMIN_TOKENS_ONLY=${AUTH_ADMIN_TOKENS_ONLY:-false}\\n      - DATABASE_NAME=${DATABASE_NAME}\\n      - DATABASE_USERNAME=${DATABASE_USERNAME}\\n      - DATABASE_TLS_ENABLED=true\\n      - DATABASE_PASSWORD_FILE=/config/postgres-password\\n      - AUTH_ENCODING_KEY=${AUTH_ENCODING_KEY}\\n      - S3_ENCRYPTION_KEYS=${S3_ENCRYPTION_KEYS:?}\\n      - OBJECT_ENCRYPTION_WRITE_ENABLED=${OBJECT_ENCRYPTION_WRITE_ENABLED:-true}\\n      - OBJECT_REWRAP_MAX_BYTES=${OBJECT_REWRAP_MAX_BYTES:-268435456}\\n      - DB_ENCRYPTION_KEYS=${DB_ENCRYPTION_KEYS:?}\\n      - DB_ENCRYPTION_WRITE_ENABLED=${DB_ENCRYPTION_WRITE_ENABLED:-false}\\n      - AWS_S3_BUCKET=${AWS_S3_BUCKET}\\n      - AWS_S3_REGION=${AWS_S3_REGION}\\n      - AWS_REGION=${AWS_S3_REGION}\\n      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}\\n      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}\\n      - BRAVE_SEARCH_PRO_API_KEY=${BRAVE_SEARCH_PRO_API_KEY}\\n      - BRAVE_LLM_CONTEXT_API_KEY=${BRAVE_LLM_CONTEXT_API_KEY}\\n      - GATEWAY_SUBDOMAIN=cvm3.near.ai\\n      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}\\n      - ENVIRONMENT=prod\\n      # Allocation order and version are persisted with each usage funding\\n      # split. Bump the version whenever the policy meaning changes.\\n      - CREDIT_USAGE_ORDER=${CREDIT_USAGE_ORDER:-grant,staking_farm,payment,postpay}\\n      - CREDIT_ALLOCATION_POLICY_VERSION=${CREDIT_ALLOCATION_POLICY_VERSION:-v1}\\n      # House of Stake farm credits (nearai/cloud-api#856). Shared template\\n      # passthroughs default hard-off so production remains disabled unless its\\n      # vars file explicitly opts in. Staging sets the contract/product IDs in\\n      # vars/cloud_api_stg.yaml.\\n      - STAKING_FARM_ENABLED=${STAKING_FARM_ENABLED:-false}\\n      - STAKING_FARM_SELECTED_ORG_BINDING_ENABLED=${STAKING_FARM_SELECTED_ORG_BINDING_ENABLED:-false}\\n      - NEAR_RPC_URL=${NEAR_RPC_URL:-https://free.rpc.fastnear.com}\\n      - NEAR_NETWORK_ID=${NEAR_NETWORK_ID:-mainnet}\\n      - NEAR_STAKING_CONTRACT_ID=${NEAR_STAKING_CONTRACT_ID:-}\\n      - STAKING_FARM_PRODUCT_ID=${STAKING_FARM_PRODUCT_ID:-}\\n      - STAKING_FARM_PRICE_ID=${STAKING_FARM_PRICE_ID:-}\\n      - STAKING_FARM_CREDIT_NANO_USD_PER_REWARD_UNIT=${STAKING_FARM_CREDIT_NANO_USD_PER_REWARD_UNIT:-1000000000}\\n      - STAKING_FARM_SYNC_STALENESS_SECONDS=${STAKING_FARM_SYNC_STALENESS_SECONDS:-300}\\n      # Lukka AML checks for NEAR wallet-gated House of Stake flows\\n      # (nearai/cloud-api#909). This template forwards cloud-api's AML-scoped\\n      # env names; the vars files reuse the same per-environment Lukka secrets\\n      # already used by chat-api.\\n      - LUKKA_AML_ENABLED=${LUKKA_AML_ENABLED:-false}\\n      - LUKKA_AML_BEARER_TOKEN=${LUKKA_AML_BEARER_TOKEN:-}\\n      - LUKKA_AML_BASE_URL=${LUKKA_AML_BASE_URL:-https://api.blockchain-analytics.lukka.tech}\\n      - LUKKA_AML_REPORT_REFRESH_DAYS=${LUKKA_AML_REPORT_REFRESH_DAYS:-30}\\n      - LUKKA_AML_MEMORY_CACHE_TTL_SECONDS=${LUKKA_AML_MEMORY_CACHE_TTL_SECONDS:-300}\\n      - LUKKA_AML_REQUEST_TIMEOUT_SECONDS=${LUKKA_AML_REQUEST_TIMEOUT_SECONDS:-10}\\n      - LUKKA_AML_BLOCKED_RISK_LEVELS=${LUKKA_AML_BLOCKED_RISK_LEVELS:-}\\n      - LUKKA_AML_SCORE_BLOCK_THRESHOLD=${LUKKA_AML_SCORE_BLOCK_THRESHOLD:-46}\\n      - LUKKA_AML_HIGH_RISK_SLACK_WEBHOOK_URL=${LUKKA_AML_HIGH_RISK_SLACK_WEBHOOK_URL:-}\\n      - LUKKA_AML_HIGH_RISK_SLACK_TIMEOUT_MS=${LUKKA_AML_HIGH_RISK_SLACK_TIMEOUT_MS:-3000}\\n      - TELEMETRY_SERVICE_NAME=cloud-api\\n      - TELEMETRY_OTLP_ENDPOINT=http://otelcol-contrib:4317\\n      - GEMINI_API_KEY=${GEMINI_API_KEY}\\n      - OPENAI_API_KEY=${OPENAI_API_KEY}\\n      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}\\n      - TYPESAFE_API_KEY=${TYPESAFE_API_KEY:-}\\n      # Canonical model IDs eligible for native stateless Responses. Empty disables routing.\\n      - NATIVE_RESPONSES_MODELS=${NATIVE_RESPONSES_MODELS:-}\\n      # Native Anthropic Messages endpoints. Included only when an environment\\n      # explicitly opts in; production renders no setting and remains hard-off.\\n      - ENABLE_ANTHROPIC_MESSAGES=${ENABLE_ANTHROPIC_MESSAGES:-false}\\n      # Extra anthropic-beta tokens admitted by the native Messages routes on\\n      # top of the image's built-in allowlist. Rendered only when set.\\n      - ANTHROPIC_ALLOWED_BETAS=${ANTHROPIC_ALLOWED_BETAS:-}\\n      - EXTERNAL_PROVIDER_TIMEOUT=${EXTERNAL_PROVIDER_TIMEOUT}\\n      - INVITATION_EMAIL_ENABLED=${INVITATION_EMAIL_ENABLED}\\n      - CONTACT_EMAIL_VERIFICATION_ENABLED=${CONTACT_EMAIL_VERIFICATION_ENABLED:-false}\\n      - INVITATION_EMAIL_FROM=${INVITATION_EMAIL_FROM}\\n      - RESEND_API_KEY=${RESEND_API_KEY}\\n      - CLOUD_UI_BASE_URL=${CLOUD_UI_BASE_URL}\\n      # Chutes attested third-party provider (nearai/cloud-api#758). Forwarded\\n      # from the CVM .env (set only where the vars file defines them \u2014 staging\\n      # for now). Missing \u2192 Compose substitutes the defaults below \u2192 cloud-api\\n      # keeps Chutes hard-off (ENABLE_CHUTES != \\\"true\\\"/\\\"1\\\"; empty key \u2192 None \u2014\\n      # cloud-api config filters `CHUTES_API_KEY=\\\"\\\"` to absent via\\n      # `.filter(|s| !s.is_empty())`, so it fails closed (provider not registered);\\n      # empty CHUTES_MODELS \u2192 no models). So this passthrough is a no-op for\\n      # prod until its vars file opts in. CHUTES_ENABLE_STREAMING defaults off;\\n      # opt in per-environment via the vars file (see vars/cloud_api_stg.yaml for\\n      # the streaming-safety analysis). PCCS is intentionally omitted (unset \u2192\\n      # dcap-qvl default collateral).\\n      # AUDIT NOTE: this template is shared with prod (vars/cloud_api_prod.yaml).\\n      # Adding these four passthroughs changes prod's rendered compose and thus its\\n      # KMS-registered attestation measurement; the daily 02:00 UTC\\n      # update_cloud_api_prod.yml cron re-registers it (idempotent add-hash with an\\n      # on-chain pre-check) within ~24h. Behaviorally a no-op for prod \u2014 the `:-`\\n      # defaults resolve Chutes hard-off \u2014 but the measurement digest does change.\\n      - ENABLE_CHUTES=${ENABLE_CHUTES:-false}\\n      - CHUTES_ENABLE_STREAMING=${CHUTES_ENABLE_STREAMING:-false}\\n      - CHUTES_MODELS=${CHUTES_MODELS:-}\\n      - CHUTES_API_KEY=${CHUTES_API_KEY:-}\\n      # Tinfoil attested fallback provider (nearai/cloud-api#1213). Empty defaults\\n      # keep Tinfoil off (empty models register nothing; empty key is absent).\\n      - TINFOIL_MODELS=${TINFOIL_MODELS:-}\\n      - TINFOIL_API_KEY=${TINFOIL_API_KEY:-}\\n      # OHTTP gateway (RFC 9458). Off by default; opt in per-environment\\n      # via env_vars (vars/cloud_api_stg.yaml sets OHTTP_ENABLED=true).\\n      - OHTTP_ENABLED=${OHTTP_ENABLED:-false}\\n      # Smart-placement replica state (cloud-api reads signed state from the\\n      # shared Valkey). Values come from the CVM .env written from the\\n      # environment-specific vars file. An empty PLACEMENT_REDIS_HOST (or\\n      # password) leaves placement off with legacy routing, and the TLS CA may be\\n      # a one-line PEM with literal \\\\n escapes. Rendered only where the vars file\\n      # defines PLACEMENT_REDIS_HOST, so prod stays dark until it opts in.\\n      # AUDIT NOTE: this template is shared with prod; the guard keeps prod's\\n      # rendered compose, and so its KMS measurement, unchanged.\\n      - PLACEMENT_REDIS_HOST=${PLACEMENT_REDIS_HOST:-}\\n      - PLACEMENT_REDIS_PORT=${PLACEMENT_REDIS_PORT:-6379}\\n      - PLACEMENT_REDIS_TLS_ENABLED=${PLACEMENT_REDIS_TLS_ENABLED:-true}\\n      - PLACEMENT_REDIS_TLS_CA_CERT=${PLACEMENT_REDIS_TLS_CA_CERT:-}\\n      - PLACEMENT_REDIS_PASSWORD=${PLACEMENT_REDIS_PASSWORD:-}\\n      - TLS_CERT_PATH=/ingress-certs/cloud-api.near.ai/fullchain.pem\\n    dns:\\n      - 1.1.1.1\\n    ports:\\n      - \\\"3000:3000\\\"\\n    depends_on:\\n      api-init:\\n        condition: service_completed_successfully\\n      ingress:\\n        condition: service_healthy\\n    healthcheck:\\n      test:\\n        [\\\"CMD-SHELL\\\", \\\"curl -f http://127.0.0.1:3000/v1/model/list || exit 1\\\"]\\n      interval: 30s\\n      timeout: 3s\\n      retries: 10\\n      start_period: 40s\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"cloud-api\\\", \\\"service\\\": \\\"cloud-api\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\n  # Ingress sidecar: nginx reverse proxy (TLS optional)\\n  ingress:\\n    container_name: ingress\\n    image: nearaidev/cvm-ingress@sha256:9e9aacb7866a06aa6959fe1c6064f4c3ed62609af35e955df1b95e7325578435\\n    restart: unless-stopped\\n    environment:\\n      - DOMAIN=cloud-api.near.ai\\n      - BACKEND_HOST=cloud-api\\n      - BACKEND_PORT=3000\\n      - TLS_ENABLED=true\\n      - CERTBOT_EMAIL=${CERTBOT_EMAIL}\\n      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN}\\n      - S3_BUCKET=${INGRESS_S3_BUCKET}\\n      - S3_PREFIX=cloud-api-prod\\n      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}\\n      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}\\n      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}\\n      - STAGING=false\\n    volumes:\\n      - /var/run/dstack.sock:/var/run/dstack.sock\\n      - ingress_certs:/certs\\n    ports:\\n      - \\\"8443:8443\\\"\\n    healthcheck:\\n      test: [\\\"CMD-SHELL\\\", \\\"test -f /certs/cloud-api.near.ai/fullchain.pem\\\"]\\n      interval: 5s\\n      timeout: 3s\\n      retries: 60\\n      start_period: 10s\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"nginx\\\", \\\"service\\\": \\\"ingress\\\", \\\"tags\\\": [\\\"role:ingress\\\", \\\"deployment:cloud-api-prod\\\", \\\"env:${ENV}\\\", \\\"host:${CVM_HOST}\\\", \\\"ip:${HOST_IP}\\\", \\\"port:8443\\\", \\\"domain:cloud-api.near.ai\\\"]}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\nvolumes:\\n  otelcol-storage:\\n  otelcol-identity:\\n\\n  api_config:\\n  ingress_certs:\\nconfigs:\\n  \\n  # otelcol-contrib config for guest-level CVM telemetry. Dollar signs are\\n# escaped as $$ so docker compose leaves OTel's ${env:...} references intact.\\n  otelcol_cvm_config:\\n    content: |\\n      receivers:\\n        otlp:\\n          protocols:\\n            grpc:\\n              endpoint: 0.0.0.0:4317\\n            http:\\n              endpoint: 0.0.0.0:4318\\n\\n        filelog/docker_containers:\\n          include: [/var/lib/docker/containers/*/*-json.log]\\n          start_at: end\\n          storage: file_storage\\n          include_file_path: true\\n          operators:\\n            - type: json_parser\\n              parse_from: body\\n              parse_to: attributes\\n              timestamp:\\n                parse_from: attributes.time\\n                layout_type: gotime\\n                layout: '2006-01-02T15:04:05.999999999Z07:00'\\n              on_error: send_quiet\\n            - type: move\\n              from: attributes.log\\n              to: body\\n              if: 'attributes.log != nil'\\n            - type: move\\n              from: attributes.stream\\n              to: attributes[\\\"log.iostream\\\"]\\n              if: 'attributes.stream != nil'\\n            - type: remove\\n              field: attributes.time\\n              if: 'attributes.time != nil'\\n            - type: regex_parser\\n              parse_from: attributes[\\\"log.file.path\\\"]\\n              regex: '/var/lib/docker/containers/(?P<container_id>[a-f0-9]{12})[a-f0-9]*/'\\n              on_error: send_quiet\\n            # Preserve the low-cardinality Datadog autodiscovery tags operators\\n            # already use as log filters. High-cardinality tags like instance\\n            # and model_path stay inside the raw Docker label metadata.\\n            - type: regex_parser\\n              parse_from: attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"]\\n              regex: 'model:(?P<model>[^\\\",\\\\]]+)'\\n              on_error: send_quiet\\n            - type: regex_parser\\n              parse_from: attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"]\\n              regex: 'deployment:(?P<deployment>[^\\\",\\\\]]+)'\\n              on_error: send_quiet\\n            - type: regex_parser\\n              parse_from: attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"]\\n              regex: 'ip:(?P<ip>[^\\\",\\\\]]+)'\\n              on_error: send_quiet\\n            - type: regex_parser\\n              parse_from: attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"]\\n              regex: 'port:(?P<port>[^\\\",\\\\]]+)'\\n              on_error: send_quiet\\n            - type: regex_parser\\n              parse_from: attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"]\\n              regex: 'env:(?P<env>[^\\\",\\\\]]+)'\\n              on_error: send_quiet\\n            - type: regex_parser\\n              parse_from: attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"]\\n              regex: 'host:(?P<host>[^\\\",\\\\]]+)'\\n              on_error: send_quiet\\n            - type: add\\n              field: attributes[\\\"service.name\\\"]\\n              value: cvm-docker\\n\\n        hostmetrics/cvm:\\n          collection_interval: 30s\\n          root_path: $${env:CVM_HOSTMETRICS_ROOT_PATH}\\n          scrapers:\\n            cpu: {}\\n            memory: {}\\n            load: {}\\n            paging: {}\\n            network: {}\\n            disk: {}\\n            filesystem:\\n              exclude_mount_points:\\n                mount_points: [\\\"^/dev(/.*)?$\\\", \\\"^/proc(/.*)?$\\\", \\\"^/sys(/.*)?$\\\", \\\"^/run(/.*)?$\\\", \\\"^/var/lib/docker(/.*)?$\\\"]\\n                match_type: regexp\\n\\n        docker_stats/cvm:\\n          endpoint: unix:///var/run/docker.sock\\n          collection_interval: 30s\\n          timeout: 10s\\n          api_version: \\\"1.44\\\"\\n          container_labels_to_metric_labels:\\n            com.docker.compose.service: compose_service\\n            com.docker.compose.project: compose_project\\n\\n        prometheus/self:\\n          config:\\n            scrape_configs:\\n              - job_name: otelcol-cvm\\n                scrape_interval: 30s\\n                static_configs:\\n                  - targets: ['localhost:8888']\\n              - job_name: docker-labeled-services\\n                scrape_interval: 15s\\n                docker_sd_configs:\\n                  - host: unix:///var/run/docker.sock\\n                    refresh_interval: 30s\\n                relabel_configs:\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_scrape]\\n                    regex: \\\"true\\\"\\n                    action: keep\\n                  - source_labels: [__meta_docker_network_name]\\n                    regex: dstack_default\\n                    action: keep\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_port]\\n                    regex: \\\".+\\\"\\n                    action: keep\\n                  - source_labels: [__meta_docker_network_ip, __meta_docker_container_label_nearai_otel_port]\\n                    separator: \\\":\\\"\\n                    target_label: __address__\\n                    replacement: \\\"$$1:$$2\\\"\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_path]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: __metrics_path__\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_job]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: job\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_service]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: service\\n                  - source_labels: [__meta_docker_container_label_com_docker_compose_service]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: container_name\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_model]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: model\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_deployment]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: deployment\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_env]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: env\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_host]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: host\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_ip]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: ip\\n                  - source_labels: [__meta_docker_container_label_nearai_otel_port]\\n                    regex: \\\"(.+)\\\"\\n                    target_label: port\\n              \\n        \\n\\n      processors:\\n        memory_limiter:\\n          check_interval: 1s\\n          limit_mib: 256\\n          spike_limit_mib: 64\\n\\n        resource:\\n          attributes:\\n            - key: host.name\\n              value: $${env:DD_HOSTNAME}\\n              action: upsert\\n            - key: cvm.name\\n              value: $${env:CVM_NAME}\\n              action: upsert\\n            - key: host.machine\\n              value: $${env:CVM_HOST}\\n              action: insert\\n            - key: deployment.environment\\n              value: $${env:ENV}\\n              action: upsert\\n            - key: service.namespace\\n              value: near-ai\\n              action: insert\\n\\n        \\n        resource/cvm_instance:\\n          attributes:\\n            - key: cvm.instance.id\\n              value: $${file:/telemetry/instance_id}\\n              action: upsert\\n\\n        # dstack-vpc-client writes instance_id with echo, so strip its trailing\\n        # newline before Prometheus converts cvm.instance.id to cvm_instance_id.\\n        transform/cvm_instance:\\n          error_mode: propagate\\n          metric_statements:\\n            - replace_pattern(resource.attributes[\\\"cvm.instance.id\\\"], \\\"\\\\\\\\s+$\\\", \\\"\\\")\\n            - delete_key(resource.attributes, \\\"cvm.instance.id\\\") where resource.attributes[\\\"cvm.instance.id\\\"] == \\\"unavailable\\\"\\n          log_statements:\\n            - context: resource\\n              statements:\\n                - replace_pattern(attributes[\\\"cvm.instance.id\\\"], \\\"\\\\\\\\s+$\\\", \\\"\\\")\\n                - delete_key(attributes, \\\"cvm.instance.id\\\") where attributes[\\\"cvm.instance.id\\\"] == \\\"unavailable\\\"\\n          trace_statements:\\n            - context: resource\\n              statements:\\n                - replace_pattern(attributes[\\\"cvm.instance.id\\\"], \\\"\\\\\\\\s+$\\\", \\\"\\\")\\n                - delete_key(attributes, \\\"cvm.instance.id\\\") where attributes[\\\"cvm.instance.id\\\"] == \\\"unavailable\\\"\\n        \\n\\n        transform/docker_metadata:\\n          error_mode: ignore\\n          log_statements:\\n            - context: log\\n              statements:\\n                - set(attributes[\\\"service.name\\\"], attributes[\\\"attrs\\\"][\\\"com.docker.compose.service\\\"]) where attributes[\\\"attrs\\\"] != nil and attributes[\\\"attrs\\\"][\\\"com.docker.compose.service\\\"] != nil\\n                - set(attributes[\\\"service.name\\\"], ParseJSON(attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"])[0][\\\"service\\\"]) where attributes[\\\"attrs\\\"] != nil and attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"] != nil\\n                - set(attributes[\\\"log.source\\\"], ParseJSON(attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"])[0][\\\"source\\\"]) where attributes[\\\"attrs\\\"] != nil and attributes[\\\"attrs\\\"][\\\"com.datadoghq.ad.logs\\\"] != nil\\n                - set(attributes[\\\"container.name\\\"], attributes[\\\"attrs\\\"][\\\"com.docker.compose.service\\\"]) where attributes[\\\"attrs\\\"] != nil and attributes[\\\"attrs\\\"][\\\"com.docker.compose.service\\\"] != nil\\n\\n        groupbyattrs/docker_service:\\n          keys:\\n            - service.name\\n            - container.name\\n            - log.source\\n            - log.iostream\\n            - model\\n            - deployment\\n            - env\\n            - host\\n            - ip\\n            - port\\n\\n        batch:\\n          send_batch_size: 1024\\n          send_batch_max_size: 2048\\n          timeout: 5s\\n\\n      exporters:\\n        otlphttp/gateway:\\n          endpoint: https://telemetry.infra.near.ai\\n          headers:\\n            Authorization: \\\"Bearer $${env:MONITORING_INGEST_TOKEN}\\\"\\n          # Keep source requests FIFO. The Collector default is ten queue\\n          # consumers; once they reorder cumulative samples, the gateway's\\n          # serialized remote-write queue cannot restore their order.\\n          sending_queue:\\n            num_consumers: 1\\n            queue_size: 128\\n            storage: file_storage\\n        \\n\\n      extensions:\\n        file_storage:\\n          directory: /var/lib/otelcol-contrib/storage\\n          create_directory: true\\n\\n      service:\\n        extensions: [file_storage]\\n        pipelines:\\n          logs/cvm:\\n            receivers: [filelog/docker_containers]\\n            processors: [memory_limiter, resource, resource/cvm_instance, transform/cvm_instance, transform/docker_metadata, groupbyattrs/docker_service, batch]\\n            exporters: [otlphttp/gateway]\\n          metrics/cvm_system:\\n            receivers: [hostmetrics/cvm, docker_stats/cvm]\\n            processors: [memory_limiter, resource, resource/cvm_instance, transform/cvm_instance, batch]\\n            exporters: [otlphttp/gateway]\\n          logs/otlp:\\n            receivers: [otlp]\\n            processors: [memory_limiter, resource, resource/cvm_instance, transform/cvm_instance, batch]\\n            exporters: [otlphttp/gateway]\\n          metrics/self:\\n            receivers: [prometheus/self]\\n            processors: [memory_limiter, resource, resource/cvm_instance, transform/cvm_instance, batch]\\n            exporters: [otlphttp/gateway]\\n          \\n          metrics/otlp:\\n            receivers: [otlp]\\n            processors: [memory_limiter, resource, resource/cvm_instance, transform/cvm_instance, batch]\\n            exporters: [otlphttp/gateway]\\n          traces:\\n            receivers: [otlp]\\n            processors: [memory_limiter, resource, resource/cvm_instance, transform/cvm_instance, batch]\\n            exporters: [otlphttp/gateway]\\n        telemetry:\\n          metrics:\\n            readers:\\n              - pull:\\n                  exporter:\\n                    prometheus:\\n                      host: localhost\\n                      port: 8888\\n                      with_resource_constant_labels:\\n                        included: [service.name, service.instance.id, service.version]\\n          logs:\\n            level: info\\n\\n\\n  api_init_script:\\n    content: |\\n      #!/bin/sh\\n      set -e\\n\\n      echo \\\"Cloud API initialization starting...\\\"\\n\\n      # No instance identity source is available; the collector drops this\\n      # sentinel from metric resources.\\n      umask 077\\n      printf 'unavailable' > /telemetry/instance_id\\n      chmod 0444 /telemetry/instance_id\\n\\n      # Decode only inside the CVM; never place raw credentials in Compose.\\n      # RDS material is independent of the unchanged VPC-derived encryption keys.\\n      umask 077\\n      if ! printf '%s' \\\"$${CLOUD_API_RDS_PASSWORD_B64:?}\\\" | base64 -d > /config/postgres-password; then\\n        echo \\\"Invalid RDS password encoding\\\" >&2\\n        exit 1\\n      fi\\n      if ! printf '%s' \\\"$${CLOUD_API_RDS_CA_BUNDLE_B64:?}\\\" | base64 -d > /config/rds-ca-bundle.pem; then\\n        echo \\\"Invalid RDS CA bundle encoding\\\" >&2\\n        exit 1\\n      fi\\n      test -s /config/postgres-password\\n      test -s /config/rds-ca-bundle.pem\\n      chown 1000:1000 /config/postgres-password /config/rds-ca-bundle.pem\\n      chmod 600 /config/postgres-password /config/rds-ca-bundle.pem\\n      unset CLOUD_API_RDS_PASSWORD_B64 CLOUD_API_RDS_CA_BUNDLE_B64\\n\\n\\n      echo \\\"Initialization complete\\\"\\n\\n\",\"kms_enabled\":true,\"gateway_enabled\":true,\"local_key_provider_enabled\":false,\"key_provider_id\":\"\",\"public_logs\":false,\"public_sysinfo\":true,\"allowed_envs\":[\"DATABASE_NAME\",\"DATABASE_USERNAME\",\"CLOUD_API_RDS_PASSWORD_B64\",\"CLOUD_API_RDS_CA_BUNDLE_B64\",\"MODEL_DISCOVERY_SERVER_URL\",\"MODEL_DISCOVERY_API_KEY\",\"INFRA_PROMETHEUS_URL\",\"INFRA_PROMETHEUS_BEARER_TOKEN\",\"INFRA_PROMETHEUS_ENV\",\"INFRA_COST_PER_GPU_HOUR_USD\",\"INFERENCE_API_KEY\",\"CLOUD_API_USAGE_TOKEN\",\"AUTH_ENCODING_KEY\",\"DB_ENCRYPTION_WRITE_ENABLED\",\"GITHUB_CLIENT_ID\",\"GITHUB_CLIENT_SECRET\",\"GOOGLE_CLIENT_ID\",\"GOOGLE_CLIENT_SECRET\",\"AUTH_ADMIN_EMAILS\",\"AUTH_ADMIN_READ_ONLY_TOKENS_ENABLED\",\"AUTH_ADMIN_TOKENS_ONLY\",\"AWS_S3_BUCKET\",\"AWS_S3_REGION\",\"AWS_REGION\",\"AWS_ACCESS_KEY_ID\",\"AWS_SECRET_ACCESS_KEY\",\"BRAVE_SEARCH_PRO_API_KEY\",\"BRAVE_LLM_CONTEXT_API_KEY\",\"CORS_ALLOWED_ORIGINS\",\"NEAR_EXPECTED_RECIPIENT\",\"NEAR_RPC_URL\",\"NEAR_NETWORK_ID\",\"CREDIT_USAGE_ORDER\",\"CREDIT_ALLOCATION_POLICY_VERSION\",\"STAKING_FARM_ENABLED\",\"STAKING_FARM_SELECTED_ORG_BINDING_ENABLED\",\"NEAR_STAKING_CONTRACT_ID\",\"STAKING_FARM_PRODUCT_ID\",\"STAKING_FARM_PRICE_ID\",\"STAKING_FARM_CREDIT_NANO_USD_PER_REWARD_UNIT\",\"STAKING_FARM_SYNC_STALENESS_SECONDS\",\"LUKKA_AML_ENABLED\",\"LUKKA_AML_BEARER_TOKEN\",\"LUKKA_AML_BASE_URL\",\"LUKKA_AML_REPORT_REFRESH_DAYS\",\"LUKKA_AML_MEMORY_CACHE_TTL_SECONDS\",\"LUKKA_AML_REQUEST_TIMEOUT_SECONDS\",\"LUKKA_AML_BLOCKED_RISK_LEVELS\",\"LUKKA_AML_SCORE_BLOCK_THRESHOLD\",\"LUKKA_AML_HIGH_RISK_SLACK_WEBHOOK_URL\",\"LUKKA_AML_HIGH_RISK_SLACK_TIMEOUT_MS\",\"GEMINI_API_KEY\",\"OPENAI_API_KEY\",\"ANTHROPIC_API_KEY\",\"TYPESAFE_API_KEY\",\"NATIVE_RESPONSES_MODELS\",\"ENABLE_ANTHROPIC_MESSAGES\",\"ANTHROPIC_ALLOWED_BETAS\",\"EXTERNAL_PROVIDER_TIMEOUT\",\"CERTBOT_EMAIL\",\"CLOUDFLARE_API_TOKEN\",\"INGRESS_S3_BUCKET\",\"AWS_DEFAULT_REGION\",\"INVITATION_EMAIL_ENABLED\",\"CONTACT_EMAIL_VERIFICATION_ENABLED\",\"INVITATION_EMAIL_FROM\",\"RESEND_API_KEY\",\"CLOUD_UI_BASE_URL\",\"ITA_API_KEY\",\"ENABLE_CHUTES\",\"CHUTES_ENABLE_STREAMING\",\"CHUTES_MODELS\",\"CHUTES_API_KEY\",\"TINFOIL_MODELS\",\"TINFOIL_API_KEY\",\"OHTTP_ENABLED\",\"PLACEMENT_REDIS_HOST\",\"PLACEMENT_REDIS_PORT\",\"PLACEMENT_REDIS_TLS_ENABLED\",\"PLACEMENT_REDIS_TLS_CA_CERT\",\"PLACEMENT_REDIS_PASSWORD\",\"DB_ENCRYPTION_KEYS\",\"S3_ENCRYPTION_KEYS\",\"OBJECT_ENCRYPTION_WRITE_ENABLED\",\"OBJECT_REWRAP_MAX_BYTES\",\"DD_API_KEY\",\"HUGGING_FACE_HUB_TOKEN\",\"PROXY_TOKEN\",\"ENV\",\"HOST_IP\",\"DD_HOSTNAME\",\"MONITORING_INGEST_TOKEN\",\"CVM_NAME\",\"CVM_HOST\"],\"no_instance_id\":false,\"secure_time\":false,\"port_policy\":{\"restrict_mode\":true,\"ports\":[{\"port\":443,\"pp\":false}]}}\n",
+    "event_log": [
+     {
+      "imr": 0,
+      "event_type": 2147483659,
+      "digest": "2e070cda358b5aa00f27cca25c47381bb564f4be3a84d059805a73cbbde764ed8341f7e09915b5e7b370f9c08a743fbd",
+      "event": "",
+      "event_payload": "095464785461626c65000100000000000000af96bb93f2b9b84e9462e0ba745642360090800000000000"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483658,
+      "digest": "344bc51c980ba621aaa00da3ed7436f7d6e549197dfe699515dfa2c6583d95e6412af21c097d473155875ffd561d6790",
+      "event": "",
+      "event_payload": "2946762858585858585858582d585858582d585858582d585858582d58585858585858585858585829000000c0ff000000000040080000000000"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483649,
+      "digest": "9dc3a1f80bcec915391dcda5ffbb15e7419f77eab462bbf72b42166fb70d50325e37b36f93537a863769bcf9bedae6fb",
+      "event": "",
+      "event_payload": "61dfe48bca93d211aa0d00e098032b8c0a00000000000000000000000000000053006500630075007200650042006f006f007400"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483649,
+      "digest": "6f2e3cbc14f9def86980f5f66fd85e99d63e69a73014ed8a5633ce56eca5b64b692108c56110e22acadcef58c3250f1b",
+      "event": "",
+      "event_payload": "61dfe48bca93d211aa0d00e098032b8c0200000000000000000000000000000050004b00"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483649,
+      "digest": "d607c0efb41c0d757d69bca0615c3a9ac0b1db06c557d992e906c6b7dee40e0e031640c7bfd7bcd35844ef9edeadc6f9",
+      "event": "",
+      "event_payload": "61dfe48bca93d211aa0d00e098032b8c030000000000000000000000000000004b0045004b00"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483649,
+      "digest": "08a74f8963b337acb6c93682f934496373679dd26af1089cb4eaf0c30cf260a12e814856385ab8843e56a9acea19e127",
+      "event": "",
+      "event_payload": "cbb219d73a3d9645a3bcdad00e67656f0200000000000000000000000000000064006200"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483649,
+      "digest": "18cc6e01f0c6ea99aa23f8a280423e94ad81d96d0aeb5180504fc0f7a40cb3619dd39bd6a95ec1680a86ed6ab0f9828d",
+      "event": "",
+      "event_payload": "cbb219d73a3d9645a3bcdad00e67656f03000000000000000000000000000000640062007800"
+     },
+     {
+      "imr": 0,
+      "event_type": 4,
+      "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+      "event": "",
+      "event_payload": "00000000"
+     },
+     {
+      "imr": 0,
+      "event_type": 10,
+      "digest": "05c95712d2254a1d418dfc9abd53fa60e63b874327fbfefeeb19868643c1a6b94dbf6b73a090f7a1d1bb04405c2f528b",
+      "event": "",
+      "event_payload": "414350492044415441"
+     },
+     {
+      "imr": 0,
+      "event_type": 10,
+      "digest": "bcf576f33bfaca1ede8d8f964ff7d219cde03043c3c305c34ff9869d8e1f8f5943f17aacb707cdf6f601598e505e2960",
+      "event": "",
+      "event_payload": "414350492044415441"
+     },
+     {
+      "imr": 0,
+      "event_type": 10,
+      "digest": "1ff25d173a9b9a877a2f354410e62300d5c42514affae09d1389fb1e70bc7dd036612cbd8557c7d30c8668cc639ade37",
+      "event": "",
+      "event_payload": "414350492044415441"
+     },
+     {
+      "imr": 1,
+      "event_type": 2147483651,
+      "digest": "48368ab87e5b8fecfb216bc26bbccfe13081bf8b67d4d2ee7de708e91819eeb56227db2349fc3b04ad5f5719ffd11809",
+      "event": "",
+      "event_payload": "18e0fd7a00000000008485000000000000000000000000002a000000000000000403140072f728144ab61e44b8c39ebdd7f893c7040412006b00650072006e0065006c0000007fff0400"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483650,
+      "digest": "1dd6f7b457ad880d840d41c961283bab688e94e4b59359ea45686581e90feccea3c624b1226113f824f315eb60ae0a7c",
+      "event": "",
+      "event_payload": "61dfe48bca93d211aa0d00e098032b8c0900000000000000020000000000000042006f006f0074004f0072006400650072000000"
+     },
+     {
+      "imr": 0,
+      "event_type": 2147483650,
+      "digest": "23ada07f5261f12f34a0bd8e46760962d6b4d576a416f1fea1c64bc656b1d28eacf7047ae6e967c58fd2a98bfa74c298",
+      "event": "",
+      "event_payload": "61dfe48bca93d211aa0d00e098032b8c08000000000000003e0000000000000042006f006f0074003000300030003000090100002c0055006900410070007000000004071400c9bdb87cebf8344faaea3ee4af6516a10406140021aa2c4614760345836e8ab6f46623317fff0400"
+     },
+     {
+      "imr": 1,
+      "event_type": 2147483655,
+      "digest": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+      "event": "",
+      "event_payload": "43616c6c696e6720454649204170706c69636174696f6e2066726f6d20426f6f74204f7074696f6e"
+     },
+     {
+      "imr": 1,
+      "event_type": 4,
+      "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+      "event": "",
+      "event_payload": "00000000"
+     },
+     {
+      "imr": 2,
+      "event_type": 6,
+      "digest": "549e21b8d8898430a0be6e53191717f1d30d66588bdafe0055b20d197e415fae963b06ec925f14b027267812d3734fea",
+      "event": "",
+      "event_payload": "ed223b8f1a0000004c4f414445445f494d4147453a3a4c6f61644f7074696f6e7300"
+     },
+     {
+      "imr": 2,
+      "event_type": 6,
+      "digest": "fd01285d396a483667123c1a1a64d83b2dd5c6cef2b8803c97522be00c5255ff27feb79f6ea9b46c6856bbe2769bad66",
+      "event": "",
+      "event_payload": "ec223b8f0d0000004c696e757820696e6974726400"
+     },
+     {
+      "imr": 1,
+      "event_type": 2147483655,
+      "digest": "214b0bef1379756011344877743fdc2a5382bac6e70362d624ccf3f654407c1b4badf7d8f9295dd3dabdef65b27677e0",
+      "event": "",
+      "event_payload": "4578697420426f6f7420536572766963657320496e766f636174696f6e"
+     },
+     {
+      "imr": 1,
+      "event_type": 2147483655,
+      "digest": "0a2e01c85deae718a530ad8c6d20a84009babe6c8989269e950d8cf440c6e997695e64d455c4174a652cd080f6230b74",
+      "event": "",
+      "event_payload": "4578697420426f6f742053657276696365732052657475726e656420776974682053756363657373"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "f9974020ef507068183313d0ca808e0d1ca9b2d1ad0c61f5784e7157c362c06536f5ddacdad4451693f48fcc72fff624",
+      "event": "system-preparing",
+      "event_payload": ""
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "6fe75c63216de0f223bd4bb71a46a508f6cd5a51db447e9eaae7d356d716ac4a2a23fa64d04dfaedae5e29d5dba7cb6e",
+      "event": "app-id",
+      "event_payload": "f550fdfb4eb8ad787c1bcd423f091cbb4a4431ae"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "5420b2cb2dd602321f853bcea811ab955c8791f230ab24014f931693e0ba8d28ee81bbb7d8d71cdd8b2fdd90702eec9c",
+      "event": "compose-hash",
+      "event_payload": "9be55a2dc41b9cb68343e400d4a2daafa411614ba0a0e00abafd5ad9c59863b0"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "3da0d09fb97edca5ce2a76a98feef0406be10ee5454ed9dcc4546e9458c8af247bbede3bd199cdca776703ac22e812b2",
+      "event": "instance-id",
+      "event_payload": "6e12b6af070c3ef3d688157ef5881c7a9f40267c"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "98bd7e6bd3952720b65027fd494834045d06b4a714bf737a06b874638b3ea00ff402f7f583e3e3b05e921c8570433ac6",
+      "event": "boot-mr-done",
+      "event_payload": ""
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "4eab9203bdacdb5ecd598d9e39cb9e3e26b49e0fd362852b2861e22b71ce615035e14020695e12431f58d5fdf9828e25",
+      "event": "mr-kms",
+      "event_payload": "22a6652c0ce74e50b549c0f9c21d53c5861598ec4d58cf3286d158104923bc56"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "9381eb17a317a6ebabc892bd4601743106b3f7415f2a82fe73c24b1b12d9fb982a26e7c49632fe2fae01ffbae6bf5ea2",
+      "event": "os-image-hash",
+      "event_payload": "8db40cb23008d6213668b5816702d100b37b859a8a5bfd18d938ae3a1b3715bd"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "9de6782ab6dfadb59a95bab8378e28a748331441c6f3acc822bcebc5cf01ceada3d5b2bb7d985aae8ac2482756895fe8",
+      "event": "key-provider",
+      "event_payload": "7b226e616d65223a226b6d73222c226964223a223330353933303133303630373261383634386365336430323031303630383261383634386365336430333031303730333432303030343339346161656432633734356536613435376362383335663766343734323366353766663365616437316239326162666636626463313464393035623331396632653133393631623432633530373430646165343439386439633531646437613265323237363630633965356335303430383363646130366236633131363832227d"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "ba51104636900268b0e059fa3d266419d079d1e94aea26fb9fcbb8d764bf4c89a67ac271b8a0d1a3989945132a111fc7",
+      "event": "storage-fs",
+      "event_payload": "7a6673"
+     },
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd",
+      "event": "system-ready",
+      "event_payload": ""
+     }
+    ]
+   },
+   "app_name": "dstack-0.5.12",
+   "device_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "mr_aggregated": "bfc7872745d3ed61e1f0a70fe25d05f79419513e608e7126e22359f36f2f0625",
+   "os_image_hash": "8db40cb23008d6213668b5816702d100b37b859a8a5bfd18d938ae3a1b3715bd",
+   "key_provider_info": "{\"name\":\"kms\",\"id\":\"3059301306072a8648ce3d020106082a8648ce3d03010703420004394aaed2c745e6a457cb835f7f47423f57ff3ead71b92abff6bdc14d905b319f2e13961b42c50740dae4498d9c51dd7a2e227660c9e5c504083cda06b6c11682\"}",
+   "compose_hash": "9be55a2dc41b9cb68343e400d4a2daafa411614ba0a0e00abafd5ad9c59863b0",
+   "vm_config": "{\"os_image_hash\":\"8db40cb23008d6213668b5816702d100b37b859a8a5bfd18d938ae3a1b3715bd\",\"cpu_count\":4,\"memory_size\":8589934592,\"qemu_version\":\"8.2.2\",\"pci_hole64_size\":1125899906842624,\"hugepages\":false,\"num_gpus\":0,\"num_nvswitches\":0,\"hotplug_off\":true,\"image\":\"dstack-0.5.12\",\"host_share_mode\":\"9p\",\"ovmf_variant\":\"pre202505\",\"spec_version\":1}"
+  }
+ },
+ "model_attestations": [
+  {
+   "model_name": "z-ai/glm-5.3-flash",
+   "signing_address": "0x3b753b4406613c5e70ae640508632b600424fa0c",
+   "signing_algo": "ecdsa",
+   "signing_public_key": "42d42e51842e50841e08b096b62cdaf52786c7ce0b04577bb476cef327d42d8db9cc9dd35c9738bf7769e2b33d51c0a2d9aa01e85da0507ddb4e875a2b5bdfd1",
+   "request_nonce": "80e6752c4456ba713595f859d93b6a5c5e6b340098d32cfa305e25bf2496c813",
+   "intel_quote": "040002008100000000000000939a7233f79c4ca9940a0db3957f0607885546ae4fa8e29eab1554dd93eaeec9000000000b0104000000000000000000000000007bf063280e94fb051f5dd7b1fc59ce9aac42bb961df8d44b709c9b0ff87a7b4df648657ba6d1189589feab1d5a3c9a9d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000e702060000000000e107136c99ae1745ab299e9462927890b7b1c984d5ef53fa5830584ad4246db663fdf96563b913e9e2471906b26f7aae01d7871cce53c04f1ceae14ec277e2c33b83d275ce0ee8158bac3362113d67f19b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000bc122d143ab768565ba5c3774ff5f03a63c89a4df7c1f5ea38d3bd173409d14f8cbdcc36d40e703cccb996a9d9687590786417fa26b5d90d1289025506055e511ff09fd608f4727bb3cf159279a52af23117b6248024d0b186aceabebf6f86ec41800152afda682372d33b484e357002e2b179f64b7882e0f0529ad2373ad93898a3b4d3ffb9a433f406b986d4f4f2917ae44a9e4d26ef1ad9cd2ba64fb545a9ac64952d1d07b051f9df8eeca4c5024e27c74db0c9d51298b5510010bf1df9363b753b4406613c5e70ae640508632b600424fa0c00000000000000000000000080e6752c4456ba713595f859d93b6a5c5e6b340098d32cfa305e25bf2496c813cc100000b9fb5dec2f5d4aebdb9757277a5b79c70acbde295518352d65472475451891967ecfc26e7c49bb7bdfdc236980197877580931324084c963715896786ae645fab1e3ba34e519b7af7cbf33f41a50bb81a673ba466746be08169c3b798adec8d8e010487df56c10efd779292d982eb77355ff6520b6d8ba5827ec408fb5b142110600461000000404191b04ff0006000000000000000000000000000000000000000000000000000000000000000000000000000000001500000000000000e700000000000000e5a3a7b5d830c2953b98534c6c59a3a34fdc34e933f7f5898f0a85cf08846bca0000000000000000000000000000000000000000000000000000000000000000dc9e2a7c6f948f17474e34a7fc43ed030f7c1563f1babddf6340c82e0e54a8c5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005cf8f1a63d890b1f75f8139a44616e6c083cfc7adfe9b594cf352963cf8fcea300000000000000000000000000000000000000000000000000000000000000008721b9e6e318a11477369243ad5646bea85c8d9eb8a225468a365502368de7ba1779ef38ff0cfaa1adae8dcf4124a0c1dbefd00b1c3dd7fb088fde2d1be506c32000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f05005e0e00002d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d49494538544343424a65674177494241674956414a7a5a454a576938694c34515434556a6348336b6d67507233367a4d416f4743437147534d343942414d430a4d484178496a416742674e5642414d4d47556c756447567349464e4857434251513073675547786864475a76636d306751304578476a415942674e5642416f4d0a45556c756447567349454e76636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155450a4341774351304578437a414a42674e5642415954416c56544d423458445449324d5449774d5441774e4455774f566f5844544d7a4d5449774d5441774e4455770a4f566f77634445694d434147413155454177775a535735305a5777675530645949464244537942445a584a3061575a70593246305a5445614d426747413155450a43677752535735305a577767513239796347397959585270623234784644415342674e564241634d43314e68626e526849454e7359584a684d517377435159440a5651514944414a445154454c4d416b474131554542684d4356564d775754415442676371686b6a4f5051494242676771686b6a4f50514d4242774e434141512f0a5a594d676c382f7137497868724d37452b57756e665a7a53324657396e31342f6e48667352614877487837774165715a58754448307939714749583347686f410a787359626f6358446d2b65744a4261394c4b51546f3449444444434341776777487759445652306a42426777466f41556c5739647a62306234656c4153636e550a3944504f4156634c336c5177617759445652306642475177596a42676f46366758495a616148523063484d364c79396863476b7564484a316333526c5a484e6c0a636e5a705932567a4c6d6c75644756734c6d4e766253397a5a3367765932567964476c6d61574e6864476c76626939324e4339775932746a636d772f593245390a6347786864475a76636d306d5a57356a62325270626d63395a4756794d423047413155644467515742425242676b796a6859575a64516b554d4a496c4c4d70310a4e736c415444414f42674e56485138424166384542414d434273417744415944565230544151482f4241497741444343416a6b4743537147534962345451454e0a4151534341696f776767496d4d42344743697147534962345451454e41514545454b59614b43584c556d32752f34625a4e545241316b30776767466a42676f710a686b69472b453042445145434d494942557a415142677371686b69472b45304244514543415149424244415142677371686b69472b45304244514543416749420a4244415142677371686b69472b4530424451454341774942416a415142677371686b69472b4530424451454342414942416a415142677371686b69472b4530420a44514543425149424244415142677371686b69472b45304244514543426749424154415142677371686b69472b453042445145434277494241444151426773710a686b69472b45304244514543434149424254415142677371686b69472b45304244514543435149424144415142677371686b69472b45304244514543436749420a4144415142677371686b69472b45304244514543437749424144415142677371686b69472b45304244514543444149424144415142677371686b69472b4530420a44514543445149424144415142677371686b69472b45304244514543446749424144415142677371686b69472b453042445145434477494241444151426773710a686b69472b45304244514543454149424144415142677371686b69472b45304244514543455149424454416642677371686b69472b45304244514543456751510a42415143416751424141554141414141414141414144415142676f71686b69472b45304244514544424149414144415542676f71686b69472b453042445145450a4241615177473841414141774477594b4b6f5a496876684e4151304242516f424154416542676f71686b69472b4530424451454742424443434337444d5043710a433664742f52656a4c3132424d45514743697147534962345451454e415163774e6a415142677371686b69472b45304244514548415145422f7a4151426773710a686b69472b45304244514548416745422f7a415142677371686b69472b45304244514548417745422f7a414b42676771686b6a4f5051514441674e49414442460a4169454168654156577553316d337070516246647875437a34516a366a78454e346a354b74316465704666424b453443494770417674316832303437684f32370a4370616e6a50534b70452b3845535362553649534d466b645755624a0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d4949436c6a4343416a32674177494241674956414a567658633239472b487051456e4a3150517a7a674658433935554d416f4743437147534d343942414d430a4d476778476a415942674e5642414d4d45556c756447567349464e48574342536232393049454e424d526f77474159445651514b4442464a626e526c624342440a62334a7762334a6864476c76626a45554d424947413155454277774c553246756447456751327868636d4578437a414a42674e564241674d416b4e424d5173770a435159445651514745774a56557a4165467730784f4441314d6a45784d4455774d5442614677307a4d7a41314d6a45784d4455774d5442614d484178496a41670a42674e5642414d4d47556c756447567349464e4857434251513073675547786864475a76636d306751304578476a415942674e5642416f4d45556c75644756730a49454e76636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b474131554543417743513045780a437a414a42674e5642415954416c56544d466b77457759484b6f5a497a6a3043415159494b6f5a497a6a304441516344516741454e53422f377432316c58534f0a3243757a7078773734654a423732457944476757357258437478327456544c7136684b6b367a2b5569525a436e71523770734f766771466553786c6d546c4a6c0a65546d693257597a33714f42757a43427544416642674e5648534d4547444157674251695a517a575770303069664f44744a5653763141624f536347724442530a42674e5648523845537a424a4d45656752614244686b466f64485277637a6f764c324e6c636e52705a6d6c6a5958526c63793530636e567a6447566b633256790a646d6c6a5a584d75615735305a577775593239744c306c756447567355306459556d397664454e424c6d526c636a416442674e5648513445466751556c5739640a7a62306234656c4153636e553944504f4156634c336c517744675944565230504151482f42415144416745474d42494741315564457745422f7751494d4159420a4166384341514177436759494b6f5a497a6a30454177494452774177524149675873566b6930772b6936565947573355462f32327561586530594a446a3155650a6e412b546a44316169356343494359623153416d4435786b66545670766f34556f79695359787244574c6d5552344349394e4b7966504e2b0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d4949436a7a4343416a53674177494241674955496d554d316c71644e496e7a6737535655723951477a6b6e42717777436759494b6f5a497a6a3045417749770a614445614d4267474131554541777752535735305a5777675530645949464a766233516751304578476a415942674e5642416f4d45556c756447567349454e760a636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155454341774351304578437a414a0a42674e5642415954416c56544d423458445445344d4455794d5445774e4455784d466f58445451354d54497a4d54497a4e546b314f566f77614445614d4267470a4131554541777752535735305a5777675530645949464a766233516751304578476a415942674e5642416f4d45556c756447567349454e76636e4276636d46300a615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155454341774351304578437a414a42674e56424159540a416c56544d466b77457759484b6f5a497a6a3043415159494b6f5a497a6a3044415163445167414543366e45774d4449595a4f6a2f69505773437a61454b69370a314f694f534c52466857476a626e42564a66566e6b59347533496a6b4459594c304d784f346d717379596a6c42616c54565978465032734a424b357a6c4b4f420a757a43427544416642674e5648534d4547444157674251695a517a575770303069664f44744a5653763141624f5363477244425342674e5648523845537a424a0a4d45656752614244686b466f64485277637a6f764c324e6c636e52705a6d6c6a5958526c63793530636e567a6447566b63325679646d6c6a5a584d75615735300a5a577775593239744c306c756447567355306459556d397664454e424c6d526c636a416442674e564851344546675155496d554d316c71644e496e7a673753560a55723951477a6b6e4271777744675944565230504151482f42415144416745474d42494741315564457745422f7751494d4159424166384341514577436759490a4b6f5a497a6a3045417749445351417752674968414f572f35516b522b533943695344634e6f6f774c7550524c735747662f59693747535839344267775477670a41694541344a306c72486f4d732b586f356f2f7358364f39515778485241765a55474f6452513763767152586171493d0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "event_log": [
+    {
+     "imr": 0,
+     "event_type": 2147483659,
+     "digest": "60a36090e82db2aa82a7abb76029b9ace69e9f0811b7029ff25a26a2e8b91c182696df92674ab571c42093383e1fcc71",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483658,
+     "digest": "344bc51c980ba621aaa00da3ed7436f7d6e549197dfe699515dfa2c6583d95e6412af21c097d473155875ffd561d6790",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "9dc3a1f80bcec915391dcda5ffbb15e7419f77eab462bbf72b42166fb70d50325e37b36f93537a863769bcf9bedae6fb",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "6f2e3cbc14f9def86980f5f66fd85e99d63e69a73014ed8a5633ce56eca5b64b692108c56110e22acadcef58c3250f1b",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "d607c0efb41c0d757d69bca0615c3a9ac0b1db06c557d992e906c6b7dee40e0e031640c7bfd7bcd35844ef9edeadc6f9",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "08a74f8963b337acb6c93682f934496373679dd26af1089cb4eaf0c30cf260a12e814856385ab8843e56a9acea19e127",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "18cc6e01f0c6ea99aa23f8a280423e94ad81d96d0aeb5180504fc0f7a40cb3619dd39bd6a95ec1680a86ed6ab0f9828d",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 4,
+     "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 10,
+     "digest": "067dbea869d662401cfc128612472b688899b95fe801cec9e473388f2ce8d00c56b85a4511051a8d3eea3a345aa3d943",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 10,
+     "digest": "e618ef92fa90877695c4be4ce94e99f8cac644f92d40900a6141154f19ee8fefde460f8c75acac5dec3f4b1545259bcf",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 10,
+     "digest": "36ab67305a05ca84327abeb3ac4c3fff28dd40e23c4a2549d8c56914dafc6afac28b4687810e1ad91871a95de224c601",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483651,
+     "digest": "32bf96efbe0a1eb7ce0c9f17619a2e42a24707be3c3a25625b5865f91afcbef19d952dd899d27223bbb998959fffafbc",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483650,
+     "digest": "1dd6f7b457ad880d840d41c961283bab688e94e4b59359ea45686581e90feccea3c624b1226113f824f315eb60ae0a7c",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483650,
+     "digest": "23ada07f5261f12f34a0bd8e46760962d6b4d576a416f1fea1c64bc656b1d28eacf7047ae6e967c58fd2a98bfa74c298",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483655,
+     "digest": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 4,
+     "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 2,
+     "event_type": 6,
+     "digest": "6fc78892fbcf636589d200551068946e518465c909c3dd7423d39c29cb245fc32c0e1a2068d83772e436598b818045d4",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 2,
+     "event_type": 6,
+     "digest": "2ef6a128d241817951d729e6b69920b78b90d8be9b09805179573141c28aa990e128d5c42586d54fef0fbe80ca171f38",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483655,
+     "digest": "214b0bef1379756011344877743fdc2a5382bac6e70362d624ccf3f654407c1b4badf7d8f9295dd3dabdef65b27677e0",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483655,
+     "digest": "0a2e01c85deae718a530ad8c6d20a84009babe6c8989269e950d8cf440c6e997695e64d455c4174a652cd080f6230b74",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "system-preparing",
+     "event_payload": ""
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "app-id",
+     "event_payload": "2c0a0c96cb6dbd659bf1446e2f3fce58172ff91b"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "compose-hash",
+     "event_payload": "d7871cce53c04f1ceae14ec277e2c33b83d275ce0ee8158bac3362113d67f19b"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "instance-id",
+     "event_payload": "19aea1693533dc2d529db03e3f725f20bde8d66d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "boot-mr-done",
+     "event_payload": ""
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "mr-kms",
+     "event_payload": "22a6652c0ce74e50b549c0f9c21d53c5861598ec4d58cf3286d158104923bc56"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "os-image-hash",
+     "event_payload": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "key-provider",
+     "event_payload": "7b226e616d65223a226b6d73222c226964223a223330353933303133303630373261383634386365336430323031303630383261383634386365336430333031303730333432303030343339346161656432633734356536613435376362383335663766343734323366353766663365616437316239326162666636626463313464393035623331396632653133393631623432633530373430646165343439386439633531646437613265323237363630633965356335303430383363646130366236633131363832227d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "storage-fs",
+     "event_payload": "7a6673"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "system-ready",
+     "event_payload": ""
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "nearai-replica-report-key-v1",
+     "event_payload": "7b226b65795f6964223a2261396335623865306566303463353637222c227075626c69635f6b65795f686578223a2239623631383636316334383330353532656130663437353163653264396233613438393263623336653338316533336262313561616631656431363965386337222c22626f6f745f6964223a2266316630313561622d306530312d343835622d626531302d613463373032306630623231222c22686f73745f6964223a226770753033227d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "nearai-replica-report-key-v1",
+     "event_payload": "7b226b65795f6964223a2233353962376163346437323261346430222c227075626c69635f6b65795f686578223a2264316433643739303838333539363739303938623336623538643436663765363765383861346365336130353130366164316264323765316532336239613063222c22626f6f745f6964223a2235323233653763632d333466662d346337372d396338642d323538636333363735626133222c22686f73745f6964223a226770753033227d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "nearai-replica-report-key-v1",
+     "event_payload": "7b226b65795f6964223a2238616463643834656461376339303931222c227075626c69635f6b65795f686578223a2231313463353934636131663936316632376639663361303935616266356365303733616362643738663164343063666161393331343837336536343861386536222c22626f6f745f6964223a2264623232313833342d303465382d346133392d623031372d363737643134316365353033222c22686f73745f6964223a226770753033227d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "nearai-replica-report-key-v1",
+     "event_payload": "7b226b65795f6964223a2231376637663065363039363231623266222c227075626c69635f6b65795f686578223a2232633264313038363866356539326439303265393663656130636636303034343464656130623437343135323063383235363130363930326638643861363862222c22626f6f745f6964223a2262666266366266362d643139332d346135622d386664352d346231343139636634313536222c22686f73745f6964223a226770753033227d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "nearai-replica-report-key-v1",
+     "event_payload": "7b226b65795f6964223a2265343965633361366231393266356136222c227075626c69635f6b65795f686578223a2261333739666136373333343834353632636532376261633630613062386535643236656164356365353264316230643165626335346430653965303763393666222c22626f6f745f6964223a2236653166613561612d633039382d346631332d393862612d313935613561346464353065222c22686f73745f6964223a226770753033227d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "nearai-replica-report-key-v1",
+     "event_payload": "7b226b65795f6964223a2234386139306131306338323036333030222c227075626c69635f6b65795f686578223a2232323938656634666662366466396433326166383131393331633630343531316333376334326638626233383439336433396265393666633565633837376430222c22626f6f745f6964223a2263666631363034342d393231312d346533652d393438372d333161366362333262386262222c22686f73745f6964223a226770753033227d"
+    }
+   ],
+   "info": {
+    "app_id": "2c0a0c96cb6dbd659bf1446e2f3fce58172ff91b",
+    "instance_id": "19aea1693533dc2d529db03e3f725f20bde8d66d",
+    "tcb_info": {
+     "mrtd": "e107136c99ae1745ab299e9462927890b7b1c984d5ef53fa5830584ad4246db663fdf96563b913e9e2471906b26f7aae",
+     "rtmr0": "bc122d143ab768565ba5c3774ff5f03a63c89a4df7c1f5ea38d3bd173409d14f8cbdcc36d40e703cccb996a9d9687590",
+     "rtmr1": "786417fa26b5d90d1289025506055e511ff09fd608f4727bb3cf159279a52af23117b6248024d0b186aceabebf6f86ec",
+     "rtmr2": "41800152afda682372d33b484e357002e2b179f64b7882e0f0529ad2373ad93898a3b4d3ffb9a433f406b986d4f4f291",
+     "rtmr3": "7ae44a9e4d26ef1ad9cd2ba64fb545a9ac64952d1d07b051f9df8eeca4c5024e27c74db0c9d51298b5510010bf1df936",
+     "os_image_hash": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2",
+     "compose_hash": "d7871cce53c04f1ceae14ec277e2c33b83d275ce0ee8158bac3362113d67f19b",
+     "device_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "app_compose": "{\n    \"manifest_version\": 2,\n    \"name\": \"dstack-nvidia-0.5.11\",\n    \"runner\": \"docker-compose\",\n    \"docker_compose_file\": \"services:\\n  \\n  # OpenTelemetry collector sidecar for stable management visibility only.\\n  otelcol-management:\\n    image: ${OTELCOL_MANAGEMENT_IMAGE:-nearaidev/compose-manager-otelcol@sha256:ac9b349081fc86413c2e25b44558daa14e8b33669f9e50fc0fec92dc77ce768a}\\n    container_name: otelcol-management\\n    command: [\\\"--config=/etc/otelcol-management/config.yaml\\\"]\\n    user: \\\"0:0\\\"\\n    mem_limit: \\\"768m\\\"\\n    environment:\\n      - MONITORING_INGEST_TOKEN=${MONITORING_INGEST_TOKEN}\\n      - MONITORING_OTLP_ENDPOINT=https://telemetry.infra.near.ai\\n      - OTELCOL_MEMORY_LIMIT_MIB=512\\n      - OTELCOL_MEMORY_SPIKE_LIMIT_MIB=128\\n      - CVM_NAME=${CVM_NAME}\\n      - CVM_HOST=${CVM_HOST}\\n      - DD_HOSTNAME=${DD_HOSTNAME}\\n      - ENV=${ENV}\\n      - CVM_HOSTMETRICS_ROOT_PATH=/hostfs\\n    volumes:\\n      - /var/run/docker.sock:/var/run/docker.sock:ro\\n      # Required for CVM guest hostmetrics parity. OTel prefixes host mount\\n      # points with root_path=/hostfs so the collector reports the guest host,\\n      # not the collector container filesystem.\\n      - /:/hostfs:ro\\n      - /var/lib/docker/containers:/var/lib/docker/containers:ro\\n      - otelcol-management-storage:/var/lib/otelcol-management\\n    restart: unless-stopped\\n    # Avoid the collector tailing its own Docker JSON log and creating a\\n    # feedback loop. The host-side Phase 1 collector still captures VM\\n    # serial/stderr if this sidecar itself needs debugging.\\n    logging:\\n      driver: \\\"local\\\"\\n      options:\\n        max-size: \\\"20m\\\"\\n        max-file: \\\"3\\\"\\n\\n\\n  certbot:\\n    image: certbot/dns-cloudflare@sha256:742dbd2e61c8709b930712c38958386c3cb3928e09eeb1f1e490600c127e2edb\\n    restart: unless-stopped\\n    entrypoint: \\\"/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'\\\"\\n    volumes:\\n      - certs:/etc/letsencrypt\\n    configs:\\n      - source: cloudflare_credentials\\n        target: /etc/cloudflare/credentials.ini\\n        mode: 0600\\n    depends_on:\\n      certbot-init:\\n        condition: service_completed_successfully\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"dns-cloudflare\\\", \\\"service\\\": \\\"dns-cloudflare\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\n  certbot-init:\\n    image: certbot/dns-cloudflare@sha256:742dbd2e61c8709b930712c38958386c3cb3928e09eeb1f1e490600c127e2edb\\n    volumes:\\n      - certs:/etc/letsencrypt\\n    restart: on-failure\\n    configs:\\n      - source: cloudflare_credentials\\n        target: /etc/cloudflare/credentials.ini\\n        mode: 0600\\n    command: >\\n      certonly\\n      --dns-cloudflare\\n      --dns-cloudflare-credentials /etc/cloudflare/credentials.ini\\n      --dns-cloudflare-propagation-seconds 30\\n      --email ${CERTBOT_EMAIL}\\n      --agree-tos --no-eff-email --non-interactive\\n      --key-type ecdsa --elliptic-curve secp256r1\\n      --cert-name completions.near.ai\\n      -d \\\"*.completions.near.ai\\\"\\n      -d \\\"completions.near.ai\\\"\\n      -d \\\"$HOSTNAME.hosts.near.ai\\\"\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"dns-cloudflare\\\", \\\"service\\\": \\\"dns-cloudflare\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\n  compose-manager:\\n    image: ${COMPOSE_MANAGER_IMAGE:-nearaidev/compose-manager@sha256:ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814}\\n    container_name: compose-manager\\n    restart: unless-stopped\\n    ports:\\n      - \\\"8080:8080\\\"\\n    # pid:host + CAP_SYS_ADMIN + CAP_SYS_PTRACE let compose-manager run\\n    # `nsenter -t 1 -m -u -i -n -p -- ...` into PID 1's namespaces.\\n    #   - SYS_PTRACE: needed to open /proc/1/ns/* (ptrace_may_access gates\\n    #     this \u2014 PID 1 has `dumpable=0` because it was launched with a full\\n    #     cap set, so even root in the same user-ns needs SYS_PTRACE).\\n    #   - SYS_ADMIN: needed for the setns() that follows the open.\\n    # Without BOTH, every nsenter call fails with \\\"cannot open /proc/1/ns/*:\\n    # Permission denied\\\" \u2014 affecting `/dstack-agent/:action` (pre-existing)\\n    # and `/admin/kernel/algif-blacklist` (PR #14 / CVE-2026-31431).\\n    #\\n    # NOTE on AppArmor: on a host with AppArmor enabled, docker-default also\\n    # blocks this regardless of caps; the workable combo there is\\n    # `cap_add: [SYS_ADMIN, SYS_PTRACE]` PLUS `security_opt:\\n    # apparmor=unconfined`. dstack-OS does NOT ship AppArmor (verified\\n    # 2026-05-19 \u2014 no apparmor binaries/profiles in the rootfs, no AppArmor\\n    # strings in bzImage), so we omit the `security_opt` line. If a future\\n    # dstack-OS image enables AppArmor, this template must add it.\\n    pid: host\\n    cap_add:\\n      - SYS_ADMIN\\n      - SYS_PTRACE\\n    volumes:\\n      - /var/run/docker.sock:/var/run/docker.sock\\n      - /var/run/dstack.sock:/var/run/dstack.sock\\n      - /dstack/.host-shared/.decrypted-env:/app/.env:ro\\n      - work:/app/work\\n    environment:\\n      - GITHUB_REPO=https://github.com/nearai/cvm-compose-files\\n      - BEARER_TOKEN=${BEARER_TOKEN}\\n      - WORK_DIR=/app/work\\n      - MIN_TAG_AGE_HOURS=${CM_MIN_TAG_AGE_HOURS:-0}\\n      - ENV_FILES=/app/.env\\n      # Slack ops notifications (nearai/infra#141). INSTANCE_LABEL identifies\\n      # this host in the message (\\\"Deployed on gpuXX\\\"); SLACK_WEBHOOK_URL is a\\n      # secret sourced from the CVM decrypted env (empty = notifications off).\\n      - INSTANCE_LABEL=gpu03\\n      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"compose-manager\\\", \\\"service\\\": \\\"compose-manager\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\n  compose-manager-launcher:\\n    image: nearaidev/compose-manager-launcher@sha256:69055bd12da3d2f065768a8551e73750f095662212beb4190f3c16859cd7dd9b\\n    container_name: compose-manager-launcher\\n    restart: unless-stopped\\n    # Host network so the launcher's health check (LAUNCHER_HEALTH_URL below,\\n    # http://127.0.0.1:8080/version) can reach compose-manager, which publishes\\n    # 8080 on the guest host via `ports: 8080:8080`. On the default bridge,\\n    # 127.0.0.1 is the launcher's own loopback and the check can never pass \u2014\\n    # every swap/rollback would be wrongly declared failed.\\n    network_mode: host\\n    volumes:\\n      - /var/run/docker.sock:/var/run/docker.sock\\n      # Mounted read-only so the launcher can pass it as --env-file to docker compose,\\n      # allowing BEARER_TOKEN and other secrets to be substituted in the bundled\\n      # compose file without the launcher holding them in its own environment.\\n      - /dstack/.host-shared/.decrypted-env:/dstack-env:ro\\n      - work:/app/work\\n      # Read-only view of the dstack app compose so the launcher can swap the\\n      # management collector image without a CVM restart.\\n      - /dstack/docker-compose.yaml:/dstack-app/docker-compose.yaml:ro\\n    environment:\\n      - COMPOSE_MANAGER_IMAGE_REPO=nearaidev/compose-manager\\n      # Repository the launcher may pull signed management collector images from.\\n      - OTELCOL_IMAGE_REPO=nearaidev/compose-manager-otelcol\\n      # Keep launcher-driven recreates aligned with the initially booted\\n      # compose-manager container; the launcher's bundled compose file also\\n      # consumes this value.\\n      - CM_MIN_TAG_AGE_HOURS=${CM_MIN_TAG_AGE_HOURS:-0}\\n      - LAUNCHER_CHANNEL=${LAUNCHER_CHANNEL:-latest}\\n      - LAUNCHER_COMPOSE_PROJECT=dstack\\n      - LAUNCHER_ENV_FILE=/app/work/.env.launcher\\n      - LAUNCHER_BASE_ENV_FILE=/dstack-env\\n      - LAUNCHER_HEALTH_URL=http://127.0.0.1:8080/version\\n      # compose-manager does TLS/cert + S3 + git work on startup, so a container\\n      # recreate can take >60s to answer /version. 60s caused a genuine swap (and\\n      # its rollback) to be declared failed mid-startup -> false 30-min backoff.\\n      - LAUNCHER_HEALTH_TIMEOUT=180\\n      - LAUNCHER_COSIGN_IDENTITY_REGEXP=https://github.com/nearai/compose-manager/.github/workflows/.*\\n      - DOCKER_REGISTRY_USER=${DOCKER_REGISTRY_USER:-}\\n      - DOCKER_REGISTRY_TOKEN=${DOCKER_REGISTRY_TOKEN:-}\\n      - LAUNCHER_STATE_FILE=/app/work/launcher-state.json\\n    depends_on:\\n      - compose-manager\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"compose-manager-launcher\\\", \\\"service\\\": \\\"compose-manager-launcher\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\nnetworks:\\n  # Model compose files attach to this shared network so app-side telemetry can\\n  # reach management services without restarting the compose-manager CVM for\\n  # model scrape/log/trace changes.\\n  default:\\n    name: dstack_default\\n\\nvolumes:\\n  otelcol-management-storage:\\n\\n  work:\\n  # This volume can be re-used by other containers that need access to the TLS certificates.\\n  certs:\\n    name: certs\\n\\nconfigs:\\n  cloudflare_credentials:\\n    content: |\\n      dns_cloudflare_api_token = ${CLOUDFLARE_API_TOKEN}\\n\\n  \\n\",\n    \"kms_enabled\": true,\n    \"gateway_enabled\": false,\n    \"local_key_provider_enabled\": false,\n    \"key_provider_id\": \"\",\n    \"public_logs\": false,\n    \"public_sysinfo\": true,\n    \"allowed_envs\": [\n        \"BEARER_TOKEN\",\n        \"CM_MIN_TAG_AGE_HOURS\",\n        \"SLACK_WEBHOOK_URL\",\n        \"CERTBOT_EMAIL\",\n        \"CLOUDFLARE_API_TOKEN\",\n        \"DOCKER_REGISTRY_USER\",\n        \"DOCKER_REGISTRY_TOKEN\",\n        \"LAUNCHER_CHANNEL\",\n        \"DD_API_KEY\",\n        \"HUGGING_FACE_HUB_TOKEN\",\n        \"PROXY_TOKEN\",\n        \"ENV\",\n        \"HOST_IP\",\n        \"DD_HOSTNAME\",\n        \"HOSTNAME\",\n        \"MONITORING_INGEST_TOKEN\",\n        \"CVM_NAME\",\n        \"CVM_HOST\"\n    ],\n    \"no_instance_id\": false,\n    \"secure_time\": false,\n    \"pre_launch_script\": \"#!/bin/bash\\nexport ENCRYPTION_KEY=$(cat /dstack/.host-shared/.appkeys.json | jq -r .k256_key)\\n\\n# Tune kernel for inference workloads\\necho 0 > /proc/sys/vm/swappiness            # prevent KV cache swap-out\\necho 5 > /proc/sys/vm/dirty_ratio            # reduce write-back cache pressure\\necho 1 > /proc/sys/vm/dirty_background_ratio # flush dirty pages sooner\\n\\n# Restore the launcher's last-known-good image override so a CVM reboot\\n# doesn't revert compose-manager to the Ansible-baked fallback digest.\\n# Parse the file as data (not `. file`) \u2014 sourcing would execute any\\n# shell metacharacters in the value, which is a root-RCE path if the\\n# launcher ever wrote an unvalidated digest. Path assumes default\\n# Docker data-root; dstack CVMs always use this.\\nOVERRIDES=\\\"/var/lib/docker/volumes/dstack_work/_data/.env.launcher\\\"\\n# Forced re-pin (repin_launcher_override=true): the launcher persists the\\n# last image it swapped to in $OVERRIDES, and the compose template gives\\n# that value precedence over the Ansible-pinned digest. After a promote we\\n# may intentionally recreate hosts whose persisted override is now stale\\n# (a pre-promote digest); overwrite it with the pinned image so\\n# compose-manager boots directly on the promoted digest instead of the\\n# superseded one. The launcher re-seeds this file from the running\\n# container on its next successful poll.\\n# This rewrite drops OTELCOL_MANAGEMENT_IMAGE on purpose: a forced re-pin\\n# returns the collector to the pinned digest.\\nif [ \\\"true\\\" = \\\"true\\\" ]; then\\n  mkdir -p \\\"$(dirname \\\"$OVERRIDES\\\")\\\"\\n  printf 'COMPOSE_MANAGER_IMAGE=%s\\\\n' 'nearaidev/compose-manager@sha256:ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814' > \\\"$OVERRIDES\\\"\\n  echo \\\"[pre_launch] Re-pinned compose-manager image override to nearaidev/compose-manager@sha256:ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814\\\"\\nfi\\nif [ -f \\\"$OVERRIDES\\\" ]; then\\n  while IFS='=' read -r k v; do\\n    case \\\"$k\\\" in\\n      COMPOSE_MANAGER_IMAGE) export \\\"$k=$v\\\" ;;\\n      # The launcher also records an updated management collector image\\n      # here. Accept only the exact signed-image digest form; never echo\\n      # the value.\\n      OTELCOL_MANAGEMENT_IMAGE)\\n        if printf '%s' \\\"$v\\\" | grep -Eq '^nearaidev/compose-manager-otelcol@sha256:[0-9a-f]{64}$'; then\\n          export \\\"$k=$v\\\"\\n        else\\n          echo \\\"[pre_launch] Ignoring invalid OTELCOL_MANAGEMENT_IMAGE override\\\"\\n        fi\\n        ;;\\n    esac\\n  done < \\\"$OVERRIDES\\\"\\n  echo \\\"[pre_launch] Loaded compose-manager image override from $OVERRIDES\\\"\\nfi\"\n}",
+     "event_log": [
+      {
+       "imr": 0,
+       "event_type": 2147483659,
+       "digest": "60a36090e82db2aa82a7abb76029b9ace69e9f0811b7029ff25a26a2e8b91c182696df92674ab571c42093383e1fcc71",
+       "event": "",
+       "event_payload": "095464785461626c65000100000000000000af96bb93f2b9b84e9462e0ba745642360090800000000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483658,
+       "digest": "344bc51c980ba621aaa00da3ed7436f7d6e549197dfe699515dfa2c6583d95e6412af21c097d473155875ffd561d6790",
+       "event": "",
+       "event_payload": "2946762858585858585858582d585858582d585858582d585858582d58585858585858585858585829000000c0ff000000000040080000000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "9dc3a1f80bcec915391dcda5ffbb15e7419f77eab462bbf72b42166fb70d50325e37b36f93537a863769bcf9bedae6fb",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c0a00000000000000000000000000000053006500630075007200650042006f006f007400"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "6f2e3cbc14f9def86980f5f66fd85e99d63e69a73014ed8a5633ce56eca5b64b692108c56110e22acadcef58c3250f1b",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c0200000000000000000000000000000050004b00"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "d607c0efb41c0d757d69bca0615c3a9ac0b1db06c557d992e906c6b7dee40e0e031640c7bfd7bcd35844ef9edeadc6f9",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c030000000000000000000000000000004b0045004b00"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "08a74f8963b337acb6c93682f934496373679dd26af1089cb4eaf0c30cf260a12e814856385ab8843e56a9acea19e127",
+       "event": "",
+       "event_payload": "cbb219d73a3d9645a3bcdad00e67656f0200000000000000000000000000000064006200"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "18cc6e01f0c6ea99aa23f8a280423e94ad81d96d0aeb5180504fc0f7a40cb3619dd39bd6a95ec1680a86ed6ab0f9828d",
+       "event": "",
+       "event_payload": "cbb219d73a3d9645a3bcdad00e67656f03000000000000000000000000000000640062007800"
+      },
+      {
+       "imr": 0,
+       "event_type": 4,
+       "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+       "event": "",
+       "event_payload": "00000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 10,
+       "digest": "067dbea869d662401cfc128612472b688899b95fe801cec9e473388f2ce8d00c56b85a4511051a8d3eea3a345aa3d943",
+       "event": "",
+       "event_payload": "414350492044415441"
+      },
+      {
+       "imr": 0,
+       "event_type": 10,
+       "digest": "e618ef92fa90877695c4be4ce94e99f8cac644f92d40900a6141154f19ee8fefde460f8c75acac5dec3f4b1545259bcf",
+       "event": "",
+       "event_payload": "414350492044415441"
+      },
+      {
+       "imr": 0,
+       "event_type": 10,
+       "digest": "36ab67305a05ca84327abeb3ac4c3fff28dd40e23c4a2549d8c56914dafc6afac28b4687810e1ad91871a95de224c601",
+       "event": "",
+       "event_payload": "414350492044415441"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483651,
+       "digest": "32bf96efbe0a1eb7ce0c9f17619a2e42a24707be3c3a25625b5865f91afcbef19d952dd899d27223bbb998959fffafbc",
+       "event": "",
+       "event_payload": "1840fd7a0000000000d485000000000000000000000000002a000000000000000403140072f728144ab61e44b8c39ebdd7f893c7040412006b00650072006e0065006c0000007fff0400"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483650,
+       "digest": "1dd6f7b457ad880d840d41c961283bab688e94e4b59359ea45686581e90feccea3c624b1226113f824f315eb60ae0a7c",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c0900000000000000020000000000000042006f006f0074004f0072006400650072000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483650,
+       "digest": "23ada07f5261f12f34a0bd8e46760962d6b4d576a416f1fea1c64bc656b1d28eacf7047ae6e967c58fd2a98bfa74c298",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c08000000000000003e0000000000000042006f006f0074003000300030003000090100002c0055006900410070007000000004071400c9bdb87cebf8344faaea3ee4af6516a10406140021aa2c4614760345836e8ab6f46623317fff0400"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483655,
+       "digest": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+       "event": "",
+       "event_payload": "43616c6c696e6720454649204170706c69636174696f6e2066726f6d20426f6f74204f7074696f6e"
+      },
+      {
+       "imr": 1,
+       "event_type": 4,
+       "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+       "event": "",
+       "event_payload": "00000000"
+      },
+      {
+       "imr": 2,
+       "event_type": 6,
+       "digest": "6fc78892fbcf636589d200551068946e518465c909c3dd7423d39c29cb245fc32c0e1a2068d83772e436598b818045d4",
+       "event": "",
+       "event_payload": "ed223b8f1a0000004c4f414445445f494d4147453a3a4c6f61644f7074696f6e7300"
+      },
+      {
+       "imr": 2,
+       "event_type": 6,
+       "digest": "2ef6a128d241817951d729e6b69920b78b90d8be9b09805179573141c28aa990e128d5c42586d54fef0fbe80ca171f38",
+       "event": "",
+       "event_payload": "ec223b8f0d0000004c696e757820696e6974726400"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483655,
+       "digest": "214b0bef1379756011344877743fdc2a5382bac6e70362d624ccf3f654407c1b4badf7d8f9295dd3dabdef65b27677e0",
+       "event": "",
+       "event_payload": "4578697420426f6f7420536572766963657320496e766f636174696f6e"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483655,
+       "digest": "0a2e01c85deae718a530ad8c6d20a84009babe6c8989269e950d8cf440c6e997695e64d455c4174a652cd080f6230b74",
+       "event": "",
+       "event_payload": "4578697420426f6f742053657276696365732052657475726e656420776974682053756363657373"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "f9974020ef507068183313d0ca808e0d1ca9b2d1ad0c61f5784e7157c362c06536f5ddacdad4451693f48fcc72fff624",
+       "event": "system-preparing",
+       "event_payload": ""
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "5c149c8719975dc6285de58d94db7e6a75c46e796c319b751db8ee14e6748b6c2638d13cf12f54396e08299944766537",
+       "event": "app-id",
+       "event_payload": "2c0a0c96cb6dbd659bf1446e2f3fce58172ff91b"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "96f5f9f2ac412426ca71488f8f5c38edfd726dee73e62511c3f04ba8eda03cc2cff1b944e15c87d3403202a69c53b62b",
+       "event": "compose-hash",
+       "event_payload": "d7871cce53c04f1ceae14ec277e2c33b83d275ce0ee8158bac3362113d67f19b"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "b5078e64589effb098e78b5a78db93155aee83647ffdc05f22d5074cf800f495af5b4b83423fa24e7e7121f9333dbae6",
+       "event": "instance-id",
+       "event_payload": "19aea1693533dc2d529db03e3f725f20bde8d66d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "98bd7e6bd3952720b65027fd494834045d06b4a714bf737a06b874638b3ea00ff402f7f583e3e3b05e921c8570433ac6",
+       "event": "boot-mr-done",
+       "event_payload": ""
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "4eab9203bdacdb5ecd598d9e39cb9e3e26b49e0fd362852b2861e22b71ce615035e14020695e12431f58d5fdf9828e25",
+       "event": "mr-kms",
+       "event_payload": "22a6652c0ce74e50b549c0f9c21d53c5861598ec4d58cf3286d158104923bc56"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "23306759df272d2fb089f0d4d9241cfabc29f543010b7d98218580ac57a317f29e5cdfbcf5cbb3b4699d2ab68f88b0a9",
+       "event": "os-image-hash",
+       "event_payload": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "9de6782ab6dfadb59a95bab8378e28a748331441c6f3acc822bcebc5cf01ceada3d5b2bb7d985aae8ac2482756895fe8",
+       "event": "key-provider",
+       "event_payload": "7b226e616d65223a226b6d73222c226964223a223330353933303133303630373261383634386365336430323031303630383261383634386365336430333031303730333432303030343339346161656432633734356536613435376362383335663766343734323366353766663365616437316239326162666636626463313464393035623331396632653133393631623432633530373430646165343439386439633531646437613265323237363630633965356335303430383363646130366236633131363832227d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "ba51104636900268b0e059fa3d266419d079d1e94aea26fb9fcbb8d764bf4c89a67ac271b8a0d1a3989945132a111fc7",
+       "event": "storage-fs",
+       "event_payload": "7a6673"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd",
+       "event": "system-ready",
+       "event_payload": ""
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "4c3cdbd542149a35d73c7ffbc3422a6ce07237dfc1faf029bb865761b9a7ca1984d971f7a2e18a407c7d70f0868556f8",
+       "event": "nearai-replica-report-key-v1",
+       "event_payload": "7b226b65795f6964223a2261396335623865306566303463353637222c227075626c69635f6b65795f686578223a2239623631383636316334383330353532656130663437353163653264396233613438393263623336653338316533336262313561616631656431363965386337222c22626f6f745f6964223a2266316630313561622d306530312d343835622d626531302d613463373032306630623231222c22686f73745f6964223a226770753033227d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "09195a2643133312f66c5ba3dfccb85367db8aa2d097242f753f33bc05097fb8cf7b9decfd4e34f07c9a27f59a76efcc",
+       "event": "nearai-replica-report-key-v1",
+       "event_payload": "7b226b65795f6964223a2233353962376163346437323261346430222c227075626c69635f6b65795f686578223a2264316433643739303838333539363739303938623336623538643436663765363765383861346365336130353130366164316264323765316532336239613063222c22626f6f745f6964223a2235323233653763632d333466662d346337372d396338642d323538636333363735626133222c22686f73745f6964223a226770753033227d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "3b38532fc97a80b46c51b69fb87458ca413de43653a03aa356814fc3165befa951fe31d81fa817ed055fda538342e1bb",
+       "event": "nearai-replica-report-key-v1",
+       "event_payload": "7b226b65795f6964223a2238616463643834656461376339303931222c227075626c69635f6b65795f686578223a2231313463353934636131663936316632376639663361303935616266356365303733616362643738663164343063666161393331343837336536343861386536222c22626f6f745f6964223a2264623232313833342d303465382d346133392d623031372d363737643134316365353033222c22686f73745f6964223a226770753033227d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "0d36985e1002381409d497d747c331e7c91683bdb155078266d89b0b50c3e66c4eb8fe99bb1e632b9c336bfa0595e82d",
+       "event": "nearai-replica-report-key-v1",
+       "event_payload": "7b226b65795f6964223a2231376637663065363039363231623266222c227075626c69635f6b65795f686578223a2232633264313038363866356539326439303265393663656130636636303034343464656130623437343135323063383235363130363930326638643861363862222c22626f6f745f6964223a2262666266366266362d643139332d346135622d386664352d346231343139636634313536222c22686f73745f6964223a226770753033227d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "3d144c2b46d67c8de4139cf94edb1d48c1788696a0dd63124e352308ab919961c2d111268b31ca256a6e25236fe0c0a7",
+       "event": "nearai-replica-report-key-v1",
+       "event_payload": "7b226b65795f6964223a2265343965633361366231393266356136222c227075626c69635f6b65795f686578223a2261333739666136373333343834353632636532376261633630613062386535643236656164356365353264316230643165626335346430653965303763393666222c22626f6f745f6964223a2236653166613561612d633039382d346631332d393862612d313935613561346464353065222c22686f73745f6964223a226770753033227d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "fd79b8fa4ef0a5482cfc4ba261bba17a85822f4bd504863238cfcbfd6c0948990d3db26e5f223089c8c71551bae53393",
+       "event": "nearai-replica-report-key-v1",
+       "event_payload": "7b226b65795f6964223a2234386139306131306338323036333030222c227075626c69635f6b65795f686578223a2232323938656634666662366466396433326166383131393331633630343531316333376334326638626233383439336433396265393666633565633837376430222c22626f6f745f6964223a2263666631363034342d393231312d346533652d393438372d333161366362333262386262222c22686f73745f6964223a226770753033227d"
+      }
+     ]
+    },
+    "app_name": "dstack-nvidia-0.5.11",
+    "device_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "mr_aggregated": "5a76155bec2831b012e3e3e9e49743e7d18c8c9b3d1d3dcd9aea205e3f4d8508",
+    "os_image_hash": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2",
+    "key_provider_info": "{\"name\":\"kms\",\"id\":\"3059301306072a8648ce3d020106082a8648ce3d03010703420004394aaed2c745e6a457cb835f7f47423f57ff3ead71b92abff6bdc14d905b319f2e13961b42c50740dae4498d9c51dd7a2e227660c9e5c504083cda06b6c11682\"}",
+    "compose_hash": "d7871cce53c04f1ceae14ec277e2c33b83d275ce0ee8158bac3362113d67f19b",
+    "vm_config": "{\"os_image_hash\":\"3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2\",\"cpu_count\":64,\"memory_size\":2199023255552,\"qemu_version\":\"9.2.1\",\"pci_hole64_size\":1125899906842624,\"hugepages\":false,\"num_gpus\":8,\"num_nvswitches\":4,\"hotplug_off\":true,\"image\":\"dstack-nvidia-0.5.15\",\"host_share_mode\":\"9p\",\"ovmf_variant\":\"pre202505\",\"spec_version\":1}"
+   }
+  },
+  {
+   "model_name": "z-ai/glm-5.3-flash",
+   "signing_address": "0x3b753b4406613c5e70ae640508632b600424fa0c",
+   "signing_algo": "ecdsa",
+   "signing_public_key": "42d42e51842e50841e08b096b62cdaf52786c7ce0b04577bb476cef327d42d8db9cc9dd35c9738bf7769e2b33d51c0a2d9aa01e85da0507ddb4e875a2b5bdfd1",
+   "request_nonce": "80e6752c4456ba713595f859d93b6a5c5e6b340098d32cfa305e25bf2496c813",
+   "intel_quote": "040002008100000000000000939a7233f79c4ca9940a0db3957f0607dfa097081ec466b45bbdfe5e73706750000000000d010400000000000000000000000000489e585f1c54bc5a02066c8c6ec21619ff0334ec6f21e07e2a35202c59183789c8057e7d97dd591bb08314b185819e7200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000e702060000000000e107136c99ae1745ab299e9462927890b7b1c984d5ef53fa5830584ad4246db663fdf96563b913e9e2471906b26f7aae01e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000bc122d143ab768565ba5c3774ff5f03a63c89a4df7c1f5ea38d3bd173409d14f8cbdcc36d40e703cccb996a9d9687590786417fa26b5d90d1289025506055e511ff09fd608f4727bb3cf159279a52af23117b6248024d0b186aceabebf6f86ec41800152afda682372d33b484e357002e2b179f64b7882e0f0529ad2373ad93898a3b4d3ffb9a433f406b986d4f4f291d5970872501b2684001d4724208d2acce09603e43014fa8bd0984ba70b53685d69ee3c2b78345d510720b31c8a1f81673b753b4406613c5e70ae640508632b600424fa0c00000000000000000000000080e6752c4456ba713595f859d93b6a5c5e6b340098d32cfa305e25bf2496c813cc10000025a27982af94b6f1a590081af6534ba330e590d99d7ea59ba7f1e446d62fb27ffc8ba3b57037750faf3ae23439165f51b1691289308f9e9f8a8d584a2e08f7b9695dd91bebbca4a446bd3bddb1780fb0aae1f0490f9c0cdfb028eb6ee64de80f44584cd94efe890050225c018f2b4119a1d8a5128aac7d3519c970a4e629bb620600461000000404191b04ff0006000000000000000000000000000000000000000000000000000000000000000000000000000000001500000000000000e700000000000000e5a3a7b5d830c2953b98534c6c59a3a34fdc34e933f7f5898f0a85cf08846bca0000000000000000000000000000000000000000000000000000000000000000dc9e2a7c6f948f17474e34a7fc43ed030f7c1563f1babddf6340c82e0e54a8c500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000464ff491dd51db05e9e8e5e80c1663b3261f7a60eccc47f04d08e86b323efee200000000000000000000000000000000000000000000000000000000000000007c52e6ad6808de51c6b06cc9a3f28308be2523c028ce4ae4a724b3461dd86f65c067fdb98c1f8a3b8c9859a8e0969c0a42a55ca253d27093c67634ec6431f0f62000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f05005e0e00002d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d49494538544343424a65674177494241674956414f47354d45783757634c65437037366670386474494f7a534b51464d416f4743437147534d343942414d430a4d484178496a416742674e5642414d4d47556c756447567349464e4857434251513073675547786864475a76636d306751304578476a415942674e5642416f4d0a45556c756447567349454e76636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155450a4341774351304578437a414a42674e5642415954416c56544d423458445449324d5449774d6a41774e4455774e566f5844544d7a4d5449774d6a41774e4455770a4e566f77634445694d434147413155454177775a535735305a5777675530645949464244537942445a584a3061575a70593246305a5445614d426747413155450a43677752535735305a577767513239796347397959585270623234784644415342674e564241634d43314e68626e526849454e7359584a684d517377435159440a5651514944414a445154454c4d416b474131554542684d4356564d775754415442676371686b6a4f5051494242676771686b6a4f50514d4242774e43414153560a32747870534a4d7055644864776e5a2f355366704834704250303148613833526c7a74702f762b454844765654757a364a726f5a583935756e2b786a666d65620a654c466c6f36733956324565425362787a3759486f3449444444434341776777487759445652306a42426777466f41556c5739647a62306234656c4153636e550a3944504f4156634c336c5177617759445652306642475177596a42676f46366758495a616148523063484d364c79396863476b7564484a316333526c5a484e6c0a636e5a705932567a4c6d6c75644756734c6d4e766253397a5a3367765932567964476c6d61574e6864476c76626939324e4339775932746a636d772f593245390a6347786864475a76636d306d5a57356a62325270626d63395a4756794d4230474131556444675157424253596e45613562443231787a4c34454c4279564f72790a5852424f7954414f42674e56485138424166384542414d434273417744415944565230544151482f4241497741444343416a6b4743537147534962345451454e0a4151534341696f776767496d4d42344743697147534962345451454e41514545454b6277723938307678343177646765616a4e48486577776767466a42676f710a686b69472b453042445145434d494942557a415142677371686b69472b45304244514543415149424244415142677371686b69472b45304244514543416749420a4244415142677371686b69472b4530424451454341774942416a415142677371686b69472b4530424451454342414942416a415142677371686b69472b4530420a44514543425149424244415142677371686b69472b45304244514543426749424154415142677371686b69472b453042445145434277494241444151426773710a686b69472b45304244514543434149424254415142677371686b69472b45304244514543435149424144415142677371686b69472b45304244514543436749420a4144415142677371686b69472b45304244514543437749424144415142677371686b69472b45304244514543444149424144415142677371686b69472b4530420a44514543445149424144415142677371686b69472b45304244514543446749424144415142677371686b69472b453042445145434477494241444151426773710a686b69472b45304244514543454149424144415142677371686b69472b45304244514543455149424454416642677371686b69472b45304244514543456751510a42415143416751424141554141414141414141414144415142676f71686b69472b45304244514544424149414144415542676f71686b69472b453042445145450a4241615177473841414141774477594b4b6f5a496876684e4151304242516f424154416542676f71686b69472b453042445145474242437077575155775869690a4d67535551646c424d3959634d45514743697147534962345451454e415163774e6a415142677371686b69472b45304244514548415145422f7a4151426773710a686b69472b45304244514548416745422f7a415142677371686b69472b45304244514548417745422f7a414b42676771686b6a4f5051514441674e49414442460a4169414d532b55444f7845566f706463334a563953413176536f4e77433756317976524c424e794754774e4d52414968414f376541442b6a586b2f426d6d46310a774a3878704d7168765a4a573558515a50504e3145574272775469390a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d4949436c6a4343416a32674177494241674956414a567658633239472b487051456e4a3150517a7a674658433935554d416f4743437147534d343942414d430a4d476778476a415942674e5642414d4d45556c756447567349464e48574342536232393049454e424d526f77474159445651514b4442464a626e526c624342440a62334a7762334a6864476c76626a45554d424947413155454277774c553246756447456751327868636d4578437a414a42674e564241674d416b4e424d5173770a435159445651514745774a56557a4165467730784f4441314d6a45784d4455774d5442614677307a4d7a41314d6a45784d4455774d5442614d484178496a41670a42674e5642414d4d47556c756447567349464e4857434251513073675547786864475a76636d306751304578476a415942674e5642416f4d45556c75644756730a49454e76636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b474131554543417743513045780a437a414a42674e5642415954416c56544d466b77457759484b6f5a497a6a3043415159494b6f5a497a6a304441516344516741454e53422f377432316c58534f0a3243757a7078773734654a423732457944476757357258437478327456544c7136684b6b367a2b5569525a436e71523770734f766771466553786c6d546c4a6c0a65546d693257597a33714f42757a43427544416642674e5648534d4547444157674251695a517a575770303069664f44744a5653763141624f536347724442530a42674e5648523845537a424a4d45656752614244686b466f64485277637a6f764c324e6c636e52705a6d6c6a5958526c63793530636e567a6447566b633256790a646d6c6a5a584d75615735305a577775593239744c306c756447567355306459556d397664454e424c6d526c636a416442674e5648513445466751556c5739640a7a62306234656c4153636e553944504f4156634c336c517744675944565230504151482f42415144416745474d42494741315564457745422f7751494d4159420a4166384341514177436759494b6f5a497a6a30454177494452774177524149675873566b6930772b6936565947573355462f32327561586530594a446a3155650a6e412b546a44316169356343494359623153416d4435786b66545670766f34556f79695359787244574c6d5552344349394e4b7966504e2b0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d4949436a7a4343416a53674177494241674955496d554d316c71644e496e7a6737535655723951477a6b6e42717777436759494b6f5a497a6a3045417749770a614445614d4267474131554541777752535735305a5777675530645949464a766233516751304578476a415942674e5642416f4d45556c756447567349454e760a636e4276636d4630615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155454341774351304578437a414a0a42674e5642415954416c56544d423458445445344d4455794d5445774e4455784d466f58445451354d54497a4d54497a4e546b314f566f77614445614d4267470a4131554541777752535735305a5777675530645949464a766233516751304578476a415942674e5642416f4d45556c756447567349454e76636e4276636d46300a615739754d5251774567594456515148444174545957353059534244624746795954454c4d416b47413155454341774351304578437a414a42674e56424159540a416c56544d466b77457759484b6f5a497a6a3043415159494b6f5a497a6a3044415163445167414543366e45774d4449595a4f6a2f69505773437a61454b69370a314f694f534c52466857476a626e42564a66566e6b59347533496a6b4459594c304d784f346d717379596a6c42616c54565978465032734a424b357a6c4b4f420a757a43427544416642674e5648534d4547444157674251695a517a575770303069664f44744a5653763141624f5363477244425342674e5648523845537a424a0a4d45656752614244686b466f64485277637a6f764c324e6c636e52705a6d6c6a5958526c63793530636e567a6447566b63325679646d6c6a5a584d75615735300a5a577775593239744c306c756447567355306459556d397664454e424c6d526c636a416442674e564851344546675155496d554d316c71644e496e7a673753560a55723951477a6b6e4271777744675944565230504151482f42415144416745474d42494741315564457745422f7751494d4159424166384341514577436759490a4b6f5a497a6a3045417749445351417752674968414f572f35516b522b533943695344634e6f6f774c7550524c735747662f59693747535839344267775477670a41694541344a306c72486f4d732b586f356f2f7358364f39515778485241765a55474f6452513763767152586171493d0a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "event_log": [
+    {
+     "imr": 0,
+     "event_type": 2147483659,
+     "digest": "60a36090e82db2aa82a7abb76029b9ace69e9f0811b7029ff25a26a2e8b91c182696df92674ab571c42093383e1fcc71",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483658,
+     "digest": "344bc51c980ba621aaa00da3ed7436f7d6e549197dfe699515dfa2c6583d95e6412af21c097d473155875ffd561d6790",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "9dc3a1f80bcec915391dcda5ffbb15e7419f77eab462bbf72b42166fb70d50325e37b36f93537a863769bcf9bedae6fb",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "6f2e3cbc14f9def86980f5f66fd85e99d63e69a73014ed8a5633ce56eca5b64b692108c56110e22acadcef58c3250f1b",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "d607c0efb41c0d757d69bca0615c3a9ac0b1db06c557d992e906c6b7dee40e0e031640c7bfd7bcd35844ef9edeadc6f9",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "08a74f8963b337acb6c93682f934496373679dd26af1089cb4eaf0c30cf260a12e814856385ab8843e56a9acea19e127",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483649,
+     "digest": "18cc6e01f0c6ea99aa23f8a280423e94ad81d96d0aeb5180504fc0f7a40cb3619dd39bd6a95ec1680a86ed6ab0f9828d",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 4,
+     "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 10,
+     "digest": "067dbea869d662401cfc128612472b688899b95fe801cec9e473388f2ce8d00c56b85a4511051a8d3eea3a345aa3d943",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 10,
+     "digest": "e618ef92fa90877695c4be4ce94e99f8cac644f92d40900a6141154f19ee8fefde460f8c75acac5dec3f4b1545259bcf",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 10,
+     "digest": "36ab67305a05ca84327abeb3ac4c3fff28dd40e23c4a2549d8c56914dafc6afac28b4687810e1ad91871a95de224c601",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483651,
+     "digest": "32bf96efbe0a1eb7ce0c9f17619a2e42a24707be3c3a25625b5865f91afcbef19d952dd899d27223bbb998959fffafbc",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483650,
+     "digest": "1dd6f7b457ad880d840d41c961283bab688e94e4b59359ea45686581e90feccea3c624b1226113f824f315eb60ae0a7c",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 0,
+     "event_type": 2147483650,
+     "digest": "23ada07f5261f12f34a0bd8e46760962d6b4d576a416f1fea1c64bc656b1d28eacf7047ae6e967c58fd2a98bfa74c298",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483655,
+     "digest": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 4,
+     "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 2,
+     "event_type": 6,
+     "digest": "6fc78892fbcf636589d200551068946e518465c909c3dd7423d39c29cb245fc32c0e1a2068d83772e436598b818045d4",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 2,
+     "event_type": 6,
+     "digest": "2ef6a128d241817951d729e6b69920b78b90d8be9b09805179573141c28aa990e128d5c42586d54fef0fbe80ca171f38",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483655,
+     "digest": "214b0bef1379756011344877743fdc2a5382bac6e70362d624ccf3f654407c1b4badf7d8f9295dd3dabdef65b27677e0",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 1,
+     "event_type": 2147483655,
+     "digest": "0a2e01c85deae718a530ad8c6d20a84009babe6c8989269e950d8cf440c6e997695e64d455c4174a652cd080f6230b74",
+     "event": "",
+     "event_payload": ""
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "system-preparing",
+     "event_payload": ""
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "app-id",
+     "event_payload": "2c0a0c96cb6dbd659bf1446e2f3fce58172ff91b"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "compose-hash",
+     "event_payload": "e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "instance-id",
+     "event_payload": "a8a25faab3ef437d2da809382e05e59e3c55a0f5"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "boot-mr-done",
+     "event_payload": ""
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "mr-kms",
+     "event_payload": "22a6652c0ce74e50b549c0f9c21d53c5861598ec4d58cf3286d158104923bc56"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "os-image-hash",
+     "event_payload": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "key-provider",
+     "event_payload": "7b226e616d65223a226b6d73222c226964223a223330353933303133303630373261383634386365336430323031303630383261383634386365336430333031303730333432303030343339346161656432633734356536613435376362383335663766343734323366353766663365616437316239326162666636626463313464393035623331396632653133393631623432633530373430646165343439386439633531646437613265323237363630633965356335303430383363646130366236633131363832227d"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "storage-fs",
+     "event_payload": "7a6673"
+    },
+    {
+     "imr": 3,
+     "event_type": 134217729,
+     "digest": "",
+     "event": "system-ready",
+     "event_payload": ""
+    }
+   ],
+   "info": {
+    "app_id": "2c0a0c96cb6dbd659bf1446e2f3fce58172ff91b",
+    "instance_id": "a8a25faab3ef437d2da809382e05e59e3c55a0f5",
+    "tcb_info": {
+     "mrtd": "e107136c99ae1745ab299e9462927890b7b1c984d5ef53fa5830584ad4246db663fdf96563b913e9e2471906b26f7aae",
+     "rtmr0": "bc122d143ab768565ba5c3774ff5f03a63c89a4df7c1f5ea38d3bd173409d14f8cbdcc36d40e703cccb996a9d9687590",
+     "rtmr1": "786417fa26b5d90d1289025506055e511ff09fd608f4727bb3cf159279a52af23117b6248024d0b186aceabebf6f86ec",
+     "rtmr2": "41800152afda682372d33b484e357002e2b179f64b7882e0f0529ad2373ad93898a3b4d3ffb9a433f406b986d4f4f291",
+     "rtmr3": "d5970872501b2684001d4724208d2acce09603e43014fa8bd0984ba70b53685d69ee3c2b78345d510720b31c8a1f8167",
+     "os_image_hash": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2",
+     "compose_hash": "e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9",
+     "device_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "app_compose": "{\n    \"manifest_version\": 2,\n    \"name\": \"dstack-nvidia-0.5.12\",\n    \"runner\": \"docker-compose\",\n    \"docker_compose_file\": \"services:\\n  \\n  # OpenTelemetry collector sidecar for stable management visibility only.\\n  otelcol-management:\\n    image: ${OTELCOL_MANAGEMENT_IMAGE:-nearaidev/compose-manager-otelcol@sha256:ac9b349081fc86413c2e25b44558daa14e8b33669f9e50fc0fec92dc77ce768a}\\n    container_name: otelcol-management\\n    command: [\\\"--config=/etc/otelcol-management/config.yaml\\\"]\\n    user: \\\"0:0\\\"\\n    mem_limit: \\\"768m\\\"\\n    environment:\\n      - MONITORING_INGEST_TOKEN=${MONITORING_INGEST_TOKEN}\\n      - MONITORING_OTLP_ENDPOINT=https://telemetry.infra.near.ai\\n      - OTELCOL_MEMORY_LIMIT_MIB=512\\n      - OTELCOL_MEMORY_SPIKE_LIMIT_MIB=128\\n      - CVM_NAME=${CVM_NAME}\\n      - CVM_HOST=${CVM_HOST}\\n      - DD_HOSTNAME=${DD_HOSTNAME}\\n      - ENV=${ENV}\\n      - CVM_HOSTMETRICS_ROOT_PATH=/hostfs\\n    volumes:\\n      - /var/run/docker.sock:/var/run/docker.sock:ro\\n      # Required for CVM guest hostmetrics parity. OTel prefixes host mount\\n      # points with root_path=/hostfs so the collector reports the guest host,\\n      # not the collector container filesystem.\\n      - /:/hostfs:ro\\n      - /var/lib/docker/containers:/var/lib/docker/containers:ro\\n      - otelcol-management-storage:/var/lib/otelcol-management\\n    restart: unless-stopped\\n    # Avoid the collector tailing its own Docker JSON log and creating a\\n    # feedback loop. The host-side Phase 1 collector still captures VM\\n    # serial/stderr if this sidecar itself needs debugging.\\n    logging:\\n      driver: \\\"local\\\"\\n      options:\\n        max-size: \\\"20m\\\"\\n        max-file: \\\"3\\\"\\n\\n\\n  certbot:\\n    image: certbot/dns-cloudflare@sha256:742dbd2e61c8709b930712c38958386c3cb3928e09eeb1f1e490600c127e2edb\\n    restart: unless-stopped\\n    entrypoint: \\\"/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'\\\"\\n    volumes:\\n      - certs:/etc/letsencrypt\\n    configs:\\n      - source: cloudflare_credentials\\n        target: /etc/cloudflare/credentials.ini\\n        mode: 0600\\n    depends_on:\\n      certbot-init:\\n        condition: service_completed_successfully\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"dns-cloudflare\\\", \\\"service\\\": \\\"dns-cloudflare\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\n  certbot-init:\\n    image: certbot/dns-cloudflare@sha256:742dbd2e61c8709b930712c38958386c3cb3928e09eeb1f1e490600c127e2edb\\n    volumes:\\n      - certs:/etc/letsencrypt\\n    restart: on-failure\\n    configs:\\n      - source: cloudflare_credentials\\n        target: /etc/cloudflare/credentials.ini\\n        mode: 0600\\n    command: >\\n      certonly\\n      --dns-cloudflare\\n      --dns-cloudflare-credentials /etc/cloudflare/credentials.ini\\n      --dns-cloudflare-propagation-seconds 30\\n      --email ${CERTBOT_EMAIL}\\n      --agree-tos --no-eff-email --non-interactive\\n      --key-type ecdsa --elliptic-curve secp256r1\\n      --cert-name completions.near.ai\\n      -d \\\"*.completions.near.ai\\\"\\n      -d \\\"completions.near.ai\\\"\\n      -d \\\"$HOSTNAME.hosts.near.ai\\\"\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"dns-cloudflare\\\", \\\"service\\\": \\\"dns-cloudflare\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\n  compose-manager:\\n    image: ${COMPOSE_MANAGER_IMAGE:-nearaidev/compose-manager@sha256:ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814}\\n    container_name: compose-manager\\n    restart: unless-stopped\\n    ports:\\n      - \\\"8080:8080\\\"\\n    # pid:host + CAP_SYS_ADMIN + CAP_SYS_PTRACE let compose-manager run\\n    # `nsenter -t 1 -m -u -i -n -p -- ...` into PID 1's namespaces.\\n    #   - SYS_PTRACE: needed to open /proc/1/ns/* (ptrace_may_access gates\\n    #     this \u2014 PID 1 has `dumpable=0` because it was launched with a full\\n    #     cap set, so even root in the same user-ns needs SYS_PTRACE).\\n    #   - SYS_ADMIN: needed for the setns() that follows the open.\\n    # Without BOTH, every nsenter call fails with \\\"cannot open /proc/1/ns/*:\\n    # Permission denied\\\" \u2014 affecting `/dstack-agent/:action` (pre-existing)\\n    # and `/admin/kernel/algif-blacklist` (PR #14 / CVE-2026-31431).\\n    #\\n    # NOTE on AppArmor: on a host with AppArmor enabled, docker-default also\\n    # blocks this regardless of caps; the workable combo there is\\n    # `cap_add: [SYS_ADMIN, SYS_PTRACE]` PLUS `security_opt:\\n    # apparmor=unconfined`. dstack-OS does NOT ship AppArmor (verified\\n    # 2026-05-19 \u2014 no apparmor binaries/profiles in the rootfs, no AppArmor\\n    # strings in bzImage), so we omit the `security_opt` line. If a future\\n    # dstack-OS image enables AppArmor, this template must add it.\\n    pid: host\\n    cap_add:\\n      - SYS_ADMIN\\n      - SYS_PTRACE\\n    volumes:\\n      - /var/run/docker.sock:/var/run/docker.sock\\n      - /var/run/dstack.sock:/var/run/dstack.sock\\n      - /dstack/.host-shared/.decrypted-env:/app/.env:ro\\n      - work:/app/work\\n    environment:\\n      - GITHUB_REPO=https://github.com/nearai/cvm-compose-files\\n      - BEARER_TOKEN=${BEARER_TOKEN}\\n      - WORK_DIR=/app/work\\n      - MIN_TAG_AGE_HOURS=${CM_MIN_TAG_AGE_HOURS:-0}\\n      - ENV_FILES=/app/.env\\n      # Slack ops notifications (nearai/infra#141). INSTANCE_LABEL identifies\\n      # this host in the message (\\\"Deployed on gpuXX\\\"); SLACK_WEBHOOK_URL is a\\n      # secret sourced from the CVM decrypted env (empty = notifications off).\\n      - INSTANCE_LABEL=gpu13\\n      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"compose-manager\\\", \\\"service\\\": \\\"compose-manager\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\n  compose-manager-launcher:\\n    image: nearaidev/compose-manager-launcher@sha256:69055bd12da3d2f065768a8551e73750f095662212beb4190f3c16859cd7dd9b\\n    container_name: compose-manager-launcher\\n    restart: unless-stopped\\n    # Host network so the launcher's health check (LAUNCHER_HEALTH_URL below,\\n    # http://127.0.0.1:8080/version) can reach compose-manager, which publishes\\n    # 8080 on the guest host via `ports: 8080:8080`. On the default bridge,\\n    # 127.0.0.1 is the launcher's own loopback and the check can never pass \u2014\\n    # every swap/rollback would be wrongly declared failed.\\n    network_mode: host\\n    volumes:\\n      - /var/run/docker.sock:/var/run/docker.sock\\n      # Mounted read-only so the launcher can pass it as --env-file to docker compose,\\n      # allowing BEARER_TOKEN and other secrets to be substituted in the bundled\\n      # compose file without the launcher holding them in its own environment.\\n      - /dstack/.host-shared/.decrypted-env:/dstack-env:ro\\n      - work:/app/work\\n      # Read-only view of the dstack app compose so the launcher can swap the\\n      # management collector image without a CVM restart.\\n      - /dstack/docker-compose.yaml:/dstack-app/docker-compose.yaml:ro\\n    environment:\\n      - COMPOSE_MANAGER_IMAGE_REPO=nearaidev/compose-manager\\n      # Repository the launcher may pull signed management collector images from.\\n      - OTELCOL_IMAGE_REPO=nearaidev/compose-manager-otelcol\\n      # Keep launcher-driven recreates aligned with the initially booted\\n      # compose-manager container; the launcher's bundled compose file also\\n      # consumes this value.\\n      - CM_MIN_TAG_AGE_HOURS=${CM_MIN_TAG_AGE_HOURS:-0}\\n      - LAUNCHER_CHANNEL=${LAUNCHER_CHANNEL:-latest}\\n      - LAUNCHER_COMPOSE_PROJECT=dstack\\n      - LAUNCHER_ENV_FILE=/app/work/.env.launcher\\n      - LAUNCHER_BASE_ENV_FILE=/dstack-env\\n      - LAUNCHER_HEALTH_URL=http://127.0.0.1:8080/version\\n      # compose-manager does TLS/cert + S3 + git work on startup, so a container\\n      # recreate can take >60s to answer /version. 60s caused a genuine swap (and\\n      # its rollback) to be declared failed mid-startup -> false 30-min backoff.\\n      - LAUNCHER_HEALTH_TIMEOUT=180\\n      - LAUNCHER_COSIGN_IDENTITY_REGEXP=https://github.com/nearai/compose-manager/.github/workflows/.*\\n      - DOCKER_REGISTRY_USER=${DOCKER_REGISTRY_USER:-}\\n      - DOCKER_REGISTRY_TOKEN=${DOCKER_REGISTRY_TOKEN:-}\\n      - LAUNCHER_STATE_FILE=/app/work/launcher-state.json\\n    depends_on:\\n      - compose-manager\\n    labels:\\n      com.datadoghq.ad.logs: '[{\\\"source\\\": \\\"compose-manager-launcher\\\", \\\"service\\\": \\\"compose-manager-launcher\\\"}]'\\n    logging:\\n      driver: \\\"json-file\\\"\\n      options:\\n        max-size: \\\"100m\\\"\\n        max-file: \\\"10\\\"\\n        labels: \\\"com.datadoghq.ad.logs,com.docker.compose.service\\\"\\n\\n\\nnetworks:\\n  # Model compose files attach to this shared network so app-side telemetry can\\n  # reach management services without restarting the compose-manager CVM for\\n  # model scrape/log/trace changes.\\n  default:\\n    name: dstack_default\\n\\nvolumes:\\n  otelcol-management-storage:\\n\\n  work:\\n  # This volume can be re-used by other containers that need access to the TLS certificates.\\n  certs:\\n    name: certs\\n\\nconfigs:\\n  cloudflare_credentials:\\n    content: |\\n      dns_cloudflare_api_token = ${CLOUDFLARE_API_TOKEN}\\n\\n  \\n\",\n    \"kms_enabled\": true,\n    \"gateway_enabled\": false,\n    \"local_key_provider_enabled\": false,\n    \"key_provider_id\": \"\",\n    \"public_logs\": false,\n    \"public_sysinfo\": true,\n    \"allowed_envs\": [\n        \"BEARER_TOKEN\",\n        \"CM_MIN_TAG_AGE_HOURS\",\n        \"SLACK_WEBHOOK_URL\",\n        \"CERTBOT_EMAIL\",\n        \"CLOUDFLARE_API_TOKEN\",\n        \"DOCKER_REGISTRY_USER\",\n        \"DOCKER_REGISTRY_TOKEN\",\n        \"LAUNCHER_CHANNEL\",\n        \"DD_API_KEY\",\n        \"HUGGING_FACE_HUB_TOKEN\",\n        \"PROXY_TOKEN\",\n        \"ENV\",\n        \"HOST_IP\",\n        \"DD_HOSTNAME\",\n        \"HOSTNAME\",\n        \"MONITORING_INGEST_TOKEN\",\n        \"CVM_NAME\",\n        \"CVM_HOST\"\n    ],\n    \"no_instance_id\": false,\n    \"secure_time\": false,\n    \"pre_launch_script\": \"#!/bin/bash\\nexport ENCRYPTION_KEY=$(cat /dstack/.host-shared/.appkeys.json | jq -r .k256_key)\\n\\n# Tune kernel for inference workloads\\necho 0 > /proc/sys/vm/swappiness            # prevent KV cache swap-out\\necho 5 > /proc/sys/vm/dirty_ratio            # reduce write-back cache pressure\\necho 1 > /proc/sys/vm/dirty_background_ratio # flush dirty pages sooner\\n\\n# Restore the launcher's last-known-good image override so a CVM reboot\\n# doesn't revert compose-manager to the Ansible-baked fallback digest.\\n# Parse the file as data (not `. file`) \u2014 sourcing would execute any\\n# shell metacharacters in the value, which is a root-RCE path if the\\n# launcher ever wrote an unvalidated digest. Path assumes default\\n# Docker data-root; dstack CVMs always use this.\\nOVERRIDES=\\\"/var/lib/docker/volumes/dstack_work/_data/.env.launcher\\\"\\n# Forced re-pin (repin_launcher_override=true): the launcher persists the\\n# last image it swapped to in $OVERRIDES, and the compose template gives\\n# that value precedence over the Ansible-pinned digest. After a promote we\\n# may intentionally recreate hosts whose persisted override is now stale\\n# (a pre-promote digest); overwrite it with the pinned image so\\n# compose-manager boots directly on the promoted digest instead of the\\n# superseded one. The launcher re-seeds this file from the running\\n# container on its next successful poll.\\n# This rewrite drops OTELCOL_MANAGEMENT_IMAGE on purpose: a forced re-pin\\n# returns the collector to the pinned digest.\\nif [ \\\"true\\\" = \\\"true\\\" ]; then\\n  mkdir -p \\\"$(dirname \\\"$OVERRIDES\\\")\\\"\\n  printf 'COMPOSE_MANAGER_IMAGE=%s\\\\n' 'nearaidev/compose-manager@sha256:ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814' > \\\"$OVERRIDES\\\"\\n  echo \\\"[pre_launch] Re-pinned compose-manager image override to nearaidev/compose-manager@sha256:ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814\\\"\\nfi\\nif [ -f \\\"$OVERRIDES\\\" ]; then\\n  while IFS='=' read -r k v; do\\n    case \\\"$k\\\" in\\n      COMPOSE_MANAGER_IMAGE) export \\\"$k=$v\\\" ;;\\n      # The launcher also records an updated management collector image\\n      # here. Accept only the exact signed-image digest form; never echo\\n      # the value.\\n      OTELCOL_MANAGEMENT_IMAGE)\\n        if printf '%s' \\\"$v\\\" | grep -Eq '^nearaidev/compose-manager-otelcol@sha256:[0-9a-f]{64}$'; then\\n          export \\\"$k=$v\\\"\\n        else\\n          echo \\\"[pre_launch] Ignoring invalid OTELCOL_MANAGEMENT_IMAGE override\\\"\\n        fi\\n        ;;\\n    esac\\n  done < \\\"$OVERRIDES\\\"\\n  echo \\\"[pre_launch] Loaded compose-manager image override from $OVERRIDES\\\"\\nfi\"\n}",
+     "event_log": [
+      {
+       "imr": 0,
+       "event_type": 2147483659,
+       "digest": "60a36090e82db2aa82a7abb76029b9ace69e9f0811b7029ff25a26a2e8b91c182696df92674ab571c42093383e1fcc71",
+       "event": "",
+       "event_payload": "095464785461626c65000100000000000000af96bb93f2b9b84e9462e0ba745642360090800000000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483658,
+       "digest": "344bc51c980ba621aaa00da3ed7436f7d6e549197dfe699515dfa2c6583d95e6412af21c097d473155875ffd561d6790",
+       "event": "",
+       "event_payload": "2946762858585858585858582d585858582d585858582d585858582d58585858585858585858585829000000c0ff000000000040080000000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "9dc3a1f80bcec915391dcda5ffbb15e7419f77eab462bbf72b42166fb70d50325e37b36f93537a863769bcf9bedae6fb",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c0a00000000000000000000000000000053006500630075007200650042006f006f007400"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "6f2e3cbc14f9def86980f5f66fd85e99d63e69a73014ed8a5633ce56eca5b64b692108c56110e22acadcef58c3250f1b",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c0200000000000000000000000000000050004b00"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "d607c0efb41c0d757d69bca0615c3a9ac0b1db06c557d992e906c6b7dee40e0e031640c7bfd7bcd35844ef9edeadc6f9",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c030000000000000000000000000000004b0045004b00"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "08a74f8963b337acb6c93682f934496373679dd26af1089cb4eaf0c30cf260a12e814856385ab8843e56a9acea19e127",
+       "event": "",
+       "event_payload": "cbb219d73a3d9645a3bcdad00e67656f0200000000000000000000000000000064006200"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483649,
+       "digest": "18cc6e01f0c6ea99aa23f8a280423e94ad81d96d0aeb5180504fc0f7a40cb3619dd39bd6a95ec1680a86ed6ab0f9828d",
+       "event": "",
+       "event_payload": "cbb219d73a3d9645a3bcdad00e67656f03000000000000000000000000000000640062007800"
+      },
+      {
+       "imr": 0,
+       "event_type": 4,
+       "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+       "event": "",
+       "event_payload": "00000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 10,
+       "digest": "067dbea869d662401cfc128612472b688899b95fe801cec9e473388f2ce8d00c56b85a4511051a8d3eea3a345aa3d943",
+       "event": "",
+       "event_payload": "414350492044415441"
+      },
+      {
+       "imr": 0,
+       "event_type": 10,
+       "digest": "e618ef92fa90877695c4be4ce94e99f8cac644f92d40900a6141154f19ee8fefde460f8c75acac5dec3f4b1545259bcf",
+       "event": "",
+       "event_payload": "414350492044415441"
+      },
+      {
+       "imr": 0,
+       "event_type": 10,
+       "digest": "36ab67305a05ca84327abeb3ac4c3fff28dd40e23c4a2549d8c56914dafc6afac28b4687810e1ad91871a95de224c601",
+       "event": "",
+       "event_payload": "414350492044415441"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483651,
+       "digest": "32bf96efbe0a1eb7ce0c9f17619a2e42a24707be3c3a25625b5865f91afcbef19d952dd899d27223bbb998959fffafbc",
+       "event": "",
+       "event_payload": "1840fd7a0000000000d485000000000000000000000000002a000000000000000403140072f728144ab61e44b8c39ebdd7f893c7040412006b00650072006e0065006c0000007fff0400"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483650,
+       "digest": "1dd6f7b457ad880d840d41c961283bab688e94e4b59359ea45686581e90feccea3c624b1226113f824f315eb60ae0a7c",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c0900000000000000020000000000000042006f006f0074004f0072006400650072000000"
+      },
+      {
+       "imr": 0,
+       "event_type": 2147483650,
+       "digest": "23ada07f5261f12f34a0bd8e46760962d6b4d576a416f1fea1c64bc656b1d28eacf7047ae6e967c58fd2a98bfa74c298",
+       "event": "",
+       "event_payload": "61dfe48bca93d211aa0d00e098032b8c08000000000000003e0000000000000042006f006f0074003000300030003000090100002c0055006900410070007000000004071400c9bdb87cebf8344faaea3ee4af6516a10406140021aa2c4614760345836e8ab6f46623317fff0400"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483655,
+       "digest": "77a0dab2312b4e1e57a84d865a21e5b2ee8d677a21012ada819d0a98988078d3d740f6346bfe0abaa938ca20439a8d71",
+       "event": "",
+       "event_payload": "43616c6c696e6720454649204170706c69636174696f6e2066726f6d20426f6f74204f7074696f6e"
+      },
+      {
+       "imr": 1,
+       "event_type": 4,
+       "digest": "394341b7182cd227c5c6b07ef8000cdfd86136c4292b8e576573ad7ed9ae41019f5818b4b971c9effc60e1ad9f1289f0",
+       "event": "",
+       "event_payload": "00000000"
+      },
+      {
+       "imr": 2,
+       "event_type": 6,
+       "digest": "6fc78892fbcf636589d200551068946e518465c909c3dd7423d39c29cb245fc32c0e1a2068d83772e436598b818045d4",
+       "event": "",
+       "event_payload": "ed223b8f1a0000004c4f414445445f494d4147453a3a4c6f61644f7074696f6e7300"
+      },
+      {
+       "imr": 2,
+       "event_type": 6,
+       "digest": "2ef6a128d241817951d729e6b69920b78b90d8be9b09805179573141c28aa990e128d5c42586d54fef0fbe80ca171f38",
+       "event": "",
+       "event_payload": "ec223b8f0d0000004c696e757820696e6974726400"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483655,
+       "digest": "214b0bef1379756011344877743fdc2a5382bac6e70362d624ccf3f654407c1b4badf7d8f9295dd3dabdef65b27677e0",
+       "event": "",
+       "event_payload": "4578697420426f6f7420536572766963657320496e766f636174696f6e"
+      },
+      {
+       "imr": 1,
+       "event_type": 2147483655,
+       "digest": "0a2e01c85deae718a530ad8c6d20a84009babe6c8989269e950d8cf440c6e997695e64d455c4174a652cd080f6230b74",
+       "event": "",
+       "event_payload": "4578697420426f6f742053657276696365732052657475726e656420776974682053756363657373"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "f9974020ef507068183313d0ca808e0d1ca9b2d1ad0c61f5784e7157c362c06536f5ddacdad4451693f48fcc72fff624",
+       "event": "system-preparing",
+       "event_payload": ""
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "5c149c8719975dc6285de58d94db7e6a75c46e796c319b751db8ee14e6748b6c2638d13cf12f54396e08299944766537",
+       "event": "app-id",
+       "event_payload": "2c0a0c96cb6dbd659bf1446e2f3fce58172ff91b"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "ac3e22db1bd749ddb85acd9f3f228c5822926f2accc6e59407ebc46fd10ce711e264aee2f6ae3fd988401dc1ce1ea1c2",
+       "event": "compose-hash",
+       "event_payload": "e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "7287931bae78462863a93f83c8e73c0ec684dfab7fbc3dfd46ee8b569ec3f11dcab03edf2046bf67988b243724c5d71c",
+       "event": "instance-id",
+       "event_payload": "a8a25faab3ef437d2da809382e05e59e3c55a0f5"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "98bd7e6bd3952720b65027fd494834045d06b4a714bf737a06b874638b3ea00ff402f7f583e3e3b05e921c8570433ac6",
+       "event": "boot-mr-done",
+       "event_payload": ""
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "4eab9203bdacdb5ecd598d9e39cb9e3e26b49e0fd362852b2861e22b71ce615035e14020695e12431f58d5fdf9828e25",
+       "event": "mr-kms",
+       "event_payload": "22a6652c0ce74e50b549c0f9c21d53c5861598ec4d58cf3286d158104923bc56"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "23306759df272d2fb089f0d4d9241cfabc29f543010b7d98218580ac57a317f29e5cdfbcf5cbb3b4699d2ab68f88b0a9",
+       "event": "os-image-hash",
+       "event_payload": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "9de6782ab6dfadb59a95bab8378e28a748331441c6f3acc822bcebc5cf01ceada3d5b2bb7d985aae8ac2482756895fe8",
+       "event": "key-provider",
+       "event_payload": "7b226e616d65223a226b6d73222c226964223a223330353933303133303630373261383634386365336430323031303630383261383634386365336430333031303730333432303030343339346161656432633734356536613435376362383335663766343734323366353766663365616437316239326162666636626463313464393035623331396632653133393631623432633530373430646165343439386439633531646437613265323237363630633965356335303430383363646130366236633131363832227d"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "ba51104636900268b0e059fa3d266419d079d1e94aea26fb9fcbb8d764bf4c89a67ac271b8a0d1a3989945132a111fc7",
+       "event": "storage-fs",
+       "event_payload": "7a6673"
+      },
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd",
+       "event": "system-ready",
+       "event_payload": ""
+      }
+     ]
+    },
+    "app_name": "dstack-nvidia-0.5.12",
+    "device_id": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "mr_aggregated": "ed8f417ab5aeeeda9b19193dc4003adc8784de609536950d2e41b1b3d16a47c0",
+    "os_image_hash": "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2",
+    "key_provider_info": "{\"name\":\"kms\",\"id\":\"3059301306072a8648ce3d020106082a8648ce3d03010703420004394aaed2c745e6a457cb835f7f47423f57ff3ead71b92abff6bdc14d905b319f2e13961b42c50740dae4498d9c51dd7a2e227660c9e5c504083cda06b6c11682\"}",
+    "compose_hash": "e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9",
+    "vm_config": "{\"os_image_hash\":\"3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2\",\"cpu_count\":64,\"memory_size\":2199023255552,\"qemu_version\":\"9.2.1\",\"pci_hole64_size\":1125899906842624,\"hugepages\":false,\"num_gpus\":8,\"num_nvswitches\":4,\"hotplug_off\":true,\"image\":\"dstack-nvidia-0.5.15\",\"host_share_mode\":\"9p\",\"ovmf_variant\":\"pre202505\",\"spec_version\":1}"
+   }
+  }
+ ]
+}

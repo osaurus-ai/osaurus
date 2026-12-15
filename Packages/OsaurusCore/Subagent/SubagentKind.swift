@@ -28,11 +28,13 @@ public protocol SubagentKind: Sendable {
     /// prompt). Defaults to the capability id.
     var feedTitle: String { get }
 
-    /// True when this run executes as a real dispatched chat session that
-    /// registers its own background task (true agent delegation) — the
-    /// host then marks the feed so `SubagentBackgroundTaskBridge` does not
-    /// mirror it into a duplicate notch row. Defaults to false.
-    var suppressNotchMirror: Bool { get }
+    /// Bounded request facts for RAM-admission pricing: the seed/input size
+    /// and configured max output THIS run will actually ask the child model
+    /// to hold. nil (the default) means "unknown" and admission falls back
+    /// to the conservative model-wide retention-cap estimate — fail closed.
+    /// Kinds that know their delegation (text spawn) override this so a
+    /// bounded 2K-output child is not priced as a full 64K-retention cache.
+    func admissionRequestEstimate() -> SubagentChildRequestEstimate?
 
     /// Resolve + validate the target model BEFORE any residency eviction
     /// (reject-before-evict). Throw `SubagentError` to fail cleanly.
@@ -90,9 +92,9 @@ public protocol SubagentKind: Sendable {
 /// A local-model kind whose residency decision can become stale while it waits
 /// for process-wide admission.
 ///
-/// `TextSubagentKind` is the production conformer. Keeping this separate from
-/// `SubagentKind` avoids imposing model-residency policy on browser, media, and
-/// other kinds that already own a different execution contract.
+/// Text, Browser and Computer Use share this scheduling contract.
+/// Keeping it separate from `SubagentKind` avoids imposing text-model residency
+/// policy on media kinds whose detached producers own a different lifetime.
 protocol SubagentPostAdmissionResidencyPlanning: SubagentKind {
     /// Re-read live residency and RAM-safety inputs after admission is held and
     /// update the kind's handoff state to match the returned plan.
@@ -101,11 +103,19 @@ protocol SubagentPostAdmissionResidencyPlanning: SubagentKind {
     ) async throws -> ResidencyPlan
 }
 
-extension SubagentKind {
-    public var feedTitle: String { capability.id }
+/// A child whose history window can be tightened before dispatch. The same
+/// ceiling must be used by RAM pricing, history compaction and the rendered
+/// token check; changing an estimate without changing execution is unsafe.
+protocol SubagentContextAdmission: SubagentKind {
+    var minimumAdmissionContextPositions: Int? { get }
+    var admissionContextWasMemoryFitted: Bool { get }
+    func tightenAdmissionContextPositions(to limit: Int) -> Bool
+}
 
-    /// Default: ordinary in-memory subagent runs are mirrored to the notch.
-    public var suppressNotchMirror: Bool { false }
+extension SubagentKind {
+    func admissionRequestEstimate() -> SubagentChildRequestEstimate? { nil }
+
+    public var feedTitle: String { capability.id }
 
     /// Default: no residency change. Model-swapping kinds override.
     public func makeHandoff() -> SubagentHandoff { PassthroughHandoff() }
@@ -137,6 +147,10 @@ extension SubagentKind {
 /// `PassthroughHandoff`. Implemented as an "around" combinator so restore is
 /// guaranteed even when the run throws.
 public protocol SubagentHandoff: Sendable {
+    /// Cleanup may unload/reload local graphs after the child body returns.
+    /// Unknown/wrapped handoffs conservatively retain GPU admission.
+    var requiresAdmissionForCleanup: Bool { get }
+
     func around(
         scope: SubagentScope,
         resolved: ResolvedModel,
@@ -145,10 +159,15 @@ public protocol SubagentHandoff: Sendable {
     ) async throws -> SubagentResult
 }
 
+extension SubagentHandoff {
+    public var requiresAdmissionForCleanup: Bool { true }
+}
+
 /// No-op handoff: same-model kinds (computer_use) run the
 /// body directly with no preflight / unload / restore.
 public struct PassthroughHandoff: SubagentHandoff {
     public init() {}
+    public var requiresAdmissionForCleanup: Bool { false }
     public func around(
         scope: SubagentScope,
         resolved: ResolvedModel,

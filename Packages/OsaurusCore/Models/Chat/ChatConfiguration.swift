@@ -21,6 +21,43 @@ public struct Hotkey: Codable, Equatable, Sendable {
         self.carbonModifiers = carbonModifiers
         self.displayString = displayString
     }
+
+    /// The chat window's default global hotkey. ⌘; is "Check Document Now"
+    /// in every app with a Spelling menu, so a global ⌘; took it away
+    /// system-wide.
+    public static let defaultChat = Hotkey(
+        keyCode: UInt32(kVK_ANSI_Semicolon),
+        carbonModifiers: UInt32(cmdKey) | UInt32(optionKey),
+        displayString: "⌘⌥;"
+    )
+
+    /// The default before `defaultChat`; installs that never saved a chat
+    /// configuration keep it.
+    public static let legacyDefaultChat = Hotkey(
+        keyCode: UInt32(kVK_ANSI_Semicolon),
+        carbonModifiers: UInt32(cmdKey),
+        displayString: "⌘;"
+    )
+}
+
+/// Which default hotkey a never-saved chat configuration gets. The answer is
+/// recorded the first time it is asked, so finishing onboarding later does
+/// not move a fresh install's hotkey.
+enum DefaultChatHotkeyPolicy {
+    static let defaultsKey = "chatDefaultHotkeyGeneration"
+    private static let legacy = "legacy"
+    private static let current = "current"
+
+    static func hotkey(defaults: UserDefaults = .standard) -> Hotkey {
+        let generation: String
+        if let recorded = defaults.string(forKey: defaultsKey) {
+            generation = recorded
+        } else {
+            generation = OnboardingService.isFreshInstall(in: defaults) ? current : legacy
+            defaults.set(generation, forKey: defaultsKey)
+        }
+        return generation == legacy ? .legacyDefaultChat : .defaultChat
+    }
 }
 
 public struct ChatConfiguration: Codable, Equatable, Sendable {
@@ -99,9 +136,9 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
     /// as `coreModelProvider`). Nil for local/Foundation models.
     public var compactionModelProvider: String?
     /// Name of the model that runs LLM context compaction (conversation
-    /// summarization when a chat outgrows the context window). Unlike the
-    /// core model there is deliberately NO chat-model fallback: when unset,
-    /// the first compaction run asks the user to pick a model.
+    /// summarization when a chat outgrows the context window). When unset,
+    /// compaction uses the chat's current model
+    /// (`ContextCompactionService.effectiveModelIdentifier`).
     public var compactionModelName: String?
 
     /// Full compaction-model identifier for routing, or nil when unset.
@@ -117,10 +154,11 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
     /// When true, Osaurus will monitor the clipboard for new text content to offer as context.
     public var enableClipboardMonitoring: Bool
 
-    // MARK: - Model Warm-Up
-    /// When true, local chat sessions proactively load the selected model and
-    /// prefill the static prompt prefix (system + tools + history) before the
-    /// user sends, so the first response pays less time-to-first-token cost.
+    // MARK: - Model Warm-Up (retired)
+    /// No longer has any effect: chat model loading is lazy (selecting a
+    /// model records the choice; the first Send loads it and prefills the
+    /// real request). Retained only so existing configuration files keep
+    /// decoding; absent, `true` and `false` all authorize nothing.
     public var warmModelsOnLoad: Bool
 
     // MARK: - Auto-Generated Chat Titles
@@ -139,12 +177,18 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
     /// Default on, like `autoGenerateChatTitles`.
     public var generateFollowUpSuggestions: Bool
 
+    // MARK: - File History
+    /// How long per-chat file change history (the undo journal) is kept.
+    /// Default keeps it until the chat is deleted, with no size cap.
+    public var fileHistoryRetention: FileHistoryRetention
+
     public init(
         hotkey: Hotkey?,
         systemPrompt: String,
         temperature: Float? = nil,
         maxTokens: Int? = nil,
         contextLength: Int? = nil,
+        contextLengthCap: Int? = nil,
         topPOverride: Float? = nil,
         maxToolAttempts: Int? = nil,
         defaultModel: String? = nil,
@@ -155,13 +199,15 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
         enableClipboardMonitoring: Bool = true,
         warmModelsOnLoad: Bool = true,
         autoGenerateChatTitles: Bool = true,
-        generateFollowUpSuggestions: Bool = true
+        generateFollowUpSuggestions: Bool = true,
+        fileHistoryRetention: FileHistoryRetention = .keepUntilChatDeleted
     ) {
         self.hotkey = hotkey
         self.systemPrompt = systemPrompt
         self.temperature = temperature
         self.maxTokens = maxTokens
         self.contextLength = contextLength
+        self.contextLengthCap = contextLengthCap
         self.topPOverride = topPOverride
         self.maxToolAttempts = maxToolAttempts
         self.defaultModel = defaultModel
@@ -173,6 +219,7 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
         self.warmModelsOnLoad = warmModelsOnLoad
         self.autoGenerateChatTitles = autoGenerateChatTitles
         self.generateFollowUpSuggestions = generateFollowUpSuggestions
+        self.fileHistoryRetention = fileHistoryRetention
     }
 
     public init(from decoder: Decoder) throws {
@@ -182,6 +229,7 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
         temperature = try container.decodeIfPresent(Float.self, forKey: .temperature)
         maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens)
         contextLength = try container.decodeIfPresent(Int.self, forKey: .contextLength)
+        contextLengthCap = try container.decodeIfPresent(Int.self, forKey: .contextLengthCap)
         topPOverride = try container.decodeIfPresent(Float.self, forKey: .topPOverride)
         maxToolAttempts = try container.decodeIfPresent(Int.self, forKey: .maxToolAttempts)
         defaultModel = try container.decodeIfPresent(String.self, forKey: .defaultModel)
@@ -197,14 +245,14 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
             try container.decodeIfPresent(Bool.self, forKey: .autoGenerateChatTitles) ?? true
         generateFollowUpSuggestions =
             try container.decodeIfPresent(Bool.self, forKey: .generateFollowUpSuggestions) ?? true
+        fileHistoryRetention =
+            try container.decodeIfPresent(FileHistoryRetention.self, forKey: .fileHistoryRetention)
+            ?? .keepUntilChatDeleted
     }
 
     public static var `default`: ChatConfiguration {
-        let key: UInt32 = UInt32(kVK_ANSI_Semicolon)
-        let mods: UInt32 = UInt32(cmdKey)
-        let display = "⌘;"
-        return ChatConfiguration(
-            hotkey: Hotkey(keyCode: key, carbonModifiers: mods, displayString: display),
+        ChatConfiguration(
+            hotkey: .defaultChat,
             systemPrompt: "",
             temperature: nil,
             maxTokens: nil,

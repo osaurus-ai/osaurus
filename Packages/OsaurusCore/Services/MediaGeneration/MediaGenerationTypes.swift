@@ -147,6 +147,11 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
     var defaultResolution: String?
     var qualities: [String]
     var defaultQuality: String?
+    var backgrounds: [String]
+    var defaultBackground: String?
+    var tasks: [String]
+    var thinkingLevels: [String]
+    var defaultThinkingLevel: String?
     var durations: [String]
     var defaultSteps: Int?
     var maxSteps: Int?
@@ -154,6 +159,10 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
     var promptCharacterLimit: Int?
     var supportsAudio: Bool
     var audioConfigurable: Bool
+    var supportsImageEdit: Bool
+    var supportsUpscale: Bool
+    var supportsNegativePrompt: Bool
+    var maxSourceImages: Int?
 
     init(
         aspectRatios: [String] = [],
@@ -162,13 +171,22 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         defaultResolution: String? = nil,
         qualities: [String] = [],
         defaultQuality: String? = nil,
+        backgrounds: [String] = [],
+        defaultBackground: String? = nil,
+        tasks: [String] = [],
+        thinkingLevels: [String] = [],
+        defaultThinkingLevel: String? = nil,
         durations: [String] = [],
         defaultSteps: Int? = nil,
         maxSteps: Int? = nil,
         dimensionDivisor: Int? = nil,
         promptCharacterLimit: Int? = nil,
         supportsAudio: Bool = false,
-        audioConfigurable: Bool = false
+        audioConfigurable: Bool = false,
+        supportsImageEdit: Bool = false,
+        supportsUpscale: Bool = false,
+        supportsNegativePrompt: Bool = true,
+        maxSourceImages: Int? = nil
     ) {
         self.aspectRatios = aspectRatios
         self.defaultAspectRatio = defaultAspectRatio
@@ -176,6 +194,11 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         self.defaultResolution = defaultResolution
         self.qualities = qualities
         self.defaultQuality = defaultQuality
+        self.backgrounds = backgrounds
+        self.defaultBackground = defaultBackground
+        self.tasks = tasks
+        self.thinkingLevels = thinkingLevels
+        self.defaultThinkingLevel = defaultThinkingLevel
         self.durations = durations
         self.defaultSteps = defaultSteps
         self.maxSteps = maxSteps
@@ -183,6 +206,10 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         self.promptCharacterLimit = promptCharacterLimit
         self.supportsAudio = supportsAudio
         self.audioConfigurable = audioConfigurable
+        self.supportsImageEdit = supportsImageEdit
+        self.supportsUpscale = supportsUpscale
+        self.supportsNegativePrompt = supportsNegativePrompt
+        self.maxSourceImages = maxSourceImages
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -197,6 +224,14 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         case quality
         case defaultQuality
         case snakeDefaultQuality = "default_quality"
+        case backgrounds
+        case defaultBackground
+        case snakeDefaultBackground = "default_background"
+        case tasks
+        case thinkingLevels
+        case snakeThinkingLevels = "thinking_levels"
+        case defaultThinkingLevel
+        case snakeDefaultThinkingLevel = "default_thinking_level"
         case durations
         case duration
         case defaultSteps
@@ -214,6 +249,14 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         case audio
         case audioConfigurable
         case snakeAudioConfigurable = "audio_configurable"
+        case supportsImageEdit
+        case snakeSupportsImageEdit = "supports_image_edit"
+        case supportsUpscale
+        case snakeSupportsUpscale = "supports_upscale"
+        case supportsNegativePrompt
+        case snakeSupportsNegativePrompt = "supports_negative_prompt"
+        case maxSourceImages
+        case snakeMaxSourceImages = "max_source_images"
     }
 
     private struct StepLimits: Decodable {
@@ -241,6 +284,18 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         defaultQuality =
             (try? container.decodeIfPresent(String.self, forKey: .defaultQuality))
             ?? (try? container.decodeIfPresent(String.self, forKey: .snakeDefaultQuality))
+        backgrounds = (try? container.decode([String].self, forKey: .backgrounds)) ?? []
+        defaultBackground =
+            (try? container.decodeIfPresent(String.self, forKey: .defaultBackground))
+            ?? (try? container.decodeIfPresent(String.self, forKey: .snakeDefaultBackground))
+        tasks = (try? container.decode([String].self, forKey: .tasks)) ?? []
+        thinkingLevels =
+            (try? container.decode([String].self, forKey: .thinkingLevels))
+            ?? (try? container.decode([String].self, forKey: .snakeThinkingLevels))
+            ?? []
+        defaultThinkingLevel =
+            (try? container.decodeIfPresent(String.self, forKey: .defaultThinkingLevel))
+            ?? (try? container.decodeIfPresent(String.self, forKey: .snakeDefaultThinkingLevel))
         durations =
             Self.decodeStringValues(container, forKey: .durations)
             + Self.decodeStringValues(container, forKey: .duration)
@@ -269,6 +324,21 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
             (try? container.decodeIfPresent(Bool.self, forKey: .audioConfigurable))
             ?? (try? container.decodeIfPresent(Bool.self, forKey: .snakeAudioConfigurable))
             ?? supportsAudio
+        supportsImageEdit =
+            (try? container.decodeIfPresent(Bool.self, forKey: .supportsImageEdit))
+            ?? (try? container.decodeIfPresent(Bool.self, forKey: .snakeSupportsImageEdit))
+            ?? false
+        supportsUpscale =
+            (try? container.decodeIfPresent(Bool.self, forKey: .supportsUpscale))
+            ?? (try? container.decodeIfPresent(Bool.self, forKey: .snakeSupportsUpscale))
+            ?? false
+        supportsNegativePrompt =
+            (try? container.decodeIfPresent(Bool.self, forKey: .supportsNegativePrompt))
+            ?? (try? container.decodeIfPresent(Bool.self, forKey: .snakeSupportsNegativePrompt))
+            ?? true
+        maxSourceImages =
+            (try? container.decodeIfPresent(Int.self, forKey: .maxSourceImages))
+            ?? (try? container.decodeIfPresent(Int.self, forKey: .snakeMaxSourceImages))
     }
 
     func encode(to encoder: Encoder) throws {
@@ -279,6 +349,11 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         try container.encodeIfPresent(defaultResolution, forKey: .defaultResolution)
         try container.encode(qualities, forKey: .qualities)
         try container.encodeIfPresent(defaultQuality, forKey: .defaultQuality)
+        if !backgrounds.isEmpty { try container.encode(backgrounds, forKey: .backgrounds) }
+        try container.encodeIfPresent(defaultBackground, forKey: .defaultBackground)
+        if !tasks.isEmpty { try container.encode(tasks, forKey: .tasks) }
+        if !thinkingLevels.isEmpty { try container.encode(thinkingLevels, forKey: .thinkingLevels) }
+        try container.encodeIfPresent(defaultThinkingLevel, forKey: .defaultThinkingLevel)
         try container.encode(durations, forKey: .durations)
         try container.encodeIfPresent(defaultSteps, forKey: .defaultSteps)
         try container.encodeIfPresent(maxSteps, forKey: .maxSteps)
@@ -286,6 +361,12 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         try container.encodeIfPresent(promptCharacterLimit, forKey: .promptCharacterLimit)
         try container.encode(supportsAudio, forKey: .supportsAudio)
         try container.encode(audioConfigurable, forKey: .audioConfigurable)
+        if supportsImageEdit { try container.encode(supportsImageEdit, forKey: .supportsImageEdit) }
+        if supportsUpscale { try container.encode(supportsUpscale, forKey: .supportsUpscale) }
+        if !supportsNegativePrompt {
+            try container.encode(supportsNegativePrompt, forKey: .supportsNegativePrompt)
+        }
+        try container.encodeIfPresent(maxSourceImages, forKey: .maxSourceImages)
     }
 
     private static func decodeStringValues(
@@ -335,6 +416,11 @@ struct MediaModelInfo: Codable, Identifiable, Sendable, Hashable {
     }
 }
 
+struct MediaSourceImage: Sendable, Equatable {
+    var data: Data
+    var mimeType: String
+}
+
 struct MediaImageGenerationRequest: Sendable, Equatable {
     var target: MediaModelTarget
     var prompt: String
@@ -344,11 +430,23 @@ struct MediaImageGenerationRequest: Sendable, Equatable {
     var aspectRatio: String?
     var resolution: String?
     var quality: String?
+    var background: String? = nil
+    var task: String? = nil
+    var thinkingLevel: String? = nil
+    var sourceImages: [MediaSourceImage] = []
     var steps: Int?
     var guidance: Double?
     var seed: Int?
     var count: Int
     var format: ImageOutputFormat
+    var sampler: String? = nil
+    var scheduler: String? = nil
+    var shift: Float? = nil
+    var seeds: [UInt64]? = nil
+    var batchSize: Int = 1
+    var previewInterval: Int? = nil
+    var previewMaxPixel: Int = 256
+    var adapters: [ImageAdapterParameters] = []
 }
 
 struct MediaVideoGenerationRequest: Sendable, Equatable {
@@ -361,10 +459,30 @@ struct MediaVideoGenerationRequest: Sendable, Equatable {
     var aspectRatio: String?
     var resolution: String?
     var audio: Bool?
+    var width: Int? = nil
+    var height: Int? = nil
+    var frameCount: Int? = nil
+    var fps: Int? = nil
+    var steps: Int? = nil
+    var guidance: Float? = nil
+    var seed: UInt64? = nil
 }
 
 struct MediaVideoQuote: Codable, Sendable, Equatable {
     var usd: Double
+}
+
+struct VideoEffectiveParameters: Codable, Sendable, Equatable {
+    var width: Int
+    var height: Int
+    var frameCount: Int
+    var fps: Int
+    var steps: Int
+    var guidance: Float
+    var seed: UInt64
+    var sampler: String?
+    var scheduler: String?
+    var shift: Float?
 }
 
 struct GeneratedMedia: Sendable, Equatable {
@@ -373,6 +491,7 @@ struct GeneratedMedia: Sendable, Equatable {
     var modelID: String
     var kind: MediaGenerationKind
     var settledCostUSD: Double? = nil
+    var effectiveVideo: VideoEffectiveParameters? = nil
 }
 
 /// Price-affecting video fields bound to an HTTP quote receipt. Prompts and

@@ -45,6 +45,43 @@ public struct FolderContext: Sendable {
     /// so the UI can hint at installable/relevant plugins for the folder.
     public let detectedFileExtensions: Set<String>
 
+    /// True when any Office or PDF document (`.docx`, `.doc`, `.rtf`, `.pdf`,
+    /// `.xlsx`, `.xls`, `.pptx`, `.ppt`) was detected under the folder root.
+    /// Used together with `projectType` / `hasSourceCodeFiles`
+    /// to tell a code-only workspace from a document or mixed folder without
+    /// an extra disk walk.
+    public let hasOfficeDocuments: Bool
+
+    /// True when any programming-language source file (`.py`, `.swift`, `.ts`,
+    /// etc.) was detected under the folder root. Allows source-only folders
+    /// without a top-level manifest or `.git` directory to receive the lean
+    /// coding tool surface while keeping plain text/notes/data folders on the
+    /// full document-capable surface.
+    public let hasSourceCodeFiles: Bool
+
+    /// True when the folder is a recognized code project or source-code
+    /// directory with no Office/PDF documents detected under it. Git alone
+    /// does not count: a versioned notes folder keeps the full surface.
+    /// Code-only folders keep their turn-1 tool surface lean by deferring
+    /// non-coding built-ins behind `capabilities` and omitting document-editing
+    /// schemas until needed.
+    public var isCodeOnlyWorkspace: Bool {
+        (projectType != .unknown || hasSourceCodeFiles) && !hasOfficeDocuments
+    }
+
+    /// Files the rendered `tree` accounts for (listed by name or folded into
+    /// an extension-group summary) versus the visible files under the root.
+    /// The tree walk stops at `FileTreeOptions.maxFiles` (300), so a folder
+    /// of 350 notes renders 300 and a footer — and a model that counts or
+    /// summarises from the tree alone silently reports 300 (observed live,
+    /// 0.24.7: Raptor 0.5 with the Folder chip). `0`/`0` means unknown
+    /// (contexts built by hand); see `treeTruncated`.
+    public let treeShownFiles: Int
+    public let treeTotalFiles: Int
+
+    /// True when the tree omits files the folder actually holds.
+    public var treeTruncated: Bool { treeTotalFiles > treeShownFiles }
+
     public init(
         rootPath: URL,
         projectType: ProjectType,
@@ -53,7 +90,11 @@ public struct FolderContext: Sendable {
         gitStatus: String?,
         isGitRepo: Bool,
         contextFiles: String? = nil,
-        detectedFileExtensions: Set<String> = []
+        detectedFileExtensions: Set<String> = [],
+        hasOfficeDocuments: Bool = false,
+        hasSourceCodeFiles: Bool = false,
+        treeShownFiles: Int = 0,
+        treeTotalFiles: Int = 0
     ) {
         self.rootPath = rootPath
         self.projectType = projectType
@@ -63,6 +104,10 @@ public struct FolderContext: Sendable {
         self.isGitRepo = isGitRepo
         self.contextFiles = contextFiles
         self.detectedFileExtensions = detectedFileExtensions
+        self.hasOfficeDocuments = hasOfficeDocuments
+        self.hasSourceCodeFiles = hasSourceCodeFiles
+        self.treeShownFiles = treeShownFiles
+        self.treeTotalFiles = treeTotalFiles
     }
 }
 

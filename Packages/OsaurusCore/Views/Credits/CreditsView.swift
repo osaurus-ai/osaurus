@@ -12,9 +12,35 @@ struct CreditsView: View {
     private static let activityPageSize = 10
     private static let ledgerMatchLimit = 500
 
-    private var theme: ThemeProtocol { themeManager.currentTheme }
+    private var theme: any ThemeProtocol {
+        if let inspectionTheme { return inspectionTheme }
+        return themeManager.currentTheme
+    }
 
-    @State private var hasAppeared = false
+    private var inspectionTheme: (any ThemeProtocol)?
+    var inspectionBalance: InspectorWalletBalance?
+    private var displayedFrozen: Bool {
+        if let value = inspectionBalance { return value.frozen }
+        return accountService.isFrozen
+    }
+    private var displayedBalance: String {
+        if let value = inspectionBalance { return value.value }
+        return accountService.formattedBalanceValue
+    }
+    private var displayedLoading: Bool {
+        if let value = inspectionBalance { return value.loading }
+        return accountService.isLoadingBalance
+    }
+    private var displayedError: String? {
+        if let value = inspectionBalance { return value.error }
+        return accountService.lastError
+    }
+    /// The balance in dollars at the top-up rate; nil until it is known.
+    private var displayedUSD: String? {
+        if inspectionBalance != nil { return nil }
+        return accountService.balance.map { OsaurusRouter.formatMicroUSD($0.balanceMicro) }
+    }
+
     @State private var timelinePageIndex = 0
     @State private var ledgerEntries: [RouterBillingEntry] = []
     @State private var ledgerTotalCount = 0
@@ -24,7 +50,9 @@ struct CreditsView: View {
     @State private var showTopUpSheet = false
     @State private var showDisableRouterConfirm = false
     @State private var showRouterUsageCenter = false
-    @State private var allowUnkeyedLoopbackSpend = OsaurusRouter.allowsUnkeyedLoopbackSpend
+    /// The preset amount whose checkout is being created.
+    @State private var pendingTopUpMicro: Int?
+    @State private var activityFilter: CreditsActivityKind?
 
     /// User master switch state. When off, the Credits screen hides the
     /// balance/activity cards (the router is no longer polled) and shows the
@@ -40,42 +68,40 @@ struct CreditsView: View {
     private var canAddCredits: Bool { routerEnabled && OsaurusIdentity.existsCached() }
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerView
-                .managerHeaderEntrance(hasAppeared: hasAppeared)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if routerEnabled {
-                        if !OsaurusIdentity.existsCached() {
-                            identityRequiredCard
-                        }
-                        balanceCard
-                        CreditsRedeemCodeCard(isEnabled: canAddCredits)
-                        webSearchCard
-                        activityCard
-                    } else {
-                        routerOffCard
-                    }
-                    routerToggleFooter
-                    if routerEnabled {
-                        localAPISpendFooter
-                    }
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 24)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .opacity(hasAppeared ? 1 : 0)
+        if showRouterUsageCenter {
+            RouterAccountUsageCenterView()
+                .settingsBackDestination(L("Wallet & Credits"), verbatim: true) { showRouterUsageCenter = false }
+        } else {
+            creditsPage
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
-        .environment(\.theme, themeManager.currentTheme)
+    }
+
+    private var creditsPage: some View {
+        SettingsPage {
+            headerView
+        } content: {
+            if routerEnabled {
+                if !OsaurusIdentity.existsCached() {
+                    identityRequiredCard
+                }
+                balanceSection
+                CreditsRedeemCodeCard(isEnabled: canAddCredits)
+                spendingSection
+                activityCard
+            }
+            routerSection
+        }
+        .environment(\.theme, theme)
         .task {
             await refreshCredits(resetPages: true)
         }
         .onChange(of: accountService.usage) { _, _ in
             Task { await reloadLedger() }
+        }
+        // A billed turn settled while Credits is open: refetch the usage
+        // rows (debounced upstream). Fires only while this tab is mounted.
+        .onChange(of: accountService.usageRevision) { _, _ in
+            Task { await accountService.refreshUsage(reset: true) }
         }
         .onChange(of: providerManager.isOsaurusRouterEnabled) { _, isEnabled in
             // Re-enabling while viewing Credits should populate balance/activity
@@ -84,19 +110,9 @@ struct CreditsView: View {
                 Task { await refreshCredits(resetPages: true) }
             }
         }
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.25).delay(0.05)) {
-                hasAppeared = true
-            }
-        }
         .sheet(isPresented: $showTopUpSheet) {
             CreditsTopUpSheet()
-                .environment(\.theme, themeManager.currentTheme)
-        }
-        .sheet(isPresented: $showRouterUsageCenter) {
-            RouterAccountUsageCenterView()
-                .environment(\.theme, themeManager.currentTheme)
-                .fittedSheetFrame(width: 980, height: 760)
+                .environment(\.theme, theme)
         }
         .confirmationDialog(
             Text("Turn off Osaurus Router?", bundle: .module),
@@ -121,140 +137,55 @@ struct CreditsView: View {
     }
 
     private var headerView: some View {
-        ManagerHeaderWithActions(
-            title: L("Credits"),
-            subtitle: L("Your wallet for Osaurus-routed services - add credits and track every request and top-up.")
-        ) {
-            HeaderIconButton(
-                "arrow.clockwise",
-                isLoading: accountService.isLoadingBalance || accountService.isLoadingUsage || isLoadingLedger,
-                help: "Refresh"
-            ) {
-                Task { await refreshCredits(resetPages: true) }
+        SettingsPageHeader(
+            title: "Wallet & Credits",
+            subtitle: "Credits pay for Osaurus Cloud models and Premium Search.",
+            onRefresh: routerEnabled ? { Task { await refreshCredits(resetPages: true) } } : nil,
+            isRefreshing: accountService.isLoadingBalance || accountService.isLoadingUsage || isLoadingLedger,
+            utilities: {
+                SettingsIconButton("chart.bar.xaxis", help: "Account details") {
+                    withAnimation(theme.motion.quick) { showRouterUsageCenter = true }
+                }
+                .disabled(!routerEnabled)
             }
-            .disabled(!routerEnabled)
-            .opacity(routerEnabled ? 1 : 0.55)
-            HeaderIconButton(
-                "chart.bar.xaxis",
-                help: "Account details"
-            ) {
-                showRouterUsageCenter = true
-            }
-            .disabled(!routerEnabled)
-            .opacity(routerEnabled ? 1 : 0.55)
-            HeaderPrimaryButton("Add credits", icon: "creditcard.fill") {
-                showTopUpSheet = true
-            }
-            .disabled(!canAddCredits)
-            .opacity(canAddCredits ? 1 : 0.55)
-        }
+        )
     }
 
     private var identityRequiredCard: some View {
-        card {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "person.badge.key.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(theme.warningColor)
-                    .frame(width: 28)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Set up your Osaurus Identity", bundle: .module)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
-                    Text(
-                        "The router uses your identity master key as your billing account. Create or restore an identity before adding credits or calling Osaurus models.",
-                        bundle: .module
-                    )
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                    Button {
-                        ManagementStateManager.shared.selectedTab = .identity
-                    } label: {
-                        Text("Open Identity", bundle: .module)
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                Spacer()
+        SettingsCallout(
+            icon: "person.badge.key.fill",
+            title: "Set up your Osaurus Identity",
+            message:
+                "The router uses your identity master key as your billing account. Create or restore an identity before adding credits or calling Osaurus models.",
+            tone: .warning
+        ) {
+            SettingsButton(.secondary, "Open Identity", size: .compact) {
+                ManagementStateManager.shared.selectedTab = .identity
             }
         }
     }
 
     // MARK: - Router master switch
 
-    /// Quiet, bottom-anchored footer that always renders. Deliberately
-    /// understated (no card chrome) so it stays discoverable without inviting a
-    /// casual opt-out: turning the router off routes through a confirmation,
-    /// turning it back on is a single tap.
-    private var routerToggleFooter: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Osaurus Router", bundle: .module)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.secondaryText)
-                Text(
-                    "Lets Osaurus transact on your behalf - cloud models, provider load-balancing, and future routed services; requests spend credits. Keeping it on helps support Osaurus development - thank you.",
-                    bundle: .module
-                )
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 12)
-
-            Toggle("", isOn: routerToggleBinding)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(theme.accentColor)
-        }
-        .padding(.top, 8)
-    }
-
-    /// Opt-in for key-less loopback Router spend. Off by default so a local
-    /// process can't spend credits through the unauthenticated loopback API;
-    /// callers with a valid access key are always allowed regardless.
-    private var localAPISpendFooter: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Allow local API access without a key", bundle: .module)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.secondaryText)
-                Text(
-                    "Lets local processes route requests through the Osaurus Router (spending credits) via the HTTP API without an access key. Keep this off unless you trust every process on this Mac.",
-                    bundle: .module
-                )
-                .font(.system(size: 11))
-                .foregroundColor(theme.tertiaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 12)
-
-            Toggle(
-                "",
-                isOn: Binding(
-                    get: { allowUnkeyedLoopbackSpend },
-                    set: { newValue in
-                        allowUnkeyedLoopbackSpend = newValue
-                        OsaurusRouter.setAllowsUnkeyedLoopbackSpend(newValue)
-                    }
-                )
+    /// The master switch for everything on this page. Last while it is on
+    /// (few people change it); while it is off it is the whole page, with a
+    /// callout explaining what that means.
+    private var routerSection: some View {
+        SettingsSection(title: "Osaurus Router") {
+            SettingsToggle(
+                title: "Use Osaurus Router",
+                description:
+                    "Connects Osaurus Cloud models, Premium Search and your credits. Turn it off to run Osaurus fully local and free.",
+                anchorId: "credits.router",
+                isOn: routerToggleBinding
             )
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .tint(theme.accentColor)
+            if !routerEnabled {
+                routerOffCard
+            }
         }
-        .padding(.top, 4)
     }
 
-    /// Drives the footer switch. Enabling is immediate; disabling defers to the
+    /// Drives the router switch. Enabling is immediate; disabling defers to the
     /// confirmation dialog and leaves the published value (and the switch) on
     /// until the user confirms, so an accidental flip is recoverable.
     private var routerToggleBinding: Binding<Bool> {
@@ -272,399 +203,311 @@ struct CreditsView: View {
 
     /// Shown in place of the balance/activity cards while the router is off.
     private var routerOffCard: some View {
-        card {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "bolt.slash.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(theme.secondaryText)
-                    .frame(width: 28)
+        SettingsCallout(
+            icon: "bolt.slash.fill",
+            title: "Osaurus Router is off",
+            message:
+                "Osaurus is running fully local and free. Cloud models routed through Osaurus are hidden, and no requests are sent to Osaurus servers. Turn it back on whenever you like."
+        )
+    }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Osaurus Router is off", bundle: .module)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
-                    Text(
-                        "Osaurus is running fully local and free. Cloud models routed through Osaurus are hidden, and no requests are sent to Osaurus servers. Turn it back on below whenever you like.",
-                        bundle: .module
-                    )
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.secondaryText)
+    // MARK: - Balance
+
+    /// The balance, what it is worth, and one-click top-ups: what most
+    /// people open this page for.
+    private var balanceSection: some View {
+        SettingsSection(title: "Balance") {
+            if displayedFrozen {
+                StatusChip(L("Paused"), tone: .warning, icon: "pause.circle.fill")
+            } else if OsaurusIdentity.existsCached() {
+                StatusChip(L("Active"), tone: .success, icon: "checkmark.circle.fill")
+            }
+        } content: {
+            balanceSummary
+            topUpOptions
+            if let error = displayedError, !error.isEmpty {
+                Text(error)
+                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                    .foregroundColor(theme.status.error.foreground)
                     .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
             }
         }
     }
 
-    /// The wallet card: same visual language as the composer wallet panel
-    /// (uppercase eyebrow, monospaced hero balance, "Available balance"
-    /// microcopy, soft accent wash) scaled up for the management page.
-    private var balanceCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "creditcard.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(theme.accentColor.opacity(0.85))
-                        Text("Wallet", bundle: .module)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(theme.secondaryText)
-                            .textCase(.uppercase)
-                            .kerning(0.8)
-                    }
-                    .padding(.bottom, 6)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        // Hero figure only; "credits" rides along as a caption
-                        // so large balances don't blow out the 32pt monospaced
-                        // string.
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(verbatim: accountService.formattedBalanceValue)
-                                .font(.system(size: 32, weight: .semibold, design: .monospaced))
-                                .foregroundColor(
-                                    accountService.isFrozen ? theme.warningColor : theme.primaryText
-                                )
-                                .contentTransition(.numericText())
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                            Text("credits", bundle: .module)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(theme.secondaryText)
-                        }
-                        if accountService.isLoadingBalance {
-                            ProgressView()
-                                .scaleEffect(0.7)
-                        }
-                    }
-
-                    if accountService.isFrozen {
-                        Text("Account paused - add credits to resume.", bundle: .module)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
-                    } else {
-                        Text("Available balance", bundle: .module)
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                }
-
-                Spacer()
-
-                if accountService.isFrozen {
-                    statusPill(L("Paused"), icon: "pause.circle.fill", color: theme.warningColor)
-                } else {
-                    statusPill(L("Active"), icon: "checkmark.circle.fill", color: theme.successColor)
+    private var balanceSummary: some View {
+        VStack(alignment: .leading, spacing: theme.space.s4) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
+                Text(verbatim: displayedBalance)
+                    .catalogTypography(.heading, theme: theme, fallback: SettingsFont.detailTitle.monospacedDigit())
+                    .foregroundColor(displayedFrozen ? theme.status.warning.foreground : theme.text.primary)
+                    .contentTransition(.numericText())
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("credits", bundle: .module)
+                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.rowTitle)
+                    .foregroundColor(theme.text.secondary)
+                if displayedLoading {
+                    SettingsSpinner()
                 }
             }
+            Group {
+                if displayedFrozen {
+                    Text("Account paused - add credits to resume.", bundle: .module)
+                } else if let usd = displayedUSD {
+                    Text("Worth \(usd). 10,000 credits = $1.", bundle: .module)
+                } else {
+                    Text("10,000 credits = $1.", bundle: .module)
+                }
+            }
+            .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
+            .foregroundColor(theme.text.tertiary)
+        }
+        .accessibilityElement(children: .combine)
+    }
 
-            Text(
-                "Credits let Osaurus transact on your behalf - cloud model access today, with more routed services to come.",
-                bundle: .module
-            )
-            .font(.system(size: 12))
-            .foregroundColor(theme.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-
-            HStack(spacing: 12) {
-                Label(localized: "Minimum top-up is $5.00", systemImage: "info.circle")
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.secondaryText)
-
-                Spacer()
-
-                if accountService.isCreatingCheckout {
-                    ProgressView()
-                        .scaleEffect(0.7)
+    /// Preset amounts go straight to checkout; anything else opens the
+    /// amount sheet. Payment itself happens in the browser.
+    private var topUpOptions: some View {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            Text("Add credits", bundle: .module)
+                .font(SettingsFont.rowTitle)
+                .foregroundColor(theme.text.primary)
+            HStack(spacing: theme.space.s8) {
+                ForEach(CreditsTopUpSheet.presetsMicro, id: \.self) { micro in
+                    topUpButton(micro: micro)
                 }
                 Button {
                     showTopUpSheet = true
                 } label: {
-                    Label(localized: "Add credits", systemImage: "creditcard.fill")
+                    topUpLabel(title: L("Other amount"), detail: L("From $5"))
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(!OsaurusIdentity.existsCached() || accountService.isCreatingCheckout)
+                .buttonStyle(.settings(.secondary))
+                .disabled(!canAddCredits || accountService.isCreatingCheckout)
             }
-
-            if let error = accountService.lastError, !error.isEmpty {
-                Text(error)
-                    .font(.system(size: 12))
-                    .foregroundColor(theme.errorColor)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            MarkdownLinkText(
+                markdown: L("You'll finish payment in your browser.") + " " + OsaurusWebLinks.acceptanceMarkdown,
+                style: .caption,
+                textColor: theme.text.tertiary,
+                linkColor: theme.text.link
+            )
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(walletCardBackground)
     }
 
-    /// Card chrome with the wallet panel's accent wash fading from the top.
-    private var walletCardBackground: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(theme.cardBackground)
-            .overlay(
-                LinearGradient(
-                    colors: [theme.accentColor.opacity(0.08), theme.accentColor.opacity(0.01)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(theme.cardBorder, lineWidth: 1)
-            )
+    private func topUpButton(micro: Int) -> some View {
+        let dollars = "$\(micro / 1_000_000)"
+        let credits = OsaurusRouter.formatMicroAsCredits(String(micro))
+        return Button {
+            Task { await checkout(micro) }
+        } label: {
+            topUpLabel(title: dollars, detail: OsaurusRouter.formatMicroAsCreditsCompact(String(micro)))
+        }
+        .buttonStyle(.settings(.secondary, isLoading: pendingTopUpMicro == micro))
+        .disabled(!canAddCredits || accountService.isCreatingCheckout)
+        .help(L("Add \(credits) for \(dollars)"))
     }
 
-    // MARK: - Web search
+    private func topUpLabel(title: String, detail: String) -> some View {
+        VStack(spacing: theme.space.s2) {
+            Text(verbatim: title)
+                .font(SettingsFont.rowTitle.monospacedDigit())
+            Text(verbatim: detail)
+                .font(SettingsFont.caption)
+                .foregroundColor(theme.text.secondary)
+        }
+        .padding(.horizontal, theme.space.s8)
+        .padding(.vertical, theme.space.s6)
+    }
 
-    /// Dedicated premium web search section: the premium on/off preference,
-    /// search credit balances, the auto-pay switch, and the graceful
-    /// fallback state when credits ran out.
-    private var webSearchCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text("Web search", bundle: .module)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(theme.primaryText)
-                            if accountService.webSearchNeedsTopUp {
-                                statusPill(
-                                    L("Using built-in sources"),
-                                    icon: "exclamationmark.circle.fill",
-                                    color: theme.warningColor
-                                )
-                            } else if searchManager.hostedSearchEnabled {
-                                statusPill(
-                                    L("Premium"),
-                                    icon: "magnifyingglass.circle.fill",
-                                    color: theme.accentColor
-                                )
-                            }
-                        }
-                        Text(
-                            "Premium search runs the `web_search` tool through Osaurus - better results with zero setup. Search credits cover requests first; after that, requests bill this wallet. If credits run out, search continues on the built-in sources automatically.",
-                            bundle: .module
-                        )
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+    private func checkout(_ micro: Int) async {
+        guard canAddCredits, !accountService.isCreatingCheckout else { return }
+        pendingTopUpMicro = micro
+        defer { pendingTopUpMicro = nil }
+        guard let url = await accountService.createCheckout(amountMicro: micro) else { return }
+        // Opening the browser can stall on LaunchServices; keep it off the main actor.
+        Task.detached { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: - What uses credits
+
+    /// Everything that spends the balance, so a charge is never a surprise.
+    /// The Premium Search switch itself lives only on Web Search.
+    private var spendingSection: some View {
+        SettingsSection(
+            title: "What Uses Credits",
+            subtitle: "Your balance is charged as you use these."
+        ) {
+            SettingsRow(
+                title: "Osaurus Cloud",
+                description:
+                    "Chat is charged per token, images and video per run. Each model's price is in the chat model picker."
+            ) {
+                SettingsIconTile(icon: "cloud.fill")
+            } trailing: {
+                EmptyView()
+            }
+
+            SettingsRow(title: "Premium Search", description: premiumSearchSummary) {
+                SettingsIconTile(icon: "magnifyingglass")
+            } trailing: {
+                HStack(spacing: theme.space.s8) {
+                    premiumSearchChip
+                    SettingsButton(.secondary, "Manage", size: .compact) {
+                        SettingsHighlightCoordinator.shared.request("search.premium")
+                        ManagementStateManager.shared.selectedTab = .search
                     }
+                }
+            }
 
-                    Spacer()
+            if searchManager.hostedSearchEnabled, let settings = accountService.webSettings {
+                if let grants = settings.grants,
+                    (grants.search?.includedTotal ?? 0) > 0 || (grants.contents?.includedTotal ?? 0) > 0
+                {
+                    SettingsRow(
+                        title: "Free Searches",
+                        description: "A one-time allowance, used before your balance. It doesn't refill."
+                    ) {
+                        freeSearchCounts(search: grants.search, contents: grants.contents)
+                    }
+                }
 
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { searchManager.hostedSearchEnabled },
-                            set: { searchManager.setHostedSearchEnabled($0) }
-                        )
+                SettingsToggle(
+                    title: "Pay for Premium Search From Balance",
+                    description:
+                        "When free searches run out, keep searching through Osaurus and charge your balance. Off: searches switch to the built-in sources.",
+                    anchorId: "credits.webSearch",
+                    isOn: Binding(
+                        get: { settings.autoPayEnabled },
+                        set: { newValue in
+                            Task { await accountService.setWebAutoPay(newValue) }
+                        }
                     )
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(theme.accentColor)
-                }
-
-                if searchManager.hasActiveUserProviderSetup, !searchManager.hostedSearchEnabled {
-                    Label {
-                        Text(
-                            "You have your own search providers configured - they keep handling searches while premium is off.",
-                            bundle: .module
-                        )
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "curlybraces")
-                            .font(.system(size: 10))
-                            .foregroundColor(theme.tertiaryText)
-                    }
-                }
-
-                if searchManager.hostedSearchEnabled {
-                    if accountService.webSearchNeedsTopUp {
-                        Label {
-                            Text(
-                                "Premium search ran out of credits and is quietly using the built-in sources. Add credits to resume - nothing else to reset.",
-                                bundle: .module
-                            )
-                            .font(.system(size: 11))
-                            .foregroundColor(theme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 10))
-                                .foregroundColor(theme.warningColor)
-                        }
-                    }
-
-                    if let grants = accountService.webSettings?.grants {
-                        HStack(spacing: 10) {
-                            if let search = grants.search, search.includedTotal > 0 {
-                                grantMeter(
-                                    title: L("Search credits"),
-                                    allowance: search,
-                                    icon: "magnifyingglass"
-                                )
-                            }
-                            if let contents = grants.contents, contents.includedTotal > 0 {
-                                grantMeter(
-                                    title: L("Extract credits"),
-                                    allowance: contents,
-                                    icon: "doc.text.magnifyingglass"
-                                )
-                            }
-                            if (grants.search?.includedTotal ?? 0) == 0
-                                && (grants.contents?.includedTotal ?? 0) == 0
-                            {
-                                Text(
-                                    "Searches bill your balance at cost.",
-                                    bundle: .module
-                                )
-                                .font(.system(size: 11))
-                                .foregroundColor(theme.tertiaryText)
-                            }
-                            Spacer()
-                        }
-                    }
-
-                    if let settings = accountService.webSettings {
-                        Divider()
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(
-                                    "Use Osaurus balance when search credits run out",
-                                    bundle: .module
-                                )
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(theme.secondaryText)
-                                Text(
-                                    "Off means premium search stops at your remaining credits; everything else uses the built-in sources.",
-                                    bundle: .module
-                                )
-                                .font(.system(size: 11))
-                                .foregroundColor(theme.tertiaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                            }
-
-                            Spacer(minLength: 12)
-
-                            if accountService.isUpdatingWebSettings {
-                                ProgressView().scaleEffect(0.6)
-                            }
-                            Toggle(
-                                "",
-                                isOn: Binding(
-                                    get: { settings.autoPayEnabled },
-                                    set: { newValue in
-                                        Task { await accountService.setWebAutoPay(newValue) }
-                                    }
-                                )
-                            )
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                            .tint(theme.accentColor)
-                            .disabled(accountService.isUpdatingWebSettings)
-                        }
-                    }
-                }
+                )
+                .disabled(accountService.isUpdatingWebSettings)
             }
         }
     }
 
-    /// Remaining-credit balance for one bucket, styled like the wallet's
-    /// dollar balance — a single number, not a coupon-style "X of Y" counter.
-    /// Credits never refill, so an exhausted bucket reads as spent rather
-    /// than erroring.
-    private func grantMeter(
-        title: String,
-        allowance: OsaurusRouterWebAllowance,
-        icon: String
-    ) -> some View {
-        let exhausted = allowance.remainingTotal <= 0
-        return HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(exhausted ? theme.tertiaryText : theme.accentColor)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(theme.secondaryText)
-                Text(verbatim: "\(allowance.remainingTotal)")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundColor(exhausted ? theme.tertiaryText : theme.primaryText)
+    private var premiumSearchSummary: String {
+        if accountService.webSearchNeedsTopUp {
+            return L("Out of credits, so searches use the built-in sources. Add credits to resume.")
+        }
+        guard searchManager.hostedSearchEnabled else {
+            return L("Off. Searches use your own providers and the built-in sources, and don't use credits.")
+        }
+        if accountService.webSettings?.autoPayEnabled == false {
+            return L("Web searches and page extracts go through Osaurus while free searches last, then use the built-in sources.")
+        }
+        return L("Web searches and page extracts go through Osaurus: free searches first, then your balance.")
+    }
+
+    @ViewBuilder
+    private var premiumSearchChip: some View {
+        if accountService.webSearchNeedsTopUp {
+            StatusChip(L("Paused"), tone: .warning, icon: "exclamationmark.circle.fill")
+        } else if searchManager.hostedSearchEnabled {
+            StatusChip(L("On"), tone: .success)
+        } else {
+            StatusChip(L("Off"), tone: .neutral)
+        }
+    }
+
+    /// What is left of each one-time grant. Grants never refill, so a spent
+    /// one reads as zero rather than as an error.
+    private func freeSearchCounts(search: OsaurusRouterWebAllowance?, contents: OsaurusRouterWebAllowance?) -> some View {
+        HStack(spacing: theme.space.s16) {
+            if let search, search.includedTotal > 0 {
+                freeSearchCount(L("Searches"), remaining: search.remainingTotal)
+            }
+            if let contents, contents.includedTotal > 0 {
+                freeSearchCount(L("Page extracts"), remaining: contents.remainingTotal)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill((exhausted ? theme.tertiaryText : theme.accentColor).opacity(0.08))
-        )
+    }
+
+    private func freeSearchCount(_ title: String, remaining: Int) -> some View {
+        VStack(alignment: .trailing, spacing: theme.space.s2) {
+            Text(verbatim: remaining.formatted())
+                .font(SettingsFont.rowTitle.monospacedDigit())
+                .foregroundColor(remaining > 0 ? theme.text.primary : theme.text.tertiary)
+            Text(verbatim: title)
+                .font(SettingsFont.caption)
+                .foregroundColor(theme.text.tertiary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Credits activity
 
     private var activityCard: some View {
-        card {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Recent activity", bundle: .module)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-                        Text(
-                            "Model requests and balance changes, newest first. Open the chat or Insights when this Mac has the matching copy.",
-                            bundle: .module
-                        )
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        exportDiagnostics()
-                    } label: {
-                        if isExportingDiagnostics {
-                            ProgressView().scaleEffect(0.7)
-                        } else {
-                            Label(localized: "Export diagnostics", systemImage: "square.and.arrow.up")
+        // Build the merged timeline once per render. It re-projects the whole
+        // loaded history (ledger matching + date parsing), so reading the
+        // computed property repeatedly from body hung the main thread.
+        let all = mergedTimeline
+        let timeline = Self.filter(all, by: activityFilter)
+        let timelineCount = timeline.count
+        let entries = Self.page(of: timeline, pageIndex: timelinePageIndex)
+        return SettingsSection(
+            title: "Recent Activity",
+            subtitle:
+                "Model requests and balance changes, newest first. Open the chat or Insights when this Mac has the matching copy."
+        ) {
+            SettingsButton(
+                .secondary,
+                "Export diagnostics",
+                icon: "square.and.arrow.up",
+                isLoading: isExportingDiagnostics,
+                size: .compact
+            ) {
+                exportDiagnostics()
+            }
+            .disabled(isExportingDiagnostics || ledgerTotalCount == 0)
+        } content: {
+            if !all.isEmpty {
+                FilterChipRow(
+                    CreditsActivityKind.allCases,
+                    selection: Binding(
+                        get: { activityFilter },
+                        set: { kind in
+                            activityFilter = kind
+                            timelinePageIndex = 0
                         }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(isExportingDiagnostics || ledgerTotalCount == 0)
-                }
+                    ),
+                    allCount: all.count,
+                    title: { $0.title },
+                    icon: { $0.icon },
+                    count: { kind in all.filter { $0.kind == kind }.count }
+                )
+            }
+            if entries.isEmpty, activityFilter != nil {
+                SettingsEmptyState(
+                    inline: "line.3.horizontal.decrease",
+                    title: "No matching activity",
+                    hint: "Nothing of this kind in the loaded activity. Choose All to see everything."
+                )
+            } else if entries.isEmpty {
+                SettingsEmptyState(
+                    inline: "clock.arrow.circlepath",
+                    title: "No activity yet",
+                    hint:
+                        "When you add credits or use an Osaurus Router model, it shows up here with its amount. If this Mac made a request, you can jump to the chat or Insights.",
+                    isLoading: isLoadingCurrentActivity
+                )
+            } else {
+                activityList(entries)
+                activityPaginationControls(timelineCount: timelineCount, pageCount: entries.count)
+            }
 
-                if pagedTimelineEntries.isEmpty {
-                    emptyActivityState
-                } else {
-                    activityList
-                    activityPaginationControls
-                }
-
-                if let diagnosticsMessage {
-                    Text(diagnosticsMessage)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            if let diagnosticsMessage {
+                Text(diagnosticsMessage)
+                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                    .foregroundColor(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private var activityList: some View {
-        let entries = pagedTimelineEntries
-        return VStack(spacing: 0) {
+    private func activityList(_ entries: [CreditsTimelineEntry]) -> some View {
+        VStack(spacing: theme.space.s4) {
             ForEach(entries) { entry in
                 Group {
                     switch entry {
@@ -676,75 +519,34 @@ struct CreditsView: View {
                         webUsageRow(row)
                     }
                 }
-                if entry.id != entries.last?.id {
-                    Divider()
-                }
+                .background(theme.surface.raised, in: RoundedRectangle(cornerRadius: theme.radius.medium))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(theme.cardBorder, lineWidth: 1)
-        )
     }
 
-    private var emptyActivityState: some View {
-        VStack(spacing: 10) {
-            if isLoadingCurrentActivity {
-                ProgressView()
-                    .scaleEffect(0.8)
-            } else {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 24))
-                    .foregroundColor(theme.tertiaryText)
-            }
-            Text("No activity yet", bundle: .module)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(theme.primaryText)
-            Text(
-                "When you add credits or use an Osaurus Router model, it shows up here with its amount. If this Mac made a request, you can jump to the chat or Insights.",
-                bundle: .module
-            )
-            .font(.system(size: 12))
-            .foregroundColor(theme.secondaryText)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
-    }
-
-    private var activityPaginationControls: some View {
-        HStack(spacing: 10) {
-            Text(verbatim: timelineRangeLabel)
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
+    private func activityPaginationControls(timelineCount: Int, pageCount: Int) -> some View {
+        HStack(spacing: theme.space.s8) {
+            Text(verbatim: timelineRangeLabel(timelineCount: timelineCount, pageCount: pageCount))
+                .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
+                .foregroundColor(theme.text.secondary)
 
             Spacer()
 
-            Button {
+            SettingsButton(.secondary, "Previous", icon: "chevron.left", size: .compact) {
                 goToPreviousActivityPage()
-            } label: {
-                Label(localized: "Previous", systemImage: "chevron.left")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
             .disabled(!canGoToPreviousActivityPage || isLoadingCurrentActivity)
 
-            Button {
+            SettingsButton(
+                .secondary,
+                canLoadMoreFromServer(timelineCount: timelineCount) ? "Load more" : "Next",
+                icon: canLoadMoreFromServer(timelineCount: timelineCount) ? "arrow.down.circle" : "chevron.right",
+                isLoading: isLoadingCurrentActivity,
+                size: .compact
+            ) {
                 goToNextTimelinePage()
-            } label: {
-                if isLoadingCurrentActivity {
-                    ProgressView().scaleEffect(0.7)
-                } else if canLoadMoreFromServer {
-                    Label(localized: "Load more", systemImage: "arrow.down.circle")
-                } else {
-                    Label(localized: "Next", systemImage: "chevron.right")
-                }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(!canGoToNextActivityPage || isLoadingCurrentActivity)
+            .disabled(!canGoToNextActivityPage(timelineCount: timelineCount) || isLoadingCurrentActivity)
         }
     }
 
@@ -756,8 +558,8 @@ struct CreditsView: View {
     private var mergedTimeline: [CreditsTimelineEntry] {
         let usageItems = accountService.usage
         let requestRows = CreditsActivityProjector(
-            hasInsightsLogForRequestId: { insightsService.hasLog(requestId: $0) },
-            hasInsightsLogForTurnId: { insightsService.hasLog(turnId: $0) }
+            hasInsightsLogForRequestId: { insightsService.knownHasLog(requestId: $0) },
+            hasInsightsLogForTurnId: { insightsService.knownHasLog(turnId: $0) }
         )
         .rows(usageItems: usageItems, ledgerEntries: ledgerEntries)
         let requests = zip(requestRows, usageItems).map { row, item in
@@ -775,11 +577,15 @@ struct CreditsView: View {
             .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
-    private var pagedTimelineEntries: [CreditsTimelineEntry] {
-        let timeline = mergedTimeline
-        let start = timelinePageIndex * Self.activityPageSize
+    private static func filter(_ timeline: [CreditsTimelineEntry], by kind: CreditsActivityKind?) -> [CreditsTimelineEntry] {
+        guard let kind else { return timeline }
+        return timeline.filter { $0.kind == kind }
+    }
+
+    private static func page(of timeline: [CreditsTimelineEntry], pageIndex: Int) -> [CreditsTimelineEntry] {
+        let start = pageIndex * activityPageSize
         guard start < timeline.count else { return [] }
-        let end = min(start + Self.activityPageSize, timeline.count)
+        let end = min(start + activityPageSize, timeline.count)
         return Array(timeline[start ..< end])
     }
 
@@ -791,9 +597,9 @@ struct CreditsView: View {
         timelinePageIndex > 0
     }
 
-    private var canGoToNextActivityPage: Bool {
+    private func canGoToNextActivityPage(timelineCount: Int) -> Bool {
         let nextStart = (timelinePageIndex + 1) * Self.activityPageSize
-        return nextStart < mergedTimeline.count || hasMoreOnServer
+        return nextStart < timelineCount || hasMoreOnServer
     }
 
     private var hasMoreOnServer: Bool {
@@ -802,19 +608,19 @@ struct CreditsView: View {
 
     /// True only when the next page isn't already loaded but the server says more
     /// rows exist — i.e. the advance button should fetch instead of just paging.
-    private var canLoadMoreFromServer: Bool {
+    private func canLoadMoreFromServer(timelineCount: Int) -> Bool {
         let nextStart = (timelinePageIndex + 1) * Self.activityPageSize
-        return nextStart >= mergedTimeline.count && hasMoreOnServer
+        return nextStart >= timelineCount && hasMoreOnServer
     }
 
     /// Honest range over what we've actually loaded. The router never returns a
     /// true total, so "loaded" makes clear more may exist behind "Load more"
     /// rather than implying a misleading grand total.
-    private var timelineRangeLabel: String {
-        let loaded = mergedTimeline.count
+    private func timelineRangeLabel(timelineCount: Int, pageCount: Int) -> String {
+        let loaded = timelineCount
         guard loaded > 0 else { return "" }
         let start = timelinePageIndex * Self.activityPageSize
-        let end = min(start + pagedTimelineEntries.count, loaded)
+        let end = min(start + pageCount, loaded)
         if hasMoreOnServer {
             return L("Showing \(start + 1)-\(end) of \(loaded) loaded")
         }
@@ -822,131 +628,119 @@ struct CreditsView: View {
     }
 
     private func activityRow(_ row: CreditsActivityRow) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: theme.space.s12) {
             timelineBadge(
                 icon: "sparkles",
                 tint: requestBadgeTint(row.stateKind)
             )
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.space.s4) {
+                HStack(spacing: theme.space.s8) {
                     modelName(for: row)
                     outcomeBadge(for: row)
                 }
 
                 if !row.metadataLine.isEmpty {
                     Text(verbatim: row.metadataLine)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.secondaryText)
+                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.secondary)
                         .lineLimit(1)
                 }
 
-                HStack(spacing: 14) {
+                HStack(spacing: theme.space.s12) {
                     Text(verbatim: row.tokensLine)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(theme.tertiaryText)
+                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.tertiary)
                     referenceLinks(for: row)
                 }
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 0)
 
             Text(verbatim: signedCostLabel(row.costMicro))
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                .foregroundColor(theme.secondaryText)
+                .catalogTypography(.body, theme: theme, fallback: SettingsFont.mono.monospacedDigit())
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundColor(theme.text.secondary)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(theme.cardBackground)
+        .padding(.horizontal, theme.space.s12)
+        .padding(.vertical, theme.space.s8)
     }
 
     /// A balance-changing ledger transaction (top-up, grant, refund — later
     /// agent purchases): the wallet panel's row vocabulary at timeline scale.
     private func transactionRow(_ row: WalletActivityRow) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: theme.space.s12) {
             timelineBadge(
                 icon: row.isCredit ? "arrow.down.left" : "arrow.up.right",
-                tint: row.isCredit ? theme.successColor : theme.secondaryText
+                tint: row.isCredit ? theme.status.success.foreground : theme.text.secondary
             )
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: theme.space.s4) {
                 Text(LocalizedStringKey(row.title), bundle: .module)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(theme.primaryText)
+                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.sectionTitle)
+                    .foregroundColor(theme.text.primary)
                 if let date = row.date {
                     Text(verbatim: date.formatted(date: .abbreviated, time: .shortened))
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.secondaryText)
+                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.secondary)
                 }
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 0)
 
             Text(verbatim: row.amountLabel)
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                .foregroundColor(row.isCredit ? theme.successColor : theme.secondaryText)
+                .catalogTypography(.body, theme: theme, fallback: SettingsFont.mono.monospacedDigit())
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundColor(row.isCredit ? theme.status.success.foreground : theme.text.secondary)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(theme.cardBackground)
+        .padding(.horizontal, theme.space.s12)
+        .padding(.vertical, theme.space.s8)
     }
 
     /// A billed hosted web search/contents request. The premium (accent)
     /// family distinguishes it from model spend — full strength when the
     /// request used a search credit, softened when it billed the balance.
     private func webUsageRow(_ row: WalletActivityRow) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: theme.space.s12) {
             timelineBadge(
                 icon: "magnifyingglass",
                 tint: webUsageTint(row)
             )
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(LocalizedStringKey(row.title), bundle: .module)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
-                    Text(
-                        row.isIncludedWebRequest ? "Credit" : "Premium",
-                        bundle: .module
-                    )
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(webUsageTint(row))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(webUsageTint(row).opacity(0.12)))
-                    .fixedSize()
-                }
+            VStack(alignment: .leading, spacing: theme.space.s4) {
+                Text(LocalizedStringKey(row.title), bundle: .module)
+                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.sectionTitle)
+                    .foregroundColor(theme.text.primary)
                 if let date = row.date {
                     Text(verbatim: date.formatted(date: .abbreviated, time: .shortened))
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.secondaryText)
+                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.secondary)
                 }
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 0)
 
             Group {
                 if row.isIncludedWebRequest {
-                    Text("Included", bundle: .module)
+                    Text("Free", bundle: .module)
                 } else {
                     Text(verbatim: row.amountLabel)
                 }
             }
-            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-            .foregroundColor(theme.secondaryText)
+            .catalogTypography(.body, theme: theme, fallback: SettingsFont.mono.monospacedDigit())
+                .fixedSize(horizontal: true, vertical: false)
+            .foregroundColor(theme.text.secondary)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(theme.cardBackground)
+        .padding(.horizontal, theme.space.s12)
+        .padding(.vertical, theme.space.s8)
     }
 
     private func webUsageTint(_ row: WalletActivityRow) -> Color {
         switch row.stateKind {
-        case .warning: return theme.warningColor
-        case .error: return theme.errorColor
+        case .warning: return theme.status.warning.foreground
+        case .error: return theme.status.error.foreground
         case .success, .secondary:
-            return row.isIncludedWebRequest ? theme.accentColor : theme.accentColor.opacity(0.7)
+            return row.isIncludedWebRequest ? theme.status.info.foreground : theme.status.info.foreground
         }
     }
 
@@ -955,9 +749,9 @@ struct CreditsView: View {
     private func timelineBadge(icon: String, tint: Color) -> some View {
         ZStack {
             Circle()
-                .fill(tint.opacity(0.13))
+                .fill(theme.wash(behind: tint))
             Image(systemName: icon)
-                .font(.system(size: 10, weight: .semibold))
+                .glyphSize(.micro, weight: .semibold)
                 .foregroundColor(tint)
         }
         .frame(width: 26, height: 26)
@@ -967,9 +761,9 @@ struct CreditsView: View {
     /// attention states color the badge, mirroring the wallet panel.
     private func requestBadgeTint(_ kind: CreditsActivityStateKind) -> Color {
         switch kind {
-        case .warning: return theme.warningColor
-        case .error: return theme.errorColor
-        case .success, .secondary: return theme.secondaryText
+        case .warning: return theme.status.warning.foreground
+        case .error: return theme.status.error.foreground
+        case .success, .secondary: return theme.text.secondary
         }
     }
 
@@ -987,37 +781,30 @@ struct CreditsView: View {
     private func modelName(for row: CreditsActivityRow) -> some View {
         if let name = row.modelDisplay {
             Text(verbatim: name)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(theme.primaryText)
+                .catalogTypography(.label, theme: theme, fallback: SettingsFont.sectionTitle)
+                .foregroundColor(theme.text.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         } else {
             Text("Unknown model", bundle: .module)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(theme.secondaryText)
+                .catalogTypography(.label, theme: theme, fallback: SettingsFont.sectionTitle)
+                .foregroundColor(theme.text.secondary)
                 .lineLimit(1)
         }
     }
 
     private func outcomeBadge(for row: CreditsActivityRow) -> some View {
-        HStack(spacing: 4) {
-            Text(LocalizedStringKey(row.stateLabel), bundle: .module)
-            if let detail = row.stateDetail, !detail.isEmpty {
-                Text(verbatim: "·")
-                Text(LocalizedStringKey(detail), bundle: .module)
-            }
-        }
-        .font(.system(size: 10, weight: .medium))
-        .foregroundColor(stateColor(row.stateKind))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(stateColor(row.stateKind).opacity(0.12)))
-        .fixedSize()
+        StatusChip(
+            [row.stateLabel, row.stateDetail].compactMap { $0 }.filter { !$0.isEmpty }.map { LCached($0) }
+                .joined(separator: " · "),
+            tint: stateColor(row.stateKind)
+        )
+            .fixedSize()
     }
 
     @ViewBuilder
     private func referenceLinks(for row: CreditsActivityRow) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: theme.space.s12) {
             if let reference = row.localReference {
                 Button {
                     openLocalReference(reference)
@@ -1026,8 +813,8 @@ struct CreditsView: View {
                         .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(theme.accentColor)
+                .componentInspectionText(51, role: .caption, fallback: .footnote, weight: 500, theme: theme)
+                .foregroundColor(theme.text.link)
                 .help(reference.chatHelpText)
             }
 
@@ -1039,8 +826,8 @@ struct CreditsView: View {
                         .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(theme.accentColor)
+                .componentInspectionText(51, role: .caption, fallback: .footnote, weight: 500, theme: theme)
+                .foregroundColor(theme.text.link)
                 .help(reference.insightsHelpText)
             }
         }
@@ -1049,13 +836,13 @@ struct CreditsView: View {
     private func stateColor(_ kind: CreditsActivityStateKind) -> Color {
         switch kind {
         case .success:
-            return theme.successColor
+            return theme.status.success.foreground
         case .warning:
-            return theme.warningColor
+            return theme.status.warning.foreground
         case .error:
-            return theme.errorColor
+            return theme.status.error.foreground
         case .secondary:
-            return theme.secondaryText
+            return theme.text.secondary
         }
     }
 
@@ -1066,7 +853,7 @@ struct CreditsView: View {
     private func goToNextTimelinePage() {
         let nextIndex = timelinePageIndex + 1
         let nextStart = nextIndex * Self.activityPageSize
-        if nextStart < mergedTimeline.count {
+        if nextStart < Self.filter(mergedTimeline, by: activityFilter).count {
             timelinePageIndex = nextIndex
             return
         }
@@ -1122,29 +909,6 @@ struct CreditsView: View {
     }
 
     // MARK: - Shared view helpers
-
-    private func statusPill(_ title: String, icon: String, color: Color) -> some View {
-        Label(title, systemImage: icon)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(color)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(color.opacity(0.12)))
-    }
-
-    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(theme.cardBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(theme.cardBorder, lineWidth: 1)
-                    )
-            )
-    }
 
     // MARK: - Data loading
 
@@ -1245,6 +1009,14 @@ private enum CreditsTimelineEntry: Identifiable {
         }
     }
 
+    var kind: CreditsActivityKind {
+        switch self {
+        case .request: return .models
+        case .webUsage: return .search
+        case .transaction: return .balance
+        }
+    }
+
     var date: Date? {
         switch self {
         case .request(_, let date): return date
@@ -1252,4 +1024,61 @@ private enum CreditsTimelineEntry: Identifiable {
         case .webUsage(let row): return row.date
         }
     }
+}
+
+/// The activity filter chips.
+private enum CreditsActivityKind: Hashable, CaseIterable {
+    case models, search, balance
+
+    var title: String {
+        switch self {
+        case .models: return L("Cloud models")
+        case .search: return L("Search")
+        case .balance: return L("Balance changes")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .models: return "sparkles"
+        case .search: return "magnifyingglass"
+        case .balance: return "arrow.down.left"
+        }
+    }
+}
+
+extension CreditsView {
+    static func inspectionBalances(_ state: String, theme: any ThemeProtocol) -> some View {
+        var view = CreditsView()
+        view.inspectionTheme = theme
+        view.inspectionBalance = InspectorWalletBalance(value: "12,345.67", frozen: state == "Frozen", loading: state == "Loading", error: state == "Error" ? "Local account error display." : nil)
+        return VStack(alignment: .leading, spacing: theme.space.s12) {
+            view.balanceSection
+            view.freeSearchCounts(
+                search: OsaurusRouterWebAllowance(includedTotal: 100, usedTotal: 23, remainingTotal: 77),
+                contents: OsaurusRouterWebAllowance(includedTotal: 100, usedTotal: 100, remainingTotal: 0)
+            )
+        }.environment(\.theme, view.theme).allowsHitTesting(false)
+    }
+    /// Original populated activity-row renderer without mounting the account page's tasks.
+    static func inspectionActivityRows(theme: any ThemeProtocol) -> some View {
+        var view = CreditsView()
+        view.inspectionTheme = theme
+        let rows = ["completed", "failed", "pending"].enumerated().map { index, status in
+            CreditsActivityRow(usage: OsaurusRouterUsageItem(id: "inspector-\(index)", requestId: nil,
+                model: "Local display model", provider: "Local sample", inputTokens: 1234, outputTokens: 56,
+                costMicro: "1234", status: status, tokenSource: "provider", createdAt: "2026-10-22T12:00:00Z"),
+                match: nil, insightsReference: nil)
+        }
+        return view.activityList(rows.map { .request($0, date: nil) })
+            .environment(\.theme, view.theme)
+            .allowsHitTesting(false)
+    }
+}
+
+struct InspectorWalletBalance {
+    var value: String
+    var frozen: Bool
+    var loading: Bool
+    var error: String?
 }

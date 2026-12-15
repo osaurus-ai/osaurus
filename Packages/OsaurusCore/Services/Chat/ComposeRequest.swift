@@ -46,6 +46,15 @@ struct ComposeRequest: Sendable {
     /// project's knowledge collections into the knowledge-tool gate and the
     /// prompt's grant descriptors.
     let projectId: UUID?
+    /// False when the turn being composed is host-authored (a helper report
+    /// delivered as `.hostContinuation`): there is no user query to recall
+    /// against, and recall keyed on the report's own words pulls memory of
+    /// the delegated task itself onto a message the user never wrote.
+    let recallsMemory: Bool
+    /// Explicit code-only workspace hint (e.g. from a delegated run started
+    /// with `mode: "code"`). In Auto tool mode with `.hostFolder`, activates
+    /// the lean 10-tool coding surface even when the folder is empty/new.
+    let forceCodeOnlyWorkspace: Bool
 
     init(
         agentId: UUID,
@@ -61,7 +70,9 @@ struct ComposeRequest: Sendable {
         frozenManifest: String? = nil,
         frozenSoul: String? = nil,
         trace: TTFTTrace? = nil,
-        projectId: UUID? = nil
+        projectId: UUID? = nil,
+        recallsMemory: Bool = true,
+        forceCodeOnlyWorkspace: Bool = false
     ) {
         self.agentId = agentId
         self.executionMode = executionMode
@@ -77,5 +88,7 @@ struct ComposeRequest: Sendable {
         self.frozenSoul = frozenSoul
         self.trace = trace
         self.projectId = projectId
+        self.recallsMemory = recallsMemory
+        self.forceCodeOnlyWorkspace = forceCodeOnlyWorkspace
     }
 }

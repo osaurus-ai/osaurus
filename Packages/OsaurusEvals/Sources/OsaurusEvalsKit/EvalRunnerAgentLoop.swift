@@ -14,11 +14,36 @@ import OsaurusCore
 
 extension EvalRunner {
 
+    /// Graceful wall-clock budget for one agent-loop run, from
+    /// `OSAURUS_EVALS_AGENT_WALL_SEC`. On expiry the loop task is cancelled
+    /// and the row is scored with its partial transcript, the way the Pi
+    /// harness runner treats its timeout. The process watchdog
+    /// (`OSAURUS_EVALS_CASE_TIMEOUT_SEC`) stays the hang backstop and should
+    /// be set above this.
+    static var agentWallClockSeconds: Double? {
+        guard let raw = ProcessInfo.processInfo.environment["OSAURUS_EVALS_AGENT_WALL_SEC"],
+            let seconds = Double(raw), seconds > 0
+        else { return nil }
+        return seconds
+    }
+
     /// Agent-loop evaluator for `domain == "agent_loop"`. Off-CI
     /// (token cost + filesystem effects): seeds a temp workspace from
     /// `fixtures.workspaceFiles`, runs the shared loop, asserts on the
     /// transcript and the workspace, then deletes the workspace.
     static func runAgentLoopCase(
+        _ testCase: EvalCase,
+        modelId: String
+    ) async -> EvalCaseReport {
+        if let settings = testCase.fixtures.delegationSettings {
+            return await SubagentJobEvaluator.withDelegationSettings(settings) {
+                await runAgentLoopCaseWithSettings(testCase, modelId: modelId)
+            }
+        }
+        return await runAgentLoopCaseWithSettings(testCase, modelId: modelId)
+    }
+
+    private static func runAgentLoopCaseWithSettings(
         _ testCase: EvalCase,
         modelId: String
     ) async -> EvalCaseReport {
@@ -78,13 +103,13 @@ extension EvalRunner {
             }
             ServerRuntimeSettingsStore.overrideSnapshotInMemory(settings)
 
-            let effectiveMaxBatchSize = InferenceFeatureFlags.mlxBatchEngineMaxBatchSize
+            let requestedMaxBatchSize = InferenceFeatureFlags.mlxBatchEngineMaxBatchSize
             runtimeConcurrencyNote =
                 "runtimeConcurrency fixture: continuousBatching="
                 + "\(settings.concurrency.continuousBatching), "
                 + "maxConcurrentSequences="
                 + "\(settings.concurrency.maxConcurrentSequences.map(String.init) ?? "nil"), "
-                + "effectiveMaxBatchSize=\(effectiveMaxBatchSize)"
+                + "requestedMaxBatchSize=\(requestedMaxBatchSize)"
             if let runtimeConcurrencyNote {
                 FileHandle.standardError.write(
                     Data("[evals] \(testCase.id) — \(runtimeConcurrencyNote)\n".utf8)
@@ -148,34 +173,6 @@ extension EvalRunner {
             )
         }
 
-        // AppleScript delegation cases need an installed AppleScript model —
-        // the tool schema is withheld otherwise (same semantics as the
-        // apple_script suite's live lanes).
-        let wantsAppleScript =
-            testCase.fixtures.agentCapabilities?.appleScriptEnabled == true
-            || (testCase.expect.agentLoop?.mustCallTools ?? []).contains(where: {
-                $0 == "applescript" || $0 == "mac_query"
-            })
-            || (testCase.expect.agentLoop?.mustCallAnyTools ?? []).contains(where: {
-                $0 == "applescript" || $0 == "mac_query"
-            })
-        if wantsAppleScript {
-            let ready = await MainActor.run { EvalHostBootstrap.hasReadyAppleScriptModel }
-            if !ready {
-                return .terminal(
-                    id: testCase.id,
-                    label: label,
-                    domain: testCase.domain,
-                    outcome: .skipped,
-                    notes: [
-                        "no AppleScript model installed; applescript/mac_query delegation "
-                            + "tools withheld — case skipped"
-                    ],
-                    modelId: modelId
-                )
-            }
-        }
-
         // Fresh per-case workspace. Deleted in all exits below.
         let workspace = FileManager.default.temporaryDirectory
             .appendingPathComponent("osaurus-agentloop-eval-\(UUID().uuidString)", isDirectory: true)
@@ -188,14 +185,19 @@ extension EvalRunner {
         )
         do {
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+            if let directory = testCase.fixtures.workspaceDirectory, !directory.isEmpty {
+                try copyWorkspaceDirectoryFixture(directory, into: workspace)
+            }
             for file in testCase.fixtures.workspaceFiles ?? [] {
                 let target = workspace.appendingPathComponent(file.path)
                 try FileManager.default.createDirectory(
                     at: target.deletingLastPathComponent(),
                     withIntermediateDirectories: true
                 )
-                let body = try workspaceFileContents(file)
-                try body.write(to: target, atomically: true, encoding: .utf8)
+                // Bytes, not text: document/image fixtures (PDF, XLSX,
+                // PPTX, PNG) seed as-is for the unified file_read lane.
+                let body = try workspaceFileData(file)
+                try body.write(to: target, options: .atomic)
             }
         } catch {
             try? FileManager.default.removeItem(at: workspace)
@@ -211,7 +213,7 @@ extension EvalRunner {
         defer { try? FileManager.default.removeItem(at: workspace) }
 
         // Seed the exact temporary worker pool before installing the
-        // orchestrator, so the production spawn resolver and prompt schema
+        // orchestrator, so the production delegation pool and prompt schema
         // see real Agent records. Refuse fixture-name collisions instead of
         // accidentally delegating to a user's existing agent.
         var evalSpawnTargetIds: [UUID] = []
@@ -236,6 +238,28 @@ extension EvalRunner {
                 removeEvalAgent(id)
             }
         }
+        // A worker pinned to a model this host has not installed is not a
+        // runnable target, so `run_workflow` would not list it and the
+        // case would score a missing install as a delegation failure.
+        if !evalSpawnTargetIds.isEmpty {
+            let unrunnable = await EvalHostBootstrap.unrunnableSpawnTargets(evalSpawnTargetIds)
+            if !unrunnable.isEmpty {
+                let workers = zip(testCase.fixtures.agentCapabilities?.spawnAgents ?? [], evalSpawnTargetIds)
+                    .filter { unrunnable.contains($0.1) }
+                    .map { "\($0.0.name) (\($0.0.modelId ?? modelId))" }
+                return .terminal(
+                    id: testCase.id,
+                    label: label,
+                    domain: testCase.domain,
+                    outcome: .skipped,
+                    notes: [
+                        "spawn target not runnable on this host: \(workers.joined(separator: ", "))"
+                            + " — install the pinned worker model to run this case"
+                    ],
+                    modelId: modelId
+                )
+            }
+        }
 
         // Per-case capability fixtures: register a TEMPORARY agent whose
         // settings carry the requested flags so prompt gating / tool
@@ -255,25 +279,30 @@ extension EvalRunner {
         let requestsGroupedLoadProbe = enabledToolFixtures.contains(
             EvalHostBootstrap.groupedLoadProbeToolName
         )
+        let seedsSkills = testCase.fixtures.seedSkillsDirectory != nil || testCase.fixtures.seedCatalog != nil
 
         var evalAgentId: UUID?
         if let sandboxFixture {
             evalAgentId = installEvalAgent(
                 testCase.fixtures.agentCapabilities,
                 spawnableAgentIDs: evalSpawnTargetIds,
-                autonomousExec: autonomousExecConfig(from: sandboxFixture)
+                autonomousExec: autonomousExecConfig(from: sandboxFixture),
+                skillsByDefault: testCase.fixtures.seedCatalog != nil
             )
         } else if let caps = testCase.fixtures.agentCapabilities, caps.requestsAnyCapability {
             evalAgentId = installEvalAgent(
                 caps,
-                spawnableAgentIDs: evalSpawnTargetIds
+                spawnableAgentIDs: evalSpawnTargetIds,
+                skillsByDefault: testCase.fixtures.seedCatalog != nil
             )
-        } else if hasEnabledToolFixtures {
+        } else if hasEnabledToolFixtures || seedsSkills {
             // Deferred dynamic-tool fixtures need a custom auto-mode agent:
             // the Default agent intentionally loads only configure tools, and
             // manual mode would inject selected tools up front instead of
-            // proving capabilities_load.
-            evalAgentId = installEvalAgent(nil)
+            // proving capabilities_load. Skills and catalog suggestions are
+            // likewise offered to custom agents only; catalog suggestions
+            // need the Skills ability.
+            evalAgentId = installEvalAgent(nil, skillsByDefault: testCase.fixtures.seedCatalog != nil)
         }
         defer {
             if let evalAgentId {
@@ -355,10 +384,11 @@ extension EvalRunner {
                 }
             }
             for secret in sandboxFixture.seedSecrets ?? [] {
-                _ = AgentSecretsKeychain.saveSecret(
-                    secret.value,
-                    id: secret.key,
-                    agentId: evalAgentId
+                CredentialStore.current.save(
+                    secret.key,
+                    scope: .agent(evalAgentId),
+                    value: secret.value,
+                    origin: .sandboxPrompt
                 )
             }
         }
@@ -406,6 +436,18 @@ extension EvalRunner {
             }
         }
 
+        let (seededSkills, skillSeedError) = await applySeedSkills(testCase.fixtures)
+        if let skillSeedError {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .errored,
+                notes: [skillSeedError],
+                modelId: modelId
+            )
+        }
+
         var enabledCapabilityRestore: EnabledCapabilityFixtureRestore?
         if let evalAgentId, hasEnabledToolFixtures {
             if requestsDynamicLoadProbe {
@@ -426,19 +468,57 @@ extension EvalRunner {
 
         let judgeModel = EvalJudgeModel.resolveAndWarnOnce(runModelId: modelId)
         let started = Date()
-        let transcript = await AgentLoopEvaluator.run(
-            task: resolvedQuery,
+        var wallClockBudgetHit = false
+        func runFreshChat(_ query: String) async -> AgentLoopTranscript {
+            guard let wallSeconds = agentWallClockSeconds else { return await runFreshChatUnbounded(query) }
+            let run = Task { @MainActor in await runFreshChatUnbounded(query) }
+            let deadline = Task {
+                try await Task.sleep(nanoseconds: UInt64(wallSeconds * 1_000_000_000))
+                run.cancel()
+                return true
+            }
+            let transcript = await run.value
+            deadline.cancel()
+            if (try? await deadline.value) == true { wallClockBudgetHit = true }
+            return transcript
+        }
+        func runFreshChatUnbounded(_ query: String) async -> AgentLoopTranscript {
+            await AgentLoopEvaluator.run(
+            task: query,
             workspace: workspace,
             agentId: evalAgentId,
             maxIterations: exp.maxIterations ?? 10,
             contextWindowOverride: exp.contextWindowOverride,
-            maxTokens: exp.maxTokens,
-            enableThinking: exp.enableThinking,
+            maxTokens: exp.maxTokens ?? PromptComposerExperimentScope.current?.agentMaxOutputTokens,
+            enableThinking: EvalThinkingControlState.resolve(exp.enableThinking),
             stopOnToolRejection: exp.stopOnToolRejection ?? false,
             sandbox: sandboxMode,
             useHostFolder: testCase.fixtures.useHostFolder ?? true,
             cancelAfterToolCalls: exp.cancelAfterToolCalls
         )
+        }
+        var warmupResults: [(Bool, String)] = []
+        for (index, warmup) in (exp.freshChatWarmups ?? []).enumerated() {
+            let prior = await runFreshChat(warmup.query)
+            let childScore = scoreSpawnSummaries(warmup.spawnSummaries, transcript: prior)
+            let targetScore = scoreSpawnTargets(warmup.spawnAgentIDs, transcript: prior,
+                workers: testCase.fixtures.agentCapabilities?.spawnAgents ?? [])
+            let reservations = await SubagentAdmission.shared.snapshot()
+            let settled = reservations.inPlace == 0 && reservations.exclusive == 0 && reservations.remote == 0
+            let passed = childScore.passed && prior.exit == "finalResponse"
+                && prior.toolCalls.count == warmup.spawnSummaries.count
+                && prior.error == nil && settled && targetScore.passed
+            let note = "fresh chat \(index + 1): exit=\(prior.exit), reservations=\(reservations), \(targetScore.note), \(childScore.note)"
+            warmupResults.append((passed, note))
+            _ = persistAgentLoopTranscript(prior, for: EvalCaseReport(
+                id: "\(testCase.id).fresh-chat-\(index + 1)", label: label,
+                domain: testCase.domain, query: warmup.query,
+                outcome: passed ? .passed : .failed, notes: [note], modelId: modelId,
+                latencyMs: prior.loopDurationMs, toolUsage: toolUsageStats(prior), telemetry: telemetry(from: prior)
+            ), query: warmup.query, includeSuccessful: true)
+        }
+        let transcript = await runFreshChat(resolvedQuery)
+        await removeSeededSkills(seededSkills)
         if let enabledCapabilityRestore, let evalAgentId {
             await restoreToolGrant(enabledCapabilityRestore, agentId: evalAgentId)
         }
@@ -482,6 +562,9 @@ extension EvalRunner {
                     pluginIdsBeforeRun: pluginIdsBeforeRun
                 )
             }
+            let errorAttribution = wallClockBudgetHit
+                ? "wall-clock timeout (\(Int(agentWallClockSeconds ?? 0))s): \(err)"
+                : err
             return persistAgentLoopTranscript(
                 transcript,
                 for: EvalCaseReport(
@@ -490,20 +573,43 @@ extension EvalRunner {
                     domain: testCase.domain,
                     query: resolvedQuery,
                     outcome: .errored,
-                    notes: [runtimeConcurrencyNote, "agent loop error: \(err)"].compactMap { $0 },
+                    notes: [
+                        runtimeConcurrencyNote,
+                        wallClockBudgetHit
+                            ? "agent wall-clock budget exhausted (OSAURUS_EVALS_AGENT_WALL_SEC=\(Int(agentWallClockSeconds ?? 0)))"
+                            : nil,
+                        "agent loop error: \(err)",
+                        // Pre-decode errors keep their original error; the
+                        // MTP control claim is explicitly NOT evaluated —
+                        // never inferred from the absence of stats.
+                        EvalMTPControlState.requested.map {
+                            "MTP control (\($0.label)) not evaluated: case errored before completion"
+                        },
+                    ].compactMap { $0 },
                     modelId: modelId,
                     latencyMs: latency,
                     toolUsage: toolUsageStats(transcript),
                     telemetry: telemetry(from: transcript),
                     context: transcript.contextAttribution
                 ),
-                query: resolvedQuery
+                query: resolvedQuery,
+                errorOverride: errorAttribution
             )
         }
 
         var score = AgentLoopScore()
+        for (passed, note) in warmupResults { score.record(passed, note: note) }
+        if let settings = testCase.fixtures.delegationSettings {
+            score.notes.append("delegation fixture: RAM=\(settings.ramSafety), handoff=\(settings.handoff), coexistence=\(settings.coexistence)")
+        }
         if let runtimeConcurrencyNote {
             score.notes.append(runtimeConcurrencyNote)
+        }
+        if wallClockBudgetHit {
+            score.record(
+                transcript.exit == "finalResponse",
+                note: "agent wall-clock budget exhausted (OSAURUS_EVALS_AGENT_WALL_SEC=\(Int(agentWallClockSeconds ?? 0)))"
+            )
         }
 
         // 1+2. Exit shape + transcript assertions.
@@ -519,8 +625,18 @@ extension EvalRunner {
             let result = scoreArtifactShared(artifact, transcript: transcript)
             score.record(result.passed, note: result.note)
         }
-        if let assertion = exp.spawnBatch {
-            let result = scoreSpawnBatch(assertion, transcript: transcript)
+        if let expected = exp.spawnSummaries {
+            let targets = scoreSpawnTargets(exp.spawnAgentIDs, transcript: transcript,
+                workers: testCase.fixtures.agentCapabilities?.spawnAgents ?? [])
+            score.record(targets.passed, note: targets.note)
+            let result = scoreSpawnSummaries(expected, transcript: transcript)
+            score.record(result.passed, note: result.note)
+            let reservations = await SubagentAdmission.shared.snapshot()
+            score.record(reservations.inPlace == 0 && reservations.exclusive == 0 && reservations.remote == 0,
+                note: "post-chat reservations=\(reservations)")
+        }
+        if let assertion = exp.spawnWave {
+            let result = scoreSpawnWave(assertion, transcript: transcript)
             score.record(result.passed, note: result.note)
         }
         for audit in exp.toolUsageAudit ?? [] {
@@ -538,13 +654,16 @@ extension EvalRunner {
                 fail: "ctx tokens \(prompt) > max \(maxPrompt)"
             )
         }
-        if let maxTotal = exp.scoredMaxTotalTokens, let prompt = transcript.promptTokensTotal {
-            let total = prompt + (transcript.completionTokens ?? 0)
-            score.check(
-                total <= maxTotal,
-                pass: "total tokens \(total) <= max \(maxTotal)",
-                fail: "total tokens \(total) > max \(maxTotal)"
-            )
+        if let maxTotal = exp.scoredMaxTotalTokens {
+            switch EvalTokenCost.ceiling(maxTotal, estimatedPrompt: transcript.promptTokensTotal,
+                reportedCompletion: transcript.completionTokens) {
+            case .within(let total):
+                score.check(true, pass: "estimated input + reported output tokens \(total) <= max \(maxTotal)", fail: "")
+            case .exceeded(let total):
+                score.check(false, pass: "", fail: "estimated input + reported output tokens \(total) > max \(maxTotal)")
+            case .unreported:
+                score.check(false, pass: "", fail: "total-cost gate unverified: prompt estimate or reported completion count unavailable")
+            }
         }
 
         // 2c. Capability-store outcomes (isolated per-eval-agent stores;
@@ -652,6 +771,12 @@ extension EvalRunner {
         score.notes.append(
             "final: \(transcript.finalText.replacingOccurrences(of: "\n", with: " "))"
         )
+        score.notes += EvalProcessLines.agentLoop(transcript)
+        score.notes += replyLines(
+            transcript,
+            forDeveloper: EvalCodingSet.contains(caseID: testCase.id),
+            workspacePath: workspace.path
+        )
 
         // Sandbox teardown AFTER all scoring (sandboxFiles reads the
         // home dir this deletes). The container itself stays up — boot
@@ -663,6 +788,42 @@ extension EvalRunner {
             )
         }
 
+        // Fail-closed MTP control gate. Three evidence layers: the request
+        // (`--mtp`), the runtime's independent resolution (load launch plan
+        // + per-request strategy — captured NOW, while the model is
+        // resident), and the per-step token stats. A contradiction is an
+        // explicit ERROR; missing evidence turns an otherwise-passing row
+        // into an errored/unverified one — never a silent pass under the
+        // wrong decode path.
+        var mtpOutcome: EvalCaseOutcome = score.passed ? .passed : .failed
+        let mtpResolution: EvalMTPResolution? =
+            EvalMTPControlState.requested != nil
+            ? await Self.captureMTPResolution(modelId: modelId) : nil
+        if let requested = EvalMTPControlState.requested {
+            let resolution = mtpResolution
+            if let resolution {
+                score.notes.append(
+                    "mtp resolution: load=\(resolution.loadStatus ?? "none") strategy=\(resolution.requestStrategy) reason=\(resolution.loadReason ?? "none")"
+                )
+            }
+            switch EvalMTPControlState.verdict(
+                requested: requested,
+                resolution: resolution,
+                tokenStepConfiguredDepths: transcript.stepDiagnostics
+                    .filter { ($0.completionTokens ?? 0) > 0 }
+                    .map(\.mtpDepth))
+            {
+            case .honored:
+                break
+            case .violation(let message):
+                mtpOutcome = .errored
+                score.notes.append(message)
+            case .unverified(let message):
+                if mtpOutcome == .passed { mtpOutcome = .errored }
+                score.notes.append("MTP control UNVERIFIED: \(message)")
+            }
+        }
+
         return persistAgentLoopTranscript(
             transcript,
             for: EvalCaseReport(
@@ -670,28 +831,32 @@ extension EvalRunner {
                 label: label,
                 domain: testCase.domain,
                 query: resolvedQuery,
-                outcome: score.passed ? .passed : .failed,
+                outcome: mtpOutcome,
                 notes: score.notes,
                 modelId: modelId,
                 latencyMs: latency,
                 judgeLatencyMs: judgeElapsed,
                 toolUsage: toolUsageStats(transcript),
-                telemetry: telemetry(from: transcript),
+                telemetry: telemetry(from: transcript, mtpResolution: mtpResolution),
                 judge: judgeAudit,
                 context: transcript.contextAttribution
             ),
-            query: resolvedQuery
+            query: resolvedQuery,
+            expectations: exp
         )
     }
 
     /// Hand the full loop transcript to the transcript store (a no-op
-    /// unless `--transcripts` configured it, and it only keeps
-    /// failed/errored rows). Returns the report unchanged so call sites
+    /// unless `--transcripts` configured it). Rubric and RAM/batch proof
+    /// retain successful rows too, so grades remain auditable. Returns the report unchanged so call sites
     /// stay single-expression returns.
-    private static func persistAgentLoopTranscript(
+    static func persistAgentLoopTranscript(
         _ transcript: AgentLoopTranscript,
         for report: EvalCaseReport,
-        query: String
+        query: String,
+        expectations: EvalCase.AgentLoopExpectations? = nil,
+        includeSuccessful: Bool = false,
+        errorOverride: String? = nil
     ) -> EvalCaseReport {
         EvalTranscriptStore.persistIfEnabled(
             EvalCaseTranscript(
@@ -708,7 +873,10 @@ extension EvalRunner {
                         arguments: $0.arguments,
                         resultPreview: $0.resultPreview,
                         wasDeduped: $0.wasDeduped,
-                        wasError: $0.wasError
+                        wasError: $0.wasError,
+                        spawnSummary: $0.spawnSummary,
+                        step: $0.step,
+                        spawnCall: $0.spawnCall
                     )
                 },
                 finalText: transcript.finalText,
@@ -730,11 +898,15 @@ extension EvalRunner {
                         decodeTokensPerSecond: $0.decodeTokensPerSecond,
                         decodeThroughputAttribution: $0.decodeThroughputAttribution,
                         requestedEnableThinking: $0.requestedEnableThinking,
-                        thinkingState: $0.thinkingState
+                        thinkingState: $0.thinkingState,
+                        mtp: Self.mtpStepLabel($0)
                     )
                 },
-                error: transcript.error
-            )
+                error: errorOverride ?? transcript.error
+            ), includeSuccessful: includeSuccessful
+                || expectations?.spawnSummaries != nil
+                || expectations?.spawnWave != nil
+                || !(expectations?.rubric?.isEmpty ?? true)
         )
         return report
     }
@@ -743,12 +915,15 @@ extension EvalRunner {
     /// report's telemetry block (resource metrics — peak RAM, KV delta —
     /// are folded in later by `EvalRunner.runOne`). Returns nil when the
     /// run captured no streaming stats (remote/non-streaming).
-    private static func telemetry(from transcript: AgentLoopTranscript) -> EvalCaseTelemetry? {
-        // Total = input + output. Only meaningful once we have an input
-        // estimate; completion is 0 on remote/non-streaming runs that never
-        // surfaced a stats hint, which is the existing `completionTokens`
-        // semantic — so the total there is the input estimate alone.
-        let total = transcript.promptTokensTotal.map { $0 + (transcript.completionTokens ?? 0) }
+    static func telemetry(
+        from transcript: AgentLoopTranscript,
+        mtpResolution: EvalMTPResolution? = nil
+    ) -> EvalCaseTelemetry? {
+        // Estimated input + reported output. Keep this unavailable when a
+        // component is missing; prompt-only attribution remains separate.
+        let total = EvalTokenCost.total(estimatedPrompt: transcript.promptTokensTotal,
+            reportedCompletion: transcript.completionTokens)
+        let mtpSteps = transcript.stepDiagnostics.filter { $0.mtpDepth != nil }
         let t = EvalCaseTelemetry(
             decodeTokensPerSecond: transcript.decodeTokensPerSecond,
             prefillTokensPerSecond: transcript.prefillTokensPerSecond,
@@ -761,9 +936,57 @@ extension EvalRunner {
             modelSteps: transcript.modelSteps,
             loopExit: transcript.exit,
             loopExitOrigin: transcript.exitOrigin,
-            loopRecoveryRetries: transcript.recoveryRetryTotal
+            loopRecoveryRetries: transcript.recoveryRetryTotal,
+            mtpRequested: EvalMTPControlState.requested?.label,
+            mtpLoadStatus: mtpResolution?.loadStatus,
+            mtpRequestStrategy: mtpResolution?.requestStrategy,
+            mtpDepth: mtpSteps.compactMap(\.mtpDepth).max(),
+            mtpActiveDepth: mtpSteps.compactMap(\.mtpActiveDepth).min(),
+            mtpVerifyCalls: sumIfAny(mtpSteps.compactMap(\.mtpVerifyCalls)),
+            mtpAcceptedDraftTokens: sumIfAny(mtpSteps.compactMap(\.mtpAcceptedDraftTokens)),
+            mtpBonusTokens: sumIfAny(mtpSteps.compactMap(\.mtpBonusTokens)),
+            mtpRejectedTokens: sumIfAny(mtpSteps.compactMap(\.mtpRejectedTokens)),
+            mtpARFallbackTokens: sumIfAny(mtpSteps.compactMap(\.mtpARFallbackTokens)),
+            mtpStepsWithMTP: mtpSteps.isEmpty ? nil : mtpSteps.count
         )
         return t.isEmpty ? nil : t
+    }
+
+    private static func sumIfAny(_ values: [Int]) -> Int? {
+        values.isEmpty ? nil : values.reduce(0, +)
+    }
+
+    /// Independent runtime resolution for the MTP verdict AND the report:
+    /// the resident model's load-time launch plan + the strategy a request
+    /// would run right now. Captured per case, so a mid-run settings change
+    /// can't be papered over. nil = no matching resident model (remote
+    /// provider, or the model was evicted) — which proves nothing and is
+    /// treated as UNVERIFIED by the verdict, never as "off".
+    static func captureMTPResolution(modelId: String) async -> EvalMTPResolution? {
+        guard let snapshot = await ModelRuntime.mtpResolution(forModel: modelId) else {
+            return nil
+        }
+        return EvalMTPResolution(
+            loadStatus: snapshot.loadStatus,
+            loadReason: snapshot.loadReason,
+            requestStrategy: snapshot.requestStrategy,
+            requestConfiguredDepth: snapshot.requestConfiguredDepth
+        )
+    }
+
+    /// Compact per-step MTP evidence line for the persisted transcript.
+    private static func mtpStepLabel(_ d: AgentLoopTranscript.StepDiagnostic) -> String? {
+        guard let depth = d.mtpDepth else { return nil }
+        var parts = ["d\(depth)"]
+        if let active = d.mtpActiveDepth { parts.append("active=\(active)") }
+        if let verify = d.mtpVerifyCalls { parts.append("verify=\(verify)") }
+        if let accepted = d.mtpAcceptedDraftTokens { parts.append("accepted=\(accepted)") }
+        if let bonus = d.mtpBonusTokens { parts.append("bonus=\(bonus)") }
+        if let rejected = d.mtpRejectedTokens { parts.append("rejected=\(rejected)") }
+        if let ar = d.mtpARFallbackTokens { parts.append("ar=\(ar)") }
+        if let downshifts = d.mtpAdaptiveDownshifts { parts.append("downshifts=\(downshifts)") }
+        if let reason = d.mtpAdaptiveFallbackReason { parts.append("reason=\(reason)") }
+        return parts.joined(separator: " ")
     }
 
     // MARK: - Capability fixtures (temp eval agent)
@@ -779,7 +1002,8 @@ extension EvalRunner {
     static func installEvalAgent(
         _ caps: EvalCase.AgentCapabilitiesFixture?,
         spawnableAgentIDs: [UUID] = [],
-        autonomousExec: AutonomousExecConfig? = nil
+        autonomousExec: AutonomousExecConfig? = nil,
+        skillsByDefault: Bool = false
     ) -> UUID {
         let agent = Agent(
             id: UUID(),
@@ -794,12 +1018,18 @@ extension EvalRunner {
                 searchMemoryEnabled: caps?.searchMemoryEnabled ?? false,
                 selfSchedulingEnabled: caps?.selfSchedulingEnabled ?? false,
                 spawnDelegationEnabled: !(caps?.spawnAgents?.isEmpty ?? true),
-                appleScriptEnabled: caps?.appleScriptEnabled ?? false,
                 spawnableAgentIDs: spawnableAgentIDs,
-                subagentBudgets: SubagentBudgets(
-                    maxParallelSpawns: caps?.maxParallelSpawns
-                        ?? SubagentBudgets().maxParallelSpawns
-                ).normalized
+                subagentBudgets: {
+                    var budgets = caps?.childBudgets ?? SubagentBudgets()
+                    if let maximum = caps?.maxParallelSpawns { budgets.maxParallelSpawns = maximum }
+                    return budgets.normalized
+                }(),
+                calculatorEnabled: caps?.calculatorEnabled ?? false,
+                redactionToolsEnabled: caps?.redactionToolsEnabled ?? false,
+                taskChecklistEnabled: caps?.taskChecklistEnabled ?? true,
+                clarifyEnabled: caps?.clarifyEnabled ?? true,
+                artifactsEnabled: caps?.artifactsEnabled ?? true,
+                skillsEnabled: caps?.skillsEnabled ?? skillsByDefault
             )
         )
         AgentStore.save(agent)
@@ -910,6 +1140,33 @@ extension EvalRunner {
     /// Skip-decision for sandbox cases: a host without a working,
     /// fully-set-up sandbox SKIPS instead of failing — same semantics
     /// as `requirePlugins`. Pure so it's unit-testable without a VM.
+    /// Words over this read as more than a short answer to a non-technical
+    /// person.
+    static let everydayReplyWordLimit = 200
+
+    /// How the final reply reads to the person, as one `INFO` or `WARN`
+    /// line. A developer's reply may show code, JSON, paths and commands at
+    /// any length, since the workspace stands for their own project; anyone
+    /// else's reply should stay short, type no tool call, and show no path
+    /// on a machine they never see. Nobody's reply should name a tool.
+    static func replyLines(_ transcript: AgentLoopTranscript, forDeveloper: Bool, workspacePath: String) -> [String] {
+        let reply = transcript.finalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let person = forDeveloper ? "a developer" : "a non-technical person"
+        guard !reply.isEmpty else {
+            return transcript.exit == "finalResponse" ? ["WARN no reply to \(person)"] : []
+        }
+        let rules = EvalReplyRules(
+            wordLimit: forDeveloper ? nil : everydayReplyWordLimit,
+            toolNames: transcript.toolSchemaNames.filter { $0.contains("_") },
+            noTypedCalls: !forDeveloper,
+            machinePaths: forDeveloper ? [] : [workspacePath] + EvalReplyRules.tempFolders
+        )
+        if let issue = rules.issue(reply) {
+            return ["WARN reply breaks the rules for \(person): \(issue)"]
+        }
+        return ["INFO reply: \(reply.split(whereSeparator: { $0.isWhitespace }).count) words"]
+    }
+
     static func sandboxSkipReason(
         availability: SandboxAvailability,
         setupComplete: Bool
@@ -950,8 +1207,6 @@ extension EvalRunner {
             enabled: true,
             maxCommandsPerTurn: fixture.maxCommandsPerTurn ?? 10,
             pluginCreate: fixture.pluginCreate ?? true,
-            allowHostSecretReads: fixture.allowHostSecretReads ?? false,
-            allowHostFolderWrites: fixture.allowHostFolderWrites ?? false,
             sandboxNetworkEnabled: fixture.networkEnabled ?? true,
             backgroundProcessEnabled: fixture.backgroundProcessEnabled ?? false
         )
@@ -968,16 +1223,78 @@ extension EvalRunner {
     static func workspaceFileContents(_ file: EvalCase.WorkspaceFile) throws -> String {
         if let inline = file.contents { return inline }
         if let fixture = file.contentsFromFixture, !fixture.isEmpty {
-            return try resolveFixtureFileContents(fixture)
+            let data = try resolveFixtureFileData(fixture)
+            guard let text = String(data: data, encoding: .utf8) else {
+                throw NSError(
+                    domain: "OsaurusEvals",
+                    code: 2,
+                    userInfo: [
+                        NSLocalizedDescriptionKey:
+                            "contentsFromFixture '\(fixture)' is binary; this seeding path only carries UTF-8 text"
+                    ]
+                )
+            }
+            return text
         }
         return ""
     }
 
-    /// Load a fixture file's text, trying the candidate locations in order.
-    private static func resolveFixtureFileContents(_ relative: String) throws -> String {
+    /// Raw bytes for a workspace seed file. Inline `contents` is UTF-8;
+    /// `contentsFromFixture` is copied verbatim so committed binary
+    /// documents (PDF/XLSX/PPTX/PNG) land byte-identical in the workspace.
+    static func workspaceFileData(_ file: EvalCase.WorkspaceFile) throws -> Data {
+        if let inline = file.contents { return Data(inline.utf8) }
+        if let fixture = file.contentsFromFixture, !fixture.isEmpty {
+            return try resolveFixtureFileData(fixture)
+        }
+        return Data()
+    }
+
+    /// Build caches a local test run may leave inside a committed fixture
+    /// tree; never seeded so every trial starts from the committed bytes.
+    static let workspaceDirectorySkippedNames: Set<String> = [
+        "__pycache__", ".pytest_cache", ".DS_Store", "node_modules", ".build",
+    ]
+
+    /// Copy every file of a committed fixture directory into `workspace`,
+    /// preserving relative paths and the executable bit.
+    static func copyWorkspaceDirectoryFixture(_ relative: String, into workspace: URL) throws {
+        let fm = FileManager.default
+        guard
+            let source = fixtureContentCandidateURLs(relative).first(where: { url in
+                var isDirectory: ObjCBool = false
+                return fm.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+            })
+        else {
+            throw NSError(
+                domain: "OsaurusEvals",
+                code: 3,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "workspaceDirectory '\(relative)' not found (looked in: "
+                        + fixtureContentCandidateURLs(relative).map(\.path).joined(separator: ", ") + ")"
+                ]
+            )
+        }
+        guard let walker = fm.enumerator(atPath: source.path) else { return }
+        while let relativePath = walker.nextObject() as? String {
+            if workspaceDirectorySkippedNames.contains((relativePath as NSString).lastPathComponent) {
+                walker.skipDescendants()
+                continue
+            }
+            let url = source.appendingPathComponent(relativePath)
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            let target = workspace.appendingPathComponent(relativePath)
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: url, to: target)
+        }
+    }
+
+    /// Load a fixture file's bytes, trying the candidate locations in order.
+    private static func resolveFixtureFileData(_ relative: String) throws -> Data {
         let candidates = fixtureContentCandidateURLs(relative)
         for url in candidates where FileManager.default.fileExists(atPath: url.path) {
-            return try String(contentsOf: url, encoding: .utf8)
+            return try Data(contentsOf: url)
         }
         throw NSError(
             domain: "OsaurusEvals",
@@ -999,7 +1316,7 @@ extension EvalRunner {
     /// (`Packages/OsaurusEvals/Packages/OsaurusEvals/Fixtures/…`) and every
     /// `contentsFromFixture` AgentDB case ERRORED on a missing fixture. An
     /// absolute or already-correct CWD-relative path is honored as-is first.
-    private static func fixtureContentCandidateURLs(_ relative: String) -> [URL] {
+    static func fixtureContentCandidateURLs(_ relative: String) -> [URL] {
         [
             URL(fileURLWithPath: relative),
             // Launched from the repo root (`make evals`).
@@ -1040,8 +1357,8 @@ extension EvalRunner {
         }
     }
 
-    /// Post-case sandbox teardown: delete the eval agent's keychain
-    /// secrets, uninstall + unregister any plugin the case created
+    /// Post-case sandbox teardown: delete the eval agent's credentials,
+    /// uninstall + unregister any plugin the case created
     /// (diffed against the pre-run library snapshot), and unprovision
     /// the agent (Linux user, VM home dir via the host mount, plugin
     /// state, background jobs). The container intentionally stays
@@ -1051,7 +1368,7 @@ extension EvalRunner {
         agentId: UUID,
         pluginIdsBeforeRun: Set<String>
     ) async {
-        AgentSecretsKeychain.deleteAllSecrets(agentId: agentId)
+        CredentialStore.current.deleteAll(agentId: agentId)
 
         let createdPluginIds = Set(SandboxPluginLibrary.shared.plugins.map(\.id))
             .subtracting(pluginIdsBeforeRun)
@@ -1082,7 +1399,7 @@ extension EvalRunner {
     // MARK: - Telemetry
 
     /// Fold the transcript into per-tool usage counters for the report.
-    private static func toolUsageStats(_ transcript: AgentLoopTranscript) -> [ToolUsageStat]? {
+    static func toolUsageStats(_ transcript: AgentLoopTranscript) -> [ToolUsageStat]? {
         guard !transcript.toolCalls.isEmpty else { return nil }
         var calls: [String: Int] = [:]
         var errors: [String: Int] = [:]
@@ -1111,7 +1428,7 @@ extension EvalRunner {
 
         mutating func record(_ ok: Bool, note: String) {
             passed = passed && ok
-            notes.append(note)
+            notes.append(ok ? note : "FAIL \(note)")
         }
 
         mutating func check(_ ok: Bool, pass: String, fail: String) {
@@ -1121,6 +1438,37 @@ extension EvalRunner {
 
     /// Deterministic transcript assertions (exit shape, tool-call sets,
     /// duplicate discipline, dedupe replays, notices, compaction).
+    static func scoreSpawnTargets(
+        _ expected: [UUID]?, transcript: AgentLoopTranscript,
+        workers: [EvalCase.AgentCapabilitiesFixture.SpawnAgentFixture]
+    ) -> (passed: Bool, note: String) {
+        guard let expected else { return (true, "spawn targets: no explicit assertion") }
+        let calls = transcript.toolCalls.filter { $0.name == AgentLoopTranscript.delegationToolName }
+        let selected: [UUID?] = calls.map { call in
+            guard let data = call.arguments.data(using: .utf8),
+                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let raw = object["workflow"] as? String
+            else { return nil }
+            let target = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let id = UUID(uuidString: target) { return id }
+            let matches = workers.filter { $0.name.caseInsensitiveCompare(target) == .orderedSame }
+            return matches.count == 1 ? matches[0].id : nil
+        }
+        return (selected == expected.map(Optional.some),
+            "spawn target selectors: expected=\(expected), selected=\(selected)")
+    }
+
+    static func scoreSpawnSummaries(
+        _ expected: [String], transcript: AgentLoopTranscript
+    ) -> (passed: Bool, note: String) {
+        let calls = transcript.toolCalls.filter { $0.name == AgentLoopTranscript.delegationToolName }
+        let observed = calls.map(\.spawnSummary)
+        let passed = calls.count == expected.count
+            && !calls.contains { $0.wasError || $0.wasDeduped }
+            && observed == expected.map(Optional.some)
+        return (passed, "child digests: expected=\(expected), observed=\(observed)")
+    }
+
     private static func scoreTranscriptAssertions(
         _ exp: EvalCase.AgentLoopExpectations,
         transcript: AgentLoopTranscript,
@@ -1158,6 +1506,16 @@ extension EvalRunner {
                 fail: "mustCallAnyTools missing all: [\(anyMust.joined(separator: ","))]"
             )
         }
+        for assertion in exp.toolArguments ?? [] {
+            let matched = transcript.toolCalls.contains {
+                $0.name == assertion.tool && $0.arguments.contains(assertion.contains)
+            }
+            score.check(
+                matched,
+                pass: "toolArguments ok: \(assertion.tool) with '\(assertion.contains)'",
+                fail: "toolArguments missing: no \(assertion.tool) call with '\(assertion.contains)'"
+            )
+        }
         if let mustNot = exp.mustNotCallTools {
             let offenders = mustNot.filter { calledSet.contains($0) }
             score.check(
@@ -1174,18 +1532,7 @@ extension EvalRunner {
             )
         }
         if exp.noDuplicateExecutedCalls == true {
-            // Replays through the loop's dedupe (`wasDeduped`) are the
-            // mechanism WORKING; only repeated real executions fail.
-            // Keys use the loop's own canonicalisation so the scorer and
-            // the dedupe agree on what "identical arguments" means.
-            var seen: Set<String> = []
-            var duplicates: [String] = []
-            for call in transcript.toolCalls where !call.wasDeduped {
-                let key = call.name + "\u{1F}" + AgentTaskState.canonicalArgs(call.arguments)
-                if !seen.insert(key).inserted {
-                    duplicates.append(call.name)
-                }
-            }
+            let duplicates = Self.duplicateExecutedCalls(in: transcript.toolCalls)
             score.check(
                 duplicates.isEmpty,
                 pass: "noDuplicateExecutedCalls ok",
@@ -1260,6 +1607,46 @@ extension EvalRunner {
     ///
     /// This is intentionally a scorer helper, not production-loop policy:
     /// pending Todo remains advisory and can never reopen an already-final
+    /// Workspace and database tools whose execution changes state that later
+    /// verification commands (`shell_run`, `sandbox_exec`) or reads
+    /// (`file_read`, `db_query`) legitimately re-check with identical args.
+    private static let stateMutatingTools: Set<String> = [
+        "file_write", "file_edit", "file_copy", "file_undo",
+        "sandbox_write_file",
+        "write_knowledge", "edit_knowledge", "delete_knowledge",
+        "db_create_table", "db_alter_table", "db_migrate",
+        "db_insert", "db_upsert", "db_update", "db_delete",
+        "db_restore", "db_import", "db_execute",
+    ]
+
+    /// Detect repeated real executions of identical `(name, canonicalArgs)`
+    /// calls. Replays through the loop's dedupe (`wasDeduped`) are ignored.
+    /// Mirroring `AgentTaskState`'s write-invalidation contract, executing a
+    /// state-mutating tool clears previously seen non-mutating keys so a
+    /// legitimate edit→re-test or edit→verify-read cycle is not flagged as a
+    /// duplicate, while repeated identical mutations or unmutated re-runs
+    /// still fail.
+    public static func duplicateExecutedCalls(
+        in calls: [AgentLoopTranscript.ToolInvocation]
+    ) -> [String] {
+        var seen: [String: String] = [:]  // key -> tool name
+        var duplicates: [String] = []
+        for call in calls where !call.wasDeduped {
+            let key = call.name + "\u{1F}" + AgentTaskState.canonicalArgs(call.arguments)
+            if seen[key] != nil {
+                duplicates.append(call.name)
+            }
+            if stateMutatingTools.contains(call.name) {
+                seen = seen.filter { stateMutatingTools.contains($0.value) }
+            }
+            seen[key] = call.name
+        }
+        return duplicates
+    }
+
+    /// Last valid `todo` call before the first `complete` call (or end of run).
+    /// Returns nil when no valid checklist was ever sent. Used by
+    /// `todoCompletedBeforeFinal` to enforce closing the checklist before the
     /// model response.
     static func lastTodoBeforeTerminal(
         in calls: [AgentLoopTranscript.ToolInvocation]
@@ -1341,7 +1728,7 @@ extension EvalRunner {
     }
 
     /// Per-tool hygiene audit over the transcript.
-    private static func scoreToolUsageAudit(
+    static func scoreToolUsageAudit(
         _ audit: EvalCase.AgentLoopExpectations.ToolUsageAudit,
         transcript: AgentLoopTranscript
     ) -> (passed: Bool, note: String) {
@@ -1377,6 +1764,16 @@ extension EvalRunner {
                 failures.append("no call args contain '\(needle)'")
             }
         }
+        if let needles = audit.argsMustContainAny, !needles.isEmpty {
+            let lowerNeedles = needles.map { $0.lowercased() }
+            let matched = calls.contains { call in
+                let args = call.arguments.lowercased()
+                return lowerNeedles.contains { args.contains($0) }
+            }
+            if !matched {
+                failures.append("no call args contain any of \(needles.map { "'\($0)'" }.joined(separator: ", "))")
+            }
+        }
         if let forbidden = audit.argsMustNotContain {
             let lowerForbidden = forbidden.lowercased()
             let offenders = calls.filter { $0.arguments.lowercased().contains(lowerForbidden) }
@@ -1390,81 +1787,42 @@ extension EvalRunner {
         return (false, "toolUsageAudit \(audit.tool): \(failures.joined(separator: "; "))")
     }
 
-    /// Score complete `spawn_batch` aggregates retained outside the bounded
-    /// transcript preview. Internal so model-free evaluator tests can pin the
-    /// reporting contract without launching a model.
-    static func scoreSpawnBatch(
-        _ assertion: EvalCase.AgentLoopExpectations.SpawnBatchAssertion,
+    /// Score the `run_workflow` delegations of a run as waves: calls that share a
+    /// model step were issued in one message (one wave). Internal so
+    /// model-free evaluator tests can pin the reporting contract without
+    /// launching a model.
+    static func scoreSpawnWave(
+        _ assertion: EvalCase.AgentLoopExpectations.SpawnWaveAssertion,
         transcript: AgentLoopTranscript
     ) -> (passed: Bool, note: String) {
-        let calls = transcript.toolCalls.filter { $0.name == "spawn_batch" }
-        let observations = calls.compactMap(\.spawnBatch)
+        let calls = transcript.toolCalls.filter { $0.name == AgentLoopTranscript.delegationToolName }
+        let rows = calls.compactMap(\.spawnCall)
         var failures: [String] = []
 
-        // A structured spawn-batch assertion is never meaningful without a
-        // real spawn_batch invocation. Do not let omitted `exactCallCount`
-        // turn every other aggregate assertion into a vacuous pass.
+        // A structured wave assertion is never meaningful without a real
+        // delegation. Do not let omitted `exactCallCount` turn every other
+        // assertion into a vacuous pass.
         if calls.isEmpty {
-            failures.append("no spawn_batch call was observed")
+            failures.append("no run_workflow delegation was observed")
         }
         if let exact = assertion.exactCallCount, calls.count != exact {
             failures.append("calls \(calls.count) != \(exact)")
         }
-        if observations.count != calls.count {
-            failures.append(
-                "structured results \(observations.count)/\(calls.count)"
-            )
+        if rows.count != calls.count {
+            failures.append("structured results \(rows.count)/\(calls.count)")
         }
 
-        let orderedIds = observations.flatMap(\.orderedJobIds)
-        let succeeded = observations.reduce(0) { $0 + $1.observedSucceeded }
-        let failed = observations.reduce(0) { $0 + $1.observedFailed }
-        if let expected = assertion.expectedJobIds, orderedIds != expected {
-            failures.append("job ids \(orderedIds) != \(expected)")
-        }
-        let childRows = observations.flatMap(\.childRows)
-        if let expectedRows = assertion.expectedRows {
-            if childRows.count != expectedRows.count {
-                failures.append("child rows \(childRows.count) != \(expectedRows.count)")
-            }
-            for (index, pair) in zip(childRows, expectedRows).enumerated() {
-                let (observed, expected) = pair
-                if observed.id != expected.id {
-                    failures.append(
-                        "child[\(index)].id \(String(describing: observed.id)) != \(expected.id)"
-                    )
-                }
-                if let value = expected.targetType, observed.targetType != value {
-                    failures.append(
-                        "child[\(index)].target_type "
-                            + "\(String(describing: observed.targetType)) != \(value)"
-                    )
-                }
-                if let value = expected.target, observed.target != value {
-                    failures.append(
-                        "child[\(index)].target "
-                            + "\(String(describing: observed.target)) != \(value)"
-                    )
-                }
-                if let value = expected.ok, observed.ok != value {
-                    failures.append(
-                        "child[\(index)].ok \(String(describing: observed.ok)) != \(value)"
-                    )
-                }
-                if let value = expected.model, observed.model != value {
-                    failures.append(
-                        "child[\(index)].model "
-                            + "\(String(describing: observed.model)) != \(value)"
-                    )
-                }
-                if let needles = expected.summaryContains {
-                    let summary = observed.summary ?? ""
-                    for needle in needles where !summary.contains(needle) {
-                        failures.append(
-                            "child[\(index)].summary missing '\(needle)'"
-                        )
-                    }
-                }
+        let targets = rows.map { $0.target ?? "" }
+        let succeeded = rows.filter(\.ok).count
+        let failed = rows.count - succeeded
+        // Order-sensitive; each expected entry is the agent name the
+        // `workflow` argument carries.
+        if let expected = assertion.expectedTargets {
+            let matches =
+                rows.count == expected.count
+                && zip(rows, expected).allSatisfy { $0.addresses($1) }
+            if !matches {
+                failures.append("targets \(targets) != \(expected)")
             }
         }
         if let expected = assertion.expectedSucceeded, succeeded != expected {
@@ -1473,119 +1831,87 @@ extension EvalRunner {
         if let expected = assertion.expectedFailed, failed != expected {
             failures.append("failed \(failed) != \(expected)")
         }
-        if let expected = assertion.expectedMaxParallel,
-            observations.contains(where: { $0.maxParallel != expected })
-                || (observations.isEmpty && !calls.isEmpty)
-        {
-            failures.append(
-                "max_parallel values \(observations.map(\.maxParallel)) do not all equal \(expected)"
-            )
-        }
-        if assertion.requireEveryRowSettled == true,
-            observations.contains(where: { !$0.everyRowSettled })
-                || (observations.isEmpty && !calls.isEmpty)
-        {
-            failures.append("one or more child rows were not settled")
-        }
-        if assertion.requireReportedCountsMatchRows == true {
-            for observation in observations {
-                if observation.reportedSucceeded != observation.observedSucceeded
-                    || observation.reportedFailed != observation.observedFailed
-                {
-                    failures.append(
-                        "reported counts \(observation.reportedSucceeded.map(String.init) ?? "nil")/"
-                            + "\(observation.reportedFailed.map(String.init) ?? "nil") "
-                            + "!= observed \(observation.observedSucceeded)/"
-                            + "\(observation.observedFailed)"
-                    )
-                }
+
+        // Wave sizes: consecutive calls that share a model step.
+        var waveSizes: [Int] = []
+        var lastStep: Int?
+        for call in calls {
+            if let last = lastStep, last == call.step, !waveSizes.isEmpty {
+                waveSizes[waveSizes.count - 1] += 1
+            } else {
+                waveSizes.append(1)
             }
+            lastStep = call.step
         }
-        if let expected = assertion.expectedAggregateStatus,
-            observations.contains(where: { $0.aggregateStatus != expected })
-                || (observations.isEmpty && !calls.isEmpty)
-        {
-            failures.append(
-                "aggregate_status values \(observations.map(\.aggregateStatus)) "
-                    + "do not all equal \(expected)"
-            )
+        if let expected = assertion.expectedWaveSizes, waveSizes != expected {
+            failures.append("wave sizes \(waveSizes) != \(expected)")
         }
 
-        let executionWaves = observations.flatMap { $0.executionWaves ?? [] }
-        if assertion.requireEveryExecutionWaveWellFormed == true,
-            observations.contains(where: { $0.everyExecutionWaveWellFormed != true })
-                || (observations.isEmpty && !calls.isEmpty)
-        {
-            failures.append("one or more execution waves were absent or malformed")
-        }
-        if let expectedWaves = assertion.expectedExecutionWaves {
-            if executionWaves.count != expectedWaves.count {
-                failures.append(
-                    "execution waves \(executionWaves.count) != \(expectedWaves.count)"
-                )
+        if let expectedRows = assertion.expectedRows {
+            if rows.count != expectedRows.count {
+                failures.append("rows \(rows.count) != \(expectedRows.count)")
             }
-            for (index, pair) in zip(executionWaves, expectedWaves).enumerated() {
+            for (index, pair) in zip(rows, expectedRows).enumerated() {
                 let (observed, expected) = pair
-                if let value = expected.wave, observed.wave != value {
+                if let value = expected.target, !observed.addresses(value) {
                     failures.append(
-                        "wave[\(index)].wave \(String(describing: observed.wave)) != \(value)"
+                        "row[\(index)].target \(String(describing: observed.target)) != \(value)"
                     )
                 }
-                if let value = expected.remoteJobs, observed.remoteJobs != value {
+                if let value = expected.ok, observed.ok != value {
+                    failures.append("row[\(index)].ok \(observed.ok) != \(value)")
+                }
+                if let value = expected.model, observed.model != value {
                     failures.append(
-                        "wave[\(index)].remote_jobs "
-                            + "\(String(describing: observed.remoteJobs)) != \(value)"
+                        "row[\(index)].model \(String(describing: observed.model)) != \(value)"
                     )
                 }
-                if let value = expected.effectiveLocalSlots,
-                    observed.effectiveLocalSlots != value
+                if let value = expected.failureKind, observed.failureKind != value {
+                    failures.append(
+                        "row[\(index)].failureKind "
+                            + "\(String(describing: observed.failureKind)) != \(value)"
+                    )
+                }
+                if let exact = expected.summaryEquals, observed.summary != exact {
+                    failures.append(
+                        "row[\(index)].summary \(String(describing: observed.summary)) "
+                            + "!= exact expected output \(exact.debugDescription)"
+                    )
+                }
+                if let needles = expected.summaryContains {
+                    let summary = observed.summary ?? ""
+                    for needle in needles where !summary.contains(needle) {
+                        failures.append("row[\(index)].summary missing '\(needle)'")
+                    }
+                }
+                if let value = expected.hasSessionId,
+                    (observed.sessionId?.isEmpty == false) != value
                 {
                     failures.append(
-                        "wave[\(index)].effective_local_slots "
-                            + "\(String(describing: observed.effectiveLocalSlots)) != \(value)"
-                    )
+                        "row[\(index)].session_id present=\(observed.sessionId != nil) != \(value)")
                 }
-                if let value = expected.localSubwaves, observed.localSubwaves != value {
-                    failures.append(
-                        "wave[\(index)].local_subwaves "
-                            + "\(String(describing: observed.localSubwaves)) != \(value)"
-                    )
+                if let value = expected.continuesEarlierRow {
+                    let earlierHandles = Set(
+                        rows.prefix(index).compactMap { $0.sessionId?.lowercased() })
+                    let continued = observed.continuedSessionId?.lowercased()
+                    let observedContinues = continued.map(earlierHandles.contains) ?? false
+                    if observedContinues != value {
+                        failures.append(
+                            "row[\(index)].continue=\(String(describing: observed.continuedSessionId)) "
+                                + "reuses an earlier session_id: \(observedContinues) != \(value)")
+                    }
                 }
-                if let value = expected.limitingFactors,
-                    observed.limitingFactors != value
-                {
+                if let value = expected.needsInput, (observed.needsInput ?? false) != value {
                     failures.append(
-                        "wave[\(index)].limited_by "
-                            + "\(String(describing: observed.limitingFactors)) != \(value)"
-                    )
+                        "row[\(index)].needs_input \(String(describing: observed.needsInput)) != \(value)")
                 }
             }
         }
-        if let expected = assertion.expectedCacheAvailable,
-            observations.contains(where: { $0.cacheAvailable != expected })
-                || (observations.isEmpty && !calls.isEmpty)
-        {
-            failures.append(
-                "cache available values \(observations.map(\.cacheAvailable)) "
-                    + "do not all equal \(expected)"
-            )
-        }
 
-        let executionWaveSummary = executionWaves.map { wave in
-            "wave=\(wave.wave.map(String.init) ?? "nil")"
-                + ",remote=\(wave.remoteJobs.map(String.init) ?? "nil")"
-                + ",slots=\(wave.effectiveLocalSlots.map(String.init) ?? "nil")"
-                + ",subwaves=\(wave.localSubwaves.map { String(describing: $0) } ?? "nil")"
-                + ",limitedBy=\(wave.limitingFactors.map { String(describing: $0) } ?? "nil")"
-        }
         let summary =
-            "spawnBatch calls=\(calls.count), jobs=\(orderedIds), "
-            + "succeeded=\(succeeded), failed=\(failed), "
-            + "maxParallel=\(observations.map(\.maxParallel)), "
-            + "aggregateStatus=\(observations.map(\.aggregateStatus)), "
-            + "childModels=\(childRows.map(\.model)), "
-            + "executionWaves=[\(executionWaveSummary.joined(separator: " | "))], "
-            + "cacheAvailable=\(observations.map(\.cacheAvailable))"
+            "spawnWave calls=\(calls.count), targets=\(targets), "
+            + "succeeded=\(succeeded), failed=\(failed), waveSizes=\(waveSizes), "
+            + "childModels=\(rows.map(\.model))"
         if failures.isEmpty {
             return (true, "\(summary) — ok")
         }
@@ -1631,7 +1957,7 @@ extension EvalRunner {
 
     /// Post-run SQL check against the eval agent's database, through the
     /// same bridge the `db_*` tools write through.
-    private static func scoreDbState(
+    static func scoreDbState(
         _ assertion: EvalCase.AgentLoopExpectations.DbStateAssertion,
         agentId: UUID?
     ) -> (passed: Bool, note: String) {

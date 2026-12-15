@@ -58,27 +58,11 @@ final class StreamingDeltaProcessor {
     private var lastFlushTime = Date()
     private var syncCount = 0
 
-    /// Watches revealed content for a phrase-repetition collapse. Fed from
-    /// `appendContent` so it sees exactly what the user sees, in order.
-    private var repetitionDetector = StreamRepetitionDetector()
-
-    /// True once the streamed content has collapsed into a repetition loop.
-    /// The stream consumer polls this and cuts the turn short rather than
-    /// letting the model spend its whole output budget on one sentence
-    /// (osaurus#2439). Latches once set.
-    var hasDetectedRepetitionLoop: Bool { repetitionDetector.hasDetectedLoop }
-
-    /// The repeated phrase that tripped the detector, for the model-facing
-    /// notice. Nil until `hasDetectedRepetitionLoop` is true.
-    var repeatedPhrase: String? { repetitionDetector.repeatedPhrase }
-
-    /// Continuation resumed by `pacingTick` the first time it observes
-    /// an empty `deltaBuffer` after `finalize()` started awaiting. Lets
-    /// the caller's `await processor.finalize()` block until the smooth
-    /// streaming tail has fully typed out — without this, the processor
-    /// deallocates the moment `send()` returns and the residual buffer
-    /// is silently dropped.
-    private var pacingDoneContinuation: CheckedContinuation<Void, Never>?
+    /// Both the engine-completion relay and the stream consumer can finalize
+    /// the same tail. MainActor methods are reentrant across the await, so
+    /// retain every waiter: replacing a single continuation strands the
+    /// earlier caller and leaves Chat's Stop control active after generation.
+    private var pacingDoneContinuations: [CheckedContinuation<Void, Never>] = []
 
     /// Paced-reveal state. When `smoothStreamingEnabled` is on, incoming
     /// deltas accumulate in `deltaBuffer` but are revealed to the UI at a
@@ -93,24 +77,22 @@ final class StreamingDeltaProcessor {
     /// destroyed mid-stream leaves no live run-loop timer behind.
     var pacingTimer: Timer?
 
-    /// User-facing reveal rate floor. ~12 chars per 16ms ≈ 750 chars/s ≈
-    /// ~180 tok/s display rate. Fast enough not to drag, slow enough that
-    /// the fade-in is perceptible. Per-tick chunk size scales up
-    /// adaptively when the pending buffer is large (see `pacingTick`).
+    /// User-facing reveal rate floor. ~28 chars per 16ms ≈ 1,750 chars/s ≈
+    /// ~440 tok/s display rate so high-throughput speculative / MoE models
+    /// do not build artificial lag while preserving smooth reveal.
     private static let pacingTickInterval: TimeInterval = 0.016
-    private static let pacingCharsPerTick: Int = 12
+    private static let pacingCharsPerTick: Int = 28
 
-    /// Number of pacing ticks (~16ms each) we aim to drain a fully-arrived
-    /// burst over. 60 ticks ≈ 1 second. Smaller bursts paced at the
-    /// natural floor rate finish sooner; larger ones accelerate to stay
-    /// within this window. Tuned so that even a 4000-char response after
-    /// finalize() drains in roughly 1s without feeling rushed.
-    private static let pacingDrainTicks: Int = 60
+    /// Number of pacing ticks (~16ms each) we aim to drain a burst over.
+    /// 15 ticks ≈ 240ms so `finalize()` never stalls turn completion or tool
+    /// execution for seconds after generation finishes.
+    private static let pacingDrainTicks: Int = 15
 
-    /// Reads `chatSmoothStreamingEnabled` from `UserDefaults` (default
-    /// true). Cheap to re-read per delta — `UserDefaults.bool(forKey:)`
-    /// is an in-memory dictionary lookup.
-    private var smoothStreamingEnabled: Bool {
+    /// Cached per-turn snapshot of `chatSmoothStreamingEnabled` (default true),
+    /// refreshed in `init` and `reset(turn:)` instead of querying UserDefaults on every delta.
+    private var smoothStreamingEnabled: Bool
+
+    private static func readSmoothStreamingEnabled() -> Bool {
         UserDefaults.standard.object(forKey: "chatSmoothStreamingEnabled") as? Bool ?? true
     }
 
@@ -122,6 +104,7 @@ final class StreamingDeltaProcessor {
     ) {
         self.turn = turn
         self.onSync = onSync
+        self.smoothStreamingEnabled = Self.readSmoothStreamingEnabled()
     }
 
     isolated deinit {
@@ -137,6 +120,7 @@ final class StreamingDeltaProcessor {
         pacingTimer = nil
         flushTimer?.invalidate()
         flushTimer = nil
+        for continuation in pacingDoneContinuations { continuation.resume() }
     }
 
     // MARK: - Public API
@@ -183,6 +167,10 @@ final class StreamingDeltaProcessor {
     /// happens here, so partial `<think>` fragments cannot leak.
     func receiveReasoning(_ text: String) {
         guard !text.isEmpty else { return }
+        // A later reasoning phase must not be closed by an older visible
+        // delta still sitting in the smooth-reveal buffer. Preserve channel
+        // order before starting that new phase.
+        flush()
         appendThinking(text)
         let now = Date()
         syncIfNeeded(now: now)
@@ -226,7 +214,7 @@ final class StreamingDeltaProcessor {
                 // resumes us. The processor stays alive for the duration
                 // because the surrounding `send(...)` is awaiting.
                 await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    self.pacingDoneContinuation = continuation
+                    self.pacingDoneContinuations.append(continuation)
                 }
             }
         } else if pendingCount > 0 {
@@ -237,11 +225,23 @@ final class StreamingDeltaProcessor {
         syncToTurn()
     }
 
+    /// Finish an interrupted/erroring consumer without leaving scheduled
+    /// reveal work writing into a finalized turn. Every received character
+    /// is retained; only the decorative pacing delay is skipped.
+    func finishImmediately() {
+        flush()
+        stopPacingTimer()
+        resumePacingDoneIfNeeded()
+        syncToTurn()
+    }
+
     /// Reset for a new streaming session with a new turn.
     func reset(turn: ChatTurn) {
         invalidateTimer()
         stopPacingTimer()
+        resumePacingDoneIfNeeded()
         self.turn = turn
+        self.smoothStreamingEnabled = Self.readSmoothStreamingEnabled()
         clearBuffer()
         contentLength = 0
         thinkingLength = 0
@@ -279,9 +279,9 @@ final class StreamingDeltaProcessor {
     }
 
     private func resumePacingDoneIfNeeded() {
-        guard let cont = pacingDoneContinuation else { return }
-        pacingDoneContinuation = nil
-        cont.resume()
+        let continuations = pacingDoneContinuations
+        pacingDoneContinuations.removeAll()
+        for continuation in continuations { continuation.resume() }
     }
 
     /// Drain a chunk from the head of `deltaBuffer` into the turn + push
@@ -343,7 +343,6 @@ final class StreamingDeltaProcessor {
         turn.appendContent(s)
         contentLength += s.count
         hasPendingContent = true
-        repetitionDetector.feed(s)
     }
 
     private func appendThinking(_ s: String) {

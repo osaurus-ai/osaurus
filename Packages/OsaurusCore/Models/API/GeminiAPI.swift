@@ -218,15 +218,58 @@ struct GeminiSafetySetting: Codable, Sendable {
 
 // MARK: - Generation Config
 
-/// Gemini image generation configuration (aspect ratio, resolution)
-struct GeminiImageConfig: Codable, Sendable {
+/// Gemini `generationConfig.responseFormat.image` output format configuration (`v1beta`).
+struct GeminiImageResponseFormat: Codable, Sendable, Equatable {
+    /// Official `v1beta` enum values: `"IMAGE_PNG"`, `"IMAGE_JPEG"`.
+    let mimeType: String?
+
+    init(mimeType: String? = nil) {
+        self.mimeType = mimeType
+    }
+}
+
+/// Gemini `generationConfig.responseFormat` (`v1beta` `ResponseFormatConfig`).
+struct GeminiResponseFormatConfig: Codable, Sendable, Equatable {
+    let image: GeminiImageResponseFormat?
+
+    init(image: GeminiImageResponseFormat? = nil) {
+        self.image = image
+    }
+}
+
+/// Gemini image generation configuration (`v1beta` `ImageConfig`: aspect ratio, resolution, background, task).
+struct GeminiImageConfig: Codable, Sendable, Equatable {
     let aspectRatio: String?  // "1:1","1:4","1:8","2:3","3:2","3:4","4:1","4:3","4:5","5:4","8:1","9:16","16:9","21:9"
-    // "1K"/"2K"/"4K" are confirmed wire literals (uppercase K required).
+    // "1K"/"2K"/"4K"/"8K" are confirmed wire literals (uppercase K required),
+    // and Nano Banana 3 also accepts custom "WIDTHxHEIGHT" pixel dimensions.
     // The 0.5K tier (Gemini 3.1 Flash Image only) is documented in prose as
     // "512px (0.5K)" but no official example shows its exact literal; we
     // send the picker segment id "512px" unchanged. If the API rejects it,
     // re-verify against the current image-generation docs before renaming.
-    let imageSize: String?  // "512px", "1K", "2K", "4K"
+    let imageSize: String?  // "512px", "1K", "2K", "4K", "8K", or "WIDTHxHEIGHT"
+    /// Background mode for Nano Banana 3 (`"AUTO"`, `"OPAQUE"`, `"TRANSPARENT"`).
+    let background: String?
+    /// Specialized workflow task for Nano Banana 3 (`"UPSCALE"`, `"SVG_LAYERING"`).
+    let task: String?
+
+    init(
+        aspectRatio: String? = nil,
+        imageSize: String? = nil,
+        background: String? = nil,
+        task: String? = nil
+    ) {
+        self.aspectRatio = aspectRatio
+        self.imageSize = imageSize
+        self.background = background
+        self.task = task
+    }
+}
+
+/// Gemini `generationConfig.thinkingConfig`. Exactly one of the two fields
+/// is set, matching the model family's documented control.
+struct GeminiThinkingConfig: Codable, Sendable, Equatable {
+    var thinkingLevel: String? = nil
+    var thinkingBudget: Int? = nil
 }
 
 /// Gemini generation configuration
@@ -243,6 +286,15 @@ struct GeminiGenerationConfig: Codable, Sendable {
     /// `"application/json"` for JSON mode (maps OpenAI
     /// `response_format: {type: json_object}`).
     var responseMimeType: String? = nil
+    /// JSON Schema the response must satisfy (maps OpenAI
+    /// `response_format: {type: json_schema}`).
+    var responseJsonSchema: JSONValue? = nil
+    /// Per-modality output format (`v1beta` `ResponseFormatConfig`).
+    var responseFormat: GeminiResponseFormatConfig? = nil
+    /// Thinking control. Gemini 3 models take `thinkingLevel`; Gemini 2.5
+    /// models take a `thinkingBudget` token count. See
+    /// `GeminiReasoningContract`.
+    var thinkingConfig: GeminiThinkingConfig? = nil
 }
 
 // MARK: - Response Models
@@ -265,6 +317,26 @@ struct GeminiUsageMetadata: Codable, Sendable {
     let promptTokenCount: Int?
     let candidatesTokenCount: Int?
     let totalTokenCount: Int?
+    /// Tokens of the prompt served from Gemini's implicit (or explicit)
+    /// context cache at the discounted rate; subset of `promptTokenCount`.
+    /// Absent when nothing was cached.
+    var cachedContentTokenCount: Int? = nil
+    /// Reasoning tokens for thinking models; not part of `candidatesTokenCount`.
+    var thoughtsTokenCount: Int? = nil
+
+    init(
+        promptTokenCount: Int?,
+        candidatesTokenCount: Int?,
+        totalTokenCount: Int?,
+        cachedContentTokenCount: Int? = nil,
+        thoughtsTokenCount: Int? = nil
+    ) {
+        self.promptTokenCount = promptTokenCount
+        self.candidatesTokenCount = candidatesTokenCount
+        self.totalTokenCount = totalTokenCount
+        self.cachedContentTokenCount = cachedContentTokenCount
+        self.thoughtsTokenCount = thoughtsTokenCount
+    }
 }
 
 // MARK: - Error Response

@@ -1,0 +1,92 @@
+{
+  "id": "picking-a-model",
+  "title": "Picking a Model",
+  "summary": "Choose where your AI runs and which AI writes your answers.",
+  "icon": "cpu",
+  "minutes": 3,
+  "accomplishment": "You know how to pick the right model.",
+  "steps": [
+    {
+      "id": "picker",
+      "title": "Meet the model picker",
+      "body": "The model picker in the message box chooses the AI that answers in this chat. Click it to open it. You'll see **Provider** first and **Model** next to it. Other apps lay these choices out differently, but the ideas are the same.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker",
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "No model is picked yet. Choose one in the model picker to start chatting.",
+          "offer": "osaurusCloud"
+        }
+      ]
+    },
+    {
+      "id": "provider",
+      "title": "Choose where the AI runs",
+      "body": "**Local** models run on this Mac. They're private, work offline and cost nothing per message, but your Mac's memory limits how big they can be. **Osaurus Cloud** and services you connect run bigger models online, so they can be smarter, but your messages leave this Mac.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker.provider",
+      "reveal": "modelPicker",
+      "notes": [
+        {
+          "when": { "any": [{ "model": "local" }, { "model": "foundation" }] },
+          "tone": "info",
+          "text": "This chat runs on this Mac, so your messages never leave it."
+        },
+        {
+          "when": { "all": [{ "model": "osaurusCloud" }, { "not": { "model": "encrypted" } }] },
+          "tone": "info",
+          "text": "This chat runs in Osaurus Cloud. It's powerful, and your messages are sent online to be answered."
+        },
+        {
+          "when": { "model": "encrypted" },
+          "tone": "info",
+          "text": "This chat runs in Osaurus Cloud, encrypted, so only you can read it."
+        },
+        {
+          "when": { "all": [{ "model": "remote" }, { "not": { "model": "osaurusCloud" } }] },
+          "tone": "info",
+          "text": "This chat uses a service you connected. Your messages go to that company to be answered."
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "title": "Choose the model",
+      "body": "A model is the AI that writes the answers. Bigger models usually give better answers but take longer, and on this Mac they need more memory. Smaller ones are quick and fine for simple questions. If you're not sure, start with the one Osaurus picked and change it later.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker.model",
+      "reveal": "modelPicker",
+      "notes": [
+        {
+          "when": { "model": "smallLocal" },
+          "tone": "info",
+          "text": "This model is small, so it's quick but can miss details. A bigger one gives better answers on longer tasks.",
+          "offer": "largestLocal"
+        },
+        {
+          "when": { "model": "foundation" },
+          "tone": "info",
+          "text": "This is Apple's built-in model. It's private and quick, but small, so it can miss details on longer tasks.",
+          "offer": "osaurusCloud"
+        }
+      ]
+    },
+    {
+      "id": "download",
+      "title": "Download a model for this Mac",
+      "body": "A model on this Mac works offline and keeps everything private. In **Models**, a star marks the best fit for your Mac. Click **Download** on one, or click **Skip** to keep using the cloud.",
+      "go": "models",
+      "highlight": "lessons.recommendedModel",
+      "completeWhen": { "has": "localModels" }
+    },
+    {
+      "id": "switch",
+      "title": "Switch models any time",
+      "body": "Each chat remembers the model you picked for it. If an answer isn't good enough, try another one in the model picker. To change how long a model thinks before it answers, take the Choosing Effort lesson next.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker"
+    }
+  ]
+}

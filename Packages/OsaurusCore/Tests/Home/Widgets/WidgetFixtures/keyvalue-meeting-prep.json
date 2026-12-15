@@ -1,0 +1,39 @@
+{
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "found": {"type": "boolean"},
+      "title": {"type": "string"},
+      "starts_at": {"type": "string"},
+      "attendees": {"type": "array", "items": {"type": "string"}}
+    }
+  },
+  "widget": {
+    "id": "next",
+    "title": "Next meeting",
+    "icon": "calendar",
+    "size": "half",
+    "catalog": "osaurus.home/1",
+    "components": [
+      {"id": "root", "component": "Column", "children": ["details", "none"]},
+      {
+        "id": "details",
+        "component": "KeyValue",
+        "visible": {"@path": "/found"},
+        "items": [
+          {"label": "Meeting", "value": {"@path": "/title"}},
+          {"label": "Starts", "value": {"@call": "formatDate", "value": {"@path": "/starts_at"}, "style": "time"}},
+          {"label": "With", "value": {"@path": "/attendees"}}
+        ]
+      },
+      {
+        "id": "none",
+        "component": "Text",
+        "style": "caption",
+        "visible": {"@call": "not", "value": {"@path": "/found"}},
+        "text": "No meeting coming up."
+      }
+    ],
+    "sample": {"found": true, "title": "Design review", "starts_at": "2026-12-02T15:00:00Z", "attendees": ["Ada", "Grace"]}
+  }
+}

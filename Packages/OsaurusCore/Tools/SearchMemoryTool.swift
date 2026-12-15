@@ -152,74 +152,63 @@ final class SearchMemoryTool: OsaurusTool, @unchecked Sendable {
         let agentId = args["agent_id"] as? String
         let topK = max(1, min(50, ArgumentCoercion.int(args["top_k"]) ?? 10))
 
-        let text: String
-        switch scope {
-        case "pinned":
-            text = await searchPinned(query: query, agentId: agentId, topK: topK)
-        case "episodes":
-            text = await searchEpisodes(query: query, agentId: agentId, topK: topK)
-        case "transcript":
-            let days = max(1, min(3650, ArgumentCoercion.int(args["days"]) ?? 365))
-            text = await searchTranscript(query: query, agentId: agentId, days: days, topK: topK)
-        default:
+        guard let memoryScope = MemorySearchScope(rawValue: scope) else {
             return ToolEnvelope.failure(
                 kind: .invalidArgs,
                 message: "Unknown scope `\(scope)`.",
                 tool: name
             )
         }
+        let days = max(1, min(3650, ArgumentCoercion.int(args["days"]) ?? 365))
+        let hits = await MemoryCoordinator.shared.search(
+            MemorySearchRequest(scope: memoryScope, query: query, agentId: agentId, days: days, topK: topK)
+        )
+        let builtIn = hits.filter { $0.kind != .external }
+        var text: String
+        switch memoryScope {
+        case .pinned: text = Self.renderPinned(builtIn, query: query)
+        case .episodes: text = Self.renderEpisodes(builtIn, query: query)
+        case .transcript: text = Self.renderTranscript(builtIn, query: query, days: days)
+        }
+        for hit in hits where hit.kind == .external {
+            text += "\n\nFrom \(hit.source ?? "external memory"):\n\(hit.content)"
+        }
         return ToolEnvelope.success(tool: name, text: text)
     }
 
-    private func searchPinned(query: String, agentId: String?, topK: Int) async -> String {
-        let facts = await MemorySearchService.shared.searchPinnedFacts(
-            query: query,
-            agentId: agentId,
-            topK: topK
-        )
+    private static func renderPinned(_ facts: [MemorySearchHit], query: String) -> String {
         if facts.isEmpty { return "No pinned facts match '\(query)'." }
         var out = "Found \(facts.count) pinned fact(s):\n\n"
         for fact in facts {
-            out += "- \(fact.content) (salience: \(String(format: "%.2f", fact.salience)))\n"
+            out += "- \(fact.content) (salience: \(String(format: "%.2f", fact.salience ?? 0)))\n"
         }
         return out
     }
 
-    private func searchEpisodes(query: String, agentId: String?, topK: Int) async -> String {
-        let episodes = await MemorySearchService.shared.searchEpisodes(
-            query: query,
-            agentId: agentId,
-            topK: topK
-        )
+    private static func renderEpisodes(_ episodes: [MemorySearchHit], query: String) -> String {
         if episodes.isEmpty { return "No episodes match '\(query)'." }
         var out = "Found \(episodes.count) episode(s):\n\n"
         for ep in episodes {
-            out += "[\(ep.conversationAt.prefix(10))] \(ep.summary)\n"
-            if !ep.topicsCSV.isEmpty {
-                out += "  topics: \(ep.topicsCSV)\n"
+            out += "[\(ep.date.prefix(10))] \(ep.content)\n"
+            if let topics = ep.topicsCSV, !topics.isEmpty {
+                out += "  topics: \(topics)\n"
             }
-            if !ep.decisions.isEmpty {
-                out += "  decisions: \(ep.decisions.replacingOccurrences(of: "\n", with: "; "))\n"
+            if let decisions = ep.decisions, !decisions.isEmpty {
+                out += "  decisions: \(decisions.replacingOccurrences(of: "\n", with: "; "))\n"
             }
             out += "\n"
         }
         return out
     }
 
-    private func searchTranscript(query: String, agentId: String?, days: Int, topK: Int) async -> String {
-        let turns = await MemorySearchService.shared.searchTranscript(
-            query: query,
-            agentId: agentId,
-            days: days,
-            topK: topK
-        )
+    private static func renderTranscript(_ turns: [MemorySearchHit], query: String, days: Int) -> String {
         if turns.isEmpty {
             return "No transcript turns match '\(query)' in the last \(days) days."
         }
         var out = "Found \(turns.count) transcript excerpt(s):\n\n"
         for turn in turns {
-            let title = turn.conversationTitle ?? "Untitled"
-            out += "[\(turn.createdAt.prefix(19))] \(title) (\(turn.role)):\n"
+            let title = turn.title ?? "Untitled"
+            out += "[\(turn.date.prefix(19))] \(title) (\(turn.role ?? "")):\n"
             let preview = turn.content.prefix(300)
             out += "\(preview)\(turn.content.count > 300 ? "..." : "")\n\n"
         }

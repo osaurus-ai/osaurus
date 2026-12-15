@@ -39,7 +39,6 @@ enum ConfigProviderPresets {
         "gemini": .preset(.google),
         "xai": .preset(.xai),
         "deepseek": .preset(.deepseek),
-        "venice": .preset(.venice),
         "openrouter": .preset(.openrouter),
         "ollama": .preset(.ollama),
         "custom": .preset(.custom),
@@ -51,7 +50,7 @@ enum ConfigProviderPresets {
     /// Canonical list surfaced in schema docs and error messages.
     static let canonicalIds: [String] = [
         "anthropic", "openai", "codex_oauth", "azure_openai", "google",
-        "xai", "deepseek", "venice", "openrouter", "ollama",
+        "xai", "deepseek", "openrouter", "ollama",
         "custom", "osaurus_agent",
     ]
 
@@ -65,8 +64,8 @@ enum ConfigProviderPresets {
     }
 
     /// The provider slice the declarative document manages. Ephemeral
-    /// providers (Bonjour-discovered peer agents and the eval harness's
-    /// in-memory run/judge providers) are memory-only runtime state, not
+    /// providers (the eval harness's in-memory run/judge providers) are
+    /// memory-only runtime state, not
     /// user configuration: they must never be exported, matched for
     /// update, or pruned by a declarative apply.
     @MainActor

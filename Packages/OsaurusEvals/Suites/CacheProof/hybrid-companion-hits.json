@@ -10,7 +10,7 @@
       "followUpTurns": [
         "And why are some tides higher than others?"
       ],
-      "maxTokens": 160,
+      "maxTokens": 1024,
       "minSsmCompanionHitsDelta": 1,
       "requireCompanionOnHybrid": true
     }

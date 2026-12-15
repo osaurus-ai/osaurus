@@ -27,9 +27,8 @@ struct WebSearchToolTests {
         let registry = ToolRegistry.shared
         #expect(registry.registeredToolNames().contains("web_search"))
         #expect(registry.builtInToolNames.contains("web_search"))
-        // Basic orchestrator capability: the Default agent runs
-        // quick lookups itself; only heavy research dispatches to helpers.
-        #expect(ToolRegistry.orchestratorAllowedToolNames.contains("web_search"))
+        // The Orchestrator routes lookups to the Research worker.
+        #expect(!ToolRegistry.orchestratorAllowedToolNames.contains("web_search"))
         #expect(!ToolRegistry.orchestratorExcludedToolNames.contains("web_search"))
     }
 
@@ -38,9 +37,7 @@ struct WebSearchToolTests {
         #expect(registry.registeredToolNames().contains("search_and_extract"))
         // Dynamic: registered but NOT part of the always-loaded baseline.
         #expect(!registry.builtInToolNames.contains("search_and_extract"))
-        // On the orchestrator allowlist so `web_search`'s advertised
-        // discovery→retrieval transition is callable in the Default agent's own loop.
-        #expect(ToolRegistry.orchestratorAllowedToolNames.contains("search_and_extract"))
+        #expect(!ToolRegistry.orchestratorAllowedToolNames.contains("search_and_extract"))
         #expect(!ToolRegistry.orchestratorExcludedToolNames.contains("search_and_extract"))
     }
 
@@ -48,14 +45,20 @@ struct WebSearchToolTests {
         let description = WebSearchTool().description
         #expect(description.contains("does not fetch page bodies"))
         #expect(description.contains("search_and_extract"))
-        #expect(description.contains("tool/search_and_extract"))
+        // The old contract routed through `capabilities_load tool/…` when
+        // retrieval wasn't loaded. `search_and_extract` is now composed into
+        // the schema whenever web search is enabled, so the description must
+        // name the direct transition — a load detour here would send models
+        // to a loader for a tool already in their schema.
+        #expect(!description.contains("capabilities_load"))
+        #expect(description.contains("IS the fetch tool"))
     }
 
     @Test func searchAndExtractContractProvidesPageContent() {
         let tool = SearchAndExtractTool()
         let description = tool.description
-        #expect(description.contains("actual page text or data"))
-        #expect(description.contains("pass the selected result's URL"))
+        #expect(description.contains("page text or data"))
+        #expect(description.contains("pass the chosen result's URL"))
         guard case .object(let root)? = tool.parameters,
             case .object(let properties)? = root["properties"]
         else {
@@ -316,7 +319,11 @@ struct WebSearchToolTests {
         )
         let names = Set(tools.map { $0.function.name })
         #expect(names.contains("web_search"))
-        #expect(!names.contains("search_and_extract"))
+        // Retrieval rides along with discovery now: web-enabled agents get
+        // `search_and_extract` on turn 1 instead of a capabilities_load
+        // round-trip. The old expectation pinned the lean baseline that left
+        // models looping `web_search` rephrases or hallucinating `web_fetch`.
+        #expect(names.contains("search_and_extract"))
     }
 
     @Test func chartAndWebExposeRetrievalOnTheFirstTurn() {

@@ -108,6 +108,23 @@ struct ExperimentProfileTests {
         #expect(off.isBaseline)
     }
 
+    @Test func codingProfilesDecodeAndTrackTheirAxes() throws {
+        let profiles = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Profiles")
+        let cap = try ExperimentProfile.load(from: profiles.appendingPathComponent("coding-max-output-32k.json"))
+        #expect(cap.resolvedFeatureVector == ["agentMaxOutputTokens=32768"])
+        #expect(cap.experiment.agentMaxOutputTokens == 32768)
+        #expect(!cap.isBaseline)
+        let lean = try ExperimentProfile.load(from: profiles.appendingPathComponent("coding-defer-noncoding-tools.json"))
+        #expect(lean.validationErrors().isEmpty)
+        #expect(lean.profileHash != cap.profileHash)
+        #expect(lean.resolvedFeatureVector == [
+            "deferTool=search_and_extract", "deferTool=share_artifact", "deferTool=web_search",
+        ])
+        #expect(!ExperimentProfile(name: "zero-cap", agentMaxOutputTokens: 0).validationErrors().isEmpty)
+    }
+
     @Test func manifestReplacementProfileIsNowValid() {
         // The exact paginated capabilities_discover list mode replaced the
         // manifest-protection rule: dropping enabledManifest must validate

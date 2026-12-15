@@ -51,6 +51,11 @@ public enum ToolEnvelope {
         /// User clicked "Deny" on an interactive approval prompt.
         /// Distinct from `rejected` (configured policy refusal).
         case userDenied = "user_denied"
+        /// A macOS privacy permission (Calendar, Contacts, Automation, Full
+        /// Disk Access, …) the tool needs is not granted. Not retryable
+        /// until the user changes it in System Settings; the message names
+        /// the exact permission and pane.
+        case permissionDenied = "permission_denied"
     }
 
     // MARK: - Construction
@@ -96,6 +101,29 @@ public enum ToolEnvelope {
             }
         }
         return encodeOrFallbackFailure(dict, kind: kind, message: message)
+    }
+
+    /// The paired result for a batch call that never ran because an earlier
+    /// call in the same batch failed its permission gate. Marked, so the
+    /// earlier failure decides whether the run stops: when it alone would
+    /// have let the model correct course, a skip must not end the run with
+    /// itself as the cause.
+    public static func skippedAfterBatchRejection(tool: String) -> String {
+        failure(
+            kind: .rejected,
+            message: "Skipped: an earlier tool call in this batch was rejected, so this call did not run.",
+            tool: tool,
+            metadata: [skippedAfterBatchRejectionKey: true]
+        )
+    }
+
+    static let skippedAfterBatchRejectionKey = "skipped_after_rejection"
+
+    public static func isSkippedAfterBatchRejection(_ result: String) -> Bool {
+        guard let data = result.data(using: .utf8),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        return object[skippedAfterBatchRejectionKey] as? Bool == true
     }
 
     /// Build a success envelope around a structured `result` payload.
@@ -165,7 +193,9 @@ public enum ToolEnvelope {
     public static let truncatedListingWarning =
         "Listing truncated; entries are incomplete. To find a specific file by name, call "
         + "`file_search` with `target:\"files\"` and a token from the name — do not conclude a "
-        + "file is absent from this partial list."
+        + "file is absent from this partial list. To enumerate or count every file, call "
+        + "`file_search` with `target:\"files\"`, `pattern:\"*\"`, `max_results:500` and page with "
+        + "`offset` (the result reports `total` and `next_offset`)."
 
     /// Build a filename-search success envelope: the same structured,
     /// actionable `entries[]` shape as `listing` (so the model copies a
@@ -179,15 +209,24 @@ public enum ToolEnvelope {
         query: String,
         entries: [[String: Any]],
         truncated: Bool,
-        warnings: [String]? = nil
+        warnings: [String]? = nil,
+        total: Int? = nil,
+        offset: Int? = nil,
+        nextOffset: Int? = nil
     ) -> String {
-        let result: [String: Any] = [
+        var result: [String: Any] = [
             "kind": "search",
             "query": query,
             "entries": entries,
             "match_count": entries.count,
             "truncated": truncated,
         ]
+        // Paging contract (files mode): `total` matches under the walk,
+        // this page's `offset`, and `next_offset` when more remain — the
+        // same total/returned/next_offset shape `list_knowledge` reports.
+        if let total { result["total"] = total }
+        if let offset { result["offset"] = offset }
+        if let nextOffset { result["next_offset"] = nextOffset }
         return success(tool: tool, result: result, warnings: warnings)
     }
 
@@ -201,9 +240,22 @@ public enum ToolEnvelope {
     ///                                     execution_error)
     ///   - Registry permission NSError  -> `userDenied` (interactive deny)
     ///                                     or `rejected` (policy deny)
+    ///   - `CancellationError`          -> non-retryable `executionError`
+    ///                                     flagged `cancelled`
     ///   - Anything else                -> `executionError` with the
     ///                                     localizedDescription as message
     public static func fromError(_ error: Error, tool: String? = nil) -> String {
+        // A Stop is not a retryable tool fault, and its localizedDescription
+        // ("Swift.CancellationError error 1") is not text for a model or person.
+        if error is CancellationError {
+            return failure(
+                kind: .executionError,
+                message: tool.map { L("Tool '\($0)' was cancelled.") } ?? L("The tool call was cancelled."),
+                tool: tool,
+                retryable: false,
+                metadata: ["cancelled": true]
+            )
+        }
         // Folder tool errors come with rich enum cases — preserve them.
         if let folderErr = error as? FolderToolError {
             switch folderErr {
@@ -222,6 +274,57 @@ public enum ToolEnvelope {
                     field: "path",
                     expected: "relative path under the working folder",
                     tool: tool
+                )
+            case .pathOutsideWorkflowScopes(let path, let absolutePath, let allowed):
+                var seen = Set<String>()
+                let folders = allowed.filter { seen.insert($0).inserted }
+                return failure(
+                    kind: .rejected,
+                    message:
+                        "'\(path)' is outside the folders this workflow may use: "
+                        + folders.joined(separator: ", ") + ". Save into one of them, use a folder the "
+                        + "person picks (a `folder` input), or declare a fixed folder with `declare_folder` and "
+                        + "write to {{folders.<key>}}/<name>.",
+                    field: "path",
+                    expected: "a path inside one of the workflow's folders",
+                    tool: tool,
+                    retryable: false,
+                    metadata: [
+                        WorkflowFolderGrant.needsGrantKey: absolutePath,
+                        WorkflowFolderGrant.accessKey: FolderRequirement.Access.read.rawValue,
+                        "allowed_folders": folders,
+                    ]
+                )
+            case .pathOutsideWorkflowWriteScope(let path, let absolutePath, let writable):
+                var seen = Set<String>()
+                let folders = writable.filter { seen.insert($0).inserted }
+                return failure(
+                    kind: .rejected,
+                    message:
+                        "'\(path)' is in a folder this workflow may only read. It may save only in: "
+                        + folders.joined(separator: ", ") + ". Save the result there (for example a subfolder "
+                        + "the steps already write to), or write it in the run's workspace.",
+                    field: "path",
+                    expected: "a path inside one of the folders the workflow saves to",
+                    tool: tool,
+                    retryable: false,
+                    metadata: [
+                        WorkflowFolderGrant.needsGrantKey: absolutePath,
+                        WorkflowFolderGrant.accessKey: FolderRequirement.Access.write.rawValue,
+                        "writable_folders": folders,
+                    ]
+                )
+            case .replaceDenied(let path, let folder):
+                return failure(
+                    kind: .rejected,
+                    message:
+                        "'\(path)' already exists and the person did not allow this workflow to replace files in "
+                        + "\(folder). Save under a new name instead, or ask them to allow replacing files.",
+                    field: "path",
+                    expected: "a new file name, or the person's approval to replace",
+                    tool: tool,
+                    retryable: false,
+                    metadata: [WorkflowFolderGrant.replaceDeniedKey: folder]
                 )
             case .fileNotFound(let path):
                 return failure(
@@ -254,43 +357,54 @@ public enum ToolEnvelope {
                 )
             case .binaryContent(let path, let ext, let detail):
                 let extLabel = ext.map { " (.\($0))" } ?? ""
-                // Combined mode has no `shell_run` — the fail-forward path
-                // is `file_copy` into the sandbox, then `sandbox_exec`.
-                // Without this the model dead-ends on binaries (observed
-                // live: a PDF-to-PNG request flailed for turns).
-                let combinedMode = ChatExecutionContext.hostReadOnlyScope != nil
-                let pivot =
-                    combinedMode
-                    ? "copy it into the sandbox with `file_copy` (a `/workspace/...` destination), then process it there with `sandbox_exec` (e.g. `unzip`, `pdftotext`, `file`)"
-                    : "pivot to shell_run with an appropriate tool (e.g. `unzip`, `pdftotext`, `file`)"
-                var pivotTail = detail.pivotHint.map { " \($0)" } ?? ""
-                if combinedMode {
-                    pivotTail = pivotTail.replacingOccurrences(
-                        of: "shell_run",
-                        with: "`file_copy` + `sandbox_exec`"
-                    )
+                // A read-only folder strips `shell_run` from the schema, so
+                // the shell pivot is offered only when the turn can call it.
+                // An unscoped surface gates its own tools; keep the pivot.
+                let hasShell = ChatExecutionContext.toolExecutionScope?.permits("shell_run") ?? true
+                var message = detail.explanation(path: path, extLabel: extLabel)
+                if detail.suggestsShellPivot, hasShell {
+                    let pivot = "process it with shell_run and an appropriate tool (e.g. `unzip`, `pdftotext`, `file`)"
+                    let connector: String
+                    if case .unsupportedFormat = detail {
+                        connector = ", or "
+                    } else {
+                        connector = " Instead of retrying, "
+                    }
+                    message += "\(connector)\(pivot)."
+                } else {
+                    message += "."
                 }
+                if let pivotTail = detail.pivotHint(hasShell: hasShell) {
+                    message += " \(pivotTail)"
+                }
+                var metadata: [String: String] = ["readable_formats": WorkspaceFileFormatPolicy.readableFormatsSummary]
+                if let ext { metadata["extension"] = ext }
+                if let family = detail.family { metadata["document_family"] = family.rawValue }
                 return failure(
                     kind: .executionError,
-                    message:
-                        "file_read only supports text. '\(path)' looks like a binary file\(extLabel) — \(pivot) instead of retrying.\(pivotTail)",
+                    message: message,
                     tool: tool,
-                    retryable: false
+                    retryable: false,
+                    metadata: metadata
                 )
             }
         }
 
         // MCP provider errors map to their honest kinds so the model can
-        // branch (retry on timeout, pivot on unavailable) instead of
-        // treating every remote failure as a generic execution error.
+        // branch instead of treating every remote failure as a generic
+        // execution error. A timeout is not retryable: cancellation is
+        // advisory in MCP, so the server may still be running the work and
+        // a blind retry would start it a second time.
         if let mcpErr = error as? MCPProviderError {
             switch mcpErr {
             case .timeout:
                 return failure(
                     kind: .timeout,
-                    message: "MCP provider call timed out.",
+                    message:
+                        "MCP provider call timed out. The server may still be running it, so do not call it "
+                        + "again unless the user asks. Use the provider's own status tool if it has one.",
                     tool: tool,
-                    retryable: true
+                    retryable: false
                 )
             case .notConnected, .providerDisabled, .providerNotFound, .invalidURL:
                 return failure(
@@ -369,11 +483,21 @@ public enum ToolEnvelope {
                     retryable: false
                 )
             case 7:  // missing system permissions
+                var metadata: [String: Any] = [:]
+                if let permission = nserr.userInfo[ToolRegistry.missingPermissionUserInfoKey] as? String {
+                    metadata["permission"] = permission
+                    metadata["system_settings_url"] =
+                        (nserr.userInfo[ToolRegistry.missingPermissionSettingsURLUserInfoKey] as? String) ?? ""
+                    if let outcome = nserr.userInfo[ToolRegistry.missingPermissionOutcomeUserInfoKey] as? String {
+                        metadata["permission_outcome"] = outcome
+                    }
+                }
                 return failure(
-                    kind: .unavailable,
+                    kind: .permissionDenied,
                     message: nserr.localizedDescription,
                     tool: tool,
-                    retryable: false
+                    retryable: false,
+                    metadata: metadata.isEmpty ? nil : metadata
                 )
             default:
                 break
@@ -389,15 +513,11 @@ public enum ToolEnvelope {
 
     // MARK: - Detection
 
-    /// True when `result` looks like a failure envelope (new shape) OR a
-    /// legacy `ToolErrorEnvelope` JSON OR a legacy `[REJECTED]` /
-    /// `[TIMEOUT]` prefix string. Used by UI / accounting code that
-    /// needs to count failures without a full parse.
     /// Leading window used for envelope detection.
     ///
     /// `isError`/`isSuccess` only need the head of the payload: the canonical
-    /// envelope emits `ok`/`error`/`retryable` as leading top-level keys, and
-    /// the `[REJECTED]`/`[TIMEOUT]` tags are prefixes. Tool outputs can be
+    /// envelope emits `ok` as its leading key, and the `[REJECTED]`/`[TIMEOUT]`
+    /// tags are prefixes. Tool outputs can be
     /// hundreds of megabytes (file reads, base64 blobs) and these checks run
     /// on the main-actor registry path, so trimming and scanning the whole
     /// string could hang the UI. Skipping leading whitespace and bounding the
@@ -415,6 +535,24 @@ public enum ToolEnvelope {
         return result[start ..< end]
     }
 
+    /// The value of a leading `"ok"` key, the canonical envelope's first key.
+    /// A success whose payload describes a failure (a failed workflow run's
+    /// `error` and `retryable`, a nested `"ok":false`) is still a success.
+    private static func leadingOK(_ head: Substring) -> Bool? {
+        var rest = head.dropFirst().drop(while: \.isWhitespace)
+        guard rest.hasPrefix("\"ok\"") else { return nil }
+        rest = rest.dropFirst(4).drop(while: \.isWhitespace)
+        guard rest.first == ":" else { return nil }
+        rest = rest.dropFirst().drop(while: \.isWhitespace)
+        if rest.hasPrefix("true") { return true }
+        if rest.hasPrefix("false") { return false }
+        return nil
+    }
+
+    /// True when `result` looks like a failure envelope (new shape) OR a
+    /// legacy `ToolErrorEnvelope` JSON OR a legacy `[REJECTED]` /
+    /// `[TIMEOUT]` prefix string. Used by UI / accounting code that
+    /// needs to count failures without a full parse.
     public static func isError(_ result: String) -> Bool {
         let head = envelopeHead(result)
         if head.isEmpty { return false }
@@ -422,7 +560,8 @@ public enum ToolEnvelope {
             return true
         }
         guard head.first == "{" else { return false }
-        // New envelope: `"ok":false`. Cheap structural sniff before parse.
+        if let ok = leadingOK(head) { return !ok }
+        // Envelopes from other emitters may not lead with `ok`.
         if head.contains("\"ok\":false") || head.contains("\"ok\": false") {
             return true
         }
@@ -438,6 +577,7 @@ public enum ToolEnvelope {
     public static func isSuccess(_ result: String) -> Bool {
         let head = envelopeHead(result)
         guard head.first == "{" else { return false }
+        if let ok = leadingOK(head) { return ok }
         return head.contains("\"ok\":true") || head.contains("\"ok\": true")
     }
 
@@ -452,6 +592,17 @@ public enum ToolEnvelope {
             let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
         return dict["result"]
+    }
+
+    /// The `warnings` array of a success envelope (empty when absent or
+    /// unparseable). Lets a re-labelling bridge carry model-facing notes
+    /// (relaxed-match quotes, dry-run PREVIEW ONLY) across tool names.
+    public static func warnings(_ result: String) -> [String] {
+        guard isSuccess(result),
+            let data = result.data(using: .utf8),
+            let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return [] }
+        return dict["warnings"] as? [String] ?? []
     }
 
     /// Extract a structured `result` payload from either a success envelope
@@ -480,11 +631,18 @@ public enum ToolEnvelope {
         return result
     }
 
+    /// A parsed envelope encoded the way this type writes it, or nil when
+    /// `envelope` has no `ok` marker.
+    static func encode(envelope: [String: Any]) -> String? {
+        guard let ok = envelope["ok"] as? Bool else { return nil }
+        return canonicalJSONLeadingOK(envelope, ok: ok)
+    }
+
     // MARK: - Internals
 
     private static func defaultRetryable(for kind: Kind) -> Bool {
         switch kind {
-        case .rejected, .toolNotFound, .userDenied, .notFound: return false
+        case .rejected, .toolNotFound, .userDenied, .notFound, .permissionDenied: return false
         case .invalidArgs, .timeout, .executionError, .unavailable: return true
         }
     }
@@ -504,7 +662,7 @@ public enum ToolEnvelope {
         rest.removeValue(forKey: "ok")
         guard
             let data = try? JSONSerialization.data(
-                withJSONObject: rest,
+                withJSONObject: JSONCanonicalization.shortestFractions(rest),
                 options: .osaurusCanonical
             ),
             let restJSON = String(data: data, encoding: .utf8)

@@ -1,0 +1,22 @@
+{
+  "id": "browseruse-webkit.disabled-submit",
+  "domain": "subagent",
+  "label": "BrowserUse (WebKit) • a submit button that unlocks after the form is valid",
+  "query": "Open {base}disabled-submit.html and subscribe ada@example.com to the newsletter, agreeing to the terms.",
+  "notes": "LIVE, real WebKit. Subscribe starts disabled and enables only after a valid email and the terms check box. The page view marks it disabled; the model has to fill both first. Scored by the page's result line.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use_webkit",
+      "maxSteps": 10,
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "probes": [
+        { "expression": "document.getElementById('result').textContent", "equals": "Subscribed ada@example.com" },
+        { "expression": "String(document.getElementById('terms').checked)", "equals": "true" }
+      ],
+      "expectVerbsInOrder": ["navigate", "type"]
+    }
+  }
+}

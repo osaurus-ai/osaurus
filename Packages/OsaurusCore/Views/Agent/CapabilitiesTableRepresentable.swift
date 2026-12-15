@@ -29,6 +29,18 @@ enum CapabilitySection: Hashable {
     case main
 }
 
+/// Trailing status badge on a group header (e.g. "Permission needed" on an
+/// Apple app whose macOS grant is missing). Tapping it fires
+/// `onGroupStatusTap(groupId)` when `isActionable`.
+struct CapabilityGroupStatus: Equatable {
+    let text: String
+    let icon: String
+    let isWarning: Bool
+    let isActionable: Bool
+    /// Tooltip / accessibility hint.
+    let detail: String
+}
+
 /// Flattened row model for the unified capabilities list.
 enum CapabilityRow: Equatable, Identifiable {
     case groupHeader(
@@ -37,7 +49,8 @@ enum CapabilityRow: Equatable, Identifiable {
         icon: String,
         enabledCount: Int,
         totalCount: Int,
-        isExpanded: Bool
+        isExpanded: Bool,
+        status: CapabilityGroupStatus?
     )
     case tool(
         id: String,
@@ -45,26 +58,44 @@ enum CapabilityRow: Equatable, Identifiable {
         description: String,
         enabled: Bool,
         availability: ToolAvailability,
-        isAgentRestricted: Bool,
+        /// Non-nil when the row's switch acts on its whole group (built-in
+        /// Apple apps turn on and off per app). Rendered as a small badge
+        /// with this label; the toggle callback still fires per row and the
+        /// host maps it onto the group.
+        groupToggleLabel: String?,
         catalogTokens: Int,
-        estimatedTokens: Int
+        estimatedTokens: Int,
+        /// The agent's policy menu; nil hides it (tool off, draft agent, or
+        /// built-in agent).
+        policy: CapabilityToolPolicy? = nil
     )
 
     var id: String {
         switch self {
-        case .groupHeader(let id, _, _, _, _, _): return "gh-\(id)"
-        case .tool(let id, _, _, _, _, _, _, _): return "tool-\(id)"
+        case .groupHeader(let id, _, _, _, _, _, _): return "gh-\(id)"
+        case .tool(let id, _, _, _, _, _, _, _, _): return "tool-\(id)"
         }
     }
+}
+
+/// A custom agent's own policy for one enabled tool, as the row shows it.
+/// Carried by value so a policy change re-renders the row.
+struct CapabilityToolPolicy: Equatable {
+    let agentId: UUID
+    /// The agent's override; nil is Default.
+    let override: ToolPermissionPolicy?
+    let effective: ToolPermissionPolicy
 }
 
 /// Bundles all per-render context the coordinator needs to configure cells.
 struct CapabilityRenderingContext {
     let theme: ThemeProtocol
+    let isEnabled: Bool
 
     let onToggleGroup: ((String) -> Void)?
     let onEnableAllInGroup: ((String) -> Void)?
     let onDisableAllInGroup: ((String) -> Void)?
+    let onGroupStatusTap: ((String) -> Void)?
 
     let onToggleTool: ((String, Bool) -> Void)?
 }
@@ -73,12 +104,14 @@ struct CapabilityRenderingContext {
 
 struct CapabilitiesTableRepresentable: NSViewRepresentable {
 
+    @Environment(\.isEnabled) private var isEnabled
     let rows: [CapabilityRow]
     let theme: ThemeProtocol
 
     var onToggleGroup: ((String) -> Void)?
     var onEnableAllInGroup: ((String) -> Void)?
     var onDisableAllInGroup: ((String) -> Void)?
+    var onGroupStatusTap: ((String) -> Void)?
 
     var onToggleTool: ((String, Bool) -> Void)?
 
@@ -108,10 +141,12 @@ struct CapabilitiesTableRepresentable: NSViewRepresentable {
 
     private func renderingContext(coordinator: Coordinator) -> CapabilityRenderingContext {
         CapabilityRenderingContext(
-            theme: theme,
+            theme: theme.catalogFamily(48, enabled: isEnabled),
+            isEnabled: isEnabled,
             onToggleGroup: onToggleGroup,
             onEnableAllInGroup: onEnableAllInGroup,
             onDisableAllInGroup: onDisableAllInGroup,
+            onGroupStatusTap: onGroupStatusTap,
             onToggleTool: onToggleTool
         )
     }
@@ -145,7 +180,7 @@ struct CapabilitiesTableRepresentable: NSViewRepresentable {
         sv.autohidesScrollers = true
         sv.drawsBackground = false
         sv.contentView.drawsBackground = false
-        sv.contentInsets = NSEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
+        sv.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         return sv
     }
 }
@@ -227,18 +262,31 @@ extension CapabilitiesTableRepresentable {
             _ rows: [CapabilityRow],
             context: CapabilityRenderingContext
         ) {
+            let appearanceChanged = ctx?.theme.inspectionRevision != context.theme.inspectionRevision
+                || ctx?.theme.renderFingerprint != context.theme.renderFingerprint
+                || ctx?.isEnabled != context.isEnabled
             ctx = context
 
             let newIds = rows.map(\.id)
             let newLookup = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
 
-            if newIds == rowIds, !hasContentChanges(newLookup: newLookup) {
+            if newIds == rowIds, !appearanceChanged, !hasContentChanges(newLookup: newLookup) {
                 return
             }
 
             if newIds == rowIds {
                 rowLookup = newLookup
-                reconfigureVisibleCells()
+                if appearanceChanged, let tableView {
+                    tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rowIds.count))
+                }
+                if appearanceChanged {
+                    // The table may be outside a parent ScrollView's viewport.
+                    // Its retained hosting cells still need the new theme and
+                    // enabled environment, even when visibleRect is empty.
+                    for row in rowIds.indices { reconfigureCell(at: row) }
+                } else {
+                    reconfigureVisibleCells()
+                }
                 return
             }
 
@@ -317,12 +365,14 @@ extension CapabilitiesTableRepresentable {
                     let content = makeHeaderContent(rowData, isHovered: isHovered)
                 else { return }
                 cell.configure(id: rowData.id, content: content)
+                allowAssignedFocusOverflow(cell)
 
             case .tool:
                 guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ToolCell,
                     let content = makeToolContent(rowData, isHovered: isHovered)
                 else { return }
                 cell.configure(id: rowData.id, content: content)
+                allowAssignedFocusOverflow(cell)
             }
         }
 
@@ -335,7 +385,6 @@ extension CapabilitiesTableRepresentable {
             // retained by the diff) versus freshly inserted by the data
             // source.
             let previouslyVisibleIds = Set(visibleRowIndices().map { rowIds[$0] })
-
             rowLookup = newLookup
             rowIds = newIds
 
@@ -355,6 +404,17 @@ extension CapabilitiesTableRepresentable {
             for row in visibleRowIndices() where previouslyVisibleIds.contains(rowIds[row]) {
                 reconfigureCell(at: row)
             }
+        }
+
+        private var focusRequests: [String: (epoch: Int, master: Bool)] = [:]
+        private var focusEpoch = 0
+        private func requestKeyboardFocus(_ id: String, master: Bool) {
+            focusEpoch += 1
+            focusRequests[id] = (focusEpoch, master)
+        }
+        private func allowAssignedFocusOverflow(_ cell: NSView) {
+            cell.clipsToBounds = false
+            for view in cell.subviews { view.clipsToBounds = false }
         }
 
         // MARK: - Reuse Identifiers
@@ -378,21 +438,30 @@ extension CapabilitiesTableRepresentable {
                     let icon,
                     let enabledCount,
                     let totalCount,
-                    let isExpanded
+                    let isExpanded,
+                    let status
                 ) = row, let theme = ctx?.theme
             else { return nil }
             return ThemedContent(
                 theme: theme,
+                isEnabled: ctx?.isEnabled ?? true,
                 content: GroupHeaderCell(
                     name: name,
                     icon: icon,
                     enabledCount: enabledCount,
                     totalCount: totalCount,
                     isExpanded: isExpanded,
+                    status: status,
                     isHovered: isHovered,
+                    showsDivider: rowIds.first != row.id,
                     onToggle: { [weak self] in self?.ctx?.onToggleGroup?(id) },
                     onEnableAll: { [weak self] in self?.ctx?.onEnableAllInGroup?(id) },
-                    onDisableAll: { [weak self] in self?.ctx?.onDisableAllInGroup?(id) }
+                    onDisableAll: { [weak self] in self?.ctx?.onDisableAllInGroup?(id) },
+                    onStatusTap: { [weak self] in self?.ctx?.onGroupStatusTap?(id) },
+                    groupFocusRequest: focusRequests[id]?.master == false ? (focusRequests[id]?.epoch ?? 0) : 0,
+                    masterFocusRequest: focusRequests[id]?.master == true ? (focusRequests[id]?.epoch ?? 0) : 0,
+                    onKeyboardFocusRequest: { [weak self] master in self?.requestKeyboardFocus(id, master: master) },
+                    onKeyboardFocusRestored: { [weak self] in self?.focusRequests.removeValue(forKey: id) }
                 )
             )
         }
@@ -408,25 +477,39 @@ extension CapabilitiesTableRepresentable {
                     let description,
                     let enabled,
                     let availability,
-                    let isAgentRestricted,
+                    let groupToggleLabel,
                     let catalogTokens,
-                    let estimatedTokens
+                    let estimatedTokens,
+                    let policy
                 ) = row, let theme = ctx?.theme
             else { return nil }
             return ThemedContent(
                 theme: theme,
+                isEnabled: ctx?.isEnabled ?? true,
                 content: ToolRowCell(
                     name: name,
                     description: description,
+                    glyph: ToolGlyph.symbol(forToolName: name, description: description),
+                    isFirstInGroup: isFirstInGroup(row.id),
                     enabled: enabled,
                     availability: availability,
-                    isAgentRestricted: isAgentRestricted,
+                    groupToggleLabel: groupToggleLabel,
                     catalogTokens: catalogTokens,
                     estimatedTokens: estimatedTokens,
+                    policy: policy,
                     isHovered: isHovered,
                     onToggle: { [weak self] in self?.ctx?.onToggleTool?(id, enabled) }
                 )
             )
+        }
+
+        /// The first tool under its group header draws a full-width top rule,
+        /// matching the header rule that closes the group below it.
+        private func isFirstInGroup(_ rowId: String) -> Bool {
+            guard let index = rowIds.firstIndex(of: rowId), index > 0,
+                case .groupHeader = rowLookup[rowIds[index - 1]]
+            else { return false }
+            return true
         }
 
         // MARK: - Cell Factory
@@ -444,6 +527,7 @@ extension CapabilitiesTableRepresentable {
                     }()
                 if let content = makeHeaderContent(rowData, isHovered: isHovered) {
                     cell.configure(id: rowData.id, content: content)
+                allowAssignedFocusOverflow(cell)
                 }
                 return cell
 
@@ -455,6 +539,7 @@ extension CapabilitiesTableRepresentable {
                     }()
                 if let content = makeToolContent(rowData, isHovered: isHovered) {
                     cell.configure(id: rowData.id, content: content)
+                allowAssignedFocusOverflow(cell)
                 }
                 return cell
             }
@@ -484,18 +569,24 @@ extension CapabilitiesTableRepresentable {
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard row < rowIds.count, let rowData = rowLookup[rowIds[row]] else { return 44 }
-            return Self.estimatedHeight(for: rowData)
+            guard let theme = ctx?.theme else { return Self.estimatedHeight(for: rowData) }
+            switch rowData {
+            case .groupHeader:
+                return max(theme.settingsRowMinHeight, CapabilityRowMetrics.tileSize + theme.space.s12 * 2)
+            case .tool:
+                let label = theme.assignedLineHeight("component.library.48.label", fallback: 18)
+                let text = theme.assignedLineHeight("component.library.48.text", fallback: 16)
+                return label + theme.space.s2 + text * 2 + theme.space.s10 * 2
+            }
         }
 
         // MARK: - Row Height Estimation
 
         private static func estimatedHeight(for row: CapabilityRow) -> CGFloat {
             switch row {
-            case .groupHeader: return 44
-            // name row (~15) + spacing + 2-line description (~24) + 20pt
-            // vertical padding. The former third line (availability detail)
-            // moved into the tooltip.
-            case .tool: return 62
+            case .groupHeader: return 50
+            // name row + spacing + 2-line description + vertical padding.
+            case .tool: return 72
             }
         }
     }
@@ -507,115 +598,137 @@ extension CapabilitiesTableRepresentable {
 /// nameable type for use with TypedHostingCellView generic parameter.
 struct ThemedContent<C: View>: View {
     let theme: ThemeProtocol
+    var isEnabled = true
     let content: C
 
     var body: some View {
-        content.environment(\.theme, theme)
-    }
+        Group {
+
+        content.environment(\.theme, theme).disabled(!isEnabled)
+    
+        }.environment(\.theme, theme)
+}
 }
 
 // MARK: - Cell SwiftUI Views
 
-/// Group header cell: chevron + icon tile + name, with the assignment
-/// cluster (count badge + tri-state master checkbox) on the trailing edge.
+/// Group header row: disclosure chevron, icon tile and name, then the
+/// group's status, "Turn All On / Off" (while hovered or open) and the
+/// assigned count on the trailing edge. Flat, like a `SettingsGroup` row;
+/// the table's host draws the card.
 struct GroupHeaderCell: View {
     let name: String
     let icon: String
     let enabledCount: Int
     let totalCount: Int
     let isExpanded: Bool
+    var status: CapabilityGroupStatus?
     let isHovered: Bool
+    var showsDivider = false
     let onToggle: () -> Void
     let onEnableAll: () -> Void
     let onDisableAll: () -> Void
+    var onStatusTap: () -> Void = {}
+    var groupFocusRequest = 0
+    var masterFocusRequest = 0
+    var onKeyboardFocusRequest: (Bool) -> Void = { _ in }
+    var onKeyboardFocusRestored: () -> Void = {}
 
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var componentEnabled
+    private var theme: any ThemeProtocol { inheritedTheme.catalogFamily(48, enabled: componentEnabled) }
 
     private var allEnabled: Bool { totalCount > 0 && enabledCount == totalCount }
-    private var noneEnabled: Bool { enabledCount == 0 }
-    private var partialEnabled: Bool { !allEnabled && !noneEnabled }
-
-    /// Tri-state master glyph: filled when every child is on, dashed when some are
-    /// on, empty when all are off. Tap toggles all-or-nothing (mixed -> all on).
-    private var masterIcon: String {
-        if allEnabled { return "checkmark.square.fill" }
-        if partialEnabled { return "minus.square.fill" }
-        return "square"
-    }
-
-    private var masterIconColor: Color {
-        if noneEnabled { return theme.tertiaryText }
-        return theme.accentColor
-    }
+    private var showsBulkAction: Bool { isHovered || isExpanded }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: theme.space.s10) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(theme.tertiaryText)
-                .frame(width: 12)
+                .glyphSize(.micro, weight: .semibold)
+                .foregroundColor(theme.text.tertiary)
+                .frame(width: CapabilityRowMetrics.disclosureWidth)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
 
-            // Rounded-square icon tile — same tile language as the Tools
-            // manager's plugin cards and the Abilities overview cards.
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(isHovered || enabledCount > 0 ? theme.accentColor : theme.secondaryText)
-                .frame(width: 26, height: 26)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(
-                            enabledCount > 0
-                                ? theme.accentColor.opacity(0.12) : theme.inputBackground
-                        )
-                )
+            SettingsIconTile(
+                icon: icon,
+                size: CapabilityRowMetrics.tileSize,
+                tint: enabledCount > 0 ? nil : theme.text.tertiary
+            )
 
             Text(name)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(theme.primaryText)
+                .font(SettingsFont.rowTitle)
+                .foregroundColor(theme.text.primary)
                 .lineLimit(1)
 
-            Spacer()
+            Spacer(minLength: theme.space.s8)
 
-            // Assignment cluster: the badge says how many are on, the
-            // checkbox right next to it acts on exactly that set — trailing
-            // placement keeps the two visually paired.
-            CountBadge(enabled: enabledCount, total: totalCount)
-
-            // Tri-state master toggle. Tap = enable-all when none/some are on,
-            // disable-all when all are on. Acts on the FULL group (registry),
-            // matching the badge, even while search or filters hide rows.
-            Button {
-                if allEnabled {
-                    onDisableAll()
-                } else {
-                    onEnableAll()
-                }
-            } label: {
-                Image(systemName: masterIcon)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(masterIconColor)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
+            if let status {
+                GroupStatusBadge(status: status, onTap: onStatusTap)
             }
-            .buttonStyle(.plain)
-            .help(allEnabled ? Text(localized: "Disable all") : Text(localized: "Enable all"))
-            .accessibilityLabel(
+
+            // All-or-nothing for the FULL group (registry), matching the
+            // count, even while search or filters hide rows. Some on counts
+            // as off, so the first click turns the rest on.
+            Button {
+                if allEnabled { onDisableAll() } else { onEnableAll() }
+            } label: {
+                Text(allEnabled ? L("Turn All Off") : L("Turn All On"))
+            }
+            .assignedSettingsButtonStyle(.tertiary, size: .compact)
+            .assignedBaseKeyboardButton(48, focusRequest: masterFocusRequest,
+                onFocusRequestHandled: onKeyboardFocusRestored) {
+                onKeyboardFocusRequest(true)
+                if allEnabled { onDisableAll() } else { onEnableAll() }
+            }
+            .help(
                 allEnabled
-                    ? Text(localized: "Disable all") : Text(localized: "Enable all")
+                    ? Text(localized: "Turn off every tool in this group")
+                    : Text(localized: "Turn on every tool in this group")
             )
-            .accessibilityAddTraits(allEnabled ? [.isSelected] : [])
+            .opacity(showsBulkAction ? 1 : 0)
+            .allowsHitTesting(showsBulkAction)
+
+            Text(L("\(enabledCount) of \(totalCount)"))
+                .font(SettingsFont.rowDescription)
+                .monospacedDigit()
+                .foregroundColor(enabledCount > 0 ? theme.text.secondary : theme.text.tertiary)
+                .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, theme.space.s16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        // Tap on the row body (outside the master button) toggles expansion only;
-        // the master button has its own hit area for select-all-or-none.
+        // Tap on the row body (outside the button) toggles expansion only.
         .onTapGesture { onToggle() }
-        .modifier(HoverRowStyle(isHovered: isHovered, showAccent: true))
-        // Outer gutter: insets the hover wash from the table edges so the
-        // row content aligns with the header's 24pt gutter.
-        .padding(.horizontal, 12)
+        .assignedBaseKeyboardButton(48, focusRequest: groupFocusRequest,
+            onFocusRequestHandled: onKeyboardFocusRestored) {
+                onKeyboardFocusRequest(false); onToggle()
+            }
+        .background(isHovered ? theme.surface.hover : Color.clear)
+        .overlay(alignment: .top) {
+            if showsDivider { SettingsGroupDivider() }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isExpanded ? Text("Expanded", bundle: .module) : Text("Collapsed", bundle: .module))
+        .accessibilityAction(.default) { if componentEnabled { onToggle() } }
+        .environment(\.theme, theme)
+    }
+}
+
+/// Shared geometry: a tool row's icon starts under its group's name, and
+/// the tool's own text starts after that icon.
+enum CapabilityRowMetrics {
+    static let disclosureWidth: CGFloat = 12
+    static let tileSize: CGFloat = 26
+    static let toolIconSize: CGFloat = 22
+
+    static func toolIndent(_ theme: any ThemeProtocol) -> CGFloat {
+        theme.space.s16 + disclosureWidth + tileSize + theme.space.s10 * 2
+    }
+
+    static func toolTextLeading(_ theme: any ThemeProtocol) -> CGFloat {
+        toolIndent(theme) + toolIconSize + theme.space.s10
     }
 }
 
@@ -627,221 +740,145 @@ struct GroupHeaderCell: View {
 /// the cell. Drawing the switch with shapes sidesteps the AppKit control
 /// entirely, so it renders correctly at any point in the cell lifecycle.
 struct CapabilitySwitch: View {
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme.catalogFamily(48, enabled: inspectionEnabled) }
     let isOn: Bool
     let tint: Color
     var disabled: Bool = false
     let onToggle: () -> Void
 
-    var body: some View {
-        Button(action: { if !disabled { onToggle() } }) {
-            Capsule()
-                .fill(isOn ? tint : Color.primary.opacity(0.2))
-                .frame(width: 26, height: 15)
-                .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 11, height: 11)
-                        .padding(2)
-                        .shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5)
-                }
-                .animation(.easeInOut(duration: 0.15), value: isOn)
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .opacity(disabled ? 0.4 : 1.0)
-        .frame(width: 36)
-    }
+    @ViewBuilder var body: some View {
+        Group {
+
+        Toggle("Enable tool", isOn: Binding(get: { isOn }, set: { _ in onToggle() }))
+            .settingsSwitch().disabled(disabled)
+    
+        }.environment(\.theme, theme)
+}
 }
 
-/// Tool row cell rendered in the NSTableView.
+/// Tool row: an action icon under the group's name, then the tool's name,
+/// badges and description, then the policy menu, token estimate and switch
+/// on the trailing edge, like every other settings row.
 struct ToolRowCell: View {
     let name: String
     let description: String
+    /// SF Symbol for the tool's action (`ToolGlyph`).
+    var glyph: String = ToolGlyph.fallback
+    /// Draws the top rule full width, like the group header rules, instead
+    /// of inset to the text.
+    var isFirstInGroup = false
     let enabled: Bool
     let availability: ToolAvailability
-    let isAgentRestricted: Bool
+    let groupToggleLabel: String?
     let catalogTokens: Int
     let estimatedTokens: Int
+    var policy: CapabilityToolPolicy? = nil
     let isHovered: Bool
     let onToggle: () -> Void
 
-    @Environment(\.theme) private var theme
-
-    private var nameColor: Color {
-        if isAgentRestricted { return theme.tertiaryText }
-        return enabled ? theme.primaryText : theme.secondaryText
-    }
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme.catalogFamily(48, enabled: inspectionEnabled) }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: theme.space.s12) {
+            HStack(spacing: theme.space.s10) {
+                LibraryIcon(
+                    symbol: glyph,
+                    tint: enabled ? theme.action.primary.default.background : theme.text.tertiary,
+                    size: CapabilityRowMetrics.toolIconSize
+                )
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    HStack(spacing: theme.space.s6) {
+                        Text(name)
+                            .font(SettingsFont.compactLabel)
+                            .foregroundColor(enabled ? theme.text.primary : theme.text.secondary)
+                            .lineLimit(1)
+                        if let groupToggleLabel {
+                            StatusChip(groupToggleLabel)
+                        }
+                        ToolAvailabilityBadge(availability: availability)
+                    }
+                    Text(description)
+                        .font(SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.tertiary)
+                        .lineLimit(2)
+                }
+            }
+
+            Spacer(minLength: theme.space.s8)
+
+            if let policy, let info = ToolRegistry.shared.policyInfo(for: name, agentId: policy.agentId) {
+                ToolPolicyMenu(toolName: name, info: info, scope: .agent(policy.agentId), onChange: {})
+            }
+
+            Text("~\(catalogTokens) \(L("tokens"))")
+                .font(SettingsFont.monoSmall)
+                .foregroundColor(theme.text.tertiary)
+                .fixedSize()
+                .help(
+                    catalogTokens == estimatedTokens
+                        ? "~\(estimatedTokens) tokens"
+                        : "Catalog: ~\(catalogTokens), Full: ~\(estimatedTokens) tokens"
+                )
+
             CapabilitySwitch(
                 isOn: enabled,
-                tint: theme.accentColor,
-                disabled: isAgentRestricted,
+                tint: theme.action.primary.default.background,
                 onToggle: onToggle
             )
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(name)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(nameColor)
-                        .lineLimit(1)
-
-                    if isAgentRestricted {
-                        SmallCapsuleBadge(text: "Chat Mode only")
-                    }
-
-                    ToolAvailabilityBadge(availability: availability)
-                }
-                Text(description)
-                    .font(.system(size: 10))
-                    .foregroundColor(theme.tertiaryText)
-                    .lineLimit(2)
-            }
-
-            Spacer()
-
-            if !isAgentRestricted {
-                TokenBadge(count: catalogTokens)
-                    .help(
-                        catalogTokens == estimatedTokens
-                            ? "~\(estimatedTokens) tokens"
-                            : "Catalog: ~\(catalogTokens), Full: ~\(estimatedTokens) tokens"
-                    )
-            }
         }
-        .padding(.leading, 32)
-        .padding(.trailing, 12)
-        .padding(.vertical, 10)
+        .padding(.leading, CapabilityRowMetrics.toolIndent(theme))
+        .padding(.trailing, theme.space.s16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if !isAgentRestricted { onToggle() }
+        .onTapGesture { onToggle() }
+        .background(isHovered ? theme.surface.hover : Color.clear)
+        .overlay(alignment: .top) {
+            SettingsGroupDivider()
+                .padding(
+                    .leading,
+                    isFirstInGroup ? 0 : CapabilityRowMetrics.toolTextLeading(theme) - theme.space.s16
+                )
         }
-        .modifier(HoverRowStyle(isHovered: isHovered, showAccent: enabled && !isAgentRestricted))
-        // Outer gutter: matches the group header inset so hover washes and
-        // content share one gutter with the sticky header above.
-        .padding(.horizontal, 12)
-        // The availability detail used to be a third text line on every row;
-        // it's tooltip-only now, keeping the row to name + description.
+        // The availability detail is tooltip-only, keeping the row to name
+        // + description.
         .help(
-            isAgentRestricted
-                ? "Restricted for this agent."
+            groupToggleLabel != nil
+                ? "\(availability.displayDetail) These tools turn on and off together with their app."
                 : availability.displayDetail
         )
+        .environment(\.theme, theme)
     }
 }
 
-// MARK: - Shared Components (Internal to this file)
+/// Trailing status capsule on a group header ("Permission needed"). Acts as
+/// a button when the status is actionable so the fix is one click away.
+private struct GroupStatusBadge: View {
+    let status: CapabilityGroupStatus
+    let onTap: () -> Void
 
-private struct HoverRowStyle: ViewModifier {
-    let isHovered: Bool
-    let showAccent: Bool
-
-    @Environment(\.theme) private var theme
-
-    func body(content: Content) -> some View {
-        content
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isHovered ? theme.secondaryBackground.opacity(0.7) : Color.clear)
-                    .overlay(
-                        isHovered && showAccent
-                            ? RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [theme.accentColor.opacity(0.06), Color.clear],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                            : nil
-                    )
-            )
-            .overlay(
-                isHovered
-                    ? RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    theme.glassEdgeLight.opacity(0.12),
-                                    theme.primaryBorder.opacity(0.08),
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                    : nil
-            )
-    }
-}
-
-private struct TokenBadge: View {
-    let count: Int
-
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme.catalogFamily(48, enabled: inspectionEnabled) }
 
     var body: some View {
-        HStack(spacing: 2) {
-            Text("~\(count)", bundle: .module).font(.system(size: 10, weight: .medium, design: .monospaced))
-            Text("tokens", bundle: .module).font(.system(size: 9)).opacity(0.6)
+        Group {
+
+        Button(action: { if status.isActionable { onTap() } }) {
+            StatusChip(status.text, tone: status.isWarning ? .warning : .neutral, icon: status.icon)
+                .contentShape(Capsule())
         }
-        .foregroundColor(theme.tertiaryText)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(theme.secondaryBackground.opacity(0.5)))
-    }
+        .buttonStyle(.plain)
+        .disabled(!status.isActionable)
+        .help(status.detail)
+        .accessibilityLabel(Text(status.text))
+        .accessibilityHint(Text(status.detail))
+    
+        }.environment(\.theme, theme)
 }
-
-private struct SmallCapsuleBadge: View {
-    let text: String
-    var icon: String? = nil
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: 3) {
-            if let icon = icon {
-                Image(systemName: icon)
-                    .font(.system(size: 7))
-            }
-            Text(text)
-                .font(.system(size: 8, weight: .medium))
-        }
-        .foregroundColor(theme.secondaryText)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        .background(
-            Capsule()
-                .fill(theme.secondaryBackground)
-                .overlay(Capsule().strokeBorder(theme.primaryBorder.opacity(0.1), lineWidth: 1))
-        )
-    }
-}
-
-private struct CountBadge: View {
-    let enabled: Int
-    let total: Int
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Text("\(enabled)/\(total)", bundle: .module)
-            .font(.system(size: 10, weight: .medium))
-            .foregroundColor(enabled > 0 ? theme.accentColor : theme.tertiaryText)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(
-                Capsule()
-                    .fill(enabled > 0 ? theme.accentColor.opacity(0.15) : theme.primaryBackground)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(
-                                enabled > 0 ? theme.accentColor.opacity(0.2) : theme.primaryBorder.opacity(0.1),
-                                lineWidth: 1
-                            )
-                    )
-            )
-    }
 }

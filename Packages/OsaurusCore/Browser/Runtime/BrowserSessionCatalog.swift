@@ -11,8 +11,8 @@
 //
 //  Authentication is represented as an OBSERVED status, never inferred from
 //  cookie presence alone: a service is `signInRequired` when a navigation was
-//  redirected to a login page, `observedSignedIn` once the user completed the
-//  sign-in window (or a page after login loaded), and `unknown` otherwise.
+//  redirected to a login page, `observedSignedIn` once a later page on that
+//  host loaded (the login wall cleared), and `unknown` otherwise.
 //
 
 import Foundation
@@ -23,8 +23,7 @@ public enum BrowserAuthStatus: String, Codable, Sendable, Equatable {
     case unknown
     /// A navigation was redirected to a login page for this host.
     case signInRequired
-    /// The user completed sign-in (via the login window) or a post-login page
-    /// loaded for this host.
+    /// A page on this host loaded after its login wall.
     case observedSignedIn
 
     public var displayLabel: String {

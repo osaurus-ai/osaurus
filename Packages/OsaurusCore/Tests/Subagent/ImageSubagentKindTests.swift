@@ -154,4 +154,75 @@ struct ImageSubagentKindTests {
         let decision = await gen.permission(scope, resolved)
         #expect(decision == .allow)
     }
+
+    /// A workflow step that lists `image` was approved with the workflow, so
+    /// a local job under `.ask` runs without prompting (unattended runs).
+    @Test("workflow-granted local image under .ask → allow without a prompt")
+    func workflowGrantedImageSkipsAskPrompt() async {
+        let lease = await acquireSubagentStoreSandbox("image-permission-workflow")
+        defer { lease.release() }
+        var perms = SubagentPermissionDefaults()
+        perms.setPolicy(.ask, for: SubagentCapabilityRegistry.image.id)
+        SubagentConfigurationStore.save(SubagentConfiguration(permissionDefaults: perms))
+
+        let scope = SubagentScope(
+            sessionId: "s", toolCallId: "t", agentId: Agent.defaultId, workflowGrantedToolNames: ["image"])
+        let resolved = ResolvedModel(name: "test-model", isLocal: true)
+        let gen = ImageSubagentKind(
+            params: ImageTool.buildParams(args: ["prompt": "a cat"], prompt: "a cat"), argumentsJSON: "{}")
+        #expect(await gen.permission(scope, resolved) == .allow)
+        let edit = ImageSubagentKind(
+            params: ImageTool.buildParams(args: ["prompt": "recolor", "source_paths": ["/tmp/a.png"]], prompt: "recolor"),
+            argumentsJSON: "{}")
+        #expect(await edit.permission(scope, resolved) == .allow)
+    }
+
+    @Test("ImageTool parses Nano Banana 3 parameters and builds remote edit/upscale/SVG requests")
+    func imageToolParsesAndBuildsNanoBanana3RemoteRequest() {
+        let params = ImageTool.buildParams(
+            args: [
+                "prompt": "Vector badge",
+                "source_paths": ["/tmp/ref1.png", "/tmp/ref2.png"],
+                "aspect_ratio": "16:9",
+                "resolution": "4K",
+                "background": "transparent",
+                "task": "svg_layering",
+                "thinking_level": "high",
+            ],
+            prompt: "Vector badge"
+        )
+        #expect(params.isEdit)
+        #expect(params.aspectRatio == "16:9")
+        #expect(params.resolution == "4K")
+        #expect(params.background == "transparent")
+        #expect(params.task == "svg_layering")
+        #expect(params.thinkingLevel == "high")
+
+        let provider = RemoteProvider(
+            name: "Google",
+            host: "generativelanguage.googleapis.com",
+            basePath: "/v1beta",
+            authType: .none,
+            providerType: .gemini
+        )
+        let nb3 = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: ["gemini-nano-banana-3"]).first!
+        let sample = MediaSourceImage(data: Data([0x89, 0x50, 0x4E, 0x47]), mimeType: "image/png")
+        let req = ImageSubagentKind.buildRemoteImageRequest(
+            params: params,
+            target: nb3.target,
+            constraints: nb3.constraints,
+            sourceImages: [sample]
+        )
+        #expect(req.aspectRatio == "16:9")
+        #expect(req.resolution == "4K")
+        #expect(req.background == "transparent")
+        #expect(req.task == "svg_layering")
+        #expect(req.thinkingLevel == "high")
+        #expect(req.sourceImages.count == 1)
+        #expect(req.width == nil)
+        #expect(req.height == nil)
+        #expect(req.steps == nil)
+        #expect(req.guidance == nil)
+        #expect(req.seed == nil)
+    }
 }

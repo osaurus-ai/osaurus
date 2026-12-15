@@ -6,10 +6,14 @@
 //  refreshes only when config changes. Eliminates repeated file I/O in views.
 //
 
+import AppKit
 import Foundation
 
 extension Notification.Name {
     static let appConfigurationChanged = Notification.Name("appConfigurationChanged")
+    /// Posted (main queue) when `AppConfiguration.foundationModelAvailable`
+    /// flips, so catalogs that list the `foundation` entry can rebuild.
+    static let foundationModelAvailabilityChanged = Notification.Name("foundationModelAvailabilityChanged")
 }
 
 /// Central cache for configuration - loads from disk once, provides cached access
@@ -26,7 +30,20 @@ public final class AppConfiguration: ObservableObject {
         // model daemon, and the first touch of `shared` happens on the main
         // thread during launch — probe off-main and publish the result.
         self.foundationModelAvailable = false
-        refreshFoundationModelAvailable()
+        refreshFoundationModelAvailable(clearingUnavailableCoreModel: true)
+        // Apple Intelligence can be toggled in System Settings (and the model
+        // finishes downloading) while Osaurus is running. Re-probe whenever
+        // the user comes back so the model picker, the "Use Foundation"
+        // affordances, and the Core Model picker's unavailable hint track
+        // the real state without a relaunch. The runtime router already
+        // reads availability live per request.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in
+                AppConfiguration.shared.refreshFoundationModelAvailable()
+            }
+        }
     }
 
     // MARK: - Public API
@@ -34,6 +51,7 @@ public final class AppConfiguration: ObservableObject {
     public func reloadChatConfig() {
         chatConfig = Self.loadFromDisk()
         NotificationCenter.default.post(name: .appConfigurationChanged, object: nil)
+        refreshFoundationModelAvailable(clearingUnavailableCoreModel: true)
     }
 
     public func updateChatConfig(_ config: ChatConfiguration) {
@@ -42,11 +60,33 @@ public final class AppConfiguration: ObservableObject {
         NotificationCenter.default.post(name: .appConfigurationChanged, object: nil)
     }
 
-    public func refreshFoundationModelAvailable() {
+    /// `clearingUnavailableCoreModel` is only for the load paths: a transient
+    /// `modelNotReady` seen on app activation must not erase the saved choice.
+    public func refreshFoundationModelAvailable(clearingUnavailableCoreModel: Bool = false) {
         Task.detached(priority: .userInitiated) {
             let available = FoundationModelService.isDefaultModelAvailable()
             await MainActor.run {
-                AppConfiguration.shared.foundationModelAvailable = available
+                let appConfig = AppConfiguration.shared
+                // Clear a persisted-but-unrunnable "foundation" core model
+                // here, with the availability probed off-main, instead of in
+                // `loadFromDisk` — that runs inside the lazy `shared`
+                // initializer on the main thread, where the FoundationModels
+                // XPC probe caused multi-second app hangs.
+                if clearingUnavailableCoreModel {
+                    let cleaned = AppConfiguration.clearUnavailableFoundationCoreModel(
+                        appConfig.chatConfig,
+                        isAvailable: available
+                    )
+                    if cleaned != appConfig.chatConfig {
+                        appConfig.updateChatConfig(cleaned)
+                    }
+                }
+                // Only publish a change; the activation observer fires on
+                // every app switch and must not re-render subscribers for
+                // an unchanged value.
+                guard appConfig.foundationModelAvailable != available else { return }
+                appConfig.foundationModelAvailable = available
+                NotificationCenter.default.post(name: .foundationModelAvailabilityChanged, object: nil)
             }
         }
     }
@@ -62,7 +102,34 @@ public final class AppConfiguration: ObservableObject {
         static let name = "coreModelName"
     }
 
+    /// An explicit chat-model fallback must survive the legacy migration.
+    /// Delegate all fields to the normal encoder, adding only the otherwise
+    /// omitted nil choice so it differs from an old, never-configured file.
+    private struct PersistedChatConfiguration: Encodable {
+        let config: ChatConfiguration
+
+        private enum CodingKeys: String, CodingKey {
+            case coreModelName
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try config.encode(to: encoder)
+            if config.coreModelName == nil {
+                var values = encoder.container(keyedBy: CodingKeys.self)
+                try values.encodeNil(forKey: .coreModelName)
+            }
+        }
+    }
+
     // MARK: - Load / save
+
+    /// The defaults for an install with no saved chat configuration. An
+    /// install that predates the ⌘⌥; default keeps ⌘;.
+    private static func unsavedDefault() -> ChatConfiguration {
+        var config = ChatConfiguration.default
+        config.hotkey = DefaultChatHotkeyPolicy.hotkey()
+        return config
+    }
 
     private static func loadFromDisk() -> ChatConfiguration {
         let url = configFileURL()
@@ -73,7 +140,7 @@ public final class AppConfiguration: ObservableObject {
         guard FileManager.default.fileExists(atPath: url.path),
             let data = try? Data(contentsOf: url)
         else {
-            return ChatConfiguration.default
+            return unsavedDefault()
         }
 
         let config: ChatConfiguration
@@ -81,7 +148,7 @@ public final class AppConfiguration: ObservableObject {
             config = try JSONDecoder().decode(ChatConfiguration.self, from: data)
         } catch {
             print("[Osaurus] Failed to load ChatConfiguration: \(error)")
-            return ChatConfiguration.default
+            return unsavedDefault()
         }
 
         let migrated = applyChatConfigMigrations(initial: config, rawData: data)
@@ -104,16 +171,12 @@ public final class AppConfiguration: ObservableObject {
     ) -> ChatConfiguration {
         var config = initial
 
-        // Run the unavailable-Foundation cleanup unconditionally — it
-        // fires on every cold start for users on macOS < 26 who still
-        // have the historical `"foundation"` default persisted (root
-        // cause for several #823 reports). Idempotent.
-        config = clearUnavailableFoundationCoreModel(config)
-
-        // Order matters: cleanup above can leave `coreModelName` nil,
-        // which then re-enters the legacy memory.json migration so a
-        // legacy install gets a chance to adopt an explicit chat-side
-        // name before backfill takes over.
+        // NOTE: the unavailable-Foundation cleanup (#823) is NOT run here.
+        // It needs `FoundationModelService.isDefaultModelAvailable()`, an
+        // XPC probe that can block for seconds, and this path runs on the
+        // main thread inside the lazy `AppConfiguration.shared` initializer.
+        // `refreshFoundationModelAvailable(clearingUnavailableCoreModel:)`
+        // applies it once the off-main probe completes after a load.
         if chatJsonNeedsLegacyMigration(rawData) {
             config = migrateCoreModelFromMemoryConfig(into: config)
             config = backfillFoundationCoreModelIfMissing(config)
@@ -146,12 +209,15 @@ public final class AppConfiguration: ObservableObject {
     /// instead of preflight silently failing — see GitHub issue #823.
     /// Idempotent: only touches `coreModelName` when it holds the
     /// literal default name AND Foundation isn't usable.
+    /// `isAvailable` must come from a probe made off the main thread (see
+    /// `refreshFoundationModelAvailable`); this function never probes.
     static func clearUnavailableFoundationCoreModel(
-        _ config: ChatConfiguration
+        _ config: ChatConfiguration,
+        isAvailable: Bool
     ) -> ChatConfiguration {
         let trimmed = config.coreModelName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard trimmed.caseInsensitiveCompare(ChatConfiguration.defaultCoreModelName) == .orderedSame,
-            !FoundationModelService.isDefaultModelAvailable()
+            !isAvailable
         else {
             return config
         }
@@ -179,6 +245,9 @@ public final class AppConfiguration: ObservableObject {
     /// (2026-04 user report → `migrateCoreModelFromMemoryConfig`).
     private static func chatJsonNeedsLegacyMigration(_ data: Data) -> Bool {
         guard let json = loadJSONObject(from: data) else { return false }
+        // A saved null means the user chose "Use chat model". Missing keys
+        // still allow migration from the older memory.json configuration.
+        if json[LegacyKey.name] is NSNull { return false }
         return (json[LegacyKey.name] as? String)?.isEmpty != false
     }
 
@@ -191,7 +260,7 @@ public final class AppConfiguration: ObservableObject {
             }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(config)
+            let data = try encoder.encode(PersistedChatConfiguration(config: config))
             // Persist off the main thread; the `@Published chatConfig` cache is
             // already updated, so in-process reads see the new value at once.
             // Tests run against an override root and write synchronously.

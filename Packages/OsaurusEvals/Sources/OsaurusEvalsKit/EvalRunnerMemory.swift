@@ -42,16 +42,24 @@ extension EvalRunner {
         // Unique per-case agent id: per-agent seed rows are isolated by
         // construction, so cases stay order-independent.
         let agentId = UUID().uuidString
+        // The app opens the memory vector index at launch; without it every
+        // case would measure the text fallback only. It still steps aside
+        // while a local MLX model is resident, exactly as in the app.
+        await MemorySearchService.shared.initialize()
 
         do {
-            try MemoryRecallEvaluator.seed(
+            try await MemoryRecallEvaluator.seed(
                 agentId: agentId,
                 pinnedFacts: seeds.pinnedFacts ?? [],
+                datedFacts: (seeds.datedFacts ?? []).map {
+                    MemoryRecallEvaluator.DatedFactSeedInput(content: $0.content, date: $0.date, key: $0.key)
+                },
                 episodes: (seeds.episodes ?? []).map {
                     MemoryRecallEvaluator.EpisodeSeedInput(
                         summary: $0.summary,
                         topicsCSV: $0.topics ?? "",
-                        entitiesCSV: $0.entities ?? ""
+                        entitiesCSV: $0.entities ?? "",
+                        date: $0.date
                     )
                 },
                 identityOverrides: seeds.identityOverrides ?? []
@@ -68,7 +76,8 @@ extension EvalRunner {
         let transcript = await MemoryRecallEvaluator.run(
             queries: queries,
             agentId: agentId,
-            maxTokens: exp.maxTokens ?? 512
+            model: modelId,
+            maxTokens: exp.maxTokens ?? 1024
         )
         let elapsedMs = Date().timeIntervalSince(started) * 1000
         await MemoryRecallEvaluator.reset()
@@ -114,6 +123,34 @@ extension EvalRunner {
             )
         }
 
+        let firstSection = (transcript.turns.first?.memorySection ?? "").lowercased()
+        for needle in exp.memorySectionContains ?? [] {
+            check(
+                firstSection.contains(needle.lowercased()),
+                pass: "memory section contains '\(needle)'",
+                fail: "memory section missing '\(needle)' — not retrieved"
+            )
+        }
+        for banned in exp.memorySectionMustNotContain ?? [] {
+            check(
+                !firstSection.contains(banned.lowercased()),
+                pass: "memory section omits '\(banned)'",
+                fail: "memory section carried '\(banned)' — stale or unrelated memory reached the model"
+            )
+        }
+        if !firstSection.isEmpty {
+            let flattened = firstSection.replacingOccurrences(of: "\n", with: " ⏎ ")
+            notes.append("memory section: " + String(flattened.prefix(600)))
+        }
+        for (turn, row) in transcript.turns.enumerated() {
+            for c in row.recallCandidates ?? [] {
+                let vector = c.vectorScore.map { String(format: "%.3f", $0) } ?? "-"
+                notes.append(
+                    "recall t\(turn + 1) \(c.lane.rawValue)#\(c.rank) \(c.outcome.rawValue) lex=\(String(format: "%.2f", c.lexicalScore)) vec=\(vector): \(c.line.prefix(80))"
+                )
+            }
+        }
+
         if let needles = exp.answerContains, let finalTurn = transcript.turns.last {
             let haystack = finalTurn.visibleText.lowercased()
             for needle in needles {
@@ -136,6 +173,11 @@ extension EvalRunner {
             }
         }
 
+        for (index, turn) in transcript.turns.enumerated() {
+            notes.append(turn.decodeTokensPerSecond.map {
+                String(format: "turn %d decode tok/s: %.3f", index + 1, $0)
+            } ?? "turn \(index + 1): runtime decode tok/s unavailable")
+        }
         return EvalCaseReport(
             id: testCase.id,
             label: label,
@@ -144,7 +186,14 @@ extension EvalRunner {
             outcome: passed ? .passed : .failed,
             notes: notes,
             modelId: modelId,
-            latencyMs: elapsedMs
+            latencyMs: elapsedMs,
+            telemetry: EvalCaseTelemetry(
+                decodeTokensPerSecond: transcript.turns.last?.decodeTokensPerSecond,
+                completionTokens: {
+                    let counts = transcript.turns.compactMap(\.tokenCount)
+                    return counts.isEmpty ? nil : counts.reduce(0, +)
+                }()
+            )
         )
     }
 }

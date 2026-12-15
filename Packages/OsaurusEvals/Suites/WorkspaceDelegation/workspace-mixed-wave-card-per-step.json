@@ -1,0 +1,87 @@
+{
+  "id": "workspace_delegation.mixed-wave-card-per-step",
+  "domain": "subagent",
+  "label": "Workspace delegation • a mixed local + workspace message asks only about the shared agent",
+  "query": "Two local agents and one shared agent issued together each run under their own policy.",
+  "notes": "Model-free. Local delegation is Always Allow and workspace delegation is Ask (shipped defaults): each run_workflow step gets its own approval, so only the shared agent's step shows a card (and Always Allow on it persists just `spawn_workspace`). A local-only message under the same policies shows no card.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "workspace",
+      "workspaceDelegation": {
+        "scenario": {
+          "localAgents": [
+            "Coder",
+            "Writer"
+          ],
+          "sharedAgents": [
+            {
+              "name": "Analyst",
+              "workspaceId": "ws-acme",
+              "workspaceName": "Acme",
+              "address": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01",
+              "online": true,
+              "lastSeenSecondsAgo": null
+            }
+          ],
+          "localPolicy": "always_allow",
+          "workspacePolicy": "ask",
+          "steps": [
+            {
+              "targets": [
+                "Coder",
+                "Writer",
+                "Analyst@Acme"
+              ],
+              "artifacts": null
+            },
+            {
+              "targets": [
+                "Coder",
+                "Writer"
+              ],
+              "artifacts": null
+            }
+          ]
+        },
+        "expected": [
+          {
+            "resolutions": [
+              "local:Coder",
+              "local:Writer",
+              "workspace:Analyst@Acme"
+            ],
+            "refusals": [
+              "",
+              "",
+              ""
+            ],
+            "policies": [
+              "always_allow",
+              "always_allow",
+              "ask"
+            ],
+            "returnedArtifacts": [],
+            "omittedArtifacts": []
+          },
+          {
+            "resolutions": [
+              "local:Coder",
+              "local:Writer"
+            ],
+            "refusals": [
+              "",
+              ""
+            ],
+            "policies": [
+              "always_allow",
+              "always_allow"
+            ],
+            "returnedArtifacts": [],
+            "omittedArtifacts": []
+          }
+        ]
+      }
+    }
+  }
+}

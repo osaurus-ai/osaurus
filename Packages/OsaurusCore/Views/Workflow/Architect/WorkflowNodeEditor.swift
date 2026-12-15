@@ -1,0 +1,571 @@
+//
+//  WorkflowNodeEditor.swift
+//  osaurus
+//
+//  The Edit Step sheet: the everyday fields for a step's kind, with the
+//  model it runs on picked by name. The slot id and the whole step as JSON
+//  sit under Advanced. Edits land on Save, never per keystroke, and are
+//  summarized for the Architect's next turn; a model pick applies at once,
+//  to every step sharing the slot.
+//
+
+import SwiftUI
+
+struct WorkflowNodeEditor: View {
+    let draftID: UUID
+    let node: WorkflowNode
+    let onClose: () -> Void
+
+    /// The form's values (`WorkflowStepEdits`), read from the step and written back on Save, as the iPhone's
+    /// Edit Step does.
+    @State private var edits = WorkflowStepEdits()
+    @State private var json = ""
+    @State private var editingJSON = false
+    @State private var showsAdvanced = false
+    @State private var error: String?
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.s0) {
+            HStack(spacing: theme.space.s10) {
+                Image(systemName: WorkflowFlowStyle.icon(node))
+                    .glyphSize(.body)
+                    .foregroundColor(theme.text.link)
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    Text("Edit Step", bundle: .module)
+                        .textStyle(.heading)
+                        .foregroundColor(theme.text.primary)
+                    Text(verbatim: WorkflowSummary.kind(node))
+                        .textStyle(.caption)
+                        .foregroundColor(theme.text.tertiary)
+                }
+                Spacer()
+            }
+            .padding(theme.space.s20)
+            Divider()
+            ScrollView {
+                form
+                    .padding(theme.space.s20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            footer
+                .padding(.horizontal, theme.space.s20)
+                .padding(.vertical, theme.space.s14)
+        }
+        .fittedSheetFrame(width: 560, height: 620)
+        .background(theme.surface.canvas)
+        .onAppear { load(node) }
+        .onChange(of: node) { _, updated in
+            if updated != (try? editingJSON ? fromJSON() : fromFields()) { load(updated) }
+        }
+        .onChange(of: editingJSON) { _, on in
+            if on, let edited = try? fromFields() { json = WorkflowDiff.pretty(edited) }
+            if !on, let parsed = try? fromJSON() { load(parsed, keepJSON: true) }
+        }
+    }
+
+    @ViewBuilder
+    private var form: some View {
+        VStack(alignment: .leading, spacing: theme.space.s16) {
+            if editingJSON {
+                codeEditor($json, minHeight: 320)
+            } else {
+                field("Name") { SettingsTextField(placeholder: L("Name"), text: $edits.name) }
+                if node.kind == nil {
+                    field("What it should do") {
+                        SettingsTextField(placeholder: L("What this step does"), text: $edits.intent)
+                    }
+                }
+                switch node.kind {
+                case .inference(let spec):
+                    field("Runs on") { WorkflowStepModelMenu(draftID: draftID, node: node, slotID: spec.modelSlot) }
+                    field("Instructions") {
+                        SettingsTextEditor(
+                            text: $edits.instructions, placeholder: L("Instructions"),
+                            minHeight: theme.lineHeight(.bodySmall) * 6, maxHeight: theme.lineHeight(.bodySmall) * 18)
+                    }
+                    if case .decide = spec.mode {
+                        field("Paths to pick from") {
+                            SettingsTextField(placeholder: L("Comma-separated"), text: $edits.options)
+                        }
+                    }
+                case .dialog(let spec):
+                    field("Title") { SettingsTextField(placeholder: L("Title"), text: $edits.title) }
+                    field("Message") {
+                        longText($edits.message, placeholder: L("Message"), lines: 6)
+                    }
+                    field("What you'll see") {
+                        WorkflowDialogPreview(
+                            title: edits.title.isEmpty ? node.name : edits.title, message: edits.message, fields: spec.fields)
+                    }
+                    note(L("Edit the form's fields as JSON under Advanced."))
+                case .code(let spec):
+                    if spec.language == .javascript {
+                        field("Allowed hosts") {
+                            SettingsTextField(placeholder: "api.example.com", text: $edits.network, monospaced: true)
+                        }
+                    } else {
+                        note(L("Python runs in this workflow's sandbox, where its pip dependencies are installed."))
+                    }
+                    field("Source") { codeEditor($edits.source, minHeight: 220) }
+                case .tool:
+                    field("Tool") { WorkflowToolMenu(selection: $edits.tool) }
+                    if let entry = edits.tool.flatMap({ WorkflowToolCatalog.entry(named: $0.name) }) {
+                        note(entry.description)
+                    }
+                    field("Arguments") { codeEditor($edits.arguments, minHeight: 160) }
+                    note(L("JSON passed to the tool. Use {{input.x}} or {{nodes.<id>.output.y}} for values from earlier steps."))
+                case .http(let spec):
+                    field("Request") {
+                        Text(verbatim: "\(spec.method) \(spec.url)")
+                            .textStyle(.code)
+                            .textSelection(.enabled)
+                    }
+                    if let auth = spec.auth {
+                        note(L("Authenticates with the secret \(spec.secretKeys.joined(separator: ", ")) (\(Self.authLabel(auth)))."))
+                    }
+                    note(L("Edit the method, URL, headers, body, and auth as JSON under Advanced."))
+                case .wait(let spec):
+                    if let seconds = spec.seconds {
+                        note(L("Waits \(seconds) seconds."))
+                    } else if let until = spec.until {
+                        note(L("Waits until \(until)."))
+                    }
+                    note(L("Edit the wait as JSON under Advanced."))
+                case .map(let spec):
+                    field("For each item in") {
+                        Text(verbatim: spec.items).textStyle(.code).textSelection(.enabled)
+                    }
+                    note(L("Runs its step once per item, \(spec.concurrency) at a time. Edit the step as JSON under Advanced."))
+                case .workflow(let spec):
+                    field("Workflow") {
+                        Text(verbatim: spec.workflow).textSelection(.enabled)
+                    }
+                    field("Input") { codeEditor($edits.arguments, minHeight: 160) }
+                    note(L("JSON passed as that workflow's input. Use {{input.x}} or {{nodes.<id>.output.y}} for values from earlier steps."))
+                case .state(let spec):
+                    field("Action") {
+                        Text(verbatim: spec.action.rawValue).textStyle(.code)
+                    }
+                    field("Table") { SettingsTextField(placeholder: StateSpec.defaultTable, text: $edits.stateTable, monospaced: true) }
+                    if spec.action != .list && spec.action != .clear {
+                        field("Key") { SettingsTextField(placeholder: L("Key"), text: $edits.stateKey, monospaced: true) }
+                    }
+                    if spec.action == .set {
+                        field("Value") { codeEditor($edits.stateValue, minHeight: 80) }
+                    }
+                    if spec.action == .increment {
+                        field("By") { SettingsTextField(placeholder: "1", text: $edits.stateBy, monospaced: true) }
+                    }
+                    note(L("Stored data stays with this workflow between runs. Table, key, and value may use {{input.x}} or {{nodes.<id>.output.y}}."))
+                case .reply:
+                    field("Message") {
+                        longText($edits.replyText, placeholder: L("Message"), lines: 8)
+                    }
+                    field("File") {
+                        SettingsTextField(placeholder: "{{nodes.<id>.output.path}}", text: $edits.replyFile, monospaced: true)
+                    }
+                    if !edits.replyFile.trimmingCharacters(in: .whitespaces).isEmpty {
+                        field("Caption") { SettingsTextField(placeholder: L("Caption"), text: $edits.replyCaption) }
+                    }
+                    note(L("Posts into the channel conversation that started the run. Run from a tab or an agent, nothing is sent and the step outputs sent: false. Use {{caller.channel.sender_name}} or {{nodes.<id>.output.y}} for values from earlier steps."))
+                case .media:
+                    MediaStepEditor(
+                        spec: $edits.media,
+                        inputKeys: WorkflowDraftStore.shared.draft(id: draftID).map {
+                            Set($0.definition.inputSchema.objectValue?["properties"]?.objectValue?.keys ?? [:].keys)
+                        })
+                case .agent:
+                    field("Agent") { WorkflowAgentMenu(name: $edits.agentName, workspace: $edits.agentRef) }
+                    if let notAllowed = agentNotAllowedNote { note(notAllowed) }
+                    field("Task") {
+                        longText($edits.agentTask, placeholder: L("What to ask the agent"), lines: 8)
+                    }
+                    note(
+                        edits.agentRef == nil
+                            ? L("The agent works on its own model, tools, and permissions, and the step takes its answer as {{nodes.<id>.output.text}}. Only the task is sent.")
+                            : L("A teammate's shared agent runs the task on their Mac, which pays for it. Only the task text leaves this Mac; the step takes the answer as {{nodes.<id>.output.text}}."))
+                case nil:
+                    EmptyView()
+                }
+                if node.kind != nil {
+                    SettingsToggle(
+                        title: "Bypass This Step",
+                        description: node.bypassPassesData
+                            ? L("Skips the step and hands its input to the next one. Turn it off to run it again.")
+                            : L("Skips the step. It has no input to hand on, so later steps get an empty value."),
+                        isOn: $edits.bypassed)
+                }
+            }
+
+            DisclosureGroup(isExpanded: $showsAdvanced) {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    if case .inference = node.kind {
+                        field("Slot id") {
+                            SettingsTextField(placeholder: "main", text: $edits.slot, monospaced: true)
+                        }
+                        note(L("Steps with the same slot id share one model."))
+                    }
+                    Toggle(isOn: $editingJSON) {
+                        Text("Edit as JSON", bundle: .module)
+                    }
+                    .settingsSwitch(showsLabel: true)
+                    Text(verbatim: L("Step id: \(node.id)"))
+                        .font(SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.tertiary)
+                        .textSelection(.enabled)
+                }
+                .padding(.top, theme.space.s6)
+            } label: {
+                Text("Advanced", bundle: .module)
+                    .textStyle(.caption, weight: 500)
+                    .foregroundColor(theme.text.secondary)
+            }
+
+            if let error {
+                Text(error)
+                    .textStyle(.caption)
+                    .foregroundColor(theme.status.error.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: theme.space.s8) {
+            Button(role: .destructive) {
+                WorkflowStepActions.delete(node, in: draftID)
+                onClose()
+            } label: {
+                Label {
+                    Text("Delete Step", bundle: .module)
+                } icon: {
+                    Image(systemName: "trash")
+                }
+                .textStyle(.caption)
+                .foregroundColor(theme.status.error.foreground)
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            Spacer()
+            Button(action: onClose) {
+                Text("Cancel", bundle: .module)
+            }
+            .assignedSettingsButtonStyle(.secondary)
+            .keyboardShortcut(.cancelAction)
+            Button {
+                if apply() { onClose() }
+            } label: {
+                Text("Save", bundle: .module)
+            }
+            .assignedSettingsButtonStyle(.primary)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!isDirty)
+        }
+    }
+
+    private func field<Content: View>(_ label: LocalizedStringKey, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s4) {
+            Text(label, bundle: .module)
+                .textStyle(.caption, weight: 500)
+                .foregroundColor(theme.text.secondary)
+            content()
+        }
+    }
+
+    /// Why the chosen agent can't be asked from the Orchestrator yet.
+    private var agentNotAllowedNote: String? {
+        guard !edits.agentName.isEmpty,
+            case .target(let target) = AgentNodeExecutor.resolve(
+                AgentNodeSpec(agent: edits.agentName, workspace: edits.agentRef, task: "").requirement, binding: nil, in: .live()),
+            !AgentNodeExecutor.isAllowed(target)
+        else { return nil }
+        return L("\(AgentNodeExecutor.notAllowedMessage(target.name, isDefault: true)) Until it is, runs stop at this step.")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text)
+            .textStyle(.footnote)
+            .foregroundColor(theme.text.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func codeEditor(_ text: Binding<String>, minHeight: CGFloat) -> some View {
+        SettingsTextEditor(text: text, minHeight: minHeight, monospaced: true)
+    }
+
+    /// A text view, not a vertical `TextField`: that one lays its whole value
+    /// out on every measure, and the Architect writes long messages and tasks.
+    private func longText(_ text: Binding<String>, placeholder: String, lines: CGFloat) -> some View {
+        let line = theme.lineHeight(.bodySmall)
+        return SettingsTextEditor(
+            text: text, placeholder: placeholder, minHeight: line * min(3, lines), maxHeight: line * lines)
+    }
+
+    // MARK: - State
+
+    private func load(_ node: WorkflowNode, keepJSON: Bool = false) {
+        edits = WorkflowStepEdits(node)
+        if editingJSON, !keepJSON { json = WorkflowDiff.pretty(node) }
+        error = nil
+    }
+
+    private var isDirty: Bool {
+        guard let edited = try? (editingJSON ? fromJSON() : fromFields()) else { return true }
+        return edited != node
+    }
+
+    private func fromFields() throws -> WorkflowNode {
+        try edits.apply(to: node)
+    }
+
+    private static func authLabel(_ auth: HTTPAuth) -> String {
+        switch auth {
+        case .bearer: return "Bearer token"
+        case .connection: return "Connection"
+        case .basic: return "Basic"
+        case .header(let name, _): return "\(name) header"
+        case .query(let name, _): return "?\(name)= query"
+        }
+    }
+
+    private func fromJSON() throws -> WorkflowNode {
+        try JSONDecoder().decode(WorkflowNode.self, from: Data(json.utf8))
+    }
+
+    private func apply() -> Bool {
+        let edited: WorkflowNode
+        do {
+            edited = try editingJSON ? fromJSON() : fromFields()
+        } catch let DecodingError.dataCorrupted(ctx) {
+            error = ctx.debugDescription
+            return false
+        } catch {
+            self.error = WorkflowErrorText.text(error)
+            return false
+        }
+        guard edited.id == node.id else {
+            error = L("A step's id can't change.")
+            return false
+        }
+        WorkflowDraftStore.shared.applyUserEdit(draftID) { draft in
+            if let i = draft.definition.nodes.firstIndex(where: { $0.id == node.id }) {
+                draft.definition.nodes[i] = edited
+            }
+        }
+        error = nil
+        return true
+    }
+}
+
+@MainActor
+enum WorkflowStepActions {
+    static func delete(_ node: WorkflowNode, in draftID: UUID) {
+        WorkflowDraftStore.shared.applyUserEdit(draftID) { draft in
+            draft.definition.nodes.removeAll { $0.id == node.id }
+            draft.definition.edges.removeAll { $0.from == node.id || $0.to == node.id }
+            draft.selectedNodeID = nil
+        }
+    }
+
+    static func setBypassed(_ bypassed: Bool, _ node: WorkflowNode, in draftID: UUID) {
+        WorkflowDraftStore.shared.applyUserEdit(draftID) { draft in
+            if let i = draft.definition.nodes.firstIndex(where: { $0.id == node.id }) {
+                draft.definition.nodes[i].mode = bypassed ? .bypass : .always
+            }
+        }
+    }
+
+    /// "Undo the Architect's Last Change", for the draft's most recent edit.
+    /// Step names stay out of it: they can be any length and read as part
+    /// of the sentence, and the card already marks the steps a change touched.
+    static func undoTitle(_ draft: WorkflowDraft) -> String? {
+        guard let last = draft.history.last else { return nil }
+        if last.name != draft.name, last.definition == draft.definition { return L("Undo Rename") }
+        return last.source == .architect ? L("Undo the Architect's Last Change") : L("Undo Your Last Change")
+    }
+}
+
+/// The tool a tool step calls, from the tools a workflow step may call on
+/// this Mac, grouped by where they come from.
+struct WorkflowToolMenu: View {
+    @Binding var selection: ToolRef?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let entries = WorkflowToolCatalog.entries()
+        let groups = Dictionary(grouping: entries, by: \.providerLabel).sorted { lhs, rhs in
+            lhs.key == "builtin" ? true : rhs.key == "builtin" ? false : lhs.key < rhs.key
+        }
+        SettingsActionMenu(accessibilityLabel: L("Choose a tool")) {
+            ForEach(groups, id: \.key) { group in
+                Section(group.key == "builtin" ? L("Built-in") : group.key) {
+                    ForEach(group.value) { entry in
+                        Button {
+                            selection = entry.ref
+                        } label: {
+                            if entry.name == selection?.name {
+                                Label(entry.name, systemImage: "checkmark")
+                            } else {
+                                Text(entry.name)
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: theme.space.s6) {
+                Text(verbatim: selection?.name ?? L("Choose a tool"))
+                    .textStyle(.code)
+                    .foregroundColor(theme.text.primary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .glyphSize(.tiny, weight: .semibold)
+                    .foregroundColor(theme.text.tertiary)
+            }
+            .padding(.horizontal, theme.space.s8)
+            .padding(.vertical, theme.space.s4)
+            .settingsChrome(.inset)
+            .overlay(RoundedRectangle(cornerRadius: theme.radius.medium).strokeBorder(theme.border.strong))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
+/// The agent an agent step asks: one of this Mac's, or one shared in a
+/// workspace (your own shared agents included, so teammates who install the
+/// workflow reach the same agent; on this Mac it still runs here).
+struct WorkflowAgentMenu: View {
+    @Binding var name: String
+    @Binding var workspace: WorkspaceAgentRef?
+
+    @ObservedObject private var agents = AgentManager.shared
+    @ObservedObject private var rosters = WorkspaceRosterStore.shared
+
+    var body: some View {
+        SettingsActionMenu(accessibilityLabel: L("Choose an agent")) {
+            Section(L("On This Mac")) {
+                ForEach(agents.agents.filter { $0.id != Agent.defaultId }) { agent in
+                    item(agent.name, selected: workspace == nil && agent.name == name) {
+                        name = agent.name
+                        workspace = nil
+                    }
+                }
+            }
+            ForEach(rosters.rosters) { roster in
+                if !roster.agents.isEmpty {
+                    Section(L("Shared in \(roster.workspace.name)")) {
+                        ForEach(roster.agents, id: \.agentAddress) { shared in
+                            let ref = WorkspaceAgentRef(workspaceId: roster.id, agentAddress: shared.agentAddress)
+                            let label = shared.displayName ?? AgentTargetResolver.displayName(for: ref)
+                            item(label, selected: workspace == ref) {
+                                name = label
+                                workspace = ref
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            WorkflowEditorMenuLabel(
+                text: name.isEmpty ? L("Choose an agent") : name, icon: workspace == nil ? nil : "person.2")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .task { if rosters.lastRefreshedAt == nil { await rosters.refresh(reason: .manual) } }
+    }
+
+    private func item(_ label: String, selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if selected {
+                Label(label, systemImage: "checkmark")
+            } else {
+                Text(label)
+            }
+        }
+    }
+}
+
+/// The pop-up face of the Edit Step menus (model, agent).
+struct WorkflowEditorMenuLabel: View {
+    let text: String
+    var icon: String?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.space.s6) {
+            Text(verbatim: text)
+                .textStyle(.bodySmall)
+                .foregroundColor(theme.text.primary)
+                .lineLimit(1)
+            if let icon {
+                Image(systemName: icon).glyphSize(.tiny).foregroundColor(theme.text.tertiary)
+            }
+            Image(systemName: "chevron.up.chevron.down")
+                .glyphSize(.tiny, weight: .semibold)
+                .foregroundColor(theme.text.tertiary)
+        }
+        .padding(.horizontal, theme.space.s8)
+        .padding(.vertical, theme.space.s4)
+        .settingsChrome(.inset)
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.medium).strokeBorder(theme.border.strong))
+        .contentShape(Rectangle())
+    }
+}
+
+/// The model a step's slot runs on in test runs (and once saved). Models
+/// that can't run the step are left out; the caption under the field says
+/// how many and why.
+struct WorkflowStepModelMenu: View {
+    let draftID: UUID
+    let node: WorkflowNode
+    let slotID: String
+
+    @ObservedObject private var drafts = WorkflowDraftStore.shared
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let draft = drafts.draft(id: draftID)
+        let requirement =
+            draft.map(DraftRevisionCache.template)?.requirements.models.first { $0.slot == slotID } ?? ModelRequirement(slot: slotID)
+        let bound = draft?.bindings.models[slotID]
+        let shared = (draft?.definition.nodes ?? []).filter { other in
+            guard other.id != node.id, case .inference(let spec) = other.kind else { return false }
+            return spec.modelSlot == slotID
+        }
+        VStack(alignment: .leading, spacing: theme.space.s4) {
+            WorkflowModelSlotPicker(
+                requirement: requirement, bound: bound, boundLabel: { WorkflowModelChoices.runsOn($0) }
+            ) { pick($0) }
+            if !shared.isEmpty {
+                Text(verbatim: shared.count == 1
+                        ? L("\(shared[0].name) uses this model too; changing it changes both.")
+                        : L(
+                            "\(WorkflowSummary.list(shared.map(\.name))) use this model too; changing it changes all of them."
+                        )
+                )
+                .textStyle(.footnote)
+                .foregroundColor(theme.text.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func pick(_ model: String?) {
+        guard var bindings = drafts.draft(id: draftID)?.bindings else { return }
+        bindings.models[slotID] = model
+        drafts.setBindings(draftID, bindings)
+        drafts.notePending(
+            draftID,
+            model.map { "The user set model slot \"\(slotID)\" to \($0)." }
+                ?? "The user reset model slot \"\(slotID)\" to the workflow's choice.")
+    }
+}

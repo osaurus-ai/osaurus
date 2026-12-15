@@ -90,6 +90,31 @@ struct EvalCatalogManifestTests {
         )
     }
 
+    /// `make evals-coding` filters each coding-set suite by substring, so
+    /// every entry has to name cases in those suites and nothing else.
+    @Test func codingSetNamesOnlyRealCasesInItsSuites() throws {
+        let live = try Self.computeLiveManifest()
+        let data = try Data(contentsOf: packageRootURL("Config/coding-set.json"))
+        let set = try JSONDecoder().decode(CodingSetFile.self, from: data)
+        let ids = set.suites.flatMap { live.manifest[$0] ?? [] }
+        #expect(set.suites.allSatisfy { live.manifest[$0] != nil }, "coding set names a missing suite")
+        for entry in set.cases {
+            let matched = ids.filter { EvalCodingSet.contains(caseID: $0, entries: [entry]) }
+            let filtered = ids.filter { $0.contains(entry) }
+            #expect(!matched.isEmpty, "coding set entry \(entry) names no case")
+            #expect(matched.count == filtered.count, "coding set entry \(entry) also filters in \(filtered)")
+        }
+    }
+
+    private struct CodingSetFile: Decodable {
+        let suites: [String]
+        let cases: [String]
+    }
+
+    private func packageRootURL(_ relative: String) -> URL {
+        Self.packageRoot.appendingPathComponent(relative)
+    }
+
     @Test func catalogMatchesCommittedManifest() throws {
         let live = try Self.computeLiveManifest()
 

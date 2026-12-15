@@ -1,0 +1,87 @@
+{
+  "id": "architect.widget-quick-action",
+  "domain": "architect",
+  "label": "architect • a quick-action widget: one button that runs the workflow",
+  "query": "Give me a button on my Home that runs this, labelled Sync now.",
+  "notes": "Preset coverage: quick_action. The harness installs \"Sync Contacts\" (no input) and opens it. Pins a widget that is a button running the workflow, the step kept, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/contacts/sync",
+            "body": {
+              "synced": 42,
+              "finished_at": "2026-12-05T08:00:00Z"
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Sync Contacts",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "sync",
+              "kind": "http",
+              "name": "Sync Contacts",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/contacts/sync"
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "synced": "{{nodes.sync.output.body.synced}}",
+            "finished_at": "{{nodes.sync.output.body.finished_at}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "synced": {
+                "type": "integer",
+                "title": "Contacts synced"
+              },
+              "finished_at": {
+                "type": "string",
+                "title": "Finished"
+              }
+            },
+            "required": [
+              "synced",
+              "finished_at"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "sync"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "quick_action",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

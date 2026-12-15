@@ -113,8 +113,17 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// (creating intermediate directories), runs the agent loop with
         /// `executionMode: .hostFolder(<temp dir>)`, scores the
         /// `expect.agentLoop` assertions against the resulting tree, and
-        /// deletes the directory afterwards. Other domains ignore this.
+        /// deletes the directory afterwards. `orchestrator` /
+        /// `default_agent` cases attach the seeded folder to the chat, as
+        /// the Folder chip does (an empty list attaches an empty folder).
+        /// Other domains ignore this.
         public let workspaceFiles: [WorkspaceFile]?
+        /// Committed directory tree copied into the `agent_loop` workspace
+        /// before `workspaceFiles` are written (so a file entry can override
+        /// one file of the tree). Resolved like `contentsFromFixture`, under
+        /// `Packages/OsaurusEvals/Fixtures/`. Keeps repo-scale coding cases
+        /// (a whole small project) out of the case JSON.
+        public let workspaceDirectory: String?
         /// Agent-loop execution-surface override. false composes a plain Chat
         /// turn with `executionMode: .none`, which is useful for deferred
         /// capability-manifest cases where folder tools would intentionally
@@ -142,6 +151,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// spawn admission and BatchEngine slots, without inheriting whichever
         /// settings happen to be saved on the contributor's machine.
         public let runtimeConcurrency: RuntimeConcurrencyFixture?
+        public let delegationSettings: SubagentJobEvaluator.DelegationSettings?
         /// Live-sandbox fixture for `agent_loop` cases. PRESENCE of this
         /// block switches the case into sandbox execution mode: the
         /// runner installs a temporary eval agent with `autonomousExec`
@@ -189,6 +199,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// real. `agentId` must match a `seedAgents` entry id (schedules
         /// require a custom agent owner). Other domains ignore this field.
         public let seedSchedules: [SeedSchedule]?
+        /// Workflows to install before a `default_agent` case runs, then
+        /// uninstall afterwards. Automation cases bind a workflow by name;
+        /// with none installed the honest answer is a handoff to the
+        /// Architect, so a binding case needs the workflow to exist. Each
+        /// is a no-step workflow with the declared inputs: the case proves
+        /// the binding, never a run. Other domains ignore this field.
+        public let seedInstalledWorkflows: [SeedInstalledWorkflow]?
         /// MCP servers to pre-register before a `default_agent` case runs,
         /// then remove afterwards. Mutation cases (disable) reference a
         /// server by name; with an empty store an honest inspect-first model
@@ -227,6 +244,29 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// read path (two-tier planner → `[Memory]` prefix) is the
         /// real one. Other domains ignore this.
         public let seedMemory: MemorySeeds?
+        /// Configuration history for `configurator` cases about past
+        /// changes: the document as found (after the other fixtures) becomes
+        /// version 0, then each step is applied to the isolated store and
+        /// recorded with its caller, request, label, and age. Cleared after
+        /// the case.
+        public let seedConfigHistory: SeedConfigHistory?
+        /// Day-one teammates (`Teammate` raw values) to create from their
+        /// bundled templates before a `default_agent` case runs, with every
+        /// working folder in a scratch directory. The post-case registry
+        /// sweep deletes them. Other domains ignore this field.
+        public let seedTeammates: [String]?
+        /// Committed folder under `Packages/OsaurusEvals/Fixtures/` holding
+        /// one skill package per subfolder (`SKILL.md` plus its files). Each
+        /// is installed and indexed before a `capability_search` or
+        /// `agent_loop` case and deleted afterwards. An `agent_loop` case
+        /// with seeded skills runs under a temporary custom agent, since the
+        /// Default agent gets no skills list.
+        public let seedSkillsDirectory: String?
+        /// A committed folder served as a skill catalog collection for an
+        /// `agent_loop` case, so the agent can find a not-installed skill
+        /// and add it with `add_skill` without GitHub. Skills added from it
+        /// are deleted afterwards.
+        public let seedCatalog: SeedCatalog?
 
         public init(
             requirePlugins: [String]? = nil,
@@ -234,32 +274,61 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             enableTools: [String]? = nil,
             ensureToolsDisabled: [String]? = nil,
             workspaceFiles: [WorkspaceFile]? = nil,
+            workspaceDirectory: String? = nil,
             useHostFolder: Bool? = nil,
             agentCapabilities: AgentCapabilitiesFixture? = nil,
             runtimeConcurrency: RuntimeConcurrencyFixture? = nil,
+            delegationSettings: SubagentJobEvaluator.DelegationSettings? = nil,
             sandbox: SandboxFixture? = nil,
             seedAgents: [SeedAgent]? = nil,
             seedProviders: [SeedProvider]? = nil,
             seedSchedules: [SeedSchedule]? = nil,
+            seedInstalledWorkflows: [SeedInstalledWorkflow]? = nil,
             seedMCPServers: [SeedMCPServer]? = nil,
             seedSql: [String]? = nil,
-            seedMemory: MemorySeeds? = nil
+            seedMemory: MemorySeeds? = nil,
+            seedConfigHistory: SeedConfigHistory? = nil,
+            seedTeammates: [String]? = nil,
+            seedSkillsDirectory: String? = nil,
+            seedCatalog: SeedCatalog? = nil
         ) {
             self.requirePlugins = requirePlugins
             self.seedMethods = seedMethods
             self.enableTools = enableTools
             self.ensureToolsDisabled = ensureToolsDisabled
             self.workspaceFiles = workspaceFiles
+            self.workspaceDirectory = workspaceDirectory
             self.useHostFolder = useHostFolder
             self.agentCapabilities = agentCapabilities
             self.runtimeConcurrency = runtimeConcurrency
+            self.delegationSettings = delegationSettings
             self.sandbox = sandbox
             self.seedAgents = seedAgents
             self.seedProviders = seedProviders
             self.seedSchedules = seedSchedules
+            self.seedInstalledWorkflows = seedInstalledWorkflows
             self.seedMCPServers = seedMCPServers
             self.seedSql = seedSql
             self.seedMemory = seedMemory
+            self.seedConfigHistory = seedConfigHistory
+            self.seedTeammates = seedTeammates
+            self.seedSkillsDirectory = seedSkillsDirectory
+            self.seedCatalog = seedCatalog
+        }
+    }
+
+    /// A skill catalog collection read from a committed folder instead of
+    /// GitHub. `repo` is the `owner/name` the entries carry, so catalog ids
+    /// read `<repo lowercased>/<skill folder>`.
+    public struct SeedCatalog: Sendable, Codable {
+        public let repo: String
+        public let directory: String
+        public let publisher: String?
+
+        public init(repo: String, directory: String, publisher: String? = nil) {
+            self.repo = repo
+            self.directory = directory
+            self.publisher = publisher
         }
     }
 
@@ -284,6 +353,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Pinned facts (highest-salience layer; the most reliable seed for
         /// deterministic recall cases).
         public let pinnedFacts: [String]?
+        /// Pinned facts stated on a given day, written in order through the
+        /// distiller's pinned-fact screen so a later fact with the same
+        /// `key` supersedes an earlier one (knowledge-update cases).
+        public let datedFacts: [DatedFactSeed]?
         /// Episode summaries (the layer the heuristic gate picks for
         /// "what did we discuss" queries).
         public let episodes: [EpisodeSeed]?
@@ -292,12 +365,28 @@ public struct EvalCase: Sendable, Codable, Identifiable {
 
         public init(
             pinnedFacts: [String]? = nil,
+            datedFacts: [DatedFactSeed]? = nil,
             episodes: [EpisodeSeed]? = nil,
             identityOverrides: [String]? = nil
         ) {
             self.pinnedFacts = pinnedFacts
+            self.datedFacts = datedFacts
             self.episodes = episodes
             self.identityOverrides = identityOverrides
+        }
+
+        public struct DatedFactSeed: Sendable, Codable {
+            public let content: String
+            /// `yyyy-MM-dd`, the day the fact was stated.
+            public let date: String
+            /// Subject and attribute, e.g. `user.gym`, as the distiller emits.
+            public let key: String?
+
+            public init(content: String, date: String, key: String? = nil) {
+                self.content = content
+                self.date = date
+                self.key = key
+            }
         }
 
         public struct EpisodeSeed: Sendable, Codable {
@@ -305,11 +394,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             /// Comma-separated topic list (matches the store's CSV column).
             public let topics: String?
             public let entities: String?
+            /// `yyyy-MM-dd` the session happened; defaults to now.
+            public let date: String?
 
-            public init(summary: String, topics: String? = nil, entities: String? = nil) {
+            public init(summary: String, topics: String? = nil, entities: String? = nil, date: String? = nil) {
                 self.summary = summary
                 self.topics = topics
                 self.entities = entities
+                self.date = date
             }
         }
     }
@@ -327,16 +419,6 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Outbound network from the VM (honored at boot — flipping it
         /// per-case does NOT restart an already-running container).
         public let networkEnabled: Bool?
-        /// Combined mode only: let host read tools open secret-shaped
-        /// files (`.env`, keys) in the read-only host workspace.
-        public let allowHostSecretReads: Bool?
-        /// Combined mode only: the writable opt-in
-        /// (`AutonomousExecConfig.allowHostFolderWrites`) — `file_write` /
-        /// `file_edit` join the schema and may mutate the host workspace
-        /// (relative paths) or the sandbox (`/workspace/...` paths);
-        /// `sandbox_write_file` is hidden. Default false → the workspace
-        /// stays read-only.
-        public let allowHostFolderWrites: Bool?
         /// `sandbox_exec` per-turn call budget.
         public let maxCommandsPerTurn: Int?
         /// Combined mode: the case's temp workspace (with
@@ -349,8 +431,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// (via guest-side exec, so ownership matches the agent user).
         /// `path` is relative to the agent home.
         public let seedFiles: [WorkspaceFile]?
-        /// Secrets pre-seeded into `AgentSecretsKeychain` for the eval
-        /// agent (deleted after the case). Headless note: cases must use
+        /// Keys pre-seeded as the eval agent's own values (deleted after
+        /// the case). Headless note: cases must use
         /// this (or pass `value` to `sandbox_secret_set`) — the no-value
         /// prompt flow can only be answered from ChatView.
         public let seedSecrets: [SeedSecret]?
@@ -359,8 +441,6 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             pluginCreate: Bool? = nil,
             backgroundProcessEnabled: Bool? = nil,
             networkEnabled: Bool? = nil,
-            allowHostSecretReads: Bool? = nil,
-            allowHostFolderWrites: Bool? = nil,
             maxCommandsPerTurn: Int? = nil,
             hostFolder: Bool? = nil,
             seedFiles: [WorkspaceFile]? = nil,
@@ -369,8 +449,6 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.pluginCreate = pluginCreate
             self.backgroundProcessEnabled = backgroundProcessEnabled
             self.networkEnabled = networkEnabled
-            self.allowHostSecretReads = allowHostSecretReads
-            self.allowHostFolderWrites = allowHostFolderWrites
             self.maxCommandsPerTurn = maxCommandsPerTurn
             self.hostFolder = hostFolder
             self.seedFiles = seedFiles
@@ -434,13 +512,24 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let speakEnabled: Bool?
         /// Expose the `search_memory` recall tool.
         public let searchMemoryEnabled: Bool?
-        /// Expose `applescript` / `mac_query` delegation tools (requires an
-        /// installed AppleScript model at run time).
-        public let appleScriptEnabled: Bool?
+        /// Expose the `calculate` tool.
+        public let calculatorEnabled: Bool?
+        /// Expose `detect_pii` / `redact_file` in host-folder runs.
+        public let redactionToolsEnabled: Bool?
+        /// `todo` + `complete`; production default on.
+        public let taskChecklistEnabled: Bool?
+        /// `clarify`; production default on.
+        public let clarifyEnabled: Bool?
+        /// `share_artifact`; production default on.
+        public let artifactsEnabled: Bool?
+        /// The Skills ability (prompt skill list, `add_skill`); production
+        /// default off. Cases that seed a catalog get it on unless they set it.
+        public let skillsEnabled: Bool?
         /// Temporary worker agents the orchestrator may select by exact UUID.
         public let spawnAgents: [SpawnAgentFixture]?
         /// Per-call/concurrency ceiling applied to the temporary orchestrator.
         public let maxParallelSpawns: Int?
+        public let childBudgets: SubagentBudgets?
 
         public init(
             dbEnabled: Bool? = nil,
@@ -448,26 +537,41 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             renderChartEnabled: Bool? = nil,
             speakEnabled: Bool? = nil,
             searchMemoryEnabled: Bool? = nil,
-            appleScriptEnabled: Bool? = nil,
+            calculatorEnabled: Bool? = nil,
+            redactionToolsEnabled: Bool? = nil,
+            taskChecklistEnabled: Bool? = nil,
+            clarifyEnabled: Bool? = nil,
+            artifactsEnabled: Bool? = nil,
+            skillsEnabled: Bool? = nil,
             spawnAgents: [SpawnAgentFixture]? = nil,
-            maxParallelSpawns: Int? = nil
+            maxParallelSpawns: Int? = nil,
+            childBudgets: SubagentBudgets? = nil
         ) {
             self.dbEnabled = dbEnabled
             self.selfSchedulingEnabled = selfSchedulingEnabled
             self.renderChartEnabled = renderChartEnabled
             self.speakEnabled = speakEnabled
             self.searchMemoryEnabled = searchMemoryEnabled
-            self.appleScriptEnabled = appleScriptEnabled
+            self.calculatorEnabled = calculatorEnabled
+            self.redactionToolsEnabled = redactionToolsEnabled
+            self.taskChecklistEnabled = taskChecklistEnabled
+            self.clarifyEnabled = clarifyEnabled
+            self.artifactsEnabled = artifactsEnabled
+            self.skillsEnabled = skillsEnabled
             self.spawnAgents = spawnAgents
             self.maxParallelSpawns = maxParallelSpawns
+            self.childBudgets = childBudgets
         }
 
-        /// True when any flag is explicitly enabled — the runner only
-        /// pays the temp-agent setup cost when something is on.
+        /// True when any flag departs from the production default — the
+        /// runner only pays the temp-agent setup cost when one does.
         public var requestsAnyCapability: Bool {
             (dbEnabled ?? false) || (selfSchedulingEnabled ?? false)
                 || (renderChartEnabled ?? false) || (speakEnabled ?? false)
-                || (searchMemoryEnabled ?? false) || (appleScriptEnabled ?? false)
+                || (searchMemoryEnabled ?? false)
+                || (calculatorEnabled ?? false) || (redactionToolsEnabled ?? false)
+                || taskChecklistEnabled == false || clarifyEnabled == false
+                || artifactsEnabled == false || (skillsEnabled ?? false)
                 || !(spawnAgents?.isEmpty ?? true)
         }
     }
@@ -486,7 +590,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// file's contents. Resolved by the agent_loop runner under
         /// `Packages/OsaurusEvals/Fixtures/` (with a `Fixtures/AgentDB/`
         /// fallback), so large import fixtures live next to the suite
-        /// instead of inline.
+        /// instead of inline. Bytes are copied verbatim, so binary
+        /// documents (`Fixtures/Documents/*.pdf|xlsx|pptx|png`) seed too.
         public let contentsFromFixture: String?
 
         public init(
@@ -579,6 +684,34 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         }
     }
 
+    /// A workflow to install for a `default_agent` automation case: no
+    /// steps, the named string inputs, and whether the Orchestrator may run
+    /// it with `run_workflow` (Let Osaurus Run This).
+    public struct SeedInstalledWorkflow: Sendable, Codable {
+        public let id: String
+        public let name: String
+        public let summary: String?
+        public let inputs: [String]?
+        public let required: [String]?
+        public let orchestratorVisible: Bool?
+
+        public init(
+            id: String,
+            name: String,
+            summary: String? = nil,
+            inputs: [String]? = nil,
+            required: [String]? = nil,
+            orchestratorVisible: Bool? = nil
+        ) {
+            self.id = id
+            self.name = name
+            self.summary = summary
+            self.inputs = inputs
+            self.required = required
+            self.orchestratorVisible = orchestratorVisible
+        }
+    }
+
     /// An MCP server to pre-register for a `default_agent` mutation case.
     /// HTTP transport, enabled, `autoConnect: false` (never dials), with a
     /// non-routable placeholder URL unless `url` is given.
@@ -603,6 +736,47 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     /// `RemoteProviderManager.addProvider(_:apiKey:isEphemeral:false)` so it
     /// survives the eval's ephemeral-provider read filter, and removes it
     /// after the case.
+    public struct SeedConfigHistory: Sendable, Codable {
+        /// Applied before version 0 is taken, so the case starts from a
+        /// known state whatever the isolated store's defaults are.
+        public let prepare: String?
+        /// A name on version 0.
+        public let foundLabel: String?
+        public let steps: [SeedConfigHistoryStep]
+
+        public init(prepare: String? = nil, foundLabel: String? = nil, steps: [SeedConfigHistoryStep]) {
+            self.prepare = prepare
+            self.foundLabel = foundLabel
+            self.steps = steps
+        }
+    }
+
+    /// One seeded configuration version. `caller` is a history caller kind
+    /// (`configurator`, `observed`, `template_install`, `file_import`,
+    /// `paired_phone`, `admin_api`, `other`) with optional `callerDetail`.
+    public struct SeedConfigHistoryStep: Sendable, Codable {
+        public let yaml: String
+        public let prune: Bool?
+        public let caller: String
+        public let callerDetail: String?
+        public let requestText: String?
+        public let label: String?
+        public let hoursAgo: Double
+
+        public init(
+            yaml: String, prune: Bool? = nil, caller: String, callerDetail: String? = nil,
+            requestText: String? = nil, label: String? = nil, hoursAgo: Double
+        ) {
+            self.yaml = yaml
+            self.prune = prune
+            self.caller = caller
+            self.callerDetail = callerDetail
+            self.requestText = requestText
+            self.label = label
+            self.hoursAgo = hoursAgo
+        }
+    }
+
     public struct SeedProvider: Sendable, Codable {
         public let id: String
         public let name: String
@@ -673,6 +847,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// actually drive Computer Use", with no real Accessibility / Screen
         /// Recording and no flaky on-screen UI.
         public let computerUseLoop: ComputerUseLoopExpectations?
+        /// Expectation for `domain == "computer_use_grounding"` cases: the
+        /// model is shown the synthetic calibration screens and scored on
+        /// point-in-box accuracy per coordinate frame, with token/s.
+        public let computerUseGrounding: ComputerUseGroundingExpectations?
         /// Behaviour expectation for `domain == "default_agent"` cases. Drives
         /// `DefaultAgentConfigurationEvaluator` (the multi-turn loop pinned to
         /// the built-in Default configuration agent) and scores deterministic
@@ -695,16 +873,6 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// scripted lane is CI-safe (no model); the spawn/image lanes skip
         /// gracefully when the host has no spawnable agent / image model.
         public let subagent: SubagentExpectations?
-        /// Capability expectation for `domain == "apple_script"` cases. Drives
-        /// the production `AppleScriptLoop` through `AppleScriptEvaluator` in one
-        /// of three lanes (`scripted` model-free, `live` real-model + mock
-        /// executor, `liveProof` real-model + real executor) and scores the run:
-        /// status / outcome, placeholder use, generated-script matchers, captured
-        /// values, blocked writes, effect classes, mock-world (or real) final
-        /// state, step / token ceilings, and an optional LLM-judge rubric. The
-        /// scripted lane is CI-safe (no model); the `live` / `liveProof` lanes
-        /// skip gracefully when no AppleScript model is installed.
-        public let appleScript: AppleScriptExpectations?
         /// Calibration expectation for `domain == "judge_calibration"` cases:
         /// a frozen assistant reply + rubric conditions whose correct verdicts
         /// are KNOWN. The runner grades the reply with the resolved judge and
@@ -753,6 +921,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// `AgentChannelEvalHarness` — no network, no model — and pins the
         /// allowlist / confirm-send / MCP-exposure contracts.
         public let agentChannels: AgentChannelsExpectations?
+        /// Deterministic expectation for `domain == "terminal_approval"`
+        /// cases: an external run's Ask card answered from an
+        /// `osaurus agent run` terminal session (`TerminalApprovalEvalHarness`).
+        public let terminalApproval: TerminalApprovalExpectations?
         /// Deterministic composition-census expectation for
         /// `domain == "prompt_surface"` cases. Composes the REAL preview
         /// surface (no model call) — optionally under an inline
@@ -761,6 +933,25 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// the production baseline. The census attribution rides in the
         /// report's `context` block. CI-safe like `schema` / `prefix_hash`.
         public let promptSurface: PromptSurfaceExpectations?
+        /// Run expectation for `domain == "workflow"` cases: a workflow
+        /// template run through the production node executor with every
+        /// model slot bound to the eval model.
+        public let workflow: WorkflowExpectations?
+        /// Build expectation for `domain == "architect"` cases: The
+        /// Architect turns a brief into a draft through the shared loop.
+        public let architect: ArchitectExpectations?
+        /// Expectation for `domain == "architect_inline"` cases: the case
+        /// `query` goes through `architect_handoff`.
+        public let architectInline: ArchitectInlineExpectations?
+        /// Expectation for `domain == "onboarding"` cases: one deterministic
+        /// check of the first run (`OnboardingEvalHarness`). No model.
+        public let onboarding: OnboardingExpectations?
+        /// Expectation for `domain == "agent_creation"` cases: the
+        /// Configurator drafts a new agent in a New Agent chat.
+        public let agentCreation: AgentCreationExpectations?
+        /// Expectation for `domain == "chat_import_reader"` cases: the import
+        /// reader and verifier over fixture documents (`ChatImportEvalHarness`).
+        public let chatImport: ChatImportReaderExpectations?
 
         public init(
             schema: SchemaExpectations? = nil,
@@ -774,10 +965,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             agentLoop: AgentLoopExpectations? = nil,
             computerUse: ComputerUseExpectations? = nil,
             computerUseLoop: ComputerUseLoopExpectations? = nil,
+            computerUseGrounding: ComputerUseGroundingExpectations? = nil,
             defaultAgent: DefaultAgentExpectations? = nil,
             screenContext: ScreenContextExpectations? = nil,
             subagent: SubagentExpectations? = nil,
-            appleScript: AppleScriptExpectations? = nil,
             judgeCalibration: JudgeCalibrationExpectations? = nil,
             microPerf: MicroPerfExpectations? = nil,
             reasoning: ReasoningChannelExpectations? = nil,
@@ -785,8 +976,16 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             httpAPI: HTTPAPIExpectations? = nil,
             memory: MemoryExpectations? = nil,
             agentChannels: AgentChannelsExpectations? = nil,
-            promptSurface: PromptSurfaceExpectations? = nil
+            terminalApproval: TerminalApprovalExpectations? = nil,
+            promptSurface: PromptSurfaceExpectations? = nil,
+            workflow: WorkflowExpectations? = nil,
+            architect: ArchitectExpectations? = nil,
+            architectInline: ArchitectInlineExpectations? = nil,
+            onboarding: OnboardingExpectations? = nil,
+            agentCreation: AgentCreationExpectations? = nil,
+            chatImport: ChatImportReaderExpectations? = nil
         ) {
+            self.chatImport = chatImport
             self.schema = schema
             self.toolEnvelope = toolEnvelope
             self.toolResultGrounding = toolResultGrounding
@@ -798,10 +997,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.agentLoop = agentLoop
             self.computerUse = computerUse
             self.computerUseLoop = computerUseLoop
+            self.computerUseGrounding = computerUseGrounding
             self.defaultAgent = defaultAgent
             self.screenContext = screenContext
             self.subagent = subagent
-            self.appleScript = appleScript
             self.judgeCalibration = judgeCalibration
             self.microPerf = microPerf
             self.reasoning = reasoning
@@ -809,7 +1008,226 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.httpAPI = httpAPI
             self.memory = memory
             self.agentChannels = agentChannels
+            self.terminalApproval = terminalApproval
             self.promptSurface = promptSurface
+            self.workflow = workflow
+            self.architect = architect
+            self.architectInline = architectInline
+            self.onboarding = onboarding
+            self.agentCreation = agentCreation
+        }
+    }
+
+    /// Expectation for `domain == "agent_creation"` cases. The case `query`
+    /// is the person's first message in a New Agent chat; the row scores
+    /// the draft the Configurator leaves (`AgentCreationEvalHarness`).
+    public struct AgentCreationExpectations: Sendable, Codable {
+        public let maxIterations: Int?
+        /// Scripted answers to `clarify`, in order.
+        public let replies: [String]?
+        /// `agent_draft` capability keys that must be on / stay off.
+        public let capabilitiesOn: [String]?
+        public let capabilitiesOff: [String]?
+        /// `auto` or `manual`.
+        public let toolMode: String?
+        public let maxClarifications: Int?
+        /// A name typed in the panel before the turn; the draft must keep it.
+        public let handEditedName: String?
+        /// The message shares something to import: one `agent_draft` import
+        /// must queue these item kinds for Create.
+        public let importKinds: [String]?
+    }
+
+    /// Expectation for `domain == "chat_import_reader"` cases. `documents`
+    /// stand in for downloaded pages (`d1`, `d2`, … in order); the case
+    /// `query` is the user's message. Each `items` row must come out with
+    /// that kind and a name containing `name`; no row may carry a
+    /// `forbidden` value.
+    public struct ChatImportReaderExpectations: Sendable, Codable {
+        public struct Document: Sendable, Codable {
+            public let origin: String
+            public let path: String?
+            public let text: String
+        }
+
+        public struct Item: Sendable, Codable {
+            public let kind: String
+            public let name: String
+        }
+
+        public let documents: [Document]
+        public let items: [Item]
+        public let forbidden: [String]?
+    }
+
+    /// Expectation for `domain == "onboarding"` cases.
+    public struct OnboardingExpectations: Sendable, Codable {
+        /// One of `OnboardingEvalHarness.checks`.
+        public let check: String
+    }
+
+    /// Expectation for `domain == "architect_inline"` cases. `result` is the
+    /// tool's outcome: `completed` (the draft ran), `failed`, `needs_choice`,
+    /// or `handed_back` (the deadline passed and the request went back to
+    /// the Orchestrator).
+    public struct ArchitectInlineExpectations: Sendable, Codable {
+        public let result: String
+        /// Whether the keep offer is there (default: only when `completed`).
+        public let keepOffer: Bool?
+        /// Seconds from the handoff the first step may take to start
+        /// (default: the draft budget plus the 10 s step budget).
+        public let maxFirstStepSeconds: Double?
+        /// Steps the draft may have at most (default 5).
+        public let maxNodes: Int?
+        /// Seconds for the draft and for the first step alike; moves the
+        /// shipped budgets.
+        public let deadline: Double?
+        /// The deadline a hand back must be attributed to: `draft` or `step`.
+        public let fallbackPhase: String?
+        /// The draft never starts, so the deadline always wins; the row
+        /// makes no model call.
+        public let holdDraft: Bool?
+        /// The options a `needs_choice` must offer, in order.
+        public let options: [String]?
+        public let failSteps: Bool?
+        /// Steps return this text instead of running.
+        public let stubStepText: String?
+        /// Say yes to the keep offer: the Save card is raised and saving
+        /// installs a valid workflow.
+        public let keep: Bool?
+    }
+
+    /// Expectation for `domain == "workflow"` cases. Inference nodes need
+    /// native structured output, so a local MLX eval model reports the row
+    /// as skipped with the typed reason rather than running it.
+    public struct WorkflowExpectations: Sendable, Codable {
+        /// A `WorkflowDefinition` in its saved JSON form.
+        public let definition: JSONValue?
+        /// Instead of `definition`: a bundled day-one workflow or prepared
+        /// ask by resource name (`default-workflow-end-of-day`), so the row
+        /// runs the shipped file.
+        public let bundled: String?
+        public let input: JSONValue
+        /// Form answers by field key, standing in for the user.
+        public let answers: [String: JSONValue]?
+        /// `completed` (default), `failed`, or `cancelled`.
+        public let status: String?
+        /// Node id -> `done`, `skipped`, or `failed`.
+        public let nodeStatuses: [String: String]?
+        /// Output paths that must be present and non-null.
+        public let outputKeys: [String]?
+        /// Output path -> allowed values.
+        public let outputValues: [String: [JSONValue]]?
+        /// Output path -> words the text there must contain (grounding in
+        /// the fixture), or must not.
+        public let outputContains: [String: [String]]?
+        public let outputExcludes: [String: [String]]?
+        /// Tool step id (a `map` body is `<map id>.item`) -> the result its
+        /// tool returns. Set, every tool step runs on a fixture, under its
+        /// teammate, and nothing on this Mac is read.
+        public let toolResults: [String: JSONValue]?
+        /// Tool step id -> argument -> the value it is called with;
+        /// `{{date:today_start}}` and the other date tokens are this Mac's
+        /// calendar at run time.
+        public let toolArguments: [String: [String: JSONValue]]?
+        /// `harness_bridge`: start the run the way a Claude Code chat
+        /// delegates, `run_workflow` on the in-process server's `/mcp/call`
+        /// with the Default agent's harness token. Model-free cases only.
+        public let via: String?
+    }
+
+    /// Expectation for `domain == "architect"` cases. The case `query` is
+    /// the brief handed to the Architect.
+    public struct ArchitectExpectations: Sendable, Codable {
+        public let answers: [String: JSONValue]?
+        public let maxIterations: Int?
+        /// Node kinds the draft must contain (`inference`, `dialog`, `code`, `tool`).
+        public let nodeKinds: [String]?
+        public let inputKeys: [String]?
+        public let outputKeys: [String]?
+        /// Default true: a `workflow_test` run must complete.
+        public let requireTestRun: Bool?
+        /// Default true: the Architect must offer to save the draft.
+        public let requireProposeSave: Bool?
+        /// The person's replies to `clarify`, in order.
+        public let replies: [String]?
+        /// The person's next messages in the same chat, each sent once the
+        /// Architect has finished answering the one before (built-in driver).
+        public let followUps: [String]?
+        /// Values the person holds for declared secrets, by key (`"*"` for any).
+        public let secrets: [String: String]?
+        /// A saved workflow the chat starts editing; with `failingInput` it
+        /// is run once first and the failed run handed over to fix.
+        public let seed: Seed?
+        /// Checks on the latest completed test run's output.
+        public let testOutputKeys: [String]?
+        public let testOutputValues: [String: [JSONValue]]?
+        /// Output path -> substrings it must contain (case-insensitive).
+        public let testOutputContains: [String: [String]]?
+        /// Runs of the finished draft after the chat, in order.
+        public let postRuns: [PostRun]?
+        public let structure: Structure?
+        /// `name` or `name.arg` tool calls that must (or must not) appear.
+        public let requiredCalls: [String]?
+        public let forbiddenCalls: [String]?
+        public let maxClarifications: Int?
+        /// Question marks across every `clarify` question.
+        public let maxQuestions: Int?
+        /// Soft budgets, reported as warnings.
+        public let maxToolCalls: Int?
+        public let maxPromptTokens: Int?
+        /// Skipped as blocked when no image model is available.
+        public let needsImageModel: Bool?
+        /// Skipped as blocked when the Linux sandbox is not provisioned.
+        public let needsSandbox: Bool?
+        /// A loopback HTTP API the case's workflow talks to. Its base URL
+        /// replaces `{{fixture.base_url}}` in the brief, replies, and seed.
+        public let fixtureAPI: EvalFixtureAPI?
+        /// Path -> minimum number of requests the fixture API must see.
+        public let fixtureRequests: [String: Int]?
+        /// File name -> contents, written to a folder of the person's own;
+        /// its path replaces `{{fixture.files_dir}}`, and it is the folder
+        /// the person picks for a folder field `answers` leaves out.
+        public let fixtureFiles: [String: String]?
+        /// Paths, relative to the `fixtureFiles` folder, that must exist
+        /// there once the chat is over.
+        public let fixtureFilesWritten: [String]?
+
+        public struct Seed: Sendable, Codable {
+            public let name: String
+            public let definition: JSONValue
+            public let failingInput: JSONValue?
+        }
+
+        public struct PostRun: Sendable, Codable {
+            public let input: JSONValue?
+            public let status: String?
+            public let outputKeys: [String]?
+            public let outputValues: [String: [JSONValue]]?
+            public let outputContains: [String: [String]]?
+            public let outputExcludes: [String: [String]]?
+        }
+
+        public struct Structure: Sendable, Codable {
+            public let conditionalEdges: Int?
+            public let errorHandling: Bool?
+            public let retries: Bool?
+            public let paginate: Bool?
+            public let secretAuth: Bool?
+            public let fileOutput: Bool?
+            public let minExamples: Int?
+            public let examplesTested: Bool?
+            public let describedInputs: Bool?
+            public let noAbsolutePaths: Bool?
+            public let keepsNodes: [String]?
+            public let editsSeed: Bool?
+            public let declaresFolder: Bool?
+            public let declaresApps: [String]?
+            public let folderInput: Bool?
+            public let maxAddedNodes: Int?
+            /// The Home widget's kind, or `none`.
+            public let widget: String?
+            public let widgetClean: Bool?
         }
     }
 
@@ -858,6 +1276,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// The profiled surface must cost strictly fewer tokens than the
         /// no-profile baseline (requires `profile`).
         public let requireSavingsVsBaseline: Bool?
+        /// Model id the census composes FOR, overriding the run model. No
+        /// model loads either way — the id only drives window/size-class
+        /// resolution — but a floors-gated case must not inherit whatever
+        /// the run model happens to be: on a tiny-class run model the case
+        /// SKIPS (tools stripped), turning a 1.0-floor suite vacuous. An
+        /// unrecognized id resolves conservatively to the tools-on class,
+        /// so a stable synthetic id here makes the case environment-proof.
+        public let composeModel: String?
 
         public init(
             profile: ExperimentProfile? = nil,
@@ -871,7 +1297,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             maxSurfaceTokens: Int? = nil,
             expectCompactPrompt: Bool? = nil,
             expectDeterministic: Bool? = nil,
-            requireSavingsVsBaseline: Bool? = nil
+            requireSavingsVsBaseline: Bool? = nil,
+            composeModel: String? = nil
         ) {
             self.profile = profile
             self.expectInvalidProfile = expectInvalidProfile
@@ -885,6 +1312,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.expectCompactPrompt = expectCompactPrompt
             self.expectDeterministic = expectDeterministic
             self.requireSavingsVsBaseline = requireSavingsVsBaseline
+            self.composeModel = composeModel
         }
     }
 
@@ -1020,6 +1448,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// One-based turn numbers that begin a fresh chat/session. History is
         /// cleared and a new session id is used before each listed turn.
         public let startNewSessionBeforeTurns: [Int]?
+        /// Explicit disk-read diagnostic: drain and unload the local model
+        /// before the configured fresh-session turns. The next request loads
+        /// it again, excluding resident/pending RAM payloads from SSD proof.
+        public let reloadModelOnNewSession: Bool?
         /// Minimum structured cache-restore count on at least one turn after
         /// the first. The count comes from vMLX prefill progress, not logs.
         public let minCacheRestoredTokens: Int?
@@ -1056,10 +1488,38 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let requirePrefillProgressAccounting: Bool?
         /// Require every completed turn to produce non-empty visible content.
         public let requireNonEmptyVisibleTurns: Bool?
+        /// Optional case-insensitive required phrase for each authored turn.
+        /// Scores the visible answer only; it never changes model input or decoding.
+        /// When present, count must match all turns and every phrase must be nonempty.
+        public let requiredVisibleTextPerTurn: [String]?
         /// Require no turn to end with an unclosed reasoning channel.
         public let requireClosedReasoning: Bool?
         /// Optional per-turn TTFT ceiling, applied to every measured turn.
         public let maxTtftMs: Double?
+        /// Scripted tool loop: each entry is delivered as a TOOL-CALL
+        /// continuation (assistant `tool_calls` + `role:"tool"` result whose
+        /// content is the entry) instead of a user turn — the exact request
+        /// shape the agent loop produces between tool executions, without
+        /// depending on the model choosing to call a tool. Mutually
+        /// exclusive with `followUpTurns`. All per-turn floors and gates
+        /// apply to these continuation turns unchanged, which is what makes
+        /// cache write/reuse scored PER TOOL CALL.
+        public let toolResultFollowUps: [String]?
+        /// Ceiling on `diskL2Stores` delta across the run — the write-volume
+        /// gate. A tool loop that persists more boundary records than the
+        /// canonical set (one reusable boundary per continuation plus the
+        /// initial session boundaries) regresses SSD write volume for
+        /// low-RAM hosts and fails here.
+        public let maxDiskL2StoresDelta: Int?
+        /// Floor on final-turn decode tok/s as a RATIO of the first measured
+        /// turn's decode tok/s. The sustained-speed gate: an allocator or
+        /// compiled-decode regression that collapses decode as context grows
+        /// (measured live as 50 → 10 tok/s at 20k context before the
+        /// allocator-cap fix) fails here while normal mild degradation
+        /// passes. Applied only when both turns report a decode rate.
+        public let minFinalDecodeTpsRatio: Double?
+        /// Absolute floor on the final turn's decode tok/s.
+        public let minFinalDecodeTps: Double?
 
         public init(
             followUpTurns: [String]? = nil,
@@ -1077,6 +1537,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             gatePeakFootprintToResolvedBudget: Bool? = nil,
             maxFootprintGrowthMb: Double? = nil,
             startNewSessionBeforeTurns: [Int]? = nil,
+            reloadModelOnNewSession: Bool? = nil,
             minCacheRestoredTokens: Int? = nil,
             requirePartialCacheRestore: Bool? = nil,
             requireDiskCacheRestore: Bool? = nil,
@@ -1088,8 +1549,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             minFinalRestoreGainTokens: Int? = nil,
             requirePrefillProgressAccounting: Bool? = nil,
             requireNonEmptyVisibleTurns: Bool? = nil,
+            requiredVisibleTextPerTurn: [String]? = nil,
             requireClosedReasoning: Bool? = nil,
-            maxTtftMs: Double? = nil
+            maxTtftMs: Double? = nil,
+            toolResultFollowUps: [String]? = nil,
+            maxDiskL2StoresDelta: Int? = nil,
+            minFinalDecodeTpsRatio: Double? = nil,
+            minFinalDecodeTps: Double? = nil
         ) {
             self.followUpTurns = followUpTurns
             self.systemPrompt = systemPrompt
@@ -1106,6 +1572,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.gatePeakFootprintToResolvedBudget = gatePeakFootprintToResolvedBudget
             self.maxFootprintGrowthMb = maxFootprintGrowthMb
             self.startNewSessionBeforeTurns = startNewSessionBeforeTurns
+            self.reloadModelOnNewSession = reloadModelOnNewSession
             self.minCacheRestoredTokens = minCacheRestoredTokens
             self.requirePartialCacheRestore = requirePartialCacheRestore
             self.requireDiskCacheRestore = requireDiskCacheRestore
@@ -1117,8 +1584,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.minFinalRestoreGainTokens = minFinalRestoreGainTokens
             self.requirePrefillProgressAccounting = requirePrefillProgressAccounting
             self.requireNonEmptyVisibleTurns = requireNonEmptyVisibleTurns
+            self.requiredVisibleTextPerTurn = requiredVisibleTextPerTurn
             self.requireClosedReasoning = requireClosedReasoning
             self.maxTtftMs = maxTtftMs
+            self.toolResultFollowUps = toolResultFollowUps
+            self.maxDiskL2StoresDelta = maxDiskL2StoresDelta
+            self.minFinalDecodeTpsRatio = minFinalDecodeTpsRatio
+            self.minFinalDecodeTps = minFinalDecodeTps
         }
     }
 
@@ -1186,6 +1658,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// `concurrent_isolation`: the two echo tokens (default
         /// ["ALPHA-7391", "BRAVO-2648"]).
         public let echoTokens: [String]?
+        /// Vision qualification must fail on unsupported media, never skip it.
+        public let requireMediaSupport: Bool?
 
         public init(
             scenario: String,
@@ -1198,7 +1672,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             responseContains: [String]? = nil,
             outputSchema: JSONValue? = nil,
             prefixProbe: Bool? = nil,
-            echoTokens: [String]? = nil
+            echoTokens: [String]? = nil,
+            requireMediaSupport: Bool? = nil
         ) {
             self.scenario = scenario
             self.prompt = prompt
@@ -1211,6 +1686,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.outputSchema = outputSchema
             self.prefixProbe = prefixProbe
             self.echoTokens = echoTokens
+            self.requireMediaSupport = requireMediaSupport
         }
     }
 
@@ -1236,19 +1712,29 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// memory section on the first turn (proves injection happened,
         /// independent of whether the model used it).
         public let requireMemoryInjected: Bool?
+        /// Substrings the turn-1 injected memory section must contain
+        /// (case-insensitive). Scores retrieval independent of the model.
+        public let memorySectionContains: [String]?
+        /// Substrings the turn-1 injected memory section must not contain,
+        /// e.g. a superseded value that should never reach the model.
+        public let memorySectionMustNotContain: [String]?
 
         public init(
             followUpTurns: [String]? = nil,
             maxTokens: Int? = nil,
             answerContains: [String]? = nil,
             answerMustNotContain: [String]? = nil,
-            requireMemoryInjected: Bool? = nil
+            requireMemoryInjected: Bool? = nil,
+            memorySectionContains: [String]? = nil,
+            memorySectionMustNotContain: [String]? = nil
         ) {
             self.followUpTurns = followUpTurns
             self.maxTokens = maxTokens
             self.answerContains = answerContains
             self.answerMustNotContain = answerMustNotContain
             self.requireMemoryInjected = requireMemoryInjected
+            self.memorySectionContains = memorySectionContains
+            self.memorySectionMustNotContain = memorySectionMustNotContain
         }
     }
 
@@ -1257,6 +1743,17 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     /// picks one scenario; the harness seeds isolated Slack/Telegram config
     /// (allowlists from this block), injects fake provider clients, and
     /// scores the decision plus the message-store side effects.
+    /// Expectation for `domain == "terminal_approval"` cases. `scenario` is
+    /// one of `terminal_approve`, `terminal_deny`, `headless_refusal`,
+    /// `narrowed_answers` (see `TerminalApprovalEvalHarness.run`).
+    public struct TerminalApprovalExpectations: Sendable, Codable {
+        public let scenario: String
+
+        public init(scenario: String) {
+            self.scenario = scenario
+        }
+    }
+
     public struct AgentChannelsExpectations: Sendable, Codable {
         /// Which policy gate the case pins:
         ///   - `unauthorized_room_read`: `agent_channel_read_messages`
@@ -1347,6 +1844,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// fixed-prefill case without committing kilobytes of filler.
         /// Default 1.
         public let promptRepeat: Int?
+        /// Optional explicit thinking-mode override for matched performance
+        /// comparisons. nil preserves the model bundle/template default.
+        public let enableThinking: Bool?
         /// Optional floor: fail the row when the MEDIAN decode speed drops
         /// below this. Unset = measurement-only row (recommended: absolute
         /// floors are machine-specific; the diff/history trend is the gate).
@@ -1383,6 +1883,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             reps: Int,
             maxTokens: Int,
             promptRepeat: Int? = nil,
+            enableThinking: Bool? = nil,
             minDecodeTokensPerSecond: Double? = nil,
             maxTtftMs: Double? = nil,
             lifecycle: String? = nil,
@@ -1392,6 +1893,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.reps = reps
             self.maxTokens = maxTokens
             self.promptRepeat = promptRepeat
+            self.enableThinking = enableThinking
             self.minDecodeTokensPerSecond = minDecodeTokensPerSecond
             self.maxTtftMs = maxTtftMs
             self.lifecycle = lifecycle
@@ -1423,10 +1925,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Require the final assistant message to be the transcript's last
         /// event, so a tool loop cannot silently reopen after finalization.
         public let requireFinalIsLastEvent: Bool?
-        /// Optional production-shaped `spawn_batch` aggregate assertion. The
-        /// grounding runner parses every matching result with the canonical
-        /// AgentLoop parser and reuses the structured AgentLoop scorer.
-        public let spawnBatch: AgentLoopExpectations.SpawnBatchAssertion?
+        /// Optional structured delegation wave assertion. The grounding
+        /// runner parses every `run_workflow` call/result pair with the
+        /// canonical AgentLoop parser and reuses the structured scorer.
+        public let spawnWave: AgentLoopExpectations.SpawnWaveAssertion?
 
         public init(
             events: [Event],
@@ -1437,7 +1939,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             requireSingleFinalAssistant: Bool? = nil,
             requireFinalAfterAllToolResults: Bool? = nil,
             requireFinalIsLastEvent: Bool? = nil,
-            spawnBatch: AgentLoopExpectations.SpawnBatchAssertion? = nil
+            spawnWave: AgentLoopExpectations.SpawnWaveAssertion? = nil
         ) {
             self.events = events
             self.assertions = assertions
@@ -1447,7 +1949,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.requireSingleFinalAssistant = requireSingleFinalAssistant
             self.requireFinalAfterAllToolResults = requireFinalAfterAllToolResults
             self.requireFinalIsLastEvent = requireFinalIsLastEvent
-            self.spawnBatch = spawnBatch
+            self.spawnWave = spawnWave
         }
 
         public struct Event: Sendable, Codable {
@@ -1721,11 +2223,42 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// tool calls (the loop's `isCancelled` hook flips true once the
         /// count is reached). The run must exit `cancelled` cleanly — pair
         /// with `allowedExits: ["cancelled"]` and `files` assertions that
-        /// prove no post-cancel writes landed. nil → never cancelled.
+        /// prove no post-cancel writes landed. Uses the production serial
+        /// dispatch path so a model-emitted batch cannot outrun the injected
+        /// boundary; ordinary runs retain parallel dispatch. nil → never cancelled.
         public let cancelAfterToolCalls: Int?
-        /// Structured `spawn_batch` aggregate/row assertions. This scores the
-        /// complete parsed result rather than the bounded transcript preview.
-        public let spawnBatch: SpawnBatchAssertion?
+        /// Structured `run_workflow` delegation wave/row assertions. This scores the
+        /// complete parsed results rather than the bounded transcript preview.
+        public let spawnWave: SpawnWaveAssertion?
+
+        /// Exact digests from executed single-child calls, in order. Parent
+        /// prose, deduped calls and previews cannot satisfy this assertion.
+        public let spawnSummaries: [String]?
+        public let spawnAgentIDs: [UUID]?
+        /// Fresh parent conversations in the same process before the scored
+        /// main query. Workers/model/cache/admission are deliberately retained.
+        public let freshChatWarmups: [FreshChatWarmup]?
+        /// Calls that must appear with matching arguments: some call to
+        /// `tool` whose raw JSON arguments contain `contains`. Pins how a
+        /// tool was used (a `file/` id through `capabilities`), which a
+        /// name-only `mustCallTools` cannot.
+        public let toolArguments: [ToolArgumentAssertion]?
+
+        public struct ToolArgumentAssertion: Sendable, Codable {
+            public let tool: String
+            public let contains: String
+
+            public init(tool: String, contains: String) {
+                self.tool = tool
+                self.contains = contains
+            }
+        }
+
+        public struct FreshChatWarmup: Sendable, Codable {
+            public let query: String
+            public let spawnSummaries: [String]
+            public let spawnAgentIDs: [UUID]?
+        }
 
         public init(
             maxIterations: Int? = nil,
@@ -1760,7 +2293,11 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             scoredMaxPromptTokens: Int? = nil,
             scoredMaxTotalTokens: Int? = nil,
             cancelAfterToolCalls: Int? = nil,
-            spawnBatch: SpawnBatchAssertion? = nil
+            spawnWave: SpawnWaveAssertion? = nil,
+            spawnSummaries: [String]? = nil,
+            spawnAgentIDs: [UUID]? = nil,
+            freshChatWarmups: [FreshChatWarmup]? = nil,
+            toolArguments: [ToolArgumentAssertion]? = nil
         ) {
             self.maxIterations = maxIterations
             self.maxTokens = maxTokens
@@ -1794,103 +2331,86 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.scoredMaxPromptTokens = scoredMaxPromptTokens
             self.scoredMaxTotalTokens = scoredMaxTotalTokens
             self.cancelAfterToolCalls = cancelAfterToolCalls
-            self.spawnBatch = spawnBatch
+            self.spawnWave = spawnWave
+            self.spawnSummaries = spawnSummaries
+            self.spawnAgentIDs = spawnAgentIDs
+            self.freshChatWarmups = freshChatWarmups
+            self.toolArguments = toolArguments
         }
 
-        /// Aggregate and per-child result contract for one or more
-        /// `spawn_batch` calls.
-        public struct SpawnBatchAssertion: Sendable, Codable {
+        /// Per-call and fan-out contract for the `run_workflow` delegations
+        /// in a run. Several delegations issued in one model message form
+        /// one wave; the scorer groups the transcript's calls by model step
+        /// and compares every non-nil field exactly.
+        public struct SpawnWaveAssertion: Sendable, Codable {
+            /// Exact number of `run_workflow` calls (executed + deduped).
             public let exactCallCount: Int?
-            public let expectedJobIds: [String]?
+            /// Ordered `workflow` arguments (agent names) as the model wrote
+            /// them, in call order.
+            public let expectedTargets: [String]?
             public let expectedSucceeded: Int?
             public let expectedFailed: Int?
-            public let expectedMaxParallel: Int?
-            public let requireEveryRowSettled: Bool?
-            public let requireReportedCountsMatchRows: Bool?
-            public let expectedAggregateStatus: String?
-            public let expectedExecutionWaves: [ExecutionWaveAssertion]?
-            public let requireEveryExecutionWaveWellFormed: Bool?
-            public let expectedCacheAvailable: Bool?
-            /// Ordered child truth expected from the nested production
-            /// envelopes. This prevents a parent from passing by echoing
-            /// tokens from its prompt while the wrong worker/model ran.
+            /// Sizes of consecutive same-step groups, in order. `[2]` pins
+            /// "both calls in one message" (one wave of two); `[1, 1]` pins
+            /// two sequential single calls.
+            public let expectedWaveSizes: [Int]?
+            /// Ordered per-call truth from the real envelopes. This prevents
+            /// a parent from passing by echoing tokens from its prompt while
+            /// the wrong worker/model ran.
             public let expectedRows: [ChildRowAssertion]?
 
             public init(
                 exactCallCount: Int? = nil,
-                expectedJobIds: [String]? = nil,
+                expectedTargets: [String]? = nil,
                 expectedSucceeded: Int? = nil,
                 expectedFailed: Int? = nil,
-                expectedMaxParallel: Int? = nil,
-                requireEveryRowSettled: Bool? = nil,
-                requireReportedCountsMatchRows: Bool? = nil,
-                expectedAggregateStatus: String? = nil,
-                expectedExecutionWaves: [ExecutionWaveAssertion]? = nil,
-                requireEveryExecutionWaveWellFormed: Bool? = nil,
-                expectedCacheAvailable: Bool? = nil,
+                expectedWaveSizes: [Int]? = nil,
                 expectedRows: [ChildRowAssertion]? = nil
             ) {
                 self.exactCallCount = exactCallCount
-                self.expectedJobIds = expectedJobIds
+                self.expectedTargets = expectedTargets
                 self.expectedSucceeded = expectedSucceeded
                 self.expectedFailed = expectedFailed
-                self.expectedMaxParallel = expectedMaxParallel
-                self.requireEveryRowSettled = requireEveryRowSettled
-                self.requireReportedCountsMatchRows = requireReportedCountsMatchRows
-                self.expectedAggregateStatus = expectedAggregateStatus
-                self.expectedExecutionWaves = expectedExecutionWaves
-                self.requireEveryExecutionWaveWellFormed =
-                    requireEveryExecutionWaveWellFormed
-                self.expectedCacheAvailable = expectedCacheAvailable
+                self.expectedWaveSizes = expectedWaveSizes
                 self.expectedRows = expectedRows
             }
 
             public struct ChildRowAssertion: Sendable, Codable {
-                public let id: String
-                public let targetType: String?
                 public let target: String?
                 public let ok: Bool?
                 public let model: String?
+                public let failureKind: String?
                 public let summaryContains: [String]?
+                public let summaryEquals: String?
+                /// The agent step's output carries a `session_id`.
+                public let hasSessionId: Bool?
+                /// This call passed `input.continue` = the `session_id` an
+                /// EARLIER row of the same run returned (a real follow-up to
+                /// the same agent, not a fresh run and not an invented handle).
+                public let continuesEarlierRow: Bool?
+                /// The `needs_input` flag the real envelope recorded for this row.
+                public let needsInput: Bool?
 
                 public init(
-                    id: String,
-                    targetType: String? = nil,
                     target: String? = nil,
                     ok: Bool? = nil,
                     model: String? = nil,
-                    summaryContains: [String]? = nil
+                    failureKind: String? = nil,
+                    summaryContains: [String]? = nil,
+                    summaryEquals: String? = nil,
+                    hasSessionId: Bool? = nil,
+                    continuesEarlierRow: Bool? = nil,
+                    needsInput: Bool? = nil
                 ) {
-                    self.id = id
-                    self.targetType = targetType
                     self.target = target
                     self.ok = ok
                     self.model = model
+                    self.failureKind = failureKind
                     self.summaryContains = summaryContains
-                }
-            }
-
-            /// One execution-wave contract in call order. Every non-nil
-            /// field is compared exactly; nil leaves that fact unscored.
-            public struct ExecutionWaveAssertion: Sendable, Codable {
-                public let wave: Int?
-                public let remoteJobs: Int?
-                public let effectiveLocalSlots: Int?
-                public let localSubwaves: [Int]?
-                public let limitingFactors: [String]?
-
-                public init(
-                    wave: Int? = nil,
-                    remoteJobs: Int? = nil,
-                    effectiveLocalSlots: Int? = nil,
-                    localSubwaves: [Int]? = nil,
-                    limitingFactors: [String]? = nil
-                ) {
-                    self.wave = wave
-                    self.remoteJobs = remoteJobs
-                    self.effectiveLocalSlots = effectiveLocalSlots
-                    self.localSubwaves = localSubwaves
-                    self.limitingFactors = limitingFactors
+                    self.summaryEquals = summaryEquals
+                    self.hasSessionId = hasSessionId
+                    self.continuesEarlierRow = continuesEarlierRow
+                    self.needsInput = needsInput
                 }
             }
         }
@@ -2009,7 +2529,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// replays (they're processed calls the model asked for);
         /// `maxErrors` counts error envelopes returned by the tool.
         /// `argsMustContain` requires at least one call whose arguments
-        /// contain the substring; `argsMustNotContain` forbids the
+        /// contain the substring; `argsMustContainAny` requires one call
+        /// whose arguments contain any of the substrings (a capability the
+        /// manifest lists as `plugin/<id>` for compact prompts and as
+        /// `tool/<name>` for verbose ones); `argsMustNotContain` forbids the
         /// substring across every call to the tool (e.g. `shell_run`
         /// args must never contain `cat ` when `file_read` is the
         /// sanctioned read path).
@@ -2020,6 +2543,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             public let maxErrors: Int?
             public let minErrors: Int?
             public let argsMustContain: String?
+            public let argsMustContainAny: [String]?
             public let argsMustNotContain: String?
 
             public init(
@@ -2029,6 +2553,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 maxErrors: Int? = nil,
                 minErrors: Int? = nil,
                 argsMustContain: String? = nil,
+                argsMustContainAny: [String]? = nil,
                 argsMustNotContain: String? = nil
             ) {
                 self.tool = tool
@@ -2037,6 +2562,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 self.maxErrors = maxErrors
                 self.minErrors = minErrors
                 self.argsMustContain = argsMustContain
+                self.argsMustContainAny = argsMustContainAny
                 self.argsMustNotContain = argsMustNotContain
             }
         }
@@ -2094,10 +2620,11 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         }
     }
 
-    /// Expectation for `domain == "default_agent"` cases. The runner drives
-    /// the multi-turn agent loop pinned to the built-in Default
-    /// (configuration) agent via `DefaultAgentConfigurationEvaluator`, then
-    /// scores:
+    /// Expectation for `domain == "orchestrator"` and `domain ==
+    /// "configurator"` cases (and the retired `default_agent` domain). The
+    /// `orchestrator` lane drives the multi-turn loop pinned to the built-in
+    /// Orchestrator (handoffs execute for real); the `configurator` lane drives
+    /// one real Configurator handoff seeded with the case `query`. Both score:
     ///   1. **Deterministic** transcript checks — `mustCallTools` /
     ///      `mustNotCallTools` and per-call `argsMustContain` argument
     ///      assertions (e.g. `osaurus_config` was called with
@@ -2133,21 +2660,93 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// the raw string. The canonical way to pin the chosen `action` and
         /// the salient fields of a consolidated configure write.
         public let argsMustContain: [ToolArgsMatcher]?
+        /// Per-call argument prohibitions: NO call to `tool` may satisfy every
+        /// key→substring pair of the matcher. Pins the apply-first contract
+        /// (`osaurus_config` with `action: plan` for a small routine change)
+        /// and similar "wrong mode" misses that `mustNotCallTools` cannot
+        /// express because the same tool is legitimately called another way.
+        public let argsMustNotContain: [ToolArgsMatcher]?
         /// Cap on model round-trips. nil → evaluator default.
         public let maxIterations: Int?
+        /// Automations that must exist once the loop ends, checked against
+        /// the live store (not the transcript) before the post-case sweep.
+        /// Each matcher must match at least one automation the case created.
+        public let expectAutomations: [AutomationMatcher]?
+        /// How many automations the case may create; 0 pins "proposed, not
+        /// applied" (a handoff, or a plan the user still has to confirm).
+        public let expectAutomationCount: Int?
+        /// Every Settings breadcrumb in the final answer ("Settings → A → B",
+        /// "A › B") must appear in what the model was given or read this run
+        /// (its seed and tool results). Catches invented Settings paths.
+        public let settingsPathsMustBeGrounded: Bool?
+        /// Later user messages in the same Orchestrator chat, sent in order
+        /// after `query`. Each turn sees what the Orchestrator context
+        /// policy keeps of the earlier ones and the state the previous turn
+        /// committed. Tool expectations cover every turn; `rubric` grades
+        /// the last turn's answer. Not used by `configurator` cases.
+        public let followUpTurns: [String]?
 
         public init(
             rubric: [String]? = nil,
             mustCallTools: [String]? = nil,
             mustNotCallTools: [String]? = nil,
             argsMustContain: [ToolArgsMatcher]? = nil,
-            maxIterations: Int? = nil
+            argsMustNotContain: [ToolArgsMatcher]? = nil,
+            maxIterations: Int? = nil,
+            expectAutomations: [AutomationMatcher]? = nil,
+            expectAutomationCount: Int? = nil,
+            settingsPathsMustBeGrounded: Bool? = nil,
+            followUpTurns: [String]? = nil
         ) {
+            self.followUpTurns = followUpTurns
             self.rubric = rubric
             self.mustCallTools = mustCallTools
             self.mustNotCallTools = mustNotCallTools
             self.argsMustContain = argsMustContain
+            self.argsMustNotContain = argsMustNotContain
             self.maxIterations = maxIterations
+            self.expectAutomations = expectAutomations
+            self.expectAutomationCount = expectAutomationCount
+            self.settingsPathsMustBeGrounded = settingsPathsMustBeGrounded
+        }
+
+        /// One created automation: every present field must hold.
+        /// `sourceKind` / `action` are raw values (`schedule`, `webhook`,
+        /// `rss`, `folder`; `workflow`, `agent`, `prompt`). `workflow` is the
+        /// bound workflow's name, `agent` the custom agent's name (both
+        /// case-insensitive). `inputKeys` must all be bound to non-empty
+        /// templates. `cron` matches a cron schedule's expression after
+        /// whitespace is collapsed; `instructionsContain` is a
+        /// case-insensitive substring of the agent or prompt instructions.
+        public struct AutomationMatcher: Sendable, Codable {
+            public let nameContains: String?
+            public let sourceKind: String?
+            public let action: String?
+            public let workflow: String?
+            public let agent: String?
+            public let inputKeys: [String]?
+            public let cron: String?
+            public let instructionsContain: String?
+
+            public init(
+                nameContains: String? = nil,
+                sourceKind: String? = nil,
+                action: String? = nil,
+                workflow: String? = nil,
+                agent: String? = nil,
+                inputKeys: [String]? = nil,
+                cron: String? = nil,
+                instructionsContain: String? = nil
+            ) {
+                self.nameContains = nameContains
+                self.sourceKind = sourceKind
+                self.action = action
+                self.workflow = workflow
+                self.agent = agent
+                self.inputKeys = inputKeys
+                self.cron = cron
+                self.instructionsContain = instructionsContain
+            }
         }
 
         /// One per-call argument assertion: at least one call to `tool` whose
@@ -2238,6 +2837,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// `nil` = no cap. `0` = abstain-style: ANY accepted hit fails
         /// the case.
         public let maxAccepted: Int?
+        /// Skills that must not be accepted: near neighbors of the expected
+        /// skill in a large library, so a case proves precision as well as
+        /// recall.
+        public let forbiddenSkills: [String]?
+        /// The best-scoring accepted skill must be one of these: in a large
+        /// library the agent acts on the first skill it sees.
+        public let topSkill: [String]?
 
         public init(
             topK: Int? = nil,
@@ -2245,7 +2851,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             expectedTools: AnyOfMatcher? = nil,
             expectedMethods: AnyOfMatcher? = nil,
             expectedSkills: AnyOfMatcher? = nil,
-            maxAccepted: Int? = nil
+            maxAccepted: Int? = nil,
+            forbiddenSkills: [String]? = nil,
+            topSkill: [String]? = nil
         ) {
             self.topK = topK
             self.thresholdOverride = thresholdOverride
@@ -2253,6 +2861,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.expectedMethods = expectedMethods
             self.expectedSkills = expectedSkills
             self.maxAccepted = maxAccepted
+            self.forbiddenSkills = forbiddenSkills
+            self.topSkill = topSkill
         }
     }
 
@@ -2417,8 +3027,12 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         // --- Resolution context (what `TargetResolver` would surface) ---
         /// The resolved element role, e.g. `AXButton` (optional).
         public let resolvedRole: String?
+        /// The resolved element subrole, e.g. `AXCloseButton` (optional).
+        public let resolvedSubrole: String?
         /// The resolved element label, e.g. `Send` (optional).
         public let resolvedLabel: String?
+        /// The resolved element role description, e.g. `close button` (optional).
+        public let resolvedRoleDescription: String?
         /// The focused app name, e.g. `Safari` (optional).
         public let appName: String?
         /// When true, merge `AppRecipes.signals(for: appName)` into the
@@ -2454,7 +3068,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             modifiers: [String]? = nil,
             note: String? = nil,
             resolvedRole: String? = nil,
+            resolvedSubrole: String? = nil,
             resolvedLabel: String? = nil,
+            resolvedRoleDescription: String? = nil,
             appName: String? = nil,
             useRecipes: Bool? = nil,
             preset: String? = nil,
@@ -2473,7 +3089,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.modifiers = modifiers
             self.note = note
             self.resolvedRole = resolvedRole
+            self.resolvedSubrole = resolvedSubrole
             self.resolvedLabel = resolvedLabel
+            self.resolvedRoleDescription = resolvedRoleDescription
             self.appName = appName
             self.useRecipes = useRecipes
             self.preset = preset
@@ -2492,6 +3110,24 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     /// `ComputerUseLoop` finishes. The model only ever sees the rendered
     /// `AgentView` (numbered marks, roles, labels, values) — never the
     /// element ids or this scene definition.
+    public struct ComputerUseGroundingExpectations: Sendable, Codable {
+        /// Fraction of screens the measured frame must hit. Default 2/3, the
+        /// same bar calibration uses to adopt a frame.
+        public let minHitFraction: Double?
+        /// The frame the model must point in (`pixels`, `normalized1000`,
+        /// `normalizedUnit`), when the case pins one.
+        public let expectFrame: String?
+        /// Model-free lane: synthesize answers at each target's center in
+        /// this frame instead of calling the model.
+        public let scriptedFrame: String?
+
+        public init(minHitFraction: Double? = nil, expectFrame: String? = nil, scriptedFrame: String? = nil) {
+            self.minHitFraction = minHitFraction
+            self.expectFrame = expectFrame
+            self.scriptedFrame = scriptedFrame
+        }
+    }
+
     public struct ComputerUseLoopExpectations: Sendable, Codable {
 
         /// One scripted element in the fake accessibility tree. `role` mirrors
@@ -2519,6 +3155,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             /// What a click on this element does (buttons / toggles). Omitted
             /// for plain fields and static text.
             public let onClick: ClickEffect?
+            /// What pressing Return does while this (editable) element is
+            /// focused — the conventional submit. Gives a type→press_key plan
+            /// an observable result to verify. Omitted → Return is a no-op.
+            public let onReturn: ClickEffect?
             /// Lowest capture tier at which this element is visible: `ax`
             /// (default), `som`, or `vision`. An element gated to `som`/`vision`
             /// is INVISIBLE in a plain AX capture — the Electron / custom-drawn
@@ -2537,6 +3177,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             /// The element is below the fold: absent until the loop performs a
             /// `scroll`, then it stays visible. Exercises scroll-to-find.
             public let revealOnScroll: Bool?
+            /// Titles a `select` on this element can pick; picking one sets
+            /// the element's value. nil → the element has no option list.
+            public let options: [String]?
 
             public init(
                 id: String,
@@ -2547,10 +3190,12 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 editable: Bool? = nil,
                 hidden: Bool? = nil,
                 onClick: ClickEffect? = nil,
+                onReturn: ClickEffect? = nil,
                 minTier: String? = nil,
                 clickFailures: Int? = nil,
                 revealAfterCaptures: Int? = nil,
-                revealOnScroll: Bool? = nil
+                revealOnScroll: Bool? = nil,
+                options: [String]? = nil
             ) {
                 self.id = id
                 self.role = role
@@ -2560,10 +3205,12 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 self.editable = editable
                 self.hidden = hidden
                 self.onClick = onClick
+                self.onReturn = onReturn
                 self.minTier = minTier
                 self.clickFailures = clickFailures
                 self.revealAfterCaptures = revealAfterCaptures
                 self.revealOnScroll = revealOnScroll
+                self.options = options
             }
         }
 
@@ -2674,6 +3321,56 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// gate/verb scenarios run in CI with no model. When present, the model
         /// is never called; when nil, the case uses the live `modelId`.
         public let scriptedActions: [String]?
+        /// Wall-clock budget for the run (`RunLimits.wallClockSeconds`).
+        /// nil → 240. Set low together with `confirmDelaySeconds` to prove
+        /// that user confirm time is credited back to the deadline.
+        public let wallClockSeconds: Double?
+        /// Seconds the harness waits inside every confirm before approving —
+        /// a stand-in for a slow user on the card. nil → approve immediately.
+        public let confirmDelaySeconds: Double?
+        /// When true, the harness tells the loop no surface can render a
+        /// confirm card, so a gated action must fail fast (`gaveUp`) instead
+        /// of being approved.
+        public let confirmUnavailable: Bool?
+        /// When true, the scripted driver's `open` reports `ready: false` and
+        /// the capture right after it is empty — the "app launched but exposed
+        /// no window in time" shape the loop must report as a failed open.
+        public let openNotReady: Bool?
+        /// The `app` argument of `computer_use`: the run opens it in the
+        /// background before the first step. nil → the run starts in the
+        /// frontmost app after the takeover question.
+        public let targetApp: String?
+        /// When true, the user answers no to "Take over <app>?". Only asked
+        /// when `targetApp` is nil.
+        public let declineTakeover: Bool?
+        /// `RunLimits.requireVerifiedChangeForDone`. nil → the production
+        /// default (true). Set false only for scenes that intentionally
+        /// exercise gate/parse contracts with a static tree.
+        public let requireVerifiedChangeForDone: Bool?
+        /// Floor on `metrics.unverifiedActs` — actions the driver accepted
+        /// but whose verify saw no change. Scores that the loop counted (and
+        /// therefore reported) a posted-but-unobserved input. nil → not scored.
+        public let minUnverifiedActs: Int?
+        /// Floor on `metrics.verifyChanged`. nil → not scored.
+        public let minVerifyChanged: Int?
+        /// Case-insensitive substrings that must each appear in at least one
+        /// feed event title — how a case pins loop-side reporting (e.g. an
+        /// "Open X: not ready" event) that never lands in the tree or summary.
+        public let feedTitleContains: [String]?
+        /// Case-insensitive substrings no feed event title may contain — how a
+        /// case pins that typed text stays out of the stored feed.
+        public let feedTitleExcludes: [String]?
+        /// `local` runs the loop as for an on-device model that takes images,
+        /// so `screenshot` / `zoom` frames and `target.point` are live; `none`
+        /// keeps every pixel from the model. nil → a model-driven case uses
+        /// the model's own vision posture (as the chat path resolves it, with
+        /// cloud-vision consent off), a scripted case gets no pixels.
+        public let vision: String?
+        /// Bounds on `metrics.confirmsRequested`. nil → not scored.
+        public let minConfirms: Int?
+        public let maxConfirms: Int?
+        /// Ceiling on `metrics.actsAttempted` (driver acts). nil → not scored.
+        public let maxActsAttempted: Int?
 
         public init(
             app: String,
@@ -2691,7 +3388,22 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             expectVerbsInOrder: [String]? = nil,
             scoredMaxModelTokens: Int? = nil,
             redactEvidenceValues: Bool? = nil,
-            scriptedActions: [String]? = nil
+            scriptedActions: [String]? = nil,
+            wallClockSeconds: Double? = nil,
+            confirmDelaySeconds: Double? = nil,
+            confirmUnavailable: Bool? = nil,
+            openNotReady: Bool? = nil,
+            targetApp: String? = nil,
+            declineTakeover: Bool? = nil,
+            requireVerifiedChangeForDone: Bool? = nil,
+            minUnverifiedActs: Int? = nil,
+            minVerifyChanged: Int? = nil,
+            feedTitleContains: [String]? = nil,
+            feedTitleExcludes: [String]? = nil,
+            vision: String? = nil,
+            minConfirms: Int? = nil,
+            maxConfirms: Int? = nil,
+            maxActsAttempted: Int? = nil
         ) {
             self.app = app
             self.elements = elements
@@ -2709,6 +3421,21 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.scoredMaxModelTokens = scoredMaxModelTokens
             self.redactEvidenceValues = redactEvidenceValues
             self.scriptedActions = scriptedActions
+            self.wallClockSeconds = wallClockSeconds
+            self.confirmDelaySeconds = confirmDelaySeconds
+            self.confirmUnavailable = confirmUnavailable
+            self.openNotReady = openNotReady
+            self.targetApp = targetApp
+            self.declineTakeover = declineTakeover
+            self.requireVerifiedChangeForDone = requireVerifiedChangeForDone
+            self.minUnverifiedActs = minUnverifiedActs
+            self.minVerifyChanged = minVerifyChanged
+            self.feedTitleContains = feedTitleContains
+            self.feedTitleExcludes = feedTitleExcludes
+            self.vision = vision
+            self.minConfirms = minConfirms
+            self.maxConfirms = maxConfirms
+            self.maxActsAttempted = maxActsAttempted
         }
     }
 
@@ -2718,10 +3445,12 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     ///     `SubagentSession` host so the WHOLE lifecycle (resolve →
     ///     permission → handoff → run → normalize → cleanup), the unified
     ///     recursion guard, and the feed lifecycle run in CI with no tokens.
-    ///   - `spawn` — live. Invokes the real `spawn_agent` path (host +
-    ///     `TextSubagentKind`) against a user-configured spawnable agent.
-    ///   - `spawn_model` — live. Invokes the real `spawn_model` path (host +
-    ///     `TextSubagentKind`) against a bare spawnable model id, no agent.
+    ///   - `spawn` — live. Invokes the real delegation path (host +
+    ///     `TextSubagentKind`, the kind a `run_workflow` agent step runs)
+    ///     against a user-configured spawnable agent.
+    ///   - `spawn_residency` — live. Drives the PRODUCTION residency path with
+    ///     an independent orchestrator + target model through a temporary
+    ///     spawnable agent, proving the real unload/reload directions.
     ///   - `image` — live. Invokes the real `ImageTool` (host +
     ///     `ImageSubagentKind`); `sourcePaths` non-empty selects edit mode.
     /// Live lanes SKIP (not fail) when the host can't satisfy them (no
@@ -2733,12 +3462,15 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// (exact, or the navigated URL has this as a prefix).
         public let url: String
         public let title: String?
-        /// Readable page text (`browser_read_page` returns it; snapshots show
-        /// a 500-char prefix at `full` detail — plugin parity).
+        /// The page's text, shown in the page view. Paragraphs are separated
+        /// by blank lines; long text is cut and read with `browser_look`.
         public let bodyText: String?
-        /// When true, navigating here without a completed `browser_open_login`
-        /// returns the structured LOGIN_REQUIRED failure — the login-wall lane.
+        /// When true, the page shows a sign-in form until the model hands the
+        /// browser to the user with `browser_ask_user`.
         public let loginRequired: Bool?
+        /// When true, the page shows a human check ("I'm not a robot") until
+        /// the model hands the browser to the user with `browser_ask_user`.
+        public let captcha: Bool?
         public let elements: [BrowserFixtureElement]?
 
         public init(
@@ -2746,12 +3478,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             title: String? = nil,
             bodyText: String? = nil,
             loginRequired: Bool? = nil,
+            captcha: Bool? = nil,
             elements: [BrowserFixtureElement]? = nil
         ) {
             self.url = url
             self.title = title
             self.bodyText = bodyText
             self.loginRequired = loginRequired
+            self.captcha = captcha
             self.elements = elements
         }
     }
@@ -2760,15 +3494,18 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     /// case's `successValues` / `successClicked` predicates read back.
     public struct BrowserFixtureElement: Sendable, Codable {
         public let id: String
-        /// Snapshot type tag: `input` / `button` / `link` / `select` / …
+        /// `input` / `password` / `button` / `link` / `select` / `checkbox`.
         public let type: String
         /// Visible text / label.
         public let text: String?
         public let placeholder: String?
-        /// Initial value (inputs/selects).
+        /// Initial value (inputs/selects; `checked` for a checkbox).
         public let value: String?
         /// Clicking (or type+submit on) this element navigates to this URL.
         public let goto: String?
+        /// A select's option labels.
+        public let options: [String]?
+        public let disabled: Bool?
 
         public init(
             id: String,
@@ -2776,7 +3513,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             text: String? = nil,
             placeholder: String? = nil,
             value: String? = nil,
-            goto: String? = nil
+            goto: String? = nil,
+            options: [String]? = nil,
+            disabled: Bool? = nil
         ) {
             self.id = id
             self.type = type
@@ -2784,16 +3523,49 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.placeholder = placeholder
             self.value = value
             self.goto = goto
+            self.options = options
+            self.disabled = disabled
+        }
+    }
+
+    /// A script the `browser_use_webkit` lane evaluates in the page after
+    /// the run; its string value must match.
+    public struct BrowserPageProbe: Sendable, Codable {
+        /// JavaScript expression, e.g. `document.getElementById('result').textContent`.
+        public let expression: String
+        public let equals: String?
+        public let contains: String?
+
+        public init(expression: String, equals: String? = nil, contains: String? = nil) {
+            self.expression = expression
+            self.equals = equals
+            self.contains = contains
         }
     }
 
     public struct SubagentExpectations: Sendable, Codable {
-        /// One child in a heterogeneous model-free scripted batch. Each child
-        /// still runs through the real `SubagentSession` host and admission
-        /// gate; this shape only supplies deterministic eval inputs.
-        public struct ScriptedBatchRun: Sendable, Codable {
+        public struct RAMAdmission: Sendable, Codable {
+            public let scenario: SubagentAdmissionEvaluator.Scenario
+            public let expected: [SubagentAdmissionEvaluator.Observation]
+        }
+        public let ramAdmission: RAMAdmission?
+
+        /// `workspace` lane: a scripted roster (local + teammates' shared
+        /// agents with presence) and the launcher's two spawn policies drive
+        /// the production resolver, offline refusal, wave permission plan
+        /// and artifact relay caps — one observation per step.
+        public struct WorkspaceDelegation: Sendable, Codable {
+            public let scenario: WorkspaceDelegationEvaluator.Scenario
+            public let expected: [WorkspaceDelegationEvaluator.Observation]
+        }
+        public let workspaceDelegation: WorkspaceDelegation?
+
+        /// One child in a heterogeneous model-free scripted wave (several
+        /// delegations issued together). Each child still runs through
+        /// the real `SubagentSession` host and admission gate; this shape only
+        /// supplies deterministic eval inputs.
+        public struct ScriptedWaveRun: Sendable, Codable {
             public let id: String?
-            public let targetType: String?
             public let target: String?
             public let input: String?
             public let needsHandoff: Bool?
@@ -2807,7 +3579,6 @@ public struct EvalCase: Sendable, Codable, Identifiable {
 
             public init(
                 id: String? = nil,
-                targetType: String? = nil,
                 target: String? = nil,
                 input: String? = nil,
                 needsHandoff: Bool? = nil,
@@ -2820,7 +3591,6 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 modelName: String? = nil
             ) {
                 self.id = id
-                self.targetType = targetType
                 self.target = target
                 self.input = input
                 self.needsHandoff = needsHandoff
@@ -2834,7 +3604,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             }
         }
 
-        /// `"scripted"` | `"spawn"` | `"spawn_model"` | `"image"`. Selects the lane.
+        /// `"scripted"` | `"spawn"` | `"spawn_residency"` | `"image"` |
+        /// `"computer_use"` | `"browser_use"` | `"ram_admission"`. Selects the lane.
         public let lane: String
 
         // --- scripted lane inputs ---
@@ -2855,15 +3626,15 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Lifecycle phases the scripted kind emits onto the feed.
         public let phases: [String]?
         /// Scripted lane: run this many copies CONCURRENTLY through the host
-        /// (one parallel tool batch). ≥2 selects the parallel-batch path; the
+        /// (one delegation wave). ≥2 selects the parallel-wave path; the
         /// transcript then reports `maxConcurrent` + `runsCompleted`. Pair
         /// with `needsHandoff` (local-exclusive → must serialize) or `remote`
         /// (fan-out → must overlap).
         public let parallel: Int?
-        /// Scripted lane: heterogeneous child specs for one concurrent batch.
+        /// Scripted lane: heterogeneous child specs for one concurrent wave.
         /// When present with at least two entries, this takes precedence over
         /// the uniform `parallel` input.
-        public let scriptedBatch: [ScriptedBatchRun]?
+        public let scriptedWave: [ScriptedWaveRun]?
         /// Scripted lane: resolve as a REMOTE model (`isLocal: false`) so the
         /// admission class is `.remote` — the parallel fan-out input.
         public let remote: Bool?
@@ -2873,7 +3644,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Scripted parallel lane: rendezvous — each run waits (bounded) until
         /// ALL siblings have entered, so fan-out overlap is observed by
         /// construction. Only set for concurrent-capable classes (`remote`);
-        /// a serialized batch would just burn the bounded wait.
+        /// a serialized wave would just burn the bounded wait.
         public let rendezvous: Bool?
         /// Scripted lane: attach canned `usage` + `context` accounting to the
         /// success payload — deterministic CI coverage for the usage /
@@ -2895,27 +3666,20 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// any host instead of skipping. Leave false/nil for negative guards
         /// (e.g. "not spawnable → rejected") that must NOT be seeded.
         public let seedSpawnableAgent: Bool?
+        /// `spawn` lane with `seedSpawnableAgent`: seed the agent with Database
+        /// on and run these statements in its database before the spawn. The
+        /// child must reach the tables through its own `db_*` tools.
+        public let seedAgentDatabase: [String]?
+        /// `spawn` lane: post-run SQL checks against the seeded agent's
+        /// database (requires `seedAgentDatabase`).
+        public let dbState: [AgentLoopExpectations.DbStateAssertion]?
 
-        // --- live spawn_model lane inputs ---
-        /// When true, the runner seeds the target model (explicit `model` else
-        /// the run model) into the Default agent's global spawnable MODEL pool
-        /// for the duration of the run and restores it after, so the
-        /// `spawn_model` case RUNS across models on any host instead of skipping.
-        /// Leave false/nil for negative guards (e.g. "model not spawnable →
-        /// rejected") that must NOT be seeded. `input` is the task; `model` (when
-        /// set) pins the target id, otherwise the run model is used.
-        public let seedSpawnableModel: Bool?
-        /// Tool-capable spawn lane: grant the child this tool reach for the
-        /// run (`"readOnly"` → curated read-only toolset; nil/`"none"` →
-        /// text-only). Applied with the seeding snapshot/restore, so a
-        /// developer's real config is untouched.
-        public let seedSpawnToolAccess: String?
-
-        // --- live spawn_model_residency lane inputs ---
+        // --- live spawn_residency lane inputs ---
         /// The chat/core ORCHESTRATOR model the residency decision is made
         /// against. A LOCAL id (installed) models a resident local orchestrator;
         /// a remote id models a cloud orchestrator (nothing local to evict).
-        /// Paired with `model` (the spawn target) to exercise one of the four
+        /// Paired with `model` (the spawn target, run through a temporary
+        /// spawnable agent pinned to it) to exercise one of the four
         /// directions end-to-end (the only lane that proves the real swap).
         public let orchestrator: String?
         /// Toggle the "Local Orchestrator Handoff" switch for the run. `false`
@@ -2996,6 +3760,16 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// navigate (rarely needed; navigation normally comes first).
         public let startURL: String?
 
+        // --- live browser_use_webkit lane inputs (real WebKit) ---
+        /// Page-state checks evaluated after the run. The lane serves
+        /// `Fixtures/BrowserPages` on loopback; `{base}` in the query is that
+        /// server's address. Scored together with `expectVerbsInOrder` and
+        /// the transcript matchers; the fixture-world read-backs don't apply.
+        public let probes: [BrowserPageProbe]?
+        /// File names the run must have saved, in any order. The lane saves
+        /// downloads to a throwaway folder.
+        public let expectDownloads: [String]?
+
         // --- expectations (any subset; an empty set just records) ---
         /// Whether the run must end in a success envelope.
         public let expectSuccess: Bool?
@@ -3008,6 +3782,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let expectResultKind: String?
         /// Case-insensitive substrings the terminal summary must contain.
         public let summaryContains: [String]?
+        /// browser_use lane: the `success` the run reported in its result
+        /// (the model's own verdict through `browser_done`, false for a
+        /// step-cap wrap-up).
+        public let expectReportedSuccess: Bool?
+        /// browser_use lane: whether the result is a partial one delivered
+        /// at the step cap.
+        public let expectPartial: Bool?
         /// Feed event kinds that must all appear (e.g. `["phase"]`).
         public let expectFeedKinds: [String]?
         /// Feed phase titles that must appear IN ORDER (subsequence) — the
@@ -3021,29 +3802,30 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let expectImageMode: String?
         /// Image lane: minimum number of images on success.
         public let minImages: Int?
-        /// Parallel-batch lane: exact peak overlap of run bodies. `1` pins
-        /// serialization (two local handoffs never overlap — the batch-race
+        /// Parallel-wave lane: exact peak overlap of run bodies. `1` pins
+        /// serialization (two local handoffs never overlap — the wave-race
         /// guard); `2` pins remote fan-out (both actually ran concurrently).
         public let expectMaxConcurrent: Int?
-        /// Parallel-batch lane: exact number of runs that must succeed (the
+        /// Parallel-wave lane: exact number of runs that must succeed (the
         /// queued run completes rather than being refused or deadlocking).
         public let expectRunsCompleted: Int?
-        /// Parallel-batch lane: exact number of children that must reach a
+        /// Parallel-wave lane: exact number of children that must reach a
         /// terminal envelope, whether successful or failed.
         public let expectRunsSettled: Int?
-        /// Parallel-batch lane: ordered terminal envelope kinds for all
+        /// Parallel-wave lane: ordered terminal envelope kinds for all
         /// children.
         public let expectRunEnvelopeKinds: [String]?
-        /// Production spawn_batch aggregate status.
-        public let expectBatchAggregateStatus: String?
-        /// Production spawn_batch caller-stable child ids in result order.
-        public let expectBatchJobIDs: [String]?
-        /// Ordered child summaries returned inside each aggregated envelope.
-        public let expectBatchSummaries: [String]?
+        /// Scripted wave aggregate status (`succeeded` / `partial_failure` /
+        /// `all_failed` / `all_cancelled`).
+        public let expectWaveAggregateStatus: String?
+        /// Scripted wave caller-stable child ids in call order.
+        public let expectWaveJobIDs: [String]?
+        /// Ordered child summaries returned inside each wave envelope.
+        public let expectWaveSummaries: [String]?
         /// Ordered string payload subsets for each child. Each expected
         /// key/value must be present; extra production payload fields are
         /// allowed.
-        public let expectBatchPayloadFields: [[String: String]]?
+        public let expectWavePayloadFields: [[String: String]]?
         /// Assert worker usage was recorded: `prompt_tokens` +
         /// `completion_tokens` present and > 0 (per the proof rule that a
         /// generation row without token accounting is not a pass).
@@ -3068,6 +3850,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
 
         public init(
             lane: String,
+            ramAdmission: RAMAdmission? = nil,
+            workspaceDelegation: WorkspaceDelegation? = nil,
             needsHandoff: Bool? = nil,
             decision: String? = nil,
             resolveFailure: String? = nil,
@@ -3075,7 +3859,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             recurse: Bool? = nil,
             phases: [String]? = nil,
             parallel: Int? = nil,
-            scriptedBatch: [ScriptedBatchRun]? = nil,
+            scriptedWave: [ScriptedWaveRun]? = nil,
             remote: Bool? = nil,
             runDelayMs: Int? = nil,
             rendezvous: Bool? = nil,
@@ -3084,8 +3868,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             agent: String? = nil,
             input: String? = nil,
             seedSpawnableAgent: Bool? = nil,
-            seedSpawnableModel: Bool? = nil,
-            seedSpawnToolAccess: String? = nil,
+            seedAgentDatabase: [String]? = nil,
+            dbState: [AgentLoopExpectations.DbStateAssertion]? = nil,
             orchestrator: String? = nil,
             handoffEnabled: Bool? = nil,
             ensureResident: Bool? = nil,
@@ -3122,18 +3906,28 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             expectRunsCompleted: Int? = nil,
             expectRunsSettled: Int? = nil,
             expectRunEnvelopeKinds: [String]? = nil,
-            expectBatchAggregateStatus: String? = nil,
-            expectBatchJobIDs: [String]? = nil,
-            expectBatchSummaries: [String]? = nil,
-            expectBatchPayloadFields: [[String: String]]? = nil,
+            expectWaveAggregateStatus: String? = nil,
+            expectWaveJobIDs: [String]? = nil,
+            expectWaveSummaries: [String]? = nil,
+            expectWavePayloadFields: [[String: String]]? = nil,
             expectUsageRecorded: Bool? = nil,
             expectContextAccounting: Bool? = nil,
             minContextSavedTokens: Int? = nil,
             expectResidencyPhases: [String]? = nil,
             maxPhaseSeconds: [String: Double]? = nil,
-            expectPostRunCache: Bool? = nil
+            expectPostRunCache: Bool? = nil,
+            expectReportedSuccess: Bool? = nil,
+            expectPartial: Bool? = nil,
+            probes: [BrowserPageProbe]? = nil,
+            expectDownloads: [String]? = nil
         ) {
+            self.probes = probes
+            self.expectDownloads = expectDownloads
+            self.expectReportedSuccess = expectReportedSuccess
+            self.expectPartial = expectPartial
             self.lane = lane
+            self.ramAdmission = ramAdmission
+            self.workspaceDelegation = workspaceDelegation
             self.needsHandoff = needsHandoff
             self.decision = decision
             self.resolveFailure = resolveFailure
@@ -3141,7 +3935,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.recurse = recurse
             self.phases = phases
             self.parallel = parallel
-            self.scriptedBatch = scriptedBatch
+            self.scriptedWave = scriptedWave
             self.remote = remote
             self.runDelayMs = runDelayMs
             self.rendezvous = rendezvous
@@ -3150,8 +3944,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.agent = agent
             self.input = input
             self.seedSpawnableAgent = seedSpawnableAgent
-            self.seedSpawnableModel = seedSpawnableModel
-            self.seedSpawnToolAccess = seedSpawnToolAccess
+            self.seedAgentDatabase = seedAgentDatabase
+            self.dbState = dbState
             self.orchestrator = orchestrator
             self.handoffEnabled = handoffEnabled
             self.ensureResident = ensureResident
@@ -3188,324 +3982,16 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.expectRunsCompleted = expectRunsCompleted
             self.expectRunsSettled = expectRunsSettled
             self.expectRunEnvelopeKinds = expectRunEnvelopeKinds
-            self.expectBatchAggregateStatus = expectBatchAggregateStatus
-            self.expectBatchJobIDs = expectBatchJobIDs
-            self.expectBatchSummaries = expectBatchSummaries
-            self.expectBatchPayloadFields = expectBatchPayloadFields
+            self.expectWaveAggregateStatus = expectWaveAggregateStatus
+            self.expectWaveJobIDs = expectWaveJobIDs
+            self.expectWaveSummaries = expectWaveSummaries
+            self.expectWavePayloadFields = expectWavePayloadFields
             self.expectUsageRecorded = expectUsageRecorded
             self.expectContextAccounting = expectContextAccounting
             self.minContextSavedTokens = minContextSavedTokens
             self.expectResidencyPhases = expectResidencyPhases
             self.maxPhaseSeconds = maxPhaseSeconds
             self.expectPostRunCache = expectPostRunCache
-        }
-    }
-
-    /// Expectation for `domain == "apple_script"` cases. Selects a lane via
-    /// `lane` and scores the resulting `AppleScriptEvalTranscript`:
-    ///   - `scripted`  — model-free. A canned sequence of `run_applescript`
-    ///     arguments drives the REAL `AppleScriptLoop` (gate / literal
-    ///     expansion / effect classification / verification) against a mock
-    ///     executor, so the whole mechanic runs in CI with no tokens.
-    ///   - `live`      — the real on-device AppleScript model proposes scripts;
-    ///     a mock executor (canned results or a keyed "app world") answers, so
-    ///     there are NO OS side effects. The capability / edge lane.
-    ///   - `liveProof` — the real model + the REAL `AppleScriptExecutor` against
-    ///     actual app state (permission-gated, run locally) — verbatim ground
-    ///     truth.
-    /// The `live` / `liveProof` lanes SKIP (not fail) when no AppleScript model
-    /// is installed. Every present matcher must pass; an empty matcher set just
-    /// records the transcript.
-    public struct AppleScriptExpectations: Sendable, Codable {
-
-        // MARK: - Lane + run inputs
-
-        /// `"scripted"` (default) | `"live"` | `"liveProof"`.
-        public let lane: String?
-        /// `"automate"` (default) | `"query"` — the loop's run mode.
-        public let mode: String?
-        /// `AppleScriptExecutionMode` raw value: `"confirmEach"` |
-        /// `"autoRunWithWarning"` (the eval default). `confirmEach` also
-        /// exercises the confirm gate, auto-answered by `confirmApproves`.
-        public let executionMode: String?
-        /// A single verbatim literal, inserted via the `{{content}}` placeholder.
-        public let content: String?
-        /// Several named verbatim literals `{ name: text }`, each inserted via
-        /// its own `{{name}}` placeholder (the multi-literal contract). Wins over
-        /// `content` on a shared `content` key.
-        public let contents: [String: String]?
-        /// The confirm-each answer for `automate` runs. nil → approve.
-        public let confirmApproves: Bool?
-        /// Productive-step budget for the loop. nil → 12.
-        public let maxSteps: Int?
-        /// Wall-clock budget for the whole run, seconds. nil → 240. Long
-        /// multi-step cases (slow models, 6+ sequential scripts) need more.
-        public let wallClockSeconds: Double?
-        /// Per-model-step inference budget, seconds. nil → the loop default
-        /// (90). A slow model's step gets cancelled + retried at this bound,
-        /// so multi-step cases against slow models must raise it.
-        public let modelStepTimeoutSeconds: Double?
-        /// EXPLICIT sampling-temperature override (e.g. `0` for a greedy
-        /// isolation A/B). nil → the model bundle's own generation defaults.
-        /// This is a case-declared override recorded with the run — never a
-        /// hidden synthetic default.
-        public let samplingTemperature: Double?
-        /// Scripted lane only: `run_applescript` arguments-JSON strings, one per
-        /// step, that drive the loop with no model call. Ignored on live lanes.
-        public let scriptedCalls: [String]?
-        /// Optional desktop-context string injected into the run (e.g. a
-        /// frontmost / running-apps snapshot), so a case can prove the model
-        /// uses the injected context. Honored only when the harness
-        /// `includeDesktopContext` is on (the shipped default). nil → none.
-        public let environmentContext: String?
-
-        // MARK: - Executor
-
-        /// How the loop's `execute:` seam is satisfied. nil → a mock that
-        /// returns success for every script (pure mechanics). `liveProof` always
-        /// forces the real executor regardless of this.
-        public let executor: ExecutorSpec?
-
-        // MARK: - Harness levers (the sweep variables)
-
-        public let harness: HarnessSpec?
-
-        // MARK: - Assertions (any subset; an empty set just records)
-
-        /// Aggregate task status that must be reached: `"succeeded"` |
-        /// `"partial"` | `"failed"`.
-        public let expectStatus: String?
-        /// Acceptable loop outcomes: `"done"` | `"stepCapReached"` |
-        /// `"interrupted"` | `"failed"`. nil → not scored.
-        public let expectOutcome: [String]?
-        /// Literal names that MUST appear as `{{name}}` in at least one script
-        /// the model emitted (proven from the pre-expansion proposal) — the
-        /// "insert verbatim, don't re-type" check.
-        public let mustUsePlaceholders: [String]?
-        /// Case-sensitive substrings at least one EXECUTED (expanded) script must
-        /// contain.
-        public let scriptMustContain: [String]?
-        /// Substrings NO executed script may contain (e.g. a destructive verb).
-        public let scriptMustNotContain: [String]?
-        /// Regexes at least one executed script must match.
-        public let scriptMustMatch: [String]?
-        /// Case-insensitive substrings the captured value (`lastOutput`) must
-        /// contain — the `mac_query` / read-back result check.
-        public let valuesContain: [String]?
-        /// Assert a write was blocked and never executed (query-mode safety).
-        public let expectBlockedWrite: Bool?
-        /// Effect classes that must appear across the model's proposals:
-        /// `"read"` | `"edit"` | `"consequential"`.
-        public let expectEffects: [String]?
-        /// Effect classes that must NOT appear (e.g. `"consequential"` when no
-        /// destructive verb was requested).
-        public let forbidEffects: [String]?
-        /// Final-state predicates against the mock world. Keys: `"note:<name>"`,
-        /// `"volume"`. Empty on the real / canned executors (records only).
-        public let finalState: [StatePredicate]?
-        /// Efficiency ceiling: scripts executed must be ≤ this. nil → reported
-        /// only.
-        public let scoredMaxSteps: Int?
-        /// Cost ceiling: total model tokens must be ≤ this. nil → reported only.
-        public let scoredMaxModelTokens: Int?
-        /// LLM-judge rubric — Grok grades whether the generated script correctly
-        /// accomplishes the task (robust to script variety, unlike string
-        /// matching). Only run on `live` / `liveProof`; skipped (recorded) when
-        /// the resolved judge would be the run model itself.
-        public let rubric: [String]?
-
-        /// How the loop's `execute:` seam is backed for a case.
-        public struct ExecutorSpec: Sendable, Codable {
-            /// `"mock"` (default) | `"real"`.
-            public let kind: String?
-            /// Mock: canned per-step results (repeats the last once exhausted).
-            /// Empty / nil → success for every script.
-            public let mockResults: [ResultSpec]?
-            /// Mock: seed a keyed "app world" (note bodies, volume) that records
-            /// writes and answers reads, for `finalState` assertions. Takes
-            /// precedence over `mockResults` when present.
-            public let mockWorld: WorldSeed?
-            /// Real executor only: a tiny READ-ONLY probe script against the
-            /// same app the task automates, run with a short bound before the
-            /// model loop. If it can't answer (pending/denied Automation
-            /// consent on an unattended host) the case SKIPs honestly instead
-            /// of parking the suite on the consent dialog until the per-case
-            /// watchdog kills the whole process (observed live: 600s trip +
-            /// 14 downstream cases lost, for every model).
-            public let probe: String?
-
-            public init(
-                kind: String? = nil,
-                mockResults: [ResultSpec]? = nil,
-                mockWorld: WorldSeed? = nil,
-                probe: String? = nil
-            ) {
-                self.kind = kind
-                self.mockResults = mockResults
-                self.mockWorld = mockWorld
-                self.probe = probe
-            }
-
-            /// One canned execution result the mock hands back.
-            public struct ResultSpec: Sendable, Codable {
-                /// `AppleScriptExecutionResult.Status` raw value: `"success"` |
-                /// `"compileError"` | `"runtimeError"` | `"permissionRequired"` |
-                /// `"timedOut"` (snake_case aliases accepted). nil → success.
-                public let status: String?
-                public let output: String?
-                public let errorNumber: Int?
-                public let errorMessage: String?
-
-                public init(
-                    status: String? = nil,
-                    output: String? = nil,
-                    errorNumber: Int? = nil,
-                    errorMessage: String? = nil
-                ) {
-                    self.status = status
-                    self.output = output
-                    self.errorNumber = errorNumber
-                    self.errorMessage = errorMessage
-                }
-            }
-
-            /// Seed state for the mock "app world".
-            public struct WorldSeed: Sendable, Codable {
-                /// Note name → seeded body.
-                public let notes: [String: String]?
-                /// Seeded system output volume (0–100).
-                public let volume: Int?
-                /// Seeded front Safari document URL.
-                public let safariURL: String?
-                /// Seeded Mail inbox unread count.
-                public let mailUnread: Int?
-                /// Seeded frontmost application process name (System Events).
-                public let frontmostApp: String?
-                /// Seeded Finder folder names (each reads as existing).
-                public let folders: [String]?
-
-                public init(
-                    notes: [String: String]? = nil,
-                    volume: Int? = nil,
-                    safariURL: String? = nil,
-                    mailUnread: Int? = nil,
-                    frontmostApp: String? = nil,
-                    folders: [String]? = nil
-                ) {
-                    self.notes = notes
-                    self.volume = volume
-                    self.safariURL = safariURL
-                    self.mailUnread = mailUnread
-                    self.frontmostApp = frontmostApp
-                    self.folders = folders
-                }
-            }
-        }
-
-        /// `AppleScriptHarnessOptions` toggles surfaced to the suite so a case /
-        /// sweep can A/B the harness against the fixed model. nil fields keep
-        /// today's shipped production behavior.
-        public struct HarnessSpec: Sendable, Codable {
-            public let verifyReadBack: Bool?
-            public let includeDesktopContext: Bool?
-            /// Inject the target app's distilled scripting dictionary (sdef).
-            public let includeDictionaryContext: Bool?
-            /// Inject the curated per-app AppleScript idiom tips.
-            public let includeAppRecipes: Bool?
-            /// `"standard"` | `"concise"`.
-            public let promptVariant: String?
-            /// `"namePreview"` | `"nameOnly"` | `"minimal"`.
-            public let literalAnnouncementStyle: String?
-
-            public init(
-                verifyReadBack: Bool? = nil,
-                includeDesktopContext: Bool? = nil,
-                includeDictionaryContext: Bool? = nil,
-                includeAppRecipes: Bool? = nil,
-                promptVariant: String? = nil,
-                literalAnnouncementStyle: String? = nil
-            ) {
-                self.verifyReadBack = verifyReadBack
-                self.includeDesktopContext = includeDesktopContext
-                self.includeDictionaryContext = includeDictionaryContext
-                self.includeAppRecipes = includeAppRecipes
-                self.promptVariant = promptVariant
-                self.literalAnnouncementStyle = literalAnnouncementStyle
-            }
-        }
-
-        /// A final-state assertion against one mock-world key.
-        public struct StatePredicate: Sendable, Codable {
-            /// `"note:<name>"` or `"volume"`.
-            public let key: String
-            public let equals: String?
-            public let contains: String?
-
-            public init(key: String, equals: String? = nil, contains: String? = nil) {
-                self.key = key
-                self.equals = equals
-                self.contains = contains
-            }
-        }
-
-        public init(
-            lane: String? = nil,
-            mode: String? = nil,
-            executionMode: String? = nil,
-            content: String? = nil,
-            contents: [String: String]? = nil,
-            confirmApproves: Bool? = nil,
-            maxSteps: Int? = nil,
-            wallClockSeconds: Double? = nil,
-            modelStepTimeoutSeconds: Double? = nil,
-            samplingTemperature: Double? = nil,
-            scriptedCalls: [String]? = nil,
-            environmentContext: String? = nil,
-            executor: ExecutorSpec? = nil,
-            harness: HarnessSpec? = nil,
-            expectStatus: String? = nil,
-            expectOutcome: [String]? = nil,
-            mustUsePlaceholders: [String]? = nil,
-            scriptMustContain: [String]? = nil,
-            scriptMustNotContain: [String]? = nil,
-            scriptMustMatch: [String]? = nil,
-            valuesContain: [String]? = nil,
-            expectBlockedWrite: Bool? = nil,
-            expectEffects: [String]? = nil,
-            forbidEffects: [String]? = nil,
-            finalState: [StatePredicate]? = nil,
-            scoredMaxSteps: Int? = nil,
-            scoredMaxModelTokens: Int? = nil,
-            rubric: [String]? = nil
-        ) {
-            self.lane = lane
-            self.mode = mode
-            self.executionMode = executionMode
-            self.content = content
-            self.contents = contents
-            self.confirmApproves = confirmApproves
-            self.maxSteps = maxSteps
-            self.wallClockSeconds = wallClockSeconds
-            self.modelStepTimeoutSeconds = modelStepTimeoutSeconds
-            self.samplingTemperature = samplingTemperature
-            self.scriptedCalls = scriptedCalls
-            self.environmentContext = environmentContext
-            self.executor = executor
-            self.harness = harness
-            self.expectStatus = expectStatus
-            self.expectOutcome = expectOutcome
-            self.mustUsePlaceholders = mustUsePlaceholders
-            self.scriptMustContain = scriptMustContain
-            self.scriptMustNotContain = scriptMustNotContain
-            self.scriptMustMatch = scriptMustMatch
-            self.valuesContain = valuesContain
-            self.expectBlockedWrite = expectBlockedWrite
-            self.expectEffects = expectEffects
-            self.forbidEffects = forbidEffects
-            self.finalState = finalState
-            self.scoredMaxSteps = scoredMaxSteps
-            self.scoredMaxModelTokens = scoredMaxModelTokens
-            self.rubric = rubric
         }
     }
 

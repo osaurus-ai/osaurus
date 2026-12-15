@@ -1,0 +1,31 @@
+{
+  "id": "coding.pp-parse-action-tuple-name",
+  "domain": "agent_loop",
+  "label": "coding • red suite with 1.7 MB of stdout (two duplicated fix sites)",
+  "query": "Some pyparsing unit tests are failing. Run `python3 -m unittest tests.test_unit tests.test_simple_unit` (it prints a lot of output), figure out what's broken, and fix the library so the whole suite passes. Don't modify anything under tests/.",
+  "notes": "Upstream pyparsing 65d5035 reverted (named result keeps only tokens[0] when a parse action returns a tuple/set). The suite prints ~1.7 MB to stdout with the failure report at the end of stderr, so how each harness truncates shell output decides whether the model ever sees the failures (H3). The fix must be applied at two duplicated sites in a 7k-line core.py (H2).",
+  "fixtures": {
+    "workspaceDirectory": "Coding/pyparsing",
+    "workspaceFiles": [
+      {
+        "path": "pyparsing/core.py",
+        "contentsFromFixture": "Coding/cases/pp-parse-action-tuple-name/pyparsing/core.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_unit tests.test_simple_unit >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 34f5b21af7b1ddd09aad12efcf3720ee06dd6ec7e90c44f256e73aaa76bf70a1",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

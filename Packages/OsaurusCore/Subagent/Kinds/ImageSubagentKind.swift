@@ -42,11 +42,24 @@ struct ImageJobParams: Sendable {
     var negativePrompt: String?
     var width: Int?
     var height: Int?
+    var aspectRatio: String? = nil
+    var resolution: String? = nil
+    var background: String? = nil
+    var task: String? = nil
+    var thinkingLevel: String? = nil
     var steps: Int?
     var guidance: Float?
     var strength: Float?
     var seed: UInt64?
     var numImages: Int?
+    var seeds: [UInt64]? = nil
+    var batchSize: Int? = nil
+    var sampler: String? = nil
+    var scheduler: String? = nil
+    var shift: Float? = nil
+    var previewInterval: Int? = nil
+    var previewMaxPixel: Int? = nil
+    var adapters: [ImageAdapterParameters] = []
 
     /// `source_paths` present → edit an existing image; otherwise generate.
     var isEdit: Bool { !sourcePaths.isEmpty }
@@ -55,13 +68,8 @@ struct ImageJobParams: Sendable {
 final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
     let capability = SubagentCapabilityRegistry.image
 
-    private let params: ImageJobParams
+    private var params: ImageJobParams
     private let argumentsJSON: String
-    /// Load policy snapshotted in `resolveModel`, read by `admissionClass`:
-    /// `.agentSingleResidency` unloads chat models inside the coordinator, so
-    /// the run must hold the GPU exclusively even though the host handoff
-    /// stays passthrough (the coordinator is the residency authority).
-    private var loadPolicy: SubagentImageLoadPolicy = .agentSingleResidency
     private var resolvedTarget: MediaModelTarget?
     private var selectedMediaModel: MediaModelInfo?
 
@@ -95,7 +103,7 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
             config: config,
             perAgentEnabled: settings?.imageEnabled ?? false
         )
-        guard imageAllowed else {
+        guard imageAllowed || scope.isGrantedByWorkflow(capability) else {
             throw SubagentError.denied(
                 params.isEdit
                     ? "Image edit is not enabled for this agent."
@@ -103,7 +111,6 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
             )
         }
         let modelKind: SubagentModelKind = params.isEdit ? .imageEdit : .imageGeneration
-        self.loadPolicy = config.imageJobLoadPolicy
         let configured = SubagentToolVisibility.effectiveImageModel(
             isEdit: params.isEdit,
             isDefault: isDefault,
@@ -138,6 +145,17 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
             let target =
                 selected.mediaModel?.target
                 ?? MediaModelTarget(backend: .local, modelID: selected.id)
+            if target.backend != .local, params.seeds != nil || params.batchSize != nil || (params.numImages ?? 1) != 1
+                || params.sampler != nil || params.scheduler != nil || params.shift != nil
+                || params.previewInterval != nil || params.previewMaxPixel != nil || !params.adapters.isEmpty {
+                throw SubagentError.unavailable("Explicit batches and sampling controls require a local image model.")
+            }
+            if target.backend == .local {
+                // Canonical identity is from installed ImageModelInfo, copied
+                // into the picker; it is independent of a renamed directory.
+                try prepareLocalParameters(canonical: selected.imageCanonicalName,
+                    defaultGuidance: selected.imageDefaultGuidance)
+            }
             resolvedTarget = target
             selectedMediaModel = selected.mediaModel
             return ResolvedModel(
@@ -146,30 +164,166 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
                 isLocal: target.backend == .local
             )
         }
-        do {
-            let models = try await ImageGenerationService.shared.availableModels()
-            let model = try NativeImageJobModelResolver.resolve(
-                requested: params.model,
-                configured: configured,
-                available: models,
-                kind: modelKind
-            )
-            resolvedTarget = MediaModelTarget(backend: .local, modelID: model)
-            return ResolvedModel(name: model, id: model, isLocal: true)
-        } catch {
-            throw SubagentError.unavailable(String(describing: error))
+        if params.isEdit {
+            let editCandidates = await MainActor.run {
+                ModelPickerItemCache.shared.items.imageEditDelegateCandidates
+            }
+            let selectedRemoteEdit: ModelPickerItem? = {
+                if let requested = params.model {
+                    let matches = editCandidates.filter {
+                        $0.id == requested || $0.mediaModel?.target.modelID == requested
+                    }
+                    if matches.count == 1, matches[0].mediaModel?.target.backend != .local {
+                        return matches[0]
+                    }
+                    return nil
+                }
+                if let configured {
+                    if let hit = editCandidates.first(where: {
+                        ($0.id == configured || $0.mediaModel?.target.modelID == configured)
+                            && $0.mediaModel?.target.backend != .local
+                    }) {
+                        return hit
+                    }
+                }
+                return nil
+            }()
+            if let selected = selectedRemoteEdit, let media = selected.mediaModel {
+                try validateRemoteParameters(constraints: media.constraints)
+                resolvedTarget = media.target
+                selectedMediaModel = media
+                return ResolvedModel(
+                    name: selected.displayName,
+                    id: selected.id,
+                    isLocal: false
+                )
+            }
+            do {
+                let models = try await ImageGenerationService.shared.availableModels()
+                let model = try NativeImageJobModelResolver.resolve(
+                    requested: params.model,
+                    configured: configured,
+                    available: models,
+                    kind: modelKind
+                )
+                if let info = models.first(where: { $0.id == model }) {
+                    try prepareLocalParameters(canonical: info.canonicalName,
+                        defaultGuidance: info.defaultGuidance)
+                }
+                resolvedTarget = MediaModelTarget(backend: .local, modelID: model)
+                return ResolvedModel(name: model, id: model, isLocal: true)
+            } catch ImageGenerationError.invalidRequest(let message) {
+                throw SubagentError.invalidArgs(message: message)
+            } catch {
+                // Fall back to a connected remote image edit model when no local edit model is installed.
+                if params.model == nil,
+                    let fallback = editCandidates.first(where: { $0.mediaModel?.target.backend != .local }),
+                    let media = fallback.mediaModel
+                {
+                    try validateRemoteParameters(constraints: media.constraints)
+                    resolvedTarget = media.target
+                    selectedMediaModel = media
+                    return ResolvedModel(
+                        name: fallback.displayName,
+                        id: fallback.id,
+                        isLocal: false
+                    )
+                }
+                throw SubagentError.unavailable(String(describing: error))
+            }
+        }
+        // Unreachable: `!params.isEdit` returned above.
+        throw SubagentError.unavailable("No configured image model is available.")
+    }
+
+    private func validateRemoteParameters(constraints: MediaModelConstraints) throws {
+        if params.seeds != nil || params.batchSize != nil || (params.numImages ?? 1) != 1
+            || params.sampler != nil || params.scheduler != nil || params.shift != nil
+            || params.previewInterval != nil || params.previewMaxPixel != nil || !params.adapters.isEmpty
+        {
+            throw SubagentError.unavailable("Explicit batches and sampling controls require a local image model.")
+        }
+        let normalizedTask = params.task?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if params.isEdit {
+            let allowsSources =
+                constraints.supportsImageEdit || (normalizedTask == "upscale" && constraints.supportsUpscale)
+            if !allowsSources {
+                throw SubagentError.unavailable("The selected remote image model does not support editing.")
+            }
+            if let maxSources = constraints.maxSourceImages, params.sourcePaths.count > maxSources {
+                throw SubagentError.invalidArgs(
+                    message: "source_paths exceeds the selected model's limit of \(maxSources) images",
+                    field: "source_paths"
+                )
+            }
         }
     }
 
-    /// The image model is always a local MLX graph; under `.agentSingleResidency`
-    /// the coordinator additionally unloads/restores chat models, which is a
-    /// full residency handoff — exclusive. Other policies keep the image model
-    /// alongside (in-place local).
+    static func buildRemoteImageRequest(
+        params: ImageJobParams,
+        target: MediaModelTarget,
+        constraints: MediaModelConstraints,
+        sourceImages: [MediaSourceImage] = []
+    ) -> MediaImageGenerationRequest {
+        let usesPixelDimensions =
+            constraints.aspectRatios.isEmpty && constraints.resolutions.isEmpty
+        let usesSamplerControls =
+            constraints.defaultSteps != nil || constraints.maxSteps != nil
+            || (constraints.backgrounds.isEmpty && constraints.tasks.isEmpty)
+        return MediaImageGenerationRequest(
+            target: target,
+            prompt: params.prompt,
+            negativePrompt: params.negativePrompt,
+            width: usesPixelDimensions ? params.width : nil,
+            height: usesPixelDimensions ? params.height : nil,
+            aspectRatio: params.aspectRatio ?? constraints.defaultAspectRatio ?? constraints.aspectRatios.first,
+            resolution: params.resolution ?? constraints.defaultResolution ?? constraints.resolutions.first,
+            quality: constraints.defaultQuality ?? constraints.qualities.first,
+            background: params.background ?? constraints.defaultBackground,
+            task: params.task,
+            thinkingLevel: params.thinkingLevel ?? constraints.defaultThinkingLevel,
+            sourceImages: sourceImages,
+            steps: constraints.defaultSteps == nil && constraints.maxSteps == nil ? nil : params.steps,
+            guidance: usesSamplerControls ? params.guidance.map(Double.init) : nil,
+            seed: usesSamplerControls ? params.seed.flatMap { Int(exactly: $0) } : nil,
+            // Tool artifact enrichment currently displays one media
+            // artifact per call; never bill for hidden variants.
+            count: 1,
+            format: .png
+        )
+    }
+
+    // Used after exact local model selection and before permission/admission.
+    // Invalid raw Q21 fields never reach coordinator coercion or eviction.
+    func prepareLocalParameters(canonical: String?, defaultGuidance: Float?) throws {
+        params = try ImageTool.paramsForResolvedLocalModel(params, argumentsJSON: argumentsJSON,
+            canonical: canonical, defaultGuidance: defaultGuidance)
+        guard (1...8).contains(params.numImages ?? 1), (params.batchSize ?? 1) > 0,
+            params.seeds.map({ $0.count == (params.numImages ?? 1) }) ?? true else {
+            throw ImageGenerationError.invalidRequest("Image batch requires 1...8 images, a positive batch_size and one seed per image when seeds is supplied")
+        }
+        if params.isEdit, params.seeds != nil || params.batchSize != nil || (params.numImages ?? 1) != 1 {
+            throw ImageGenerationError.invalidRequest("Image batch parameters are generation-only")
+        }
+    }
+
+    func localGenerateRequest(_ resolved: ResolvedModel,
+        context: NativeImageJobContext) -> NativeImageGenerateJobRequest
+    {
+        NativeImageGenerateJobRequest(prompt: params.prompt, model: resolved.id ?? resolved.name,
+            negativePrompt: params.negativePrompt, width: params.width, height: params.height,
+            steps: params.steps, guidance: params.guidance, seed: params.seed,
+            numImages: params.numImages ?? 1, seeds: params.seeds, batchSize: params.batchSize ?? 1,
+            outputFormat: .png, sampler: params.sampler, scheduler: params.scheduler, shift: params.shift,
+            previewInterval: params.previewInterval, previewMaxPixel: params.previewMaxPixel ?? 256, adapters: params.adapters, context: context)
+    }
+
+    /// Every local image run owns one producer and may swap the parent under
+    /// the current shared setting. Residency is refreshed in the producer,
+    /// after admission waits; an earlier image preference cannot weaken it.
     func admissionClass(_ resolved: ResolvedModel) -> SubagentAdmissionClass {
         if !resolved.isLocal { return .remote }
-        return loadPolicy == .agentSingleResidency
-            ? SubagentAdmissionClass.localExclusive
-            : SubagentAdmissionClass.localInPlace
+        return .localExclusive
     }
 
     // MARK: - Permission
@@ -178,9 +332,8 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
         let config = SubagentConfigurationStore.snapshot()
         // Per-agent permission: Default / main chat → global permission map; a
         // custom agent → its own `subagentPermissions`, resolved from the
-        // launching agent (`scope`). The model is now chosen in the agent's
-        // Subagents tab, so the prompt is a plain allow / deny (the `.ask`
-        // policy); `.alwaysAllow` is set per-agent in that tab.
+        // launching agent (`scope`). A prompt's Always Allow must update that
+        // same policy source, just like an explicit edit in the Subagents tab.
         let isDefault = scope.agentId == Agent.defaultId
         let settings = await MainActor.run {
             AgentManager.shared.agent(for: scope.agentId)?.settings
@@ -194,7 +347,8 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
         var approvalValues: [String: Any] = [
             "resolved_model": resolved.name,
             "backend": selectedMediaModel.map(Self.backendDescription) ?? "Local",
-            "image_job_load_policy": config.imageJobLoadPolicy.rawValue,
+            "image_job_load_policy": config.imageJobLoadPolicy.effectiveCleanupPolicy.rawValue,
+            "parent_swap_enabled": config.localOrchestratorTextHandoffActive,
         ]
         if let privacy = selectedMediaModel?.privacy {
             approvalValues["privacy"] = privacy
@@ -225,29 +379,90 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
                 ? .allow
                 : .userDenied("User denied billable remote image generation.")
         }
-        return params.isEdit
-            ? await editPermission(policy: policy, argumentsJSON: approvalJSON)
-            : await generatePermission(policy: policy, argumentsJSON: approvalJSON)
+        // A workflow step that lists `image` was approved with the workflow;
+        // local runs cost nothing, so its `.ask` prompt is already answered.
+        let grantedByWorkflow = scope.isGrantedByWorkflow(capability)
+        return await localPermission(
+            scope, policy: policy, argumentsJSON: approvalJSON, granted: grantedByWorkflow)
     }
 
-    private func generatePermission(
+    private func localPermission(
+        _ scope: SubagentScope,
         policy: SubagentPermissionPolicy,
-        argumentsJSON: String
+        argumentsJSON: String,
+        granted: Bool
     ) async -> SubagentDecision {
+        let operation = params.isEdit ? "Image edit" : "Image generation"
+        let denied = SubagentDecision.userDenied("User denied \(operation.lowercased()).")
         switch policy {
         case .deny:
-            return .denied("Image generation is denied by this agent's permission settings.")
+            return .denied("\(operation) is denied by this agent's permission settings.")
         case .alwaysAllow:
             return .allow
         case .ask:
-            if ChatExecutionContext.autoApproveToolPrompts { return .allow }
-            let approved = await ToolPermissionPromptService.requestApproval(
+            if ChatExecutionContext.autoApproveToolPrompts || granted { return .allow }
+            let runScope = ChatExecutionContext.toolPermissionRunScope
+            if runScope?.allows("image") == true { return .allow }
+            let outcome = await ToolPermissionPromptService.requestPolicyApprovalOutcome(
                 toolName: "image",
                 description: ImageTool.toolDescription,
-                argumentsJSON: argumentsJSON
+                descriptionIsForModel: true,
+                argumentsJSON: argumentsJSON,
+                offersRunLease: runScope != nil,
+                commitApproval: { outcome in
+                    switch outcome {
+                    case .alwaysAllow:
+                        self.persistAlwaysAllow(launchingAgentId: scope.agentId)
+                    case .allowForRun:
+                        runScope?.allow("image")
+                    case .denied, .allowOnce:
+                        break
+                    }
+                },
+                revalidate: {
+                    let config = SubagentConfigurationStore.snapshot()
+                    let settings = await MainActor.run {
+                        AgentManager.shared.agent(for: scope.agentId)?.settings
+                    }
+                    switch SubagentToolVisibility.effectivePermission(
+                        capabilityId: SubagentCapabilityRegistry.image.id,
+                        isDefault: scope.agentId == Agent.defaultId,
+                        config: config,
+                        settings: settings
+                    ) {
+                    case .deny: return .denied
+                    case .alwaysAllow: return .allowOnce
+                    case .ask: return runScope?.allows("image") == true ? .allowOnce : nil
+                    }
+                }
             )
-            return approved ? .allow : .userDenied("User denied image generation.")
+            guard !Task.isCancelled else { return denied }
+            switch outcome {
+            case .denied:
+                return denied
+            case .allowOnce, .allowForRun, .alwaysAllow:
+                return .allow
+            }
         }
+    }
+
+    @MainActor
+    private func persistAlwaysAllow(launchingAgentId: UUID) {
+        if launchingAgentId == Agent.defaultId {
+            SubagentConfigurationStore.mutate { config in
+                config.permissionDefaults.setPolicy(.alwaysAllow, for: capability.id)
+            }
+            return
+        }
+        guard var agent = AgentManager.shared.agent(for: launchingAgentId), !agent.isBuiltIn else {
+            // This click still approves the current call; a missing launcher
+            // must never redirect persistence into the global/default policy.
+            print("[Osaurus] Could not persist image Always Allow for agent \(launchingAgentId)")
+            return
+        }
+        guard agent.settings.subagentPermissions.policy(for: capability.id) != .alwaysAllow else { return }
+        agent.settings.subagentPermissions.setPolicy(.alwaysAllow, for: capability.id)
+        AgentManager.shared.update(agent)
     }
 
     private static func backendDescription(_ model: MediaModelInfo) -> String {
@@ -258,26 +473,6 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
             return model.providerName
         case .osaurusCloud:
             return "Osaurus Cloud"
-        }
-    }
-
-    private func editPermission(
-        policy: SubagentPermissionPolicy,
-        argumentsJSON: String
-    ) async -> SubagentDecision {
-        switch policy {
-        case .deny:
-            return .denied("Image edit is denied by this agent's permission settings.")
-        case .alwaysAllow:
-            return .allow
-        case .ask:
-            if ChatExecutionContext.autoApproveToolPrompts { return .allow }
-            let approved = await ToolPermissionPromptService.requestApproval(
-                toolName: "image",
-                description: ImageTool.toolDescription,
-                argumentsJSON: argumentsJSON
-            )
-            return approved ? .allow : .userDenied("User denied image edit.")
         }
     }
 
@@ -306,36 +501,36 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
 
         feed.emitPhase(params.isEdit ? "editing" : "generating", detail: resolved.name)
 
-        if !params.isEdit, let target = resolvedTarget, target.backend != .local {
+        if let target = resolvedTarget, target.backend != .local {
             do {
                 let constraints = selectedMediaModel?.constraints ?? MediaModelConstraints()
-                let usesPixelDimensions =
-                    constraints.aspectRatios.isEmpty && constraints.resolutions.isEmpty
-                let request = MediaImageGenerationRequest(
+                let sourceImages: [MediaSourceImage]
+                if params.isEdit {
+                    let maxSources = constraints.maxSourceImages ?? 4
+                    let rawSources = try Self.loadSourceImages(paths: params.sourcePaths, maxCount: maxSources)
+                    sourceImages = rawSources.map { data in
+                        let format = (try? MediaFileValidation.detectImageFormat(data)) ?? .png
+                        return MediaSourceImage(data: data, mimeType: "image/\(format.rawValue)")
+                    }
+                } else {
+                    sourceImages = []
+                }
+                let request = Self.buildRemoteImageRequest(
+                    params: params,
                     target: target,
-                    prompt: params.prompt,
-                    negativePrompt: params.negativePrompt,
-                    width: usesPixelDimensions ? params.width : nil,
-                    height: usesPixelDimensions ? params.height : nil,
-                    aspectRatio: constraints.defaultAspectRatio ?? constraints.aspectRatios.first,
-                    resolution: constraints.defaultResolution ?? constraints.resolutions.first,
-                    quality: constraints.defaultQuality ?? constraints.qualities.first,
-                    steps: params.steps,
-                    guidance: params.guidance.map(Double.init),
-                    seed: params.seed.flatMap { Int(exactly: $0) },
-                    // Tool artifact enrichment currently displays one media
-                    // artifact per call; never bill for hidden variants.
-                    count: 1,
-                    format: .png
+                    constraints: constraints,
+                    sourceImages: sourceImages
                 )
                 let generated = try await MediaGenerationCoordinator.shared.generateImage(request)
                 guard let first = generated.first else {
                     throw MediaGenerationError.invalidResponse
                 }
+                let isUpscale = params.task?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "upscale"
+                let mode = isUpscale ? "upscale" : (params.isEdit ? "edit" : "generate")
                 var payload: [String: Any] = [
                     "kind": "generated_media_job",
                     "media_type": "image",
-                    "mode": "generate",
+                    "mode": mode,
                     "job_id": first.url.deletingPathExtension().lastPathComponent,
                     "model": first.modelID,
                     "status": "completed",
@@ -346,17 +541,25 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
                         [
                             "path": $0.url.path,
                             "url": $0.url.absoluteString,
+                            "mime_type": $0.mimeType,
                         ]
                     },
                 ]
                 if let settledCostUSD = first.settledCostUSD {
                     payload["settled_cost_usd"] = settledCostUSD
                 }
+                let verb = isUpscale ? "Upscaled" : (params.isEdit ? "Edited" : "Generated")
                 return SubagentResult(
                     payload: payload,
                     summary:
-                        "Generated \(generated.count) image\(generated.count == 1 ? "" : "s") "
+                        "\(verb) \(generated.count) image\(generated.count == 1 ? "" : "s") "
                         + "with \(resolved.name)."
+                )
+            } catch let inputError as NativeImageToolInputError {
+                throw SubagentError.invalidArgs(
+                    message: String(describing: inputError),
+                    field: "source_paths",
+                    expected: "existing local image files under 80 MB each"
                 )
             } catch {
                 throw SubagentError.executionFailed(
@@ -370,38 +573,27 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
         do {
             if params.isEdit {
                 let sources = try Self.loadSourceImages(paths: params.sourcePaths)
+                try ImageHTTPParameterBuilder.validateSourceImages(sources)
                 let request = NativeImageEditJobRequest(
                     prompt: params.prompt,
-                    model: resolved.name,
+                    model: resolved.id ?? resolved.name,
                     sourceImages: sources,
                     negativePrompt: params.negativePrompt,
                     width: params.width,
                     height: params.height,
                     steps: params.steps,
                     guidance: params.guidance,
-                    strength: params.strength ?? 0.75,
+                    strength: params.strength,
                     seed: params.seed,
                     outputFormat: .png,
+                    sampler: params.sampler, scheduler: params.scheduler, shift: params.shift,
+                    previewInterval: params.previewInterval, previewMaxPixel: params.previewMaxPixel ?? 256, adapters: params.adapters,
                     context: NativeImageJobContext.current()
                 )
-                finalResult = try await Self.consumeEdit(request)
+                finalResult = try await Self.consumeEdit(request, interrupt: interrupt)
             } else {
-                let request = NativeImageGenerateJobRequest(
-                    prompt: params.prompt,
-                    model: resolved.name,
-                    negativePrompt: params.negativePrompt,
-                    width: params.width,
-                    height: params.height,
-                    steps: params.steps,
-                    guidance: params.guidance,
-                    seed: params.seed,
-                    // Force single-image: multi-image (n>1) sequential generation
-                    // trips the MLX CommandEncoder race (no per-image drain).
-                    numImages: 1,
-                    outputFormat: .png,
-                    context: NativeImageJobContext.current()
-                )
-                finalResult = try await Self.consumeGenerate(request)
+                let request = localGenerateRequest(resolved, context: NativeImageJobContext.current())
+                finalResult = try await Self.consumeGenerate(request, interrupt: interrupt)
             }
         } catch let inputError as NativeImageToolInputError {
             throw SubagentError.invalidArgs(
@@ -410,6 +602,9 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
                 expected: "existing local image files under 80 MB each"
             )
         } catch {
+            if interrupt.isInterrupted {
+                throw SubagentError.userDenied("User cancelled image generation.")
+            }
             throw SubagentError.executionFailed(
                 message: String(describing: error),
                 retryable: false
@@ -447,12 +642,13 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
     /// the residency unload can incidentally trigger) must not cascade into the
     /// engine drain and abort generation; the detached consumer keeps the
     /// producer alive to completion. Explicit user cancel still works via the
-    /// coordinator / `ImageGenerationService` jobID cancel path.
+    /// job-scoped InterruptToken bridge; it cancels the gate waiter and marks
+    /// soft cancellation while the detached producer continues draining.
     private static func consumeGenerate(
-        _ request: NativeImageGenerateJobRequest
+        _ request: NativeImageGenerateJobRequest, interrupt: InterruptToken
     ) async throws -> NativeImageJobResult? {
         try await Task.detached(priority: .userInitiated) {
-            let stream = await NativeImageJobCoordinator.shared.generate(request)
+            let stream = await NativeImageJobCoordinator.shared.generate(request, interrupt: interrupt)
             var last: NativeImageJobResult?
             for try await result in stream { last = result }
             return last
@@ -460,10 +656,10 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
     }
 
     private static func consumeEdit(
-        _ request: NativeImageEditJobRequest
+        _ request: NativeImageEditJobRequest, interrupt: InterruptToken
     ) async throws -> NativeImageJobResult? {
         try await Task.detached(priority: .userInitiated) {
-            let stream = await NativeImageJobCoordinator.shared.edit(request)
+            let stream = await NativeImageJobCoordinator.shared.edit(request, interrupt: interrupt)
             var last: NativeImageJobResult?
             for try await result in stream { last = result }
             return last
@@ -539,10 +735,10 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
 
     // MARK: - Source image loading (edit)
 
-    static func loadSourceImages(paths: [String]) throws -> [Data] {
+    static func loadSourceImages(paths: [String], maxCount: Int = 4) throws -> [Data] {
         let trimmed = paths.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard !trimmed.isEmpty, trimmed.count <= 4 else {
+        guard !trimmed.isEmpty, trimmed.count <= max(1, maxCount) else {
             throw NativeImageToolInputError.invalidSourceCount
         }
         return try trimmed.map { path in

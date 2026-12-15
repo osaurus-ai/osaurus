@@ -1,0 +1,7 @@
+date,payee,category,amount
+2026-03-02,"Smith, Jones & Co",Legal,"1,250.00"
+2026-03-05,Corner Cafe,Meals,19.99
+2026-03-09,"The ""Good"" Printer",Office,84.10
+2026-03-12,City Parking,Travel,18.00
+2026-03-15,Corner Cafe,Meals,12.35
+2026-03-28,City Parking (refund),Travel,-2.10

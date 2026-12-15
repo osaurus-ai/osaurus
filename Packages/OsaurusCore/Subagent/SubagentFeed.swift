@@ -69,6 +69,8 @@ public struct SubagentActivityEvent: Sendable, Identifiable, Equatable {
     public let success: Bool?
     /// For `progress`: completion in `0...1` when known (e.g. image gen).
     public let fraction: Double?
+    /// Text the row keeps collapsed until clicked.
+    public let expandableText: String?
 
     public init(
         id: UUID = UUID(),
@@ -78,7 +80,8 @@ public struct SubagentActivityEvent: Sendable, Identifiable, Equatable {
         title: String,
         detail: String? = nil,
         success: Bool? = nil,
-        fraction: Double? = nil
+        fraction: Double? = nil,
+        expandableText: String? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -88,6 +91,7 @@ public struct SubagentActivityEvent: Sendable, Identifiable, Equatable {
         self.detail = detail
         self.success = success
         self.fraction = fraction
+        self.expandableText = expandableText
     }
 
     /// SF Symbol the UI uses for this event kind.
@@ -142,15 +146,11 @@ public final class SubagentFeed: @unchecked Sendable {
     /// known. Lets global observers suppress duplicate reporting while the
     /// parent chat is visible on screen.
     public let parentSessionId: String?
-    /// True when this run executes as a REAL dispatched chat session (true
-    /// agent delegation). The dispatched run registers its own background
-    /// task with a working "Open Chat", so `SubagentBackgroundTaskBridge`
-    /// must not adopt this feed as a second notch row.
-    public let suppressNotchMirror: Bool
 
     private let lock = NSLock()
     private var _events: [SubagentActivityEvent] = []
     private var _delegatedSessionId: String?
+    private var _keepsRunLog = false
     private var eventRevision: UInt64 = 0
     /// Serializes `CurrentValueSubject.send` without holding the event-buffer
     /// lock across subscriber callbacks. Recursive locking keeps a synchronous
@@ -182,8 +182,7 @@ public final class SubagentFeed: @unchecked Sendable {
         kindId: String,
         title: String,
         agentId: UUID? = nil,
-        parentSessionId: String? = nil,
-        suppressNotchMirror: Bool = false
+        parentSessionId: String? = nil
     ) {
         self.init(
             toolCallId: toolCallId,
@@ -191,7 +190,6 @@ public final class SubagentFeed: @unchecked Sendable {
             title: title,
             agentId: agentId,
             parentSessionId: parentSessionId,
-            suppressNotchMirror: suppressNotchMirror,
             beforeEventPublicationForTesting: nil
         )
     }
@@ -202,7 +200,7 @@ public final class SubagentFeed: @unchecked Sendable {
         title: String,
         agentId: UUID? = nil,
         parentSessionId: String? = nil,
-        suppressNotchMirror: Bool = false,
+        startedAt: Date = Date(),
         beforeEventPublicationForTesting:
             (@Sendable (_ revision: UInt64) -> Void)?
     ) {
@@ -211,8 +209,7 @@ public final class SubagentFeed: @unchecked Sendable {
         self.title = title
         self.agentId = agentId
         self.parentSessionId = parentSessionId
-        self.suppressNotchMirror = suppressNotchMirror
-        self.startedAt = Date()
+        self.startedAt = startedAt
         self.beforeEventPublicationForTesting =
             beforeEventPublicationForTesting
         self.eventsSubject = CurrentValueSubject([])
@@ -234,6 +231,20 @@ public final class SubagentFeed: @unchecked Sendable {
     }
 
     public func currentStatus() -> SubagentRunStatus { statusSubject.value }
+
+    /// Keep this run's step log after it finishes even though its kind is
+    /// not one that always does: a workflow pane that showed a browser run.
+    public func keepRunLog() {
+        lock.lock()
+        _keepsRunLog = true
+        lock.unlock()
+    }
+
+    var keepsRunLog: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _keepsRunLog || SubagentRunLog.persistedKindIds.contains(kindId)
+    }
 
     /// Mutate the event buffer under the lock and publish the resulting
     /// snapshot through a revision-aware serial funnel.
@@ -325,7 +336,9 @@ public final class SubagentFeed: @unchecked Sendable {
     /// Consecutive deltas on the same channel coalesce into one row. A channel
     /// transition (reasoning → response), a tool event, or any lifecycle event
     /// starts a new row, preserving the actual streamed order without
-    /// inventing `<think>` markers or moving text between channels.
+    /// inventing `<think>` markers or moving text between channels. A
+    /// progress tick ("generating") between two deltas does not split the
+    /// row: token counts arrive interleaved with the text they count.
     public func emitStreamDelta(
         kind: SubagentActivityEvent.Kind,
         title: String,
@@ -335,13 +348,13 @@ public final class SubagentFeed: @unchecked Sendable {
             return
         }
         mutateEvents { events in
+            var target = events.count - 1
+            if target > 0, events[target].kind == .progress { target -= 1 }
             let coalesce =
-                events.last.map {
-                    $0.kind == kind && $0.title == title
-                } ?? false
+                target >= 0 && events[target].kind == kind && events[target].title == title
             if coalesce {
-                let previous = events[events.count - 1]
-                events[events.count - 1] = SubagentActivityEvent(
+                let previous = events[target]
+                events[target] = SubagentActivityEvent(
                     id: previous.id,
                     timestamp: previous.timestamp,
                     step: previous.step,
@@ -391,6 +404,151 @@ public final class SubagentFeed: @unchecked Sendable {
     public func finish(success: Bool, summary: String) {
         if case .finished = statusSubject.value { return }
         statusSubject.send(.finished(success: success, summary: summary))
+    }
+}
+
+// MARK: - Persisted run log
+
+extension SubagentActivityEvent.Kind: Codable {}
+extension SubagentActivityEvent: Codable {}
+
+/// A finished run's activity feed, saved with the chat turn so the step log
+/// survives the registry's grace-tail drop and app relaunches. UI evidence
+/// only: it lives beside the tool result, never inside it, so it is never
+/// sent back to the model.
+public struct SubagentRunLog: Codable, Sendable, Equatable {
+    public let kindId: String
+    public let title: String
+    public let startedAt: Date
+    public let success: Bool
+    public let summary: String
+    public let events: [SubagentActivityEvent]
+    /// Events dropped from the front to fit `maxPersistedEvents`.
+    public let truncatedEventCount: Int
+
+    /// Kinds whose step log is worth keeping after the run. Computer Use and
+    /// Browser Use narrate every step; other kinds either have their own
+    /// transcript (spawn opens a real chat) or nothing to show.
+    static let persistedKindIds: Set<String> = [
+        SubagentCapabilityRegistry.computerUse.id,
+        SubagentCapabilityRegistry.browserUse.id,
+    ]
+    /// Bounds on what one turn row stores. The live feed already caps at
+    /// 2,000 events; a saved log keeps the tail the user cares about.
+    static let maxPersistedEvents = 500
+    static let maxPersistedDetailCharacters = 2_000
+}
+
+extension SubagentFeed {
+    /// Snapshot a finished run for persistence. Nil while running, and for
+    /// kinds outside `SubagentRunLog.persistedKindIds` unless `keepRunLog()`
+    /// was called.
+    public func finishedRunLog() -> SubagentRunLog? {
+        guard keepsRunLog,
+            case .finished(let success, let summary) = currentStatus()
+        else { return nil }
+        let all = currentEvents()
+        let kept = all.suffix(SubagentRunLog.maxPersistedEvents).map { event in
+            guard let detail = event.detail,
+                detail.count > SubagentRunLog.maxPersistedDetailCharacters
+            else { return event }
+            return SubagentActivityEvent(
+                id: event.id,
+                timestamp: event.timestamp,
+                step: event.step,
+                kind: event.kind,
+                title: event.title,
+                detail: String(detail.suffix(SubagentRunLog.maxPersistedDetailCharacters)),
+                success: event.success,
+                fraction: event.fraction
+            )
+        }
+        return SubagentRunLog(
+            kindId: kindId,
+            title: title,
+            startedAt: startedAt,
+            success: success,
+            summary: summary,
+            events: Array(kept),
+            truncatedEventCount: all.count - kept.count
+        )
+    }
+
+    /// A finished, read-only feed rebuilt from a saved log, so the same
+    /// `SubagentFeedView` renders history exactly as it rendered the run.
+    static func restored(toolCallId: String, log: SubagentRunLog) -> SubagentFeed {
+        let feed = SubagentFeed(
+            toolCallId: toolCallId,
+            kindId: log.kindId,
+            title: log.title,
+            startedAt: log.startedAt,
+            beforeEventPublicationForTesting: nil
+        )
+        feed.mutateEvents { $0 = log.events }
+        feed.finish(success: log.success, summary: log.summary)
+        return feed
+    }
+}
+
+/// Finished run logs by tool-call id, for rows whose live feed is gone
+/// (grace tail elapsed, or the chat was reopened). Filled when a result
+/// lands on a turn and when a saved turn loads. Holds the log values the
+/// turns already own (shared copy-on-write storage) and builds a read-only
+/// feed per row on demand.
+public final class SubagentRunLogArchive: @unchecked Sendable {
+    public static let shared = SubagentRunLogArchive()
+
+    private let lock = NSLock()
+    private var logs: [String: SubagentRunLog] = [:]
+    private var restoredFeeds: [String: SubagentFeed] = [:]
+    /// Recency per tool-call id. Both maps are capped: a long session (or
+    /// many reopened chats) would otherwise keep every run log and rebuilt
+    /// feed for the life of the process. An evicted row falls back to its
+    /// markdown summary, and reopening its chat stores the log again.
+    private var lastUse: [String: UInt64] = [:]
+    private var clock: UInt64 = 0
+    static let maxLogs = 256
+    static let maxRestoredFeeds = 32
+
+    private init() {}
+
+    public func store(_ log: SubagentRunLog, for toolCallId: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        touch(toolCallId)
+        guard logs[toolCallId] != log else { return }
+        logs[toolCallId] = log
+        restoredFeeds.removeValue(forKey: toolCallId)
+        for id in leastRecent(Array(logs.keys), keeping: Self.maxLogs) {
+            logs.removeValue(forKey: id)
+            restoredFeeds.removeValue(forKey: id)
+            lastUse.removeValue(forKey: id)
+        }
+    }
+
+    public func feed(for toolCallId: String) -> SubagentFeed? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard logs[toolCallId] != nil || restoredFeeds[toolCallId] != nil else { return nil }
+        touch(toolCallId)
+        if let feed = restoredFeeds[toolCallId] { return feed }
+        guard let log = logs[toolCallId] else { return nil }
+        let feed = SubagentFeed.restored(toolCallId: toolCallId, log: log)
+        restoredFeeds[toolCallId] = feed
+        for id in leastRecent(Array(restoredFeeds.keys), keeping: Self.maxRestoredFeeds) {
+            restoredFeeds.removeValue(forKey: id)
+        }
+        return feed
+    }
+
+    private func touch(_ id: String) {
+        clock &+= 1
+        lastUse[id] = clock
+    }
+
+    private func leastRecent(_ ids: [String], keeping cap: Int) -> ArraySlice<String> {
+        guard ids.count > cap else { return [] }
+        return ids.sorted { (lastUse[$0] ?? 0) < (lastUse[$1] ?? 0) }.prefix(ids.count - cap)
     }
 }
 

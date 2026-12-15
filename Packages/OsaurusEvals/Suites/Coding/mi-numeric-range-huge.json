@@ -1,0 +1,35 @@
+{
+  "id": "coding.mi-numeric-range-huge",
+  "domain": "agent_loop",
+  "label": "coding • numeric_range equality/hash above sys.maxsize (5.7k-line file)",
+  "query": "numeric_range in this more-itertools checkout breaks for ranges longer than sys.maxsize. For example `numeric_range(0, 10**30) == numeric_range(0, 10**30)` raises OverflowError instead of returning True, and `hash(numeric_range(0, 10**30))` fails the same way, even though the built-in range handles both. Fix the library so equality and hashing behave like the built-in range for huge ranges. Don't modify anything under tests/; the full suite (`python3 -m unittest discover -s tests -t .`) must still pass.",
+  "notes": "Upstream more-itertools c629214 reverted (len(self) instead of self._len in __eq__/__hash__). The fix site sits ~2,400 lines into a 176 KB, 5.7k-line more.py, beyond one default read window on both harnesses (H2). Scored on a hidden behavior check, the full suite, and a tests/ digest.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/more-itertools",
+    "workspaceFiles": [
+      {
+        "path": "more_itertools/more.py",
+        "contentsFromFixture": "Coding/cases/mi-numeric-range-huge/more_itertools/more.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "python3 -c 'from more_itertools import numeric_range as r; assert r(0, 10**30) == r(0, 10**30); assert r(0, 10**30) != r(0, 10**30 + 1); assert hash(r(0, 10**30, 2)) == hash(range(0, 10**30, 2))'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 6066d8bf187927b3545a1056823cbb38635d1b2da7636b24075221c2f70cd485",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

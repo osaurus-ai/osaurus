@@ -2,13 +2,12 @@
 //  BrowserSettingsView.swift
 //  OsaurusCore — Native Browser Use
 //
-//  Settings panel for the native Browser Use feature. Organized top-down like
-//  the Computer Use panel: what the feature is, how to turn it on (a
-//  custom-agent capability toggled in each agent's Subagents tab — the
-//  Default agent never gets browser access), the safety model, and the
-//  session catalog — one card per agent profile with its live/saved state,
-//  last page, observed sign-in badges, and open/close/reset controls. Reset
-//  is destructive (wipes the WebKit profile) and always confirms first.
+//  Capabilities → Browser Use, laid out like Computer Use: a switch per
+//  custom agent (the Default agent browses through its built-in Browser
+//  worker), the session catalog — one row per agent profile with its
+//  live/saved state, last page, observed sign-in badges, and open/close/reset
+//  controls — then how it works and stays in your control. Reset is
+//  destructive (wipes the WebKit profile) and always confirms first.
 //
 
 import SwiftUI
@@ -16,10 +15,9 @@ import SwiftUI
 struct BrowserSettingsView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var agentManager = AgentManager.shared
+    @ObservedObject private var managementState = ManagementStateManager.shared
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
-
-    @State private var hasAppeared = false
 
     /// Session catalog snapshot. The catalog is a plain file store (not
     /// observable), so the view snapshots it on appear and re-snapshots after
@@ -30,35 +28,27 @@ struct BrowserSettingsView: View {
     @State private var agentPendingReset: BrowserSessionRecord?
     @State private var showResetAllConfirm = false
 
-    var body: some View {
-        VStack(spacing: 0) {
-            headerView
-                .managerHeaderEntrance(hasAppeared: hasAppeared)
+    @State private var maxStepsPerRun = BrowserConfigurationStore.load().maxStepsPerRun
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    aboutCard
-                    enableCard
-                        .settingsLandingAnchor("browser.enable")
-                    consentCard
-                    sessionsCard
-                        .settingsLandingAnchor("browser.sessions")
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 24)
-                .frame(maxWidth: .infinity)
-            }
-            .opacity(hasAppeared ? 1 : 0)
+    var body: some View {
+        SettingsPage {
+            headerView
+        } content: {
+            CapabilityAgentToggles(
+                flag: .browserUse,
+                subtitle: L(
+                    "Turn Browser Use on for each custom agent that should browse. The Default agent hands browsing to its built-in Browser worker."
+                ),
+                emptyHint: L("Create an agent in the Agents tab, then turn Browser Use on for it here.")
+            )
+            .settingsLandingAnchor("browser.enable")
+            sessionsCard
+                .settingsLandingAnchor("browser.sessions")
+            runsCard
+            howItWorksCard
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
         .environment(\.theme, themeManager.currentTheme)
-        .onAppear {
-            refreshRecords()
-            withAnimation(.easeOut(duration: 0.25).delay(0.05)) {
-                hasAppeared = true
-            }
-        }
+        .onAppear { refreshRecords() }
         .alert(
             Text("Reset this browser session?", bundle: .module),
             isPresented: Binding(
@@ -121,261 +111,106 @@ struct BrowserSettingsView: View {
     // MARK: - Header
 
     private var headerView: some View {
-        ManagerHeaderWithActions(
-            title: L("Browser"),
-            subtitle: L("Let agents browse the web in their own persistent sessions")
-        ) {
-            HeaderSecondaryButton("Refresh", icon: "arrow.clockwise") {
-                refreshRecords()
-            }
-            .localizedHelp("Refresh session list")
-        }
+        SettingsPageHeader(
+            title: "Browser Use",
+            subtitle: "Let agents browse the web in their own persistent sessions",
+            onRefresh: { refreshRecords() },
+            refreshHelp: "Refresh session list"
+        )
     }
 
-    // MARK: - About card
-
-    private var aboutCard: some View {
-        SettingsSection(title: "What it is", icon: "globe") {
-            VStack(alignment: .leading, spacing: 12) {
-                bodyText(
-                    "When you turn it on for an agent, Browser Use lets that agent browse the web for you — navigating pages, reading content, filling forms, and working through a goal step by step, with every action shown in a live feed."
-                )
-
-                VStack(alignment: .leading, spacing: 8) {
-                    aboutRow(
-                        icon: "person.crop.rectangle",
-                        text:
-                            "Each agent gets its own isolated browser profile. Cookies and sign-ins persist between chats but are never shared with other agents or your regular browser."
-                    )
-                    aboutRow(
-                        icon: "key",
-                        text:
-                            "Sign-ins happen in a browser window you type into directly — agents never see or ask for your passwords."
-                    )
-                    aboutRow(
-                        icon: "checkmark.circle",
-                        text: "Checks each step as it goes — and you can stop it any time."
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func aboutRow(icon: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(theme.accentColor)
-                .frame(width: 18, alignment: .center)
-                .padding(.top, 1)
-            Text(LocalizedStringKey(text), bundle: .module)
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: - Enable card
-
-    private var enableCard: some View {
-        SettingsSection(title: "Turn it on", icon: "person.2.fill") {
-            VStack(alignment: .leading, spacing: 14) {
-                bodyText(
-                    "Browser Use is off by default and can only be enabled per custom agent — the built-in Default agent never gets browser access."
-                )
-
-                VStack(alignment: .leading, spacing: 10) {
-                    stepRow(number: 1, text: "Open the Agents tab and select a custom agent.")
-                    stepRow(number: 2, text: "Go to Subagents and turn on Browser Use.")
-                    stepRow(
-                        number: 3,
-                        text: "Optionally pick a different model for the browsing subagent."
-                    )
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func stepRow(number: Int, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(number)")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(theme.accentColor)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(theme.accentColor.opacity(0.12)))
-            Text(LocalizedStringKey(text), bundle: .module)
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: - Consent card (safety)
-
-    private var consentCard: some View {
-        SettingsSection(title: "Staying in control", icon: "hand.raised.fill") {
-            VStack(alignment: .leading, spacing: 10) {
-                consentRow(
-                    icon: "checkmark.circle.fill",
-                    color: theme.successColor,
-                    text: L(
-                        "Reading pages and ordinary navigation run automatically, following your Computer Use autonomy level."
-                    )
-                )
-                consentRow(
-                    icon: "questionmark.circle.fill",
-                    color: theme.warningColor,
-                    text: L(
-                        "Typing pauses for your approval; submitting, purchasing, sending, or clearing data always asks first."
-                    )
-                )
-                consentRow(
-                    icon: "stop.circle.fill",
-                    color: theme.accentColor,
-                    text: L("You can stop a run at any time from the activity feed in chat.")
-                )
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func consentRow(icon: String, color: Color, text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 12))
-                .foregroundColor(color)
-                .padding(.top, 1)
-            Text(text)
-                .font(.system(size: 12))
-                .foregroundColor(theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: - Sessions card
+    // MARK: - Sessions
 
     private var sessionsCard: some View {
-        SettingsSection(title: "Sessions", icon: "rectangle.stack.person.crop") {
-            VStack(alignment: .leading, spacing: 12) {
-                bodyText(
-                    "One browser profile per agent. Open a session to see it live (or restore it at its last page). Sign-in badges reflect what Osaurus has actually observed — never guessed from cookies."
+        SettingsSection(
+            title: "Sessions",
+            subtitle: L(
+                "One browser profile per agent. Open shows that agent's browser: read-only while the agent is using it, otherwise you can browse as the agent from its last page."
+            ),
+            footer: records.isEmpty
+                ? nil
+                : L("Sign-in badges show what Osaurus has actually observed, never guessed from cookies.")
+        ) {
+            if !records.isEmpty {
+                Button {
+                    showResetAllConfirm = true
+                } label: {
+                    Label(L("Reset All"), systemImage: "trash")
+                }
+                .assignedSettingsButtonStyle(.destructive, size: .compact)
+                .localizedHelp("Reset every agent's browser session (deletes all browsing data)")
+            }
+        } content: {
+            if records.isEmpty {
+                SettingsEmptyState(
+                    inline: "globe",
+                    title: "No sessions yet",
+                    hint: "A session appears here the first time an agent uses the browser."
                 )
-
-                if records.isEmpty {
-                    emptyHint(
-                        "No sessions yet. A session appears here the first time an agent uses the browser."
-                    )
-                } else {
-                    VStack(spacing: 10) {
-                        ForEach(records) { record in
-                            sessionRow(record)
-                        }
-                    }
-
-                    HStack {
-                        Spacer()
-                        Button {
-                            showResetAllConfirm = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 11))
-                                Text("Reset All Sessions", bundle: .module)
-                                    .font(.system(size: 12, weight: .medium))
-                            }
-                            .foregroundColor(theme.errorColor)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .surface(
-                                cornerRadius: 6,
-                                fill: theme.errorColor.opacity(0.08),
-                                stroke: theme.errorColor.opacity(0.3)
-                            )
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
+            } else {
+                ForEach(records) { record in
+                    sessionRow(record)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func sessionRow(_ record: BrowserSessionRecord) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "person.crop.circle")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(record.isActive ? theme.successColor : theme.secondaryText)
-                    .frame(width: 32, height: 32)
-                    .surface(
-                        cornerRadius: 8,
-                        fill: record.isActive
-                            ? theme.successColor.opacity(0.12) : theme.tertiaryBackground
+        let agent = agentManager.agent(for: record.agentId)
+        let name = agentDisplayName(for: record.agentId)
+        return VStack(alignment: .leading, spacing: theme.space.s8) {
+            SettingsRow(
+                title: name,
+                badge: record.isActive ? L("Active") : nil,
+                verbatimTitle: true,
+                leading: {
+                    AgentPickerAvatar(
+                        name: name,
+                        art: agent.map { .agent(mascotId: $0.avatar, customImageURL: $0.customAvatarURL) }
+                            ?? .symbol("person.crop.circle")
                     )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(agentDisplayName(for: record.agentId))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-                        statusPill(
-                            record.isActive ? L("Active") : L("Saved"),
-                            color: record.isActive ? theme.successColor : theme.tertiaryText
-                        )
-                    }
-                    Text(sessionSubtitle(record))
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.tertiaryText)
+                },
+                description: {
+                    Text(verbatim: sessionSubtitle(record))
                         .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                Button {
-                    BrowserSessionManager.shared.openSessionWindow(for: record.agentId)
-                    refreshRecords()
-                } label: {
-                    actionLabel(icon: "macwindow", title: L("Open"))
-                }
-                .buttonStyle(PlainButtonStyle())
-                .localizedHelp("Open this session in a window")
-
-                if record.isActive {
-                    Button {
-                        BrowserSessionManager.shared.closeSession(for: record.agentId)
-                        refreshRecords()
-                    } label: {
-                        actionLabel(icon: "xmark", title: L("Close"))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .localizedHelp("Close the live session (keeps its data)")
-                }
-
-                Button {
-                    agentPendingReset = record
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.errorColor)
-                        .padding(6)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .localizedHelp("Reset this session (deletes its browsing data)")
-            }
+                },
+                trailing: { sessionActions(record) }
+            )
 
             if !record.services.isEmpty {
                 serviceBadges(record)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surface(
-            cornerRadius: 10,
-            fill: theme.inputBackground,
-            stroke: record.isActive ? theme.successColor.opacity(0.3) : theme.inputBorder
-        )
+    }
+
+    @ViewBuilder
+    private func sessionActions(_ record: BrowserSessionRecord) -> some View {
+        HStack(spacing: theme.space.s6) {
+            Button {
+                BrowserSessionManager.shared.openSessionWindow(for: record.agentId)
+                refreshRecords()
+            } label: {
+                Label(L("Open"), systemImage: "macwindow")
+            }
+            .assignedSettingsButtonStyle(.secondary, size: .compact)
+            .localizedHelp("Show this agent's browser. Read-only while the agent is using it.")
+
+            SettingsOverflowMenu(help: "More actions", size: .compact) {
+                if record.isActive {
+                    Button {
+                        BrowserSessionManager.shared.closeSession(for: record.agentId)
+                        refreshRecords()
+                    } label: {
+                        Label(L("Close Session"), systemImage: "xmark")
+                    }
+                }
+                Button(role: .destructive) {
+                    agentPendingReset = record
+                } label: {
+                    Label(L("Reset Session…"), systemImage: "trash")
+                }
+            }
+        }
     }
 
     /// Observed per-service sign-in badges, most recently defined first.
@@ -387,25 +222,25 @@ struct BrowserSettingsView: View {
         return LazyVGrid(
             columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)],
             alignment: .leading,
-            spacing: 6
+            spacing: theme.space.s6
         ) {
             ForEach(hosts, id: \.self) { host in
                 let status = record.services[host] ?? .unknown
-                HStack(spacing: 5) {
+                HStack(spacing: theme.space.s4) {
                     Image(systemName: authIcon(status))
-                        .font(.system(size: 9))
+                        .glyphSize(.tiny)
                         .foregroundColor(authColor(status))
                     Text(host)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(theme.secondaryText)
+                        .font(SettingsFont.chip)
+                        .foregroundColor(theme.text.secondary)
                         .lineLimit(1)
                     Text(status.displayLabel)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(SettingsFont.chip)
                         .foregroundColor(authColor(status))
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .surface(cornerRadius: 6, fill: theme.tertiaryBackground)
+                .padding(.horizontal, theme.space.s8)
+                .padding(.vertical, theme.space.s4)
+                .settingsChrome(.subtle, radius: theme.radius.small)
             }
         }
     }
@@ -420,40 +255,85 @@ struct BrowserSettingsView: View {
 
     private func authColor(_ status: BrowserAuthStatus) -> Color {
         switch status {
-        case .observedSignedIn: return theme.successColor
-        case .signInRequired: return theme.warningColor
-        case .unknown: return theme.tertiaryText
+        case .observedSignedIn: return theme.status.success.foreground
+        case .signInRequired: return theme.status.warning.foreground
+        case .unknown: return theme.text.tertiary
         }
     }
 
-    private func statusPill(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(.system(size: 9, weight: .bold))
-            .foregroundColor(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(color.opacity(0.1)))
+    // MARK: - Runs
+
+    private var runsCard: some View {
+        SettingsSection(title: "Runs") {
+            SettingsStepperRow(
+                label: "Max Steps per Run",
+                help:
+                    "How many actions one Browser Use run may take before it stops and reports its progress. Agents can ask for fewer, never more.",
+                value: Binding(
+                    get: { maxStepsPerRun },
+                    set: {
+                        maxStepsPerRun = DelegatedStepLimit.clamp($0)
+                        var config = BrowserConfigurationStore.load()
+                        config.maxStepsPerRun = maxStepsPerRun
+                        BrowserConfigurationStore.save(config)
+                    }
+                ),
+                range: DelegatedStepLimit.range,
+                step: 10,
+                anchorId: "browser.maxSteps"
+            )
+        }
     }
 
-    private func actionLabel(icon: String, title: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.system(size: 11))
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
+    // MARK: - How it works
+
+    private var howItWorksCard: some View {
+        SettingsSection(title: "How It Works") {
+            CapabilityExplainerRow(
+                icon: "safari",
+                title: "Browses for you",
+                text: L(
+                    "Opens pages, reads them, fills forms, and works through a goal step by step. Its card in chat shows the page and what it is doing."
+                )
+            )
+            CapabilityExplainerRow(
+                icon: "person.crop.rectangle",
+                title: "Its own browser profile",
+                text: L(
+                    "Cookies and sign-ins persist between chats but are never shared with other agents or your regular browser."
+                )
+            )
+            CapabilityExplainerRow(
+                icon: "pip",
+                title: "Watch or take over",
+                text: L(
+                    "Watch Live opens a small window with the live page. It stays open between runs until you close it. Take Over pauses the agent and gives you the page; Resume hands it back. Stop a run from its card in chat or from that window."
+                )
+            )
+            CapabilityExplainerRow(
+                icon: "key",
+                title: "Your passwords stay yours",
+                text: L(
+                    "For sign-ins and CAPTCHAs the agent hands you the page — it never sees or asks for your passwords."
+                )
+            )
+            SettingsNavigationRow(
+                icon: ComputerUseTab.autonomy.icon,
+                title: L("Approvals"),
+                subtitle: L(
+                    "Reading and ordinary navigation run on their own. Typing, submitting, buying, sending, deleting, and signing in follow your Autonomy level."
+                )
+            ) {
+                managementState.computerUseSubTabRequest = ComputerUseTab.autonomy.rawValue
+                managementState.selectedTab = .computerUse
+            }
         }
-        .foregroundColor(theme.secondaryText)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .surface(cornerRadius: 6, fill: theme.tertiaryBackground, stroke: theme.inputBorder)
     }
 
     // MARK: - Row copy helpers
 
     private func agentDisplayName(for agentId: UUID) -> String {
-        if agentId == Agent.defaultId { return "Osaurus" }
-        if let agent = agentManager.agent(for: agentId) { return agent.name }
-        return L("Deleted agent")
+        BrowserSessionManager.agentName(for: agentId)
     }
 
     private func sessionSubtitle(_ record: BrowserSessionRecord) -> String {
@@ -476,45 +356,4 @@ struct BrowserSettingsView: View {
         formatter.unitsStyle = .abbreviated
         return formatter
     }()
-
-    // MARK: - Text helpers
-
-    private func bodyText(_ text: String) -> some View {
-        Text(LocalizedStringKey(text), bundle: .module)
-            .font(.system(size: 12))
-            .foregroundColor(theme.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func emptyHint(_ text: String) -> some View {
-        Text(LocalizedStringKey(text), bundle: .module)
-            .font(.system(size: 11))
-            .foregroundColor(theme.tertiaryText)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .surface(cornerRadius: 8, fill: theme.inputBackground.opacity(0.5))
-    }
-}
-
-// MARK: - Styling helpers
-
-private extension View {
-    /// The panel's standard filled-and-bordered rounded surface (same helper
-    /// the Computer Use panel defines privately).
-    func surface(
-        cornerRadius: CGFloat,
-        fill: Color,
-        stroke: Color = .clear,
-        lineWidth: CGFloat = 1
-    ) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(fill)
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                        .stroke(stroke, lineWidth: lineWidth)
-                )
-        )
-    }
 }

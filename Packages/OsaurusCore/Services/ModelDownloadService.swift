@@ -7,6 +7,8 @@
 //
 
 import Foundation
+import OsaurusRepository
+import OsaurusSync
 import os
 
 private let downloadLog = Logger(subsystem: "com.dinoki.osaurus", category: "ModelDownload")
@@ -66,16 +68,32 @@ final class ModelDownloadService: ObservableObject {
 
     @Published var downloadStates: [String: DownloadState] = [:]
     @Published var downloadMetrics: [String: DownloadMetrics] = [:]
+    /// Repair is a tracked download, including pause/cancel/retry. Keep its
+    /// explanation keyed to the model so changing variants cannot move it.
+    @Published private(set) var repairMessages: [String: String] = [:]
+    /// Where each in-flight download's files come from and what it is doing.
+    /// Kept while paused; cleared when the download ends.
+    @Published private(set) var downloadActivity: [String: DownloadActivity] = [:]
+    private var activityTrackers: [String: DownloadActivityTracker] = [:]
+    private var repairingModels: Set<String> = []
+    /// Repairs that are really a download picking up where it stopped (the
+    /// pending-update marker of an interrupted download), worded as resuming.
+    private var resumingModels: Set<String> = []
+    private var repairCheckingTokens: Set<UUID> = []
     /// Last download failure surfaced to the UI.
     @Published var downloadAlert: DownloadAlertInfo?
 
-    /// Cached total on-disk size of downloaded models. Computed off the main
-    /// thread by `refreshTotalDownloadedSize` (a recursive filesystem walk) and
-    /// published here so the header can read it without blocking the UI.
-    @Published private(set) var totalDownloadedSizeBytes: Int64 = 0
-
-    /// Keeps the cached size fresh when models are added/removed.
-    private var localModelsObserver: NSObjectProtocol?
+    /// Cached total on-disk size of the installed inventory. Computed off the
+    /// main thread by `refreshTotalDownloadedSize(inventoryCandidates:)` (a
+    /// recursive filesystem walk) and published here so the header can read
+    /// it without blocking the UI. `ModelManager` drives the refresh after
+    /// each local-discovery merge, which is also what `.localModelsChanged`
+    /// triggers, so the figure always covers the same set the header counts.
+    struct DownloadedInventorySize: Equatable, Sendable {
+        let modelCount: Int
+        let allocatedBytes: Int64
+    }
+    @Published private(set) var downloadedInventorySize = DownloadedInventorySize(modelCount: 0, allocatedBytes: 0)
 
     /// Categorised failure info shown in the alert. The `title` describes
     /// the kind of failure, `message` is the human-readable cause, and
@@ -89,6 +107,26 @@ final class ModelDownloadService: ObservableObject {
         let title: String
         let message: String
         let details: String
+    }
+
+    /// Why a completed download can't run, or nil when it can. Embedding
+    /// bundles run on the embedding engine, so they are judged by its
+    /// support rules rather than the chat runtime's.
+    nonisolated static func postDownloadCompatibilityIssue(for model: MLXModel) -> String? {
+        if model.isEmbedding {
+            guard case .unsupported(let reason) = EmbeddingDetection.runtimeSupport(at: model.localDirectory)
+            else { return nil }
+            return "Compatibility preflight: Embedding model not supported. Osaurus can't run it because \(reason)"
+        }
+        let preflight = ModelCompatibilityDiagnostics.report(
+            modelId: model.id,
+            modelName: model.name,
+            modelTypeHint: model.modelType,
+            bundleURL: model.localDirectory,
+            externalSource: model.externalSource
+        ).preflight
+        guard preflight.blocksRuntimeLoad else { return nil }
+        return "Compatibility preflight: \(preflight.title). \(preflight.detail)"
     }
 
     /// Build a categorised alert from a raw error message and the affected
@@ -107,7 +145,10 @@ final class ModelDownloadService: ObservableObject {
             || lower.contains("speculative decoding")
         let title: String
         let message: String
-        if lower.contains("not enough disk space") || lower.contains("no space") {
+        if lower.contains("is no longer reachable") {
+            title = L("Mac no longer reachable")
+            message = rawError
+        } else if lower.contains("not enough disk space") || lower.contains("no space") {
             title = L("Not enough disk space")
             message = rawError
         } else if lower.contains("hugging face") || lower.contains("file list") {
@@ -161,19 +202,11 @@ final class ModelDownloadService: ObservableObject {
 
     // MARK: - Properties
 
-    static let downloadFilePatterns: [String] = [
-        "*.json",
-        "*.jinja",
-        "*.txt",
-        "*.model",
-        "*.safetensors",
-    ]
+    /// Shared with `osaurus pull`.
+    nonisolated static let downloadFilePatterns: [String] = ModelFilePatterns.download
 
     /// Filenames excluded from download even when they match a glob pattern.
-    static let downloadExcludedFiles: Set<String> = [
-        "README.md",
-        ".gitattributes",
-    ]
+    nonisolated static let downloadExcludedFiles: Set<String> = ModelFilePatterns.excluded
 
     /// How a download's file URLs are obtained. `.direct` is the plain
     /// anonymous `huggingface.co/resolve` URL. `.onboardingProxy` resolves
@@ -198,9 +231,31 @@ final class ModelDownloadService: ObservableObject {
     /// Live downloaders keyed by model id, then by remote file path — one
     /// per in-flight file, since several files transfer concurrently.
     private var activeDownloaders: [String: [String: DirectDownloader]] = [:]
+    /// The nearby Mac the user picked a model from. Its catalog stands in for
+    /// Hugging Face's file list when the Hub can't be reached.
+    private var nearbyPicks: [String: NearbySource] = [:]
+    /// Per model, the nearby Mac each remote file path is copied from. A file
+    /// whose nearby copy fails is dropped from the plan and fetched from the
+    /// Hub instead.
+    private var nearbyPlans: [String: [String: NearbySource]] = [:]
+    /// Models whose file list came from a nearby Mac because the Hub couldn't
+    /// be reached; their files have no other source.
+    private var nearbyOnlyModels: Set<String> = []
+    /// Live nearby copies keyed by model id, then remote file path.
+    private var activeNearbyTransfers: [String: [String: Task<Void, Error>]] = [:]
     private var downloadTokens: [String: UUID] = [:]
     private var progressSamples: [String: [(timestamp: TimeInterval, completed: Int64)]] = [:]
     private var lastKnownSpeed: [String: Double] = [:]
+    /// Last progress actually published to `downloadStates`/`downloadMetrics`
+    /// per model. Per-file delegates each throttle on their own, so a
+    /// multi-file download can call `updateDownloadProgress` many times per
+    /// second; every write to those `@Published` dictionaries fires
+    /// `objectWillChange`, which `ModelManager` forwards and which
+    /// re-evaluates the whole model grid on the main thread (app hangs).
+    /// Coalesce publishes through `shouldPublishProgress`.
+    private var lastPublishedProgress: [String: (time: TimeInterval, fraction: Double)] = [:]
+    nonisolated static let progressPublishInterval: TimeInterval = 0.5
+    nonisolated static let progressPublishMinDelta: Double = 0.01
     /// Per-model transfer accounting for aggregate progress: bytes from
     /// files already fully on disk (`fileTransferBase`), live per-file byte
     /// counts (`fileTransferProgress`), and the manifest total.
@@ -217,6 +272,7 @@ final class ModelDownloadService: ObservableObject {
     /// outlive the process. Coarse per-file resume (skip files whose on-disk
     /// size matches the expected size) covers the cross-launch case.
     private var pausedDownloads: [String: PausedSnapshot] = [:]
+    private var downloadRevisions: [String: String] = [:]
     private var hasRunTopUp = false
 
     /// Snapshot captured at the moment the user paused, used by `resume(_:)`
@@ -225,6 +281,7 @@ final class ModelDownloadService: ObservableObject {
     /// from the same byte offset.
     private struct PausedSnapshot {
         let resumeDataByFile: [String: Data]
+        let revision: String?
     }
 
     /// Result of one file's transfer inside the download task group.
@@ -252,24 +309,53 @@ final class ModelDownloadService: ObservableObject {
 
     init() {
         HuggingFaceAuth.preloadInBackground()
-        refreshTotalDownloadedSize()
-        // Recompute whenever a download completes, a model is deleted, or the
-        // models directory changes — all of which already post this.
-        localModelsObserver = NotificationCenter.default.addObserver(
-            forName: .localModelsChanged,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in ModelDownloadService.shared.refreshTotalDownloadedSize() }
-        }
     }
 
     // MARK: - Download Methods
 
-    func download(_ model: MLXModel, route: DownloadRoute = .direct) {
+    /// `nearby` names the Mac the user picked the model from; with nearby
+    /// Macs enabled, files any of them shares are copied from it either way.
+    func download(_ model: MLXModel, route: DownloadRoute = .direct, nearby: NearbySource? = nil) {
+        guard !isActiveDownload(model.id) else { return }
+        nearbyPicks[model.id] = nearby
+        if FileManager.default.fileExists(
+            atPath: model.localDirectory.appendingPathComponent(ModelManifest.pendingUpdateFilename).path
+        ) {
+            startRepair(model, isResume: true)
+            return
+        }
+        downloadRevisions[model.id] = nil
+        repairingModels.remove(model.id)
+        resumingModels.remove(model.id)
+        repairMessages[model.id] = nil
         downloadRoutes[model.id] = route
         proxyPinnedCommits[model.id] = nil
         proxyDisabledModels.remove(model.id)
+        startOrchestration(model: model, resuming: nil)
+    }
+
+    func repair(_ model: MLXModel) {
+        startRepair(model, isResume: false)
+    }
+
+    /// `isResume` is a download picking up after an interruption rather than
+    /// a Repair or Update the user asked for: the same checks, worded as
+    /// resuming.
+    private func startRepair(_ model: MLXModel, isResume: Bool) {
+        guard !isActiveDownload(model.id) else { return }
+        guard !model.isExternallyOwned else {
+            repairMessages[model.id] = L("External models are managed by their original application.")
+            return
+        }
+        downloadRevisions[model.id] = nil
+        repairingModels.insert(model.id)
+        if isResume {
+            resumingModels.insert(model.id)
+        } else {
+            resumingModels.remove(model.id)
+        }
+        repairMessages[model.id] = isResume ? L("Checking files already downloaded…") : L("Checking model files…")
+        downloadRoutes[model.id] = .direct
         startOrchestration(model: model, resuming: nil)
     }
 
@@ -279,6 +365,14 @@ final class ModelDownloadService: ObservableObject {
     /// otherwise.
     func resume(_ model: MLXModel) {
         let snapshot = pausedDownloads.removeValue(forKey: model.id)
+        if FileManager.default.fileExists(
+            atPath: model.localDirectory.appendingPathComponent(ModelManifest.pendingUpdateFilename).path
+        ), !repairingModels.contains(model.id) {
+            // A paused download left its pending-update marker; it resumes
+            // with the same checks as Repair but isn't one.
+            repairingModels.insert(model.id)
+            resumingModels.insert(model.id)
+        }
         startOrchestration(model: model, resuming: snapshot)
     }
 
@@ -289,20 +383,9 @@ final class ModelDownloadService: ObservableObject {
         let state = downloadStates[model.id] ?? .notStarted
         if case .downloading = state { return }
 
-        // upfront disk-space preflight so we alert instead of flashing a
-        // progress bar that the in-task check would rip down ~300ms later.
-        if let needed = model.totalSizeEstimateBytes,
-            let probePath = Self.existingAncestor(of: model.localDirectory),
-            let freeBytes = OsaurusPaths.volumeFreeBytes(forPath: probePath.path),
-            let refusal = Self.storageRefusalMessage(neededBytes: needed, freeBytes: freeBytes)
-        {
-            downloadAlert = Self.makeAlert(
-                modelId: model.id,
-                rawError: refusal,
-                stage: "preflight"
-            )
-            return
-        }
+        // The in-task preflight uses the missing/replacement bytes, not the
+        // whole model estimate. A resumed download or tiny repair must not
+        // require enough free space to download every intact shard again.
 
         activeDownloadTasks[model.id]?.cancel()
         invalidateDownloaders(for: model.id)
@@ -318,163 +401,309 @@ final class ModelDownloadService: ObservableObject {
             etaSeconds: nil
         )
         progressSamples[model.id] = []
+        lastPublishedProgress[model.id] = nil
+        activityTrackers[model.id] = DownloadActivityTracker()
+        downloadActivity[model.id] = activityTrackers[model.id]?.activity
 
         let task = Task { [weak self, resuming] in
             guard let self = self else { return }
-
-            // Create the model directory off the main thread before any other
-            // work. `mkdir` on a slow or contended volume otherwise blocks the
-            // main thread on the synchronous download-button path.
-            do {
-                let directory = model.localDirectory
-                try await Task.detached(priority: .userInitiated) {
-                    try FileManager.default.createDirectory(
-                        at: directory,
-                        withIntermediateDirectories: true
-                    )
-                }.value
-            } catch {
-                await MainActor.run {
-                    let message = "Failed to create directory: \(error.localizedDescription)"
-                    self.downloadStates[model.id] = .failed(error: message)
-                    self.downloadAlert = Self.makeAlert(
+            if self.repairingModels.contains(model.id) {
+                do {
+                    if !self.resumingModels.contains(model.id) {
+                        self.repairMessages[model.id] = L("Waiting for the model to finish before repairing…")
+                    }
+                    try await ModelRuntime.shared.withModelDeletionLease(
+                        modelID: model.id,
+                        modelName: model.name
+                    ) { [self] in
+                        let unloaded = await ModelRuntime.shared.unload(name: model.id)
+                        guard unloaded,
+                            await ModelRuntime.shared.residencyIdentity(named: model.id) == nil
+                        else { throw ModelDeletionError.unsafeUnload }
+                        await self.runOrchestration(model: model, token: token, resuming: resuming)
+                    }
+                } catch {
+                    self.finalizeOrchestration(
                         modelId: model.id,
-                        rawError: message,
-                        stage: "create-directory"
+                        token: token,
+                        finalState: .failed(error: error.localizedDescription),
+                        failureStage: "repair-unload"
                     )
-                    self.clearDownloadTracking(for: model.id)
+                }
+            } else {
+                await self.runOrchestration(model: model, token: token, resuming: resuming)
+            }
+        }
+        activeDownloadTasks[model.id] = task
+    }
+
+    private func runOrchestration(model: MLXModel, token: UUID, resuming: PausedSnapshot?) async {
+        guard downloadTokens[model.id] == token, !Task.isCancelled else { return }
+        let isRepair = repairingModels.contains(model.id)
+        let isResume = resumingModels.contains(model.id)
+        defer { repairCheckingTokens.remove(token) }
+        if isRepair {
+            repairMessages[model.id] = isResume ? L("Checking files already downloaded…") : L("Checking model files…")
+        }
+
+        // Create the model directory off the main thread before any other
+        // work. `mkdir` on a slow or contended volume otherwise blocks the
+        // main thread on the synchronous download-button path.
+        do {
+            let directory = model.localDirectory
+            try await Task.detached(priority: .userInitiated) {
+                try FileManager.default.createDirectory(
+                    at: directory,
+                    withIntermediateDirectories: true
+                )
+            }.value
+        } catch {
+            await MainActor.run {
+                let message = "Failed to create directory: \(error.localizedDescription)"
+                self.finalizeOrchestration(
+                    modelId: model.id,
+                    token: token,
+                    finalState: .failed(error: message),
+                    failureStage: "create-directory"
+                )
+            }
+            return
+        }
+
+        // Proxy route: signing needs the wallet identity, which onboarding
+        // normally creates only at completion. On a fresh install
+        // `OsaurusIdentity.setup()` is silent (no biometric prompt); the
+        // later `configureImplicitDefaults` gates on `exists()` and no-ops.
+        // If the identity still isn't available, disable the proxy up
+        // front so every file takes the anonymous fallback.
+        if await MainActor.run(body: { self.downloadRoutes[model.id] }) == .onboardingProxy {
+            // `exists()` is a synchronous keychain query (blocks on
+            // securityd's mutex) and `setup()` does key generation plus
+            // iCloud keychain writes — keep the whole probe off the main
+            // actor, which this orchestration Task otherwise inherits.
+            // The probe races a 10s timeout: a wedged securityd or slow
+            // attestation must degrade to the anonymous route, never
+            // stall the download itself.
+            let identityReady = await Self.firstResult(timeoutSeconds: 10, fallback: false) {
+                if OsaurusIdentity.exists() { return true }
+                _ = try? await OsaurusIdentity.setup()
+                return OsaurusIdentity.exists()
+            }
+            if !identityReady {
+                await MainActor.run { _ = self.proxyDisabledModels.insert(model.id) }
+            }
+        }
+
+        do {
+            // A model picked from a nearby Mac still comes from the Hub's file
+            // list when the Hub answers, so every file is checked against the
+            // Hub's digests. Only when it can't be reached does the host's own
+            // catalog stand in.
+            var nearbyOnlyOffer: NearbyOffer?
+            let files: [HuggingFaceService.MatchedFile]
+            do {
+                files = try await HuggingFaceService.shared.fetchDownloadFiles(
+                    repoId: model.id,
+                    patterns: Self.downloadFilePatterns,
+                    excludedFiles: Self.downloadExcludedFiles,
+                    revision: resuming?.revision
+                )
+            } catch {
+                guard !(error is CancellationError), !Task.isCancelled, let offer = nearbyManifestOffer(for: model)
+                else { throw error }
+                nearbyOnlyOffer = offer
+                files = Self.matchedFiles(from: offer.model)
+                guard !files.isEmpty else { throw error }
+            }
+            if nearbyOnlyOffer != nil {
+                nearbyOnlyModels.insert(model.id)
+            } else {
+                nearbyOnlyModels.remove(model.id)
+            }
+            downloadRevisions[model.id] = files.first?.revision
+
+            // Inspect the same immutable revision as the weights, before transfer.
+            if let manifestFile = files.first(where: { $0.path == ModelManifest.filename }) {
+                guard manifestFile.size <= ModelManifest.maximumBytes else {
+                    throw ModelManifest.invalid("The file exceeds 64 KiB.")
+                }
+                if let nearbyOnlyOffer {
+                    try await checkNearbyManifest(manifestFile, from: nearbyOnlyOffer)
+                }
+            }
+            if nearbyOnlyOffer == nil, let manifestFile = files.first(where: { $0.path == ModelManifest.filename }) {
+                let snapshot = try await HuggingFaceService.shared.fetchModelManifest(
+                    repoId: model.id,
+                    revision: manifestFile.revision
+                )
+                guard let manifest = snapshot.manifest else {
+                    throw ModelManifest.invalid("The pinned repository lists osaurus.json but it could not be fetched.")
+                }
+                if let failure = manifest.compatibilityFailure(hostVersion: ModelManifest.hostVersion) { throw failure }
+            }
+
+            let verifiesPublisherRevision = files.contains { $0.path == ModelManifest.filename }
+            let totalBytes = files.reduce(Int64(0)) { $0 + $1.size }
+            let directory = model.localDirectory
+            let hasObsoleteManifest =
+                isRepair && !verifiesPublisherRevision
+                && ModelManifest.read(at: directory) != .absent
+            // Hashing an installed multi-GB bundle must remain cancellable
+            // and must never run on MainActor.
+            if isRepair { repairCheckingTokens.insert(token) }
+            let service = self
+            let verifyContents = isRepair || verifiesPublisherRevision
+            if verifyContents {
+                updateActivity(model.id, token: token) { $0.setStage(.checkingFiles(done: 0, total: files.count)) }
+            }
+            let scan = Task.detached(priority: .utility) {
+                try Self.filesNeedingDownload(
+                    files,
+                    under: directory,
+                    verifyContents: verifyContents
+                ) { path, index in
+                    guard verifyContents else { return }
+                    Task { @MainActor in
+                        guard service.downloadTokens[model.id] == token,
+                            service.repairCheckingTokens.contains(token) || !isRepair
+                        else { return }
+                        service.updateActivity(model.id, token: token) { tracker in
+                            guard case .checkingFiles = tracker.stage else { return }
+                            tracker.setStage(.checkingFiles(done: index - 1, total: files.count))
+                        }
+                        guard isRepair else { return }
+                        service.repairMessages[model.id] =
+                            isResume
+                            ? L("Resuming: checking files already downloaded (\(index)/\(files.count))…")
+                            : L("Checking \(path) (\(index)/\(files.count))…")
+                    }
+                }
+            }
+            let filesToDownload = try await withTaskCancellationHandler {
+                try await scan.value
+            } onCancel: {
+                scan.cancel()
+            }
+            repairCheckingTokens.remove(token)
+            try Task.checkCancellation()
+            guard self.downloadTokens[model.id] == token else { return }
+            let completedFileBytes = totalBytes - filesToDownload.reduce(Int64(0)) { $0 + $1.size }
+            if isRepair {
+                repairMessages[model.id] = Self.repairScanMessage(
+                    remaining: filesToDownload.count,
+                    isResume: isResume,
+                    nearbyOnlyHost: nearbyOnlyOffer?.hostName
+                )
+            }
+
+            // Preflight disk-space check. Runs on the filesystem that hosts
+            // `model.localDirectory` — which may be an external drive when
+            // the user has pointed `DirectoryPickerService` at one — so we
+            // can't assume boot-volume capacity. If the query itself fails
+            // we proceed with the download; a stale estimate is worse than
+            // none, and the ordinary write-path error handling still fires.
+            let bytesToDownload = totalBytes - completedFileBytes
+            if bytesToDownload > 0,
+                let freeBytes = Self.freeBytesOnVolume(containing: model.localDirectory),
+                let refusal = Self.storageRefusalMessage(
+                    neededBytes: bytesToDownload,
+                    freeBytes: freeBytes
+                )
+            {
+                await MainActor.run {
+                    self.finalizeOrchestration(
+                        modelId: model.id,
+                        token: token,
+                        finalState: .failed(error: refusal),
+                        failureStage: "preflight-in-task"
+                    )
                 }
                 return
             }
 
-            defer {
-                Task { @MainActor [weak self] in
-                    self?.activeDownloadTasks[model.id] = nil
-                }
+            await MainActor.run {
+                guard self.downloadTokens[model.id] == token else { return }
+                self.fileTransferBase[model.id] = completedFileBytes
+                self.fileTransferProgress[model.id] = [:]
+                self.fileTransferTotal[model.id] = totalBytes
+                let fraction = totalBytes > 0 ? Double(completedFileBytes) / Double(totalBytes) : 0
+                self.downloadStates[model.id] = .downloading(progress: fraction)
+                self.downloadMetrics[model.id] = DownloadMetrics(
+                    bytesReceived: completedFileBytes > 0 ? completedFileBytes : 0,
+                    totalBytes: totalBytes,
+                    bytesPerSecond: nil,
+                    etaSeconds: nil
+                )
             }
 
-            // Proxy route: signing needs the wallet identity, which onboarding
-            // normally creates only at completion. On a fresh install
-            // `OsaurusIdentity.setup()` is silent (no biometric prompt); the
-            // later `configureImplicitDefaults` gates on `exists()` and no-ops.
-            // If the identity still isn't available, disable the proxy up
-            // front so every file takes the anonymous fallback.
-            if await MainActor.run(body: { self.downloadRoutes[model.id] }) == .onboardingProxy {
-                // `exists()` is a synchronous keychain query (blocks on
-                // securityd's mutex) and `setup()` does key generation plus
-                // iCloud keychain writes — keep the whole probe off the main
-                // actor, which this orchestration Task otherwise inherits.
-                // The probe races a 10s timeout: a wedged securityd or slow
-                // attestation must degrade to the anonymous route, never
-                // stall the download itself.
-                let identityReady = await Self.firstResult(timeoutSeconds: 10, fallback: false) {
-                    if OsaurusIdentity.exists() { return true }
-                    _ = try? await OsaurusIdentity.setup()
-                    return OsaurusIdentity.exists()
-                }
-                if !identityReady {
-                    await MainActor.run { _ = self.proxyDisabledModels.insert(model.id) }
-                }
+            // A partial update must never advertise the new revision or load a
+            // mixture of old and new files. Keep a persistent marker on failure,
+            // pause or cancellation; Repair verifies all files before clearing it.
+            let pendingUpdate = directory.appendingPathComponent(ModelManifest.pendingUpdateFilename)
+            if !filesToDownload.isEmpty || hasObsoleteManifest {
+                try Data((files.first?.revision ?? "").utf8).write(to: pendingUpdate, options: .atomic)
+            }
+            let transferFiles = filesToDownload.filter { $0.path != ModelManifest.filename }
+            let plan = nearbyPlan(for: model, files: filesToDownload, nearbyOnly: nearbyOnlyOffer)
+            nearbyPlans[model.id] = plan.sources
+            updateActivity(model.id, token: token) { tracker in
+                tracker.plan(plan.routes(for: filesToDownload.map(\.path)), fallbacks: plan.fallbacks)
+            }
+            if !plan.fallbacks.isEmpty {
+                downloadLog.info(
+                    "\(model.id, privacy: .public): \(plan.fallbacks.count, privacy: .public) fallback reason(s); \(plan.sources.count, privacy: .public) of \(filesToDownload.count, privacy: .public) file(s) from nearby Macs"
+                )
             }
 
-            do {
-                guard
-                    let files = await HuggingFaceService.shared.fetchMatchingFiles(
-                        repoId: model.id,
-                        patterns: Self.downloadFilePatterns,
-                        excludedFiles: Self.downloadExcludedFiles
-                    ), !files.isEmpty
-                else {
-                    await MainActor.run {
-                        self.finalizeOrchestration(
-                            modelId: model.id,
+            // Transfer up to three files at once. Per-connection
+            // throughput to the Hugging Face CDN is the bottleneck on
+            // most links, and the multi-shard repos are the ones users
+            // wait on. Completion order stops mattering — the manifest
+            // check below is authoritative.
+            let maxConcurrentFiles = 3
+            var pausedFiles: [(path: String, resumeData: Data?)] = []
+            var firstFailure: (path: String, error: Error)? = nil
+
+            await withTaskGroup(of: FileTransferOutcome.self) { group in
+                var nextIndex = 0
+                var stopScheduling = false
+
+                while nextIndex < min(maxConcurrentFiles, transferFiles.count) {
+                    let file = transferFiles[nextIndex]
+                    nextIndex += 1
+                    let resumeData = resuming?.resumeDataByFile[file.path]
+                    group.addTask {
+                        await self.transferFile(
+                            file,
+                            model: model,
                             token: token,
-                            finalState: .failed(
-                                error: "Could not retrieve file list from Hugging Face"
-                            ),
-                            failureStage: "fetch-manifest"
+                            resumeData: resumeData
                         )
                     }
-                    return
                 }
 
-                let totalBytes = files.reduce(Int64(0)) { $0 + $1.size }
-                var completedFileBytes: Int64 = 0
-
-                var filesToDownload: [HuggingFaceService.MatchedFile] = []
-                for file in files {
-                    guard
-                        let dest = HuggingFaceService.destinationURL(
-                            forRemotePath: file.path,
-                            under: model.localDirectory
-                        )
-                    else {
-                        continue
+                while let outcome = await group.next() {
+                    switch outcome {
+                    case .completed:
+                        break
+                    case .paused(let path, let resumeData):
+                        pausedFiles.append((path, resumeData))
+                        stopScheduling = true
+                    case .failed(let path, let error):
+                        stopScheduling = true
+                        if firstFailure == nil, !(error is CancellationError) {
+                            firstFailure = (path, error)
+                            // Abort the sister transfers promptly; they
+                            // surface as cancellations, which the
+                            // aggregation above ignores.
+                            await MainActor.run {
+                                guard self.downloadTokens[model.id] == token else { return }
+                                self.invalidateDownloaders(for: model.id)
+                            }
+                        }
                     }
-                    let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path)
-                    let existingSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
-                    if existingSize == file.size {
-                        completedFileBytes += file.size
-                    } else {
-                        filesToDownload.append(file)
-                    }
-                }
-
-                // Preflight disk-space check. Runs on the filesystem that hosts
-                // `model.localDirectory` — which may be an external drive when
-                // the user has pointed `DirectoryPickerService` at one — so we
-                // can't assume boot-volume capacity. If the query itself fails
-                // we proceed with the download; a stale estimate is worse than
-                // none, and the ordinary write-path error handling still fires.
-                let bytesToDownload = totalBytes - completedFileBytes
-                if bytesToDownload > 0,
-                    let freeBytes = Self.freeBytesOnVolume(containing: model.localDirectory),
-                    let refusal = Self.storageRefusalMessage(
-                        neededBytes: bytesToDownload,
-                        freeBytes: freeBytes
-                    )
-                {
-                    await MainActor.run {
-                        self.finalizeOrchestration(
-                            modelId: model.id,
-                            token: token,
-                            finalState: .failed(error: refusal),
-                            failureStage: "preflight-in-task"
-                        )
-                    }
-                    return
-                }
-
-                await MainActor.run {
-                    guard self.downloadTokens[model.id] == token else { return }
-                    self.fileTransferBase[model.id] = completedFileBytes
-                    self.fileTransferProgress[model.id] = [:]
-                    self.fileTransferTotal[model.id] = totalBytes
-                    let fraction = totalBytes > 0 ? Double(completedFileBytes) / Double(totalBytes) : 0
-                    self.downloadStates[model.id] = .downloading(progress: fraction)
-                    self.downloadMetrics[model.id] = DownloadMetrics(
-                        bytesReceived: completedFileBytes > 0 ? completedFileBytes : 0,
-                        totalBytes: totalBytes,
-                        bytesPerSecond: nil,
-                        etaSeconds: nil
-                    )
-                }
-
-                // Transfer up to three files at once. Per-connection
-                // throughput to the Hugging Face CDN is the bottleneck on
-                // most links, and the multi-shard repos are the ones users
-                // wait on. Completion order stops mattering — the manifest
-                // check below is authoritative.
-                let maxConcurrentFiles = 3
-                var pausedFiles: [(path: String, resumeData: Data?)] = []
-                var firstFailure: (path: String, error: Error)? = nil
-
-                await withTaskGroup(of: FileTransferOutcome.self) { group in
-                    var nextIndex = 0
-                    var stopScheduling = false
-
-                    while nextIndex < min(maxConcurrentFiles, filesToDownload.count) {
-                        let file = filesToDownload[nextIndex]
+                    if !stopScheduling, nextIndex < transferFiles.count {
+                        let file = transferFiles[nextIndex]
                         nextIndex += 1
                         let resumeData = resuming?.resumeDataByFile[file.path]
                         group.addTask {
@@ -486,83 +715,75 @@ final class ModelDownloadService: ObservableObject {
                             )
                         }
                     }
+                }
+            }
 
-                    while let outcome = await group.next() {
-                        switch outcome {
-                        case .completed:
-                            break
-                        case .paused(let path, let resumeData):
-                            pausedFiles.append((path, resumeData))
-                            stopScheduling = true
-                        case .failed(let path, let error):
-                            stopScheduling = true
-                            if firstFailure == nil, !(error is CancellationError) {
-                                firstFailure = (path, error)
-                                // Abort the sister transfers promptly; they
-                                // surface as cancellations, which the
-                                // aggregation above ignores.
-                                await MainActor.run {
-                                    self.invalidateDownloaders(for: model.id)
-                                }
-                            }
-                        }
-                        if !stopScheduling, nextIndex < filesToDownload.count {
-                            let file = filesToDownload[nextIndex]
-                            nextIndex += 1
-                            let resumeData = resuming?.resumeDataByFile[file.path]
-                            group.addTask {
-                                await self.transferFile(
-                                    file,
-                                    model: model,
-                                    token: token,
-                                    resumeData: resumeData
-                                )
-                            }
-                        }
+            try Task.checkCancellation()
+
+            if !pausedFiles.isEmpty {
+                var resumeDataByFile: [String: Data] = [:]
+                for paused in pausedFiles {
+                    if let data = paused.resumeData {
+                        resumeDataByFile[paused.path] = data
                     }
                 }
+                await MainActor.run {
+                    self.commitPause(
+                        modelId: model.id,
+                        token: token,
+                        resumeDataByFile: resumeDataByFile
+                    )
+                }
+                return
+            }
 
-                try Task.checkCancellation()
+            if let firstFailure {
+                await MainActor.run {
+                    self.finalizeOrchestration(
+                        modelId: model.id,
+                        token: token,
+                        finalState: .failed(
+                            error: firstFailure.error.localizedDescription
+                        ),
+                        failureStage: "file-transfer",
+                        failureFilePath: firstFailure.path
+                    )
+                }
+                return
+            }
 
-                if !pausedFiles.isEmpty {
-                    var resumeDataByFile: [String: Data] = [:]
-                    for paused in pausedFiles {
-                        if let data = paused.resumeData {
-                            resumeDataByFile[paused.path] = data
-                        }
-                    }
-                    await MainActor.run {
-                        self.commitPause(
-                            modelId: model.id,
-                            token: token,
-                            resumeDataByFile: resumeDataByFile
-                        )
-                    }
+            updateActivity(model.id, token: token) { $0.setStage(.finalizing) }
+
+            // Commit the publisher manifest only after every other file succeeds.
+            if let manifestFile = filesToDownload.first(where: { $0.path == ModelManifest.filename }) {
+                switch await transferFile(
+                    manifestFile,
+                    model: model,
+                    token: token,
+                    resumeData: resuming?.resumeDataByFile[manifestFile.path]
+                ) {
+                case .completed: break
+                case .failed(_, let error): throw error
+                case .paused(let path, let data):
+                    commitPause(modelId: model.id, token: token, resumeDataByFile: data.map { [path: $0] } ?? [:])
                     return
                 }
+            }
+            try Task.checkCancellation()
 
-                if let firstFailure {
-                    await MainActor.run {
-                        self.finalizeOrchestration(
-                            modelId: model.id,
-                            token: token,
-                            finalState: .failed(
-                                error: firstFailure.error.localizedDescription
-                            ),
-                            failureStage: "file-transfer",
-                            failureFilePath: firstFailure.path
-                        )
-                    }
-                    return
-                }
-
-                // Manifest driven completion check. `model.isDownloaded` only
-                // looks for config + tokenizer + ≥1 shard on disc so a
-                // multi shard download with a silently skipped file would
-                // still pass that test. Verify every manifest entry is on
-                // disk at its expected size and report which are missing
+            // Manifest driven completion check. `model.isDownloaded` only
+            // looks for config + tokenizer + ≥1 shard on disc so a
+            // multi shard download with a silently skipped file would
+            // still pass that test. Verify every manifest entry is on
+            // disk at its expected size and report which are missing
+            // Detached: this orchestration Task inherits the service's
+            // main-actor isolation, and the check below stats every
+            // manifest entry (containment probes + size read per file) —
+            // dozens of disk touches that have stalled main on slow
+            // volumes when run inline.
+            let missing: [String] = await Task.detached(priority: .userInitiated) {
                 let fm = FileManager.default
-                let missing: [String] = files.compactMap { file in
+                return files.compactMap { file in
                     guard
                         let dest = HuggingFaceService.destinationURL(
                             forRemotePath: file.path,
@@ -575,89 +796,136 @@ final class ModelDownloadService: ObservableObject {
                     let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
                     return size == file.size ? nil : file.path
                 }
-                let isComplete = missing.isEmpty
-                let finalState: DownloadState
-                if isComplete {
-                    finalState = .completed
-                } else if missing.count == 1 {
-                    finalState = .failed(
-                        error: "Download incomplete: \(missing[0]) is missing or has wrong size"
-                    )
-                } else {
-                    finalState = .failed(
-                        error:
-                            "Download incomplete: \(missing.count) of \(files.count) files are missing or have wrong size"
-                    )
+            }.value
+            try Task.checkCancellation()
+            guard downloadTokens[model.id] == token else { return }
+            let isComplete = missing.isEmpty
+            let removedObsoleteManifest =
+                isComplete
+                ? try ModelManifest.removeObsoleteManifest(
+                    at: directory,
+                    advertised: verifiesPublisherRevision,
+                    explicitRepair: isRepair
+                )
+                : false
+            let finalState: DownloadState
+            if isComplete {
+                if FileManager.default.fileExists(atPath: pendingUpdate.path) {
+                    try FileManager.default.removeItem(at: pendingUpdate)
                 }
-                let compatibilityReport =
-                    isComplete
-                    ? ModelCompatibilityDiagnostics.report(
-                        modelId: model.id,
-                        modelName: model.name,
-                        modelTypeHint: model.modelType,
-                        bundleURL: model.localDirectory,
-                        externalSource: model.externalSource
-                    )
-                    : nil
-                await MainActor.run {
-                    let didFinalize = self.finalizeOrchestration(
-                        modelId: model.id,
-                        token: token,
-                        finalState: finalState,
-                        failureStage: "completion-check",
-                        failureFilePath: missing.first
-                    )
-                    if didFinalize && isComplete {
-                        if let compatibilityReport {
-                            if compatibilityReport.preflight.blocksRuntimeLoad {
-                                self.downloadAlert = Self.makeAlert(
-                                    modelId: model.id,
-                                    rawError:
-                                        "Compatibility preflight: \(compatibilityReport.preflight.title). \(compatibilityReport.preflight.detail)",
-                                    stage: "compatibility-preflight"
-                                )
-                                ModelManager.invalidateLocalModelsCache()
-                                NotificationCenter.default.post(name: .localModelsChanged, object: nil)
-                                return
+                NearbyCopyMarker.record(in: directory, hostName: nearbyOnlyOffer?.hostName)
+                finalState = .completed
+            } else if missing.count == 1 {
+                finalState = .failed(
+                    error: "Download incomplete: \(missing[0]) is missing or has wrong size"
+                )
+            } else {
+                finalState = .failed(
+                    error:
+                        "Download incomplete: \(missing.count) of \(files.count) files are missing or have wrong size"
+                )
+            }
+            // Also detached: the check reads config/tokenizer files out of
+            // the bundle it diagnoses.
+            let compatibilityIssue: String? =
+                isComplete
+                ? await Task.detached(priority: .userInitiated) {
+                    Self.postDownloadCompatibilityIssue(for: model)
+                }.value
+                : nil
+            await MainActor.run {
+                let didFinalize = self.finalizeOrchestration(
+                    modelId: model.id,
+                    token: token,
+                    finalState: finalState,
+                    failureStage: "completion-check",
+                    failureFilePath: missing.first
+                )
+                if didFinalize && isComplete {
+                    if isResume {
+                        self.repairMessages[model.id] = nil
+                    } else if isRepair, removedObsoleteManifest {
+                        self.repairMessages[model.id] = L("Repair complete. Removed obsolete osaurus.json.")
+                    } else if isRepair {
+                        self.repairMessages[model.id] =
+                            filesToDownload.isEmpty
+                            ? (nearbyOnlyOffer.map {
+                                L("All model files match \($0.hostName)'s copy. No repair was needed.")
                             }
-                        }
-                        NotificationService.shared.postModelReady(
+                                ?? L("All model files match Hugging Face. No repair was needed."))
+                            : L("Repair complete. Restored \(filesToDownload.count) file(s).")
+                    }
+                    if let compatibilityIssue {
+                        self.downloadAlert = Self.makeAlert(
                             modelId: model.id,
-                            modelName: model.name
-                        )
-                        // KPI: a curated-catalog model finished downloading.
-                        // The id is from the catalog, so it is safe to send.
-                        FeatureTelemetry.modelDownloaded(
-                            model: model.id,
-                            parameterCount: model.parameterCount,
-                            quantization: model.quantization,
-                            isVLM: model.isVLM
+                            rawError: compatibilityIssue,
+                            stage: "compatibility-preflight"
                         )
                         ModelManager.invalidateLocalModelsCache()
                         NotificationCenter.default.post(name: .localModelsChanged, object: nil)
+                        return
                     }
-                }
-            } catch is CancellationError {
-                await MainActor.run {
-                    self.finalizeOrchestration(
+                    NotificationService.shared.postModelReady(
                         modelId: model.id,
-                        token: token,
-                        finalState: .notStarted
+                        modelName: model.name
                     )
-                }
-            } catch {
-                await MainActor.run {
-                    self.finalizeOrchestration(
-                        modelId: model.id,
-                        token: token,
-                        finalState: .failed(error: error.localizedDescription),
-                        failureStage: "orchestration"
+                    // KPI: a curated-catalog model finished downloading.
+                    // The id is from the catalog, so it is safe to send.
+                    FeatureTelemetry.modelDownloaded(
+                        model: model.id,
+                        parameterCount: model.parameterCount,
+                        quantization: model.quantization,
+                        isVLM: model.isVLM
                     )
+                    ModelManager.invalidateLocalModelsCache()
+                    NotificationCenter.default.post(name: .localModelsChanged, object: nil)
                 }
             }
+        } catch is CancellationError {
+            await MainActor.run {
+                self.finalizeOrchestration(
+                    modelId: model.id,
+                    token: token,
+                    finalState: .notStarted
+                )
+            }
+        } catch {
+            await MainActor.run {
+                self.finalizeOrchestration(
+                    modelId: model.id,
+                    token: token,
+                    finalState: .failed(error: error.localizedDescription),
+                    failureStage: "orchestration"
+                )
+            }
         }
+    }
 
-        activeDownloadTasks[model.id] = task
+    nonisolated static func filesNeedingDownload(
+        _ files: [HuggingFaceService.MatchedFile],
+        under directory: URL,
+        verifyContents: Bool,
+        onChecking: @Sendable (String, Int) -> Void = { _, _ in }
+    ) throws -> [HuggingFaceService.MatchedFile] {
+        var missing: [HuggingFaceService.MatchedFile] = []
+        for (index, file) in files.enumerated() {
+            try Task.checkCancellation()
+            onChecking(file.path, index + 1)
+            guard let destination = HuggingFaceService.destinationURL(forRemotePath: file.path, under: directory)
+            else { throw CocoaError(.fileWriteInvalidFileName) }
+            guard FileManager.default.fileExists(atPath: destination.path) else {
+                missing.append(file)
+                continue
+            }
+            if try !ModelFileIntegrity.matches(
+                destination,
+                size: file.size,
+                digest: verifyContents ? file.digest : nil
+            ) {
+                missing.append(file)
+            }
+        }
+        return missing
     }
 
     /// Downloads one manifest file, retrying transient failures. Runs as a
@@ -669,21 +937,47 @@ final class ModelDownloadService: ObservableObject {
         token: UUID,
         resumeData: Data?
     ) async -> FileTransferOutcome {
+        guard downloadTokens[model.id] == token, !Task.isCancelled else {
+            return .failed(path: file.path, error: CancellationError())
+        }
         guard
             let destination = HuggingFaceService.destinationURL(
                 forRemotePath: file.path,
                 under: model.localDirectory
             ),
-            let directURL = Self.resolveURL(repoId: model.id, path: file.path)
+            let directURL = Self.resolveURL(repoId: model.id, path: file.path, revision: file.revision ?? "main")
         else {
             // Unresolvable path: skip; the manifest completion check reports it.
             return .completed
         }
 
+        if let source = nearbyPlans[model.id]?[file.path] {
+            let outcome = await transferFromNearby(file, source: source, to: destination, model: model, token: token)
+            guard case .failed(_, let error) = outcome,
+                !(error is CancellationError),
+                !nearbyOnlyModels.contains(model.id),
+                downloadTokens[model.id] == token
+            else { return outcome }
+            nearbyPlans[model.id]?[file.path] = nil
+            updateActivity(model.id, token: token) { tracker in
+                tracker.setRoute(file.path, .internet)
+                tracker.addFallback(.transferFailed(host: source.hostName, message: error.localizedDescription))
+            }
+            downloadLog.notice(
+                "Nearby copy of \(file.path, privacy: .public) from \(source.hostName, privacy: .public) failed, using Hugging Face: \(error.localizedDescription, privacy: .public)"
+            )
+        }
+
         let downloader = DirectDownloader()
         activeDownloaders[model.id, default: [:]][file.path] = downloader
+        updateActivity(model.id, token: token) { $0.setFileStage(file.path, .transferring) }
         defer {
-            activeDownloaders[model.id]?[file.path] = nil
+            // A cancelled run can finish unwinding after a retry has started.
+            // Its cleanup must not remove the new transfer's cancellation handle.
+            if downloadTokens[model.id] == token {
+                activeDownloaders[model.id]?[file.path] = nil
+            }
+            updateActivity(model.id, token: token) { $0.finishFile(file.path) }
             downloader.invalidate()
         }
 
@@ -695,6 +989,11 @@ final class ModelDownloadService: ObservableObject {
                     path: file.path,
                     bytes: bytesWritten
                 )
+            }
+        }
+        let onVerifying: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.updateActivity(model.id, token: token) { $0.setFileStage(file.path, .verifying) }
             }
         }
 
@@ -718,16 +1017,20 @@ final class ModelDownloadService: ObservableObject {
                 // step reads the master key, and a keychain wedged behind a
                 // pending ACL dialog must degrade to the anonymous URL, not
                 // freeze the transfer.
-                let revision = proxyPinnedCommits[model.id] ?? "main"
+                let revision = file.revision ?? proxyPinnedCommits[model.id] ?? "main"
                 let repoId = model.id
                 let filePath = file.path
-                if let resolved = await Self.firstResult(timeoutSeconds: 15, fallback: nil, operation: {
-                    await OnboardingModelsProxy.shared.resolve(
-                        repoId: repoId,
-                        revision: revision,
-                        path: filePath
-                    )
-                }) {
+                if let resolved = await Self.firstResult(
+                    timeoutSeconds: 15,
+                    fallback: nil,
+                    operation: {
+                        await OnboardingModelsProxy.shared.resolve(
+                            repoId: repoId,
+                            revision: revision,
+                            path: filePath
+                        )
+                    }
+                ) {
                     downloadURL = resolved.url
                     if proxyPinnedCommits[model.id] == nil, let commit = resolved.commit {
                         proxyPinnedCommits[model.id] = commit
@@ -736,15 +1039,25 @@ final class ModelDownloadService: ObservableObject {
                     proxyDisabledModels.insert(model.id)
                 }
             }
+            let nearbyPartURL = NearbyFileDownloader.partURL(for: destination)
+            updateActivity(model.id, token: token) { $0.setFileStage(file.path, .transferring) }
             do {
                 try await downloader.download(
                     from: downloadURL,
                     to: destination,
                     expectedSize: file.size,
+                    expectedDigest: file.digest,
                     resumeData: resumeDataForAttempt,
+                    seed: nearbyPartURL,
+                    onVerifying: onVerifying,
                     onProgress: onProgress
                 )
                 finishFileTransfer(modelId: model.id, token: token, path: file.path, size: file.size)
+                // Leftover nearby partial cleanup is filesystem I/O; keep it
+                // off MainActor so a busy disk can't hang the UI.
+                Task.detached(priority: .utility) {
+                    try? FileManager.default.removeItem(at: nearbyPartURL)
+                }
                 return .completed
             } catch let pauseInfo as DirectDownloader.PauseInfo {
                 notePausedFileBytes(
@@ -790,6 +1103,247 @@ final class ModelDownloadService: ObservableObject {
         }
     }
 
+    /// What Repair (or a resumed download) says once it knows which files
+    /// still need fetching.
+    nonisolated static func repairScanMessage(remaining: Int, isResume: Bool, nearbyOnlyHost: String?) -> String {
+        if isResume {
+            return remaining == 0
+                ? L("Every file is already downloaded. Finishing…")
+                : L("Downloading \(remaining) remaining file(s)…")
+        }
+        if remaining == 0 {
+            return nearbyOnlyHost.map { L("All model files match \($0)'s copy.") }
+                ?? L("All model files match Hugging Face.")
+        }
+        return L("Restoring \(remaining) model file(s)…")
+    }
+
+    // MARK: - Download activity
+
+    /// Applies `change` to `modelId`'s activity for the current run and
+    /// publishes the result when it differs.
+    private func updateActivity(
+        _ modelId: String,
+        token: UUID,
+        _ change: (inout DownloadActivityTracker) -> Void
+    ) {
+        guard downloadTokens[modelId] == token, var tracker = activityTrackers[modelId] else { return }
+        change(&tracker)
+        activityTrackers[modelId] = tracker
+        let activity = tracker.activity
+        if downloadActivity[modelId] != activity { downloadActivity[modelId] = activity }
+    }
+
+    private func clearActivity(_ modelId: String) {
+        activityTrackers[modelId] = nil
+        if downloadActivity[modelId] != nil { downloadActivity[modelId] = nil }
+    }
+
+    // MARK: - Nearby Macs
+
+    /// The offer the user picked `model` from, if its host still shares it.
+    private func nearbyManifestOffer(for model: MLXModel) -> NearbyOffer? {
+        guard let pick = nearbyPicks[model.id] else { return nil }
+        let offers = ModelShareService.shared.offers(repoId: model.id, format: ModelShareKind.language.format)
+            .filter { $0.hostId == pick.hostId }
+        return offers.first { $0.model.id == pick.itemId } ?? offers.first
+    }
+
+    /// A host's file list in the shape of the Hub's, limited to what a Hub
+    /// download would fetch. Each digest is the host's SHA-256.
+    nonisolated static func matchedFiles(from model: NearbyModel) -> [HuggingFaceService.MatchedFile] {
+        model.files.compactMap { file in
+            let name = (file.path as NSString).lastPathComponent
+            guard HuggingFaceService.normalizedRemoteFilePath(file.path) != nil,
+                !downloadExcludedFiles.contains(name),
+                downloadFilePatterns.contains(where: { fnmatch($0, name, 0) == 0 })
+            else { return nil }
+            return HuggingFaceService.MatchedFile(
+                path: file.path,
+                size: Int64(file.size),
+                digest: .sha256(file.sha256),
+                revision: model.revision
+            )
+        }
+    }
+
+    private func nearbyPlan(
+        for model: MLXModel,
+        files: [HuggingFaceService.MatchedFile],
+        nearbyOnly: NearbyOffer?
+    ) -> NearbyPlan {
+        Self.nearbyPlan(
+            files: files,
+            nearbyOnly: nearbyOnly,
+            pick: nearbyPicks[model.id],
+            offers: { ModelShareService.shared.offers(repoId: model.id, format: ModelShareKind.language.format) }
+        )
+    }
+
+    /// The plan for a download whose user may have picked a nearby Mac:
+    /// a nearby-only file list comes entirely from its host, and a pick that
+    /// can't be honored at all says why.
+    static func nearbyPlan(
+        files: [HuggingFaceService.MatchedFile],
+        nearbyOnly: NearbyOffer?,
+        pick: NearbySource?,
+        offers: () -> [NearbyOffer]
+    ) -> NearbyPlan {
+        let service = ModelShareService.shared
+        let paths = files.map(\.path)
+        guard service.configuration.useNearbyMacs, service.node != nil else {
+            return pick == nil ? NearbyPlan() : .allFromHub(paths, reason: .nearbyOff)
+        }
+        if let nearbyOnly {
+            return NearbyPlan(
+                sources: Dictionary(files.map { ($0.path, nearbyOnly.source) }, uniquingKeysWith: { first, _ in first })
+            )
+        }
+        let available = offers()
+        if available.isEmpty, let pick {
+            return .allFromHub(paths, reason: .hostGone(host: pick.hostName))
+        }
+        return nearbyPlan(files: files, offers: available, preferredHostId: pick?.hostId)
+    }
+
+    /// Which nearby Mac each file comes from. A file qualifies only when a
+    /// host lists it at the same path and size and, for files the Hub gives a
+    /// SHA-256, with that digest; other files come from the Hub, each with
+    /// the reason the preferred (or first) host couldn't supply it. The
+    /// picked host goes first, then files spread across hosts.
+    nonisolated static func nearbyPlan(
+        files: [HuggingFaceService.MatchedFile],
+        offers: [NearbyOffer],
+        preferredHostId: String?
+    ) -> NearbyPlan {
+        var plan = NearbyPlan()
+        guard !offers.isEmpty else { return plan }
+        let blamed = offers.first { $0.hostId == preferredHostId } ?? offers[0]
+        var load: [String: Int] = [:]
+        func fallBack(_ reason: DownloadActivity.Reason) {
+            if let index = plan.fallbacks.firstIndex(where: { $0.reason == reason }) {
+                plan.fallbacks[index].fileCount += 1
+            } else {
+                plan.fallbacks.append(.init(fileCount: 1, reason: reason))
+            }
+        }
+        for file in files {
+            guard let digest = file.digest else {
+                fallBack(.noChecksum)
+                continue
+            }
+            let candidates = offers.filter { offer in
+                offer.model.files.contains { offered in
+                    guard offered.path == file.path, Int64(offered.size) == file.size else { return false }
+                    if case .sha256(let expected) = digest {
+                        return offered.sha256.caseInsensitiveCompare(expected) == .orderedSame
+                    }
+                    return true
+                }
+            }
+            let pick = candidates.min { a, b in
+                let (pa, pb) = (a.hostId == preferredHostId, b.hostId == preferredHostId)
+                if pa != pb { return pa }
+                return load[a.hostId, default: 0] < load[b.hostId, default: 0]
+            }
+            guard let pick else {
+                let listed = blamed.model.files.contains { $0.path == file.path }
+                fallBack(listed ? .hostCopyDiffers(host: blamed.hostName) : .hostLacksFile(host: blamed.hostName))
+                continue
+            }
+            plan.sources[file.path] = pick.source
+            load[pick.hostId, default: 0] += 1
+        }
+        return plan
+    }
+
+    /// Reads a nearby-only model's `osaurus.json` from the host before any
+    /// weights move, as the Hub path does.
+    private func checkNearbyManifest(_ file: HuggingFaceService.MatchedFile, from offer: NearbyOffer) async throws {
+        guard let node = ModelShareService.shared.node else { throw NearbyTransferError.notRunning }
+        guard let digest = file.digest else { throw ModelManifest.invalid("The nearby Mac listed no checksum.") }
+        let probe = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-nearby-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent(ModelManifest.filename)
+        defer { try? FileManager.default.removeItem(at: probe.deletingLastPathComponent()) }
+        try await NearbyFileDownloader.download(
+            node: node,
+            source: offer.source,
+            path: file.path,
+            size: file.size,
+            digest: digest,
+            to: probe
+        ) { _ in }
+        let manifest = try ModelManifest.decode(Data(contentsOf: probe))
+        if let failure = manifest.compatibilityFailure(hostVersion: ModelManifest.hostVersion) { throw failure }
+    }
+
+    /// Copies one file from a nearby Mac. Pause stops the copy and keeps its
+    /// partial file for the next attempt.
+    private func transferFromNearby(
+        _ file: HuggingFaceService.MatchedFile,
+        source: NearbySource,
+        to destination: URL,
+        model: MLXModel,
+        token: UUID
+    ) async -> FileTransferOutcome {
+        guard let node = ModelShareService.shared.node, let digest = file.digest else {
+            return .failed(path: file.path, error: NearbyTransferError.notRunning)
+        }
+        if pauseRequestedModels.contains(model.id) { return .paused(path: file.path, resumeData: nil) }
+        let modelId = model.id
+        let path = file.path
+        let size = file.size
+        let hostName = source.hostName
+        let task = Task.detached {
+            try await NearbyFileDownloader.download(
+                node: node,
+                source: source,
+                path: path,
+                size: size,
+                digest: digest,
+                to: destination,
+                onState: { [weak self] state in
+                    Task { @MainActor [weak self] in
+                        self?.updateActivity(modelId, token: token) {
+                            $0.setFileStage(path, DownloadActivityTracker.FileStage(state, host: hostName))
+                        }
+                    }
+                },
+                onProgress: { [weak self] bytes in
+                    Task { @MainActor [weak self] in
+                        self?.recordFileProgress(modelId: modelId, token: token, path: path, bytes: bytes)
+                    }
+                }
+            )
+        }
+        activeNearbyTransfers[modelId, default: [:]][path] = task
+        defer {
+            if downloadTokens[modelId] == token { activeNearbyTransfers[modelId]?[path] = nil }
+        }
+        do {
+            try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            finishFileTransfer(modelId: modelId, token: token, path: path, size: size)
+            updateActivity(modelId, token: token) { $0.finishFile(path) }
+            return .completed
+        } catch {
+            if pauseRequestedModels.contains(modelId) {
+                notePausedFileBytes(
+                    modelId: modelId,
+                    token: token,
+                    path: path,
+                    bytes: NearbyFileDownloader.resumableBytes(for: destination)
+                )
+                return .paused(path: path, resumeData: nil)
+            }
+            return .failed(path: path, error: error)
+        }
+    }
+
     /// Record live byte progress for one in-flight file and republish the
     /// model's aggregate progress.
     private func recordFileProgress(modelId: String, token: UUID, path: String, bytes: Int64) {
@@ -830,6 +1384,8 @@ final class ModelDownloadService: ObservableObject {
     private func invalidateDownloaders(for modelId: String) {
         activeDownloaders[modelId]?.values.forEach { $0.invalidate() }
         activeDownloaders[modelId] = nil
+        activeNearbyTransfers[modelId]?.values.forEach { $0.cancel() }
+        activeNearbyTransfers[modelId] = nil
     }
 
     /// Token-guarded transition from `.downloading` → `.paused`. Freezes
@@ -860,11 +1416,15 @@ final class ModelDownloadService: ObservableObject {
         )
         progressSamples[modelId] = []
         lastKnownSpeed[modelId] = nil
+        lastPublishedProgress[modelId] = nil
         fileTransferProgress[modelId] = nil
         fileTransferBase[modelId] = nil
         fileTransferTotal[modelId] = nil
         pauseRequestedModels.remove(modelId)
-        pausedDownloads[modelId] = PausedSnapshot(resumeDataByFile: resumeDataByFile)
+        pausedDownloads[modelId] = PausedSnapshot(
+            resumeDataByFile: resumeDataByFile,
+            revision: downloadRevisions[modelId]
+        )
         invalidateDownloaders(for: modelId)
         activeDownloadTasks[modelId] = nil
     }
@@ -878,7 +1438,9 @@ final class ModelDownloadService: ObservableObject {
     func pause(_ modelId: String) {
         guard case .downloading(let progress) = downloadStates[modelId] else { return }
 
-        if let downloaders = activeDownloaders[modelId], !downloaders.isEmpty {
+        let downloaders = activeDownloaders[modelId] ?? [:]
+        let nearby = activeNearbyTransfers[modelId] ?? [:]
+        if !downloaders.isEmpty || !nearby.isEmpty {
             // Flag first: transfers waiting in a retry backoff have no live
             // URLSession task for `pause()` to cancel, and pick the flag up
             // at their next loop iteration instead.
@@ -886,6 +1448,8 @@ final class ModelDownloadService: ObservableObject {
             for downloader in downloaders.values {
                 downloader.pause()
             }
+            // A nearby copy keeps its partial file; resume continues it.
+            nearby.values.forEach { $0.cancel() }
             return
         }
 
@@ -897,6 +1461,7 @@ final class ModelDownloadService: ObservableObject {
         downloadTokens[modelId] = nil
         progressSamples[modelId] = nil
         lastKnownSpeed[modelId] = nil
+        lastPublishedProgress[modelId] = nil
         fileTransferProgress[modelId] = nil
         fileTransferBase[modelId] = nil
         fileTransferTotal[modelId] = nil
@@ -909,15 +1474,24 @@ final class ModelDownloadService: ObservableObject {
                 etaSeconds: nil
             )
         }
-        pausedDownloads[modelId] = PausedSnapshot(resumeDataByFile: [:])
+        pausedDownloads[modelId] = PausedSnapshot(resumeDataByFile: [:], revision: downloadRevisions[modelId])
         downloadStates[modelId] = .paused(progress: progress)
     }
 
     func cancel(_ modelId: String) {
+        downloadRevisions[modelId] = nil
+        nearbyPicks[modelId] = nil
         releaseOrchestrationResources(for: modelId)
         pausedDownloads[modelId] = nil
         clearDownloadTracking(for: modelId)
         downloadStates[modelId] = .notStarted
+        let wasResume = resumingModels.remove(modelId) != nil
+        if repairingModels.remove(modelId) != nil {
+            repairMessages[modelId] =
+                wasResume
+                ? L("Download cancelled. Completed files were kept.")
+                : L("Repair cancelled. Completed files were kept.")
+        }
     }
 
     func delete(_ model: MLXModel) async {
@@ -927,7 +1501,7 @@ final class ModelDownloadService: ObservableObject {
 
         let modelID = model.id
         let modelName = model.name
-        let isExternal = model.bundleDirectory != nil || model.externalSource != nil
+        let isExternal = model.isExternallyOwned
         let localPath = model.localDirectory.path
         let cacheDirName = "models--\(model.id.replacingOccurrences(of: "/", with: "--"))"
         let cacheRoots = Self.hfCacheRoots()
@@ -1015,7 +1589,8 @@ final class ModelDownloadService: ObservableObject {
         // revision-less entries) so re-opening the detail modal doesn't
         // re-hit the network. On a miss, fetch the tree-sum and write it
         // back so the value persists across launches.
-        if let cached = ModelSizeCache.bytes(forId: model.id) {
+        if let cached = ModelSizeCache.bytes(forId: model.id),
+            ModelSizeCache.bytes(forId: ModelSSDResidency.weightFilesCacheKey(model.id)) != nil {
             return cached
         }
         let fetched = await HuggingFaceService.shared.estimateTotalSize(
@@ -1059,27 +1634,37 @@ final class ModelDownloadService: ObservableObject {
         activeDownloadTasks[modelId] != nil
     }
 
+    var totalDownloadedSizeBytes: Int64 { downloadedInventorySize.allocatedBytes }
     var totalDownloadedSize: Int64 { totalDownloadedSizeBytes }
+    var totalDownloadedModelCount: Int { downloadedInventorySize.modelCount }
 
     var totalDownloadedSizeString: String {
         ByteCountFormatter.string(fromByteCount: totalDownloadedSizeBytes, countStyle: .file)
     }
 
-    /// Recompute the on-disk size of all downloaded models off the main thread,
-    /// then publish it. The walk (`discoverLocalModels` plus a recursive size
-    /// sum per model) is far too expensive to run synchronously in a SwiftUI
-    /// body, which is where the header reads `totalDownloadedSizeString`.
-    func refreshTotalDownloadedSize() {
+    /// Recompute the on-disk size of the installed inventory off the main
+    /// thread, then publish it. `inventoryCandidates` is
+    /// `ModelManager.deduplicatedModels()` captured on the main actor; the
+    /// installed subset is resolved here with `ModelManager.installedModels(among:)`,
+    /// the same function behind the header count, so "N downloaded • size"
+    /// describes one set. The walk (an `isDownloaded` probe plus a recursive
+    /// size sum per model) is far too expensive to run synchronously in a
+    /// SwiftUI body, which is where the header reads `totalDownloadedSizeString`.
+    func refreshTotalDownloadedSize(inventoryCandidates: [MLXModel]) {
         Task { @MainActor [weak self] in
-            let bytes = await Task.detached(priority: .utility) { () -> Int64 in
-                ModelManager.discoverLocalModels()
-                    .filter { $0.isDownloaded }
-                    .reduce(Int64(0)) { partial, model in
-                        partial + (ModelDownloadService.directoryAllocatedSize(at: model.localDirectory) ?? 0)
-                    }
+            let snapshot = await Task.detached(priority: .utility) {
+                Self.measureDownloadedInventory(inventoryCandidates)
             }.value
-            self?.totalDownloadedSizeBytes = bytes
+            self?.downloadedInventorySize = snapshot
         }
+    }
+
+    nonisolated static func measureDownloadedInventory(_ candidates: [MLXModel]) -> DownloadedInventorySize {
+        let installed = ModelManager.installedModels(among: candidates)
+        let bytes = installed.reduce(Int64(0)) { partial, model in
+            partial + (directoryAllocatedSize(at: model.localDirectory) ?? 0)
+        }
+        return DownloadedInventorySize(modelCount: installed.count, allocatedBytes: bytes)
     }
 
     // MARK: - State Management
@@ -1118,10 +1703,12 @@ final class ModelDownloadService: ObservableObject {
         downloadMetrics[modelId] = nil
         progressSamples[modelId] = nil
         lastKnownSpeed[modelId] = nil
+        lastPublishedProgress[modelId] = nil
         fileTransferProgress[modelId] = nil
         fileTransferBase[modelId] = nil
         fileTransferTotal[modelId] = nil
         pauseRequestedModels.remove(modelId)
+        clearActivity(modelId)
     }
 
     /// Cancels the orchestration `Task` and tears down the per-model
@@ -1150,17 +1737,32 @@ final class ModelDownloadService: ObservableObject {
         failureFilePath: String? = nil
     ) -> Bool {
         guard downloadTokens[modelId] == token else { return false }
+        activeDownloadTasks[modelId] = nil
         downloadStates[modelId] = finalState
         clearDownloadTracking(for: modelId)
         pausedDownloads[modelId] = nil
         invalidateDownloaders(for: modelId)
+        nearbyPlans[modelId] = nil
+        nearbyOnlyModels.remove(modelId)
+        if finalState == .completed { nearbyPicks[modelId] = nil }
         if case .failed(let error) = finalState {
+            if resumingModels.contains(modelId) {
+                repairMessages[modelId] = L("Download failed: \(error)")
+            } else if repairingModels.contains(modelId) {
+                repairMessages[modelId] = L("Repair failed: \(error)")
+            }
             downloadAlert = Self.makeAlert(
                 modelId: modelId,
                 rawError: error,
                 stage: failureStage,
                 filePath: failureFilePath
             )
+        }
+        if case .paused = finalState {
+            // Resume retains the repair intent and re-verifies existing files.
+        } else {
+            repairingModels.remove(modelId)
+            resumingModels.remove(modelId)
         }
         return true
     }
@@ -1235,12 +1837,13 @@ final class ModelDownloadService: ObservableObject {
         }
     }
 
-    nonisolated static func resolveURL(repoId: String, path: String) -> URL? {
+    nonisolated static func resolveURL(repoId: String, path: String, revision: String = "main") -> URL? {
         guard let safePath = HuggingFaceService.normalizedRemoteFilePath(path) else { return nil }
+        guard !revision.isEmpty, !revision.contains("/"), revision != ".", revision != ".." else { return nil }
         var comps = URLComponents()
         comps.scheme = "https"
         comps.host = "huggingface.co"
-        comps.path = "/\(repoId)/resolve/main/\(safePath)"
+        comps.path = "/\(repoId)/resolve/\(revision)/\(safePath)"
         return comps.url
     }
 
@@ -1249,7 +1852,7 @@ final class ModelDownloadService: ObservableObject {
     /// Safety margin on top of the raw byte count, to cover Hugging Face LFS
     /// pointers that can under-report file size and the OS's need for a small
     /// amount of headroom during the atomic rename at the tail of each file.
-    static let storageSafetyMarginBytes: Int64 = 256 * 1024 * 1024  // 256 MB
+    nonisolated static let storageSafetyMarginBytes: Int64 = 256 * 1024 * 1024  // 256 MB
 
     /// Returns a user-visible refusal message if the download should be
     /// blocked, or `nil` if `freeBytes` is sufficient for `neededBytes`
@@ -1257,7 +1860,7 @@ final class ModelDownloadService: ObservableObject {
     ///
     /// Extracted so the comparison can be unit-tested without mocking the
     /// filesystem.
-    static func storageRefusalMessage(
+    nonisolated static func storageRefusalMessage(
         neededBytes: Int64,
         freeBytes: Int64
     ) -> String? {
@@ -1279,7 +1882,7 @@ final class ModelDownloadService: ObservableObject {
     /// tens of GB free, because the two used different APIs).
     /// Returns `nil` if both queries fail — callers should treat `nil` as
     /// "unknown, proceed" rather than "zero, block".
-    static func freeBytesOnVolume(containing url: URL) -> Int64? {
+    nonisolated static func freeBytesOnVolume(containing url: URL) -> Int64? {
         OsaurusPaths.volumeFreeBytes(forPath: url.path)
     }
 
@@ -1307,7 +1910,6 @@ final class ModelDownloadService: ObservableObject {
         let fraction =
             totalBytes > 0
             ? min(1.0, Double(completedBytes) / Double(totalBytes)) : 0
-        downloadStates[modelId] = .downloading(progress: fraction)
 
         let now = Date().timeIntervalSince1970
         var samples = progressSamples[modelId] ?? []
@@ -1336,12 +1938,44 @@ final class ModelDownloadService: ObservableObject {
             if remaining > 0 { eta = remaining / speed }
         }
 
+        // Speed samples above are always recorded; only the UI-facing
+        // `@Published` writes are coalesced.
+        let last = lastPublishedProgress[modelId]
+        guard
+            Self.shouldPublishProgress(
+                now: now,
+                fraction: fraction,
+                lastTime: last?.time,
+                lastFraction: last?.fraction
+            )
+        else { return }
+        lastPublishedProgress[modelId] = (time: now, fraction: fraction)
+
+        let newState = DownloadState.downloading(progress: fraction)
+        if downloadStates[modelId] != newState {
+            downloadStates[modelId] = newState
+        }
         downloadMetrics[modelId] = DownloadMetrics(
             bytesReceived: completedBytes,
             totalBytes: totalBytes,
             bytesPerSecond: speed,
             etaSeconds: eta
         )
+    }
+
+    /// Whether a progress update should be published to the UI. Publishes the
+    /// first update, completion, any update after `progressPublishInterval`,
+    /// or a jump of at least `progressPublishMinDelta`.
+    nonisolated static func shouldPublishProgress(
+        now: TimeInterval,
+        fraction: Double,
+        lastTime: TimeInterval?,
+        lastFraction: Double?
+    ) -> Bool {
+        guard let lastTime, let lastFraction else { return true }
+        if fraction >= 1.0 && lastFraction < 1.0 { return true }
+        if now - lastTime >= progressPublishInterval { return true }
+        return abs(fraction - lastFraction) >= progressPublishMinDelta
     }
 
     // MARK: - Background Top-Up
@@ -1417,6 +2051,9 @@ final class ModelDownloadService: ObservableObject {
             let exists = fm.fileExists(atPath: local.path)
 
             if intent == .automatic {
+                // Never attach the latest publisher revision to unverified old
+                // weights. Only a complete explicit download/repair may stamp it.
+                if file.path == ModelManifest.filename { return false }
                 // Two things an automatic pass must never do, because both
                 // undo deliberate work:
                 //
@@ -1434,11 +2071,7 @@ final class ModelDownloadService: ObservableObject {
                 return !exists
             }
 
-            guard exists,
-                let attrs = try? fm.attributesOfItem(atPath: local.path),
-                let localSize = (attrs[.size] as? NSNumber)?.int64Value
-            else { return true }
-            return localSize != file.size
+            return (try? ModelFileIntegrity.matches(local, size: file.size, digest: file.digest)) != true
         }
     }
 
@@ -1534,7 +2167,7 @@ final class ModelDownloadService: ObservableObject {
         var total: Int64 = 0
         guard
             let enumerator = fileManager.enumerator(
-                at: url,
+                at: url.resolvingSymlinksInPath(),
                 includingPropertiesForKeys: [
                     .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey,
                 ],
@@ -1544,7 +2177,7 @@ final class ModelDownloadService: ObservableObject {
         else { return nil }
         for case let fileURL as URL in enumerator {
             do {
-                let rv = try fileURL.resourceValues(forKeys: [
+                let rv = try fileURL.resolvingSymlinksInPath().resourceValues(forKeys: [
                     .isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey,
                 ])
                 guard rv.isRegularFile == true else { continue }
@@ -1614,7 +2247,9 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
     private var currentDownloadTask: URLSessionDownloadTask?
     private var currentDestination: URL?
     private var currentExpectedSize: Int64?
+    private var currentExpectedDigest: ModelFileDigest?
     private var onProgress: (@Sendable (Int64, Int64) -> Void)?
+    private var onVerifying: (@Sendable () -> Void)?
     private var lastProgressTime: CFAbsoluteTime = 0
     private var lastBytesWritten: Int64 = 0
     /// Set by `pause()` so the `didCompleteWithError(NSURLErrorCancelled)`
@@ -1641,7 +2276,10 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         from url: URL,
         to destination: URL,
         expectedSize: Int64,
+        expectedDigest: ModelFileDigest? = nil,
         resumeData: Data? = nil,
+        seed: URL? = nil,
+        onVerifying: @escaping @Sendable () -> Void = {},
         onProgress: @escaping @Sendable (Int64, Int64) -> Void
     ) async throws {
         let fm = FileManager.default
@@ -1665,6 +2303,25 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
             let metadata = try? await ChunkedFileDownloader.probe(url: url),
             metadata.isChunkable
         {
+            guard metadata.size == expectedSize else {
+                throw URLError(
+                    .cannotDecodeContentData,
+                    userInfo: [
+                        NSLocalizedDescriptionKey: "Size mismatch between the repository manifest and download"
+                    ]
+                )
+            }
+            if case .sha256(let expected) = expectedDigest, let actual = metadata.sha256,
+                expected.lowercased() != actual.lowercased()
+            {
+                throw URLError(
+                    .cannotDecodeContentData,
+                    userInfo: [
+                        NSLocalizedDescriptionKey:
+                            "Checksum mismatch: the repository changed during download. Retry to refresh its file list."
+                    ]
+                )
+            }
             let downloader = ChunkedFileDownloader()
             enum Gate { case proceed, paused, invalidated }
             let gate = lock.withLock { () -> Gate in
@@ -1685,7 +2342,17 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
             try await downloader.download(
                 from: url,
                 to: destination,
-                metadata: metadata,
+                metadata: HuggingFaceFileMetadata(
+                    commitSHA: metadata.commitSHA,
+                    size: metadata.size,
+                    sha256: {
+                        if case .sha256(let expected) = expectedDigest { return expected }
+                        return metadata.sha256
+                    }(),
+                    acceptsRanges: metadata.acceptsRanges
+                ),
+                seed: seed,
+                onVerifying: onVerifying,
                 onProgress: onProgress
             )
             return
@@ -1700,7 +2367,9 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
             self.currentContinuation = continuation
             self.currentDestination = destination
             self.currentExpectedSize = expectedSize
+            self.currentExpectedDigest = expectedDigest
             self.onProgress = onProgress
+            self.onVerifying = onVerifying
             self.lastProgressTime = 0
             self.lastBytesWritten = 0
             self.pauseRequested = false
@@ -1767,6 +2436,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         self.currentDestination = nil
         self.currentExpectedSize = nil
         self.onProgress = nil
+        self.onVerifying = nil
         self.pauseRequested = false
         lock.unlock()
         continuation.resume(throwing: PauseInfo(resumeData: resumeData, bytesDownloaded: bytes))
@@ -1794,6 +2464,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         currentDestination = nil
         currentExpectedSize = nil
         onProgress = nil
+        onVerifying = nil
         pauseRequested = false
         lock.unlock()
         continuation?.resume(throwing: error ?? URLError(.cancelled))
@@ -1863,11 +2534,14 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         let continuation = currentContinuation
         let destination = currentDestination
         let expectedSize = currentExpectedSize
+        let expectedDigest = currentExpectedDigest
+        let verifying = onVerifying
         currentContinuation = nil
         currentDownloadTask = nil
         currentDestination = nil
         currentExpectedSize = nil
         onProgress = nil
+        onVerifying = nil
         pauseRequested = false
         lock.unlock()
         guard let continuation, let destination else { return }
@@ -1887,24 +2561,27 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
 
         do {
             let fm = FileManager.default
-            try? fm.removeItem(at: destination)
-            try fm.moveItem(at: location, to: destination)
+            // URLSession's temporary directory may be on another volume.
+            // Stage beside the destination, validate, then atomically replace.
+            let staged = destination.deletingLastPathComponent()
+                .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).download")
+            defer { try? fm.removeItem(at: staged) }
+            try fm.moveItem(at: location, to: staged)
             if let expectedSize, expectedSize > 0 {
-                let attrs = try fm.attributesOfItem(atPath: destination.path)
-                let actualSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-                if actualSize != expectedSize {
-                    try? fm.removeItem(at: destination)
-                    continuation.resume(
-                        throwing: URLError(
-                            .cannotDecodeContentData,
-                            userInfo: [
-                                NSLocalizedDescriptionKey:
-                                    "Size mismatch: expected \(expectedSize), got \(actualSize)"
-                            ]
-                        )
-                    )
-                    return
+                verifying?()
+                try ModelFileIntegrity.validate(staged, size: expectedSize, digest: expectedDigest) {
+                    try self.lock.withLock {
+                        guard !self.isInvalidated else { throw CancellationError() }
+                        guard !self.pauseRequested else {
+                            throw PauseInfo(resumeData: nil, bytesDownloaded: self.lastBytesWritten)
+                        }
+                    }
                 }
+            }
+            try lock.withLock {
+                guard !isInvalidated else { throw CancellationError() }
+                guard !pauseRequested else { throw PauseInfo(resumeData: nil, bytesDownloaded: 0) }
+                try ModelFileIntegrity.commit(staged: staged, to: destination)
             }
             continuation.resume()
         } catch {
@@ -1928,6 +2605,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         currentDestination = nil
         currentExpectedSize = nil
         onProgress = nil
+        onVerifying = nil
         lock.unlock()
         continuation?.resume(throwing: error)
     }

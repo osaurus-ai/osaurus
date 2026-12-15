@@ -106,6 +106,19 @@ public struct CodexModelMetadata: Sendable, Equatable, Hashable {
     /// entry omits it (older catalogs, fallback models). Osaurus applies its
     /// own safety margin downstream, so this stays the raw catalog value.
     public let contextWindow: Int?
+    /// Input modalities from the live Codex catalog. A missing field means
+    /// legacy metadata; Codex itself defaults that case to text + image.
+    public let inputModalities: [String]?
+    /// The catalog's `supports_reasoning_summaries`. Nil when the entry omits
+    /// it; callers then fall back to the reasoning-model profile.
+    public let supportsReasoningSummaries: Bool?
+
+    /// Mirrors codex-rs's backward-compatible default: image input is allowed
+    /// unless the catalog explicitly publishes a modality list without it.
+    public var supportsImageInput: Bool {
+        guard let inputModalities else { return true }
+        return inputModalities.contains { $0.caseInsensitiveCompare("image") == .orderedSame }
+    }
 
     public init(
         slug: String,
@@ -113,7 +126,9 @@ public struct CodexModelMetadata: Sendable, Equatable, Hashable {
         defaultReasoningLevel: String? = nil,
         supportedReasoningLevels: [CodexReasoningLevel] = [],
         usesResponsesLite: Bool = false,
-        contextWindow: Int? = nil
+        contextWindow: Int? = nil,
+        inputModalities: [String]? = nil,
+        supportsReasoningSummaries: Bool? = nil
     ) {
         self.slug = slug
         self.displayName = displayName
@@ -121,6 +136,8 @@ public struct CodexModelMetadata: Sendable, Equatable, Hashable {
         self.supportedReasoningLevels = supportedReasoningLevels
         self.usesResponsesLite = usesResponsesLite
         self.contextWindow = contextWindow
+        self.inputModalities = inputModalities
+        self.supportsReasoningSummaries = supportsReasoningSummaries
     }
 }
 
@@ -191,6 +208,16 @@ public enum OpenAICodexOAuthService {
     /// available, but this list keeps the UI usable before sign-in and when the
     /// `/models` endpoint cannot be reached.
     public static let supportedModels: [String] = [
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+        "gpt-6.1-sol",
+        "gpt-6-astra",
+        "gpt-6.1-terra",
+        "gpt-6-sol",
+        "gpt-6-luna",
+        "gpt-5.6",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
         "gpt-5.5",
         "gpt-5.5-pro",
         "gpt-5.4",
@@ -199,10 +226,6 @@ public enum OpenAICodexOAuthService {
         "gpt-5.3-codex",
         "gpt-5.3-codex-spark",
         "gpt-5.2",
-        "gpt-5.2-codex",
-        "gpt-5.1-codex-max",
-        "gpt-5.1-codex",
-        "gpt-5.1-codex-mini",
         "gpt-5.1",
     ]
 
@@ -308,12 +331,9 @@ public enum OpenAICodexOAuthService {
     public static func fetchAvailableModels(
         tokens: RemoteProviderOAuthTokens
     ) async throws -> [String] {
-        var components = URLComponents(url: modelsURL, resolvingAgainstBaseURL: false)!
-        components.queryItems = [
-            URLQueryItem(name: "client_version", value: codexClientVersion)
-        ]
-
-        var request = URLRequest(url: components.url!)
+        // A day-old copy of the published version is re-read in the background; this read uses the one in hand.
+        CodexClientVersionStore.shared.refreshInBackgroundIfStale()
+        var request = URLRequest(url: modelsCatalogURL())
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
@@ -387,14 +407,21 @@ public enum OpenAICodexOAuthService {
             return .shellToolDisabled
         }
 
-        // Codex slugs always use a dotted version (e.g. "gpt-5.4-codex").
-        // Chat-only slugs use dashes throughout (e.g. "gpt-5-4-thinking",
-        // "gpt-4o"). Match the dotted "<family>-<major>.<minor>" prefix.
-        if entry.slug.range(of: #"^gpt-\d+\.\d+"#, options: .regularExpression) == nil {
+        // Codex slugs use either a dotted version ("gpt-5.4-codex",
+        // "gpt-5.6-terra") or, starting with GPT-6, a major version followed
+        // by a codename ("gpt-6-astra"). Chat-only slugs use a dashed
+        // minor version ("gpt-5-4-thinking") or a fused suffix ("gpt-4o"),
+        // neither of which matches: after the major digits we require a "."
+        // or a "-" followed by a letter.
+        if entry.slug.range(of: codexSlugPattern, options: .regularExpression) == nil {
             return .nonCodexSlug
         }
         return nil
     }
+
+    /// Slug shape accepted by the Codex Responses backend. Exposed so the
+    /// static fallback list can be checked against the same rule in tests.
+    static let codexSlugPattern = #"^gpt-\d+(\.\d+|-[a-z])"#
 
     /// Convenience wrapper used by call sites that want a single "best
     /// available" list: prefer the live catalog when we have tokens, otherwise
@@ -514,12 +541,26 @@ public enum OpenAICodexOAuthService {
 
     // MARK: - Internals
 
-    /// `client_version` query parameter sent to the Codex `/models` endpoint.
-    /// Tracks the openai/codex CLI release: the backend silently filters the
-    /// catalog for older or unrecognized versions (non-semver values like
-    /// "osaurus-1.2.3" get the wrong subset entirely). Bump this to the
-    /// current Codex CLI release when new models stop appearing in discovery.
-    public static let codexClientVersion = "0.144.1"
+    /// The built-in Codex client version: the floor for `activeClientVersion`, and the
+    /// version used until osaurus.ai's published one has been read (and whenever it
+    /// cannot be). Tracks the openai/codex CLI release: the backend silently filters
+    /// the catalog for older or unrecognized versions (non-semver values like
+    /// "osaurus-1.2.3" get the wrong subset entirely). A new model no longer needs a
+    /// bump here: Osaurus publishes a newer version at osaurus.ai/clients/codex.json
+    /// (`CodexClientVersionStore`). Still bump it with Codex CLI releases.
+    public static let codexClientVersion = "0.170.0"
+
+    /// The Codex client version every request names (the catalog's `client_version`,
+    /// the User-Agent and the Responses Lite `version` header): the published one when
+    /// it raises the built-in version, else the built-in version.
+    public static var activeClientVersion: String { CodexClientVersionStore.shared.version }
+
+    /// The `/models` URL with the active `client_version`.
+    static func modelsCatalogURL() -> URL {
+        var components = URLComponents(url: modelsURL, resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "client_version", value: activeClientVersion)]
+        return components.url!
+    }
 
     /// Codex CLI-style `User-Agent`, mirroring codex-rs's
     /// `get_codex_user_agent()` format:
@@ -539,7 +580,7 @@ public enum OpenAICodexOAuthService {
             let arch = "unknown"
         #endif
         return
-            "codex_cli_rs/\(codexClientVersion) (Mac OS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion); \(arch)) unknown"
+            "codex_cli_rs/\(activeClientVersion) (Mac OS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion); \(arch)) unknown"
     }
 
     // MARK: Wire types
@@ -563,6 +604,8 @@ public enum OpenAICodexOAuthService {
         let default_reasoning_level: String?
         let supported_reasoning_levels: [ReasoningLevelEntry]?
         let context_window: Int?
+        let input_modalities: [String]?
+        let supports_reasoning_summaries: Bool?
 
         /// The publishable capability slice of this entry, preserving the
         /// catalog's level order and dropping malformed (effort-less) levels.
@@ -580,7 +623,9 @@ public enum OpenAICodexOAuthService {
                     return CodexReasoningLevel(effort: effort, description: level.description)
                 },
                 usesResponsesLite: use_responses_lite == true,
-                contextWindow: context_window.flatMap { $0 > 0 ? $0 : nil }
+                contextWindow: context_window.flatMap { $0 > 0 ? $0 : nil },
+                inputModalities: input_modalities,
+                supportsReasoningSummaries: supports_reasoning_summaries
             )
         }
     }

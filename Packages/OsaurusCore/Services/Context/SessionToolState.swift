@@ -67,6 +67,12 @@ struct SessionToolState: Sendable {
     /// exchange. The chat surface doesn't use this — it freezes prefixes
     /// directly on its own `ChatTurn`s.
     var frozenUserPrefixes: [String: String] = [:]
+    /// Frozen explicit workspace mode from a delegated dispatch (e.g. `.code`)
+    /// so `continue:` reattaches in this process keep the turn-1 tool surface
+    /// and prompt prefix. Survives fingerprint flips (it belongs to the
+    /// session, not to an execution mode); across relaunches the persisted
+    /// `ChatSessionData.delegationWorkspaceMode` carries it.
+    var delegationWorkspaceMode: DelegationWorkspaceMode? = nil
 
     init(
         loadedToolNames: LoadedTools = [],
@@ -75,7 +81,8 @@ struct SessionToolState: Sendable {
         sessionFingerprint: String? = nil,
         frozenManifest: String? = nil,
         frozenSoul: String? = nil,
-        frozenUserPrefixes: [String: String] = [:]
+        frozenUserPrefixes: [String: String] = [:],
+        delegationWorkspaceMode: DelegationWorkspaceMode? = nil
     ) {
         self.loadedToolNames = loadedToolNames
         self.initialAlwaysLoadedNames = initialAlwaysLoadedNames
@@ -84,26 +91,90 @@ struct SessionToolState: Sendable {
         self.frozenManifest = frozenManifest
         self.frozenSoul = frozenSoul
         self.frozenUserPrefixes = frozenUserPrefixes
+        self.delegationWorkspaceMode = delegationWorkspaceMode
     }
 
-    /// Canonical fingerprint string for a (mode, toolSelectionMode) pair.
-    /// Centralised so the read and write sides cannot drift in shape.
+    /// Canonical fingerprint string for a (mode, toolSelectionMode, agent)
+    /// triple. Centralised so the read and write sides cannot drift in shape.
     /// The folder ROOT is part of the identity: folders are per chat
     /// session now, and switching this chat's folder (or restoring a
     /// session against a different root) must invalidate cached tool
     /// state — the composed folder sections and git-tool availability
     /// both depend on which root is mounted, and a stale entry from the
     /// old root would silently keep composing against it.
-    static func fingerprint(executionMode: ExecutionMode, toolMode: ToolSelectionMode) -> String {
+    ///
+    /// The AGENT is part of the identity too: the baseline schema is
+    /// per-agent (`SystemPromptComposer.resolveTools` strips the configure
+    /// trio from every custom agent and grants it only to the Default
+    /// agent), so the first-turn always-loaded snapshot is only valid for
+    /// the agent that produced it. Before the agent joined the fingerprint
+    /// a chat started under a custom agent and switched to the
+    /// Orchestrator chip kept the custom agent's frozen names: the
+    /// Orchestrator addendum told the model to ALWAYS call `osaurus_help`
+    /// while the frozen filter kept `osaurus_help` out of the schema — and
+    /// the scope refused every call with `tool_not_found`. `agentId` is
+    /// optional only for legacy callers / tests that reason about the mode
+    /// components alone; every live surface passes it.
+    ///
+    /// `orchestratorConfig` (Default agent only) carries the Orchestrator's
+    /// configuration generation, the workflow-routing setting, and the latest
+    /// configuration-history sequence, so a reloaded `default-agent.json`, a
+    /// routing flip, or any recorded configuration change re-freezes the schema.
+    ///
+    /// The host-folder component also carries the effective code-only
+    /// classification (`+code`): the lean surface defers tools that only the
+    /// frozen baseline re-adds, so a Refresh that turns a code-only folder
+    /// into a mixed one (or back) must re-freeze once instead of keeping the
+    /// turn-1 surface. `forceCodeOnly` is the agent's Code Mode or the
+    /// session-sticky delegated `mode: "code"`, so a forced worker does not
+    /// re-freeze when its own scaffold makes the folder look like code, and
+    /// flipping Code Mode re-freezes once. Code Mode sandbox runs carry
+    /// `+code` too, since they defer the web tools.
+    static func fingerprint(
+        executionMode: ExecutionMode,
+        toolMode: ToolSelectionMode,
+        agentId: UUID? = nil,
+        orchestratorConfig: String? = nil,
+        forceCodeOnly: Bool = false
+    ) -> String {
         let modeTag: String
         switch executionMode {
         case .hostFolder(let context):
-            modeTag = "host@\(folderIdentity(context))"
+            let codeOnly = context.isCodeOnlyWorkspace || forceCodeOnly
+            modeTag = "host@\(folderIdentity(context))" + (codeOnly ? "+code" : "")
         case .sandbox:
-            modeTag = "sandbox"
+            modeTag = "sandbox" + (forceCodeOnly && toolMode != .manual ? "+code" : "")
         case .none: modeTag = "none"
         }
-        return "\(modeTag)/\(toolMode.rawValue)"
+        var fingerprint = "\(modeTag)/\(toolMode.rawValue)"
+        if let agentId {
+            fingerprint += "/\(agentComponentPrefix)\(agentId.uuidString)"
+        }
+        if let orchestratorConfig {
+            fingerprint += "/\(orchestratorConfig)"
+        }
+        return fingerprint
+    }
+
+    @MainActor
+    static func orchestratorConfigComponent() -> String {
+        "cfg:\(DefaultAgentConfigurationStore.generation)"
+            + "/ver:\(ConfigHistoryRecorder.latestSequence.map(String.init) ?? "-")"
+    }
+
+    /// Marker that introduces the agent component of a fingerprint. Kept
+    /// distinct from the mode/toolMode components so the store can tell an
+    /// agent switch apart from a mode flip (the two invalidate differently:
+    /// a mode flip carries mode-independent dynamic loads across, an agent
+    /// switch must not — the new agent may never have been granted them).
+    static let agentComponentPrefix = "agent:"
+
+    /// The agent component of a fingerprint produced by `fingerprint(...)`,
+    /// or nil for a legacy fingerprint that carries none.
+    static func agentComponent(of fingerprint: String) -> String? {
+        fingerprint.split(separator: "/")
+            .first { $0.hasPrefix(agentComponentPrefix) }
+            .map(String.init)
     }
 
     /// Stable, non-sensitive identity for a mounted folder: a short hash of

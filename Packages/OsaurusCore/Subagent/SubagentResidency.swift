@@ -31,88 +31,29 @@ struct SubagentResidencyDecision: Sendable {
     let plan: ResidencyPlan
 }
 
-/// Live RAM numbers for the coexistence gate in `decidePlan`, resolved by the
-/// `resolve` wrapper so the decision itself stays a pure function. `.disabled`
-/// (allowed == false) preserves the single-residency default.
-struct SubagentCoexistence: Sendable {
-    /// User opt-in AND flexible eviction policy. Strict policy must pass
-    /// false: the runtime itself strict-evicts any other resident model on
-    /// load, which would silently evict the orchestrator with NO restore lease.
-    var allowed: Bool
-    /// Reclaimable physical memory right now (free + inactive + purgeable),
-    /// WITHOUT counting resident chat models — they stay loaded.
-    var availableBytes: Int64
-    /// Sum of resident chat-model weight bytes (they remain resident).
-    var residentBytes: Int64
-    /// The runtime's flexible-mode resident-weights soft cap
-    /// (`ModelRuntime.flexibleResidentBudgetBytes`). Loading past it triggers
-    /// the runtime's own budget eviction — which would evict the orchestrator
-    /// without a restore lease — so the gate must stay under it. `0` = no cap.
-    var flexibleBudgetBytes: Int64
-    /// Result of applying the exact bundle-aware Memory Safety request estimate
-    /// used by `ModelRuntime.loadContainer`. Coexistence must not approve a
-    /// target that the loader will immediately reject under the user's active
-    /// Memory Safety profile or explicit budget.
-    var memorySafetyAllowsTargetLoad: Bool = true
-
-    static let disabled = SubagentCoexistence(
-        allowed: false,
-        availableBytes: 0,
-        residentBytes: 0,
-        flexibleBudgetBytes: 0
-    )
-
-    /// Same footprint model as `ChatResidencyHandoff.memoryPreflight`: weights
-    /// inflate ~1.3x once resident (KV + activations + framework overhead)…
-    static let residencyInflation = 1.3
-    /// …plus fixed headroom kept for the OS/app.
-    static let headroomBytes: Int64 = 3 * 1024 * 1024 * 1024
-
-    /// Whether a subagent model of `requiredBytes` (on-disk weights) fits
-    /// alongside the resident models. Unknown size (`<= 0`) never fits — the
-    /// gate must be able to prove the projection, not assume it.
-    func fits(
-        requiredBytes: Int64,
-        targetAlreadyResident: Bool = false
-    ) -> Bool {
-        guard allowed, requiredBytes > 0 else { return false }
-        // The normal loader returns an already-resident holder before it
-        // evaluates a cold-load request estimate. Mirror that ownership
-        // boundary here: tightening Memory Safety may refuse a new load, but
-        // must not make safe reuse of an existing protected target disappear.
-        guard memorySafetyAllowsTargetLoad || targetAlreadyResident else {
-            return false
-        }
-        // `residentBytes` already includes an existing protected target. Reuse
-        // therefore needs only the non-weight working-set allowance (the 30%
-        // portion of the same conservative estimate), not a second copy of
-        // its weights. The batch planner separately charges each child's
-        // architecture-aware KV/SSM/activation state.
-        let weightMultiplier =
-            targetAlreadyResident ? Self.residencyInflation - 1 : Self.residencyInflation
-        let needed =
-            Int64(Double(requiredBytes) * weightMultiplier)
-            + Self.headroomBytes
-        guard availableBytes >= needed else { return false }
-        // Mirror the runtime's flexible-budget eviction check (raw weights,
-        // uninflated — same terms `unloadForFlexibleResidentBudget` compares).
-        let incrementalWeights = targetAlreadyResident ? 0 : requiredBytes
-        if flexibleBudgetBytes > 0,
-            residentBytes + incrementalWeights > flexibleBudgetBytes
-        {
-            return false
-        }
-        return true
-    }
-}
-
 enum SubagentResidency {
-    /// Pure residency decision — no `ModelRuntime` / `ModelManager`, so the
-    /// control flow (remote ⇒ none, same ⇒ none, different-local + handoff-off ⇒
-    /// denied, different-local + coexistence-fits ⇒ coexist, different-local +
-    /// handoff-on ⇒ unload) is unit-testable with no GPU. `residentChatModels`
-    /// is the live set of resident chat-model names; the caller resolves it
-    /// (empty when the model isn't local).
+    /// Pure residency decision — the delegation RAM-safety decision table, no
+    /// `ModelRuntime` / `ModelManager`, so it unit-tests with no GPU:
+    ///
+    ///   remote delegate                          ⇒ run in place (no swap)
+    ///   same model as the invoking parent        ⇒ run in place (no churn)
+    ///   different local + handoff toggle ON      ⇒ unload main → load delegate
+    ///                                              → run → unload delegate →
+    ///                                              reload main (also when the
+    ///                                              main model is NOT loaded:
+    ///                                              the reload leg still runs)
+    ///   different local + handoff toggle OFF     ⇒ retain the invoking parent
+    ///                                              for the job, load the child
+    ///                                              alongside it, clean up only
+    ///                                              the job's owned child.
+    /// Memory admission is separate: refusal must never fall back to eviction.
+    ///
+    /// `residentChatModels` is the live set of resident chat-model names that
+    /// belong to the invoking parent (empty when the model isn't local or the
+    /// parent is not loaded). `invokingParentModelName` is the parent's
+    /// canonical INSTALLED local name (nil for a cloud/unknown parent) so the
+    /// not-loaded state can still schedule the reload leg. `deniedMessage` is
+    /// retained for call-site compatibility; the toggle no longer refuses.
     static func decidePlan(
         isLocal: Bool,
         modelName: String,
@@ -123,7 +64,7 @@ enum SubagentResidency {
         requiredBytes: Int64,
         idleWaitSeconds: Int,
         deniedMessage: String,
-        coexistence: SubagentCoexistence = .disabled
+        invokingParentModelName: String? = nil
     ) throws -> ResidencyPlan {
         // A remote/router model never touches local GPU residency.
         guard isLocal else { return .none }
@@ -152,6 +93,18 @@ enum SubagentResidency {
         let otherResidentModels = residentChatModels.filter {
             $0.caseInsensitiveCompare(modelName) != .orderedSame
         }
+        if !handoffEnabled,
+            !otherResidentModels.isEmpty
+                || invokingParentModelName.map({ $0.caseInsensitiveCompare(modelName) != .orderedSame }) == true
+        {
+            return ResidencyPlan(
+                shouldUnload: false,
+                requiredBytes: requiredBytes,
+                ramSafetyEnabled: ramSafetyEnabled,
+                maxElapsedSeconds: idleWaitSeconds,
+                coexists: true
+            )
+        }
         guard !otherResidentModels.isEmpty else {
             let unrelatedProtectedModels = protectedResidentModels.filter {
                 $0.caseInsensitiveCompare(modelName) != .orderedSame
@@ -164,6 +117,22 @@ enum SubagentResidency {
                         + ". Finish the other local work or select the same resident model."
                 )
             }
+            // Parity leg: the invoking parent is a known local model that is
+            // NOT loaded right now (evicted, or never warmed). With the
+            // handoff toggle ON the sequence still ends with the chat model
+            // loaded back, so schedule the swap plan — its unload leg finds
+            // nothing to unload and returns a restore-only lease.
+            if handoffEnabled,
+                let invokingParentModelName,
+                invokingParentModelName.caseInsensitiveCompare(modelName) != .orderedSame
+            {
+                return ResidencyPlan(
+                    shouldUnload: true,
+                    requiredBytes: requiredBytes,
+                    ramSafetyEnabled: ramSafetyEnabled,
+                    maxElapsedSeconds: idleWaitSeconds
+                )
+            }
             return ResidencyPlan(
                 shouldUnload: false,
                 requiredBytes: requiredBytes,
@@ -171,32 +140,7 @@ enum SubagentResidency {
                 maxElapsedSeconds: idleWaitSeconds
             )
         }
-        // RAM-aware coexistence: both models fit (flexible policy, projection
-        // proven) → skip the 10–60s unload+reload round-trip and run alongside.
-        // Checked before the handoff-enabled gate on purpose: coexistence does
-        // not unload the orchestrator, which is exactly what that toggle
-        // protects. Tight RAM or unknown size falls through to the handoff.
-        let targetAlreadyResident =
-            residentChatModels.contains {
-                $0.caseInsensitiveCompare(modelName) == .orderedSame
-            }
-            || protectedResidentModels.contains {
-                $0.caseInsensitiveCompare(modelName) == .orderedSame
-            }
-        if coexistence.fits(
-            requiredBytes: requiredBytes,
-            targetAlreadyResident: targetAlreadyResident
-        ) {
-            return ResidencyPlan(
-                shouldUnload: false,
-                requiredBytes: requiredBytes,
-                ramSafetyEnabled: ramSafetyEnabled,
-                maxElapsedSeconds: idleWaitSeconds,
-                coexists: true
-            )
-        }
-        // Reusing a protected target is safe only when the invoking parent can
-        // coexist with it. If coexistence did not pass above, unloading the
+        // Reusing a protected target is safe only in keep-parent mode. Unloading the
         // parent and running on an API/plugin/scheduled-owned target would
         // strand the parent: restore correctly refuses to evict a resident the
         // handoff does not own. Refuse before touching the parent.
@@ -229,9 +173,6 @@ enum SubagentResidency {
                     + "or finish the other API/plugin work first."
             )
         }
-        // Reject BEFORE evicting: if the handoff is disabled, fail cleanly so
-        // nothing is unloaded.
-        guard handoffEnabled else { throw SubagentError.denied(deniedMessage) }
         return ResidencyPlan(
             shouldUnload: true,
             requiredBytes: requiredBytes,
@@ -242,18 +183,41 @@ enum SubagentResidency {
 
     /// Live residency decision for a resolved model name. Reads the installed
     /// bundle (`ModelManager`) + the resident chat models (`ModelRuntime`) and
-    /// feeds them to `decidePlan`. Throws `SubagentError.denied` when a
-    /// different local model would require the handoff but it is disabled.
+    /// feeds them to `decidePlan`. A different local model with the handoff
+    /// toggle OFF uses scoped parent retention, not the ordinary interactive
+    /// eviction path. Memory admission and ownership guards remain separate.
     static func resolve(
         modelName: String,
         config: SubagentConfiguration,
         idleWaitSeconds: Int,
         deniedMessage: String,
-        handoffEnabledOverride: Bool? = nil,
-        invokingParentModelName: String? = nil
+        invokingParentModelName: String?
     ) async throws -> SubagentResidencyDecision {
         let installed = ModelManager.findInstalledModel(named: modelName)
-        let isLocal = installed != nil
+        guard let installed else { return SubagentResidencyDecision(isLocal: false, plan: .none) }
+        let plan = try await planForLocalTarget(
+            modelName: installed.name,
+            requiredBytes: ChatResidencyHandoff.estimatedChatModelBytes(named: installed.name),
+            config: config,
+            idleWaitSeconds: idleWaitSeconds,
+            deniedMessage: deniedMessage,
+            invokingParentModelName: invokingParentModelName
+        )
+        return SubagentResidencyDecision(isLocal: true, plan: plan)
+    }
+
+    /// Local image bundles use a different registry, but must make the same
+    /// exact-parent/protected-resident decision before any unload occurs.
+    /// Callers must resolve and validate their installed target first.
+    static func planForLocalTarget(
+        modelName: String,
+        requiredBytes: Int64,
+        config: SubagentConfiguration,
+        idleWaitSeconds: Int,
+        deniedMessage: String,
+        invokingParentModelName: String?,
+        memoryEstimateIsAdvisory: Bool = false
+    ) async throws -> ResidencyPlan {
         // Compare on the canonical installed-bundle identity, not the raw
         // request string. `ModelRuntime` records resident chat models under
         // their canonical name (e.g. `qwen3.5-4b-optiq-4bit`), while a spawn
@@ -262,14 +226,17 @@ enum SubagentResidency {
         // "same model already resident" check match across those forms — so
         // spawning the SAME model the user is chatting with runs in place
         // instead of needlessly unloading + reloading the identical bundle.
-        let canonicalName = installed?.name ?? modelName
-        let residentSummaries =
-            isLocal ? await ModelRuntime.shared.cachedModelSummaries() : []
+        let residentSummaries = await ModelRuntime.shared.cachedModelSummaries()
         let residentModels: [String] = residentSummaries.map {
             ModelManager.findInstalledModel(named: $0.name)?.name ?? $0.name
         }
         let canonicalParentName = invokingParentModelName.flatMap {
             ModelManager.findInstalledModel(named: $0)?.name ?? $0
+        }
+        // The parity leg may only reload an INSTALLED local parent; a cloud
+        // or unknown parent has nothing to restore.
+        let installedParentName = invokingParentModelName.flatMap {
+            ModelManager.findInstalledModel(named: $0)?.name
         }
         let parentIsOwned: Bool
         if let invokingParentModelName,
@@ -294,49 +261,48 @@ enum SubagentResidency {
         let protectedResidentModels = residentModels.filter {
             !invokingParentKeys.contains($0.lowercased())
         }
-        // Coexistence gate inputs (live numbers; the decision itself is pure).
-        // Only meaningful when the user opted in AND the server eviction policy
-        // is Flexible — under Strict the runtime itself evicts any other
-        // resident model on load, which would strand the orchestrator with no
-        // restore lease, so Strict always keeps the single-residency handoff.
-        let coexistence: SubagentCoexistence
-        if isLocal, config.subagentCoexistenceEnabled {
-            let policy = await MainActor.run {
-                ServerConfigurationStore.load()?.modelEvictionPolicy ?? .strictSingleModel
-            }
-            let memorySafetyAllowsTargetLoad =
-                await ModelRuntime.shared.subagentCoexistenceMemorySafetyAllowsLoad(
-                    for: canonicalName
-                )
-            coexistence = SubagentCoexistence(
-                allowed: policy == .manualMultiModel,
-                availableBytes: ChatResidencyHandoff.availableMemoryBytes(),
-                residentBytes: residentSummaries.reduce(Int64(0)) { $0 + $1.bytes },
-                flexibleBudgetBytes: ModelRuntime.flexibleResidentBudgetBytes(),
-                memorySafetyAllowsTargetLoad: memorySafetyAllowsTargetLoad
-            )
-        } else {
-            coexistence = .disabled
-        }
-        let plan = try decidePlan(
-            isLocal: isLocal,
-            modelName: canonicalName,
+        return try decidePlan(
+            isLocal: true,
+            modelName: modelName,
             residentChatModels: invokingParentModels,
             protectedResidentModels: protectedResidentModels,
-            // A dedicated-model kind (AppleScript) always loads a DIFFERENT
-            // bundle than the chat model, so requiring the global "Local
-            // Orchestrator Handoff" toggle would make it unusable; such kinds
-            // pass `true` to force the handoff. Chat-driven kinds (spawn,
-            // computer_use) pass `nil` and honor the user's global toggle.
-            handoffEnabled: handoffEnabledOverride ?? config.localOrchestratorTextHandoffActive,
-            ramSafetyEnabled: config.ramSafetyPreflightEnabled,
-            requiredBytes: isLocal
-                ? ChatResidencyHandoff.estimatedChatModelBytes(named: modelName) : 0,
+            handoffEnabled: config.localOrchestratorTextHandoffActive,
+            ramSafetyEnabled: config.ramSafetyPreflightEnabled && !memoryEstimateIsAdvisory,
+            requiredBytes: requiredBytes,
             idleWaitSeconds: idleWaitSeconds,
             deniedMessage: deniedMessage,
-            coexistence: coexistence
+            invokingParentModelName: installedParentName
         )
-        return SubagentResidencyDecision(isLocal: isLocal, plan: plan)
+    }
+
+    /// Refresh only residency after scheduling/approval waits. Keep the model
+    /// already selected and approved; a removed local bundle must not silently
+    /// become a remote route or fall back to a newly configured model.
+    static func refreshedPlan(
+        for resolved: ResolvedModel,
+        invokingParentModelName: String?,
+        idleWaitSeconds: Int,
+        deniedMessage: String
+    ) async throws -> ResidencyPlan {
+        guard resolved.isLocal else { return .none }
+        guard let installed = ModelManager.findInstalledModel(named: resolved.id ?? resolved.name) else {
+            throw SubagentError.unavailable(
+                "Local model '\(resolved.name)' is no longer installed."
+            )
+        }
+        let decision = try await resolve(
+            modelName: installed.id,
+            config: SubagentConfigurationStore.snapshot(),
+            idleWaitSeconds: idleWaitSeconds,
+            deniedMessage: deniedMessage,
+            invokingParentModelName: invokingParentModelName
+        )
+        guard decision.isLocal else {
+            throw SubagentError.unavailable(
+                "Local model '\(resolved.name)' became unavailable while the run was waiting."
+            )
+        }
+        return decision.plan
     }
 
     /// Map a resolved plan onto the host handoff middleware: a real
@@ -345,7 +311,7 @@ enum SubagentResidency {
     static func handoff(for plan: ResidencyPlan) -> SubagentHandoff {
         if plan.shouldUnload { return ResidencyHandoff.production { _ in plan } }
         if plan.coexists {
-            return CoexistenceHandoff.production(maxElapsedSeconds: plan.maxElapsedSeconds)
+            return CoexistenceHandoff.production(plan: plan)
         }
         return PassthroughHandoff()
     }

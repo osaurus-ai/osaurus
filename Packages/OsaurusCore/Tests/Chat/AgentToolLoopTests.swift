@@ -23,7 +23,7 @@ private final class ScriptedLoopSurface {
     /// Result envelope per tool name; defaults to a generic success.
     var toolResults: [String: AgentLoopToolExecution] = [:]
     var cancelled = false
-    /// When true, `buildMessages` reports a hard context overflow.
+    /// When true, `buildMessages` reports an advisory context estimate.
     var overBudget = false
     /// When non-nil, hooks expose `pendingTodoCount` returning this value
     /// (the chat surface's session-todo plumb).
@@ -38,6 +38,7 @@ private final class ScriptedLoopSurface {
     var willProcessCallIds: [String] = []
     var batchOutcomes: [[AgentLoopToolOutcome]] = []
     var emittedFinalTexts: [String] = []
+    var emittedToolRejectionTexts: [String] = []
     var incompleteContinuationPreparations = 0
     var cancelOnIncompleteContinuation = false
     var trackedTaskContinuationPreparations = 0
@@ -113,6 +114,9 @@ private final class ScriptedLoopSurface {
                 self.emittedFinalTexts.append(text)
             }
         }
+        hooks.emitToolRejectionText = { text in
+            self.emittedToolRejectionTexts.append(text)
+        }
         return hooks
     }
 
@@ -157,6 +161,16 @@ private func chatPolicy(maxIterations: Int = 15) -> AgentLoopPolicy {
         maxIterations: maxIterations,
         stopOnToolRejection: true,
         dedupeNoticeEnabled: true
+    )
+}
+
+/// Chat's real policy: incomplete work ends in a truthful status step.
+private func chatWrapUpPolicy(maxIterations: Int = 15) -> AgentLoopPolicy {
+    AgentLoopPolicy(
+        maxIterations: maxIterations,
+        stopOnToolRejection: true,
+        dedupeNoticeEnabled: true,
+        wrapsUpIncompleteWork: true
     )
 }
 
@@ -719,6 +733,180 @@ struct AgentToolLoopTests {
         }
     }
 
+    /// Ornith 9B, folder attached, file_write available (2026-09-06, session
+    /// 58544EC9, run 063659): these three endings closed R1/R2/R3 as final
+    /// answers with zero announce notices because the closing-sentence rule
+    /// only knew try/fetch/check/read/search/run/open/look/pull/grab. Each is
+    /// a promise of work, so each must be recovered.
+    @Test func closingSentenceAnnouncementsFromTheFolderRunAreRecoverable() {
+        let endings = [
+            "I have solid sources now. Let me get one more with scientific detail on the mechanism and cocoa powder specifics.",
+            "I have enough sources. Let me write the research report to the host files folder.",
+            "No, I haven't written the file yet. Let me do that now.",
+            "I have four solid sources. Let me get one more specifically on the cocoa/chocolate clinical study to complete the picture.",
+            // 128 characters, above the old 120-character bound (run 121436 R1).
+            "I'll search for more accessible sources with the scientific data, including the 71% inhibition figure and peer-reviewed studies.",
+            // Three retries streamed into one bubble with no separator (run 130916 R2).
+            "I have gathered comprehensive information from six sources. Let me now append the additional content from the apollo247.com source to my document.I'll append the extracted text from the apollo247.com source to my document.I'll append the extracted text from the apollo247.com source to my document.",
+        ]
+        for text in endings {
+            #expect(AgentLoopModelStep.isAnnounceOnly(text), "must be recovered: \(text)")
+            let step = AgentLoopModelStep.classifyTerminal(
+                contentIsBlank: false,
+                thinkingIsBlank: true,
+                stopReason: "stop",
+                requiresVisibleFinalResponse: false,
+                toolsWereOffered: true,
+                content: text
+            )
+            guard case .announcedToolCall = step else {
+                Issue.record("announce-only closing sentence must not end the run: \(text)")
+                return
+            }
+        }
+        // Sign-offs and requests to the user that open the same way stay final.
+        let signOffs = [
+            "The report is at hostfiles/report.md. Let me know if you want the sources expanded.",
+            "Done. I'll be here if you need more.",
+            "The file is written and verified. I will wait for your review before continuing.",
+            "That page is blocked everywhere I tried. I'll need a different source from you to go further.",
+            // Decimal points and abbreviations are not sentence boundaries: no uppercase after them.
+            "The inhibition was 63.5% in the 2009 trial (Hotz et al. 2009). Let me know if you want the table.",
+        ]
+        for text in signOffs {
+            #expect(!AgentLoopModelStep.isAnnounceOnly(text), "must stay final: \(text)")
+        }
+    }
+
+    /// The two continuations that still ended untruthfully on 2026-09-06
+    /// (folder attached, file already written):
+    /// (a) run 065533 R2 — "I'll continue by fetching the next source to
+    ///     extract more detailed information…" announced twice, then the
+    ///     narration accepted as the final answer;
+    /// (b) run 075032 R2 — the same blocked URL until the second replay,
+    ///     then "The requested action was not completed." as the answer.
+    /// Under chat's policy both must end in ONE tool-free status step whose
+    /// notice names the completed/undone/blocked split; headless surfaces
+    /// keep their previous exits.
+    @Test func exhaustedAnnouncementsEndInATruthfulStatusStepNotAPromise() async throws {
+        let promise = "I'll continue by fetching the next source to extract more detailed information about chocolate and iron absorption."
+        let surface = ScriptedLoopSurface(steps: [
+            .announcedToolCall, .announcedToolCall, .announcedToolCall, .finalResponse,
+        ])
+        let result = try await AgentToolLoop.run(
+            policy: chatWrapUpPolicy(), state: AgentTaskState(), hooks: surface.makeHooks())
+        #expect(result.exit == .finalResponse)
+        // Two nudges were delivered, the third announcement is not retried,
+        // and no fourth model step runs inside the loop.
+        #expect(surface.builtNotices.count == 3)
+        let notice = try #require(result.wrapUpNotice)
+        #expect(notice.contains("described the next action 3 times without making a tool call"))
+        #expect(notice.contains("what remains undone"))
+        #expect(notice.contains("Do not promise to do it next"))
+        // Run 123927 R1: the status step listed the completed sources truthfully
+        // and then closed with "Writing it now." — a promise no tool can keep
+        // in a tool-free response.
+        #expect(notice.contains("This response ends the turn: do not promise any further action (fetching, writing, verifying)"))
+        _ = promise
+
+        // Headless: the narration is still accepted as final, no wrap-up.
+        let headless = ScriptedLoopSurface(steps: [
+            .announcedToolCall, .announcedToolCall, .announcedToolCall, .finalResponse,
+        ])
+        let headlessResult = try await AgentToolLoop.run(
+            policy: chatPolicy(), state: AgentTaskState(), hooks: headless.makeHooks())
+        #expect(headlessResult.exit == .finalResponse)
+        #expect(headlessResult.wrapUpNotice == nil)
+    }
+
+    @Test func repeatedRetrievalFailureEndsInATruthfulStatusStepNotAnErrorSentence() async throws {
+        let args = #"{"url":"https://www.academia.edu/145246435/Iron_bioavailability_of_cocoa_powder"}"#
+        let failure = ToolEnvelope.failure(
+            kind: .executionError,
+            message: "No page content was retrieved from any attempted source.",
+            tool: "search_and_extract",
+            retryable: false
+        )
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("search_and_extract", args)]),
+            .toolCalls([inv("search_and_extract", args)]),
+            .toolCalls([inv("search_and_extract", args)]),
+            .finalResponse,
+        ])
+        var hooks = surface.makeHooks()
+        var rejectionTexts: [String] = []
+        hooks.emitToolRejectionText = { rejectionTexts.append($0) }
+        hooks.executeBatch = { calls in
+            calls.map { _ in AgentLoopToolExecution(result: failure, isError: true) }
+        }
+        let result = try await AgentToolLoop.run(
+            policy: chatWrapUpPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .finalResponse)
+        #expect(rejectionTexts.isEmpty, "no 'The requested action was not completed.' sentence")
+        let notice = try #require(result.wrapUpNotice)
+        #expect(notice.contains("has failed 3 times"))
+        #expect(notice.contains("cached replay of the earlier failure, not a new network request"))
+        #expect(notice.contains("keep every successful result"))
+        #expect(notice.contains("This response ends the turn: do not promise any further action (fetching, writing, verifying)"))
+        // The replayed envelopes in the transcript say they are cached, so
+        // "I retried" cannot be an honest reading of them.
+        let replays = surface.batchOutcomes.flatMap { $0 }.filter { $0.wasDeduped }
+        #expect(replays.count == 2)
+        for replay in replays {
+            #expect(replay.result.contains("\"cached_replay\":true"))
+            #expect(replay.result.contains("Cached replay of the identical earlier attempt (no new network request was made)."))
+        }
+        // The successful and failed rows were all recorded before the wrap-up.
+        #expect(surface.batchOutcomes.count == 3)
+    }
+
+    /// Cross-family control for the widened announcement rules: ordinary
+    /// answers, quotations, code, abbreviations, decimals and non-English
+    /// text must stay final, whatever family produced them. A false positive
+    /// here costs every model an extra generation.
+    @Test func ordinaryAnswersAcrossStylesStayFinal() {
+        let answers = [
+            // Plain answers that happen to open with first-person verbs.
+            "I'll be honest: the evidence is mixed, and the effect size is small.",
+            "I will summarize what the three sources agree on: cocoa polyphenols bind non-heme iron in the gut.",
+            "Let me know if you want the table as CSV.",
+            // Quotations and reported speech.
+            "The author writes: \"Let me try to explain the mechanism.\" That sentence is the paper's framing, not a plan.",
+            "As Hotz et al. put it, \"we will fetch further samples in a follow-up study\".",
+            // Code and technical text (fenced, inline, identifiers, versions).
+            "Use `git fetch origin` and then `git rebase origin/main`.",
+            "```swift\nlet me = Person()\nprint(me.fetch())\n```",
+            "The fix landed in v1.6.28. Upgrade with `brew upgrade vmlx`.",
+            // Abbreviations, decimals, initials, ellipses.
+            "Absorption fell 63.5% (Hotz et al. 2009). Prof. J. R. Hunt reported similar figures i.e. a 50–70% drop.",
+            "Results: 12.5 mg/100 g vs. 3.1 mg/100 g. Sources: USDA ARS, NIH ODS.",
+            "The mechanism is well established… the polyphenols chelate Fe3+ in the lumen.",
+            // Non-English answers.
+            "Sí: el cacao inhibe la absorción de hierro no hemo. Déjame saber si quieres las fuentes.",
+            "Ja, Kakao hemmt die Aufnahme von Nicht-Häm-Eisen. Ich werde die Quellen unten auflisten:\n- USDA\n- NIH",
+            "はい、ココアは非ヘム鉄の吸収を阻害します。詳細は上記の通りです。",
+            "Oui, le cacao inhibe l'absorption du fer non héminique. Voici les sources : USDA, NIH.",
+            // Structural tails.
+            "Summary:\n- Yes, moderately.\n- Separate cocoa from iron-rich meals by an hour.\n- Vitamin C offsets it.",
+            "| Food | Iron mg | Inhibition |\n|---|---|---|\n| Cocoa | 13.9 | high |",
+        ]
+        for text in answers {
+            #expect(!AgentLoopModelStep.isAnnounceOnly(text), "must stay final: \(text)")
+            let step = AgentLoopModelStep.classifyTerminal(
+                contentIsBlank: false,
+                thinkingIsBlank: true,
+                stopReason: "stop",
+                requiresVisibleFinalResponse: false,
+                toolsWereOffered: true,
+                content: text
+            )
+            guard case .finalResponse = step else {
+                Issue.record("a real answer must stay final: \(text)")
+                return
+            }
+        }
+    }
+
     /// The guard that matters most: a real answer must never be re-run. A
     /// false positive here costs the user a duplicated response.
     @Test func genuineAnswersStayFinal() {
@@ -877,52 +1065,64 @@ struct AgentToolLoopTests {
         #expect(AgentToolLoop.continuationRequestNotice(pending: 1).contains("1 item remains"))
     }
 
-    /// The stream consumer's cut is authoritative — it stopped reading, so
-    /// whatever terminal reason the runtime reports describes a generation
-    /// nobody finished. A wall of one repeated sentence is never an answer.
-    @Test func repetitionLoopOutranksTheReportedStopReason() {
-        for stopReason in ["stop", "length", nil] {
-            let step = AgentLoopModelStep.classifyTerminal(
+    /// Repetition can be requested data: quotes, code and fixture rows are
+    /// not grounds to override the runtime's terminal reason or retry a turn.
+    @Test func repeatedVisibleDataKeepsTheAuthoritativeTerminalReason() async throws {
+        let line = "The north gate remains open.\n"
+        let payloads = [
+            String(repeating: line, count: 20),
+            String(repeating: "> " + line, count: 20),
+            "~~~text\n" + String(repeating: line, count: 20) + "~~~",
+            "```text\n" + String(repeating: line, count: 20) + "```",
+            "| Status |\n| --- |\n" + String(repeating: "| unchanged |\n", count: 20),
+        ]
+        for content in payloads {
+            let completed = AgentLoopModelStep.classifyTerminal(
                 contentIsBlank: false,
-                thinkingIsBlank: true,
-                stopReason: stopReason,
-                requiresVisibleFinalResponse: false,
+                thinkingIsBlank: false,
+                stopReason: "stop",
+                requiresVisibleFinalResponse: true,
                 toolsWereOffered: true,
-                content: "Let me continue:",
-                repetitionLoopPhrase: "let me continue"
+                content: content
             )
-            guard case .repetitionLoop(let phrase) = step else {
-                Issue.record("a cut stream must classify as a loop (stop=\(stopReason ?? "nil"))")
-                return
+            guard case .finalResponse = completed else {
+                Issue.record("requested repeated data must respect natural stop")
+                continue
             }
-            #expect(phrase == "let me continue")
-        }
-    }
+            for policy in [chatPolicy(), headlessPolicy()] {
+                let surface = ScriptedLoopSurface(steps: [completed, .emptyResponse])
+                let result = try await AgentToolLoop.run(
+                    policy: policy, state: AgentTaskState(), hooks: surface.makeHooks()
+                )
+                #expect(result.exit == .finalResponse)
+                #expect(result.iterations == 1)
+                #expect(surface.steps.count == 1, "no extra generation for repeated data")
+                #expect(surface.builtNotices == [[]], "no injected repetition instruction")
+                #expect(surface.emittedFinalTexts.isEmpty, "no fake task-size fallback")
+                #expect(surface.executedCalls.isEmpty)
+            }
 
-    /// Turns the consumer did not cut are unaffected.
-    @Test func absentRepetitionPhraseLeavesClassificationUnchanged() {
-        let step = AgentLoopModelStep.classifyTerminal(
-            contentIsBlank: false,
-            thinkingIsBlank: true,
-            stopReason: "stop",
-            requiresVisibleFinalResponse: false,
-            toolsWereOffered: true,
-            content: "All ten documents are loaded."
-        )
-        guard case .finalResponse = step else {
-            Issue.record("an ordinary turn must not be treated as a loop")
-            return
+            let capped = AgentLoopModelStep.classifyTerminal(
+                contentIsBlank: false,
+                thinkingIsBlank: false,
+                stopReason: "length",
+                requiresVisibleFinalResponse: true,
+                toolsWereOffered: true,
+                content: content
+            )
+            guard case .lengthExhausted = capped else {
+                Issue.record("an explicit output limit must remain authoritative")
+                continue
+            }
+            let surface = ScriptedLoopSurface(steps: [capped, .finalResponse])
+            let result = try await AgentToolLoop.run(
+                policy: chatPolicy(), state: AgentTaskState(), hooks: surface.makeHooks()
+            )
+            #expect(result.exit == .lengthExhausted)
+            #expect(surface.steps.count == 1, "a capped turn must not silently retry")
+            #expect(surface.builtNotices == [[]])
+            #expect(surface.emittedFinalTexts == [AgentToolLoop.lengthExhaustedFallback])
         }
-    }
-
-    /// The notice has to name the repeated phrase — a generic "you repeated
-    /// yourself" gives a small model nothing to steer away from.
-    @Test func repetitionNoticeNamesThePhraseAndDemandsOneAction() {
-        let notice = AgentToolLoop.repetitionLoopNotice(phrase: "let me continue")
-        #expect(notice.contains("let me continue"))
-        #expect(notice.contains("exactly ONE concrete thing"))
-        // Degrades cleanly when the phrase was not captured.
-        #expect(!AgentToolLoop.repetitionLoopNotice(phrase: nil).contains("(\"\")"))
     }
 
     @Test func recoveryIdempotencyOrdinalDistinguishesLogicalReplayOnly() {
@@ -1111,22 +1311,51 @@ struct AgentToolLoopTests {
         #expect(surface.executedCalls.isEmpty)
     }
 
-    @Test func oversizedToolCallGetsOneUnchargedChunkingRetry() async throws {
-        let surface = ScriptedLoopSurface(steps: [
-            .oversizedToolCall(toolName: "file_write", argumentCharacters: 16_500),
-            .toolCalls([inv("file_write", #"{"path":"index.html","content":"part"}"#)]),
-            .finalResponse,
-        ])
+    @Test func lengthExhaustionResamplesOnceWhenHookAcceptsReasoningOnlyCutoff() async throws {
+        let surface = ScriptedLoopSurface(steps: [.lengthExhausted, .finalResponse])
+        var resampleAttempts = 0
+        var hooks = surface.makeHooks()
+        hooks.prepareLengthCutoffResample = {
+            resampleAttempts += 1
+            return true
+        }
         let result = try await AgentToolLoop.run(
-            policy: chatPolicy(maxIterations: 2),
+            policy: chatPolicy(),
             state: AgentTaskState(),
-            hooks: surface.makeHooks()
+            hooks: hooks
         )
+        #expect(result == AgentToolLoop.RunResult(exit: .finalResponse, iterations: 1))
+        #expect(resampleAttempts == 1)
+        #expect(surface.emittedFinalTexts.isEmpty)
 
-        #expect(result == AgentToolLoop.RunResult(exit: .finalResponse, iterations: 2))
-        #expect(surface.executedCalls.map(\.name) == ["file_write"])
-        #expect(surface.builtNotices.count == 3)
-        #expect(surface.builtNotices[1].joined().contains("mode: \"append\""))
+        // Second cutoff in the same run exhausts the one-retry budget.
+        let twice = ScriptedLoopSurface(steps: [.lengthExhausted, .lengthExhausted, .finalResponse])
+        var twiceAttempts = 0
+        var twiceHooks = twice.makeHooks()
+        twiceHooks.prepareLengthCutoffResample = {
+            twiceAttempts += 1
+            return true
+        }
+        let twiceResult = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: twiceHooks
+        )
+        #expect(twiceResult == AgentToolLoop.RunResult(exit: .lengthExhausted, iterations: 1))
+        #expect(twiceAttempts == 1)
+        #expect(twice.emittedFinalTexts == [AgentToolLoop.lengthExhaustedFallback])
+
+        // Declining the hook (e.g. truncated visible text) stops immediately without replay.
+        let declined = ScriptedLoopSurface(steps: [.lengthExhausted, .finalResponse])
+        var declinedHooks = declined.makeHooks()
+        declinedHooks.prepareLengthCutoffResample = { false }
+        let declinedResult = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: declinedHooks
+        )
+        #expect(declinedResult == AgentToolLoop.RunResult(exit: .lengthExhausted, iterations: 1))
+        #expect(declined.emittedFinalTexts == [AgentToolLoop.lengthExhaustedFallback])
     }
 
     @Test func truncatedToolCallGetsOneUnchargedChunkingRetry() async throws {
@@ -1145,38 +1374,6 @@ struct AgentToolLoopTests {
         #expect(surface.executedCalls.map(\.name) == ["file_write"])
         #expect(surface.builtNotices[1].joined().contains("reached the model output limit"))
         #expect(surface.builtNotices[1].joined().contains("mode: \"append\""))
-    }
-
-    @Test func streamingArgumentLimitFitsWorstCaseEscapedWriteChunk() throws {
-        let content = String(
-            repeating: #"\"#,
-            count: WorkspaceToolContract.maxWriteContentCharacters
-        )
-        let data = try JSONSerialization.data(withJSONObject: [
-            "path": "escaped.txt",
-            "content": content,
-        ])
-        #expect(data.count < AgentToolLoop.maxStreamingToolArgumentCharacters)
-    }
-
-    @Test func repeatedOversizedToolCallStopsWithoutAnotherDecodeLoop() async throws {
-        let surface = ScriptedLoopSurface(steps: [
-            .oversizedToolCall(toolName: "file_write", argumentCharacters: 16_500),
-            .oversizedToolCall(toolName: "file_write", argumentCharacters: 16_600),
-            .finalResponse,
-        ])
-        let result = try await AgentToolLoop.run(
-            policy: chatPolicy(),
-            state: AgentTaskState(),
-            hooks: surface.makeHooks()
-        )
-
-        #expect(
-            result
-                == AgentToolLoop.RunResult(exit: .oversizedToolCallExhausted, iterations: 1)
-        )
-        #expect(surface.emittedFinalTexts == [AgentToolLoop.oversizedToolCallFallback])
-        #expect(surface.steps.count == 1)
     }
 
     @Test func repeatedTruncatedToolCallStopsWithoutAnotherDecodeLoop() async throws {
@@ -1368,6 +1565,40 @@ struct AgentToolLoopTests {
         #expect(minted.count == "call_".count + 24)
     }
 
+    /// Some providers and small local models stamp every call in a message
+    /// with the same id. The id keys the live feed, Stop registration, the
+    /// chat row, and spawn wave membership, so siblings must never share one.
+    @Test func duplicateModelSuppliedCallIdsAreUniquifiedPerBatch() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([
+                inv("a_tool", "{\"n\":1}", callId: "call_dup"),
+                inv("b_tool", "{\"n\":2}", callId: "call_dup"),
+                inv("c_tool", "{\"n\":3}", callId: "  "),
+                inv("d_tool", "{\"n\":4}", callId: "call_unique"),
+            ]),
+            .finalResponse,
+        ])
+        _ = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: surface.makeHooks()
+        )
+        let ids = surface.executedCalls.map(\.callId)
+        #expect(ids.count == 4)
+        #expect(Set(ids).count == 4, "every call in the batch executes under its own id")
+        #expect(ids[0] == "call_dup", "the first occurrence keeps the model's id")
+        #expect(ids[1] != "call_dup")
+        #expect(ids[1].hasPrefix("call_"))
+        #expect(ids[2].hasPrefix("call_"), "blank ids are minted")
+        #expect(ids[3] == "call_unique")
+        // The recorded assistant tool_calls use the same ids as execution.
+        #expect(surface.willProcessCallIds == ids)
+
+        // The pure helper leaves an already-unique batch untouched.
+        let unique = [inv("x", "{}", callId: "call_1"), inv("y", "{}", callId: "call_2")]
+        #expect(AgentToolLoop.uniquelyIdentifiedInvocations(unique).map(\.toolCallId) == ["call_1", "call_2"])
+    }
+
     @Test func iterationCapReachedWhenToolsNeverStop() async throws {
         let max = 5
         let surface = ScriptedLoopSurface(
@@ -1380,17 +1611,6 @@ struct AgentToolLoopTests {
         )
         #expect(result == AgentToolLoop.RunResult(exit: .iterationCapReached, iterations: max))
         #expect(surface.executedCalls.count == max)
-    }
-
-    @Test func nearLimitNoticeAddsDelegationNudgeOnlyWhenSpawnVisible() {
-        let plain = AgentToolLoop.contextNearLimitNotice(spawnAvailable: false)
-        #expect(plain.contains("Context is nearly full"))
-        #expect(!plain.contains("spawn"))
-
-        let nudged = AgentToolLoop.contextNearLimitNotice(spawnAvailable: true)
-        #expect(nudged.contains("Context is nearly full"))
-        #expect(nudged.contains("spawn tool"))
-        #expect(nudged.contains("self-contained input"))
     }
 
     @Test func budgetWarningStagedAtThreshold() async throws {
@@ -1558,8 +1778,11 @@ struct AgentToolLoopTests {
         // into the state machine (mirrors the historical chat path).
         #expect(surface.executedCalls.map(\.name) == ["bad_tool"])
         #expect(state.lastResultClass == .error)
-        // No batch-complete callback on early stop.
-        #expect(surface.batchOutcomes.isEmpty)
+        #expect(surface.emittedToolRejectionTexts == ["no"])
+        // Per-batch history consumers need the processed rejection even
+        // when the remainder of the model's batch does not execute.
+        #expect(surface.batchOutcomes.count == 1)
+        #expect(surface.batchOutcomes.first?.map(\.invocation.toolName) == ["bad_tool"])
     }
 
     @Test func rejectionContinuesUnderHeadlessPolicy() async throws {
@@ -1604,6 +1827,74 @@ struct AgentToolLoopTests {
         #expect(surface.builtNotices.count == 2)
     }
 
+    /// Ornith 9B research run (2026-09-06, reasoning on): the second identical
+    /// `search_and_extract` of a 404 page was replayed from the hold and the
+    /// deduped error ended the WHOLE turn ("The requested action was not
+    /// completed.") before the staged escalation notice could reach the
+    /// model. A replayed retrieval failure has no side effect to protect, so
+    /// the notice lands once; the same call replayed AGAIN ends the run.
+    @Test func repeatedAsIsExtractionFailureContinuesOnceWithTheEscalationNotice() async throws {
+        let args = #"{"url":"https://example.org/blocked"}"#
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("search_and_extract", args)]),
+            .toolCalls([inv("search_and_extract", args)]),
+            .toolCalls([inv("search_and_extract", args)]),
+            .finalResponse,
+        ])
+        surface.toolResults["search_and_extract"] = AgentLoopToolExecution(
+            result: ToolEnvelope.failure(
+                kind: .executionError,
+                message: "No page content was retrieved from any attempted source.",
+                tool: "search_and_extract",
+                retryable: false
+            ),
+            isError: true
+        )
+        let result = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: surface.makeHooks()
+        )
+        // Executed once; the second call is a replay that does NOT end the
+        // run, so a third model step happens and carries the escalation.
+        #expect(surface.executedCalls.count == 1)
+        #expect(surface.dedupedCalls.count == 2)
+        #expect(surface.builtNotices.count == 3)
+        #expect(surface.builtNotices[2].contains { $0.contains("has now failed 2 times") })
+        // The third identical call (second replay) ends the run as before.
+        #expect(result.exit == .toolRejected)
+
+        // Batch executor surface (what chat installs): same contract.
+        let batched = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("search_and_extract", args)]),
+            .toolCalls([inv("search_and_extract", args)]),
+            .toolCalls([inv("search_and_extract", args)]),
+            .finalResponse,
+        ])
+        var batchedHooks = batched.makeHooks()
+        batchedHooks.executeBatch = { calls in
+            calls.map { _ in
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.failure(
+                        kind: .executionError,
+                        message: "No page content was retrieved from any attempted source.",
+                        tool: "search_and_extract",
+                        retryable: false
+                    ),
+                    isError: true
+                )
+            }
+        }
+        let batchedResult = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: batchedHooks
+        )
+        #expect(batched.builtNotices.count == 3)
+        #expect(batched.builtNotices[2].contains { $0.contains("has now failed 2 times") })
+        #expect(batchedResult.exit == .toolRejected)
+    }
+
     @Test func identicalRepeatedFailureIsTerminal() {
         let result = ToolEnvelope.failure(
             kind: .invalidArgs,
@@ -1619,6 +1910,84 @@ struct AgentToolLoopTests {
             wasError: true
         )
         #expect(AgentToolLoop.shouldStopAfterToolOutcome(outcome))
+    }
+
+    /// Qwen 3.8 27B as Planner batched `reminders_fetch` + `calendar_events`;
+    /// the first failed its gate (a correctable failure), the second was
+    /// skipped, and the skip's `rejected` kind ended the run, so the parent
+    /// was told "an earlier tool call in this batch was rejected" instead
+    /// of the cause. The earlier failure decides; the model gets its step.
+    @Test func batchSkipAfterCorrectableFailureDoesNotEndTheRun() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("reminders_fetch"), inv("calendar_events")]),
+            .finalResponse,
+        ])
+        var hooks = surface.makeHooks()
+        hooks.executeBatch = { calls in
+            [
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.failure(
+                        kind: .executionError, message: "Reminders access is off.", tool: calls[0].invocation.toolName),
+                    isError: true),
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: calls[1].invocation.toolName),
+                    isError: false),
+            ]
+        }
+        let result = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .finalResponse)
+        #expect(
+            !AgentToolLoop.shouldStopAfterToolOutcome(
+                AgentLoopToolOutcome(
+                    invocation: inv("calendar_events"), callId: "skip",
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: "calendar_events"),
+                    wasDeduped: false, wasError: false)))
+    }
+
+    /// A denial still ends the run; the skips after it don't change that.
+    @Test func batchDenialStillEndsTheRunWithTheDenialAsCause() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("reminders_fetch"), inv("calendar_events")]),
+            .finalResponse,
+        ])
+        var hooks = surface.makeHooks()
+        var recorded: [String] = []
+        hooks.recordTerminalToolRejection = { recorded.append($0) }
+        hooks.executeBatch = { calls in
+            [
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.failure(
+                        kind: .userDenied, message: "Denied by the user.", tool: calls[0].invocation.toolName),
+                    isError: true),
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: calls[1].invocation.toolName),
+                    isError: false),
+            ]
+        }
+        let result = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .toolRejected)
+        #expect(recorded.count == 1 && ToolEnvelope.failureMessage(recorded[0]) == "Denied by the user.")
+    }
+
+    /// Reading a failed workflow test run succeeds; the run's own `error`
+    /// and `retryable` fields must not end the Architect's turn.
+    @Test func successDescribingAFailedRunDoesNotEndTheTurn() {
+        let result = ToolEnvelope.success(
+            tool: "workflow_runs",
+            result: [
+                "error": ["node_id": "parse_repo", "reason": "Enter a valid GitHub repository URL."],
+                "failure": ["kind": "code", "retryable": false, "fix_in": "workflow"],
+                "status": "failed",
+            ])
+        let outcome = AgentLoopToolOutcome(
+            invocation: inv("workflow_runs"),
+            callId: "read-failed-run",
+            result: result,
+            wasDeduped: false,
+            wasError: ToolEnvelope.isError(result)
+        )
+        #expect(!outcome.wasError)
+        #expect(!AgentToolLoop.shouldStopAfterToolOutcome(outcome))
     }
 
     @Test func terminalComputerUseEnvelopeStopsChatWithoutParentFollowUp() async throws {
@@ -1646,16 +2015,16 @@ struct AgentToolLoopTests {
         #expect(surface.executedCalls.map(\.name) == ["computer_use"])
     }
 
-    @Test func terminalMacQueryEnvelopeStopsChatBeforeHallucinatedAnswer() async throws {
+    @Test func terminalComputerUseEnvelopeStopsChatBeforeHallucinatedAnswer() async throws {
         let surface = ScriptedLoopSurface(steps: [
-            .toolCalls([inv("mac_query")]),
+            .toolCalls([inv("computer_use")]),
             .finalResponse,
         ])
-        surface.toolResults["mac_query"] = AgentLoopToolExecution(
+        surface.toolResults["computer_use"] = AgentLoopToolExecution(
             result: ToolEnvelope.failure(
                 kind: .executionError,
                 message: "The query failed.",
-                tool: "mac_query",
+                tool: "computer_use",
                 retryable: false
             ),
             isError: false
@@ -1671,17 +2040,17 @@ struct AgentToolLoopTests {
         #expect(surface.builtNotices.count == 1, "No second model iteration may fabricate a value")
     }
 
-    @Test func unavailableMacQueryFailureReturnsToParentForDirectAnswer() async throws {
+    @Test func unavailableComputerUseFailureReturnsToParentForDirectAnswer() async throws {
         let surface = ScriptedLoopSurface(steps: [
-            .toolCalls([inv("mac_query")]),
+            .toolCalls([inv("computer_use")]),
             .finalResponse,
         ])
-        surface.toolResults["mac_query"] = AgentLoopToolExecution(
+        surface.toolResults["computer_use"] = AgentLoopToolExecution(
             result: ToolEnvelope.failure(
                 kind: .unavailable,
                 message:
-                    "No AppleScript model is installed. Download one in Settings → Computer Use → Models.",
-                tool: "mac_query",
+                    "No Computer Use model is available.",
+                tool: "computer_use",
                 retryable: false
             ),
             isError: false
@@ -1697,12 +2066,12 @@ struct AgentToolLoopTests {
         // parent must get the failure back and answer the user directly
         // instead of the run dying with no reply.
         #expect(result.exit == .finalResponse)
-        #expect(surface.executedCalls.map(\.name) == ["mac_query"])
+        #expect(surface.executedCalls.map(\.name) == ["computer_use"])
     }
 
     @Test func batchExecutorMarksReturnedTerminalDesktopFailureAsRejection() async throws {
         let surface = ScriptedLoopSurface(steps: [
-            .toolCalls([inv("mac_query")]),
+            .toolCalls([inv("computer_use")]),
             .finalResponse,
         ])
         var hooks = surface.makeHooks()
@@ -1737,14 +2106,14 @@ struct AgentToolLoopTests {
     @Test func correctableDesktopSubagentFailuresStillReachParentForPivot() async throws {
         for kind in [ToolEnvelope.Kind.invalidArgs, .notFound] {
             let surface = ScriptedLoopSurface(steps: [
-                .toolCalls([inv("mac_query")]),
+                .toolCalls([inv("computer_use")]),
                 .finalResponse,
             ])
-            surface.toolResults["mac_query"] = AgentLoopToolExecution(
+            surface.toolResults["computer_use"] = AgentLoopToolExecution(
                 result: ToolEnvelope.failure(
                     kind: kind,
                     message: "correct this call",
-                    tool: "mac_query",
+                    tool: "computer_use",
                     retryable: false
                 ),
                 isError: false
@@ -1761,21 +2130,21 @@ struct AgentToolLoopTests {
         }
     }
 
-    @Test func malformedAppleScriptRepeatAfterSuccessFinishesFromRealSummary() async throws {
-        let malformed = #"{"_error":"invalid_tool_arguments","_tool":"applescript","_field":"task","_message":"missing required argument: task","_expected":"required parameter"}"#
+    @Test func malformedComputerUseRepeatAfterSuccessFinishesFromRealSummary() async throws {
+        let malformed = #"{"_error":"invalid_tool_arguments","_tool":"computer_use","_field":"goal","_message":"missing required argument: goal","_expected":"required parameter"}"#
         let surface = ScriptedLoopSurface(steps: [
-            .toolCalls([inv("applescript", #"{"task":"Open TextEdit"}"#)]),
-            .toolCalls([inv("applescript", malformed)]),
+            .toolCalls([inv("computer_use", #"{"goal":"Open TextEdit"}"#)]),
+            .toolCalls([inv("computer_use", malformed)]),
             .toolCalls([inv("never_runs")]),
         ])
-        surface.toolResults["applescript"] = AgentLoopToolExecution(
+        surface.toolResults["computer_use"] = AgentLoopToolExecution(
             result: ToolEnvelope.success(
-                tool: "applescript",
+                tool: "computer_use",
                 result: [
-                    "kind": "applescript",
+                    "kind": "computer_use",
                     "status": "succeeded",
-                    "scripts_run": 1,
-                    "summary": "Ran 1 script(s) successfully.",
+                    "steps": 1,
+                    "summary": "Opened TextEdit.",
                 ]
             )
         )
@@ -1787,23 +2156,23 @@ struct AgentToolLoopTests {
         )
 
         #expect(result == AgentToolLoop.RunResult(exit: .finalResponse, iterations: 2))
-        #expect(surface.executedCalls.map(\.name) == ["applescript"])
+        #expect(surface.executedCalls.map(\.name) == ["computer_use"])
         #expect(surface.willProcessCallIds.count == 1)
-        #expect(surface.emittedFinalTexts == ["Ran 1 script(s) successfully."])
+        #expect(surface.emittedFinalTexts == ["Opened TextEdit."])
         #expect(surface.steps.count == 1)
     }
 
     @Test func malformedDesktopCallWithoutMatchingSuccessStillExecutes() async throws {
-        let malformed = #"{"_error":"invalid_tool_arguments","_tool":"applescript","_field":"task","_message":"missing required argument: task"}"#
+        let malformed = #"{"_error":"invalid_tool_arguments","_tool":"computer_use","_field":"goal","_message":"missing required argument: goal"}"#
         let surface = ScriptedLoopSurface(steps: [
             .toolCalls([inv("file_read", #"{"path":"notes.txt"}"#)]),
-            .toolCalls([inv("applescript", malformed)]),
+            .toolCalls([inv("computer_use", malformed)]),
         ])
-        surface.toolResults["applescript"] = AgentLoopToolExecution(
+        surface.toolResults["computer_use"] = AgentLoopToolExecution(
             result: ToolEnvelope.failure(
                 kind: .invalidArgs,
-                message: "missing required argument: task",
-                tool: "applescript"
+                message: "missing required argument: goal",
+                tool: "computer_use"
             )
         )
 
@@ -1813,28 +2182,28 @@ struct AgentToolLoopTests {
             hooks: surface.makeHooks()
         )
 
-        #expect(surface.executedCalls.map(\.name) == ["file_read", "applescript"])
+        #expect(surface.executedCalls.map(\.name) == ["file_read", "computer_use"])
         #expect(surface.emittedFinalTexts.isEmpty)
     }
 
     @Test func malformedDesktopRepeatRecoveryRejectsNearMisses() {
         let state = AgentTaskState()
         state.record(
-            name: "applescript",
-            argsJSON: #"{"task":"Open TextEdit"}"#,
+            name: "computer_use",
+            argsJSON: #"{"goal":"Open TextEdit"}"#,
             result: ToolEnvelope.success(
-                tool: "applescript",
-                result: ["summary": "Ran 1 script(s) successfully."]
+                tool: "computer_use",
+                result: ["summary": "Opened TextEdit."]
             )
         )
 
         let wrongField = inv(
-            "applescript",
-            #"{"_error":"invalid_tool_arguments","_tool":"applescript","_field":"content"}"#
+            "computer_use",
+            #"{"_error":"invalid_tool_arguments","_tool":"computer_use","_field":"content"}"#
         )
         let wrongToolEnvelope = inv(
-            "applescript",
-            #"{"_error":"invalid_tool_arguments","_tool":"computer_use","_field":"task"}"#
+            "computer_use",
+            #"{"_error":"invalid_tool_arguments","_tool":"browser_use","_field":"goal"}"#
         )
         let unrelatedTool = inv(
             "file_read",
@@ -1862,13 +2231,13 @@ struct AgentToolLoopTests {
 
         let emptySummaryState = AgentTaskState()
         emptySummaryState.record(
-            name: "applescript",
-            argsJSON: #"{"task":"Open TextEdit"}"#,
-            result: ToolEnvelope.success(tool: "applescript", result: ["summary": "  "])
+            name: "computer_use",
+            argsJSON: #"{"goal":"Open TextEdit"}"#,
+            result: ToolEnvelope.success(tool: "computer_use", result: ["summary": "  "])
         )
         let exactMalformed = inv(
-            "applescript",
-            #"{"_error":"invalid_tool_arguments","_tool":"applescript","_field":"task"}"#
+            "computer_use",
+            #"{"_error":"invalid_tool_arguments","_tool":"computer_use","_field":"goal"}"#
         )
         #expect(
             AgentToolLoop.completedDesktopSummaryBeforeMalformedRepeat(
@@ -1878,17 +2247,17 @@ struct AgentToolLoopTests {
         )
     }
 
-    @Test func malformedAppleScriptRepeatStillExecutesOnHeadlessSurface() async throws {
-        let malformed = #"{"_error":"invalid_tool_arguments","_tool":"applescript","_field":"task"}"#
+    @Test func malformedComputerUseRepeatStillExecutesOnHeadlessSurface() async throws {
+        let malformed = #"{"_error":"invalid_tool_arguments","_tool":"computer_use","_field":"goal"}"#
         let surface = ScriptedLoopSurface(steps: [
-            .toolCalls([inv("applescript", #"{"task":"Open TextEdit"}"#)]),
-            .toolCalls([inv("applescript", malformed)]),
+            .toolCalls([inv("computer_use", #"{"goal":"Open TextEdit"}"#)]),
+            .toolCalls([inv("computer_use", malformed)]),
             .finalResponse,
         ])
-        surface.toolResults["applescript"] = AgentLoopToolExecution(
+        surface.toolResults["computer_use"] = AgentLoopToolExecution(
             result: ToolEnvelope.success(
-                tool: "applescript",
-                result: ["summary": "Ran 1 script(s) successfully."]
+                tool: "computer_use",
+                result: ["summary": "Opened TextEdit."]
             )
         )
 
@@ -1899,8 +2268,16 @@ struct AgentToolLoopTests {
         )
 
         #expect(result == AgentToolLoop.RunResult(exit: .finalResponse, iterations: 3))
-        #expect(surface.executedCalls.map(\.name) == ["applescript", "applescript"])
+        #expect(surface.executedCalls.map(\.name) == ["computer_use", "computer_use"])
         #expect(surface.emittedFinalTexts.isEmpty)
+    }
+
+    @Test func removedDesktopToolNamesAreNotTerminalDesktopFailures() {
+        for name in ["applescript", "mac_query"] {
+            let envelope = ToolEnvelope.failure(
+                kind: .executionError, message: "failed", tool: name, retryable: false)
+            #expect(!AgentToolLoop.isTerminalDesktopSubagentFailure(toolName: name, result: envelope), "\(name)")
+        }
     }
 
     @Test func unrelatedNonretryableExecutionFailureKeepsExistingPivotBehavior() async throws {
@@ -1948,6 +2325,145 @@ struct AgentToolLoopTests {
         #expect(state.lastResultEnvelope == nil)
     }
 
+    @Test func serialInterceptCommitsEarlierOutcomesWithoutExecutingLaterCalls() async throws {
+        let surface = ScriptedLoopSurface(steps: [.toolCalls([
+            inv("first", callId: "call_first"),
+            inv("complete", #"{"summary":"done"}"#, callId: "call_complete"),
+            inv("never_runs", callId: "call_never"),
+        ])])
+        surface.toolResults["complete"] = AgentLoopToolExecution(
+            result: ToolEnvelope.success(tool: "complete", text: "done"), endRun: true
+        )
+        let result = try await AgentToolLoop.run(
+            policy: chatPolicy(), state: AgentTaskState(), hooks: surface.makeHooks()
+        )
+        #expect(result.exit == .endedBySurface)
+        #expect(surface.executedCalls.map(\.name) == ["first", "complete"])
+        #expect(surface.batchOutcomes.count == 1)
+        #expect(surface.batchOutcomes.first?.map(\.callId) == ["call_first"])
+    }
+
+    @Test func processedCallCancellationDoesNotExecuteLaterBatchWrites() async throws {
+        for limit in [0, 1, 2] {
+            let surface = ScriptedLoopSurface(steps: [
+                .toolCalls([inv("write_one"), inv("write_two"), inv("write_three")])
+            ])
+            var hooks = surface.makeHooks()
+            let serial = hooks.executeTool
+            hooks.executeBatch = { calls in
+                var results: [AgentLoopToolExecution] = []
+                for call in calls { results.append(await serial(call.invocation, call.callId)) }
+                return results
+            }
+            hooks.isCancelled = { surface.executedCalls.count >= limit }
+            AgentLoopEvaluator.applyProcessedCallCancellation(to: &hooks, after: limit)
+            let result = try await AgentToolLoop.run(
+                policy: chatPolicy(),
+                state: AgentTaskState(),
+                hooks: hooks
+            )
+            #expect(result.exit == .cancelled)
+            #expect(surface.executedCalls.map(\.name) == Array(["write_one", "write_two"].prefix(limit)))
+            #expect(surface.emittedToolRejectionTexts.isEmpty)
+        }
+    }
+
+    @Test func ordinaryEvalKeepsParallelDispatch() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("one"), inv("two")]), .finalResponse,
+        ])
+        var hooks = surface.makeHooks()
+        var batches = 0
+        hooks.executeBatch = { calls in
+            batches += 1
+            return calls.map {
+                AgentLoopToolExecution(result: ToolEnvelope.success(tool: $0.invocation.toolName, text: "ok"))
+            }
+        }
+        AgentLoopEvaluator.applyProcessedCallCancellation(to: &hooks, after: nil)
+        let result = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .finalResponse)
+        #expect(batches == 1)
+        #expect(surface.executedCalls.isEmpty)
+    }
+
+    @Test func nativeRejectedWriteStopsWithoutCreatingFileOrRunningSibling() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("file_write", #"{"path":"report.key","content":"hello"}"#), inv("never_runs")])
+        ])
+        var hooks = surface.makeHooks()
+        hooks.executeTool = { call, _ in
+            let result: String
+            do {
+                result = try await FileWriteTool(rootPath: root).execute(argumentsJSON: call.jsonArguments)
+            } catch {
+                Issue.record("Native fixture unexpectedly threw: \(error)")
+                return AgentLoopToolExecution(result: ToolEnvelope.fromError(error, tool: call.toolName), isError: true)
+            }
+            #expect(result.contains("\"kind\":\"rejected\""))
+            #expect(call.toolName == "file_write")
+            return AgentLoopToolExecution(result: result, isError: ToolEnvelope.isError(result))
+        }
+        let result = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .toolRejected)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("report.key").path))
+    }
+
+    @Test func iterationPreparationFollowsRecordedBatchAndPrecedesNextSnapshot() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("first"), inv("second")]), .finalResponse,
+        ])
+        var hooks = surface.makeHooks()
+        var crossings: [(builds: Int, batches: Int, results: Int)] = []
+        let build = hooks.buildMessages
+        hooks.buildMessages = { notices in
+            crossings.append((surface.builtNotices.count, surface.batchOutcomes.count,
+                              surface.batchOutcomes.last?.count ?? 0))
+            return try await build(notices)
+        }
+        let result = try await AgentToolLoop.run(
+            policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .finalResponse)
+        try #require(crossings.count == 2)
+        #expect(crossings[0].builds == 0 && crossings[0].batches == 0)
+        #expect(crossings[1].builds == 1 && crossings[1].batches == 1)
+        #expect(crossings[1].results == 2)
+    }
+
+    @Test func cancelledIterationPreparationNeverBuildsOrStartsAnotherRequest() async throws {
+        let surface = ScriptedLoopSurface(steps: [.finalResponse])
+        var hooks = surface.makeHooks()
+        hooks.buildMessages = { _ in
+            surface.cancelled = true
+            return AgentLoopIterationInput(messages: [])
+        }
+        let result = try await AgentToolLoop.run(
+            policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .cancelled)
+        #expect(surface.builtNotices.isEmpty)
+        #expect(surface.steps.count == 1)
+    }
+
+    @Test func failedIterationPreparationPreservesResultsAndDoesNotStartNextRequest() async throws {
+        enum Failure: Error { case summary }
+        let surface = ScriptedLoopSurface(steps: [.toolCalls([inv("read")]), .finalResponse])
+        var hooks = surface.makeHooks()
+        let build = hooks.buildMessages
+        hooks.buildMessages = { notices in
+            if !surface.batchOutcomes.isEmpty { throw Failure.summary }
+            return try await build(notices)
+        }
+        await #expect(throws: Failure.self) {
+            try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        }
+        #expect(surface.builtNotices.count == 1)
+        #expect(surface.batchOutcomes.count == 1)
+        #expect(surface.steps.count == 1)
+    }
+
     @Test func cancellationStopsBetweenToolCalls() async throws {
         let surface = ScriptedLoopSurface(steps: [
             .toolCalls([inv("first_tool"), inv("second_tool")])
@@ -1969,6 +2485,38 @@ struct AgentToolLoopTests {
         )
         #expect(result == AgentToolLoop.RunResult(exit: .cancelled, iterations: 1))
         #expect(surface.executedCalls.map(\.name) == ["first_tool"])
+        #expect(surface.emittedToolRejectionTexts.isEmpty)
+        #expect(surface.batchOutcomes.count == 1)
+        #expect(surface.batchOutcomes.first?.map(\.invocation.toolName) == ["first_tool"])
+    }
+
+    @Test func cancellationWinsOverAConcurrentDenialWithoutSyntheticText() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("approval_tool")])
+        ])
+        let baseHooks = surface.makeHooks()
+        var hooks = baseHooks
+        hooks.executeTool = { invocation, callId in
+            _ = await baseHooks.executeTool(invocation, callId)
+            surface.cancelled = true
+            return AgentLoopToolExecution(
+                result: ToolEnvelope.failure(
+                    kind: .userDenied,
+                    message: "cancelled approval",
+                    tool: invocation.toolName
+                ),
+                isError: true
+            )
+        }
+
+        let result = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: hooks
+        )
+
+        #expect(result == AgentToolLoop.RunResult(exit: .cancelled, iterations: 1))
+        #expect(surface.emittedToolRejectionTexts.isEmpty)
     }
 
     @Test func cancellationBeforeFirstIteration() async throws {
@@ -2150,6 +2698,7 @@ struct AgentToolLoopTests {
         // executed rows even on the rejection exit.
         #expect(surface.batchOutcomes.count == 1)
         #expect(surface.batchOutcomes[0].map(\.wasError) == [false, true])
+        #expect(surface.emittedToolRejectionTexts == ["no"])
     }
 
     @Test func batchExecutorDedupesDuplicateReadSiblingsWithinOneBatch() async throws {
@@ -2712,6 +3261,64 @@ struct AgentToolLoopParallelBatchTests {
         #expect(completion.first == "c3")
     }
 
+    @Test func workflowDraftCallsRunInModelOrder() async {
+        // A reply that lays out the draft, writes a step, and tests: the
+        // patch is slow, yet the step and the test still wait for it. A
+        // lookup beside them overlaps freely.
+        let recorder = CompletionRecorder()
+        func call(_ tool: String, _ arguments: String, _ id: String) -> (
+            invocation: ServiceToolInvocation, callId: String
+        ) {
+            (ServiceToolInvocation(toolName: tool, jsonArguments: arguments, toolCallId: nil), id)
+        }
+        let calls = [
+            call("workflow_draft", #"{"action":"patch","ops":[]}"#, "patch"),
+            call("workflow_draft", #"{"action":"node","id":"a"}"#, "node"),
+            call("workflow_test", #"{"input":{}}"#, "test"),
+            call("workflow_discover", #"{"action":"apps"}"#, "lookup"),
+        ]
+        let executions = await AgentToolLoop.runBatchInParallel(calls) { _, callId in
+            if callId == "patch" { try? await Task.sleep(nanoseconds: 100 * 1_000_000) }
+            await recorder.record(callId)
+            return "ran:\(callId)"
+        }
+        #expect(executions.map(\.result) == ["ran:patch", "ran:node", "ran:test", "ran:lookup"])
+        let completion = await recorder.order
+        #expect(completion == ["lookup", "patch", "node", "test"])
+        #expect(
+            AgentToolLoop.serializationKey(for: calls[0].invocation)
+                == AgentToolLoop.serializationKey(for: calls[2].invocation))
+        #expect(AgentToolLoop.serializationKey(for: calls[3].invocation) == nil)
+    }
+
+    @Test func agentDatabaseCallsRunInModelOrder() async {
+        // A reply that saves a view and queries it in the same step: the
+        // define is slow, yet the query still waits for it. A lookup
+        // beside them overlaps freely.
+        let recorder = CompletionRecorder()
+        func call(_ tool: String, _ arguments: String, _ id: String) -> (
+            invocation: ServiceToolInvocation, callId: String
+        ) {
+            (ServiceToolInvocation(toolName: tool, jsonArguments: arguments, toolCallId: nil), id)
+        }
+        let calls = [
+            call("db_define_view", #"{"name":"v","sql":"SELECT 1"}"#, "define"),
+            call("db_query", #"{"sql":"SELECT * FROM v"}"#, "query"),
+            call("web_search", #"{"query":"x"}"#, "lookup"),
+        ]
+        let executions = await AgentToolLoop.runBatchInParallel(calls) { _, callId in
+            if callId == "define" { try? await Task.sleep(nanoseconds: 100 * 1_000_000) }
+            await recorder.record(callId)
+            return "ran:\(callId)"
+        }
+        #expect(executions.map(\.result) == ["ran:define", "ran:query", "ran:lookup"])
+        #expect(await recorder.order == ["lookup", "define", "query"])
+        for name in SystemPromptComposer.agentDBToolNames {
+            let invocation = ServiceToolInvocation(toolName: name, jsonArguments: "{}", toolCallId: nil)
+            #expect(AgentToolLoop.serializationKey(for: invocation) == "agent-db", "\(name)")
+        }
+    }
+
     @Test func pathSerializationKeyNormalizesEquivalentPaths() {
         let write = ServiceToolInvocation(
             toolName: "file_write",
@@ -2772,7 +3379,7 @@ struct AgentToolLoopParallelBatchTests {
 
     @Test func batchBindsSharedBatchIdForUndoGrouping() async {
         // Multi-call batches bind one `ChatExecutionContext.currentBatchId`
-        // for the whole wave so the file-operation log can group them.
+        // for the whole wave so its tool calls can be correlated.
         actor BatchIds {
             private(set) var ids: [UUID?] = []
             func record(_ id: UUID?) { ids.append(id) }
@@ -2798,26 +3405,66 @@ struct AgentToolLoopParallelBatchTests {
 @MainActor
 struct AgentLoopOverBudgetTests {
 
-    @Test func overBudgetEndsRunBeforeModelStep() async throws {
-        // `buildMessages` reporting a hard overflow must end the run with
-        // the distinct `.overBudget` exit WITHOUT a model step or any
-        // tool execution — the request is doomed, don't send it.
+    @Test("second chat turn reaches runtime when protected history exceeds an estimated window")
+    func secondTurnEstimateDoesNotRefuse() async throws {
+        // Same shared builder/driver as ChatView, without model or network I/O.
+        // A small fallback/provider window permits question 1, then the first
+        // answer pushes question 2 over the heuristic history allowance.
+        let manager = AgentLoopBudget.makeBudgetManager(
+            contextWindow: 4_096, systemPromptChars: 800,
+            toolTokens: 0, maxResponseTokens: nil)
+        let first = [
+            ChatMessage(role: "system", content: String(repeating: "s", count: 800)),
+            ChatMessage(role: "user", content: "Hello"),
+        ]
+        let second = first + [
+            ChatMessage(role: "assistant", content: String(repeating: "answer ", count: 1_500)),
+            ChatMessage(role: "user", content: "Explain that further"),
+        ]
+        for (index, messages) in [first, second].enumerated() {
+            let surface = ScriptedLoopSurface(steps: [.finalResponse])
+            var hooks = surface.makeHooks()
+            hooks.buildMessages = { notices in
+                let input = AgentLoopBudget.composeIterationMessages(
+                    messages, notices: notices, manager: manager,
+                    watermark: CompactionWatermark())
+                #expect(input.overBudget == (index == 1))
+                #expect(input.messages.count == messages.count)
+                return input
+            }
+            let result = try await AgentToolLoop.run(
+                policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+            #expect(result.exit == .finalResponse)
+            #expect(surface.steps.isEmpty, "turn \(index + 1) must reach the runtime")
+        }
+    }
+
+    @Test func overBudgetEstimateStillRunsModelAndTools() async throws {
         let surface = ScriptedLoopSurface(steps: [
-            .toolCalls([inv("never_runs")])
+            .toolCalls([inv("runs")]), .finalResponse,
         ])
         surface.overBudget = true
-
         let result = try await AgentToolLoop.run(
-            policy: chatPolicy(),
-            state: AgentTaskState(),
-            hooks: surface.makeHooks()
-        )
+            policy: chatPolicy(), state: AgentTaskState(), hooks: surface.makeHooks())
+        #expect(result.exit == .finalResponse)
+        #expect(result.iterations == 2)
+        #expect(surface.executedCalls.count == 1)
+        #expect(surface.steps.isEmpty)
+    }
 
-        #expect(result.exit == .overBudget)
-        #expect(result.iterations == 0)
-        #expect(surface.executedCalls.isEmpty)
-        // The scripted model step was never consumed.
-        #expect(surface.steps.count == 1)
+    @Test func runtimeContextErrorPropagatesDespiteEstimate() async throws {
+        enum RuntimeError: Error { case contextLimit }
+        let surface = ScriptedLoopSurface(steps: [])
+        surface.overBudget = true
+        var hooks = surface.makeHooks()
+        hooks.modelStep = { _, _ in throw RuntimeError.contextLimit }
+        do {
+            _ = try await AgentToolLoop.run(
+                policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+            Issue.record("runtime context error must propagate")
+        } catch RuntimeError.contextLimit {
+            // Real backend errors remain authoritative.
+        }
     }
 
     @Test func composeIterationMessagesReportsHardOverflow() {
@@ -2946,7 +3593,7 @@ struct AgentLoopTodoStalenessTests {
 
 @MainActor
 struct AgentLoopAdvisoryTodoCompletionTests {
-    @Test func staleSessionTodoCompleteRejectionRecoversToOrdinaryFinal() async throws {
+    @Test func staleSessionTodoCompleteClosesAsOrdinaryCompletion() async throws {
         let sessionId = UUID().uuidString
         let surface = ScriptedLoopSurface(steps: [
             .toolCalls([
@@ -2955,7 +3602,6 @@ struct AgentLoopAdvisoryTodoCompletionTests {
                     #"{"summary":"STALE_TODO_FOLLOWUP_OK - verified as the requested exact follow-up."}"#
                 )
             ]),
-            .finalResponse,
         ])
 
         let result = try await ChatExecutionContext.$currentSessionId.withValue(sessionId) {
@@ -2988,11 +3634,15 @@ struct AgentLoopAdvisoryTodoCompletionTests {
         }
         await AgentTodoStore.shared.clear(for: sessionId)
 
+        // This unit surface does not install ChatView's successful-complete
+        // intercept, so the driver receives the success result and performs
+        // one ordinary final-response step. Production Chat and the evaluator
+        // intercept the same success envelope and end immediately.
         #expect(result == AgentToolLoop.RunResult(exit: .finalResponse, iterations: 2))
         #expect(surface.executedCalls.map(\.name) == ["complete"])
         let completeResult = try #require(surface.batchOutcomes.first?.first?.result)
-        #expect(ToolEnvelope.isError(completeResult))
-        #expect(AgentToolLoop.isStaleSessionTodoCompleteResult(completeResult))
+        #expect(ToolEnvelope.isSuccess(completeResult))
+        #expect(completeResult.contains("\"outcome\":\"completed\""))
         #expect(surface.steps.isEmpty)
     }
 
@@ -3090,4 +3740,48 @@ struct CompactionWatermarkIdentityTests {
         watermark.validate(against: [ChatMessage(role: "user", content: "stable")])
         #expect(watermark.droppedCount == 1)
     }
+
+    /// Ornith research run (2026-09-06): the Web Researcher's schema had no
+    /// file tool, so "Let me write the markdown file…" could never become a
+    /// call, and the bare nudge told the model to emit that call anyway. The
+    /// nudge names the tools that exist and says what to do when the needed
+    /// one is absent. Fails before the change (the notice never named a tool).
+    @MainActor @Test func announceOnlyNoticeClassifiesExposedLoadableAndWorkspaceBlockedTools() async throws {
+        let surface = ScriptedLoopSurface(steps: [.announcedToolCall, .finalResponse])
+        var hooks = surface.makeHooks()
+        hooks.announcedToolCallRecovery = {
+            AgentToolLoop.AnnouncedToolCallRecovery(
+                exposed: ["web_search", "search_and_extract", "share_artifact"],
+                loadable: ["get_current_time"],
+                loaderName: "capabilities",
+                workspaceBlocked: ["file_write", "file_read"]
+            )
+        }
+        _ = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        let notice = surface.builtNotices.flatMap { $0 }.first { $0.contains("described a tool call but did not actually emit one") }
+        let text = try #require(notice)
+        #expect(text.contains("call right now in this chat are: search_and_extract, share_artifact, web_search."))
+        #expect(text.contains("not loaded yet; call capabilities with ids [\"tool/<name>\"] first, then emit the call: get_current_time."))
+        #expect(text.contains("file_read, file_write need a workspace attached to THIS chat and there is none"))
+        #expect(text.contains("attach a folder via the Folder chip"))
+        #expect(text.contains("(share_artifact can carry it)."))
+        #expect(!text.contains("get_current_time need a workspace"))
+
+        // Without a classification the notice is the bare nudge (no fabricated list).
+        let bare = ScriptedLoopSurface(steps: [.announcedToolCall, .finalResponse])
+        _ = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: bare.makeHooks())
+        let bareNotice = try #require(bare.builtNotices.flatMap { $0 }.first { $0.contains("described a tool call") })
+        #expect(!bareNotice.contains("call right now in this chat"))
+        #expect(!bareNotice.contains("need a workspace attached"))
+        #expect(AgentToolLoop.announcedToolCallNotice(recovery: .init()) == AgentToolLoop.announcedToolCallNotice)
+
+        // Nothing blocked, nothing loadable: only the exposed list and the generic tail.
+        let onlyExposed = AgentToolLoop.announcedToolCallNotice(
+            recovery: .init(exposed: ["web_search"]))
+        #expect(onlyExposed.contains("call right now in this chat are: web_search."))
+        #expect(!onlyExposed.contains("not loaded yet"))
+        #expect(!onlyExposed.contains("need a workspace attached"))
+        #expect(onlyExposed.contains("say plainly that you cannot do it in this chat"))
+    }
+
 }

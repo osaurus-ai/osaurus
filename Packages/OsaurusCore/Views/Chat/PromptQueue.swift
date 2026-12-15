@@ -34,11 +34,19 @@ import SwiftUI
 public enum PromptItem: Identifiable {
     case secret(SecretPromptState)
     case clarify(ClarifyPromptState)
+    case workflowDialog(WorkflowDialogPromptState)
+    case workflowSave(WorkflowSavePromptState)
+    case ownerApproval(OwnerApprovalPromptState)
+    case delegationReview(DelegationReviewPromptState)
 
     nonisolated public var id: ObjectIdentifier {
         switch self {
         case .secret(let s): return ObjectIdentifier(s)
         case .clarify(let c): return ObjectIdentifier(c)
+        case .workflowDialog(let w): return ObjectIdentifier(w)
+        case .workflowSave(let w): return ObjectIdentifier(w)
+        case .ownerApproval(let o): return ObjectIdentifier(o)
+        case .delegationReview(let d): return ObjectIdentifier(d)
         }
     }
 
@@ -52,6 +60,10 @@ public enum PromptItem: Identifiable {
             return true
         case .clarify:
             return false
+        case .workflowDialog(let w):
+            return w.hasSecretField
+        case .workflowSave, .ownerApproval, .delegationReview:
+            return false
         }
     }
 
@@ -63,6 +75,9 @@ public enum PromptItem: Identifiable {
         switch self {
         case .secret(let s): s.cancel()
         case .clarify(let c): c.cancel()
+        case .ownerApproval(let o): o.abandon()
+        case .delegationReview(let d): d.abandon()
+        case .workflowDialog, .workflowSave: break
         }
     }
 
@@ -75,6 +90,10 @@ public enum PromptItem: Identifiable {
         switch self {
         case .secret(let s): s.cancel()
         case .clarify(let c): c.cancelByUser()
+        case .workflowDialog(let w): w.dismiss()
+        case .workflowSave(let w): w.cancel()
+        case .ownerApproval(let o): o.answer(.denied)
+        case .delegationReview(let d): d.decline()
         }
     }
 }
@@ -86,8 +105,17 @@ public final class PromptQueue: ObservableObject {
     @Published public private(set) var current: PromptItem?
 
     /// Pending prompts, oldest first. Hidden behind the queue's API so
-    /// callers can't accidentally bypass `current`.
-    private var pending: [PromptItem] = []
+    /// callers can't accidentally bypass `current`. Published so the card
+    /// on screen can say how many more are waiting.
+    @Published private var pending: [PromptItem] = []
+
+    /// Clarify questions waiting behind the one on screen.
+    public var pendingClarifyCount: Int {
+        pending.reduce(0) { count, item in
+            if case .clarify = item { return count + 1 }
+            return count
+        }
+    }
 
     public init() {}
 
@@ -109,6 +137,25 @@ public final class PromptQueue: ObservableObject {
             current = nil
         } else {
             current = pending.removeFirst()
+        }
+    }
+
+    /// Drop prompts resolved elsewhere (another window, the workflow tab,
+    /// a relay client) without cancelling them.
+    public func remove(where shouldRemove: (PromptItem) -> Bool) {
+        pending.removeAll(where: shouldRemove)
+        if let cur = current, shouldRemove(cur) { advance() }
+    }
+
+    public var all: [PromptItem] { (current.map { [$0] } ?? []) + pending }
+
+    /// Cancel and drop specific prompts, leaving the rest queued.
+    public func dismiss(_ ids: Set<ObjectIdentifier>) {
+        for item in pending where ids.contains(item.id) { item.cancel() }
+        pending.removeAll { ids.contains($0.id) }
+        if let cur = current, ids.contains(cur.id) {
+            cur.cancel()
+            advance()
         }
     }
 
@@ -143,6 +190,9 @@ public final class ClarifyPromptState: ObservableObject {
     public let question: String
     public let options: [String]
     public let allowMultiple: Bool
+    /// When the asker stops waiting (a harness's tool-call timeout); the
+    /// card says so.
+    public let expiresAt: Date?
 
     private let onSubmit: (String) -> Void
     private let onCancel: () -> Void
@@ -153,12 +203,14 @@ public final class ClarifyPromptState: ObservableObject {
         question: String,
         options: [String] = [],
         allowMultiple: Bool = false,
+        expiresAt: Date? = nil,
         onSubmit: @escaping (String) -> Void,
         onCancel: @escaping () -> Void = {},
         onUserCancel: @escaping () -> Void = {}
     ) {
         self.question = question
         self.options = options
+        self.expiresAt = expiresAt
         // `allowMultiple` only makes sense alongside options; collapse
         // it defensively so callers can't end up with a single-tap chip
         // strip that pretends it accepts multi-select.

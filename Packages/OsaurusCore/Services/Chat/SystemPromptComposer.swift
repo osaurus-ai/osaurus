@@ -63,24 +63,18 @@ public struct SystemPromptComposer: Sendable {
         append(.static(id: PromptSectionID.persona, label: L("Persona"), content: effective))
     }
 
-    // MARK: - Memory Assembly
-
-    /// Assemble the memory snippet for an agent. Returns `nil` when memory
-    /// is disabled, blank, or empty after trimming. Centralised so chat,
-    /// work, and HTTP paths all produce the same output.
-    static func assembleMemorySection(
-        agentId: String,
-        query: String? = nil
-    ) async -> String? {
-        let config = MemoryConfigurationStore.load()
-        let trimmedQuery = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let assembled = await MemoryContextAssembler.assembleContext(
-            agentId: agentId,
-            config: config,
-            query: trimmedQuery
-        )
-        let trimmed = assembled.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : assembled
+    /// Replace the persona section in place (same position, same
+    /// cacheability). No-op when the rendered content is unchanged, so a
+    /// reconcile pass that agrees with the preview leaves the prefix bytes
+    /// untouched. Appends when no persona section exists yet.
+    mutating func replacePersona(systemPrompt: String) {
+        let effective = SystemPromptTemplates.effectivePersona(systemPrompt)
+        guard let index = sections.firstIndex(where: { $0.id == PromptSectionID.persona }) else {
+            append(.static(id: PromptSectionID.persona, label: L("Persona"), content: effective))
+            return
+        }
+        guard sections[index].content != effective else { return }
+        sections[index] = .static(id: PromptSectionID.persona, label: L("Persona"), content: effective)
     }
 
     // MARK: - High-Level API
@@ -166,7 +160,9 @@ public struct SystemPromptComposer: Sendable {
             frozenToolSpecs: request.frozenToolSpecs,
             frozenManifest: request.frozenManifest,
             frozenSoul: request.frozenSoul,
-            trace: trace
+            trace: trace,
+            recallsMemory: request.recallsMemory,
+            forceCodeOnlyWorkspace: request.forceCodeOnlyWorkspace
         )
         trace?.mark("compose_context_done")
         return result
@@ -210,8 +206,11 @@ public struct SystemPromptComposer: Sendable {
         frozenToolSpecs: [Tool]? = nil,
         frozenManifest: String? = nil,
         frozenSoul: String? = nil,
-        trace: TTFTTrace? = nil
+        trace: TTFTTrace? = nil,
+        recallsMemory: Bool = true,
+        forceCodeOnlyWorkspace: Bool = false
     ) async -> ComposedContext {
+        let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
         var comp = composer
         // Memory and SOUL are independent — overlap their reads. Memory
         // does DB work; SOUL is a tiny file read; running them in
@@ -220,6 +219,7 @@ public struct SystemPromptComposer: Sendable {
             snapshot: snapshot,
             agentId: agentId,
             query: query,
+            recallsMemory: recallsMemory,
             trace: trace
         )
         async let soulAsync = resolveSoul(
@@ -239,7 +239,14 @@ public struct SystemPromptComposer: Sendable {
             frozenAlwaysLoadedNames: frozenAlwaysLoadedNames,
             frozenToolSpecs: frozenToolSpecs,
             frozenManifest: frozenManifest,
-            trace: trace
+            trace: trace,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
+        )
+        reconcileOrchestratorAddendum(
+            composer: &comp,
+            snapshot: snapshot,
+            executionMode: executionMode,
+            toolset: toolset
         )
         appendGatedSections(
             composer: &comp,
@@ -248,7 +255,8 @@ public struct SystemPromptComposer: Sendable {
             agentId: agentId,
             executionMode: executionMode,
             soulSection: soulSection,
-            trace: trace
+            trace: trace,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
         )
         comp.applyExperimentAblation()
         let manifest = comp.manifest()
@@ -262,7 +270,7 @@ public struct SystemPromptComposer: Sendable {
             let window = ContextSizeResolver.resolve(modelId: snapshot.model)
             let toolTokens = ToolRegistry.shared.totalEstimatedTokens(for: toolset.tools)
             // `source=` is the bound session source, the input every
-            // source-scoped gate (channel publish tool, Channel Destinations)
+            // source-scoped gate (channel publish tool, Where It Can Post)
             // resolves against. Logging it makes warmup/send parity directly
             // readable: two banners for one session must show the same source
             // and the same staticPrefixHash, and `source=nil` on any live
@@ -323,8 +331,35 @@ public struct SystemPromptComposer: Sendable {
             staticPrefix: manifest.staticPrefixContent,
             contextDisable: toolset.contextDisable,
             enabledManifest: toolset.enabledManifest,
-            soul: soulSection
+            soul: soulSection,
+            codeOnlyWorkspace: !toolset.effectiveToolsOff
+                && isCodeOnlyAutoWorkspace(
+                    toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
         )
+    }
+
+    /// True when a request composes the lean code-only workspace surface:
+    /// auto tool mode, a host folder, and a code-only classification (or
+    /// the agent's Code Mode).
+    static func isCodeOnlyAutoWorkspace(
+        toolMode: ToolSelectionMode,
+        executionMode: ExecutionMode,
+        force: Bool
+    ) -> Bool {
+        guard toolMode != .manual, case .hostFolder(let folder) = executionMode else { return false }
+        return folder.isCodeOnlyWorkspace || force
+    }
+
+    /// True when a sandbox run is in Code Mode (auto tool mode only). There
+    /// is no folder to classify, so only the agent's setting or a forced
+    /// delegation turns it on, and only the web tools are deferred:
+    /// `share_artifact` is how a sandbox deliverable reaches the user.
+    static func isCodeModeSandbox(
+        toolMode: ToolSelectionMode,
+        executionMode: ExecutionMode,
+        force: Bool
+    ) -> Bool {
+        force && toolMode != .manual && executionMode.usesSandboxTools
     }
 
     /// Per-turn memory snippet, or nil when memory is disabled (either
@@ -332,135 +367,35 @@ public struct SystemPromptComposer: Sendable {
     /// query through so retrieval can rank pinned, episode, and
     /// transcript memory. The memory block is injected into the user message
     /// instead of the system prompt, so query-specific recall does not
-    /// destabilize the static system/tool cache prefix.
+    /// destabilize the static system/tool cache prefix. Nil for a
+    /// host-authored turn (`recallsMemory == false`), which has no user query.
     @MainActor
     private static func resolveMemory(
         snapshot: AgentConfigSnapshot,
         agentId: UUID,
         query: String,
+        recallsMemory: Bool,
         trace: TTFTTrace?
     ) async -> String? {
+        guard recallsMemory else { return nil }
         let window = ContextSizeResolver.resolve(modelId: snapshot.model)
         // Tiny-context models can't spare room for memory at all — hard skip
         // for both lanes, regardless of project sharing.
         guard !window.sizeClass.disablesMemory else { return nil }
         trace?.mark("memory_start")
         // The agent's own memory lane still honors the agent's toggle. The
-        // project lane (below) is assembled even when the agent has memory
-        // off: every chat in a project recalls the project's shared memory.
-        // `appendProjectMemory` enforces the global memory switch.
-        let section =
-            snapshot.memoryDisabled
-            ? nil
-            : await assembleMemorySection(agentId: agentId.uuidString, query: query)
-        let merged = await appendProjectMemory(
-            to: section, projectId: snapshot.projectId, query: query)
-        trace?.mark("memory_done")
-        return merged
-    }
-
-    /// Second recall lane for project chats: assemble the `project:<id>`
-    /// namespace and append it under its own header. Non-project chats
-    /// (`projectId == nil`) return `agentSection` untouched — the agent
-    /// memory pipeline is byte-identical with or without this feature.
-    ///
-    /// Budgeting is agent-first: the project lane gets whatever the agent
-    /// lane left of the per-message budget, floored at a quarter of it so
-    /// a memory-heavy agent can't starve project recall entirely. Combined
-    /// output therefore never exceeds ~1.25x the configured budget.
-    private static func appendProjectMemory(
-        to agentSection: String?,
-        projectId: UUID?,
-        query: String
-    ) async -> String? {
-        guard let projectId else { return agentSection }
-        let config = MemoryConfigurationStore.load()
-        guard config.enabled else { return agentSection }
-
-        let namespaceKey = MemoryNamespace.project(projectId).key
-        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let budget = config.memoryBudgetTokens
-        let agentTokens = (agentSection?.count ?? 0) / MemoryConfiguration.charsPerToken
-        let projectBudget = max(budget / 4, budget - agentTokens)
-
-        // Curated lane: distilled episodes / pinned facts (may be empty
-        // until the background distillation has run).
-        let curated = await MemoryContextAssembler.assembleContext(
-            agentId: namespaceKey,
-            config: config,
-            query: trimmedQuery,
-            budgetTokensOverride: projectBudget,
-            includeGlobalBlocks: false
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // Immediate lane: raw transcript turns mirrored on write, so a fact
-        // stated seconds ago is recallable before any distillation. Only
-        // meaningful with a query to retrieve against. Deduped against the
-        // curated lane so a fact that's already been distilled isn't echoed.
-        let curatedTokens = curated.split(separator: "\n").map {
-            TextSimilarity.tokenize(String($0).trimmingCharacters(in: .whitespaces))
-        }
-        var transcriptLines: [String] = []
-        if !trimmedQuery.isEmpty {
-            let hits = await MemorySearchService.shared.searchTranscript(
-                query: trimmedQuery, agentId: namespaceKey, topK: 4
+        // project lane is assembled even when the agent has memory off:
+        // every chat in a project recalls the project's shared memory.
+        let recall = await MemoryCoordinator.shared.recall(
+            MemoryRecallRequest(
+                agentId: agentId.uuidString,
+                query: query,
+                projectId: snapshot.projectId,
+                includeAgentLane: !snapshot.memoryDisabled
             )
-            for hit in hits {
-                let text = hit.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard text.count > 3 else { continue }
-                let clipped = text.count > 220 ? String(text.prefix(220)) + "…" : text
-                let tokens = TextSimilarity.tokenize(clipped)
-                let alreadyCurated = curatedTokens.contains {
-                    TextSimilarity.jaccardTokenized($0, tokens) > 0.85
-                }
-                if !alreadyCurated { transcriptLines.append("- \(clipped)") }
-            }
-        }
-
-        var parts: [String] = []
-        if !curated.isEmpty { parts.append(curated) }
-        if !transcriptLines.isEmpty {
-            parts.append("## Recent project notes\n" + transcriptLines.joined(separator: "\n"))
-        }
-        let trimmed = parts.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return agentSection }
-
-        // Dedupe against the agent lane. Exact match catches the same
-        // agent's dual-written distillates (literal copies); the Jaccard
-        // pass additionally drops near-identical phrasings of the same
-        // fact distilled from different sessions. The 0.85 threshold is
-        // deliberately much stricter than the 0.6 the pinned-fact store
-        // uses: a fact from ANOTHER agent that merely resembles one of
-        // this agent's lines is real information and must survive —
-        // only virtually-verbatim repeats are suppressed.
-        let agentLineTexts = (agentSection ?? "").split(separator: "\n").map {
-            $0.trimmingCharacters(in: .whitespaces)
-        }.filter { !$0.isEmpty }
-        let agentLines = Set(agentLineTexts)
-        let agentLineTokens = agentLineTexts.map { TextSimilarity.tokenize($0) }
-        let freshLines = trimmed.split(separator: "\n").filter { line in
-            let t = line.trimmingCharacters(in: .whitespaces)
-            if t.isEmpty || t.hasPrefix("#") { return true }
-            if agentLines.contains(t) { return false }
-            let tokens = TextSimilarity.tokenize(t)
-            return !agentLineTokens.contains {
-                TextSimilarity.jaccardTokenized($0, tokens) > 0.85
-            }
-        }
-        // Headers survive the filter unconditionally, so require at least
-        // one real content line before paying for the block at all.
-        let hasContent = freshLines.contains { line in
-            let t = line.trimmingCharacters(in: .whitespaces)
-            return !t.isEmpty && !t.hasPrefix("#")
-        }
-        guard hasContent else { return agentSection }
-        let fresh = freshLines.joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !fresh.isEmpty else { return agentSection }
-
-        let projectBlock = "## Shared project memory\n\n\(fresh)"
-        guard let agentSection, !agentSection.isEmpty else { return projectBlock }
-        return agentSection + "\n\n" + projectBlock
+        )
+        trace?.mark("memory_done")
+        return recall.text
     }
 
     // MARK: - SOUL Assembly
@@ -499,17 +434,21 @@ public struct SystemPromptComposer: Sendable {
     /// (`composePreviewContext`) is itself sync; the async `resolveSoul`
     /// wrapper just adds trace marks. Errors are swallowed and logged —
     /// a missing/corrupt SOUL must never block compose.
-    private static func loadSoulContent(linuxName: String, maxBytes: Int = soulMaxBytes) -> String? {
-        let url = OsaurusPaths.containerAgentDir(linuxName)
-            .appendingPathComponent("SOUL.md", isDirectory: false)
+    static func loadSoulContent(linuxName: String, maxBytes: Int = soulMaxBytes) -> String? {
+        let home = OsaurusPaths.containerAgentDir(linuxName)
+        let url = home.appendingPathComponent("SOUL.md", isDirectory: false)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let raw: String
-        do {
-            raw = try String(contentsOf: url, encoding: .utf8)
-        } catch {
-            debugLog("[Soul] read failed for \(url.path): \(error.localizedDescription)")
+        // The guest controls this file: a symlink (to a host file or
+        // another agent's home) must never be followed into the prompt.
+        // One byte past the budget is enough for `capSoulContent` to see
+        // the overflow; a split trailing UTF-8 sequence decodes to U+FFFD
+        // and falls past the line-boundary cut.
+        guard let data = SandboxAgentPathScope.readContained(url, within: home, maxBytes: maxBytes + 1)
+        else {
+            debugLog("[Soul] refused or unreadable: \(url.path)")
             return nil
         }
+        let raw = String(decoding: data, as: UTF8.self)
         let capped = capSoulContent(raw, maxBytes: maxBytes)
         let trimmed = capped.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
@@ -619,16 +558,14 @@ public struct SystemPromptComposer: Sendable {
         snapshot: AgentConfigSnapshot
     ) -> (
         agents: [UUID],
-        models: [String],
-        notes: [String: String],
-        launcherModelOverride: String?
+        launcherModelOverride: String?,
+        workspaceAgents: [WorkspaceAgentRef]
     ) {
         if let frozen = snapshot.spawnConfiguration {
             return (
                 agents: frozen.agentIDs,
-                models: frozen.modelNames,
-                notes: frozen.modelNotes,
-                launcherModelOverride: frozen.launcherModelOverride
+                launcherModelOverride: frozen.launcherModelOverride,
+                workspaceAgents: frozen.workspaceAgents
             )
         }
         let config = SubagentConfigurationStore.snapshot()
@@ -641,18 +578,17 @@ public struct SystemPromptComposer: Sendable {
                 perAgentEnabled: snapshot.spawnDelegationEnabled,
                 perAgentTargets: snapshot.spawnableAgentIDs
             ),
-            models: SubagentToolVisibility.effectiveSpawnableModels(
-                isDefault: isDefault,
-                config: config,
-                perAgentEnabled: snapshot.spawnDelegationEnabled,
-                perAgentModelTargets: snapshot.spawnableModelNames
-            ),
-            notes: isDefault ? config.spawnableModelNotes : snapshot.spawnableModelNotes,
             launcherModelOverride: SubagentToolVisibility.effectiveSubagentModel(
                 capabilityId: SubagentCapabilityRegistry.spawn.id,
                 isDefault: isDefault,
                 config: config,
                 settings: settings
+            ),
+            workspaceAgents: SubagentToolVisibility.effectiveSpawnableWorkspaceAgents(
+                isDefault: isDefault,
+                config: config,
+                perAgentEnabled: snapshot.spawnDelegationEnabled,
+                perAgentTargets: snapshot.spawnableWorkspaceAgents
             )
         )
     }
@@ -666,7 +602,8 @@ public struct SystemPromptComposer: Sendable {
         frozenAlwaysLoadedNames: LoadedTools?,
         frozenToolSpecs: [Tool]?,
         frozenManifest: String? = nil,
-        trace: TTFTTrace?
+        trace: TTFTTrace?,
+        forceCodeOnlyWorkspace: Bool = false
     ) async -> ResolvedToolset {
         // Auto-disable for small-context models (Foundation et al.).
         // OR into the agent's flags so every downstream gate (preflight,
@@ -697,9 +634,8 @@ public struct SystemPromptComposer: Sendable {
             ? .empty
             : await SpawnDescriptors.resolveForRequest(
                 agentIDs: configuredSpawn.agents,
-                modelNames: configuredSpawn.models,
-                modelNotes: configuredSpawn.notes,
-                launcherModelOverride: configuredSpawn.launcherModelOverride
+                launcherModelOverride: configuredSpawn.launcherModelOverride,
+                workspaceAgents: configuredSpawn.workspaceAgents
             )
 
         trace?.mark("resolve_tools_start")
@@ -710,7 +646,8 @@ public struct SystemPromptComposer: Sendable {
             additionalToolNames: additionalToolNames,
             frozenAlwaysLoadedNames: frozenAlwaysLoadedNames,
             frozenToolSpecs: frozenToolSpecs,
-            spawnTargets: spawnTargets
+            spawnTargets: spawnTargets,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
         )
         trace?.mark("resolve_tools_done")
         let alwaysLoadedNames = resolveAlwaysLoadedNames(
@@ -731,7 +668,7 @@ public struct SystemPromptComposer: Sendable {
 
         return ResolvedToolset(
             tools: resolvedTools,
-            sessionBaselineTools: resolvedTools,
+            sessionBaselineTools: frozenToolSpecs ?? resolvedTools,
             enabledManifest: enabledManifest,
             alwaysLoadedNames: alwaysLoadedNames,
             spawnTargets: spawnTargets,
@@ -767,7 +704,19 @@ public struct SystemPromptComposer: Sendable {
         trace: TTFTTrace?
     ) -> String? {
         let schemaNames = Set(tools.map(\.function.name))
-        guard snapshot.toolMode == .auto, !executionMode.usesHostFolderTools, !effectiveToolsOff,
+        // No `usesHostFolderTools` condition here. PR #2300 excluded folder
+        // mode with the one-line rationale "host-folder agents retain their
+        // workspace-only prompt" — but this guard doesn't trim folder-redundant
+        // entries, it deletes the ENTIRE manifest, MCP and plugin ids included.
+        // A custom agent set up for "research the web and save files to my
+        // folder" — folder attached, MCP servers connected — composed a prompt
+        // with zero mention that any of its capabilities existed; the model's
+        // only route was a blind `capabilities` search it had no reason to
+        // issue with the right terms (reported live: agents "can't find"
+        // connected Exa/fetch MCP tools). The `capabilities` gateway is
+        // already in the folder-mode schema and loads work in folder mode;
+        // the model just was never told what to load.
+        guard snapshot.toolMode == .auto, !effectiveToolsOff,
             let capabilityNames = capabilityToolNames(inSchema: schemaNames),
             schemaNames.contains(capabilityNames.load)
         else { return nil }
@@ -781,17 +730,17 @@ public struct SystemPromptComposer: Sendable {
             trace?.set("enabledManifestSource", "frozen")
             return frozenManifest
         }
+        let skillsOn = snapshot.skillsEnabled
         let groups = deriveEnabledManifest(
             agentId: agentId,
-            includeAgentChannelTools: false
+            includeAgentChannelTools: false,
+            skillRecency: skillsOn ? SkillUsageStore.shared.lastUsed(by: agentId) : [:]
         )
-        // Standalone skills are universally discoverable, but restoring their
-        // whole catalog to every lean custom prompt would undo #2250's minimal
-        // surface. Emit the manifest only when this agent actually has at
-        // least one assigned, loadable dynamic tool (the plugin regression
-        // this section repairs); that manifest may then include related and
-        // standalone skills as before.
-        guard groups.contains(where: { !$0.tools.isEmpty }) else { return nil }
+        let hasTools = groups.contains { !$0.tools.isEmpty }
+        // Without the Skills ability the manifest exists only for an agent
+        // with an assigned dynamic tool (#2250's minimal surface); it may then
+        // list related and standalone skills.
+        guard skillsOn || hasTools else { return nil }
         // `prefersCompactPrompt` already folds the small/tiny-window cases
         // (existing behaviour) and the local-small-model case (large window,
         // ≤ param ceiling). Compact tiers the manifest to one `plugin/<id>`
@@ -799,10 +748,16 @@ public struct SystemPromptComposer: Sendable {
         // drops the worked example — so cold first-turn prefill stays bounded
         // as installed plugins grow, while every plugin stays visible.
         let compact = ContextSizeResolver.resolve(modelId: snapshot.model).prefersCompactPrompt
+        // With Skills on, an agent with no dynamic tools still gets its
+        // skills, but only a short list (#2250 keeps that prompt lean); the
+        // rest is one "search for more" line.
         let section = SystemPromptTemplates.enabledCapabilitiesManifest(
             groups: groups,
             compact: compact,
-            names: capabilityNames
+            names: capabilityNames,
+            skillCap: !skillsOn || (hasTools && !compact)
+                ? SystemPromptTemplates.enabledManifestSkillCap
+                : SystemPromptTemplates.leanManifestSkillCap
         )
         if section != nil {
             let toolCount = groups.reduce(0) { $0 + $1.tools.count }
@@ -940,11 +895,14 @@ public struct SystemPromptComposer: Sendable {
         executionMode: ExecutionMode,
         soulSection: String? = nil,
         trace: TTFTTrace? = nil,
-        allowBlockingDBOpen: Bool = true
+        allowBlockingDBOpen: Bool = true,
+        forceCodeOnlyWorkspace: Bool = false
     ) {
+        let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
         let tools = toolset.tools
         let effectiveToolsOff = toolset.effectiveToolsOff
         let resolvedNames = Set(tools.map { $0.function.name })
+        let baselineNames = Set(toolset.sessionBaselineTools.map { $0.function.name })
         let channelDestinationsSection: String?
         if !effectiveToolsOff, resolvedNames.contains(AgentChannelPublishTool.toolName) {
             channelDestinationsSection = Self.channelDestinationsSection(
@@ -958,7 +916,17 @@ public struct SystemPromptComposer: Sendable {
         } else {
             channelDestinationsSection = nil
         }
-
+        // The Orchestrator's routes say "`run_workflow` with that agent's
+        // name", and its schema says nothing about who is on the team, so a
+        // calendar ask needs the model to guess a teammate exists. Listing
+        // the captured catalog (like the knowledge grants below) names them.
+        // Static: the team is session-constant; an edit re-renders it.
+        if snapshot.agentId == Agent.defaultId, !effectiveToolsOff,
+            resolvedNames.contains(RunWorkflowTool.toolName),
+            let team = SystemPromptTemplates.orchestratorTeam(snapshot.orchestratorTeam)
+        {
+            composer.append(.static(id: "orchestratorTeam", label: L("Team"), content: team))
+        }
         // Production's default harness contract is intentionally small.
         // Tool schemas are the operational source of truth; security is
         // enforced by path validation, Seatbelt, and the VM boundary rather
@@ -971,6 +939,11 @@ public struct SystemPromptComposer: Sendable {
             let capabilityNames = Self.capabilityToolNames(inSchema: resolvedNames)
             var sandboxStateSection: String?
             var agentDBSchemaSection: String?
+            // The working-directory framing tells the model to use the
+            // workspace tools, so it renders only when the schema has one.
+            // The Orchestrator with a folder attached has none: its addendum
+            // says the folder exists and that a worker does the file work.
+            let hasWorkspaceTools = !resolvedNames.isDisjoint(with: ToolRegistry.coreWorkspaceToolNames)
 
             if executionMode.usesSandboxTools, let soulSection {
                 composer.append(
@@ -984,10 +957,21 @@ public struct SystemPromptComposer: Sendable {
                     )
                 )
             }
-            if !effectiveToolsOff, executionMode.usesSandboxTools {
+            if !effectiveToolsOff, hasWorkspaceTools, executionMode.usesSandboxTools {
                 let home = OsaurusPaths.inContainerAgentHome(
                     SandboxAgentProvisioner.linuxName(for: agentId.uuidString)
                 )
+                let codeMode = Self.isCodeModeSandbox(
+                    toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
+                let deferredWeb: Set<String> =
+                    codeMode && snapshot.webSearchEnabled && !baselineNames.contains("web_search")
+                    ? ["web_search"] : []
+                let closingLine =
+                    codeMode
+                    ? "Code mode: scaffold and change code here, and share each file the user needs "
+                        + "with `share_artifact`; the sandbox is not visible to them."
+                        + (SystemPromptTemplates.deferredWorkspaceToolsLine(deferredWeb).map { " " + $0 } ?? "")
+                    : SystemPromptTemplates.folderDocumentFormatsLine
                 composer.append(
                     .static(
                         id: "sandbox",
@@ -1004,15 +988,12 @@ public struct SystemPromptComposer: Sendable {
                             + "After creating or changing runnable code, run an available "
                             + "syntax/build/test/behavior check before saying it works; a successful "
                             + "file mutation proves only that bytes were saved. "
-                            + "To append while preserving a file, call file_write with mode "
-                            + "append and put only the new bytes in content. "
-                            + "Keep each file_write content under "
-                            + "\(WorkspaceToolContract.recommendedWriteChunkCharacters) characters; "
-                            + "for larger files use repeated calls with mode append."
+                            + SystemPromptTemplates.batchReadLine + " "
+                            + closingLine
                     )
                 )
                 let state = SystemPromptTemplates.sandboxState(
-                    secretNames: AgentSecretsKeychain.secretIDs(agentId: agentId),
+                    secretNames: CredentialResolver.availableKeys(agentId: agentId),
                     installedPackages: SandboxPackageManifest.shared.installed(
                         agentId: agentId.uuidString
                     )
@@ -1020,12 +1001,21 @@ public struct SystemPromptComposer: Sendable {
                 if !state.isEmpty {
                     sandboxStateSection = state
                 }
-            } else if !effectiveToolsOff, let folder = executionMode.folderContext {
+            } else if !effectiveToolsOff, hasWorkspaceTools, let folder = executionMode.folderContext {
+                let codeOnly = Self.isCodeOnlyAutoWorkspace(
+                    toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
                 composer.append(
                     .static(
                         id: "folderContext",
                         label: L("Working Directory"),
-                        content: SystemPromptTemplates.leanFolderContext(from: folder)
+                        content: SystemPromptTemplates.leanFolderContext(
+                            from: folder,
+                            toolNames: baselineNames,
+                            forceCodeOnly: forceCodeOnlyWorkspace,
+                            deferredLoadableNames: codeOnly
+                                ? Self.workspaceDeferredLoadableNames(snapshot: snapshot, baselineNames: baselineNames)
+                                : []
+                        )
                     )
                 )
             }
@@ -1045,9 +1035,11 @@ public struct SystemPromptComposer: Sendable {
             // Keep the lean custom-agent contract: expose only the frozen
             // enabled-capabilities manifest needed to use assigned plugins.
             // Rich grounding/nudge/model-family guidance remains off this
-            // path, and host-folder agents retain their workspace-only prompt.
+            // path. Folder mode is deliberately NOT excluded — the workspace
+            // prompt stays lean, but a folder-attached agent still needs to
+            // be told its MCP/plugin/skill capabilities exist (see the guard
+            // rationale in `resolveEnabledManifest`).
             if snapshot.agentId != Agent.defaultId,
-                !executionMode.usesHostFolderTools,
                 !effectiveToolsOff,
                 let capabilityNames,
                 let manifestSection = toolset.enabledManifest,
@@ -1076,6 +1068,31 @@ public struct SystemPromptComposer: Sendable {
                 }
             }
 
+            // Delegation guidance enumerates a custom agent's request-local
+            // ACTUAL agents, the names its `run_workflow` schema accepts, so
+            // the prompt and the callable tool can never disagree. The schema
+            // carries names only; this block is where the model reads each
+            // agent's description to pick one. It joins the cached prefix
+            // until a list edit re-renders it (a one-time bust, like the
+            // other config-driven sections). HTTP parity is automatic: both
+            // surfaces compose through here. The Orchestrator's roster is its
+            // Team section.
+            if snapshot.agentId != Agent.defaultId, !effectiveToolsOff,
+                resolvedNames.contains(RunWorkflowTool.toolName)
+            {
+                composer.append(
+                    .static(
+                        id: "spawn",
+                        label: L("Subagents"),
+                        content: SystemPromptTemplates.delegationGuidance(
+                            agents: toolset.spawnTargets.agents.filter { $0.id != snapshot.agentId },
+                            workspaceAgents: toolset.spawnTargets.workspaceAgents,
+                            launcherHasFolder: executionMode.usesHostFolderTools
+                        )
+                    )
+                )
+            }
+
             appendPluginCreatorSection(
                 composer: &composer,
                 snapshot: snapshot,
@@ -1084,6 +1101,8 @@ public struct SystemPromptComposer: Sendable {
                 prefersCompactPrompt: toolset.prefersCompactPrompt,
                 trace: trace
             )
+            appendUntrustedContentSection(
+                composer: &composer, effectiveToolsOff: effectiveToolsOff, resolvedNames: resolvedNames)
 
             // Dynamics follow every static section so the frozen manifest
             // remains inside the reusable KV prefix.
@@ -1109,11 +1128,18 @@ public struct SystemPromptComposer: Sendable {
                 composer.append(
                     .dynamic(
                         id: "channelDestinations",
-                        label: L("Channel Destinations"),
+                        label: L("Where It Can Post"),
                         content: channelDestinationsSection
                     )
                 )
             }
+            appendSandboxUnavailableNotice(
+                composer: &composer,
+                snapshot: snapshot,
+                agentId: agentId,
+                executionMode: executionMode,
+                trace: trace
+            )
             return
         }
 
@@ -1208,7 +1234,8 @@ public struct SystemPromptComposer: Sendable {
             let familyGuidance = ModelFamilyGuidance.guidance(
                 forModelId: snapshot.model,
                 modelType: snapshot.modelType,
-                compact: toolset.prefersCompactPrompt
+                compact: toolset.prefersCompactPrompt,
+                workspaceTools: !resolvedNames.isDisjoint(with: ToolRegistry.coreWorkspaceToolNames)
             )
         {
             composer.append(
@@ -1273,6 +1300,8 @@ public struct SystemPromptComposer: Sendable {
                 )
             )
         }
+        appendUntrustedContentSection(
+            composer: &composer, effectiveToolsOff: effectiveToolsOff, resolvedNames: resolvedNames)
 
         // Secret handling: route secret collection through the out-of-band
         // `sandbox_secret_set` prompt instead of chat (which is persisted to
@@ -1342,67 +1371,6 @@ public struct SystemPromptComposer: Sendable {
             }
         }
 
-        // Spawn guidance enumerates the launching agent's request-local ACTUAL
-        // spawnable agents + models — so it can't ride the generic guidance loop
-        // above (whose `spawn` entry intentionally keeps `guidance == nil`).
-        // Render a dedicated block whenever any spawn tool reached the schema,
-        // listing only the tool(s) that resolved and reading the same pools
-        // (`SubagentToolVisibility` + the snapshot/config) the visibility gate
-        // used, so the prompt and the callable tools can never disagree. It joins
-        // the cached prefix until a pool edit re-renders it (a one-time bust, like
-        // the other config-driven sections). HTTP parity is automatic: both
-        // surfaces compose through here.
-        if !effectiveToolsOff {
-            let agentToolResolved = resolvedNames.contains(
-                SubagentCapabilityRegistry.spawnAgentToolName
-            )
-            let modelToolResolved = resolvedNames.contains(
-                SubagentCapabilityRegistry.spawnModelToolName
-            )
-            let batchToolResolved = resolvedNames.contains(
-                SubagentCapabilityRegistry.spawnBatchToolName
-            )
-            if agentToolResolved || modelToolResolved || batchToolResolved {
-                let fallbackConfig = SubagentConfigurationStore.snapshot()
-                // The worker tool-reach line must match what the runtime will
-                // actually grant, so resolve it through the SAME helper the
-                // spawn kind uses (default agent → global config, custom →
-                // its own settings).
-                let toolAccess =
-                    snapshot.spawnConfiguration?.toolAccess
-                    ?? SubagentToolVisibility.effectiveSpawnToolAccess(
-                        isDefault: snapshot.agentId == Agent.defaultId,
-                        config: fallbackConfig,
-                        settings: AgentManager.shared.agent(for: snapshot.agentId)?.settings
-                    )
-                let maxParallel =
-                    snapshot.spawnConfiguration?.budgets.maxParallelSpawns
-                    ?? SubagentToolVisibility.effectiveBudgets(
-                        isDefault: snapshot.agentId == Agent.defaultId,
-                        config: fallbackConfig,
-                        settings: AgentManager.shared.agent(for: snapshot.agentId)?.settings,
-                        sharedParallelLimit: SpawnBatchConcurrencyContract.configuredLimit(
-                            for: ServerRuntimeSettingsStore.snapshot()
-                        )
-                    ).normalized.maxParallelSpawns
-                composer.append(
-                    .static(
-                        id: "spawn",
-                        label: L("Subagents"),
-                        content: SystemPromptTemplates.spawnGuidance(
-                            agents: (agentToolResolved || batchToolResolved)
-                                ? toolset.spawnTargets.agents : [],
-                            models: (modelToolResolved || batchToolResolved)
-                                ? toolset.spawnTargets.models : [],
-                            availableToolNames: resolvedNames,
-                            toolAccess: toolAccess,
-                            maxParallel: maxParallel
-                        )
-                    )
-                )
-            }
-        }
-
         // Knowledge grant manifest: schema-gated like `spawn` above. The
         // retrieval tools resolving into the schema is not enough affordance
         // on its own — their descriptions don't say what the granted corpora
@@ -1428,6 +1396,25 @@ public struct SystemPromptComposer: Sendable {
             )
         }
 
+        // Apple apps guidance: rendered only when an enabled app's tool
+        // actually resolved into the schema (custom agents only — the
+        // Default agent never carries Apple tools). Lists the enabled apps
+        // so a change to the Abilities toggles re-renders the block.
+        if !effectiveToolsOff {
+            let resolvedApps = AppleApp.allCases.filter {
+                !resolvedNames.isDisjoint(with: $0.toolNames)
+            }
+            if !resolvedApps.isEmpty {
+                composer.append(
+                    .static(
+                        id: "appleApps",
+                        label: L("Apple Apps"),
+                        content: SystemPromptTemplates.appleAppsGuidance(apps: resolvedApps)
+                    )
+                )
+            }
+        }
+
         // Agent-loop guidance: short cheat-sheet for the chat-layer-
         // intercepted tools (todo / complete / clarify / share_artifact).
         // Always rendered when any loop tool resolves into the schema:
@@ -1444,13 +1431,9 @@ public struct SystemPromptComposer: Sendable {
                 .static(
                     id: "agentLoopGuidance",
                     label: L("Agent Loop"),
-                    // The `share_artifact` bullet rides only when the tool
-                    // actually resolved — the orchestrator surface excludes
-                    // it (workers deliver artifacts), and naming an
-                    // uncallable tool is the recitation-loop trap.
                     content: SystemPromptTemplates.agentLoopGuidance(
                         compact: toolset.prefersCompactPrompt,
-                        includeShareArtifact: resolvedNames.contains("share_artifact")
+                        toolNames: resolvedNames
                     )
                 )
             )
@@ -1490,7 +1473,7 @@ public struct SystemPromptComposer: Sendable {
             // Captured here but emitted as the DYNAMIC `sandboxState` section
             // below so a `sandbox_install` or new secret stays fresh without
             // rewriting the cached prefix. `""` when nothing is recorded.
-            let secretNames = AgentSecretsKeychain.secretIDs(agentId: agentId)
+            let secretNames = CredentialResolver.availableKeys(agentId: agentId)
             let installedPackages = SandboxPackageManifest.shared.installed(
                 agentId: agentId.uuidString
             )
@@ -1501,9 +1484,11 @@ public struct SystemPromptComposer: Sendable {
             if !state.isEmpty {
                 sandboxStateSection = state
             }
-            // Combined mode: a host workspace rides alongside the sandbox
-            // (read-only, or writable via the `allowHostFolderWrites`
-            // opt-in). Append the workspace section + the `## Files`
+            // Legacy combined mode (a host workspace riding alongside the
+            // sandbox). `resolveExecutionMode` never produces a host-read
+            // context any more, so this branch is inert; kept for callers
+            // that still construct the mode directly. Append the workspace
+            // section + the `## Files`
             // path-routing block AFTER the sandbox section so the agent
             // reads sandbox framing first, then learns the workspace is a
             // separate filesystem. Static so it joins the cached prefix.
@@ -1515,7 +1500,7 @@ public struct SystemPromptComposer: Sendable {
                         label: writable ? L("Host Workspace") : L("Host Workspace (read-only)"),
                         content: SystemPromptTemplates.combinedHostRead(
                             from: hostRead,
-                            allowSecretReads: snapshot.autonomousConfig?.allowHostSecretReads ?? false,
+                            allowSecretReads: false,
                             writable: writable
                         )
                     )
@@ -1526,20 +1511,26 @@ public struct SystemPromptComposer: Sendable {
                 .static(
                     id: "folderContext",
                     label: L("Working Directory"),
-                    content: SystemPromptTemplates.folderContext(from: folder)
+                    content: SystemPromptTemplates.folderContext(
+                        from: folder,
+                        toolNames: baselineNames,
+                        forceCodeOnly: forceCodeOnlyWorkspace
+                    )
                 )
             )
             // Bulk-edit steering: constant text, `.static` so it joins the
             // cached KV prefix (one-time cold prefill on update, byte-stable
-            // per turn thereafter). Ordering: after folderContext so it
-            // reads as a refinement of the folder tool surface.
-            composer.append(
-                .static(
-                    id: "bulkEditGuidance",
-                    label: L("Bulk Edits"),
-                    content: SystemPromptTemplates.bulkEditGuidance()
+            // per turn thereafter). Omitted on code-only workspaces unless
+            // redaction tools are opted in.
+            if !(folder.isCodeOnlyWorkspace || forceCodeOnlyWorkspace) || baselineNames.contains("redact_file") {
+                composer.append(
+                    .static(
+                        id: "bulkEditGuidance",
+                        label: L("Bulk Edits"),
+                        content: SystemPromptTemplates.bulkEditGuidance()
+                    )
                 )
-            )
+            }
         }
 
         // Capability-discovery nudge: explain how to recover when the
@@ -1661,22 +1652,13 @@ public struct SystemPromptComposer: Sendable {
             )
         }
 
-        // Surface a "sandbox unavailable" notice when the agent wants
-        // sandbox tools but registration couldn't provide them — otherwise
-        // the model hallucinates sandbox calls that never get a result.
-        if !executionMode.usesSandboxTools,
-            snapshot.autonomousEnabled,
-            let reason = SandboxToolRegistrar.shared.unavailabilityReason(for: agentId)
-        {
-            composer.append(
-                .dynamic(
-                    id: "sandboxUnavailable",
-                    label: L("Sandbox Unavailable"),
-                    content: Self.sandboxUnavailableNotice(reason: reason)
-                )
-            )
-            trace?.set("sandboxUnavailable", reason.kind.rawValue)
-        }
+        appendSandboxUnavailableNotice(
+            composer: &composer,
+            snapshot: snapshot,
+            agentId: agentId,
+            executionMode: executionMode,
+            trace: trace
+        )
 
         // Channel destinations: the redacted list of operator-approved
         // proactive publish routes for THIS agent and THIS run source.
@@ -1689,12 +1671,11 @@ public struct SystemPromptComposer: Sendable {
             composer.append(
                 .dynamic(
                     id: "channelDestinations",
-                    label: L("Channel Destinations"),
+                    label: L("Where It Can Post"),
                     content: channelDestinationsSection
                 )
             )
         }
-
     }
 
     /// True when any Agent Channel surface is configured: an enabled custom
@@ -1715,7 +1696,12 @@ public struct SystemPromptComposer: Sendable {
         }
         let slack = SlackConnectionService.shared.configuration()
         if !slack.readableChannelIds.isEmpty || !slack.writableChannelIds.isEmpty
-            || !slack.workspaceAccounts.isEmpty
+            || !SlackConnectionConfigurationStore.accountConnectionIds().isEmpty
+        {
+            return true
+        }
+        if !ChannelAccounts.accounts(kind: .discord).filter({ !$0.isPrimary }).isEmpty
+            || !ChannelAccounts.accounts(kind: .telegram).filter({ !$0.isPrimary }).isEmpty
         {
             return true
         }
@@ -1731,10 +1717,13 @@ public struct SystemPromptComposer: Sendable {
         if !whatsapp.readableChatIds.isEmpty || !whatsapp.writableChatIds.isEmpty {
             return true
         }
+        if !EmailChannelService.shared.configuration().accounts.isEmpty {
+            return true
+        }
         return false
     }
 
-    /// Render the redacted, deterministic "Channel Destinations" section for
+    /// Render the redacted, deterministic "Where It Can Post" section for
     /// one agent + run source. Lists ONLY this agent's usable bindings that
     /// allow the current run source — stable binding ids, labels,
     /// connection/room display ids, outbound mode, and operator guidance.
@@ -1801,7 +1790,7 @@ public struct SystemPromptComposer: Sendable {
     /// Build the complete **loadable** enabled-capabilities manifest: every
     /// enabled dynamic tool plus every installed skill, regardless of what
     /// landed in this turn's hot schema. Authoritatively gated built-ins
-    /// (Browser Use, Computer Use, Image, Spawn, AppleScript, and per-agent
+    /// (Browser Use, Computer Use, Image, Spawn, and per-agent
     /// abilities) are injected directly when effective and are deliberately
     /// absent here: `capabilities_load` cannot bypass their owning flags.
     ///
@@ -1823,16 +1812,18 @@ public struct SystemPromptComposer: Sendable {
     ///   group — no embedding search, no query ranking.
     ///
     /// Order is deterministic for byte-stable rendering: plugin groups sorted
-    /// by stable group id, tools/skills alphabetical within a group, and the
-    /// standalone group always last. Usage-frequency ordering is a documented
-    /// future hook, intentionally not built here.
+    /// by stable group id, tools alphabetical within a group, skills by
+    /// `skillRecency` (last use by this agent) then name, and the standalone
+    /// group always last. The prompt passes the agent's usage once, when the
+    /// manifest freezes.
     @MainActor
     /// Internal (not private): `capabilities_discover`'s exact paginated
     /// `list: "enabled"` mode reuses this derivation so its listing and the
     /// prompt manifest can never disagree about what is enabled.
     static func deriveEnabledManifest(
         agentId: UUID,
-        includeAgentChannelTools: Bool = true
+        includeAgentChannelTools: Bool = true,
+        skillRecency: [UUID: Date] = [:]
     ) -> [SystemPromptTemplates.ManifestPluginGroup] {
         let allowedTools = AgentManager.shared.effectiveEnabledToolNames(for: agentId).map(Set.init)
 
@@ -1869,33 +1860,52 @@ public struct SystemPromptComposer: Sendable {
         }
 
         // Plugin skills (pluginId != nil), plus standalone skills
-        // (pluginId == nil) collected for the trailing synthetic group. Every
-        // installed skill is universally available to custom agents; both come
-        // straight from `SkillManager` — no search.
+        // (pluginId == nil) collected for the trailing synthetic group, both
+        // straight from `SkillManager` — no search. An agent with a skill
+        // allow-list sees only the skills on it.
         var skillsByGroup: [String: [SystemPromptTemplates.ManifestCapability]] = [:]
         var standaloneCaps: [SystemPromptTemplates.ManifestCapability] = []
-        for skill in SkillManager.shared.skills {
+        var skillLastUsed: [String: Date] = [:]
+        let skillOwner = AgentManager.shared.agent(for: agentId)
+        let scopedSkills = SkillManager.shared.skills.filter { skillOwner?.allowsSkill($0) ?? true }
+        // Same-named skills get exact qualified names so each advertised
+        // `skill/<name>` loads the skill it describes.
+        let skillNames = SkillScope.capabilityNames(for: scopedSkills)
+        for skill in scopedSkills {
             let cap = SystemPromptTemplates.ManifestCapability(
-                name: skill.name,
+                name: skillNames[skill.id] ?? skill.name,
                 description: skill.description
             )
+            if let date = skillRecency[skill.id] { skillLastUsed[cap.name] = date }
             if let pluginId = skill.pluginId, !pluginId.isEmpty {
                 skillsByGroup[pluginId, default: []].append(cap)
             } else {
                 standaloneCaps.append(cap)
             }
         }
+        // This agent's recently used skills first, so the capped list keeps
+        // them; the rest alphabetical.
+        func bySkillUse(
+            _ a: SystemPromptTemplates.ManifestCapability,
+            _ b: SystemPromptTemplates.ManifestCapability
+        ) -> Bool {
+            switch (skillLastUsed[a.name], skillLastUsed[b.name]) {
+            case let (x?, y?) where x != y: return x > y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.name < b.name
+            }
+        }
 
-        // Deterministic order: group ids alphabetical, tools/skills
-        // alphabetical within a group — no relevance reordering (there is no
-        // per-turn loaded set to rank against under the static manifest).
+        // Deterministic order: group ids alphabetical, tools alphabetical
+        // within a group, skills by this agent's recent use then name.
         let allGroupIds = Set(toolsByGroup.keys).union(skillsByGroup.keys)
         let orderedIds = allGroupIds.sorted()
         var groups = orderedIds.map { groupId in
             SystemPromptTemplates.ManifestPluginGroup(
                 groupId: groupId,
                 pluginDisplay: pluginDisplayName(for: groupId),
-                skills: (skillsByGroup[groupId] ?? []).sorted { $0.name < $1.name },
+                skills: (skillsByGroup[groupId] ?? []).sorted(by: bySkillUse),
                 tools: (toolsByGroup[groupId] ?? []).sorted { $0.name < $1.name }
             )
         }
@@ -1916,7 +1926,7 @@ public struct SystemPromptComposer: Sendable {
             groups.append(
                 SystemPromptTemplates.ManifestPluginGroup(
                     pluginDisplay: "Skills (no plugin)",
-                    skills: standaloneCaps.sorted { $0.name < $1.name },
+                    skills: standaloneCaps.sorted(by: bySkillUse),
                     tools: []
                 )
             )
@@ -1959,8 +1969,13 @@ public struct SystemPromptComposer: Sendable {
     /// are the path for discovering and upgrading every other capability, so
     /// their argument contracts must stay explicit even while the rest of the
     /// always-loaded surface ships as a compact schema skeleton.
+    /// `capabilities` was missing from this list from the day the unified
+    /// gateway replaced the legacy pair: custom agents saw it skeletonized to
+    /// "Search for or load optional capabilities." with the `ids`/`query`
+    /// property prose stripped — including the load-bearing "IDs are values,
+    /// never callable function names" rule.
     private static let fullBootstrapToolNames: Set<String> = [
-        "capabilities_discover", "capabilities_load",
+        "capabilities", "capabilities_discover", "capabilities_load",
     ]
 
     /// Loop tools whose ARGUMENT constraints must survive the bootstrap:
@@ -1982,10 +1997,22 @@ public struct SystemPromptComposer: Sendable {
     /// documents kept losing their title, type and tags. Both are argument
     /// contracts, both were invisible, and neither tool is ever reached via a
     /// `capabilities_load` that would have restored the full spec.
-    private static let constraintPreservingBootstrapToolNames: Set<String> = [
+    ///
+    /// The Architect's tools qualify too: the op shapes `workflow_draft`
+    /// accepts and the `trigger` `workflow_propose_save` takes are described
+    /// only in their properties, and the Architect has no `capabilities_load`.
+    /// Skeletonized, a local model spent its whole turn guessing the `ops`
+    /// format instead of building the draft.
+    private static let constraintPreservingBootstrapToolNames: Set<String> = Set([
         "complete", "clarify", "share_artifact",
+        // Small schemas whose property descriptions carry the syntax: the
+        // checklist line format and the recall query shape.
+        "todo", "search_memory",
         "write_knowledge", "delete_knowledge", "edit_knowledge",
-    ]
+        // The `reason` property description is the only place the model
+        // learns the argument is a user-facing sentence shown in the picker.
+        PromptWorkingFolderTool.toolName,
+    ]).union(ToolRegistry.architectToolNames)
 
     /// Compress first-turn always-loaded specs by keeping the callable name,
     /// a one-line description, and the JSON shape without verbose property
@@ -1995,25 +2022,27 @@ public struct SystemPromptComposer: Sendable {
     /// Internal (not private) so the bootstrap-compaction invariants can be
     /// unit-tested directly without standing up the full tool registry.
     static func compactBootstrapSpec(_ tool: Tool) -> Tool {
-        guard !fullBootstrapToolNames.contains(tool.function.name) else { return tool }
+        guard !fullBootstrapToolNames.contains(tool.function.name), !RunWorkflowTool.isDelegationSpec(tool)
+        else { return tool }
         return forcedCompactBootstrapSpec(tool)
     }
 
     /// Apply the bootstrap skeleton unconditionally — even to a tool normally
-    /// kept at full spec by `fullBootstrapToolNames`. The Default agent uses
-    /// `capabilities_load` in exactly one shape (`tool/<write>`, spelled out in
-    /// its addendum), so it does not need the full multi-id-format schema the
-    /// general bootstrap preserves; compacting it there saves ~165 tokens every
-    /// turn. `constraintPreservingBootstrapToolNames` still keep their full
+    /// kept at full spec by `fullBootstrapToolNames`.
+    /// `constraintPreservingBootstrapToolNames` still keep their full
     /// parameter schema (only the prose description is trimmed).
     static func forcedCompactBootstrapSpec(_ tool: Tool) -> Tool {
+        // A custom agent's hand-off schema is already one line, and its
+        // agent names and `task` contract are the schema.
+        if RunWorkflowTool.isDelegationSpec(tool) { return tool }
         let name = tool.function.name
+        let description = oneLineToolDescription(tool.function.description)
         if constraintPreservingBootstrapToolNames.contains(name) {
             return Tool(
                 type: tool.type,
                 function: ToolFunction(
                     name: name,
-                    description: oneLineToolDescription(tool.function.description),
+                    description: description,
                     parameters: tool.function.parameters
                 )
             )
@@ -2022,7 +2051,7 @@ public struct SystemPromptComposer: Sendable {
             type: tool.type,
             function: ToolFunction(
                 name: name,
-                description: oneLineToolDescription(tool.function.description),
+                description: description,
                 parameters: compactParameterSkeleton(tool.function.parameters)
             )
         )
@@ -2227,6 +2256,31 @@ public struct SystemPromptComposer: Sendable {
         "file_write", "file_edit", "shell_run",
     ]
 
+    private static func appendUntrustedContentSection(
+        composer: inout SystemPromptComposer,
+        effectiveToolsOff: Bool,
+        resolvedNames: Set<String>
+    ) {
+        guard !effectiveToolsOff, !resolvedNames.isDisjoint(with: externalContentToolNames) else { return }
+        composer.append(
+            .static(
+                id: "untrustedContent",
+                label: L("Content You Read"),
+                content: SystemPromptTemplates.untrustedContentGuidance
+            )
+        )
+    }
+
+    /// Tools whose results carry text someone other than the user wrote.
+    /// `web_search` / `search_and_extract` are left out: they load in plain
+    /// chat and mark their own results `web_content_untrusted`.
+    static let externalContentToolNames: Set<String> = [
+        "file_read", "file_search", "shell_run",
+        "sandbox_read_file", "sandbox_exec",
+        "mail_list", "mail_read", "mail_search", "mail_thread",
+        "messages_conversations", "messages_read", "messages_search", "messages_unread",
+    ]
+
     /// Subset of `mutationToolNames` that actually authors/edits files.
     /// `codeStyleGuidance` (an editing-discipline block) gates on this
     /// rather than the full mutation set so a chat that only has shell /
@@ -2307,6 +2361,12 @@ public struct SystemPromptComposer: Sendable {
             executionMode: executionMode
         )
         let toolset = previewToolset(snapshot: snapshot, executionMode: executionMode)
+        reconcileOrchestratorAddendum(
+            composer: &composer,
+            snapshot: snapshot,
+            executionMode: executionMode,
+            toolset: toolset
+        )
         // Sync soul read — the preview path is itself sync and the file
         // is tiny + local. `resolveSoul` is just an async wrapper around
         // `loadSoulContent` for trace marks, so calling the underlying
@@ -2378,9 +2438,8 @@ public struct SystemPromptComposer: Sendable {
             ? .empty
             : SpawnDescriptors.resolveForPreview(
                 agentIDs: configuredSpawn.agents,
-                modelNames: configuredSpawn.models,
-                modelNotes: configuredSpawn.notes,
-                launcherModelOverride: configuredSpawn.launcherModelOverride
+                launcherModelOverride: configuredSpawn.launcherModelOverride,
+                workspaceAgents: configuredSpawn.workspaceAgents
             )
         let tools = resolveTools(
             snapshot: snapshot,
@@ -2419,6 +2478,32 @@ public struct SystemPromptComposer: Sendable {
         )
     }
 
+    /// Surface a "sandbox unavailable" notice when the agent wants sandbox
+    /// tools but registration couldn't provide them — otherwise the model
+    /// hallucinates sandbox calls that never get a result, or routes the
+    /// task to the host instead.
+    @MainActor
+    private static func appendSandboxUnavailableNotice(
+        composer: inout SystemPromptComposer,
+        snapshot: AgentConfigSnapshot,
+        agentId: UUID,
+        executionMode: ExecutionMode,
+        trace: TTFTTrace?
+    ) {
+        guard !executionMode.usesSandboxTools,
+            snapshot.autonomousEnabled,
+            let reason = SandboxToolRegistrar.shared.unavailabilityReason(for: agentId)
+        else { return }
+        composer.append(
+            .dynamic(
+                id: "sandboxUnavailable",
+                label: L("Sandbox Unavailable"),
+                content: Self.sandboxUnavailableNotice(reason: reason)
+            )
+        )
+        trace?.set("sandboxUnavailable", reason.kind.rawValue)
+    }
+
     /// Build the "sandbox not ready" notice, branching on failure kind so
     /// transient startup races read as "try again" while hard failures
     /// suggest the user open the Sandbox settings panel.
@@ -2447,7 +2532,8 @@ public struct SystemPromptComposer: Sendable {
                     "The sandbox VM is currently owned by another Osaurus process. "
                         + "Detail: \(reason.message)",
                     "Tell the user which process owns the sandbox and ask them to stop "
-                        + "that app or eval run before retrying. Do not repeatedly retry "
+                        + "that app or eval run; the Sandbox unavailable chip under the "
+                        + "message box can quit it or retry. Do not repeatedly retry "
                         + "sandbox startup in this task."
                 )
             case .provisioningFailed:
@@ -2575,6 +2661,23 @@ public struct SystemPromptComposer: Sendable {
         }
     }
 
+    /// Code-only workspace tools a request can load through `capabilities`
+    /// but that are not in `baselineNames`, filtered by the agent toggles
+    /// `resolveTools` applies. Pass the frozen session baseline, not the live
+    /// schema, so the prompt line naming them stays byte-stable after a load.
+    static func workspaceDeferredLoadableNames(
+        snapshot: AgentConfigSnapshot,
+        baselineNames: Set<String>
+    ) -> Set<String> {
+        var names: Set<String> = []
+        if snapshot.webSearchEnabled { names.insert("web_search") }
+        if snapshot.artifactsEnabled { names.insert("share_artifact") }
+        if !snapshot.workingFolderReadOnly {
+            names.formUnion(ToolRegistry.codeWorkspaceDeferredHostFolderToolNames)
+        }
+        return names.subtracting(baselineNames)
+    }
+
     /// Resolve the full tool set for a request: built-in + manual picks,
     /// plus any tools the agent has loaded mid-session via `capabilities_load`,
     /// deduped, then sorted into a stable canonical order.
@@ -2602,7 +2705,8 @@ public struct SystemPromptComposer: Sendable {
         additionalToolNames: LoadedTools = [],
         frozenAlwaysLoadedNames: LoadedTools? = nil,
         frozenToolSpecs: [Tool]? = nil,
-        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil
+        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil,
+        forceCodeOnlyWorkspace: Bool = false
     ) -> [Tool] {
         let snapshot = AgentConfigSnapshot.capture(
             agentId: agentId,
@@ -2615,7 +2719,8 @@ public struct SystemPromptComposer: Sendable {
             additionalToolNames: additionalToolNames,
             frozenAlwaysLoadedNames: frozenAlwaysLoadedNames,
             frozenToolSpecs: frozenToolSpecs,
-            spawnTargets: spawnTargets
+            spawnTargets: spawnTargets,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
         )
     }
 
@@ -2647,6 +2752,19 @@ public struct SystemPromptComposer: Sendable {
         return visible
     }
 
+    /// Optional built-ins this agent has switched off. Custom agents only;
+    /// a session `capabilities_load` or a manual pick still keeps one.
+    static func disabledOptionalToolNames(_ snapshot: AgentConfigSnapshot) -> Set<String> {
+        var names: Set<String> = []
+        if !snapshot.calculatorEnabled { names.insert(CalculatorTool.toolName) }
+        if !snapshot.redactionToolsEnabled { names.formUnion(ToolRegistry.redactionToolNames) }
+        if !snapshot.taskChecklistEnabled { names.formUnion(["todo", "complete"]) }
+        if !snapshot.clarifyEnabled { names.insert("clarify") }
+        if !snapshot.artifactsEnabled { names.insert("share_artifact") }
+        if !snapshot.skillsEnabled { names.insert(SkillAddTool.toolName) }
+        return names
+    }
+
     @MainActor
     static func resolveTools(
         snapshot: AgentConfigSnapshot,
@@ -2656,9 +2774,11 @@ public struct SystemPromptComposer: Sendable {
         additionalToolNames: LoadedTools = [],
         frozenAlwaysLoadedNames: LoadedTools? = nil,
         frozenToolSpecs: [Tool]? = nil,
-        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil
+        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil,
+        forceCodeOnlyWorkspace: Bool = false
     ) -> [Tool] {
         guard !toolsDisabled else { return [] }
+        let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
 
         let isManual = snapshot.toolMode == .manual
         let visibleSandboxControlPlane = visibleSandboxControlPlaneToolNames(
@@ -2686,6 +2806,10 @@ public struct SystemPromptComposer: Sendable {
         //     sandbox tools that registered late (the init placeholder or real
         //     tools after provisioning) join the schema instead of being
         //     suppressed forever as "new mid-session tools".
+        // Delegation is also recomputed: creating or repairing the first
+        // runnable target must make run_workflow available in this existing
+        // conversation. The current target and capability gates below still
+        // remove it when delegation is unavailable or disabled.
         // Late-arriving plugin / MCP tools still need explicit
         // `capabilities_load` to appear — that path is the only sanctioned
         // way to grow the dynamic surface mid-session.
@@ -2695,6 +2819,7 @@ public struct SystemPromptComposer: Sendable {
                 let name = spec.function.name
                 guard let frozen = frozenAlwaysLoadedNames else { return true }
                 return frozen.contains(name) || liveSandboxNames.contains(name)
+                    || name == RunWorkflowTool.toolName
             }
         }
 
@@ -2705,9 +2830,16 @@ public struct SystemPromptComposer: Sendable {
         // but are stripped below unless the agent opts in. The first-turn baseline
         // uses compact schema skeletons; manual picks and `capabilities_load`
         // replace those skeletons with full specs when a task proves it needs
-        // the heavier argument contract.
+        // the heavier argument contract. Custom agents on models outside the
+        // compact-prompt class keep the full specs: the trimmed one-liners drop
+        // examples and argument rules a larger model can afford and uses. The
+        // Default agent's turn-1 schema has a fixed budget at every size.
+        let compactBaseline =
+            snapshot.agentId == Agent.defaultId
+            || ContextSizeResolver.resolve(modelId: snapshot.model).prefersCompactPrompt
+        let compactBaselineSpec: (Tool) -> Tool = { compactBaseline ? compactBootstrapSpec($0) : $0 }
         let baseline = filtered(ToolRegistry.shared.alwaysLoadedSpecs(mode: executionMode))
-            .map(compactBootstrapSpec)
+            .map(compactBaselineSpec)
         add(baseline)
 
         // Design C: the auto-mode schema is the fixed hot set above plus
@@ -2726,17 +2858,29 @@ public struct SystemPromptComposer: Sendable {
             )
         }
 
-        // A chart assembled from live web data needs both halves of the web
-        // pipeline in the same turn: discovery (`web_search`) and retrieval
-        // (`search_and_extract`). Keeping extraction dynamic for ordinary
-        // chat still preserves the lean baseline, while the explicit Charts
-        // + Web capability combination is a strong signal that retrieval is
-        // required. Expose the real tool contract up front so small local
-        // models do not get trapped rephrasing discovery queries while trying
-        // to guess the capabilities-load transition.
-        if !isManual, snapshot.renderChartEnabled, snapshot.webSearchEnabled {
+        // Code-only host folders defer web_search, search_and_extract, and
+        // share_artifact behind `capabilities` in auto mode so coding sessions
+        // start with a lean tool surface (~1.1K fewer tokens) while keeping
+        // every capability discoverable and loadable on demand.
+        let isCodeOnlyAutoWorkspace = Self.isCodeOnlyAutoWorkspace(
+            toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
+        let defersWebTools =
+            isCodeOnlyAutoWorkspace
+            || Self.isCodeModeSandbox(
+                toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
+        let webToolsRequestedInSession = !additionalToolNames.isDisjoint(with: ["web_search", "search_and_extract"])
+
+        // Web search enabled means BOTH halves of the web pipeline are in the
+        // schema together: discovery (`web_search`) and retrieval
+        // (`search_and_extract`). In code-only auto workspaces and Code Mode
+        // sandbox runs they stay deferred until either half is loaded via
+        // `capabilities` (which pulls both in). Everywhere else they load
+        // eagerly on turn 1.
+        if !isManual, snapshot.webSearchEnabled,
+            !defersWebTools || webToolsRequestedInSession
+        {
             add(
-                ToolRegistry.shared.specs(forTools: ["search_and_extract"]),
+                ToolRegistry.shared.specs(forTools: ["web_search", "search_and_extract"]),
                 replacingExisting: true
             )
         }
@@ -2750,6 +2894,14 @@ public struct SystemPromptComposer: Sendable {
         // without a discovery round-trip.
         if !isManual, snapshot.hasChannelPublishDestinations {
             add(ToolRegistry.shared.specs(forTools: [AgentChannelPublishTool.toolName]))
+        }
+
+        // Agent calls: loaded on demand. Only an agent the user let call on its
+        // own ("Call You") holds `call_user` from the start: nobody asks it to.
+        let offersCalls = AgentCallPolicy.shared.offersTools(to: snapshot.agentId)
+        let callsOnItsOwn = offersCalls && AgentCallPolicy.shared.isAllowed(snapshot.agentId)
+        if callsOnItsOwn {
+            add(ToolRegistry.shared.specs(forTools: [CallUserTool.toolName]).map(compactBaselineSpec))
         }
 
         // Per-agent built-in tool gates. These tools are registered as
@@ -2770,8 +2922,20 @@ public struct SystemPromptComposer: Sendable {
         //   - In auto mode, a tool pulled in via `additionalToolNames`
         //     (a `capabilities_load`) survives — a deliberate "I want this"
         //     signal. The gate only trims the default baseline, not picks.
-        if !isManual {
-            let keep = additionalToolNames
+        // Manual mode used to skip this block entirely ("the user curates the
+        // list"), but the picker only lets the user tick DYNAMIC tools —
+        // built-ins are always-loaded rows — so the grant toggles (Web
+        // Search, Charts, Speak, Memory, DB, Scheduling, Knowledge) were the
+        // only way to turn a built-in off, and in manual mode they did
+        // nothing: Web Search OFF still exposed `web_search` /
+        // `search_and_extract`. The strips now run in both modes; explicit
+        // picks (a session `capabilities_load`, or a ticked manual name)
+        // stay exempt as the deliberate "I want this" signal.
+        do {
+            var keep = additionalToolNames
+            if isManual, let manualNames = snapshot.manualToolNames {
+                keep.formUnion(manualNames)
+            }
             if !snapshot.dbEnabled {
                 for name in agentDBToolNames where !keep.contains(name) {
                     byName.removeValue(forKey: name)
@@ -2785,6 +2949,9 @@ public struct SystemPromptComposer: Sendable {
             }
             if !snapshot.searchMemoryEnabled, !keep.contains("search_memory") {
                 byName.removeValue(forKey: "search_memory")
+            }
+            if !snapshot.searchMemoryEnabled || snapshot.memoryDisabled, !keep.contains("remember") {
+                byName.removeValue(forKey: "remember")
             }
             if !snapshot.webSearchEnabled {
                 for name in ["web_search", "search_and_extract"] where !keep.contains(name) {
@@ -2806,8 +2973,35 @@ public struct SystemPromptComposer: Sendable {
                     byName.removeValue(forKey: name)
                 }
             }
+            // The Default agent's surface is its own allowlist below.
+            if snapshot.agentId != Agent.defaultId {
+                for name in disabledOptionalToolNames(snapshot) where !keep.contains(name) {
+                    byName.removeValue(forKey: name)
+                }
+            }
         }
 
+        // `ask_owner` belongs to a shared-agent run whose caller isn't the
+        // owner; the agent-run endpoint adds it there. Never a baseline tool.
+        byName.removeValue(forKey: AskOwnerTool.toolName)
+
+        // Phone calls off, or no device rings: no load or manual pick brings
+        // the call tools back.
+        if !offersCalls {
+            for name in SyncAgentCalls.toolNames { byName.removeValue(forKey: name) }
+        }
+
+        // Built-in Apple apps: authoritative per-agent gate. Every tool of an
+        // app the agent has NOT enabled is stripped in BOTH auto and manual
+        // mode, with no `additionalToolNames` / ticked-manual-name bypass —
+        // the Abilities → Tools toggle is the only switch (a stale
+        // `manualToolNames` entry or a session `capabilities_load` must not
+        // resurrect a tool the user turned off). `ToolRegistry.execute`
+        // enforces the same gate at call time. The Default agent is
+        // additionally excluded wholesale by `orchestratorExcludedToolNames`.
+        for name in AppleApp.disabledToolNames(enabled: snapshot.enabledAppleApps) {
+            byName.removeValue(forKey: name)
+        }
         // Authoritative per-agent subagent gates, driven by ONE loop over the
         // capability registry (no per-kind branches here) so adding a kind needs
         // no edit to this strip. Each capability's `gate` decides the rule:
@@ -2835,22 +3029,18 @@ public struct SystemPromptComposer: Sendable {
             snapshot: snapshot,
             config: SubagentConfigurationStore.snapshot(),
             hasReadyImageModel: imageCache.hasReadyImageModel,
-            hasReadyVideoModel: imageCache.hasReadyVideoGenerationModel,
-            // AppleScript gates like image: the per-agent / global switch can be
-            // on, but the tool stays hidden until a curated AppleScript model is
-            // installed. Read off the same warmed picker cache.
-            hasReadyAppleScriptModel: imageCache.hasReadyAppleScriptModel
+            hasReadyVideoModel: imageCache.hasReadyVideoGenerationModel
         )
         // Recursion guard for TRUE agent delegation: a `.delegation`-sourced
         // session IS a spawned child (a real dispatched chat of the target
-        // agent), so it must never fan out further — strip every spawn tool
-        // regardless of the target agent's own spawnable configuration.
+        // agent), so it must never hand work on — strip `run_workflow`
+        // regardless of the target agent's own delegation configuration.
         // `ChatSession.send` rebinds `currentSessionSource` from the
         // session's persisted source on every turn, so the strip holds for
-        // follow-up turns (notch quick replies) too, keeping the schema
+        // follow-up turns (background-task quick replies) too, keeping the schema
         // stable across the whole delegated session.
         if ChatExecutionContext.currentSessionSource == .delegation {
-            visibleDelegation.subtract(SubagentCapabilityRegistry.spawn.toolNames)
+            visibleDelegation.remove(RunWorkflowTool.toolName)
             // `clarify` asks the USER a question, but a delegated child's
             // requester is the orchestrator model — the parent dispatcher
             // would sit blind on `.waitingForInput` until its wall-clock
@@ -2858,6 +3048,19 @@ public struct SystemPromptComposer: Sendable {
             // (`TextSubagentKind.isExcludedChildTool`). The child should
             // answer from its instructions or state assumptions instead.
             byName.removeValue(forKey: "clarify")
+        }
+        // `prompt_working_folder` opens a folder picker on the chat window:
+        // only an attended chat with NO execution root can act on it (see
+        // `PromptWorkingFolderTool.shouldExpose`). Stripped in both modes —
+        // a manual tick or session load cannot conjure a picker for a run
+        // that has no window.
+        if !PromptWorkingFolderTool.shouldExpose(
+            executionMode: executionMode,
+            source: ChatExecutionContext.currentSessionSource,
+            sandboxEnabled: snapshot.autonomousEnabled
+                && SandboxManager.State.shared.availability.isAvailable
+        ) {
+            byName.removeValue(forKey: PromptWorkingFolderTool.toolName)
         }
         for capability in SubagentCapabilityRegistry.all {
             switch capability.gate {
@@ -2874,25 +3077,30 @@ public struct SystemPromptComposer: Sendable {
             }
         }
 
-        // Default-agent configure surface:
-        //   * For the Default agent, hard-restrict to the consolidated
-        //     configure surface (the `osaurus_inspect` read + the single declarative
-        //     `osaurus_config` write) plus the agent-loop tools. Everything
-        //     loads DIRECTLY — the Default agent does not use
-        //     `capabilities_discover` / `capabilities_load`.
+        // Orchestrator surface:
+        //   * For the Default agent, hard-restrict to the routing surface
+        //     (`orchestratorAllowedToolNames`). Osaurus questions and changes
+        //     go through `configurator_handoff`, so every configure tool is
+        //     stripped, not just the excluded names.
         //     `additionalToolNames` still unions in so a custom-agent-style
         //     mid-session load never gets stripped here.
-        //   * For every other agent, strip the configure tools wholesale.
-        //     Even if a registration path leaks `osaurus_config` into the
-        //     schema, the strip filter keeps the model from seeing it.
+        //   * For every other agent, strip the configure and Orchestrator
+        //     tools wholesale.
         if snapshot.agentId == Agent.defaultId {
             var allowed = ToolRegistry.orchestratorAllowedToolNames
                 .union(additionalToolNames)
-            // Spawn UX: the main/default chat may call the delegation tools
-            // (image / spawn) that survived the per-agent strip above — i.e. the
-            // ones `visibleDelegation` resolved on for the Default agent (spawn
-            // when its pool is non-empty, image when the global switch is on).
-            // The first actual call prompts for permission + spawn-model choice.
+            if !snapshot.hasOrchestratorWorkflows { allowed.remove(RunWorkflowTool.toolName) }
+            // Settings → Orchestrator stores a manual list too, and until now
+            // nothing read it: ticking a plugin tool for the Orchestrator was
+            // inert (its specs were added at the top of resolveTools, then
+            // filtered out by this allowlist). A ticked name is the same
+            // explicit pick a session load is.
+            if isManual, let manualNames = snapshot.manualToolNames {
+                allowed.formUnion(manualNames)
+            }
+            // The delegation tools `visibleDelegation` resolved on for the
+            // Default agent (spawn was subtracted above; image when the global
+            // switch is on). The first actual call prompts for permission.
             allowed.formUnion(visibleDelegation)
             // The Default agent may own destination bindings too; the narrow
             // publish tool follows them (never the broad channel catalog).
@@ -2903,46 +3111,42 @@ public struct SystemPromptComposer: Sendable {
             // the Default agent never gets it, so it stays off this allowlist
             // even if a stray snapshot carries the flag.
 
-            // Since the declarative consolidation the write surface is ONE
-            // tool (`osaurus_config`), which doubles as the routing/escape
-            // tool and therefore always stays loaded — there is nothing left
-            // to defer behind `capabilities_load` on small models, so the old
-            // compact-deferral path (and its schema-side `capabilities_load`)
-            // is gone entirely.
-            let prefersCompact = ContextSizeResolver.resolve(modelId: snapshot.model)
-                .prefersCompactPrompt
-            // Orchestrator invariant: worker-owned tools (`share_artifact`)
-            // never reach the orchestrator's schema — not even via
-            // `additionalToolNames` — because workers deliver artifacts
-            // themselves (see `ToolRegistry.orchestratorExcludedToolNames`).
+            // Orchestrator invariant: worker-owned tools (`share_artifact`,
+            // folder tools) and the configure surface never reach the
+            // orchestrator's schema, not even via `additionalToolNames` or a
+            // ticked manual name.
             allowed.subtract(ToolRegistry.orchestratorExcludedToolNames)
-            // Quick lookups run in the orchestrator itself: `web_search` is
-            // an always-loaded built-in already in `byName`, but retrieval
-            // (`search_and_extract`) is a dynamic tool — expose it up front
-            // so the discovery→retrieval transition advertised by
-            // `web_search` results is callable on turn 1. The per-agent
-            // `webSearchEnabled` gate still governs both tools.
-            if snapshot.webSearchEnabled {
-                for spec in ToolRegistry.shared.specs(forTools: ["search_and_extract"]) {
+            allowed.subtract(ToolRegistry.configureToolNames)
+            allowed.subtract(ToolRegistry.agentCreationToolNames)
+            byName = byName.filter { allowed.contains($0.key) }
+        } else if snapshot.agentId == Agent.architectId {
+            byName = byName.filter { ToolRegistry.architectAllowedToolNames.contains($0.key) }
+            if let inspect = byName["osaurus_inspect"] {
+                byName["osaurus_inspect"] = OsaurusInspectTool.architectSpec(inspect)
+            }
+        } else if snapshot.agentId == Agent.configuratorId {
+            // The New Agent chat: the draft, the read-only guide and
+            // inspect, and `clarify`. Nothing that writes settings.
+            byName = byName.filter { ToolRegistry.configuratorCreationToolNames.contains($0.key) }
+        } else {
+            for name in ToolRegistry.configureToolNames.union(ToolRegistry.architectToolNames)
+                .union(ToolRegistry.agentCreationToolNames)
+            {
+                byName.removeValue(forKey: name)
+            }
+            for name in ToolRegistry.orchestratorRoutingToolNames where name != "clarify" {
+                byName.removeValue(forKey: name)
+            }
+            // A custom agent with delegation on hands work to its agents
+            // through `run_workflow` on their wrappers.
+            if visibleDelegation.contains(RunWorkflowTool.toolName) {
+                for spec in ToolRegistry.shared.specs(forTools: [RunWorkflowTool.toolName]) {
                     byName[spec.function.name] = spec
                 }
             }
-            byName = byName.filter { allowed.contains($0.key) }
-
-            // On a model that prefers a compact prompt, keep the configure
-            // write lean: `osaurus_config`'s full spec is long prose, so
-            // re-apply the bootstrap skeleton (enums + field names kept,
-            // prose dropped). The compact addendum teaches the YAML workflow
-            // the spec prose would otherwise carry.
-            if prefersCompact {
-                for name in ToolRegistry.configureWriteToolNames {
-                    guard let full = byName[name] else { continue }
-                    byName[name] = compactBootstrapSpec(full)
-                }
-            }
-        } else {
-            for name in ToolRegistry.configureToolNames {
-                byName.removeValue(forKey: name)
+            // Agents → Workflows: each enabled workflow is its own tool.
+            for spec in ToolRegistry.shared.specs(forTools: snapshot.workflowToolNames) {
+                byName[spec.function.name] = spec
             }
         }
 
@@ -2979,7 +3183,7 @@ public struct SystemPromptComposer: Sendable {
                 additionalToolNames.contains("image")
                 || (isManual && (snapshot.manualToolNames?.contains("image") ?? false))
             let genOnly = ImageTool.generationOnlySpec()
-            byName["image"] = imageLoadedExplicitly ? genOnly : compactBootstrapSpec(genOnly)
+            byName["image"] = imageLoadedExplicitly ? genOnly : compactBaselineSpec(genOnly)
         }
 
         // The chat contract exposes one compact capability gateway. Keep the
@@ -3037,72 +3241,41 @@ public struct SystemPromptComposer: Sendable {
                 perAgentEnabled: snapshot.spawnDelegationEnabled,
                 perAgentTargets: snapshot.spawnableAgentIDs
             )
-        let configuredModelIds =
-            snapshot.spawnConfiguration?.modelNames
-            ?? SubagentToolVisibility.effectiveSpawnableModels(
+        let configuredWorkspaceAgents =
+            snapshot.spawnConfiguration?.workspaceAgents
+            ?? SubagentToolVisibility.effectiveSpawnableWorkspaceAgents(
                 isDefault: isDefault,
                 config: config,
                 perAgentEnabled: snapshot.spawnDelegationEnabled,
-                perAgentModelTargets: snapshot.spawnableModelNames
+                perAgentTargets: snapshot.spawnableWorkspaceAgents
             )
+        let currentTargets = spawnTargets ?? SpawnDescriptors.resolveForPreview(
+            agentIDs: configuredAgentIDs,
+            launcherModelOverride: configuredSpawnPools(snapshot: snapshot).launcherModelOverride,
+            workspaceAgents: configuredWorkspaceAgents
+        )
         let allowedAgentIDs =
-            (spawnTargets?.runnableAgentIDs ?? configuredAgentIDs)
+            currentTargets.runnableAgentIDs
             .filter { $0 != snapshot.agentId }
-        let allowedModelIds =
-            spawnTargets?.runnableModelIds ?? configuredModelIds
-        // Display names for the allow-listed agents, in `allowedAgentIDs` order.
-        // Threaded into the schema enums so a strict, enum-enforcing provider
-        // accepts a name as well as a UUID (issue #2408). `constrainedSpec`
-        // sorts/normalizes, so the resolved order here need not be canonical.
-        let allowedAgentNames = allowedAgentIDs.compactMap {
-            AgentManager.shared.agent(for: $0)?.name
+        // A target with no purpose line is still delegatable; queue a
+        // background summary so the next composed turn can carry one. This
+        // turn's roster bytes are unchanged.
+        for target in currentTargets.agents where target.description == nil {
+            AgentDescriptionBackfill.shared.scheduleIfNeeded(target.id)
         }
-
-        if let spawnAgent = byName[SubagentCapabilityRegistry.spawnAgentToolName] {
-            if spawnTargets != nil, allowedAgentIDs.isEmpty {
-                byName.removeValue(forKey: SubagentCapabilityRegistry.spawnAgentToolName)
+        // A custom agent's `run_workflow` names only its own agents, the
+        // same names its wrappers answer to. Workspace targets enter by
+        // durable roster name, never by presence or provider state — see
+        // `SpawnDescriptors` and the prefix-cache invariant in
+        // `WorkspaceAgentLiveness`.
+        if !isDefault, let runWorkflow = byName[RunWorkflowTool.toolName] {
+            let names =
+                currentTargets.agents.filter { allowedAgentIDs.contains($0.id) }.map(\.name)
+                + currentTargets.workspaceAgents.map(\.qualifiedName)
+            if names.isEmpty {
+                byName.removeValue(forKey: RunWorkflowTool.toolName)
             } else {
-                byName[SubagentCapabilityRegistry.spawnAgentToolName] =
-                    SpawnAgentTool.constrainedSpec(
-                        spawnAgent,
-                        allowedAgentIDs: allowedAgentIDs,
-                        allowedAgentNames: allowedAgentNames
-                    )
-            }
-        }
-        if let spawnModel = byName[SubagentCapabilityRegistry.spawnModelToolName] {
-            if spawnTargets != nil, allowedModelIds.isEmpty {
-                byName.removeValue(forKey: SubagentCapabilityRegistry.spawnModelToolName)
-            } else {
-                byName[SubagentCapabilityRegistry.spawnModelToolName] =
-                    SpawnModelTool.constrainedSpec(
-                        spawnModel,
-                        allowedModelIds: allowedModelIds
-                    )
-            }
-        }
-        if let spawnBatch = byName[SubagentCapabilityRegistry.spawnBatchToolName] {
-            if spawnTargets != nil, allowedAgentIDs.isEmpty, allowedModelIds.isEmpty {
-                byName.removeValue(forKey: SubagentCapabilityRegistry.spawnBatchToolName)
-            } else {
-                let maxParallel =
-                    snapshot.spawnConfiguration?.budgets.maxParallelSpawns
-                    ?? SubagentToolVisibility.effectiveBudgets(
-                        isDefault: isDefault,
-                        config: config,
-                        settings: AgentManager.shared.agent(for: snapshot.agentId)?.settings,
-                        sharedParallelLimit: SpawnBatchConcurrencyContract.configuredLimit(
-                            for: ServerRuntimeSettingsStore.snapshot()
-                        )
-                    ).normalized.maxParallelSpawns
-                byName[SubagentCapabilityRegistry.spawnBatchToolName] =
-                    SpawnBatchTool.constrainedSpec(
-                        spawnBatch,
-                        allowedAgentIDs: allowedAgentIDs,
-                        allowedAgentNames: allowedAgentNames,
-                        allowedModelIds: allowedModelIds,
-                        maxParallel: maxParallel
-                    )
+                byName[RunWorkflowTool.toolName] = RunWorkflowTool.delegationSpec(runWorkflow, agentNames: names)
             }
         }
 
@@ -3125,26 +3298,38 @@ public struct SystemPromptComposer: Sendable {
                 )
                 allowed.formUnion(ToolRegistry.coreWorkspaceToolNames)
             }
-            // Redaction tools join the schema only when a HOST folder is
-            // active: they resolve the chat's folder root directly and have
-            // no sandbox bridge, so VM-only mode must not offer them.
+            // Redaction, file-history, and host-only workspace tools join the
+            // schema only when a HOST folder is active: they resolve the
+            // chat's folder root directly and have no sandbox bridge, so
+            // VM-only mode must not offer them.
             if executionMode.usesHostFolderTools {
+                var hostOnly = ToolRegistry.hostFolderExtraToolNames
+                if !snapshot.redactionToolsEnabled {
+                    hostOnly.subtract(ToolRegistry.redactionToolNames.subtracting(additionalToolNames))
+                }
+                if isCodeOnlyAutoWorkspace {
+                    hostOnly.subtract(
+                        ToolRegistry.codeWorkspaceDeferredHostFolderToolNames.subtracting(additionalToolNames)
+                    )
+                }
                 add(
-                    ToolRegistry.shared.specs(
-                        forTools: Array(ToolRegistry.redactionToolNames)
-                    ),
+                    ToolRegistry.shared.specs(forTools: Array(hostOnly)),
                     replacingExisting: true
                 )
-                allowed.formUnion(ToolRegistry.redactionToolNames)
+                allowed.formUnion(hostOnly)
             }
             if snapshot.dbEnabled { allowed.formUnion(agentDBToolNames) }
             if snapshot.renderChartEnabled { allowed.insert("render_chart") }
             if snapshot.speakEnabled { allowed.insert("speak") }
             if snapshot.searchMemoryEnabled { allowed.insert("search_memory") }
-            if snapshot.webSearchEnabled {
+            if snapshot.searchMemoryEnabled, !snapshot.memoryDisabled { allowed.insert("remember") }
+            if snapshot.webSearchEnabled,
+                !defersWebTools || webToolsRequestedInSession
+            {
                 allowed.formUnion(["web_search", "search_and_extract"])
             }
             if snapshot.selfSchedulingEnabled { allowed.formUnion(schedulerToolNames) }
+            if callsOnItsOwn { allowed.insert(CallUserTool.toolName) }
             if snapshot.knowledgeEnabled { allowed.formUnion(knowledgeToolNames) }
             if snapshot.knowledgeCuratorEnabled {
                 allowed.formUnion(knowledgeCuratorToolNames)
@@ -3152,6 +3337,8 @@ public struct SystemPromptComposer: Sendable {
             allowed.formUnion(visibleDelegation)
             if snapshot.computerUseEnabled { allowed.insert(ComputerUseTool.toolName) }
             if snapshot.browserUseEnabled { allowed.insert(BrowserUseTool.toolName) }
+            allowed.formUnion(AppleApp.toolNames(for: snapshot.enabledAppleApps))
+            allowed.formUnion(snapshot.workflowToolNames)
             if byName["capabilities"] != nil { allowed.insert("capabilities") }
             if snapshot.hasChannelPublishDestinations {
                 allowed.insert(AgentChannelPublishTool.toolName)
@@ -3172,19 +3359,57 @@ public struct SystemPromptComposer: Sendable {
             // exposes lifecycle tools only when the user selected them.
             if !isManual {
                 allowed.formUnion(Self.agentLoopToolNames)
+                if isCodeOnlyAutoWorkspace, !additionalToolNames.contains("share_artifact") {
+                    allowed.remove("share_artifact")
+                }
             }
             // This unconditionally available baseline tool is part of the
             // stable schema. Query wording never adds or removes it.
             allowed.insert("get_current_time")
-            // The orchestrator invariant holds in workspace modes too: even
-            // with a folder/sandbox attached, the Default agent dispatches
-            // artifact delivery to workers (`share_artifact` stays
-            // worker-owned; the native search tools remain available).
+            allowed.insert(CalculatorTool.toolName)
+            // The folder ask is a chat-surface affordance, not an agent
+            // capability: if it survived the attended/folder-less strip
+            // above it stays, in auto and manual mode alike.
+            if byName[PromptWorkingFolderTool.toolName] != nil {
+                allowed.insert(PromptWorkingFolderTool.toolName)
+            }
+            // The orchestrator invariant holds in workspace modes too: with
+            // a working folder attached the Default agent keeps its routing
+            // surface and hands every folder task to workers
+            // (`orchestratorExcludedToolNames`).
             if snapshot.agentId == Agent.defaultId {
+                allowed.formUnion(ToolRegistry.orchestratorAllowedToolNames)
                 allowed.subtract(ToolRegistry.orchestratorExcludedToolNames)
+                allowed.subtract(ToolRegistry.configureToolNames)
+                if !snapshot.hasOrchestratorWorkflows { allowed.remove(RunWorkflowTool.toolName) }
+                // A folder chip never widens the routing surface.
+                var routing = ToolRegistry.orchestratorAllowedToolNames
+                    .union(visibleDelegation)
+                    .union(additionalToolNames)
+                if snapshot.hasChannelPublishDestinations { routing.insert(AgentChannelPublishTool.toolName) }
+                allowed.formIntersection(routing)
+            }
+            // The Architect's surface is fixed; a folder chip or a manual
+            // pick never widens it.
+            if snapshot.agentId == Agent.architectId {
+                allowed = ToolRegistry.architectAllowedToolNames
+            }
+            if snapshot.agentId == Agent.configuratorId {
+                allowed = ToolRegistry.configuratorCreationToolNames
             }
             byName = byName.filter { allowed.contains($0.key) }
 
+        }
+
+        // Previously loaded dynamic tools must not outlive the current grant.
+        // Keep built-in and workspace policy in the dedicated gates above.
+        byName = byName.filter {
+            ToolRegistry.shared.isDynamicToolGranted(
+                $0.key,
+                agentId: snapshot.agentId,
+                capabilityGranted: ($0.key == "search_and_extract" && snapshot.webSearchEnabled)
+                    || ($0.key == AgentChannelPublishTool.toolName && snapshot.hasChannelPublishDestinations)
+            )
         }
 
         // Request-scoped sandbox authorization is fail-closed. Direct manual
@@ -3198,6 +3423,17 @@ public struct SystemPromptComposer: Sendable {
         for name in ToolRegistry.sandboxControlPlaneToolNames
         where !visibleSandboxControlPlane.contains(name) {
             byName.removeValue(forKey: name)
+        }
+
+        // Read-only working folder: authoritative like the Apple apps gate,
+        // with no manual-pick or `capabilities_load` bypass, and after the
+        // workspace union above so nothing re-adds a write tool.
+        // `ToolRegistry.execute` refuses the same tools at call time. The
+        // file-history tools go too: a folder nothing changes has no history.
+        if snapshot.workingFolderReadOnly, executionMode.usesHostFolderTools {
+            for name in ToolRegistry.readOnlyFolderBlockedToolNames.union(ToolRegistry.hostFolderHistoryToolNames) {
+                byName.removeValue(forKey: name)
+            }
         }
 
         // Eval-scoped ablation hook (nil in production): strip deferred
@@ -3216,27 +3452,27 @@ public struct SystemPromptComposer: Sendable {
         // Apply this after every request gate and ablation so a legacy/manual
         // selection or a schema-less backend alias cannot erase supported
         // public arguments from the final model request.
-        for name in ToolRegistry.coreWorkspaceToolNames {
+        for name in ToolRegistry.compactWorkspaceSpecToolNames {
             guard let full = byName[name] else { continue }
             byName[name] = compactWorkspaceSpec(
                 full,
                 executionMode: executionMode,
                 backgroundProcessesEnabled:
                     executionMode.usesSandboxTools
-                    && snapshot.autonomousConfig?.backgroundProcessEnabled == true
+                    && snapshot.autonomousConfig?.backgroundProcessEnabled == true,
+                codeOnly: isCodeOnlyAutoWorkspace && !additionalToolNames.contains(name)
             )
         }
 
         let resolved = canonicalToolOrder(Array(byName.values))
 
-        // Debug aid for the delegation tool surfacing: confirms whether the
-        // spawn (`spawn_agent` / `spawn_model`) / `image` tools actually reached
-        // the model's schema, per the per-agent visibility resolved above.
-        let spawnToolNames = SubagentCapabilityRegistry.spawn.toolNames
-        let hasSpawn = resolved.contains { spawnToolNames.contains($0.function.name) }
+        // Debug aid for the delegation tool surfacing: confirms whether
+        // `run_workflow` / `image` actually reached the model's schema, per
+        // the per-agent visibility resolved above.
+        let hasDelegation = resolved.contains { $0.function.name == RunWorkflowTool.toolName }
         let hasImage = resolved.contains { $0.function.name == "image" }
         toolResolveLog.debug(
-            "resolveTools agent=\(snapshot.agentId.uuidString, privacy: .public) spawn_in_schema=\(hasSpawn, privacy: .public) image_in_schema=\(hasImage, privacy: .public) toolCount=\(resolved.count, privacy: .public)"
+            "resolveTools agent=\(snapshot.agentId.uuidString, privacy: .public) run_workflow_in_schema=\(hasDelegation, privacy: .public) image_in_schema=\(hasImage, privacy: .public) toolCount=\(resolved.count, privacy: .public)"
         )
 
         return resolved
@@ -3245,96 +3481,218 @@ public struct SystemPromptComposer: Sendable {
     private static func compactWorkspaceSpec(
         _ tool: Tool,
         executionMode: ExecutionMode,
-        backgroundProcessesEnabled: Bool
+        backgroundProcessesEnabled: Bool,
+        codeOnly: Bool = false
     ) -> Tool {
         let description: String
         var properties: [String: JSONValue]
         let required: [String]
+        // Document-edit arguments are copied from the tool's own schema so
+        // the compact contract can't drift from what the tool accepts.
+        // `operations` comes through on every route: `/workspace` documents
+        // are edited in place through the share (`editDocumentInWorkspaceShare`).
+        // Other full-schema arguments (`file_read` `mode`) stay host-only.
+        // In code-only workspaces (`codeOnly == true`), omit Office/PDF schema
+        // weight (~950 tokens across file_edit/file_read/file_write) while the
+        // backend still accepts them and document/mixed folders keep full specs.
+        var fullProperties: [String: JSONValue] = [:]
+        if !codeOnly,
+            case .object(let schema)? = tool.function.parameters,
+            case .object(let props)? = schema["properties"]
+        {
+            fullProperties = executionMode.usesSandboxTools ? props.filter { $0.key == "operations" } : props
+        }
+        let editsDocuments = fullProperties["operations"] != nil
         switch tool.function.name {
         case "file_read":
-            if executionMode.usesSandboxTools, executionMode.hostReadContext == nil {
+            if codeOnly {
                 description =
-                    "Read UTF-8 text or list a directory in the VM working folder. "
-                    + "For binary PDF/Word/PowerPoint/XLSX files, use sandbox shell/code extraction."
-            } else if executionMode.usesSandboxTools {
-                description =
-                    "Read/list by path: trusted-folder documents extract PDF/Word/PowerPoint text "
-                    + "and preview XLSX; `/workspace/...` VM paths are raw text only."
+                    "Read a file or list a directory. Pass additional files in `paths` to read several in one call."
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string("Relative file or directory path"),
+                    ]),
+                    "paths": .object([
+                        "type": .string("array"),
+                        "items": .object(["type": .string("string")]),
+                        "maxItems": .number(Double(FileReadTool.maxBatchPaths)),
+                        "description": .string(
+                            "Optional additional files read in the same call (\(FileReadTool.maxBatchPaths) total)"
+                        ),
+                    ]),
+                    "max_depth": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional directory listing depth (default 3)"),
+                    ]),
+                    "start_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional first line, 1-indexed"),
+                    ]),
+                    "end_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last line, inclusive"),
+                    ]),
+                    "tail_lines": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last N lines instead of a range"),
+                    ]),
+                    "max_chars": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional returned-character cap"),
+                    ]),
+                ]
             } else {
+                // One contract on every route: documents and images under the
+                // VM's `/workspace` share are served by the same host
+                // extractors as a trusted folder (`WorkspaceShareRoute`).
                 description =
-                    "Read a file or list a directory. Directly extracts text from PDF, Word, and "
-                    + "PowerPoint and previews XLSX—call this on the document; do not unzip it manually."
+                    "Read a file or list a directory. Handles source/text, PDF, Word (.docx/.doc/.rtf), "
+                    + "PowerPoint (.pptx), Excel (.xlsx preview; `sheet_name`), and images (shown to vision "
+                    + "models, OCR text otherwise). Call it on the document itself; do not unzip or convert first. "
+                    + "Read several files in one call: the first in `path`, the rest in `paths`."
+                    + (executionMode.usesSandboxTools
+                        ? " Paths resolve in the VM working folder (`/workspace/...`)." : "")
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string("Relative file or directory path"),
+                    ]),
+                    "paths": .object([
+                        "type": .string("array"),
+                        "items": .object(["type": .string("string")]),
+                        "maxItems": .number(Double(FileReadTool.maxBatchPaths)),
+                        "description": .string(
+                            "Optional more files read with `path` in the same call (\(FileReadTool.maxBatchPaths) total); the other options apply to each"
+                        ),
+                    ]),
+                    "pages": .object([
+                        "type": .string("string"),
+                        "description": .string("Optional PDF page or range (\"3\", \"3-5\")"),
+                    ]),
+                    "max_depth": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional directory listing depth (default 3)"),
+                    ]),
+                    "sheet_name": .object([
+                        "type": .string("string"),
+                        "description": .string("Optional XLSX worksheet name"),
+                    ]),
+                    "start_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional first line or XLSX row, 1-indexed"),
+                    ]),
+                    "end_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last line or XLSX row, inclusive"),
+                    ]),
+                    "tail_lines": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last N lines instead of a range"),
+                    ]),
+                    "max_chars": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional returned-character cap"),
+                    ]),
+                    "max_rows": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional XLSX rows per sheet (default 8, max 50)"),
+                    ]),
+                    "max_columns": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional XLSX columns per row (default 8, max 30)"),
+                    ]),
+                ]
+                if let mode = fullProperties["mode"] {
+                    properties["mode"] = mode
+                }
             }
-            properties = [
-                "path": .object([
-                    "type": .string("string"),
-                    "description": .string("Relative file or directory path"),
-                ]),
-                "max_depth": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional directory listing depth (default 3)"),
-                ]),
-                "sheet_name": .object([
-                    "type": .string("string"),
-                    "description": .string("Optional XLSX worksheet name"),
-                ]),
-                "start_line": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional first line or XLSX row, 1-indexed"),
-                ]),
-                "end_line": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional last line or XLSX row, inclusive"),
-                ]),
-                "tail_lines": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional last N lines instead of a range"),
-                ]),
-                "max_chars": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional returned-character cap"),
-                ]),
-                "max_rows": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional XLSX rows per sheet (max 50)"),
-                ]),
-                "max_columns": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional XLSX columns per row (max 30)"),
-                ]),
-            ]
             required = ["path"]
         case "file_write":
-            description =
-                "Create, replace, append, or dry-run a UTF-8 file. To preserve existing bytes, "
-                + "choose append and send only new content."
-            properties = [
-                "path": .object([
-                    "type": .string("string"),
-                    "description": .string("Relative file path"),
-                ]),
-                "content": .object([
-                    "type": .string("string"),
-                    "maxLength": .number(Double(WorkspaceToolContract.maxWriteContentCharacters)),
-                    "description": .string(
-                        "File content, at most \(WorkspaceToolContract.maxWriteContentCharacters) characters"
-                    ),
-                ]),
-                "mode": .object([
-                    "type": .string("string"),
-                    "enum": .array([.string("overwrite"), .string("append")]),
-                    "description": .string("Default overwrite; append adds content without replacing the file"),
-                ]),
-                "dry_run": .object([
-                    "type": .string("boolean"),
-                    "description": .string("Preview without writing (host paths only)"),
-                ]),
-            ]
-            required = ["path", "content"]
+            if codeOnly {
+                description =
+                    "Create, overwrite, or append a text or code file; `dry_run` previews without writing."
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string("Relative file path"),
+                    ]),
+                    "content": .object([
+                        "type": .string("string"),
+                        "description": .string("File text (any length)"),
+                    ]),
+                    "mode": .object([
+                        "type": .string("string"),
+                        "enum": .array([.string("overwrite"), .string("append")]),
+                        "description": .string("Default overwrite; append adds to the end of the file"),
+                    ]),
+                    "dry_run": .object([
+                        "type": .string("boolean"),
+                        "description": .string("Preview the diff without writing"),
+                    ]),
+                ]
+            } else {
+                description =
+                    "Create/overwrite text or code, or generate a document by extension: `.xlsx` from "
+                    + "CSV/TSV text or JSON rows, `.docx`/`.pdf` from Markdown or HTML, `.pptx` from Markdown (one "
+                    + "slide per heading) — built in, so pass the content directly instead of writing a script or "
+                    + "looking for pandoc/reportlab. In .xlsx a cell starting with `=` is a formula (`'=` keeps it as text). "
+                    + "To change an existing .docx/.xlsx/.pptx/.pdf use file_edit `operations` (keeps formatting); replacing an "
+                    + "existing formatted .xlsx here is refused. Append adds text without replacing the file (text only); dry_run previews. "
+                    + "`content` has no length limit; `source_path` renders a document from a text file already in the workspace."
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string(
+                            "Relative file path; the extension selects text vs. .xlsx/.docx/.pdf/.pptx generation"
+                        ),
+                    ]),
+                    "content": .object([
+                        "type": .string("string"),
+                        "description": .string(
+                            "File text (any length). "
+                                + "For .xlsx: CSV/TSV rows or {\"sheets\":[{\"name\",\"rows\"}]}; for .docx/.pdf: Markdown or HTML; for .pptx: Markdown. "
+                                + "Omit only when source_path is given"
+                        ),
+                    ]),
+                    "source_path": .object([
+                        "type": .string("string"),
+                        "description": .string(
+                            "Existing text file to take the content from instead of `content` (e.g. render report.docx from report.md)"
+                        ),
+                    ]),
+                    "mode": .object([
+                        "type": .string("string"),
+                        "enum": .array([.string("overwrite"), .string("append")]),
+                        "description": .string(
+                            "Default overwrite; append adds content without replacing the file (text files only; documents are regenerated whole)"
+                        ),
+                    ]),
+                    "dry_run": .object([
+                        "type": .string("boolean"),
+                        "description": .string("Preview the diff or document summary without writing"),
+                    ]),
+                ]
+            }
+            required = ["path"]
         case "file_edit":
-            description =
-                "Replace one exact, unique text occurrence, optionally as a dry run. "
-                + "For additive changes, use file_write append."
+            if codeOnly {
+                description =
+                    "Replace text in a UTF-8 file: one unique `old_string`, every occurrence with "
+                    + "`replace_all`, or atomic batch `edits`. Small drift (indentation, blank lines, curly quotes) "
+                    + "is tolerated when unique; the result reports `match_strategy`."
+            } else {
+                description =
+                    "Replace text in a UTF-8 file: one unique `old_string`, every occurrence with "
+                    + "`replace_all`, or several atomic `edits`. Small drift (indentation, blank lines, curly quotes) "
+                    + "is tolerated when the match stays unique; the result reports `match_strategy`. "
+                    + "A multi-line `old_string` on a .docx matches consecutive paragraphs. "
+                    + (editsDocuments
+                        ? "Existing .docx/.xlsx/.pptx/.pdf are edited in place with `operations` (keeps formatting; "
+                            + "`file_read` with mode \"structure\" lists the numbered parts) — don't regenerate them."
+                        : "This route has no in-place document editing; to change an existing document, write the result "
+                            + "to a new path with file_write rather than replacing the original.")
+            }
             properties = [
                 "path": .object([
                     "type": .string("string"),
@@ -3342,24 +3700,75 @@ public struct SystemPromptComposer: Sendable {
                 ]),
                 "old_string": .object([
                     "type": .string("string"),
-                    "description": .string("Exact unique text; omit `N|` display prefixes"),
+                    "description": .string(
+                        "Exact text to replace (unique unless replace_all); omit `N|` display prefixes"
+                    ),
                 ]),
                 "new_string": .object([
                     "type": .string("string"),
                     "description": .string("Replacement text"),
                 ]),
+                "replace_all": .object([
+                    "type": .string("boolean"),
+                    "description": .string("Replace every occurrence instead of requiring a unique match"),
+                ]),
+                "edits": .object([
+                    "type": .string("array"),
+                    "description": .string(
+                        "Batch form: [{old_string, new_string}] applied atomically; use instead of top-level old_string/new_string"
+                    ),
+                    "items": .object([
+                        "type": .string("object"),
+                        "properties": .object([
+                            "old_string": .object(["type": .string("string")]),
+                            "new_string": .object(["type": .string("string")]),
+                        ]),
+                        "required": .array([.string("old_string"), .string("new_string")]),
+                    ]),
+                ]),
                 "dry_run": .object([
                     "type": .string("boolean"),
-                    "description": .string("Preview without editing (host paths only)"),
+                    "description": .string("Preview the diff without editing"),
                 ]),
             ]
-            required = ["path", "old_string", "new_string"]
+            if let operations = fullProperties["operations"] {
+                properties["operations"] = operations
+            }
+            required = ["path"]
+        case "file_copy":
+            description =
+                "Copy one file to a new path as a raw byte copy (binary-safe: PDFs, images, "
+                + ".docx/.xlsx). Tracked and undoable; use it to version a file before editing."
+            properties = [
+                "source": .object([
+                    "type": .string("string"),
+                    "description": .string("Relative path of the file to copy"),
+                ]),
+                "destination": .object([
+                    "type": .string("string"),
+                    "description": .string("Relative destination path including the filename"),
+                ]),
+                "overwrite": .object([
+                    "type": .string("boolean"),
+                    "description": .string("Replace an existing destination (default false)"),
+                ]),
+            ]
+            required = ["source", "destination"]
         case "file_search":
-            description = "Search file contents or names with optional path, file filter, and result limit."
+            description =
+                codeOnly
+                ? "Search file contents (default) or filenames in the working folder. Local files only."
+                : "Find which files in the working folder contain a term (default) or match a name. "
+                    + "Content search looks inside PDF, Word, PowerPoint, and Excel files too, so use it "
+                    + "before opening documents one by one; results carry a line or page/slide/sheet locator. "
+                    + "Local files only — not a web search."
             properties = [
                 "pattern": .object([
                     "type": .string("string"),
-                    "description": .string("Text or filename pattern"),
+                    "description": .string(
+                        "Text or filename pattern. Content search is a case-insensitive substring; "
+                            + "regex syntax (`a|b`, `foo\\(`) is retried as a regex when the text finds nothing"
+                    ),
                 ]),
                 "path": .object([
                     "type": .string("string"),
@@ -3377,6 +3786,10 @@ public struct SystemPromptComposer: Sendable {
                 "max_results": .object([
                     "type": .string("integer"),
                     "description": .string("Optional result cap (default 50)"),
+                ]),
+                "offset": .object([
+                    "type": .string("integer"),
+                    "description": .string("Skip this many matches; pass the previous `next_offset` to page"),
                 ]),
             ]
             required = ["pattern"]
@@ -3499,9 +3912,20 @@ public struct SystemPromptComposer: Sendable {
         /// Any custom agent: its own persona.
         case customAgent
 
+        /// The Architect: its fixed workflow-designer persona.
+        case architect
+
+        /// The Configurator in a New Agent chat: drafting one agent.
+        case agentCreator
+
         @MainActor
         static func resolve(snapshot: AgentConfigSnapshot) -> PromptProfile {
-            snapshot.agentId == Agent.defaultId ? .osaurusAssistant : .customAgent
+            switch snapshot.agentId {
+            case Agent.defaultId: return .osaurusAssistant
+            case Agent.architectId: return .architect
+            case Agent.configuratorId: return .agentCreator
+            default: return .customAgent
+            }
         }
     }
 
@@ -3528,16 +3952,105 @@ public struct SystemPromptComposer: Sendable {
         let basePrompt: String
         switch profile {
         case .osaurusAssistant:
-            let prefersCompact = ContextSizeResolver.resolve(modelId: snapshot.model)
-                .prefersCompactPrompt
-            let addendum = DefaultAgentSystemPromptBuilder.render(compact: prefersCompact)
-            let userPersona = snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-            basePrompt = userPersona.isEmpty ? addendum : addendum + "\n\n" + snapshot.systemPrompt
+            // Preview exposure from durable state (configured pool, bound
+            // folder). `finalizeContext` re-renders against the resolved
+            // schema when the two disagree (cold model discovery, a target
+            // whose model is missing), so the shipped addendum never names
+            // a tool the request lacks.
+            basePrompt = orchestratorBasePrompt(
+                snapshot: snapshot,
+                executionMode: executionMode,
+                exposure: previewOrchestratorExposure(
+                    snapshot: snapshot,
+                    executionMode: executionMode
+                )
+            )
+        case .architect:
+            basePrompt = ArchitectSystemPromptBuilder.render(
+                displayName: Agent.architectNameOverride,
+                instructions: snapshot.systemPrompt
+            )
+        case .agentCreator:
+            basePrompt = ConfiguratorSystemPromptBuilder.renderAgentCreation(
+                compact: ContextSizeResolver.resolve(modelId: snapshot.model).prefersCompactPrompt,
+                instructions: snapshot.systemPrompt
+            )
         case .customAgent:
             basePrompt = snapshot.systemPrompt
         }
         composer.appendBasePrompt(systemPrompt: basePrompt)
         return composer
+    }
+
+    /// The Default agent's persona slot: the addendum rendered for the given
+    /// exposure, followed by the user's own persona text when set.
+    @MainActor
+    static func orchestratorBasePrompt(
+        snapshot: AgentConfigSnapshot,
+        executionMode: ExecutionMode,
+        exposure: DefaultAgentSystemPromptBuilder.Exposure
+    ) -> String {
+        let window = ContextSizeResolver.resolve(modelId: snapshot.model)
+        let toolsOff = resolveEffectiveToolsOff(
+            toolsDisabled: snapshot.toolsDisabled,
+            globalToolsDisabled: snapshot.globalToolsDisabled,
+            sizeClassDisablesTools: window.sizeClass.disablesTools,
+            executionMode: executionMode
+        )
+        let addendum = DefaultAgentSystemPromptBuilder.render(
+            compact: window.prefersCompactPrompt,
+            toolsAvailable: !toolsOff,
+            exposure: exposure
+        )
+        let userPersona = snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return userPersona.isEmpty ? addendum : addendum + "\n\n" + snapshot.systemPrompt
+    }
+
+    /// Synchronous exposure estimate for the Default agent, from the same
+    /// inputs `resolveTools` uses and the execution-mode folder gate.
+    /// `reconcileOrchestratorAddendum` closes any gap with the schema.
+    @MainActor
+    static func previewOrchestratorExposure(
+        snapshot: AgentConfigSnapshot,
+        executionMode: ExecutionMode
+    ) -> DefaultAgentSystemPromptBuilder.Exposure {
+        DefaultAgentSystemPromptBuilder.Exposure(
+            folderBound: orchestratorFolderBound(executionMode),
+            runWorkflowAvailable: snapshot.hasOrchestratorWorkflows,
+            ownFolderAgents: snapshot.orchestratorTeam.ownFolderAgents
+        )
+    }
+
+    static func orchestratorFolderBound(_ executionMode: ExecutionMode) -> Bool {
+        executionMode.usesHostFolderTools || executionMode.usesSandboxTools
+    }
+
+    /// After the request schema is final, re-render the Default agent's
+    /// persona slot from the ACTUAL tool names when the preview exposure
+    /// guessed wrong. A no-op (byte-identical) on the common path, so the
+    /// KV prefix is unaffected; when it fires, the prompt now agrees with
+    /// the `tools[]` array instead of advertising `run_workflow` /
+    /// `file_read` the request would refuse.
+    @MainActor
+    static func reconcileOrchestratorAddendum(
+        composer: inout SystemPromptComposer,
+        snapshot: AgentConfigSnapshot,
+        executionMode: ExecutionMode,
+        toolset: ResolvedToolset
+    ) {
+        guard PromptProfile.resolve(snapshot: snapshot) == .osaurusAssistant else { return }
+        let names = Set(toolset.tools.map(\.function.name))
+        let actual = DefaultAgentSystemPromptBuilder.Exposure.from(
+            toolNames: names,
+            folderBound: orchestratorFolderBound(executionMode),
+            ownFolderAgents: snapshot.orchestratorTeam.ownFolderAgents
+        )
+        let basePrompt = orchestratorBasePrompt(
+            snapshot: snapshot,
+            executionMode: executionMode,
+            exposure: actual
+        )
+        composer.replacePersona(systemPrompt: basePrompt)
     }
 
     // MARK: - Message Array Helpers
@@ -3585,11 +4098,16 @@ public struct SystemPromptComposer: Sendable {
     static func composeInjectedUserPrefix(
         memorySection: String?,
         screenContext: String?,
-        automationContext: String? = nil,
         timeContext: String? = nil
     ) -> String? {
         var prefix = ""
-        if let memorySection {
+        let hasTimeContext =
+            timeContext.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+        if var memorySection {
+            // Two clocks in one turn disagree in format; `[Current Time]` wins.
+            if hasTimeContext {
+                memorySection = MemoryContextAssembler.removingCurrentDateLine(memorySection)
+            }
             let trimmed = memorySection.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { prefix = "[Memory]\n\(trimmed)\n[/Memory]\n\n" }
         }
@@ -3597,13 +4115,9 @@ public struct SystemPromptComposer: Sendable {
             let trimmed = screenContext.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { prefix = "\(trimmed)\n\n" + prefix }
         }
-        if let automationContext {
-            let trimmed = automationContext.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { prefix = "\(trimmed)\n\n" + prefix }
-        }
         // Time rides LAST, right against the user's text: it is the most
         // volatile block, and keeping it at the tail means the stabler
-        // automation/screen/memory bytes stay adjacent to the shared static
+        // screen/memory bytes stay adjacent to the shared static
         // prefix — a fresh chat whose earlier blocks match a previous
         // session's prefill diverges only here, not at byte 0 of the turn.
         if let timeContext {
@@ -3611,25 +4125,6 @@ public struct SystemPromptComposer: Sendable {
             if !trimmed.isEmpty { prefix += "\(trimmed)\n\n" }
         }
         return prefix.isEmpty ? nil : prefix
-    }
-
-    /// Minimal app identity needed by the parent to route working-document
-    /// anaphora to AppleScript. This is not Screen Context: it carries no UI,
-    /// window, draft, or accessibility content, and callers include it only
-    /// when `applescript` is actually exposed in the frozen tool schema.
-    static func appleScriptWorkingAppContext(appName: String?) -> String? {
-        guard let appName else { return nil }
-        let app =
-            appName
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !app.isEmpty else { return nil }
-        return """
-            [Mac Automation Context]
-            Working app before this message: \(app)
-            If the request says `the file` or `the document`, it means that app's front open document. Use `applescript`; do not ask for a path or create a separate artifact.
-            [/Mac Automation Context]
-            """
     }
 
     /// Session-stable memory injection for surfaces whose history is owned
@@ -3725,8 +4220,8 @@ public struct SystemPromptComposer: Sendable {
     /// reasons that mirror `injectMemoryPrefix`:
     ///   1. the system prefix stays byte-stable so the paged KV cache reuses
     ///      the conversation prefix, and
-    ///   2. the Privacy Filter only scans the latest user turn
-    ///      (`latestUserTurnSegments()`) and skips `system`, so riding on the
+    ///   2. the Privacy Filter always scans the latest user turn
+    ///      (`latestUserTurnStart`) and skips `system`, so riding on the
     ///      user message is what actually routes the snapshot through PII
     ///      scrubbing before a cloud send.
     /// No-op when the block is nil/blank, no user message exists, or the

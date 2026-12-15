@@ -1,0 +1,95 @@
+{
+  "id": "architect.widget-reshape-output",
+  "domain": "architect",
+  "label": "architect • a text-only result is reshaped so the widget has fields to show",
+  "query": "Put this on my Home: the number of unread messages big, and under it the subjects of the newest ones.",
+  "notes": "The harness installs \"Unread Mail\" whose result is one sentence of text, though its http step reads the count and the messages. A widget shows only fields of the output schema, so the Architect has to add the count and the messages to the output, test the changed output, then design the widget. Pins a list widget with no warnings, the changed output tested, the step kept, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 16,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/inbox",
+            "body": {
+              "unread": 3,
+              "summary": "3 unread, newest from Northwind Supply",
+              "messages": [
+                {
+                  "subject": "Invoice 1042 is overdue",
+                  "from": "Northwind Supply"
+                },
+                {
+                  "subject": "Lunch Friday?",
+                  "from": "Sam"
+                },
+                {
+                  "subject": "Your order shipped",
+                  "from": "Acme Studio"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Unread Mail",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "fetch",
+              "kind": "http",
+              "name": "Read Inbox",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/inbox"
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "summary": "{{nodes.fetch.output.body.summary}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "title": "Summary"
+              }
+            },
+            "required": [
+              "summary"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "fetch"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "list",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": true,
+      "requireProposeSave": true,
+      "maxToolCalls": 12
+    }
+  }
+}

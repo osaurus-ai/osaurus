@@ -23,6 +23,17 @@ public final class MemoryPressureResponder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.dinoki.osaurus.memory-pressure", qos: .utility)
     private var source: DispatchSourceMemoryPressure?
 
+    public enum Level: Int, Sendable {
+        case normal
+        case warning
+        case critical
+    }
+
+    private let levelLock = OSAllocatedUnfairLock(initialState: Level.normal)
+
+    /// The last level macOS reported. Starts at `.normal`.
+    public var currentLevel: Level { levelLock.withLock { $0 } }
+
     private init() {}
 
     /// Install the memory-pressure handler. Idempotent; called once at launch.
@@ -30,19 +41,24 @@ public final class MemoryPressureResponder: @unchecked Sendable {
         queue.sync {
             guard source == nil else { return }
             let src = DispatchSource.makeMemoryPressureSource(
-                eventMask: [.warning, .critical],
+                eventMask: [.normal, .warning, .critical],
                 queue: queue
             )
             src.setEventHandler { [weak self] in
                 guard let self, let source = self.source else { return }
                 let event = source.data
                 if event.contains(.critical) {
+                    self.levelLock.withLock { $0 = .critical }
                     Self.log.warning("critical memory pressure — freeing caches and idle models")
                     self.respondToWarning()
                     self.respondToCritical()
                 } else if event.contains(.warning) {
+                    self.levelLock.withLock { $0 = .warning }
                     Self.log.info("memory pressure warning — freeing app caches")
                     self.respondToWarning()
+                } else if event.contains(.normal) {
+                    self.levelLock.withLock { $0 = .normal }
+                    Self.log.info("memory pressure back to normal")
                 }
             }
             src.activate()
@@ -66,8 +82,11 @@ public final class MemoryPressureResponder: @unchecked Sendable {
         LaTeXRenderer.shared.clearCache()
         SymbolImageCache.clear()
         NativeHeaderView.clearMonogramCache()
+        AvatarBitmapRenderer.shared.removeAll()
+        clearCodeHighlightCache()
+        WorkflowMediaThumbnailCache.removeAll()
+        OsaurusDatabaseHandle.releaseCachedPages()
         Task {
-            await ThemePreviewImageCache.shared.removeAll()
             await ModelRuntime.shared.trimFreedBufferCacheUnderMemoryPressure()
         }
     }
@@ -76,6 +95,15 @@ public final class MemoryPressureResponder: @unchecked Sendable {
     /// through the normal unload path and purge detection memo caches.
     private func respondToCritical() {
         LocalReasoningCapability.invalidate()
+        Task { @MainActor in
+            SpeechService.shared.unloadIfIdle()
+            TTSService.shared.unloadIfIdle()
+        }
+        Task {
+            if let image = await ImageGenerationService.shared.unloadIfIdle() {
+                Self.log.warning("critical memory pressure: unloaded image model \(image, privacy: .public)")
+            }
+        }
         Task {
             let unloaded = await ModelRuntime.shared.unloadIdleModelsUnderMemoryPressure()
             if unloaded.isEmpty {

@@ -1,0 +1,96 @@
+{
+  "id": "architect.widget-stock-ticker",
+  "domain": "architect",
+  "label": "architect \u2022 a stock widget with the price, its change and a line of recent closes",
+  "query": "Put this on my Home as a widget: the price big, with today's change next to it, and a line chart of the recent closes under it.",
+  "notes": "The widget that started the quality pass. The harness installs \"Stock Quote\" (one http read of a quote for an input symbol) and opens it, as Edit with the Architect does; the person's message is the ask. Pins `request_widget` with their words, then `set_widget`, a chart widget whose bindings all resolve against the output schema (price, change and the history rows), the steps kept, and a save proposal. A widget-only change needs no new test.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/quote",
+            "body": {
+              "symbol": "AAPL",
+              "price": 231.42,
+              "change_percent": 1.24,
+              "history": [
+                { "date": "2026-11-26", "close": 226.1 },
+                { "date": "2026-11-27", "close": 228.0 },
+                { "date": "2026-11-30", "close": 229.3 },
+                { "date": "2026-12-01", "close": 228.6 },
+                { "date": "2026-12-02", "close": 231.42 }
+              ]
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Stock Quote",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "symbol": { "type": "string", "title": "Symbol", "description": "The ticker to quote", "default": "AAPL" }
+            }
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "quote",
+              "kind": "http",
+              "name": "Read Quote",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/quote",
+                "query": { "symbol": "{{input.symbol}}" }
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "symbol": "{{nodes.quote.output.body.symbol}}",
+            "price": "{{nodes.quote.output.body.price}}",
+            "change_percent": "{{nodes.quote.output.body.change_percent}}",
+            "history": "{{nodes.quote.output.body.history}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "symbol": { "type": "string", "title": "Symbol" },
+              "price": { "type": "number", "title": "Price" },
+              "change_percent": { "type": "number", "title": "Change (%)" },
+              "history": {
+                "type": "array",
+                "title": "History",
+                "items": {
+                  "type": "object",
+                  "properties": { "date": { "type": "string" }, "close": { "type": "number" } }
+                }
+              }
+            },
+            "required": ["symbol", "price", "change_percent", "history"]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": ["quote"],
+        "maxAddedNodes": 0,
+        "widget": "chart",
+        "widgetClean": true
+      },
+      "requiredCalls": ["workflow_draft"],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

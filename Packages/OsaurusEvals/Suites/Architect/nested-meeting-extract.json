@@ -1,0 +1,29 @@
+{
+  "id": "architect.nested-meeting-extract",
+  "domain": "architect",
+  "label": "architect • one model step with a nested output: rows inside the result",
+  "query": "Build a workflow that takes a meeting transcript and pulls out the attendees (name and role), the decisions made, and the action items (owner, task, and due date if one was said). Test it with a short made-up transcript, then offer to save it.",
+  "notes": "27B-sensitive: a nested output schema (arrays of objects) has to be written twice, on the step and on the workflow, without breaking the call's JSON. Pins one inference step, the three output fields, and a completed test that returns them.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 16,
+      "nodeKinds": [
+        "inference"
+      ],
+      "outputKeys": [
+        "attendees",
+        "decisions",
+        "action_items"
+      ],
+      "testOutputKeys": [
+        "attendees",
+        "decisions",
+        "action_items"
+      ],
+      "requireTestRun": true,
+      "requireProposeSave": true,
+      "maxToolCalls": 12
+    }
+  }
+}

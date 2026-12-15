@@ -1,10 +1,11 @@
-//
+// || thinkingConfig != nil
 //  RemoteProviderService.swift
 //  osaurus
 //
 //  Service for proxying requests to remote OpenAI-compatible API providers.
 //
 
+import CryptoKit
 import Foundation
 import os
 
@@ -35,6 +36,13 @@ public enum RemoteProviderServiceError: LocalizedError {
     /// into the API provider form. Typed so the edit sheet can offer a
     /// redirect to Tools > Connections instead of a dead-end failure badge.
     case mcpEndpointDetected
+    /// The provider was reconnected or disconnected (its URLSession torn
+    /// down) while this request waited, e.g. on a privacy review. Typed so
+    /// the person sees what happened instead of a bare CancellationError.
+    case sessionReplaced
+    /// A caller that needs the whole answer (`requireCompleteOutput`) got a
+    /// reply the provider cut at the output budget (`finish_reason: length`).
+    case outputTruncated(finishReason: String)
 
     public var errorDescription: String? {
         switch self {
@@ -71,6 +79,10 @@ public enum RemoteProviderServiceError: LocalizedError {
             return L("\(message)")
         case .mcpEndpointDetected:
             return RemoteProviderMCPDetection.guidance()
+        case .sessionReplaced:
+            return L("The model provider reconnected while this message was waiting. Send it again.")
+        case .outputTruncated:
+            return L("The model stopped at its output limit before finishing the reply.")
         }
     }
 
@@ -97,7 +109,7 @@ public enum RemoteProviderServiceError: LocalizedError {
         case .requestFailedWithDiagnostics:
             return self
         case .invalidURL, .notConnected, .streamingError, .noModelsAvailable, .rateLimited,
-            .unsupportedParameter, .mcpEndpointDetected:
+            .unsupportedParameter, .mcpEndpointDetected, .sessionReplaced, .outputTruncated:
             return self
         }
     }
@@ -142,7 +154,7 @@ public enum RemoteProviderServiceError: LocalizedError {
 }
 
 /// Service that proxies requests to a remote OpenAI-compatible API provider
-public actor RemoteProviderService: ToolCapableService {
+public actor RemoteProviderService: ToolCapableService, ResponsesGenerationService {
 
     public let provider: RemoteProvider
     private let cachedHeaders: [String: String]
@@ -202,7 +214,7 @@ public actor RemoteProviderService: ToolCapableService {
 
     /// Open a task-creation window on the session. Returns `false` when
     /// invalidation has been requested — the caller must throw
-    /// `CancellationError` instead of touching the session. Every successful
+    /// `RemoteProviderServiceError.sessionReplaced` instead of touching the session. Every successful
     /// `begin` MUST be paired with exactly one `endSessionRequest()`.
     nonisolated func beginSessionRequest() -> Bool {
         sessionLifecycle.withLock { state in
@@ -231,7 +243,8 @@ public actor RemoteProviderService: ToolCapableService {
         provider: RemoteProvider,
         models: [String],
         resolvedHeaders: [String: String],
-        cachedOAuthTokens: RemoteProviderOAuthTokens? = nil
+        cachedOAuthTokens: RemoteProviderOAuthTokens? = nil,
+        urlSession: URLSession? = nil
     ) {
         self.provider = provider
         self.cachedHeaders = resolvedHeaders
@@ -256,7 +269,7 @@ public actor RemoteProviderService: ToolCapableService {
             config.timeoutIntervalForRequest = max(provider.timeout, 300)
             config.timeoutIntervalForResource = max(provider.timeout * 2, 600)
         }
-        self.session = GlobalProxySettings.makeSession(base: config)
+        self.session = urlSession ?? GlobalProxySettings.makeSession(base: config)
     }
 
     /// Minimum timeout for image generation models (5 minutes).
@@ -264,8 +277,7 @@ public actor RemoteProviderService: ToolCapableService {
 
     /// Returns `true` when the model name indicates an image-generation-capable model.
     fileprivate static func isImageCapableModel(_ modelName: String) -> Bool {
-        Gemini31FlashImageProfile.matches(modelId: modelName) || GeminiProImageProfile.matches(modelId: modelName)
-            || GeminiFlashImageProfile.matches(modelId: modelName)
+        GeminiImageModels.isImageModel(modelName)
     }
 
     /// Thin delegates over `RemoteReasoningPolicy`, which is the single source of
@@ -344,7 +356,7 @@ public actor RemoteProviderService: ToolCapableService {
     ///
     /// Marks the session invalidated BEFORE any teardown so concurrent
     /// producers observe it (`isSessionInvalidated` / a refused
-    /// `beginSessionRequest()`) and bail out with a Swift `CancellationError`
+    /// `beginSessionRequest()`) and bail out with `.sessionReplaced`
     /// instead of calling `bytes(for:)` on an invalidated session and
     /// triggering the uncatchable Obj-C `NSException` abort. When a
     /// task-creation window is currently open, the actual
@@ -357,6 +369,9 @@ public actor RemoteProviderService: ToolCapableService {
         let invalidateNow: Bool = sessionLifecycle.withLock { state in
             guard !state.invalidationRequested else { return false }
             state.invalidationRequested = true
+            print(
+                "[Osaurus] Remote Provider '\(self.provider.name)': session invalidated with \(state.inFlightRequests) request(s) in flight; requests that have not started will fail with sessionReplaced"
+            )
             if state.inFlightRequests == 0 { return true }
             state.deferredInvalidation = currentSession
             return false
@@ -371,7 +386,7 @@ public actor RemoteProviderService: ToolCapableService {
     /// under the task-creation call (uncatchable Obj-C exception — see
     /// `SessionLifecycle`).
     private func trackedData(for request: URLRequest) async throws -> (Data, URLResponse) {
-        guard beginSessionRequest() else { throw CancellationError() }
+        guard beginSessionRequest() else { throw RemoteProviderServiceError.sessionReplaced }
         defer { endSessionRequest() }
         return try await session.data(for: request)
     }
@@ -387,9 +402,47 @@ public actor RemoteProviderService: ToolCapableService {
     /// media for the Router wire (non-vision upstream adapters reject
     /// array-form user content). Empty for non-Router providers.
     private var routerVisionModelIds: Set<String> = []
+    /// Router models whose live upstream rejected image content despite the
+    /// signed Router catalog advertising vision support. Keep this narrowly
+    /// scoped quarantine for the service lifetime so stale Router metadata
+    /// cannot poison every later request with the same historical image.
+    private var routerRejectedImageInputModelIds: Set<String> = []
 
     public func updateOsaurusRouterVisionModels(_ modelIds: Set<String>) {
         routerVisionModelIds = modelIds
+    }
+
+    func recordRouterImageInputRejection(for modelId: String) {
+        routerRejectedImageInputModelIds.insert(modelId)
+    }
+
+    func routerModelSupportsImageInput(_ modelId: String) -> Bool {
+        routerVisionModelIds.contains(modelId)
+            && !routerRejectedImageInputModelIds.contains(modelId)
+    }
+
+    func routerWireCompatibleMessagesForCurrentCapabilities(
+        _ messages: [ChatMessage],
+        modelId: String
+    ) -> [ChatMessage] {
+        Self.routerWireCompatibleMessages(
+            messages,
+            modelSupportsImageInput: routerModelSupportsImageInput(modelId)
+        )
+    }
+
+    func codexMessagesForCurrentCapabilities(
+        _ messages: [ChatMessage],
+        modelId: String
+    ) -> [ChatMessage] {
+        guard
+            let metadata = OpenAICodexOAuthService.modelMetadata(forSlug: modelId),
+            !metadata.supportsImageInput
+        else { return messages }
+        return Self.messagesFlatteningRejectedImageInput(
+            messages,
+            routeName: "ChatGPT OAuth catalog"
+        )
     }
 
     /// Get the prefixed model names for this provider
@@ -434,7 +487,7 @@ public actor RemoteProviderService: ToolCapableService {
     /// Extract the actual upstream model slug without the chat-picker or
     /// spawn-only route prefix. Internal so routing tests can prove the exact
     /// provider id is not leaked onto the wire.
-    func extractModelName(_ requestedModel: String?) -> String? {
+    nonisolated func extractModelName(_ requestedModel: String?) -> String? {
         guard let model = requestedModel?.trimmingCharacters(in: .whitespacesAndNewlines),
             !model.isEmpty
         else {
@@ -469,20 +522,36 @@ public actor RemoteProviderService: ToolCapableService {
     /// the cancel came from the review sheet or from `Task.cancel()`.
     private func applyPrivacyOutbound(
         messages: [ChatMessage],
-        parameters: GenerationParameters
+        parameters: GenerationParameters,
+        confidential: Bool = false
     ) async throws -> (messages: [ChatMessage], map: RedactionMap?) {
         do {
-            let scrubbed = try await PrivacyFilterPipeline.applyOutbound(
+            let scrubbed = try await PrivacyFilterPipeline.applyOutboundDetailed(
                 messages: messages,
                 sessionId: parameters.sessionId,
                 providerId: provider.id,
-                requestSource: parameters.requestSource
+                requestSource: parameters.requestSource,
+                reviewMode: parameters.privacyReviewMode,
+                confidential: confidential
             )
             // Every remote request funnels through here, so this is the one
             // place attached images get sized for the wire (oversized Retina
             // captures → relay/provider 413, mislabeled containers → 400).
             // The local model path never enters this service and keeps
             // full-resolution input.
+            //
+            // Tell the Insights wire probe (when one is attached) whether
+            // the filter ran and how many distinct items it redacted, so
+            // the activity row can say "privacy filter: N redacted" next
+            // to the bytes that left the Mac.
+            if let probe = WireTransportProbe.current {
+                if scrubbed.filterApplied, let map = scrubbed.map {
+                    let redacted = await map.snapshot().count
+                    probe.recordPrivacyFilter(applied: true, redactedCount: redacted)
+                } else {
+                    probe.recordPrivacyFilter(applied: false, redactedCount: 0)
+                }
+            }
             return (RemoteImagePayloadPolicy.prepared(scrubbed.messages), scrubbed.map)
         } catch PrivacyFilterPipelineError.reviewCanceled {
             throw CancellationError()
@@ -501,10 +570,35 @@ public actor RemoteProviderService: ToolCapableService {
     ) async throws -> String {
         var result = ""
         for try await chunk in stream {
+            if let stats = StreamingStatsHint.decode(chunk) {
+                WireTransportProbe.current?.recordCompletion(
+                    finishReason: stats.stopReason, outputTokens: stats.tokenCount)
+                continue
+            }
             if StreamingToolHint.isSentinel(chunk) { continue }
             result += chunk
         }
         return result
+    }
+
+    /// Providers whose backend only serves streaming responses, so one-shot
+    /// requests must stream and collect the visible text:
+    /// - the native Osaurus agent (/agents/{id}/run) and the streaming-first
+    ///   Osaurus Router return a `stream:false` body that isn't a decodable
+    ///   chat-completion (the DecodingError behind distillation failing
+    ///   against `osaurus/*` core models);
+    /// - the ChatGPT/Codex sign-in backend rejects `stream:false` outright
+    ///   with HTTP 400 `{"detail":"Stream must be set to true"}`.
+    static func oneShotRequiresStreaming(
+        providerType: RemoteProviderType,
+        authType: RemoteProviderAuthType
+    ) -> Bool {
+        switch providerType {
+        case .osaurus, .osaurusRouter, .openAICodex:
+            return true
+        default:
+            return authType == .openAICodexOAuth
+        }
     }
 
     func generateOneShot(
@@ -512,13 +606,17 @@ public actor RemoteProviderService: ToolCapableService {
         parameters: GenerationParameters,
         requestedModel: String?
     ) async throws -> String {
-        // The native Osaurus agent (/agents/{id}/run) and the streaming-first
-        // Osaurus Router both reject the non-streaming path below: a
-        // `stream:false` request returns a body that isn't a decodable
-        // chat-completion, so it throws a DecodingError — the root cause of
-        // distillation failing against `osaurus/*` core models. Stream instead
-        // and keep only the visible text.
-        if provider.providerType == .osaurus || provider.providerType == .osaurusRouter {
+        if parameters.responseSchema != nil,
+            case .unsupported(let reason) = StructuredOutputCapability.support(
+                for: requestedModel ?? "", providerType: provider.providerType, isLocalMLX: false,
+                foundationAvailable: false)
+        {
+            throw StructuredOutputError.unsupportedModel(model: requestedModel ?? provider.name, reason: reason)
+        }
+        if Self.oneShotRequiresStreaming(
+            providerType: provider.providerType,
+            authType: provider.authType
+        ) {
             let stream = try await streamDeltas(
                 messages: messages,
                 parameters: parameters,
@@ -557,24 +655,76 @@ public actor RemoteProviderService: ToolCapableService {
         guard let httpResponse = response as? HTTPURLResponse else {
             throw RemoteProviderServiceError.invalidResponse
         }
+        OsaurusRelayPresenceSignal.observe(url: httpResponse.url, statusCode: httpResponse.statusCode, body: data)
 
         if httpResponse.statusCode >= 400 {
             if let rateLimited = RemoteProviderServiceError.rateLimited(from: httpResponse) { throw rateLimited }
-            let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
+            let errorMessage =
+                OsaurusRelayPresenceSignal.unreachableMessage(statusCode: httpResponse.statusCode, body: data)
+                ?? String(data: data, encoding: .utf8) ?? "Unknown error"
             throw RemoteProviderServiceError.requestFailed("HTTP \(httpResponse.statusCode): \(errorMessage)")
         }
+        WireTransportProbe.current?.recordCompletion(
+            finishReason: Self.oneShotFinishReason(data), outputTokens: Self.oneShotOutputTokens(data))
 
         let responseProviderType = Self.effectiveRequestProviderType(
             configuredProviderType: provider.providerType,
             request: request
         )
         let (content, _) = try Self.parseResponse(data, providerType: responseProviderType)
+        try Self.validateCompleteOutput(data, required: parameters.requireCompleteOutput)
         let (unscrubbedContent, _) = await PrivacyFilterPipeline.unscrubInbound(
             content: content,
             toolCalls: nil,
             map: redactionMap
         )
         return unscrubbedContent ?? ""
+    }
+
+    /// `finish_reason` of a non-streamed chat-completions reply (Anthropic's
+    /// `stop_reason` for completeness); nil when the body has neither.
+    static func oneShotFinishReason(_ data: Data) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let choices = root["choices"] as? [[String: Any]],
+            let reason = choices.first?["finish_reason"] as? String
+        {
+            return reason
+        }
+        if let reason = root["stop_reason"] as? String { return reason }
+        if let candidates = root["candidates"] as? [[String: Any]],
+            let reason = candidates.first?["finishReason"] as? String
+        {
+            return reason
+        }
+        // Responses can contain visible text while still being explicitly incomplete.
+        if root["status"] as? String == "incomplete" { return "incomplete" }
+        return nil
+    }
+
+    /// Provider-reported completion tokens of a non-streamed reply, reasoning
+    /// included: OpenAI `usage.completion_tokens`, Anthropic / Responses
+    /// `usage.output_tokens`, Gemini candidates plus thoughts.
+    static func oneShotOutputTokens(_ data: Data) -> Int? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let usage = root["usage"] as? [String: Any] {
+            if let tokens = usage["completion_tokens"] as? Int { return tokens }
+            if let tokens = usage["output_tokens"] as? Int { return tokens }
+        }
+        if let metadata = root["usageMetadata"] as? [String: Any],
+            let candidates = metadata["candidatesTokenCount"] as? Int
+        {
+            return candidates + (metadata["thoughtsTokenCount"] as? Int ?? 0)
+        }
+        return nil
+    }
+
+    static func validateCompleteOutput(_ data: Data, required: Bool) throws {
+        guard required, let reason = oneShotFinishReason(data), isIncompleteFinishReason(reason) else { return }
+        throw RemoteProviderServiceError.outputTruncated(finishReason: reason)
+    }
+
+    private static func isIncompleteFinishReason(_ reason: String) -> Bool {
+        ["length", "max_tokens", "incomplete"].contains(reason.lowercased())
     }
 
     func streamDeltas(
@@ -587,11 +737,19 @@ public actor RemoteProviderService: ToolCapableService {
             throw RemoteProviderServiceError.noModelsAvailable
         }
 
+        let tee = await TEEChatTransport.session(provider: provider, model: modelName)
+        let plaintext: @Sendable () async throws -> AsyncThrowingStream<String, Error> = { [self] in
+            try await self.streamDeltas(
+                messages: messages, parameters: parameters, requestedModel: requestedModel,
+                stopSequences: stopSequences)
+        }
+
         // Privacy Filter preflight — outbound scrub, capture map for
         // the streaming unscrubber wrap below.
         let (scrubbedMessages, redactionMap) = try await applyPrivacyOutbound(
             messages: messages,
-            parameters: parameters
+            parameters: parameters,
+            confidential: tee != nil
         )
 
         // Gemini image models don't support streamGenerateContent; fall back to generateContent.
@@ -607,15 +765,81 @@ public actor RemoteProviderService: ToolCapableService {
             return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
         }
 
-        let inner = try await _streamRemote(
-            modelName: modelName,
-            messages: scrubbedMessages,
-            parameters: parameters,
-            stopSequences: stopSequences,
-            tools: nil,
-            toolChoice: nil
-        )
-        return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
+        let inner: AsyncThrowingStream<String, Error>
+        do {
+            inner = try await _streamRemote(
+                modelName: modelName,
+                messages: scrubbedMessages,
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: nil,
+                toolChoice: nil,
+                tee: tee
+            )
+        } catch TEETransportError.fallback(let reason) where tee != nil {
+            return try await TEEChatTransport.resendInPlaintext(reason: reason, session: tee, plaintext)
+        }
+        return TEEChatTransport.guarded(
+            PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap), session: tee, plaintext: plaintext)
+    }
+
+    /// Canonical remote entry. Native Responses remains native through the
+    /// authenticated SSE parser; other configured protocols use their named
+    /// compatibility adapter, never an automatic replay after output.
+    func streamResponses(
+        messages: [ChatMessage], parameters: GenerationParameters,
+        stopSequences: [String], tools: [Tool], toolChoice: ToolChoiceOption?, requestedModel: String?
+    ) async throws -> AsyncThrowingStream<ResponsesGenerationEvent, Error> {
+        guard let modelName = extractModelName(requestedModel) else { throw RemoteProviderServiceError.noModelsAvailable }
+        let responsesNative = provider.providerType == .openResponses || provider.providerType == .openAICodex
+        let native = responsesNative || provider.providerType == .anthropic
+        if !responsesNative { try RemoteResponsesCapabilityFallback.validatePortableOptions(parameters.responsesProviderOptions, providerType: provider.providerType) }
+        let tee = native ? nil : await TEEChatTransport.session(provider: provider, model: modelName)
+        let plaintext: @Sendable () async throws -> AsyncThrowingStream<ResponsesGenerationEvent, Error> = {
+            [self] in
+            try await self.streamResponses(
+                messages: messages, parameters: parameters, stopSequences: stopSequences, tools: tools,
+                toolChoice: toolChoice, requestedModel: requestedModel)
+        }
+        let (prepared, map) = try await applyPrivacyOutbound(
+            messages: messages, parameters: parameters, confidential: tee != nil)
+        if !native, provider.providerType == .gemini, Self.isImageCapableModel(modelName) {
+            let legacy = try await geminiImageGenerateContent(messages: prepared, parameters: parameters,
+                model: modelName, stopSequences: stopSequences, tools: tools.isEmpty ? nil : tools, toolChoice: toolChoice)
+            return ResponsesGenerationStream.compatibility(PrivacyFilterPipeline.wrapInboundStream(legacy, map: map))
+        }
+        let pair = AsyncThrowingStream<ResponsesGenerationEvent, Error>.makeStream()
+        let nativeStream: (any RemoteNativeStreamConsumer)?
+        if responsesNative { nativeStream = RemoteResponsesNativeStream { pair.continuation.yield($0) } }
+        else if provider.providerType == .anthropic { nativeStream = RemoteAnthropicNativeStream { pair.continuation.yield($0) } }
+        else { nativeStream = nil }
+        let legacy: AsyncThrowingStream<String, Error>
+        do {
+            legacy = try await _streamRemote(modelName: modelName, messages: prepared, parameters: parameters,
+                stopSequences: stopSequences, tools: tools.isEmpty ? nil : tools, toolChoice: toolChoice,
+                nativeResponses: nativeStream, tee: tee)
+        } catch TEETransportError.fallback(let reason) where tee != nil {
+            return try await TEEChatTransport.resendInPlaintext(reason: reason, session: tee, plaintext)
+        }
+        let task = Task {
+            do {
+                // Native parser emits directly. In an explicit compatibility
+                // route the older provider boundary is decoded once here.
+                let compatible = ResponsesGenerationStream.compatibility(legacy)
+                for try await event in compatible {
+                    try Task.checkCancellation()
+                    if nativeStream?.observed != true { pair.continuation.yield(event) }
+                }
+                if let nativeStream, nativeStream.observed {
+                    guard nativeStream.completed else { throw ResponsesGenerationResult.CollectionError.missingCompletion }
+                    pair.continuation.yield(.compatibilityStreamClosed)
+                }
+                pair.continuation.finish()
+            } catch { pair.continuation.finish(throwing: error) }
+        }
+        pair.continuation.onTermination = { _ in task.cancel() }
+        return TEEChatTransport.guarded(
+            RemoteResponsesPrivacyStream.wrap(pair.stream, map: map), session: tee, plaintext: plaintext)
     }
 
     // MARK: - ToolCapableService Protocol
@@ -672,10 +896,13 @@ public actor RemoteProviderService: ToolCapableService {
         guard let httpResponse = response as? HTTPURLResponse else {
             throw RemoteProviderServiceError.invalidResponse
         }
+        OsaurusRelayPresenceSignal.observe(url: httpResponse.url, statusCode: httpResponse.statusCode, body: data)
 
         if httpResponse.statusCode >= 400 {
             if let rateLimited = RemoteProviderServiceError.rateLimited(from: httpResponse) { throw rateLimited }
-            let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
+            let errorMessage =
+                OsaurusRelayPresenceSignal.unreachableMessage(statusCode: httpResponse.statusCode, body: data)
+                ?? String(data: data, encoding: .utf8) ?? "Unknown error"
             throw RemoteProviderServiceError.requestFailed("HTTP \(httpResponse.statusCode): \(errorMessage)")
         }
 
@@ -738,10 +965,18 @@ public actor RemoteProviderService: ToolCapableService {
             throw RemoteProviderServiceError.noModelsAvailable
         }
 
+        let tee = await TEEChatTransport.session(provider: provider, model: modelName)
+        let plaintext: @Sendable () async throws -> AsyncThrowingStream<String, Error> = { [self] in
+            try await self.streamWithTools(
+                messages: messages, parameters: parameters, stopSequences: stopSequences, tools: tools,
+                toolChoice: toolChoice, requestedModel: requestedModel)
+        }
+
         // Privacy Filter preflight (tool-capable streaming).
         let (scrubbedMessages, redactionMap) = try await applyPrivacyOutbound(
             messages: messages,
-            parameters: parameters
+            parameters: parameters,
+            confidential: tee != nil
         )
 
         // Gemini image models don't support streamGenerateContent; fall back to generateContent.
@@ -757,15 +992,22 @@ public actor RemoteProviderService: ToolCapableService {
             return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
         }
 
-        let inner = try await _streamRemote(
-            modelName: modelName,
-            messages: scrubbedMessages,
-            parameters: parameters,
-            stopSequences: stopSequences,
-            tools: tools.isEmpty ? nil : tools,
-            toolChoice: toolChoice
-        )
-        return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
+        let inner: AsyncThrowingStream<String, Error>
+        do {
+            inner = try await _streamRemote(
+                modelName: modelName,
+                messages: scrubbedMessages,
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: tools.isEmpty ? nil : tools,
+                toolChoice: toolChoice,
+                tee: tee
+            )
+        } catch TEETransportError.fallback(let reason) where tee != nil {
+            return try await TEEChatTransport.resendInPlaintext(reason: reason, session: tee, plaintext)
+        }
+        return TEEChatTransport.guarded(
+            PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap), session: tee, plaintext: plaintext)
     }
 
     // MARK: - Private Helpers
@@ -1175,6 +1417,7 @@ public actor RemoteProviderService: ToolCapableService {
         var toolHintDeltas: Int = 0
         var billingHintDeltas: Int = 0
         var prefillHintDeltas: Int = 0
+        var artifactHintDeltas: Int = 0
         var toolCallFinishes: Int = 0
         var errorFinishes: Int = 0
         var finishMarker: String?
@@ -1265,6 +1508,8 @@ public actor RemoteProviderService: ToolCapableService {
                 billingHintDeltas += 1
             } else if StreamingPrefillProgressHint.decode(delta) != nil {
                 prefillHintDeltas += 1
+            } else if StreamingArtifactHint.decode(delta) != nil {
+                artifactHintDeltas += 1
             } else if StreamingReasoningHint.decode(delta) != nil {
                 reasoningDeltas += 1
             } else if StreamingToolHint.isSentinel(delta) {
@@ -1386,11 +1631,18 @@ public actor RemoteProviderService: ToolCapableService {
         /// keeping parallel calls (with explicit indices) separate.
         var lastTouchedToolSlot: Int?
         var lastFinishReason: String?
+        /// Internal one-shot contract; independent of optional provider usage frames.
+        var requireCompleteOutput = false
 
         /// Set once a reasoning item with non-empty `encrypted_content` has
         /// been yielded from the streaming `output_item.done` path, so the
         /// `response.completed` fallback doesn't re-emit the same blob.
         var didCaptureReasoning: Bool = false
+        /// Canonical item JSON already emitted through
+        /// `StreamingResponsesOutputItemHint`, used to dedupe the
+        /// `response.completed` fallback against `output_item.done`.
+        var capturedResponsesOutputItemFingerprints: Set<String> = []
+        var capturedResponsesOutputItemIDs: Set<String> = []
 
         /// Yielded text content. Only used when `trackContent` is `true`
         /// (streamWithTools, for the inline tool-call detection fallback).
@@ -1398,6 +1650,10 @@ public actor RemoteProviderService: ToolCapableService {
         var yieldedTextCount: Int = 0
         var yieldedTextBytes: Int = 0
         var yieldedReasoningCount: Int = 0
+        /// Responses safety refusal text is accumulated on its dedicated rail
+        /// and surfaced as an actionable terminal error, never as a silent
+        /// empty completion or ordinary assistant answer.
+        var accumulatedRefusal: String = ""
 
         /// Router-only low-volume diagnostics. Nil for all other providers so
         /// the shared parser path stays cheap.
@@ -1425,6 +1681,34 @@ public actor RemoteProviderService: ToolCapableService {
         /// comes from the rolling observer, never this). `nil` until a usage
         /// object arrives, so providers that don't send one emit no hint.
         var providerUsage: Usage?
+        var providerCachedInputTokens: Int?
+
+        /// Arrival of the first and latest SSE payload, the window a
+        /// provider that reports no `tokens_per_second` is measured over.
+        var firstEventAt: Date?
+        var lastEventAt: Date?
+        var eventCount = 0
+
+        mutating func markEvent(at now: Date = Date()) {
+            if firstEventAt == nil { firstEventAt = now }
+            lastEventAt = now
+            eventCount += 1
+        }
+
+        /// Provider-reported decode rate, else completion tokens over the
+        /// streamed window. Nil when neither is available (a single event
+        /// or a zero-length window measures nothing).
+        func decodeTokensPerSecond(completionTokens: Int) -> Double? {
+            if let reported = providerUsage?.tokens_per_second, reported.isFinite, reported > 0 {
+                return reported
+            }
+            guard completionTokens > 0, eventCount > 1,
+                let first = firstEventAt, let last = lastEventAt
+            else { return nil }
+            let window = last.timeIntervalSince(first)
+            guard window > 0 else { return nil }
+            return Double(completionTokens) / window
+        }
 
         let stopSequences: [String]
         let trackContent: Bool
@@ -1455,6 +1739,12 @@ public actor RemoteProviderService: ToolCapableService {
         mutating func captureProviderUsage(_ usage: Usage?) {
             guard let usage else { return }
             providerUsage = usage
+            // Chat Completions prompt-cache split (OpenAI, Azure, OpenRouter,
+            // xAI). Only adopt a real value: a usage chunk without details
+            // must not erase a count captured by a provider-specific path.
+            if let cached = usage.cachedPromptTokens {
+                providerCachedInputTokens = cached
+            }
         }
     }
 
@@ -1564,7 +1854,9 @@ public actor RemoteProviderService: ToolCapableService {
             }
         }
 
-        if dataContent.trimmingCharacters(in: .whitespaces) == "[DONE]" {
+        let isDone = dataContent.trimmingCharacters(in: .whitespaces) == "[DONE]"
+        if !isDone { state.markEvent() }
+        if isDone {
             routerStreamFinalDebug(providerType: providerType, marker: "[DONE]", state: state)
             state.routerDiagnostics?.recordTerminal(
                 marker: "[DONE]",
@@ -1610,12 +1902,83 @@ public actor RemoteProviderService: ToolCapableService {
             return false
         }
 
-        if providerType == .osaurusRouter,
+        // A teammate's host waiting on its owner to approve a tool call
+        // (`osaurus_owner_approval`, docs/MOBILE_PROTOCOL.md §21).
+        if dataContent.contains("osaurus_owner_approval"),
+            let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+            let approval = root["osaurus_owner_approval"] as? [String: Any],
+            let phase = approval["phase"] as? String,
+            let approvalId = approval["approval_id"] as? String,
+            let name = approval["name"] as? String
+        {
+            let hint = StreamingOwnerApprovalHint.encode(
+                StreamingOwnerApprovalHint.Status(
+                    phase: phase,
+                    approvalId: approvalId,
+                    name: name,
+                    owner: (approval["owner"] as? String) ?? "the owner",
+                    expiresAt: approval["expires_at"] as? String
+                )
+            )
+            state.routerDiagnostics?.recordYield(hint)
+            continuation.yield(hint)
+            return false
+        }
+
+        // The agent's owner speaking in this conversation mid-run
+        // (`osaurus_participant_message`, docs/MOBILE_PROTOCOL.md §21.4).
+        if dataContent.contains("osaurus_participant_message"),
+            let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+            let message = root["osaurus_participant_message"] as? [String: Any],
+            let id = message["id"] as? String,
+            let text = message["text"] as? String, !text.isEmpty
+        {
+            let hint = StreamingParticipantMessageHint.encode(
+                StreamingParticipantMessageHint.Message(
+                    id: id,
+                    text: text,
+                    authorKind: (message["author_kind"] as? String) ?? "owner",
+                    authorHandle: message["author_handle"] as? String,
+                    authorWallet: message["author_wallet"] as? String
+                )
+            )
+            state.routerDiagnostics?.recordYield(hint)
+            continuation.yield(hint)
+            return false
+        }
+
+        // Artifacts a teammate's host shared during a Mode 2 run
+        // (`osaurus_artifacts`, one chunk before finish). Carried as a
+        // sentinel so `ChatSession` can import the files into the session's
+        // store; never visible text.
+        if providerType == .osaurus,
+            dataContent.contains("\"osaurus_artifacts\""),
+            let chunk = try? state.decoder.decode(RemoteRunArtifactsChunk.self, from: jsonData),
+            let artifacts = chunk.osaurus_artifacts, !artifacts.isEmpty
+        {
+            let hint = StreamingArtifactHint.encode(artifacts)
+            state.routerDiagnostics?.recordYield(hint)
+            continuation.yield(hint)
+            return false
+        }
+
+        // Router billing summary. Emitted by the Osaurus Router itself, and
+        // relayed verbatim by a teammate's Osaurus host on a workspace-billed
+        // `/agents/{id}/run` stream (`.osaurus` provider) so the caller's spend
+        // chip ticks live. The cheap substring pre-check keeps ordinary
+        // content chunks from paying for a failed decode.
+        if providerType == .osaurusRouter || providerType == .osaurus,
+            dataContent.contains("\"osaurus\""),
             let summary = try? state.decoder.decode(OsaurusRouterSummaryEvent.self, from: jsonData)
         {
             state.routerSummarySeen = true
-            Task { @MainActor in
-                OsaurusRouterAccountService.shared.noteRouterSummary(summary.osaurus)
+            // A relayed team-pool charge must not touch this device's personal
+            // balance; the workspace ledger refresh handles it. Direct router
+            // streams keep the existing accounting.
+            if providerType == .osaurusRouter || summary.osaurus.billedWorkspaceId != nil {
+                Task { @MainActor in
+                    OsaurusRouterAccountService.shared.noteRouterSummary(summary.osaurus)
+                }
             }
             // Surface the charge on the stream so the chat layer can keep +
             // explain a billed-but-empty turn and record the on-device ledger
@@ -1785,14 +2148,113 @@ public actor RemoteProviderService: ToolCapableService {
     /// a session-scoped routing hint that improves upstream prompt-cache hit
     /// rates for multi-turn conversations (OpenAI already auto-caches
     /// >=1024-token prefixes; the key routes same-session requests to the
-    /// same cache shard). Gated to genuine OpenAI hosts only: third-party
+    /// same cache shard). Allowlisted targets only — third-party
     /// OpenAI-compat schemas can be strict about unknown fields (the same
     /// reason `idempotency_key` is router-only), and Gemini/Anthropic have
-    /// their own caching (implicit / `cache_control`).
+    /// their own caching (implicit / `cache_control`):
+    /// - Osaurus Router (any host): validates the key and forwards it to
+    ///   upstreams with keyed caches (OpenAI, xAI), so a conversation's turns
+    ///   bill at the cached-input rate instead of full price.
+    /// - Genuine OpenAI hosts on the Chat Completions / Responses wires.
+    /// - Azure OpenAI Foundry: same OpenAI request schema.
+    /// - OpenRouter: forwards `prompt_cache_key` to OpenAI-backed models and
+    ///   ignores it elsewhere.
+    /// Whether a Responses request should ask for `reasoning.summary` even
+    /// when no effort was picked. Without it the Responses API returns only
+    /// encrypted reasoning and the reasoning panel stays empty at the model's
+    /// default effort. ChatGPT/Codex follows the live catalog's
+    /// `supports_reasoning_summaries`; the official API covers its reasoning
+    /// model families. Custom hosts never get it.
+    static func requestsReasoningSummary(providerType: RemoteProviderType, host: String, model: String) -> Bool {
+        switch providerType {
+        case .openAICodex:
+            return OpenAICodexOAuthService.modelMetadata(forSlug: model)?.supportsReasoningSummaries
+                ?? OpenAIReasoningProfile.matches(modelId: model)
+        case .openResponses:
+            let normalizedHost = host.lowercased()
+            // `gpt-5-chat-latest` and friends share the prefix but don't reason.
+            return (normalizedHost == "api.openai.com" || normalizedHost.hasSuffix(".openai.com"))
+                && OpenAIReasoningProfile.matches(modelId: model)
+                && !model.lowercased().contains("-chat")
+        default:
+            return false
+        }
+    }
+
     static func supportsPromptCacheKey(providerType: RemoteProviderType, host: String) -> Bool {
-        guard providerType == .openaiLegacy else { return false }
-        let normalizedHost = host.lowercased()
-        return normalizedHost == "api.openai.com" || normalizedHost.hasSuffix(".openai.com")
+        switch providerType {
+        case .osaurusRouter, .azureOpenAI:
+            return true
+        case .openaiLegacy, .openResponses:
+            let normalizedHost = host.lowercased()
+            return normalizedHost == "api.openai.com" || normalizedHost.hasSuffix(".openai.com")
+                || Self.isOpenRouterHost(normalizedHost)
+        case .anthropic, .gemini, .openAICodex, .osaurus:
+            return false
+        }
+    }
+
+    /// OpenAI rejects a longer `prompt_cache_key` with HTTP 400.
+    static let promptCacheKeyMaxLength = 64
+
+    /// Wire value for `prompt_cache_key`. Stable per conversation so every
+    /// turn (and every agent-loop tool round) of one session hashes to the
+    /// same upstream cache shard. OpenAI caps the key at
+    /// `promptCacheKeyMaxLength` characters and the Osaurus Router accepts
+    /// only `[A-Za-z0-9._:-]`. A chat UUID fits as `osaurus-session-<uuid>`;
+    /// worker ids such as `handoff-configurator_handoff-<uuid>` (contains
+    /// `_`, 81 characters with the prefix) or `spawn-<uuid>-<uuid>` do not,
+    /// so they send a digest of the id instead.
+    static func promptCacheKey(forSession sessionId: String) -> String {
+        let key = "osaurus-session-\(sessionId)"
+        if isValidPromptCacheKey(key) { return key }
+        return "osaurus-session-" + promptCacheKeyDigest(sessionId)
+    }
+
+    /// Codex's `prompt_cache_key` is the bare session id, as codex-rs sends
+    /// it, under the same length and charset limits as `promptCacheKey`.
+    static func codexPromptCacheKey(forSession sessionId: String) -> String {
+        isValidPromptCacheKey(sessionId) ? sessionId : promptCacheKey(forSession: sessionId)
+    }
+
+    static func isValidPromptCacheKey(_ key: String) -> Bool {
+        guard !key.isEmpty, key.utf8.count <= promptCacheKeyMaxLength else { return false }
+        return key.utf8.allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "A") ... UInt8(ascii: "Z"), UInt8(ascii: "a") ... UInt8(ascii: "z"),
+                UInt8(ascii: "0") ... UInt8(ascii: "9"), UInt8(ascii: "."), UInt8(ascii: ":"), UInt8(ascii: "-"):
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    /// First 32 hex characters of SHA-256(`sessionId`).
+    private static func promptCacheKeyDigest(_ sessionId: String) -> String {
+        let hex = SHA256.hash(data: Data(sessionId.utf8)).map { String(format: "%02x", $0) }.joined()
+        return String(hex.prefix(32))
+    }
+
+    /// OpenRouter-hosted endpoints (`openrouter.ai` and subdomains).
+    static func isOpenRouterHost(_ host: String) -> Bool {
+        let normalizedHost = host.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalizedHost == OpenRouterOAuthService.Attribution.host
+            || normalizedHost.hasSuffix("." + OpenRouterOAuthService.Attribution.host)
+    }
+
+    /// OpenCode-hosted endpoints (`opencode.ai` and subdomains). Any provider
+    /// type qualifies: users point an OpenAI-compatible or Anthropic provider
+    /// at OpenCode's gateway.
+    static func isOpenCodeHost(_ host: String) -> Bool {
+        let normalizedHost = host.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalizedHost == "opencode.ai" || normalizedHost.hasSuffix(".opencode.ai")
+    }
+
+    /// Session affinity header required by OpenCode Go. Callers merge this
+    /// underneath user-supplied custom headers so an explicit override wins.
+    static func opencodeSessionHeaders(sessionId: String) -> [String: String] {
+        ["x-opencode-session": sessionId]
     }
 
     static func remoteChatMaxTokens(
@@ -1807,6 +2269,25 @@ public actor RemoteProviderService: ToolCapableService {
             return parameters.maxTokens
         }
         return parameters.maxTokensExplicit ? parameters.maxTokens : nil
+    }
+
+    /// Share of the context window an implicit Anthropic cap may plan on;
+    /// the prompt estimate is a `chars / 4` heuristic, and Anthropic rejects
+    /// a request whose prompt plus `max_tokens` exceeds the window.
+    static let anthropicImplicitWindowShare = 0.85
+
+    /// The output cap for a native Anthropic request that set none: the
+    /// model's own maximum from the Models API, as far as the context window
+    /// leaves room for the prompt. Never below `resolved`, the chat-wide
+    /// implicit budget, and unchanged when the Models API publishes no limit.
+    static func anthropicImplicitMaxTokens(
+        resolved: Int, modelMaxTokens: Int?, contextWindow: Int?, estimatedPromptTokens: Int
+    ) -> Int {
+        guard let modelMaxTokens, modelMaxTokens > resolved, let contextWindow, contextWindow > 0 else {
+            return resolved
+        }
+        let room = Int(Double(contextWindow) * anthropicImplicitWindowShare) - estimatedPromptTokens
+        return max(resolved, min(modelMaxTokens, room))
     }
 
     /// Apply stop-sequence truncation to a text delta. Returns `(maybeTruncated, hitStop)`:
@@ -1833,10 +2314,16 @@ public actor RemoteProviderService: ToolCapableService {
         yield: (String) -> Void
     ) throws -> StreamEventOutcome {
         let chunk = try state.decoder.decode(GeminiGenerateContentResponse.self, from: jsonData)
+        captureGeminiUsage(chunk.usageMetadata, state: &state)
 
         if let parts = chunk.candidates?.first?.content?.parts {
             for part in parts {
-                if part.thought == true { continue }
+                if part.thought == true {
+                    if case .text(let thoughtText) = part.content, !thoughtText.isEmpty {
+                        yield(StreamingReasoningHint.encode(thoughtText))
+                    }
+                    continue
+                }
 
                 switch part.content {
                 case .text(let text):
@@ -1931,13 +2418,17 @@ public actor RemoteProviderService: ToolCapableService {
             // Anthropic path never emitted a `StreamingStatsHint`, so
             // completion tokens fell back to estimates and the provider's
             // stop reason never reached the HTTP `finish_reason`.
+            // Anthropic's `input_tokens` EXCLUDES the cache buckets; the
+            // prompt the user is billed for is the sum of all three.
+            let accounting = Self.anthropicInputAccounting(usage)
             state.captureProviderUsage(
                 Usage(
-                    prompt_tokens: usage.input_tokens,
+                    prompt_tokens: accounting.totalInputTokens,
                     completion_tokens: 0,
-                    total_tokens: usage.input_tokens
+                    total_tokens: accounting.totalInputTokens
                 )
             )
+            state.providerCachedInputTokens = accounting.cacheReadTokens
 
         case "content_block_delta":
             let deltaEvent = try state.decoder.decode(ContentBlockDeltaEvent.self, from: jsonData)
@@ -1958,6 +2449,9 @@ public actor RemoteProviderService: ToolCapableService {
                 current.args += jsonDelta.partial_json
                 state.accumulatedToolCalls[idx] = current
                 yield(StreamingToolHint.encodeArgs(jsonDelta.partial_json))
+            } else if case .thinkingDelta(let thinkingDelta) = deltaEvent.delta, !thinkingDelta.thinking.isEmpty {
+                // Summarized thinking goes to the Think panel, not the answer.
+                yield(StreamingReasoningHint.encode(thinkingDelta.thinking))
             }
 
         case "content_block_start":
@@ -2068,7 +2562,7 @@ public actor RemoteProviderService: ToolCapableService {
         return .continue
     }
 
-    private static func handleOpenResponsesEvent(
+    static func handleOpenResponsesEvent(
         _ jsonData: Data,
         state: inout StreamingState,
         yield: (String) -> Void
@@ -2101,6 +2595,28 @@ public actor RemoteProviderService: ToolCapableService {
             {
                 yield(StreamingReasoningHint.encode(delta))
             }
+
+        case "response.refusal.delta":
+            if let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+                let delta = root["delta"] as? String
+            {
+                state.accumulatedRefusal += delta
+            }
+
+        case "response.refusal.done":
+            if let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+                let refusal = root["refusal"] as? String, !refusal.isEmpty
+            {
+                state.accumulatedRefusal = refusal
+            }
+            return .finishWithError(
+                RemoteProviderServiceError.requestFailed(
+                    "OpenAI refused this request: "
+                        + (state.accumulatedRefusal.isEmpty
+                            ? "no explanation provided by the provider"
+                            : state.accumulatedRefusal)
+                )
+            )
 
         case "response.output_item.added":
             if let addedEvent = try? state.decoder.decode(OutputItemAddedEvent.self, from: jsonData),
@@ -2145,6 +2661,15 @@ public actor RemoteProviderService: ToolCapableService {
             }
 
         case "response.output_item.done":
+            // Preserve every completed provider-native Item as generic JSON.
+            // This happens before typed decoding so new/unknown item kinds and
+            // assistant `phase` cannot be lost by an older local schema.
+            if let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+                let item = root["item"]
+            {
+                captureResponseOutputItem(item, state: &state, yield: yield)
+            }
+
             // Capture the encrypted reasoning item untyped. The typed
             // `OpenResponsesReasoningItem` requires `status`/`summary`, which
             // gpt-5.5/Codex omits on the reasoning item, so a typed decode
@@ -2176,13 +2701,29 @@ public actor RemoteProviderService: ToolCapableService {
                         )
                     if current.args.isEmpty { current.args = funcCall.arguments }
                     state.accumulatedToolCalls[idx] = current
-                case .reasoning, .message:
+                case .reasoning, .message, .raw:
                     break
                 }
             }
 
         case "response.completed":
             state.lastFinishReason = "completed"
+            captureOpenResponsesUsage(jsonData, state: &state)
+            captureResponseOutputItemsFromCompleted(
+                jsonData,
+                state: &state,
+                yield: yield
+            )
+            if state.accumulatedRefusal.isEmpty {
+                state.accumulatedRefusal = openResponsesRefusal(from: jsonData) ?? ""
+            }
+            if !state.accumulatedRefusal.isEmpty {
+                return .finishWithError(
+                    RemoteProviderServiceError.requestFailed(
+                        "OpenAI refused this request: \(state.accumulatedRefusal)"
+                    )
+                )
+            }
             // Defensive fallback: some providers attach
             // `reasoning.encrypted_content` only to the final `response.output`
             // array rather than a streaming `output_item.done`. No-op when we
@@ -2201,10 +2742,175 @@ public actor RemoteProviderService: ToolCapableService {
             case .truncated(let err): return .finishWithError(err)
             }
 
+        case "response.failed", "error":
+            let message =
+                openResponsesErrorMessage(from: jsonData)
+                ?? "The provider terminated the Responses stream without an error message."
+            return .finishWithError(
+                RemoteProviderServiceError.requestFailed(
+                    "OpenAI Responses stream failed: \(message)"
+                )
+            )
+
+        case "response.incomplete":
+            state.lastFinishReason = "length"
+            captureOpenResponsesUsage(jsonData, state: &state)
+            if !state.accumulatedToolCalls.isEmpty {
+                return .finishWithError(
+                    outputLimitToolCallError(
+                        from: state.accumulatedToolCalls,
+                        finishMarker: "response.incomplete"
+                    )
+                )
+            }
+            return .finishNormal
+
         default:
             break
         }
         return .continue
+    }
+
+    private static func captureResponseOutputItem(
+        _ item: Any,
+        state: inout StreamingState,
+        yield: (String) -> Void
+    ) {
+        if let object = item as? [String: Any],
+            let id = object["id"] as? String, !id.isEmpty,
+            !state.capturedResponsesOutputItemIDs.insert(id).inserted
+        {
+            return
+        }
+        guard JSONSerialization.isValidJSONObject(item),
+            let data = try? JSONSerialization.data(
+                withJSONObject: item,
+                options: .osaurusCanonical
+            )
+        else { return }
+        let fingerprint = String(decoding: data, as: UTF8.self)
+        guard state.capturedResponsesOutputItemFingerprints.insert(fingerprint).inserted,
+            let value = try? JSONDecoder().decode(JSONValue.self, from: data)
+        else { return }
+        yield(StreamingResponsesOutputItemHint.encode(value))
+    }
+
+    private static func captureResponseOutputItemsFromCompleted(
+        _ jsonData: Data,
+        state: inout StreamingState,
+        yield: (String) -> Void
+    ) {
+        guard let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+            let response = root["response"] as? [String: Any],
+            let output = response["output"] as? [Any]
+        else { return }
+        for (index, item) in output.enumerated() {
+            captureResponseOutputItem(item, state: &state, yield: yield)
+            guard let object = item as? [String: Any],
+                (object["type"] as? String) == "function_call",
+                let callId = object["call_id"] as? String,
+                let name = object["name"] as? String
+            else { continue }
+            let arguments = object["arguments"] as? String ?? ""
+            state.accumulatedToolCalls[index] = (
+                id: callId,
+                name: name,
+                args: arguments,
+                thoughtSignature: nil
+            )
+        }
+    }
+
+    private static func openResponsesErrorMessage(from jsonData: Data) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] else {
+            return nil
+        }
+        if let message = root["message"] as? String, !message.isEmpty { return message }
+        if let error = root["error"] as? [String: Any],
+            let message = error["message"] as? String, !message.isEmpty
+        {
+            return message
+        }
+        if let response = root["response"] as? [String: Any],
+            let error = response["error"] as? [String: Any],
+            let message = error["message"] as? String, !message.isEmpty
+        {
+            return message
+        }
+        return nil
+    }
+
+    private static func openResponsesRefusal(from jsonData: Data) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+            let response = root["response"] as? [String: Any],
+            let output = response["output"] as? [[String: Any]]
+        else { return nil }
+        for item in output {
+            guard let content = item["content"] as? [[String: Any]] else { continue }
+            for part in content where (part["type"] as? String) == "refusal" {
+                if let refusal = part["refusal"] as? String, !refusal.isEmpty {
+                    return refusal
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Anthropic reports the prompt in three disjoint buckets: `input_tokens`
+    /// (uncached, billed 1x), `cache_read_input_tokens` (0.1x) and
+    /// `cache_creation_input_tokens` (1.25x / 2x). The total prompt size is
+    /// their sum; `input_tokens` alone under-reports once `cache_control` is
+    /// in play. Negative / missing buckets count as zero.
+    static func anthropicInputAccounting(_ usage: AnthropicUsage) -> (
+        totalInputTokens: Int, cacheReadTokens: Int, cacheWriteTokens: Int
+    ) {
+        let uncached = max(0, usage.input_tokens)
+        let read = max(0, usage.cache_read_input_tokens ?? 0)
+        let write = max(0, usage.cache_creation_input_tokens ?? 0)
+        return (uncached + read + write, read, write)
+    }
+
+    /// Gemini streams `usageMetadata` on (most) chunks with cumulative prompt
+    /// counts; `candidatesTokenCount` is final on the last chunk. Adopt the
+    /// latest values so `dispatchFinal` emits a stats hint with the real
+    /// prompt / completion / cached counts. Chunks without usage are ignored.
+    static func captureGeminiUsage(_ metadata: GeminiUsageMetadata?, state: inout StreamingState) {
+        guard let metadata,
+            metadata.promptTokenCount != nil || metadata.candidatesTokenCount != nil
+        else { return }
+        let promptTokens = max(0, metadata.promptTokenCount ?? 0)
+        let completionTokens = max(0, metadata.candidatesTokenCount ?? 0)
+        state.captureProviderUsage(
+            Usage(
+                prompt_tokens: promptTokens,
+                completion_tokens: completionTokens,
+                total_tokens: metadata.totalTokenCount ?? (promptTokens + completionTokens)
+            )
+        )
+        if let cached = metadata.cachedContentTokenCount {
+            state.providerCachedInputTokens = min(max(0, cached), promptTokens)
+        }
+    }
+
+    private static func captureOpenResponsesUsage(
+        _ jsonData: Data,
+        state: inout StreamingState
+    ) {
+        guard let root = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+            let response = root["response"] as? [String: Any],
+            let usage = response["usage"] as? [String: Any],
+            let inputTokens = usage["input_tokens"] as? Int,
+            let outputTokens = usage["output_tokens"] as? Int
+        else { return }
+        let totalTokens = usage["total_tokens"] as? Int ?? inputTokens + outputTokens
+        state.providerUsage = Usage(
+            prompt_tokens: inputTokens,
+            completion_tokens: outputTokens,
+            total_tokens: totalTokens
+        )
+        if let details = usage["input_tokens_details"] as? [String: Any] {
+            state.providerCachedInputTokens = details["cached_tokens"] as? Int
+        }
     }
 
     /// Fallback reasoning capture from a `response.completed` payload. Parsed
@@ -2269,6 +2975,19 @@ public actor RemoteProviderService: ToolCapableService {
         finishMarker: String,
         continuation: AsyncThrowingStream<String, Error>.Continuation
     ) {
+        // Enforce before finalizing any visible summary, even when no usage frame was sent.
+        if state.requireCompleteOutput, let reason = state.lastFinishReason,
+            isIncompleteFinishReason(reason)
+        {
+            continuation.finish(throwing: RemoteProviderServiceError.outputTruncated(finishReason: reason))
+            return
+        }
+        if state.requireCompleteOutput, finishMarker == "stream-end", state.lastFinishReason == nil {
+            continuation.finish(
+                throwing: RemoteProviderServiceError.streamingError(
+                    "The provider closed its stream before sending a completion marker."))
+            return
+        }
         // Drain any think-splitter tail (a partial tag that never completed, or
         // an unclosed `<think>` block) before the stream finishes.
         if var splitter = state.thinkSplitter {
@@ -2288,18 +3007,21 @@ public actor RemoteProviderService: ToolCapableService {
         // real remote completion tokens (previously remote runs reported 0).
         // Yield BEFORE resolving the tool/text outcome so the hint reaches the
         // consumer even when the stream finishes-by-throw with a tool call. The
-        // tok/s field is provider-supplied when present, else 0 — the chat UI
-        // derives its visible tok/s from a rolling observer (it only reads this
-        // hint's token count + stop reason), and the eval skips a 0 tps for its
-        // decode-speed average while still counting the tokens. `stopReason`
+        // tok/s field is provider-supplied when present, else measured over the
+        // streamed window, else 0 — the chat UI derives its visible tok/s from
+        // a rolling observer (it only reads this hint's token count + stop
+        // reason), and the eval skips a 0 tps for its decode-speed average
+        // while still counting the tokens. `stopReason`
         // carries the provider's real `finish_reason` (`stop`/`length`/
         // `tool_calls`) for HTTP writers that map it back to a `usage` frame.
         if let usage = state.providerUsage {
             continuation.yield(
                 StreamingStatsHint.encode(
                     tokenCount: usage.completion_tokens,
-                    tokensPerSecond: usage.tokens_per_second ?? 0,
-                    stopReason: state.lastFinishReason
+                    tokensPerSecond: state.decodeTokensPerSecond(completionTokens: usage.completion_tokens) ?? 0,
+                    stopReason: state.lastFinishReason,
+                    inputTokenCount: usage.prompt_tokens,
+                    cachedInputTokenCount: state.providerCachedInputTokens
                 )
             )
         }
@@ -2366,7 +3088,9 @@ public actor RemoteProviderService: ToolCapableService {
         parameters: GenerationParameters,
         stopSequences: [String],
         tools: [Tool]?,
-        toolChoice: ToolChoiceOption?
+        toolChoice: ToolChoiceOption?,
+        nativeResponses: (any RemoteNativeStreamConsumer)? = nil,
+        tee: TEEChatSession? = nil
     ) async throws -> AsyncThrowingStream<String, Error> {
         var request = buildChatRequest(
             messages: messages,
@@ -2380,9 +3104,33 @@ public actor RemoteProviderService: ToolCapableService {
 
         try await refreshCodexOAuthIfNeeded()
         try await refreshXAIOAuthIfNeeded()
-        let urlRequest = try await buildURLRequest(for: request)
+        let plainURLRequest = try await buildURLRequest(for: request)
+        // End-to-end encrypted router turns: the same body, sealed whole to the
+        // attested enclave and sent to `/tee/chat/completions`.
+        let teePrepared: TEEChatTransport.PreparedRequest?
+        if let tee {
+            teePrepared = try await TEEChatTransport.prepare(plain: plainURLRequest, session: tee)
+        } else {
+            teePrepared = nil
+        }
+        let initialURLRequest = teePrepared?.request ?? plainURLRequest
+        let teeProvider = self.provider
+        let configuredType = provider.providerType
+        let capabilityFallback: (@Sendable () async throws -> URLRequest)?
+        if configuredType == .openResponses {
+            let fallbackRequest = request
+            capabilityFallback = { @Sendable [weak self, fallbackRequest] in
+                guard let self else { throw CancellationError() }
+                try RemoteResponsesCapabilityFallback.validatePortableOptions(parameters.responsesProviderOptions)
+                var fallback = fallbackRequest
+                fallback.streamOptions = StreamOptions(include_usage: true)
+                return try await self.buildURLRequest(for: fallback, providerTypeOverride: .openaiLegacy)
+            }
+        } else {
+            capabilityFallback = nil
+        }
         let currentSession = self.session
-        let providerType = Self.effectiveRequestProviderType(
+        let initialProviderType = Self.effectiveRequestProviderType(
             configuredProviderType: self.provider.providerType,
             request: request
         )
@@ -2391,26 +3139,29 @@ public actor RemoteProviderService: ToolCapableService {
         // producer, and the SSE response is decrypted frame-by-frame before
         // the line parser. No downgrade path — if the peer can't handshake,
         // the user-facing SecureChannelClientError says to upgrade it.
-        let secureProvider = providerType == .osaurus ? self.provider : nil
+        let secureProvider = initialProviderType == .osaurus ? self.provider : nil
         let inactivityTimeout = self.streamInactivityTimeout
         let toolList = tools ?? []
         Self.routerStreamDebug(
-            providerType: providerType,
-            "request model=\(modelName) url=\(urlRequest.url?.absoluteString ?? "nil") stream=\(request.stream) tools=\(toolList.count) bodyBytes=\(urlRequest.httpBody?.count ?? 0)"
+            providerType: initialProviderType,
+            "request model=\(modelName) url=\(initialURLRequest.url?.absoluteString ?? "nil") stream=\(request.stream) tools=\(toolList.count) bodyBytes=\(initialURLRequest.httpBody?.count ?? 0)"
         )
         // Only the with-tools path needs accumulated text for the inline
         // tool-call fallback; streamDeltas has no tools, so skip the
         // memory cost of growing a 100% unused buffer.
         let trackContent = !toolList.isEmpty
         let initialRouterDiagnostics =
-            providerType == .osaurusRouter
+            initialProviderType == .osaurusRouter
             ? RouterStreamDiagnostics(
                 request: request,
-                urlRequest: urlRequest,
+                urlRequest: initialURLRequest,
                 toolNames: toolList.map(\.function.name),
-                providerType: providerType
+                providerType: initialProviderType
             )
             : nil
+        let recoverableRequestContainsImageInput =
+            initialProviderType == .osaurusRouter
+            && request.messages.contains { !$0.imageUrls.isEmpty }
 
         let (stream, continuation) = AsyncThrowingStream<String, Error>.makeStream()
 
@@ -2430,7 +3181,11 @@ public actor RemoteProviderService: ToolCapableService {
         let liveTaskBox = LiveURLSessionTaskBox()
 
         let producerTask = Task.detached {
+            var urlRequest = initialURLRequest
+            var providerType = initialProviderType
+            var usedCapabilityFallback = false
             var state = StreamingState(stopSequences: stopSequences, trackContent: trackContent)
+            state.requireCompleteOutput = parameters.requireCompleteOutput
             state.routerDiagnostics = initialRouterDiagnostics
             state.routerRequestId = request.idempotencyKey
             // True once a 2xx stream response was accepted (chunk loop
@@ -2467,6 +3222,7 @@ public actor RemoteProviderService: ToolCapableService {
                 // `sessionInvalidatedFlag`.
                 var connectedBytes: URLSession.AsyncBytes? = nil
                 var secureDecoder: SecureFrameStreamDecoder? = nil
+                var teeDecoder: TEEStreamDecoder? = nil
                 var attempt = 0
                 connectLoop: while true {
                     attempt += 1
@@ -2474,10 +3230,10 @@ public actor RemoteProviderService: ToolCapableService {
                     // Bracket the task-creation window (secure handshake +
                     // connect) with the session-lifecycle guard: a concurrent
                     // `invalidateSession()` either refuses this `begin` (we
-                    // bail with CancellationError) or defers its
+                    // bail with `.sessionReplaced`) or defers its
                     // `invalidateAndCancel()` until the matching `end`, so
                     // the session can never be invalidated mid-`bytes(for:)`.
-                    guard self.beginSessionRequest() else { throw CancellationError() }
+                    guard self.beginSessionRequest() else { throw RemoteProviderServiceError.sessionReplaced }
                     let bytes: URLSession.AsyncBytes
                     let response: URLResponse
                     var secureOpener: SecureResponseOpener? = nil
@@ -2523,11 +3279,29 @@ public actor RemoteProviderService: ToolCapableService {
                         contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"),
                         attempt: attempt
                     )
+                    // A Mode 2 turn through the relay is the freshest
+                    // presence evidence there is: 2xx/4xx came from the
+                    // host (online); 502 agent_offline means no tunnel.
+                    if httpResponse.statusCode < 400 {
+                        OsaurusRelayPresenceSignal.observe(
+                            url: httpResponse.url, statusCode: httpResponse.statusCode, body: nil)
+                    }
 
                     if httpResponse.statusCode >= 400 {
                         var errorData = Data()
                         for try await byte in bytes {
                             errorData.append(byte)
+                        }
+                        probe?.recordAttempt(request: urlRequest, statusCode: httpResponse.statusCode, accepted: false)
+                        if !usedCapabilityFallback, providerType == .openResponses,
+                            let capabilityFallback,
+                            RemoteResponsesCapabilityFallback.isUnsupportedEndpoint(status: httpResponse.statusCode,
+                                body: errorData, endpoint: urlRequest.url)
+                        {
+                            urlRequest = try await capabilityFallback()
+                            providerType = .openaiLegacy
+                            usedCapabilityFallback = true
+                            continue connectLoop
                         }
                         // Server restarted and forgot the session — drop the
                         // cached keys, re-handshake, retry once.
@@ -2544,13 +3318,36 @@ public actor RemoteProviderService: ToolCapableService {
                             continuation.finish(throwing: rateLimited)
                             return
                         }
+                        // Capability acceptance can drift from the live Router
+                        // upstream while its signed metadata is briefly stale.
+                        // Quarantine image input only for that Router model. The
+                        // next turn truthfully flattens historical images
+                        // instead of replaying the same 400 forever (#2559).
+                        if recoverableRequestContainsImageInput,
+                            Self.isUserMediaContentShapeRejection(errorData)
+                        {
+                            await self.recordRouterImageInputRejection(for: request.model)
+                        }
                         // Parse the error envelope instead of dumping the raw
                         // JSON body into chat; known upstream rejections map
                         // to actionable copy.
-                        let errorMessage = Self.extractErrorMessage(
-                            from: errorData,
-                            statusCode: httpResponse.statusCode
-                        )
+                        OsaurusRelayPresenceSignal.observe(
+                            url: httpResponse.url, statusCode: httpResponse.statusCode, body: errorData)
+                        let errorMessage =
+                            OsaurusRelayPresenceSignal.unreachableMessage(
+                                statusCode: httpResponse.statusCode, body: errorData)
+                            ?? Self.extractErrorMessage(
+                                from: errorData,
+                                statusCode: httpResponse.statusCode
+                            )
+                        if teePrepared != nil, TEEChatTransport.fallsBack(status: httpResponse.statusCode) {
+                            continuation.finish(
+                                throwing: TEETransportError.fallback(
+                                    "HTTP \(httpResponse.statusCode): \(errorMessage)"
+                                )
+                            )
+                            return
+                        }
                         continuation.finish(
                             throwing: RemoteProviderServiceError.requestFailed(
                                 "HTTP \(httpResponse.statusCode): \(errorMessage)"
@@ -2609,7 +3406,11 @@ public actor RemoteProviderService: ToolCapableService {
                         }
                         secureDecoder = SecureFrameStreamDecoder(opener: secureOpener)
                     }
+                    if let teePrepared {
+                        teeDecoder = TEEStreamDecoder(opener: teePrepared.opener, requestBody: teePrepared.upstreamBody)
+                    }
 
+                    probe?.recordAttempt(request: urlRequest, statusCode: httpResponse.statusCode, accepted: true)
                     connectedBytes = bytes
                     routerStreamConnected = true
                     // Expose the live task so `onTermination` can hard-cancel
@@ -2676,6 +3477,21 @@ public actor RemoteProviderService: ToolCapableService {
                                 lineParser.append(plain)
                                 probe?.appendResponseChunk(plain)
                             }
+                        } else if let teeDecoder {
+                            // NEAR's sealed SSE in, plaintext SSE out. The
+                            // receipt check runs off the stream once the
+                            // router's trailer has lined up with NEAR's bytes.
+                            let plain = try teeDecoder.feed(chunk)
+                            if !plain.isEmpty {
+                                lineParser.append(plain)
+                                probe?.appendResponseChunk(plain)
+                            }
+                            if let tee, let completion = teeDecoder.takeCompletion() {
+                                Task.detached {
+                                    await TEEVerificationCenter.verifyReceipt(
+                                        completion, session: tee, provider: teeProvider)
+                                }
+                            }
                         } else {
                             lineParser.append(chunk)
                             // Wire-verification tap. Capture the raw
@@ -2695,6 +3511,7 @@ public actor RemoteProviderService: ToolCapableService {
                         if let secureDecoder {
                             try secureDecoder.verifyCompleted()
                         }
+                        try teeDecoder?.verifyCompleted()
                         // Flush any unterminated trailing bytes as a final line.
                         lineParser.flushPending()
                     }
@@ -2710,6 +3527,10 @@ public actor RemoteProviderService: ToolCapableService {
                         sseEventData = ""
                         if providerType == .osaurusRouter {
                             routerEventCount += 1
+                        }
+                        if let nativeResponses, providerType == .openResponses || providerType == .openAICodex || providerType == .anthropic {
+                            if try nativeResponses.consume(dataContent) { continuation.finish(); return }
+                            continue
                         }
                         if Self.processEventPayload(
                             dataContent,
@@ -2730,7 +3551,9 @@ public actor RemoteProviderService: ToolCapableService {
                             if providerType == .osaurusRouter {
                                 routerEventCount += 1
                             }
-                            if Self.processEventPayload(
+                            if let nativeResponses, providerType == .openResponses || providerType == .openAICodex || providerType == .anthropic {
+                                if try nativeResponses.consume(dataContent) { continuation.finish(); return }
+                            } else if Self.processEventPayload(
                                 dataContent,
                                 state: &state,
                                 providerType: providerType,
@@ -2744,6 +3567,11 @@ public actor RemoteProviderService: ToolCapableService {
                     }
                 }
 
+                if let nativeResponses, providerType == .openResponses || providerType == .openAICodex || providerType == .anthropic {
+                    guard nativeResponses.completed else { throw ResponsesGenerationResult.CollectionError.missingCompletion }
+                    continuation.finish()
+                    return
+                }
                 // Stream ended naturally without a finish marker.
                 Self.routerStreamDebug(
                     providerType: providerType,
@@ -2821,23 +3649,70 @@ public actor RemoteProviderService: ToolCapableService {
         tools: [Tool]?,
         toolChoice: ToolChoiceOption?
     ) -> RemoteChatRequest {
+        let resolvedPort =
+            provider.baseURL?.port ?? provider.port ?? RemoteReasoningPolicy.parsedPort(fromHost: provider.host)
         let reasoningPolicy = RemoteReasoningPolicy.resolve(
             providerType: provider.providerType,
             host: provider.host,
-            model: model
+            model: model,
+            port: resolvedPort
         )
-        let (effortValue, thinking) = reasoningPolicy.controls(
+        let (requestedEffort, effortThinking) = reasoningPolicy.controls(
             effort: parameters.modelOptions["reasoningEffort"]?.stringValue
         )
+        // "Reasoning off" (`disableThinking == true`, or a none/off effort) and
+        // explicit "Reasoning on" (`disableThinking == false` on Ollama / DeepSeek)
+        // must reach the wire in the form this host reads (#3036, #3657).
+        let disableThinkingState = RemoteReasoningPolicy.requestsThinkingDisableState(parameters.modelOptions)
+        let toggleControls = reasoningPolicy.reasoningToggleControls(
+            disableThinking: disableThinkingState,
+            hasExplicitEffort: requestedEffort != nil
+        )
+        let effortValue = toggleControls.effort ?? requestedEffort
+        let thinking = effortThinking ?? toggleControls.thinking
+        let isAgentRun = parameters.runAsRemoteAgent
+        var maxTokens = Self.remoteChatMaxTokens(providerType: provider.providerType, parameters: parameters)
+        if provider.providerType == .anthropic, !parameters.maxTokensExplicit, !isAgentRun, let resolved = maxTokens,
+            let info = AnthropicModelCatalog.info(providerId: provider.id, modelId: model)
+        {
+            let toolTokens = tools.flatMap { try? JSONEncoder().encode($0) }.map { $0.count / TokenEstimator.charsPerToken } ?? 0
+            maxTokens = Self.anthropicImplicitMaxTokens(
+                resolved: resolved, modelMaxTokens: info.max_tokens, contextWindow: info.max_input_tokens,
+                estimatedPromptTokens: ContextBudgetManager.estimateTokens(for: messages) + toolTokens)
+        }
+        // Native Anthropic: the provider's Models API contract decides the
+        // `thinking` / `output_config.effort` fields (see
+        // `AnthropicReasoningContract`). Read the raw picker value because the
+        // generic effort translation strips the Off (`none`) id.
+        let anthropicCapabilities =
+            provider.providerType == .anthropic
+            ? AnthropicModelCatalog.info(providerId: provider.id, modelId: model)?.capabilities : nil
+        let anthropicReasoning: AnthropicReasoningContract.WireControls? =
+            provider.providerType == .anthropic && !isAgentRun
+            ? AnthropicReasoningContract.wireControls(
+                capabilities: anthropicCapabilities,
+                effort: RemoteReasoningPolicy.requestsReasoningOff(parameters.modelOptions)
+                    ? AnthropicReasoningContract.offLevelId
+                    : parameters.modelOptions["reasoningEffort"]?.stringValue,
+                maxTokens: maxTokens ?? RemoteChatRequest.anthropicFallbackMaxTokens,
+                explicitBudget: parameters.reasoningBudgetTokens,
+                enableThinkingExplicit: disableThinkingState == false
+            )
+            : nil
         // DeepSeek thinking mode rejects forced tool choices (HTTP 400
         // "Thinking mode does not support this tool_choice"); downgrade
         // `.required`/`.function` to `.auto` there. See
         // `RemoteReasoningPolicy.sanitizedToolChoice`.
-        let wireToolChoice = reasoningPolicy.sanitizedToolChoice(toolChoice, thinking: thinking)
+        let wireToolChoice = parameters.responsesProviderOptions?.toolChoice.map(RemoteResponsesCapabilityFallback.portableChoice)
+            ?? reasoningPolicy.sanitizedToolChoice(
+                toolChoice,
+                thinking: thinking,
+                manualAnthropicThinking: anthropicReasoning?.isManualThinking == true
+            )
         if let toolChoice, wireToolChoice != toolChoice {
             debugLog(
                 "[RemoteProviderService] tool_choice \(toolChoice) downgraded to "
-                    + "\(String(describing: wireToolChoice)) for thinking-mode provider "
+                    + "\(String(describing: wireToolChoice)) for provider "
                     + "host=\(provider.host) model=\(model)"
             )
         }
@@ -2847,6 +3722,9 @@ public actor RemoteProviderService: ToolCapableService {
                 host: provider.host
             )
         let isReasoningModel = OpenAIReasoningProfile.matches(modelId: model)
+        let reasoningSuppressesSamplers =
+            isReasoningModel
+            && !(effortValue == "none" && ModelPickerItem.officialOpenAIAcceptsNoneEffort(modelId: model))
 
         // Strict wire targets get sanitized tool parameters; Osaurus still
         // validates calls locally against the original full schema.
@@ -2870,26 +3748,20 @@ public actor RemoteProviderService: ToolCapableService {
         // defaults and silently overrides the agent's native
         // `generation_config.json` (faithfulness regression). `model` is passed
         // through for Mode 1 and for local reasoning-profile checks only.
-        let isAgentRun = parameters.runAsRemoteAgent
         var request = RemoteChatRequest(
             model: model,
             messages: messages,
             // Reasoning models (o1, gpt-5) forbid temperature/top_p when reasoning is active as inferred from
             // https://community.openai.com/t/gpt-5-nano-accepted-parameters/1355086/2
-            temperature: isAgentRun ? nil : (isReasoningModel ? nil : parameters.temperature),
-            max_completion_tokens: isAgentRun
-                ? nil
-                : Self.remoteChatMaxTokens(
-                    providerType: provider.providerType,
-                    parameters: parameters
-                ),
+            temperature: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.temperature),
+            max_completion_tokens: isAgentRun ? nil : maxTokens,
             stream: stream,
-            top_p: isAgentRun ? nil : (isReasoningModel ? nil : parameters.topPOverride),
+            top_p: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.topPOverride),
             // Forward the raw OpenAI penalties — most upstream OpenAI-
             // compatible providers accept these natively, and stripping
             // them silently was a previous gap that surprised clients.
-            frequency_penalty: isAgentRun ? nil : (isReasoningModel ? nil : parameters.frequencyPenalty),
-            presence_penalty: isAgentRun ? nil : (isReasoningModel ? nil : parameters.presencePenalty),
+            frequency_penalty: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.frequencyPenalty),
+            presence_penalty: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.presencePenalty),
             stop: nil,
             tools: wireTools,
             tool_choice: wireToolChoice,
@@ -2912,6 +3784,31 @@ public actor RemoteProviderService: ToolCapableService {
             idempotencyKey: provider.providerType == .osaurusRouter
                 ? (parameters.idempotencyKey ?? "auto-\(UUID().uuidString)") : nil
         )
+        request.anthropicReasoning = anthropicReasoning
+        request.anthropicAcceptsSamplerKnobs =
+            provider.providerType == .anthropic
+            ? AnthropicReasoningContract.acceptsSamplerKnobs(anthropicCapabilities) : nil
+        request.requestsReasoningSummary =
+            !isAgentRun
+            && Self.requestsReasoningSummary(providerType: provider.providerType, host: provider.host, model: model)
+
+        // Workspace-billed inference (router only). Precedence:
+        // 1. An explicit `workspaceBillingContext` bound by the HTTP agent-run
+        //    surface — a teammate driving this agent through a redeemed workspace
+        //    session; it carries their `caller_attestation` for usage
+        //    attribution.
+        // 2. The agent's own billing preference (Settings → Workspaces), keyed by
+        //    the send-turn TaskLocal agent id.
+        // Turns with neither bill the personal wallet as before.
+        if provider.providerType == .osaurusRouter {
+            if let bound = ChatExecutionContext.workspaceBillingContext {
+                request.workspaceContext = bound
+            } else if let agentId = ChatExecutionContext.currentAgentId,
+                let workspaceContext = WorkspacesService.workspaceContext(forAgentId: agentId)
+            {
+                request.workspaceContext = workspaceContext
+            }
+        }
 
         // Ask OpenAI Chat-Completions upstreams to emit a final `usage` chunk so
         // the streaming path can report real completion tokens (the parser
@@ -2930,29 +3827,115 @@ public actor RemoteProviderService: ToolCapableService {
         {
             request.codexSessionKey = sessionId
         }
-        // Session-scoped prompt-cache routing hint for genuine OpenAI hosts.
+        // OpenCode (Zen / Go) rejects requests without `x-opencode-session`
+        // with HTTP 400 "cannot be routed efficiently". Keep the key
+        // conversation-scoped so every turn lands on the same upstream shard.
+        if !isAgentRun, Self.isOpenCodeHost(provider.host),
+            let sessionId = parameters.sessionId, !sessionId.isEmpty
+        {
+            request.opencodeSessionKey = sessionId
+        }
+        // Session-scoped prompt-cache routing hint for OpenAI-keyed caches
+        // (genuine OpenAI, Azure, OpenRouter) and the Osaurus Router, which
+        // forwards it upstream and bills cached input at the discounted rate.
         // The chat surface already threads a stable per-conversation
         // `session_id`; scoping the key to it keeps one conversation's turns
-        // on one cache shard without coupling unrelated sessions.
+        // (including agent-loop tool rounds) on one cache shard without
+        // coupling unrelated sessions.
         if !isAgentRun,
             let sessionId = parameters.sessionId, !sessionId.isEmpty,
             Self.supportsPromptCacheKey(providerType: provider.providerType, host: provider.host)
         {
-            request.promptCacheKey = "osaurus-session-\(sessionId)"
+            request.promptCacheKey = Self.promptCacheKey(forSession: sessionId)
+        }
+        // OpenRouter sticky routing: pin the conversation to one upstream
+        // replica so its passthrough prompt cache can hit turn-over-turn.
+        if !isAgentRun, provider.providerType == .openaiLegacy, Self.isOpenRouterHost(provider.host),
+            let sessionId = parameters.sessionId, !sessionId.isEmpty
+        {
+            request.openRouterSessionId = sessionId
         }
         // Parameter fidelity: forward the caller's deterministic seed and JSON
         // mode instead of silently dropping them. Standard OpenAI fields on
         // the chat-completions wire; Gemini remaps them in `toGeminiRequest`;
-        // Anthropic has no faithful equivalent — its `output_config.format`
+        // Anthropic has no json_object equivalent — its `output_config.format`
         // requires a strict json_schema, which schema-free json_object mode
-        // can't provide (documented in docs/REMOTE_PROVIDERS.md).
+        // can't provide (documented in docs/REMOTE_PROVIDERS.md). A
+        // `responseSchema` (workflow nodes) maps onto every wire, Anthropic
+        // included.
+        // Canonical signed Int seeds use a UInt64 bit pattern in the local
+        // sampler. Recover that same signed value on remote wires (including -1).
+        let gatesOpenAISamplerExtensions =
+            !isAgentRun
+            && (provider.providerType == .openaiLegacy
+                || provider.providerType == .openResponses
+                || provider.providerType == .azureOpenAI)
+            && !RemoteReasoningPolicy.supportsExtendedOpenAISamplers(
+                providerType: provider.providerType,
+                host: provider.host
+            )
+        request.seed = parameters.seed.map { Int(truncatingIfNeeded: $0) }
+        request.repetition_penalty = gatesOpenAISamplerExtensions ? nil : parameters.repetitionPenalty
         if !isAgentRun {
-            request.seed = parameters.seed.flatMap { Int(exactly: $0) }
-            if parameters.jsonMode {
+            if let schema = parameters.responseSchema {
+                request.response_format = .jsonSchema(schema)
+            } else if let format = parameters.responsesProviderOptions?.text?.format {
+                request.response_format = ResponseFormat(type: format.type, json_schema: format.schema.map {
+                    ResponseJSONSchema(name: format.name ?? "", description: format.description, schema: $0, strict: format.strict)
+                })
+            } else if parameters.jsonMode {
                 request.response_format = ResponseFormat(type: "json_object")
             }
         }
+        request.responsesProviderOptions = parameters.responsesProviderOptions
         request.runAsRemoteAgent = parameters.runAsRemoteAgent
+        if !isAgentRun {
+            request.top_k = gatesOpenAISamplerExtensions ? nil : parameters.topKOverride
+            request.min_p = gatesOpenAISamplerExtensions ? nil : parameters.minPOverride
+            var kwargs = toggleControls.templateKwargs?.mapValues(JSONValue.bool) ?? [:]
+            kwargs.merge(parameters.templateKwargs ?? [:]) { _, explicit in explicit }
+            // Match local dispatch precedence when both representations exist.
+            if let disabled = parameters.modelOptions["disableThinking"]?.boolValue {
+                for key in ["enable_thinking", "thinking"] where kwargs[key] != nil {
+                    kwargs[key] = .bool(!disabled)
+                }
+            }
+            if kwargs["reasoning_effort"] != nil, let effortValue {
+                kwargs["reasoning_effort"] = .string(effortValue)
+            }
+            request.chat_template_kwargs = (gatesOpenAISamplerExtensions || kwargs.isEmpty) ? nil : kwargs
+        }
+        // Mode 2 against an Osaurus peer: thread the conversation id so the
+        // host groups this chat's turns into one history row (see
+        // `remoteAgentSessionId`).
+        if isAgentRun, provider.providerType == .osaurus,
+            let sessionId = parameters.sessionId, !sessionId.isEmpty
+        {
+            request.remoteAgentSessionId = sessionId
+            request.remoteAgentCallerId = parameters.remoteAgentCallerId
+        }
+        return request
+    }
+
+    /// Mode 2 against an Osaurus peer: the run's `osaurus_caller` when one
+    /// of this Mac's agents sent it, and only the new message when the peer
+    /// keeps the conversation (`host_history`).
+    private func preparingSharedAgentRun(_ request: RemoteChatRequest) async -> RemoteChatRequest {
+        guard request.runAsRemoteAgent, provider.providerType == .osaurus,
+            let sessionId = request.remoteAgentSessionId, !sessionId.isEmpty
+        else { return request }
+        var request = request
+        if let callerId = request.remoteAgentCallerId,
+            let target = provider.remoteAgentAddress, !target.isEmpty
+        {
+            request.osaurusCaller = await RemoteAgentCallerSigner.declaration(
+                agentId: callerId, targetAgentAddress: target, sessionId: sessionId)
+        }
+        if RemotePeerFeatures.supports(RemotePeerFeatures.hostHistory, providerId: provider.id) {
+            let outbound = RemoteAgentHostHistory.outbound(request.messages, sessionId: sessionId)
+            request.messages = outbound.messages
+            request.osaurusHistory = outbound.host ? "host" : nil
+        }
         return request
     }
 
@@ -2967,20 +3950,50 @@ public actor RemoteProviderService: ToolCapableService {
 
         let hasNonDefaults =
             (webSearch != nil && webSearch != "off")
-            || disableThinking == true
+            || disableThinking != nil
             || includeSystemPrompt == false
         guard hasNonDefaults else { return nil }
 
         return VeniceParameters(
             enable_web_search: (webSearch != nil && webSearch != "off") ? webSearch : nil,
-            disable_thinking: disableThinking == true ? true : nil,
+            disable_thinking: disableThinking,
             include_venice_system_prompt: includeSystemPrompt == false ? false : nil
         )
     }
 
+    /// The sign-in session the current request uses: the agent's own, else
+    /// the provider's default. Nil is the primary sign-in, whose tokens are
+    /// `cachedOAuthTokens`.
+    private func oauthSession() -> UUID? {
+        SignInSessionResolver.currentSession(for: .modelProvider(provider.id))?.keychainSession
+    }
+
+    /// Other sessions are read from the Keychain on every request, so a
+    /// session signed in again is picked up without rebuilding the service.
+    private func oauthTokens(session: UUID?) async -> RemoteProviderOAuthTokens? {
+        guard let session else { return cachedOAuthTokens }
+        let providerId = provider.id
+        return await RemoteProviderKeychain.runOffCooperativeExecutor {
+            RemoteProviderKeychain.getOAuthTokens(for: providerId, session: session)
+        }
+    }
+
+    private func storeOAuthTokens(_ tokens: RemoteProviderOAuthTokens, session: UUID?) async {
+        let providerId = provider.id
+        guard let session else {
+            cachedOAuthTokens = tokens
+            await RemoteProviderKeychain.saveOAuthTokensOffMainActor(tokens, for: providerId)
+            return
+        }
+        _ = await RemoteProviderKeychain.runOffCooperativeExecutor {
+            RemoteProviderKeychain.saveOAuthTokens(tokens, for: providerId, session: session)
+        }
+    }
+
     private func refreshCodexOAuthIfNeeded() async throws {
         guard provider.authType == .openAICodexOAuth else { return }
-        guard let tokens = cachedOAuthTokens else {
+        let session = oauthSession()
+        guard let tokens = await oauthTokens(session: session) else {
             throw OpenAICodexOAuthError.missingSignInTokens
         }
         guard tokens.isExpired else { return }
@@ -2989,28 +4002,35 @@ public actor RemoteProviderService: ToolCapableService {
         do {
             refreshed = try await OpenAICodexOAuthService.refresh(tokens)
         } catch {
-            notifyManagerIfPermanentOAuthFailure(error)
+            notifyManagerIfPermanentOAuthFailure(error, session: session)
             throw error
         }
-        cachedOAuthTokens = refreshed
-        await RemoteProviderKeychain.saveOAuthTokensOffMainActor(refreshed, for: provider.id)
+        await storeOAuthTokens(refreshed, session: session)
     }
 
     /// A mid-chat token refresh that fails with a *permanent* auth error
     /// (`invalid_grant` / 401) means every future request is doomed until the
     /// user signs in again. Tell the manager so it clears the dead tokens and
     /// flips the durable `requiresAuth` state, rather than leaving a
-    /// connected-looking provider that errors on every turn.
-    private func notifyManagerIfPermanentOAuthFailure(_ error: Error) {
+    /// connected-looking provider that errors on every turn. Another
+    /// session only loses its own tokens; the provider stays connected.
+    private func notifyManagerIfPermanentOAuthFailure(_ error: Error, session: UUID?) {
         guard RemoteProviderManager.isPermanentOAuthFailure(error) else { return }
         let providerId = provider.id
+        guard let session else {
+            Task { @MainActor in
+                RemoteProviderManager.shared.handlePermanentOAuthFailure(providerId: providerId)
+            }
+            return
+        }
+        _ = RemoteProviderKeychain.deleteOAuthTokens(for: providerId, session: session)
         Task { @MainActor in
-            RemoteProviderManager.shared.handlePermanentOAuthFailure(providerId: providerId)
+            NotificationCenter.default.post(name: .signInSessionsDidChange, object: nil)
         }
     }
 
-    private func codexOAuthHeaders() throws -> [String: String] {
-        guard let tokens = cachedOAuthTokens else {
+    private func codexOAuthHeaders() async throws -> [String: String] {
+        guard let tokens = await oauthTokens(session: oauthSession()) else {
             throw OpenAICodexOAuthError.missingSignInTokens
         }
         // The Codex backend routes some models (e.g. gpt-5.6-luna) by
@@ -3027,18 +4047,28 @@ public actor RemoteProviderService: ToolCapableService {
     }
 
     /// Identity and affinity headers required by Codex Responses Lite.
-    /// `version` and the internal Lite marker match codex-rs 0.144's wire
+    /// `version` and the internal Lite marker match the pinned codex-rs wire
     /// contract. Legacy Codex models must not receive these headers.
     static func codexResponsesLiteHeaders(sessionId: String) -> [String: String] {
         [
             "session-id": sessionId,
             "x-session-affinity": sessionId,
-            "version": OpenAICodexOAuthService.codexClientVersion,
+            "version": OpenAICodexOAuthService.activeClientVersion,
             "x-openai-internal-codex-responses-lite": "true",
         ]
     }
 
     private func codexResponsesLiteSessionId(for sourceKey: String?) -> String {
+        affinitySessionId(for: sourceKey)
+    }
+
+    private func opencodeSessionId(for sourceKey: String?) -> String {
+        affinitySessionId(for: sourceKey)
+    }
+
+    /// Stable per-conversation wire id for provider affinity headers. Keys
+    /// without a source conversation get a fresh id per request.
+    private func affinitySessionId(for sourceKey: String?) -> String {
         let key: String
         if let sourceKey, !sourceKey.isEmpty {
             key = sourceKey
@@ -3087,7 +4117,8 @@ public actor RemoteProviderService: ToolCapableService {
 
     private func refreshXAIOAuthIfNeeded() async throws {
         guard provider.authType == .xaiOAuth else { return }
-        guard let tokens = cachedOAuthTokens else {
+        let session = oauthSession()
+        guard let tokens = await oauthTokens(session: session) else {
             throw XAIOAuthError.missingSignInTokens
         }
         guard tokens.isExpired else { return }
@@ -3096,15 +4127,14 @@ public actor RemoteProviderService: ToolCapableService {
         do {
             refreshed = try await XAIOAuthService.refresh(tokens)
         } catch {
-            notifyManagerIfPermanentOAuthFailure(error)
+            notifyManagerIfPermanentOAuthFailure(error, session: session)
             throw error
         }
-        cachedOAuthTokens = refreshed
-        await RemoteProviderKeychain.saveOAuthTokensOffMainActor(refreshed, for: provider.id)
+        await storeOAuthTokens(refreshed, session: session)
     }
 
-    private func xaiOAuthHeaders() throws -> [String: String] {
-        guard let tokens = cachedOAuthTokens else {
+    private func xaiOAuthHeaders() async throws -> [String: String] {
+        guard let tokens = await oauthTokens(session: oauthSession()) else {
             throw XAIOAuthError.missingSignInTokens
         }
         return [
@@ -3145,7 +4175,7 @@ public actor RemoteProviderService: ToolCapableService {
 
         let producerTask = Task {
             do {
-                guard self.beginSessionRequest() else { throw CancellationError() }
+                guard self.beginSessionRequest() else { throw RemoteProviderServiceError.sessionReplaced }
                 let data: Data
                 let response: URLResponse
                 do {
@@ -3181,7 +4211,12 @@ public actor RemoteProviderService: ToolCapableService {
                     var pendingToolCalls: [ServiceToolInvocation] = []
 
                     for part in parts {
-                        if part.thought == true { continue }
+                        if part.thought == true {
+                            if case .text(let thoughtText) = part.content, !thoughtText.isEmpty {
+                                continuation.yield(StreamingReasoningHint.encode(thoughtText))
+                            }
+                            continue
+                        }
 
                         switch part.content {
                         case .text(let text):
@@ -3267,20 +4302,28 @@ public actor RemoteProviderService: ToolCapableService {
     /// `internal` (not `private`) so the Mode 2 defense-in-depth guard — a
     /// `runAsRemoteAgent` request against a non-`.osaurus` provider must throw
     /// rather than POST `/chat/completions` — can be asserted directly in tests.
-    func buildURLRequest(for request: RemoteChatRequest) async throws -> URLRequest {
+    func buildURLRequest(for request: RemoteChatRequest, providerTypeOverride: RemoteProviderType? = nil) async throws -> URLRequest {
         let url: URL
-        let requestProviderType = Self.effectiveRequestProviderType(
+        let requestProviderType = providerTypeOverride ?? Self.effectiveRequestProviderType(
             configuredProviderType: provider.providerType,
             request: request
         )
-        let codexResponsesLiteSessionId: String?
-        if requestProviderType == .openAICodex,
-            OpenAICodexOAuthService.usesResponsesLite(modelId: request.model)
-        {
-            codexResponsesLiteSessionId = self.codexResponsesLiteSessionId(for: request.codexSessionKey)
-        } else {
-            codexResponsesLiteSessionId = nil
+        try request.validateSamplingExtensions(for: requestProviderType)
+        if requestProviderType != .openResponses && requestProviderType != .openAICodex {
+            try RemoteResponsesCapabilityFallback.validatePortableOptions(request.responsesProviderOptions, providerType: requestProviderType)
         }
+        let usesCodexResponsesLite =
+            requestProviderType == .openAICodex
+            && OpenAICodexOAuthService.usesResponsesLite(modelId: request.model)
+        let codexSessionId: String?
+        if requestProviderType == .openAICodex {
+            codexSessionId = self.codexResponsesLiteSessionId(for: request.codexSessionKey)
+        } else {
+            codexSessionId = nil
+        }
+        let opencodeSessionId: String? =
+            Self.isOpenCodeHost(provider.host)
+            ? self.opencodeSessionId(for: request.opencodeSessionKey) : nil
 
         // Mode 2 hard guard (defense-in-depth): a remote-agent run must only
         // ever target a native Osaurus peer's `/agents/{address}/run`. If
@@ -3312,7 +4355,7 @@ public actor RemoteProviderService: ToolCapableService {
             // rejected. See issue #858.
             //
             // Allowed chars cover:
-            // - standard model IDs: `gemini-2.0-flash-exp`, `gemini-1.5-pro-latest`
+            // - standard model IDs: `gemini-3.8-flash`, `gemini-nano-banana-2.1`
             // - tuned models: `tunedModels/my-tuned-model`
             // - Google's path-parent syntax: `models/foo/bar` (rare)
             // Disallowed: whitespace, colons (reserved for the action
@@ -3321,7 +4364,7 @@ public actor RemoteProviderService: ToolCapableService {
             let trimmedModel = request.model.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmedModel.isEmpty {
                 throw RemoteProviderServiceError.requestFailed(
-                    "Gemini model name is empty. Set a model ID like 'gemini-2.0-flash-exp' in provider settings."
+                    "Gemini model name is empty. Set a model ID like 'gemini-3.8-flash' in provider settings."
                 )
             }
             let allowed = CharacterSet(
@@ -3394,14 +4437,14 @@ public actor RemoteProviderService: ToolCapableService {
             urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         }
 
-        let headers: [String: String]
+        var headers: [String: String]
         if provider.providerType == .osaurusRouter {
             headers = [:]
         } else if provider.authType == .openAICodexOAuth {
-            let oauthHeaders = try codexOAuthHeaders()
-            if let codexResponsesLiteSessionId {
+            let oauthHeaders = try await codexOAuthHeaders()
+            if usesCodexResponsesLite, let codexSessionId {
                 headers = oauthHeaders.merging(
-                    Self.codexResponsesLiteHeaders(sessionId: codexResponsesLiteSessionId)
+                    Self.codexResponsesLiteHeaders(sessionId: codexSessionId)
                 ) { _, lite in lite }
             } else {
                 headers = oauthHeaders
@@ -3409,11 +4452,20 @@ public actor RemoteProviderService: ToolCapableService {
         } else if provider.authType == .xaiOAuth {
             // Merge the refreshed Bearer over the cached headers so any
             // user-supplied custom headers still apply.
-            headers = cachedHeaders.merging(try xaiOAuthHeaders()) { _, new in new }
+            headers = cachedHeaders.merging(try await xaiOAuthHeaders()) { _, new in new }
         } else {
             // Headers are resolved once at service creation time (on @MainActor)
             // to avoid Keychain access issues from the actor's background executor.
             headers = cachedHeaders
+        }
+        if let opencodeSessionId {
+            // User-supplied custom headers keep precedence (case-insensitive).
+            let alreadySet = headers.keys.contains {
+                $0.caseInsensitiveCompare("x-opencode-session") == .orderedSame
+            }
+            if !alreadySet {
+                headers.merge(Self.opencodeSessionHeaders(sessionId: opencodeSessionId)) { existing, _ in existing }
+            }
         }
         for (key, value) in headers where Self.isSafeHeader(name: key, value: value) {
             urlRequest.setValue(value, forHTTPHeaderField: key)
@@ -3428,37 +4480,76 @@ public actor RemoteProviderService: ToolCapableService {
         // tool-heavy payloads) for zero wire benefit.
         let encoder = JSONEncoder.osaurusCanonical(prettyPrinted: false)
 
-        let bodyData: Data
+        if (requestProviderType == .anthropic || requestProviderType == .gemini
+            || requestProviderType == .openAICodex),
+            request.chat_template_kwargs?.isEmpty == false
+        {
+            throw RemoteProviderServiceError.unsupportedParameter(
+                "This provider protocol cannot represent chat_template_kwargs. Use an OpenAI-compatible or compatible Responses endpoint."
+            )
+        }
+        if (requestProviderType == .anthropic || requestProviderType == .gemini), request.min_p != nil {
+            throw RemoteProviderServiceError.unsupportedParameter("This provider protocol cannot represent min_p.")
+        }
+        if requestProviderType == .openAICodex, request.top_k != nil || request.min_p != nil {
+            throw RemoteProviderServiceError.unsupportedParameter("This provider protocol cannot represent top_k or min_p.")
+        }
+        var bodyData: Data
         switch requestProviderType {
         case .anthropic:
             try Self.rejectDroppedMediaInputs(in: request.messages, wireName: "Anthropic")
             let anthropicRequest = request.toAnthropicRequest()
             bodyData = try encoder.encode(anthropicRequest)
         case .openResponses:
-            let openResponsesRequest = request.toOpenResponsesRequest()
+            var outbound = request
+            outbound.messages = ToolResultMediaBridge.hoistingToolImagesToUserMessages(outbound.messages)
+            var openResponsesRequest = try outbound.toOpenResponsesRequest()
+            if !RemoteReasoningPolicy.supportsExtendedOpenAISamplers(
+                providerType: requestProviderType,
+                host: provider.host
+            ) {
+                openResponsesRequest.top_k = nil
+                openResponsesRequest.min_p = nil
+                openResponsesRequest.seed = nil
+                openResponsesRequest.repetition_penalty = nil
+                openResponsesRequest.chat_template_kwargs = nil
+            }
             bodyData = try encoder.encode(openResponsesRequest)
         case .openAICodex:
-            bodyData = try request.toCodexOpenResponsesRequest().toCodexOAuthPayloadData(
-                responsesLiteSessionId: codexResponsesLiteSessionId
+            var outbound = request
+            outbound.messages = codexMessagesForCurrentCapabilities(
+                ToolResultMediaBridge.hoistingToolImagesToUserMessages(outbound.messages),
+                modelId: outbound.model
+            )
+            bodyData = try outbound.toCodexOpenResponsesRequest().toCodexOAuthPayloadData(
+                sessionId: codexSessionId,
+                usesResponsesLite: usesCodexResponsesLite
             )
         case .gemini:
             try Self.rejectDroppedMediaInputs(in: request.messages, wireName: "Gemini")
-            let geminiRequest = request.toGeminiRequest()
+            var outbound = request
+            // functionResponse parts are text-only; tool images ride in a
+            // following user turn as inline data.
+            outbound.messages = ToolResultMediaBridge.hoistingToolImagesToUserMessages(outbound.messages)
+            let geminiRequest = outbound.toGeminiRequest()
             bodyData = try encoder.encode(geminiRequest)
         case .openaiLegacy, .azureOpenAI, .osaurus, .osaurusRouter:
             // OpenAI-compat wire. RemoteReasoningPolicy decides how prior-turn
             // reasoning is re-sent: strip (default), keep `reasoning_content`
             // (DeepSeek), or fold it back into `<think>` content (MiniMax).
-            var outbound = request
+            var outbound = await preparingSharedAgentRun(request)
+            // Chat Completions rejects image parts on the tool role: hoist
+            // tool-result images into a following user message.
+            outbound.messages = ToolResultMediaBridge.hoistingToolImagesToUserMessages(outbound.messages)
             outbound.messages = RemoteReasoningPolicy.resolve(
                 providerType: requestProviderType,
                 host: provider.host,
                 model: request.model
             ).transformOutbound(outbound.messages)
             if requestProviderType == .osaurusRouter {
-                outbound.messages = Self.routerWireCompatibleMessages(
+                outbound.messages = routerWireCompatibleMessagesForCurrentCapabilities(
                     outbound.messages,
-                    modelSupportsImageInput: routerVisionModelIds.contains(request.model)
+                    modelId: request.model
                 )
                 outbound.clamp_to_balance = false
             } else {
@@ -3475,6 +4566,10 @@ public actor RemoteProviderService: ToolCapableService {
             }
             bodyData = try encoder.encode(outbound)
         }
+        // Authored `properties` order for tools that declare one (the
+        // canonical encoder alphabetized them); still deterministic, and it
+        // runs before the router signer hashes the body.
+        bodyData = ToolWirePropertyOrder.apply(to: bodyData)
         urlRequest.httpBody = bodyData
         if provider.providerType == .osaurusRouter {
             // The signer hashes `bodyData`, so the `idempotency_key` embedded
@@ -3493,7 +4588,7 @@ public actor RemoteProviderService: ToolCapableService {
         // probe (only the first write wins) so request retries
         // don't stomp the original snapshot. No-op when no probe
         // is set (every non-chatUI path).
-        WireTransportProbe.current?.recordRequestBody(bodyData)
+        WireTransportProbe.current?.recordRequestBody(bodyData, endpointURL: urlRequest.url)
         return urlRequest
     }
 
@@ -3569,7 +4664,9 @@ public actor RemoteProviderService: ToolCapableService {
                     tool_call_id: base.tool_call_id,
                     reasoning_content: base.reasoning_content,
                     reasoning_item_id: base.reasoning_item_id,
-                    reasoning_encrypted: base.reasoning_encrypted
+                    reasoning_encrypted: base.reasoning_encrypted,
+                    responses_output_items: base.responses_output_items,
+                    anthropic_thinking_blocks: base.anthropic_thinking_blocks
                 )
             } else {
                 indexByCallId[callId] = result.count
@@ -3682,7 +4779,9 @@ public actor RemoteProviderService: ToolCapableService {
                 tool_call_id: source.tool_call_id,
                 reasoning_content: source.reasoning_content,
                 reasoning_item_id: source.reasoning_item_id,
-                reasoning_encrypted: source.reasoning_encrypted
+                reasoning_encrypted: source.reasoning_encrypted,
+                responses_output_items: source.responses_output_items,
+                anthropic_thinking_blocks: source.anthropic_thinking_blocks
             )
         }
 
@@ -3846,7 +4945,9 @@ public actor RemoteProviderService: ToolCapableService {
             tool_call_id: message.tool_call_id,
             reasoning_content: message.reasoning_content,
             reasoning_item_id: message.reasoning_item_id,
-            reasoning_encrypted: message.reasoning_encrypted
+            reasoning_encrypted: message.reasoning_encrypted,
+            responses_output_items: message.responses_output_items,
+            anthropic_thinking_blocks: message.anthropic_thinking_blocks
         )
     }
 
@@ -3911,6 +5012,33 @@ public actor RemoteProviderService: ToolCapableService {
         return ChatMessage(role: message.role, content: flattened)
     }
 
+    /// Once a route has explicitly rejected image-bearing user content for a
+    /// model, collapse those historical turns to text on later requests. The
+    /// visible notice makes the removal truthful while preserving the user's
+    /// text and all non-user protocol messages exactly.
+    static func messagesFlatteningRejectedImageInput(
+        _ messages: [ChatMessage],
+        routeName: String
+    ) -> [ChatMessage] {
+        messages.map { message in
+            guard message.role.lowercased() == "user", !message.imageUrls.isEmpty else {
+                return message
+            }
+            let notice = "[Osaurus: image removed — rejected by \(routeName)]"
+            let base = hasMeaningfulText(message.content) ? (message.content ?? "") : ""
+            let flattened = base.isEmpty ? notice : base + "\n\n" + notice
+            return ChatMessage(
+                role: message.role,
+                content: flattened,
+                tool_calls: message.tool_calls,
+                tool_call_id: message.tool_call_id,
+                reasoning_content: message.reasoning_content,
+                reasoning_item_id: message.reasoning_item_id,
+                reasoning_encrypted: message.reasoning_encrypted
+            )
+        }
+    }
+
     /// "1 image", "2 images and 1 audio attachment" — compact removal summary
     /// for the wire notice and log line.
     private static func removedMediaSummary(_ kinds: [String]) -> String {
@@ -3944,6 +5072,8 @@ public actor RemoteProviderService: ToolCapableService {
                 switch block {
                 case .text(_, let text):
                     textContent += text
+                case .thinking, .redactedThinking:
+                    continue
                 case .toolUse(_, let id, let name, let input):
                     // Sorted keys: replayed into next-turn
                     // `tool_calls[].function.arguments`.
@@ -3969,6 +5099,13 @@ public actor RemoteProviderService: ToolCapableService {
 
         case .openResponses, .openAICodex:
             let response = try JSONDecoder().decode(OpenResponsesResponse.self, from: data)
+            if response.status == .failed {
+                throw RemoteProviderServiceError.requestFailed(
+                    "OpenAI Responses request failed: "
+                        + (response.error?.message
+                            ?? "no error message was provided")
+                )
+            }
             var textContent = ""
             var toolCalls: [ToolCall] = []
 
@@ -3976,8 +5113,13 @@ public actor RemoteProviderService: ToolCapableService {
                 switch item {
                 case .message(let message):
                     for content in message.content {
-                        if case .outputText(let text) = content {
+                        switch content {
+                        case .outputText(let text):
                             textContent += text.text
+                        case .refusal(let refusal):
+                            throw RemoteProviderServiceError.requestFailed(
+                                "OpenAI refused this request: \(refusal.refusal)"
+                            )
                         }
                     }
                 case .functionCall(let funcCall):
@@ -3988,6 +5130,10 @@ public actor RemoteProviderService: ToolCapableService {
                             function: ToolCallFunction(name: funcCall.name, arguments: funcCall.arguments)
                         )
                     )
+                case .raw:
+                    // The original provider JSON is retained by the native
+                    // output-Item hint; no invented visible text projection.
+                    continue
                 case .reasoning:
                     // Reasoning summary text is forwarded via
                     // `StreamingReasoningHint` on the streaming path; in
@@ -4060,8 +5206,56 @@ public actor RemoteProviderService: ToolCapableService {
     }
 
     /// Build markdown for an inline image, embedding the thought-signature in the alt text.
+    ///
+    /// Both SVG and raster inline parts are persisted to `OsaurusPaths.generatedImages()`
+    /// so Chat never streams or stores multi-megabyte base64 strings inside `turn.content`:
+    /// - For `image/svg+xml` (returned by Nano Banana 3 `SVG_LAYERING` alongside a flattened
+    ///   PNG preview), macOS `NSImage(data:)` cannot decode SVG data URIs, so emit a clickable
+    ///   file link (falling back to a fenced `svg` block if persistence fails).
+    /// - For raster images (`image/png`, `image/jpeg`, `image/webp`), persist to disk and emit
+    ///   a compact `![image|ts:...](file:///...)` image line that `NativeMarkdownView` loads off
+    ///   the main thread and `extractInlineImages` round-trips back into `GeminiInlineData`.
     static func imageMarkdown(_ data: GeminiInlineData, thoughtSignature: String?) -> String {
+        let lowerMime = data.mimeType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lowerMime.hasPrefix("image/svg+xml") {
+            let prefix = thoughtSignature.map { "\u{200B}ts:\($0)\u{200B}" } ?? ""
+            if let svgBytes = Data(base64Encoded: data.data, options: .ignoreUnknownCharacters), !svgBytes.isEmpty {
+                let directory = OsaurusPaths.generatedImages()
+                let filename = "gemini-layered-\(UUID().uuidString.lowercased()).svg"
+                let fileURL = directory.appendingPathComponent(filename)
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try svgBytes.write(to: fileURL, options: .atomic)
+                    return "\n\n\(prefix)[Download Layered SVG (\(filename))](\(fileURL.absoluteString))\n\n"
+                } catch {
+                    if let svgText = String(data: svgBytes, encoding: .utf8), !svgText.isEmpty {
+                        return "\n\n\(prefix)```svg\n\(svgText)\n```\n\n"
+                    }
+                }
+            }
+            return ""
+        }
         let alt = thoughtSignature.map { "image|ts:\($0)" } ?? "image"
+        if let imageBytes = Data(base64Encoded: data.data, options: .ignoreUnknownCharacters), !imageBytes.isEmpty {
+            let fileExtension: String = {
+                if let detected = try? MediaFileValidation.detectImageFormat(imageBytes) {
+                    return detected.rawValue
+                }
+                if lowerMime.contains("jpeg") || lowerMime.contains("jpg") { return "jpg" }
+                if lowerMime.contains("webp") { return "webp" }
+                return "png"
+            }()
+            let directory = OsaurusPaths.generatedImages()
+            let filename = "gemini-\(UUID().uuidString.lowercased()).\(fileExtension)"
+            let fileURL = directory.appendingPathComponent(filename)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try imageBytes.write(to: fileURL, options: .atomic)
+                return "\n\n![\(alt)](\(fileURL.absoluteString))\n\n"
+            } catch {
+                // Fall back to inline data URI only if disk persistence fails.
+            }
+        }
         return "\n\n![\(alt)](data:\(data.mimeType);base64,\(data.data))\n\n"
     }
 
@@ -4074,26 +5268,80 @@ public actor RemoteProviderService: ToolCapableService {
         return (String(rest[rest.index(after: end)...]), String(rest[rest.startIndex ..< end]))
     }
 
-    /// Split assistant text into `GeminiPart` array, converting data-URI images to
-    /// `inlineData` parts and recovering thought-signatures from both image alt-text
-    /// markers (`image|ts:SIG`) and text ZWS markers.
+    /// Infer an image MIME type for a local persisted file when re-encoding into `GeminiInlineData`.
+    private static func inferImageMimeType(for fileURL: URL, bytes: Data) -> String {
+        if let detected = try? MediaFileValidation.detectImageFormat(bytes) {
+            return "image/\(detected.rawValue)"
+        }
+        switch fileURL.pathExtension.lowercased() {
+        case "jpg", "jpeg": return "image/jpeg"
+        case "webp": return "image/webp"
+        case "svg": return "image/svg+xml"
+        default: return "image/png"
+        }
+    }
+
+    /// Split assistant text into `GeminiPart` array, converting both persisted local
+    /// `file://` images and legacy `data:` URI images to `inlineData` parts and
+    /// recovering thought-signatures from both image alt-text markers (`image|ts:SIG`)
+    /// and text ZWS markers.
     static func extractInlineImages(from text: String) -> [GeminiPart] {
-        let pattern = #"!\[([^\]]*)\]\(data:([^;]+);base64,([^)]+)\)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []),
-            !regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).isEmpty
-        else {
+        let pattern = #"!\[([^\]]*)\]\(([^)]+)\)"#
+        let nsText = text as NSString
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
             let (cleaned, sig) = stripTextSignature(text)
             return [GeminiPart(content: .text(cleaned), thoughtSignature: sig)]
         }
 
-        let nsText = text as NSString
-        let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        let allMatches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        var resolvedMatches: [(range: NSRange, inlineData: GeminiInlineData, sig: String?)] = []
+        for match in allMatches {
+            guard let altRange = Range(match.range(at: 1), in: text),
+                let urlRange = Range(match.range(at: 2), in: text)
+            else { continue }
+
+            let altText = String(text[altRange])
+            let urlString = String(text[urlRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let sig: String? =
+                altText.hasPrefix("image|ts:")
+                ? String(altText.dropFirst("image|ts:".count)) : nil
+
+            if urlString.hasPrefix("data:"),
+                let markerRange = urlString.range(of: ";base64,")
+            {
+                let mimeType = String(urlString[urlString.index(urlString.startIndex, offsetBy: 5) ..< markerRange.lowerBound])
+                let b64 = String(urlString[markerRange.upperBound...])
+                guard !mimeType.isEmpty, !b64.isEmpty else { continue }
+                resolvedMatches.append((
+                    range: match.range,
+                    inlineData: GeminiInlineData(mimeType: mimeType, data: b64),
+                    sig: sig
+                ))
+            } else if urlString.hasPrefix("file://"),
+                let fileURL = URL(string: urlString),
+                fileURL.isFileURL,
+                let bytes = try? Data(contentsOf: fileURL),
+                !bytes.isEmpty
+            {
+                let mimeType = inferImageMimeType(for: fileURL, bytes: bytes)
+                resolvedMatches.append((
+                    range: match.range,
+                    inlineData: GeminiInlineData(mimeType: mimeType, data: bytes.base64EncodedString()),
+                    sig: sig
+                ))
+            }
+        }
+
+        guard !resolvedMatches.isEmpty else {
+            let (cleaned, sig) = stripTextSignature(text)
+            return [GeminiPart(content: .text(cleaned), thoughtSignature: sig)]
+        }
+
         var parts: [GeminiPart] = []
         var lastEnd = 0
 
-        for match in matches {
-            let matchRange = match.range
-
+        for entry in resolvedMatches {
+            let matchRange = entry.range
             if matchRange.location > lastEnd {
                 let before = nsText.substring(with: NSRange(location: lastEnd, length: matchRange.location - lastEnd))
                 let (cleaned, sig) = stripTextSignature(before)
@@ -4102,34 +5350,20 @@ public actor RemoteProviderService: ToolCapableService {
                 }
             }
 
-            if let altRange = Range(match.range(at: 1), in: text),
-                let mimeRange = Range(match.range(at: 2), in: text),
-                let dataRange = Range(match.range(at: 3), in: text)
-            {
-                let altText = String(text[altRange])
-                let sig: String? =
-                    altText.hasPrefix("image|ts:")
-                    ? String(altText.dropFirst("image|ts:".count)) : nil
-                parts.append(
-                    GeminiPart(
-                        content: .inlineData(
-                            GeminiInlineData(
-                                mimeType: String(text[mimeRange]),
-                                data: String(text[dataRange])
-                            )
-                        ),
-                        thoughtSignature: sig
-                    )
+            parts.append(
+                GeminiPart(
+                    content: .inlineData(entry.inlineData),
+                    thoughtSignature: entry.sig
                 )
-            }
-
+            )
             lastEnd = matchRange.location + matchRange.length
         }
 
         if lastEnd < nsText.length {
             let after = nsText.substring(from: lastEnd)
-            if !after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                parts.append(.text(after))
+            let (cleaned, sig) = stripTextSignature(after)
+            if !cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                parts.append(GeminiPart(content: .text(cleaned), thoughtSignature: sig))
             }
         }
 
@@ -4233,6 +5467,15 @@ struct RemoteChatRequest: Encodable {
     let thinking: ThinkingConfig?
     let modelOptions: [String: ModelOptionValue]
     let veniceParameters: VeniceParameters?
+    /// `{"enable_thinking": false}` for self-hosted OpenAI-compatible servers
+    /// (vLLM, SGLang, llama.cpp, LM Studio) whose reasoning switch lives in
+    /// the chat template. Only set when reasoning is explicitly turned off
+    /// and the host is not a strict hosted schema (see
+    /// `RemoteReasoningPolicy.reasoningOffControls`).
+    var chat_template_kwargs: [String: JSONValue]? = nil
+    var top_k: Int? = nil
+    var min_p: Float? = nil
+    var repetition_penalty: Float? = nil
     /// Router-only billing behavior. `false` keeps insufficient-balance
     /// requests explicit (402) instead of silently shrinking the token cap.
     var clamp_to_balance: Bool? = nil
@@ -4242,6 +5485,14 @@ struct RemoteChatRequest: Encodable {
     /// signature. Only ever set for `.osaurusRouter` (see `buildChatRequest`),
     /// so other OpenAI-compat upstreams never see an unknown field.
     var idempotencyKey: String? = nil
+    /// Router-only workspace billing. When the executing agent opted into billing
+    /// a workspace's credit pool (Settings → Workspaces), this carries
+    /// `{workspace_id, agent_address}` so the router charges the pool instead of
+    /// the signer's personal balance. Lives in the body so the request
+    /// signature covers it; encoded only when non-nil, so no other
+    /// OpenAI-compat upstream ever sees the field. Set in `buildChatRequest`
+    /// for `.osaurusRouter` only.
+    var workspaceContext: OsaurusRouterWorkspaceContext? = nil
     /// OpenAI `stream_options`. Set (in `buildChatRequest`) only for *streaming*
     /// requests to OpenAI Chat-Completions upstreams that honor it (see
     /// `requestsStreamUsageOptions`), so the provider emits a final `usage`
@@ -4253,15 +5504,17 @@ struct RemoteChatRequest: Encodable {
     /// OpenAI `prompt_cache_key`: session-scoped routing hint that improves
     /// upstream prompt-cache hit rates (OpenAI auto-caches >=1024-token
     /// prefixes; the key routes same-session requests to the same cache
-    /// shard). Set (in `buildChatRequest`) only for genuine OpenAI hosts (see
-    /// `supportsPromptCacheKey`) so strict third-party OpenAI-compat schemas
+    /// shard). Set (in `buildChatRequest`) only for the allowlisted targets in
+    /// `supportsPromptCacheKey` — genuine OpenAI hosts, Azure, OpenRouter, and
+    /// the Osaurus Router (which forwards it upstream and bills cached input
+    /// at the discounted rate) — so strict third-party OpenAI-compat schemas
     /// never see an unknown field. Encoded only when non-nil.
     var promptCacheKey: String? = nil
     /// OpenAI deterministic-sampling `seed`. Forwarded from the caller's
     /// request on OpenAI-compatible chat-completions wires (standard field,
     /// unknown-but-ignored elsewhere); Gemini maps it into
-    /// `generationConfig.seed` in `toGeminiRequest`. Anthropic has no seed
-    /// parameter, so it is omitted there. Encoded only when non-nil.
+    /// `generationConfig.seed` in `toGeminiRequest`. Unsupported protocols
+    /// reject an explicit seed before HTTP. Encoded only when non-nil.
     var seed: Int? = nil
     /// OpenAI `response_format` (JSON mode). Set only for
     /// `{type: json_object}` requests; Gemini maps it to
@@ -4276,20 +5529,66 @@ struct RemoteChatRequest: Encodable {
     /// Local-only source conversation key for Codex Responses Lite affinity.
     /// Intentionally absent from `CodingKeys`.
     var codexSessionKey: String? = nil
+    /// Mode 2 only: the caller's stable conversation id, sent as `session_id`
+    /// on `/agents/{address}/run` so the hosting Osaurus can group a workspace
+    /// teammate's turns into one persisted conversation (its local history
+    /// row under the shared agent) instead of one row per request. Never
+    /// encoded for `/chat/completions` — that wire is a plain OpenAI body.
+    var remoteAgentSessionId: String? = nil
+    /// Mode 2 only, local: the agent this run speaks for (see
+    /// `GenerationParameters.remoteAgentCallerId`). Never encoded.
+    var remoteAgentCallerId: UUID? = nil
+    /// Mode 2 only: `"host"` when only the new message is sent and the
+    /// host's transcript is the history.
+    var osaurusHistory: String? = nil
+    /// Mode 2 only: the calling agent's signed declaration.
+    var osaurusCaller: OsaurusCallerDeclaration? = nil
+    /// OpenRouter only: the conversation id sent as `session_id` on
+    /// `/chat/completions` so OpenRouter keeps every turn of one conversation
+    /// on the same upstream provider replica (sticky routing) — a prerequisite
+    /// for its passthrough prompt caching to hit. Shares the `session_id`
+    /// wire key with `remoteAgentSessionId` but is only set for OpenRouter
+    /// hosts (see `buildChatRequest`), so no other upstream sees the field.
+    var openRouterSessionId: String? = nil
+    /// Local-only source conversation key for OpenCode session affinity
+    /// (`x-opencode-session`). Intentionally absent from `CodingKeys`.
+    var opencodeSessionKey: String? = nil
+    /// Responses-native options are encoded only by the Responses builder.
+    var responsesProviderOptions: ResponsesProviderOptions? = nil
+    /// Native Anthropic `thinking` / `output_config.effort`, resolved from the
+    /// provider's Models API capabilities in `buildChatRequest`. Encoded only
+    /// by `toAnthropicRequest`; absent from `CodingKeys`.
+    var anthropicReasoning: AnthropicReasoningContract.WireControls? = nil
+    /// Native Anthropic sampler-knob support from the Models API catalog
+    /// (`AnthropicReasoningContract.acceptsSamplerKnobs`). Nil when the model
+    /// is uncatalogued; absent from `CodingKeys`.
+    var anthropicAcceptsSamplerKnobs: Bool? = nil
+    /// Responses-only: send `reasoning.summary` even without an effort. Set
+    /// by `buildChatRequest`; absent from `CodingKeys`.
+    var requestsReasoningSummary: Bool = false
+
+    /// `max_tokens` sent to the Messages API when the caller set no cap.
+    static let anthropicFallbackMaxTokens = 4096
 
     enum CodingKeys: String, CodingKey {
         case model, messages, temperature, max_completion_tokens, max_tokens, stream
-        case top_p, frequency_penalty, presence_penalty, stop, tools, tool_choice
+        case top_p, top_k, min_p, repetition_penalty, frequency_penalty, presence_penalty, stop, tools, tool_choice
         case reasoning_effort
         case reasoning
         case thinking
         case clamp_to_balance
+        case remoteAgentSessionId = "session_id"
+        case osaurusHistory = "osaurus_history"
+        case osaurusCaller = "osaurus_caller"
         case idempotencyKey = "idempotency_key"
+        case workspaceContext = "workspace_context"
         case veniceParameters = "venice_parameters"
+        case chat_template_kwargs
         case streamOptions = "stream_options"
         case promptCacheKey = "prompt_cache_key"
         case seed
         case response_format
+        case metadata, parallel_tool_calls
     }
 
     func encode(to encoder: Encoder) throws {
@@ -4302,8 +5601,21 @@ struct RemoteChatRequest: Encodable {
         // the intent. Every other path keeps its exact current wire bytes.
         if !runAsRemoteAgent {
             try container.encode(model, forKey: .model)
+            // OpenRouter sticky routing: same `session_id` wire key, different
+            // intent (see `openRouterSessionId`). Only set for OpenRouter hosts.
+            if let openRouterSessionId, !openRouterSessionId.isEmpty {
+                try container.encode(openRouterSessionId, forKey: .remoteAgentSessionId)
+            }
+        } else {
+            if let remoteAgentSessionId, !remoteAgentSessionId.isEmpty {
+                try container.encode(remoteAgentSessionId, forKey: .remoteAgentSessionId)
+            }
+            try container.encodeIfPresent(osaurusHistory, forKey: .osaurusHistory)
+            try container.encodeIfPresent(osaurusCaller, forKey: .osaurusCaller)
         }
         try container.encode(messages, forKey: .messages)
+        try container.encodeIfPresent(responsesProviderOptions?.metadata, forKey: .metadata)
+        try container.encodeIfPresent(responsesProviderOptions?.parallelToolCalls, forKey: .parallel_tool_calls)
         try container.encodeIfPresent(temperature, forKey: .temperature)
 
         // OpenAI-compatible endpoints disagree on the token-cap key:
@@ -4328,9 +5640,18 @@ struct RemoteChatRequest: Encodable {
 
         try container.encode(stream, forKey: .stream)
         try container.encodeIfPresent(top_p, forKey: .top_p)
+        try container.encodeIfPresent(top_k, forKey: .top_k)
+        try container.encodeIfPresent(min_p, forKey: .min_p)
+        try container.encodeIfPresent(repetition_penalty, forKey: .repetition_penalty)
         try container.encodeIfPresent(frequency_penalty, forKey: .frequency_penalty)
         try container.encodeIfPresent(presence_penalty, forKey: .presence_penalty)
-        try container.encodeIfPresent(stop, forKey: .stop)
+        let bareOSeries =
+            model.lowercased().split(separator: "/").last.map(String.init) ?? model.lowercased()
+        let omitsOSeriesStop =
+            bareOSeries.hasPrefix("o1") || bareOSeries.hasPrefix("o3") || bareOSeries.hasPrefix("o4")
+        if !omitsOSeriesStop {
+            try container.encodeIfPresent(stop, forKey: .stop)
+        }
         try container.encodeIfPresent(tools, forKey: .tools)
         try container.encodeIfPresent(tool_choice, forKey: .tool_choice)
         try container.encodeIfPresent(reasoning_effort, forKey: .reasoning_effort)
@@ -4338,7 +5659,9 @@ struct RemoteChatRequest: Encodable {
         try container.encodeIfPresent(thinking, forKey: .thinking)
         try container.encodeIfPresent(clamp_to_balance, forKey: .clamp_to_balance)
         try container.encodeIfPresent(idempotencyKey, forKey: .idempotencyKey)
+        try container.encodeIfPresent(workspaceContext, forKey: .workspaceContext)
         try container.encodeIfPresent(veniceParameters, forKey: .veniceParameters)
+        try container.encodeIfPresent(chat_template_kwargs, forKey: .chat_template_kwargs)
         try container.encodeIfPresent(streamOptions, forKey: .streamOptions)
         try container.encodeIfPresent(promptCacheKey, forKey: .promptCacheKey)
         try container.encodeIfPresent(seed, forKey: .seed)
@@ -4379,7 +5702,13 @@ struct RemoteChatRequest: Encodable {
             RemoteProviderService.mergingDuplicateToolResults(messages),
             provider: "anthropic"
         )
-        for msg in pairedMessages {
+        // A signed thinking block is bound to the exact content before it.
+        // Older user messages are rewritten between turns (session state rides
+        // only the latest one; windowing and summaries drop or replace turns),
+        // so blocks from earlier exchanges fail with a prefix-mismatch 400.
+        // Anthropic only requires them within the current tool-use loop.
+        let currentExchangeStart = pairedMessages.lastIndex { $0.role == "user" } ?? -1
+        for (index, msg) in pairedMessages.enumerated() {
             switch msg.role {
             case "system":
                 // Flush any pending tool results before system message
@@ -4418,6 +5747,16 @@ struct RemoteChatRequest: Encodable {
                 flushToolResults()
                 // Convert assistant messages, including tool calls
                 var blocks: [AnthropicContentBlock] = []
+                let replayedThinking = index > currentExchangeStart ? msg.anthropic_thinking_blocks ?? [] : []
+                for raw in replayedThinking {
+                    let data = try? JSONEncoder.osaurusCanonical().encode(raw)
+                    if let data, let block = try? JSONDecoder().decode(AnthropicContentBlock.self, from: data) {
+                        switch block {
+                        case .thinking, .redactedThinking: blocks.append(block)
+                        default: break
+                        }
+                    }
+                }
 
                 if let content = msg.content, RemoteProviderService.hasMeaningfulText(content) {
                     blocks.append(.text(AnthropicTextBlock(text: content)))
@@ -4464,12 +5803,24 @@ struct RemoteChatRequest: Encodable {
                 // a non-whitespace marker for an empty result.
                 if let toolCallId = msg.tool_call_id {
                     let resultText = RemoteProviderService.toolResultText(msg.content)
+                    // Tool results that carry images (`file_read` on a
+                    // picture) become `[text, image...]` blocks — the
+                    // Messages API accepts image blocks inside tool_result.
+                    let imageBlocks: [AnthropicContentBlock] = msg.imageUrls.compactMap { url in
+                        RemoteProviderService.anthropicImageBlock(fromImageUrl: url).map { .image($0) }
+                    }
+                    let content: AnthropicToolResultContent
+                    if imageBlocks.isEmpty {
+                        content = .text(resultText)
+                    } else {
+                        content = .blocks([.text(AnthropicTextBlock(text: resultText))] + imageBlocks)
+                    }
                     pendingToolResults.append(
                         .toolResult(
                             AnthropicToolResultBlock(
                                 type: "tool_result",
                                 tool_use_id: toolCallId,
-                                content: .text(resultText),
+                                content: content,
                                 is_error: nil
                             )
                         )
@@ -4492,7 +5843,7 @@ struct RemoteChatRequest: Encodable {
                 AnthropicTool(
                     name: tool.function.name,
                     description: tool.function.description,
-                    input_schema: tool.function.parameters ?? emptySchema,
+                    input_schema: tool.function.parameters?.withEmptyPropertiesIfMissing ?? emptySchema,
                     // GA Anthropic contract: stream large parameter values as
                     // generated so file-write calls do not sit entirely in an
                     // upstream buffer until the value closes.
@@ -4516,13 +5867,13 @@ struct RemoteChatRequest: Encodable {
             }
         }
 
-        // The newer adaptive-thinking Claude generations reject sampler knobs
-        // outright — HTTP 400 "`temperature` is deprecated for this model."
-        // (observed live on claude-fable-5 and claude-opus-4-8). Omit them so
-        // the model runs on its native defaults instead of failing the whole
-        // request. Older dated snapshots (claude-sonnet-4-5, claude-haiku-4-5,
-        // …) still accept the knobs, so match only the affected families by
-        // prefix rather than stripping for every Claude model.
+        // The newer Claude generations reject sampler knobs outright — HTTP 400
+        // "`temperature` is deprecated for this model." — even with thinking
+        // off. Omit them so the model runs on its native defaults instead of
+        // failing the whole request. Catalogued models answer from their
+        // Models API capabilities; the prefix list covers uncatalogued ones
+        // (proxies, requests before discovery). Older dated snapshots
+        // (claude-sonnet-4-5, claude-haiku-4-5, …) still accept the knobs.
         let bareModel =
             model.lowercased().split(separator: "/").last.map(String.init)
             ?? model.lowercased()
@@ -4533,20 +5884,39 @@ struct RemoteChatRequest: Encodable {
             // Observed live 2026-07-09 (req_011CcscQwssbYSF8ZBJ8Awdp): HTTP 400
             // "`temperature` is deprecated for this model." on claude-sonnet-5.
             "claude-sonnet-5",
+            // claude-opus-5 (released 2026-07-24) is an adaptive-thinking
+            // model of the same generation as sonnet-5 / fable-5 and shares
+            // their sampler-knob deprecation (confirmed live, as is haiku-5-5).
+            "claude-opus-5",
+            "claude-haiku-5",
         ]
-        let deprecatesSamplerKnobs = knobDeprecatingClaudePrefixes.contains {
-            bareModel.hasPrefix($0)
+        // Thinking is incompatible with temperature/top_k changes on every
+        // Claude model, so an active thinking config drops the knobs too.
+        let thinkingActive = ["adaptive", "enabled"].contains(anthropicReasoning?.thinking?.type ?? "")
+        let deprecatesSamplerKnobs =
+            thinkingActive
+            || anthropicAcceptsSamplerKnobs.map { !$0 }
+                ?? knobDeprecatingClaudePrefixes.contains { bareModel.hasPrefix($0) }
+
+        let outputFormat = response_format?.json_schema.map {
+            AnthropicOutputFormat(type: "json_schema", schema: $0.schema)
         }
+        let effort = anthropicReasoning?.effort
+        let outputConfig =
+            effort == nil && outputFormat == nil ? nil : AnthropicOutputConfig(effort: effort, format: outputFormat)
+
+        let effectiveTemperature = deprecatesSamplerKnobs ? nil : temperature.map { Double($0) }
+        let effectiveTopP = (deprecatesSamplerKnobs || effectiveTemperature != nil) ? nil : top_p.map { Double($0) }
 
         return AnthropicMessagesRequest(
             model: model,
-            max_tokens: max_completion_tokens ?? 4096,
+            max_tokens: max_completion_tokens ?? Self.anthropicFallbackMaxTokens,
             system: systemContent,
             messages: anthropicMessages,
             stream: stream,
-            temperature: deprecatesSamplerKnobs ? nil : temperature.map { Double($0) },
-            top_p: deprecatesSamplerKnobs ? nil : top_p.map { Double($0) },
-            top_k: nil,
+            temperature: effectiveTemperature,
+            top_p: effectiveTopP,
+            top_k: deprecatesSamplerKnobs ? nil : top_k,
             stop_sequences: stop,
             tools: anthropicTools,
             tool_choice: anthropicToolChoice,
@@ -4558,8 +5928,11 @@ struct RemoteChatRequest: Encodable {
             // turn. Safe to send unconditionally — the canonical JSON encoder
             // already guarantees byte-stable prefixes across turns, and
             // requests below the model's minimum cacheable length are simply
-            // processed uncached.
-            cache_control: AnthropicCacheControl()
+            // processed uncached. TTL: 1h after a human turn (gap likely),
+            // 5m after a tool result (tight loop) — see `forConversation`.
+            cache_control: AnthropicCacheControl.forConversation(lastMessageRole: messages.last?.role),
+            thinking: anthropicReasoning?.thinking,
+            output_config: outputConfig
         )
     }
 
@@ -4694,9 +6067,13 @@ struct RemoteChatRequest: Encodable {
         // Flush any remaining function responses
         flushFunctionResponses()
 
-        // Convert tools
+        let isImageCapable = RemoteProviderService.isImageCapableModel(model)
+        let isNanoBanana3 = GeminiNanoBanana3ImageProfile.matches(modelId: model)
+
+        // Convert tools. Nano Banana 3 rejects custom `functionDeclarations`
+        // (and toolConfig) with HTTP 400 INVALID_ARGUMENT, so omit them there.
         var geminiTools: [GeminiTool]?
-        if let tools = tools, !tools.isEmpty {
+        if !isNanoBanana3, let tools = tools, !tools.isEmpty {
             let declarations = tools.map { tool in
                 GeminiFunctionDeclaration(
                     name: tool.function.name,
@@ -4709,7 +6086,7 @@ struct RemoteChatRequest: Encodable {
 
         // Convert tool choice
         var toolConfig: GeminiToolConfig?
-        if let choice = tool_choice {
+        if !isNanoBanana3, let choice = tool_choice {
             let mode: String
             switch choice {
             case .auto:
@@ -4725,7 +6102,6 @@ struct RemoteChatRequest: Encodable {
         }
 
         // Build generation config, using the model profile for image-capable models
-        let isImageCapable = RemoteProviderService.isImageCapableModel(model)
         let responseModalities: [String]? = {
             guard isImageCapable else { return nil }
             if modelOptions["outputType"]?.stringValue == "imageOnly" {
@@ -4740,28 +6116,77 @@ struct RemoteChatRequest: Encodable {
             let size = modelOptions["imageSize"]?.stringValue
             let effectiveRatio = (ratio == "auto") ? nil : ratio
             let effectiveSize = (size == "auto") ? nil : size
-            guard effectiveRatio != nil || effectiveSize != nil else { return nil }
-            return GeminiImageConfig(aspectRatio: effectiveRatio, imageSize: effectiveSize)
+            let effectiveTask = isNanoBanana3
+                ? GeminiNanoBanana3ImageProfile.wireTask(for: modelOptions["imageTask"]?.stringValue)
+                : nil
+            let rawBackground = isNanoBanana3
+                ? GeminiNanoBanana3ImageProfile.wireBackground(for: modelOptions["imageBackground"]?.stringValue)
+                : nil
+            // Documented Nano Banana 3 constraint: `background: "TRANSPARENT"`
+            // cannot be combined with `task: "SVG_LAYERING"`.
+            // Note: Gemini Developer API `v1beta` `ImageConfig` does not have
+            // `imageOutputOptions`; leaving output MIME unset returns `image/png`
+            // automatically when `background == "TRANSPARENT"`.
+            let effectiveBackground =
+                (effectiveTask == "SVG_LAYERING" && rawBackground == "TRANSPARENT")
+                ? nil : rawBackground
+            guard
+                effectiveRatio != nil || effectiveSize != nil
+                    || effectiveBackground != nil || effectiveTask != nil
+            else { return nil }
+            return GeminiImageConfig(
+                aspectRatio: effectiveRatio,
+                imageSize: effectiveSize,
+                background: effectiveBackground,
+                task: effectiveTask
+            )
         }()
 
         // Map OpenAI parameter-fidelity fields into Gemini's generationConfig:
         // `seed` carries over directly; JSON mode becomes `responseMimeType`.
-        let jsonMimeType: String? = response_format?.type == "json_object" ? "application/json" : nil
+        // Nano Banana 3 rejects temperature, topP, topK, seed, and structured
+        // outputs with HTTP 400 INVALID_ARGUMENT (and Google's docs warn that
+        // maxOutputTokens does not cap image tokens and can break image calls).
+        let effectiveTemperature: Double? = isNanoBanana3 ? nil : temperature.map { Double($0) }
+        let effectiveMaxOutputTokens: Int? = isNanoBanana3 ? nil : max_completion_tokens
+        let effectiveTopP: Double? = isNanoBanana3 ? nil : top_p.map { Double($0) }
+        let effectiveTopK: Int? = isNanoBanana3 ? nil : top_k
+        let effectiveSeed: Int? = isNanoBanana3 ? nil : seed
+        let jsonSchema = isNanoBanana3 ? nil : response_format?.json_schema?.schema
+        let jsonMimeType: String? =
+            (!isNanoBanana3 && (response_format?.type == "json_object" || jsonSchema != nil))
+            ? "application/json" : nil
+        // The picker's effort becomes Gemini's native thinking control:
+        // `thinkingLevel` on Gemini 3 / Nano Banana 3, `thinkingBudget` on 2.5.
+        let thinkingConfig: GeminiThinkingConfig? = {
+            if isNanoBanana3 {
+                let rawEffort = reasoning_effort ?? modelOptions["reasoningEffort"]?.stringValue
+                return GeminiNanoBanana3ImageProfile.wireThinkingLevel(for: rawEffort).map {
+                    GeminiThinkingConfig(thinkingLevel: $0)
+                }
+            }
+            return GeminiReasoningContract.thinkingConfig(
+                forModelId: model,
+                effort: reasoning_effort
+            )
+        }()
         var generationConfig: GeminiGenerationConfig?
-        if temperature != nil || max_completion_tokens != nil || top_p != nil || stop != nil
-            || responseModalities != nil || imageConfig != nil
-            || seed != nil || jsonMimeType != nil
+        if effectiveTemperature != nil || effectiveMaxOutputTokens != nil || effectiveTopP != nil
+            || effectiveTopK != nil || stop != nil || responseModalities != nil || imageConfig != nil
+            || effectiveSeed != nil || jsonMimeType != nil || thinkingConfig != nil
         {
             generationConfig = GeminiGenerationConfig(
-                temperature: temperature.map { Double($0) },
-                maxOutputTokens: max_completion_tokens,
-                topP: top_p.map { Double($0) },
-                topK: nil,
+                temperature: effectiveTemperature,
+                maxOutputTokens: effectiveMaxOutputTokens,
+                topP: effectiveTopP,
+                topK: effectiveTopK,
                 stopSequences: stop,
                 responseModalities: responseModalities,
                 imageConfig: imageConfig,
-                seed: seed,
-                responseMimeType: jsonMimeType
+                seed: effectiveSeed,
+                responseMimeType: jsonMimeType,
+                responseJsonSchema: jsonSchema,
+                thinkingConfig: thinkingConfig
             )
         }
 
@@ -4892,8 +6317,106 @@ struct RemoteChatRequest: Encodable {
         object["required"] = filtered.isEmpty ? nil : .array(filtered)
     }
 
+    /// Stable provider item id derived from a logical call/prefix identity.
+    /// Random ids make an otherwise byte-identical conversation miss remote
+    /// prompt caches on every retry and follow-up.
+    static func stableResponsesItemID(prefix: String, source: String) -> String {
+        let digest = SHA256.hash(data: Data(source.utf8))
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return prefix + String(hex.prefix(32))
+    }
+
+    /// OpenAI strict function schemas require every object property to be
+    /// listed in `required` and `additionalProperties` to be false, recursively.
+    /// Return false for incomplete schemas so the request explicitly chooses
+    /// best-effort validation rather than claiming a contract it cannot honor.
+    static func isStrictResponsesToolSchema(_ schema: JSONValue?) -> Bool {
+        guard let schema else { return false }
+
+        func isStrict(_ value: JSONValue) -> Bool {
+            guard case .object(let object) = value else { return true }
+
+            let isObjectType: Bool = {
+                guard case .string(let type) = object["type"] else { return false }
+                return type == "object"
+            }()
+            if isObjectType || object["properties"] != nil {
+                guard case .bool(false) = object["additionalProperties"] else {
+                    return false
+                }
+                let properties: [String: JSONValue]
+                if case .object(let declared) = object["properties"] {
+                    properties = declared
+                } else {
+                    properties = [:]
+                }
+                let requiredValues: [JSONValue]
+                if case .array(let declared) = object["required"] {
+                    requiredValues = declared
+                } else {
+                    requiredValues = []
+                }
+                let required = Set(requiredValues.compactMap { value -> String? in
+                    guard case .string(let name) = value else { return nil }
+                    return name
+                })
+                guard required == Set(properties.keys),
+                    properties.values.allSatisfy(isStrict)
+                else { return false }
+            }
+
+            if let items = object["items"], !isStrict(items) { return false }
+            for key in ["anyOf", "oneOf", "allOf"] {
+                if case .array(let alternatives) = object[key],
+                    !alternatives.allSatisfy(isStrict)
+                {
+                    return false
+                }
+            }
+            return true
+        }
+
+        guard case .object(let root) = schema,
+            case .string("object") = root["type"]
+        else { return false }
+        return isStrict(schema)
+    }
+
+    /// Reject options that the selected protocol cannot carry before HTTP.
+    /// Compatible Chat/Responses endpoints receive the explicit extensions.
+    func validateSamplingExtensions(for providerType: RemoteProviderType) throws {
+        if let reason = RequestValidator.repetitionPenaltyReason(repetition_penalty) {
+            throw RemoteProviderServiceError.unsupportedParameter(reason)
+        }
+        if runAsRemoteAgent, seed != nil || repetition_penalty != nil {
+            throw RemoteProviderServiceError.unsupportedParameter(
+                "Remote agents own their sampling settings; seed and repetition_penalty overrides are not supported.")
+        }
+        var unsupported: [String] = []
+        if providerType == .anthropic || providerType == .openAICodex {
+            if seed != nil { unsupported.append("seed") }
+        }
+        if providerType == .anthropic || providerType == .gemini || providerType == .openAICodex {
+            if repetition_penalty != nil { unsupported.append("repetition_penalty") }
+        }
+        if !unsupported.isEmpty {
+            throw RemoteProviderServiceError.unsupportedParameter(
+                "This provider protocol cannot represent: \(unsupported.joined(separator: ", ")).")
+        }
+    }
+
     /// Convert to Open Responses API request format
-    func toOpenResponsesRequest(alwaysUseInputItems: Bool = false) -> OpenResponsesRequest {
+    func toOpenResponsesRequest(alwaysUseInputItems: Bool = false) throws -> OpenResponsesRequest {
+        try validateSamplingExtensions(for: .openResponses)
+        var unsupported: [String] = []
+        if stop?.isEmpty == false { unsupported.append("stop") }
+        if frequency_penalty != nil { unsupported.append("frequency_penalty") }
+        if presence_penalty != nil { unsupported.append("presence_penalty") }
+        guard unsupported.isEmpty else {
+            throw RemoteProviderServiceError.unsupportedParameter(
+                "The Responses protocol does not represent these request options: \(unsupported.joined(separator: ", "))."
+            )
+        }
         var inputItems: [OpenResponsesInputItem] = []
         var instructions: String?
 
@@ -4918,16 +6441,52 @@ struct RemoteChatRequest: Encodable {
                     }
                 }
 
+            case "developer":
+                if let content = msg.content {
+                    inputItems.append(
+                        .message(
+                            OpenResponsesMessageItem(
+                                role: "developer",
+                                content: .text(content)
+                            )
+                        )
+                    )
+                }
+
             case "user":
+                let firstPreparedItem = inputItems.count
                 // User messages become message input items. Image content
                 // parts translate to `input_image` parts (the Responses API
-                // accepts data URIs in `image_url`); reading only the flat
-                // `content` string dropped attached images, and dropped the
-                // whole message when the user sent an image with no text.
-                let imageParts: [OpenResponsesContentPart] = msg.imageUrls.map {
-                    .inputImage(OpenResponsesInputImagePart(imageUrl: $0))
+                // accepts data URIs in `image_url`). Preserve each image's
+                // requested `detail`; silently dropping audio/video would lie
+                // about what the model received, so reject those modalities.
+                var mediaParts: [OpenResponsesContentPart] = []
+                if let parts = msg.contentParts {
+                    for part in parts {
+                        switch part {
+                        case .text:
+                            continue
+                        case .imageUrl(let url, let detail):
+                            mediaParts.append(
+                                .inputImage(
+                                    OpenResponsesInputImagePart(
+                                        imageUrl: url,
+                                        detail: detail
+                                    )
+                                )
+                            )
+                        case .audioInput:
+                            throw RemoteProviderServiceError.unsupportedParameter(
+                                "OpenAI Responses audio input is not implemented by this client. Remove the audio attachment and retry."
+                            )
+                        case .videoUrl:
+                            throw RemoteProviderServiceError.unsupportedParameter(
+                                "OpenAI Responses video input is not supported. Remove the video attachment and retry."
+                            )
+                        }
+                    }
                 }
-                if imageParts.isEmpty {
+                if mediaParts.isEmpty {
                     if let content = msg.content {
                         let msgContent = OpenResponsesMessageContent.text(content)
                         inputItems.append(.message(OpenResponsesMessageItem(role: "user", content: msgContent)))
@@ -4937,13 +6496,35 @@ struct RemoteChatRequest: Encodable {
                     if let content = msg.content, RemoteProviderService.hasMeaningfulText(content) {
                         parts.append(.inputText(OpenResponsesInputTextPart(text: content)))
                     }
-                    parts.append(contentsOf: imageParts)
+                    parts.append(contentsOf: mediaParts)
                     inputItems.append(
                         .message(OpenResponsesMessageItem(role: "user", content: .parts(parts)))
                     )
                 }
 
+                if inputItems.count > firstPreparedItem,
+                    let preserved = msg.responses_output_items?.first,
+                    case .object(var fields) = preserved,
+                    fields["type"] == .string("message") || fields["type"] == nil,
+                    let rendered = try? JSONEncoder.osaurusCanonical().encode(inputItems[firstPreparedItem]),
+                    case .object(let prepared) = try? JSONDecoder().decode(JSONValue.self, from: rendered)
+                {
+                    // The original JSON contributes identity/future metadata;
+                    // the privacy/media pipeline owns the actual payload.
+                    fields["type"] = .string("message")
+                    fields["role"] = .string("user")
+                    fields["content"] = prepared["content"]
+                    inputItems[firstPreparedItem] = .raw(.object(fields))
+                }
+
             case "assistant":
+                // Prefer the provider-authored output Items when available.
+                // This is the only lossless way to retain assistant phase,
+                // item ids, and item types across a stateless follow-up.
+                if let nativeItems = msg.responses_output_items, !nativeItems.isEmpty {
+                    inputItems.append(contentsOf: nativeItems.map(OpenResponsesInputItem.raw))
+                    continue
+                }
                 if let toolCalls = msg.tool_calls, !toolCalls.isEmpty {
                     // Emit any text content first
                     if let content = msg.content, !content.isEmpty {
@@ -4967,8 +6548,10 @@ struct RemoteChatRequest: Encodable {
                     // Each tool call becomes a function_call input item so the following
                     // function_call_output items have a matching call_id to reference.
                     for tc in toolCalls {
-                        let raw = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-                        let itemId = "fc_" + String(raw.prefix(24))
+                        let itemId = Self.stableResponsesItemID(
+                            prefix: "fc_",
+                            source: tc.id
+                        )
                         inputItems.append(
                             .functionCall(
                                 OpenResponsesFunctionCall(
@@ -5032,7 +6615,15 @@ struct RemoteChatRequest: Encodable {
                 OpenResponsesTool(
                     name: tool.function.name,
                     description: tool.function.description,
-                    parameters: tool.function.parameters
+                    parameters: tool.function.parameters,
+                    // An explicit caller opt-out wins; an explicit opt-in is
+                    // still gated on the schema so we never claim a strict
+                    // contract the provider would reject.
+                    strict: tool.function.strict == false
+                        ? false
+                        : Self.isStrictResponsesToolSchema(
+                            tool.function.parameters
+                        )
                 )
             }
         }
@@ -5065,34 +6656,76 @@ struct RemoteChatRequest: Encodable {
             input = .items(inputItems)
         }
 
-        let reasoning =
-            reasoning_effort
-            .map { OpenResponsesReasoningConfig(effort: $0, summary: "auto") }
+        // A summary-only config leaves effort to the server default.
+        let reasoning: OpenResponsesReasoningConfig? =
+            if let reasoning_effort {
+                OpenResponsesReasoningConfig(effort: reasoning_effort, summary: "auto")
+            } else if requestsReasoningSummary {
+                OpenResponsesReasoningConfig(effort: nil, summary: "auto")
+            } else {
+                nil
+            }
         let isReasoningModel = OpenAIReasoningProfile.matches(modelId: model)
+        let effectiveResponsesEffort = (responsesProviderOptions?.reasoning ?? reasoning)?.effort?.lowercased()
+        let reasoningSuppressesSamplers =
+            isReasoningModel
+            && !(effectiveResponsesEffort == "none" && ModelPickerItem.officialOpenAIAcceptsNoneEffort(modelId: model))
+        let responseText: OpenResponsesTextConfig? = {
+            if let spec = response_format?.json_schema {
+                return OpenResponsesTextConfig(
+                    format: OpenResponsesTextFormat(
+                        type: "json_schema", name: spec.name, schema: spec.schema, strict: spec.strict))
+            }
+            if response_format?.type == "json_object" {
+                return OpenResponsesTextConfig(format: OpenResponsesTextFormat(type: "json_object"))
+            }
+            return nil
+        }()
 
-        return OpenResponsesRequest(
+        var result = OpenResponsesRequest(
             model: model,
             input: input,
             stream: stream,
-            tools: openResponsesTools,
-            tool_choice: openResponsesToolChoice,
-            temperature: isReasoningModel ? nil : temperature,
+            tools: responsesProviderOptions?.tools ?? openResponsesTools,
+            tool_choice: responsesProviderOptions?.toolChoice ?? openResponsesToolChoice,
+            temperature: reasoningSuppressesSamplers ? nil : temperature,
             max_output_tokens: max_completion_tokens,
-            top_p: isReasoningModel ? nil : top_p,
+            top_p: reasoningSuppressesSamplers ? nil : top_p,
             instructions: instructions,
             previous_response_id: nil,
-            metadata: nil,
-            reasoning: reasoning
+            metadata: responsesProviderOptions?.metadata,
+            reasoning: responsesProviderOptions?.reasoning ?? reasoning,
+            store: responsesProviderOptions?.store ?? false,
+            include: responsesProviderOptions?.include ?? ["reasoning.encrypted_content"],
+            parallel_tool_calls: responsesProviderOptions?.parallelToolCalls
+                ?? ((responsesProviderOptions?.tools ?? openResponsesTools)?.isEmpty == false ? true : nil),
+            prompt_cache_key: promptCacheKey,
+            text: responsesProviderOptions?.text ?? responseText
         )
+        result.top_k = top_k
+        result.min_p = min_p
+        result.seed = seed
+        result.repetition_penalty = repetition_penalty
+        result.chat_template_kwargs = chat_template_kwargs
+        return result
     }
 
-    func toCodexOpenResponsesRequest() -> OpenResponsesRequest {
-        toOpenResponsesRequest(alwaysUseInputItems: true)
+    func toCodexOpenResponsesRequest() throws -> OpenResponsesRequest {
+        try validateSamplingExtensions(for: .openAICodex)
+        guard chat_template_kwargs?.isEmpty != false, top_k == nil, min_p == nil else {
+            throw RemoteProviderServiceError.unsupportedParameter(
+                "Codex does not represent chat_template_kwargs, top_k or min_p."
+            )
+        }
+        return try toOpenResponsesRequest(alwaysUseInputItems: true)
     }
 }
 
 extension OpenResponsesRequest {
-    func toCodexOAuthPayloadData(responsesLiteSessionId: String? = nil) throws -> Data {
+    func toCodexOAuthPayloadData(
+        sessionId: String?,
+        usesResponsesLite: Bool
+    ) throws -> Data {
         let encoded = try JSONEncoder.osaurusCanonical().encode(self)
         guard var object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else {
             return encoded
@@ -5102,7 +6735,39 @@ extension OpenResponsesRequest {
         object["include"] = ["reasoning.encrypted_content"]
         object.removeValue(forKey: "max_output_tokens")
 
-        if let responsesLiteSessionId {
+        if let sessionId {
+            object["prompt_cache_key"] = RemoteProviderService.codexPromptCacheKey(forSession: sessionId)
+            let turnMetadata = try JSONSerialization.data(
+                withJSONObject: [
+                    "session_id": sessionId,
+                    "thread_id": sessionId,
+                    "request_kind": "turn",
+                ],
+                options: .osaurusCanonical
+            )
+            var clientMetadata = object["client_metadata"] as? [String: Any] ?? [:]
+            clientMetadata["x-codex-turn-metadata"] = String(
+                decoding: turnMetadata,
+                as: UTF8.self
+            )
+            object["client_metadata"] = clientMetadata
+        }
+
+        if var reasoning = object["reasoning"] as? [String: Any] {
+            reasoning["context"] = "all_turns"
+            object["reasoning"] = reasoning
+        }
+
+        if usesResponsesLite {
+            guard let sessionId else {
+                throw EncodingError.invalidValue(
+                    "missing session id",
+                    .init(
+                        codingPath: [],
+                        debugDescription: "Codex Responses Lite requires a stable session id"
+                    )
+                )
+            }
             guard var input = object["input"] as? [Any] else {
                 throw EncodingError.invalidValue(
                     object["input"] as Any,
@@ -5114,10 +6779,38 @@ extension OpenResponsesRequest {
             }
 
             // Responses Lite carries tool declarations and base instructions
-            // as developer input items rather than top-level fields.
-            let tools = object["tools"] as? [Any] ?? []
+            // as developer input items rather than top-level fields. Tools
+            // nested inside a namespace stay type-tagged: codex-rs serializes
+            // `ResponsesApiNamespaceTool` with `tag = "type"`, and the backend
+            // 400s on `input[0].tools[0].tools[0].type` when it is missing.
+            let functionTools = (object["tools"] as? [[String: Any]] ?? []).map { tool in
+                var nested = tool
+                nested["type"] = "function"
+                return nested
+            }
+            let tools: [Any] =
+                functionTools.isEmpty
+                ? []
+                : [
+                    [
+                        "type": "namespace",
+                        "name": "functions",
+                        "description": "",
+                        "tools": functionTools,
+                    ] as [String: Any]
+                ]
+            let toolsData = try JSONSerialization.data(
+                withJSONObject: tools,
+                options: .osaurusCanonical
+            )
+            let additionalToolsID = RemoteChatRequest.stableResponsesItemID(
+                prefix: "at_",
+                source: sessionId + "|additional-tools|"
+                    + String(decoding: toolsData, as: UTF8.self)
+            )
             var prefix: [Any] = [
                 [
+                    "id": additionalToolsID,
                     "type": "additional_tools",
                     "role": "developer",
                     "tools": tools,
@@ -5125,6 +6818,10 @@ extension OpenResponsesRequest {
             ]
             if let instructions = object["instructions"] as? String, !instructions.isEmpty {
                 prefix.append([
+                    "id": RemoteChatRequest.stableResponsesItemID(
+                        prefix: "msg_",
+                        source: sessionId + "|instructions|" + instructions
+                    ),
                     "type": "message",
                     "role": "developer",
                     "content": [
@@ -5132,6 +6829,9 @@ extension OpenResponsesRequest {
                             "type": "input_text",
                             "text": instructions,
                         ]
+                    ],
+                    "internal_chat_message_metadata_passthrough": [
+                        "content_item_kinds": ["model.base_instructions"]
                     ],
                 ] as [String: Any])
             }
@@ -5142,7 +6842,6 @@ extension OpenResponsesRequest {
 
             object["tool_choice"] = "auto"
             object["parallel_tool_calls"] = false
-            object["prompt_cache_key"] = responsesLiteSessionId
 
             var reasoning = object["reasoning"] as? [String: Any] ?? [:]
             reasoning["context"] = "all_turns"
@@ -5219,7 +6918,8 @@ extension RemoteProviderService {
             function: ToolFunction(
                 name: tool.function.name,
                 description: tool.function.description,
-                parameters: .object(sanitized)
+                parameters: .object(sanitized),
+                strict: tool.function.strict
             )
         )
     }
@@ -5345,7 +7045,8 @@ extension RemoteProviderService {
     /// endpoint, alongside the discovered ids. Servers outside the strict
     /// OpenAI schema commonly report the window under a vendor key (vLLM's
     /// `max_model_len`, OpenRouter/LM Studio's `context_length`, llama.cpp's
-    /// `max_context_length`, gateway-style `context_window`); honoring it
+    /// `max_context_length`, gateway-style `context_window`, DeepInfra's nested
+    /// `metadata.context_length`); honoring it
     /// keeps the chat budget from collapsing to the 128k unknown-metadata
     /// fallback.
     struct OpenAICompatibleModelDiscovery: Sendable {
@@ -5353,6 +7054,10 @@ extension RemoteProviderService {
         /// Model id -> advertised context window in tokens. Only ids whose
         /// entry carried a positive window appear here.
         let contextLengths: [String: Int]
+        /// Model id -> input modalities the entry declared (`text`, `image`,
+        /// `video`, ...), lowercased. Only ids whose entry made a claim
+        /// appear here; absence means unknown, not text-only.
+        var inputModalities: [String: Set<String>] = [:]
     }
 
     /// Like `fetchModels(from:)` but also surfaces per-model context windows
@@ -5361,7 +7066,9 @@ extension RemoteProviderService {
     /// returns an empty context map.
     public static func fetchModelsDiscovery(
         from provider: RemoteProvider
-    ) async throws -> (models: [String], contextLengths: [String: Int]) {
+    ) async throws -> (
+        models: [String], contextLengths: [String: Int], inputModalities: [String: Set<String>]
+    ) {
         // Mirror `fetchModels`' routing: only requests that would fall through
         // to the OpenAI-compatible endpoint take the discovery variant.
         if isOpenAICompatibleModelDiscoveryProvider(provider.providerType),
@@ -5370,7 +7077,10 @@ extension RemoteProviderService {
             !isVeniceProvider(provider)
         {
             let discovery = try await fetchOpenAICompatibleModelsDiscovery(from: provider)
-            return (discovery.models, discovery.contextLengths)
+            if RemoteReasoningPolicy.isOllamaProvider(provider) {
+                await OllamaModelCatalog.fetchAndStoreCapabilities(for: provider, models: discovery.models)
+            }
+            return (discovery.models, discovery.contextLengths, discovery.inputModalities)
         }
         // ChatGPT/Codex sign-in models expose their real per-model window via
         // the same catalog `fetchModels` already queries. `fetchModels` populates
@@ -5378,7 +7088,22 @@ extension RemoteProviderService {
         // there rather than fetching the catalog twice.
         if provider.providerType == .openAICodex {
             let models = try await fetchModels(from: provider)
-            return (models, OpenAICodexOAuthService.lastContextWindows)
+            return (models, OpenAICodexOAuthService.lastContextWindows, [:])
+        }
+        // Anthropic's Models API publishes per-model thinking/effort
+        // capabilities and `max_input_tokens`; keep both for the picker and
+        // the request builder instead of falling back to 128k / no reasoning.
+        if provider.providerType == .anthropic {
+            guard let baseURL = provider.url(for: "/models") else {
+                throw RemoteProviderServiceError.invalidURL
+            }
+            let infos = try await fetchAnthropicModelInfos(
+                baseURL: baseURL,
+                headers: await provider.resolvedHeadersOffMainActor(),
+                timeout: min(provider.timeout, 30)
+            )
+            AnthropicModelCatalog.replace(providerId: provider.id, models: infos)
+            return (infos.map(\.id), AnthropicModelCatalog.contextLengths(of: infos), [:])
         }
         // Grok/SuperGrok sign-in models have no live catalog to read windows
         // from (the OAuth token 403s on `/models`), so surface the
@@ -5389,9 +7114,9 @@ extension RemoteProviderService {
         if provider.authType == .xaiOAuth {
             let models = try await fetchModels(from: provider)
             let contextLengths = await xaiContextWindows(preferringLiveOver: provider)
-            return (models, contextLengths)
+            return (models, contextLengths, [:])
         }
-        return (try await fetchModels(from: provider), [:])
+        return (try await fetchModels(from: provider), [:], [:])
     }
 
     /// Merges `XAIOAuthService.contextWindows` with live-discovered windows
@@ -5521,6 +7246,11 @@ extension RemoteProviderService {
         let contextLength: Int?
         let maxContextLength: Int?
         let contextWindow: Int?
+        let metadataContextLength: Int?
+        /// `input_modalities` (NEAR AI and other OpenRouter-style catalogs),
+        /// else OpenRouter's `architecture.input_modalities` (or its
+        /// camel-case spelling). Nil when the entry makes no claim.
+        let declaredInputModalities: Set<String>?
 
         private enum CodingKeys: String, CodingKey {
             case id
@@ -5528,6 +7258,18 @@ extension RemoteProviderService {
             case contextLength = "context_length"
             case maxContextLength = "max_context_length"
             case contextWindow = "context_window"
+            case metadata
+            case inputModalities = "input_modalities"
+            case architecture
+        }
+
+        private enum MetadataCodingKeys: String, CodingKey {
+            case contextLength = "context_length"
+        }
+
+        private enum ArchitectureCodingKeys: String, CodingKey {
+            case inputModalities = "input_modalities"
+            case inputModalitiesCamel = "inputModalities"
         }
 
         init(from decoder: Decoder) throws {
@@ -5540,10 +7282,28 @@ extension RemoteProviderService {
             contextLength = Self.lenientInt(container, .contextLength)
             maxContextLength = Self.lenientInt(container, .maxContextLength)
             contextWindow = Self.lenientInt(container, .contextWindow)
+            // DeepInfra nests the window one level down, under `metadata`.
+            // Other servers use that key for anything (null, a string, an
+            // unrelated object), so a non-object value just means no window.
+            if let metadata = try? container.nestedContainer(
+                keyedBy: MetadataCodingKeys.self,
+                forKey: .metadata
+            ) {
+                metadataContextLength = Self.lenientInt(metadata, .contextLength)
+            } else {
+                metadataContextLength = nil
+            }
+            let architecture = try? container.nestedContainer(
+                keyedBy: ArchitectureCodingKeys.self, forKey: .architecture)
+            let declared =
+                (try? container.decode([String].self, forKey: .inputModalities))
+                ?? (try? architecture?.decode([String].self, forKey: .inputModalities))
+                ?? (try? architecture?.decode([String].self, forKey: .inputModalitiesCamel))
+            declaredInputModalities = declared.map { Set($0.map { $0.lowercased() }) }
         }
 
-        private static func lenientInt(
-            _ container: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys
+        private static func lenientInt<Key: CodingKey>(
+            _ container: KeyedDecodingContainer<Key>, _ key: Key
         ) -> Int? {
             if let int = try? container.decode(Int.self, forKey: key) { return int }
             if let double = try? container.decode(Double.self, forKey: key), double.isFinite {
@@ -5557,9 +7317,10 @@ extension RemoteProviderService {
 
         /// First positive vendor-reported window, in the order the keys are
         /// most specific: vLLM, then OpenRouter/LM Studio, then llama.cpp,
-        /// then gateway-style `context_window`.
+        /// then gateway-style `context_window`, then DeepInfra's nested
+        /// `metadata.context_length`.
         var advertisedContextLength: Int? {
-            [maxModelLen, contextLength, maxContextLength, contextWindow]
+            [maxModelLen, contextLength, maxContextLength, contextWindow, metadataContextLength]
                 .compactMap { $0 }
                 .first { $0 > 0 }
         }
@@ -5567,6 +7328,32 @@ extension RemoteProviderService {
 
     private struct OpenAICompatibleModelList: Decodable {
         let data: [OpenAICompatibleModelEntry]
+
+        private enum CodingKeys: String, CodingKey {
+            case data
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            // A missing `data` key means the response isn't OpenAI-shaped at
+            // all and must stay a decode failure — it's what routes off-schema
+            // servers to the manual-model fallback. But `"data": null` is a
+            // server with zero models: Ollama serializes an empty catalog
+            // that way (Go marshals a nil slice as null), and that's a valid,
+            // empty list rather than an error.
+            guard container.contains(.data) else {
+                throw DecodingError.keyNotFound(
+                    CodingKeys.data,
+                    DecodingError.Context(
+                        codingPath: container.codingPath,
+                        debugDescription: "No 'data' key in /models response"
+                    )
+                )
+            }
+            data =
+                try container.decodeIfPresent([OpenAICompatibleModelEntry].self, forKey: .data)
+                ?? []
+        }
     }
 
     static func decodeOpenAICompatibleModelsDiscovery(
@@ -5586,15 +7373,21 @@ extension RemoteProviderService {
 
         do {
             let modelsResponse = try JSONDecoder().decode(OpenAICompatibleModelList.self, from: data)
+            let entries = modelsResponse.data
             var contextLengths: [String: Int] = [:]
-            for entry in modelsResponse.data {
+            var inputModalities: [String: Set<String>] = [:]
+            for entry in entries {
                 if let contextLength = entry.advertisedContextLength {
                     contextLengths[entry.id] = contextLength
                 }
+                if let declared = entry.declaredInputModalities, !declared.isEmpty {
+                    inputModalities[entry.id] = declared
+                }
             }
             return OpenAICompatibleModelDiscovery(
-                models: modelsResponse.data.map { $0.id },
-                contextLengths: contextLengths
+                models: entries.map { $0.id },
+                contextLengths: contextLengths,
+                inputModalities: inputModalities
             )
         } catch {
             if let fallbackModels = manualModelDiscoveryFallback(for: provider) {
@@ -5811,11 +7604,8 @@ extension RemoteProviderService {
             for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
             if let (data, status) = await osaurusGET(req, provider: provider) {
                 reachedPeer = true
-                if status < 400,
-                    let parsed = try? JSONDecoder().decode(ModelsResponse.self, from: data),
-                    !parsed.data.isEmpty
-                {
-                    return parsed.data.map { $0.id }
+                if let catalog = Self.peerModelCatalog(status: status, data: data) {
+                    return catalog
                 }
             }
         }
@@ -5854,9 +7644,41 @@ extension RemoteProviderService {
         // provider disconnected, instead of reporting a phantom connection.
         throw RemoteProviderServiceError.requestFailed(
             reachedPeer
-                ? "Remote agent rejected the connection (check pairing and authorization)."
+                ? Self.peerRejectedConnectionMessage
                 : "Could not reach the remote agent (Secure Channel handshake failed)."
         )
+    }
+
+    /// Reads a native peer's `/models` answer. A `2xx`/`3xx` body that parses
+    /// as an OpenAI models list is authoritative — INCLUDING an empty one,
+    /// which is how a host that has not shared its models for inference
+    /// (`PeerInferenceSharing`) answers a paired peer. Connecting with zero
+    /// models keeps the pairing usable for Mode 2 agent runs while leaving the
+    /// peer off every inference surface (Cloud Models, picker, `/v1/models`).
+    /// `nil` means "no catalog here" (error status or unparseable body, e.g. a
+    /// host predating `/models`) and the caller falls through to the
+    /// `default_model` probe. Pure so the contract is unit-testable.
+    nonisolated static func peerModelCatalog(status: Int, data: Data) -> [String]? {
+        guard status < 400,
+            let parsed = try? JSONDecoder().decode(ModelsResponse.self, from: data)
+        else { return nil }
+        return parsed.data.map { $0.id }
+    }
+
+    /// The peer answered but refused our credentials (4xx on the agent
+    /// endpoints). For a workspace pairing this almost always means the
+    /// attested key expired or was revoked — a fresh handshake repairs it,
+    /// so callers check for this exact message before offering a dead Retry.
+    nonisolated static let peerRejectedConnectionMessage =
+        "Remote agent rejected the connection (check pairing and authorization)."
+
+    /// True when `error` is the peer-rejection above (or its user-facing
+    /// rendering via `ChatErrorMessages`).
+    nonisolated static func isPeerRejection(_ error: Error) -> Bool {
+        if case RemoteProviderServiceError.requestFailed(let message) = error {
+            return message == peerRejectedConnectionMessage
+        }
+        return false
     }
 
     /// Live metadata for a paired/discovered Osaurus agent, fetched from
@@ -5870,6 +7692,8 @@ extension RemoteProviderService {
         /// The agent's live display name (may differ from the name captured at
         /// pair time if the owner renamed it).
         public let name: String?
+        /// nil means an older peer omitted the field; an explicit empty
+        /// string clears a previously cached purpose and requires repair.
         public let description: String?
         /// Mascot avatar id (e.g. "green"); nil = monogram fallback.
         public let avatar: String?
@@ -5877,6 +7701,11 @@ extension RemoteProviderService {
         /// empty state so a remote chat offers the agent's own prompt shortcuts
         /// instead of the local neutral defaults. nil = agent uses defaults.
         public let quickActions: [AgentQuickAction]?
+        /// What the peer supports beyond the base protocol (`features`).
+        public var features: Set<String> = []
+        /// Workflows the agent runs for the people it's shared with
+        /// (`hosted_workflows`); empty from an older peer.
+        public var hostedWorkflows: [HostedWorkflowWire] = []
     }
 
     /// Fetch a paired/discovered Osaurus agent's *live* metadata (effective
@@ -5901,7 +7730,63 @@ extension RemoteProviderService {
         guard let (data, status) = await osaurusGET(req, provider: provider), status < 400 else {
             return nil
         }
-        return parseAgentMetadata(from: data)
+        let metadata = parseAgentMetadata(from: data)
+        if let metadata { RemotePeerFeatures.record(metadata.features, providerId: provider.id) }
+        return metadata
+    }
+
+    /// One page of `GET /conversations/{session_id}/events?after=N`: what the
+    /// shared agent's owner said in this conversation while no run carried it.
+    struct ConversationEventsPage: Sendable, Equatable {
+        let messages: [StreamingParticipantMessageHint.Message]
+        let next: Int
+        /// The host's log restarted below our cursor: resume from `next`.
+        let reset: Bool
+    }
+
+    /// Nil when the peer can't be reached or doesn't answer the route.
+    static func fetchConversationEvents(
+        from provider: RemoteProvider, sessionId: String, after: Int
+    ) async -> ConversationEventsPage? {
+        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        guard let url = provider.url(for: "/conversations/\(encoded)/events?after=\(max(0, after))") else {
+            return nil
+        }
+        let headers = await provider.resolvedHeadersOffMainActor()
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.timeoutInterval = min(provider.timeout, 10)
+        for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
+        guard let (data, status) = await osaurusGET(req, provider: provider), status < 400 else { return nil }
+        return parseConversationEvents(from: data)
+    }
+
+    static func parseConversationEvents(from data: Data) -> ConversationEventsPage? {
+        struct Wire: Decodable {
+            struct Message: Decodable {
+                let id: String
+                let text: String
+                let author_kind: String?
+                let author_handle: String?
+                let author_wallet: String?
+            }
+            let messages: [Message]
+            let next: Int
+            let reset: Bool?
+        }
+        guard let wire = try? JSONDecoder().decode(Wire.self, from: data) else { return nil }
+        let messages = wire.messages.compactMap { message -> StreamingParticipantMessageHint.Message? in
+            guard !message.text.isEmpty else { return nil }
+            return StreamingParticipantMessageHint.Message(
+                id: message.id,
+                text: String(message.text.prefix(AttentionLimits.textCharacters)),
+                authorKind: message.author_kind ?? ParticipantKind.owner.rawValue,
+                authorHandle: message.author_handle,
+                authorWallet: message.author_wallet
+            )
+        }
+        return ConversationEventsPage(messages: messages, next: max(0, wire.next), reset: wire.reset == true)
     }
 
     /// Decode + normalize a peer's `GET /agents/{id}` body into
@@ -5916,6 +7801,7 @@ extension RemoteProviderService {
             let name: String?
             let description: String?
             let avatar: String?
+            let features: [String]?
         }
         guard let info = try? JSONDecoder().decode(AgentInfo.self, from: data) else { return nil }
         let rawModel = info.effective_model ?? info.default_model
@@ -5927,10 +7813,45 @@ extension RemoteProviderService {
         return RemoteAgentMetadata(
             effectiveModel: model,
             name: (trimmedName?.isEmpty == false) ? trimmedName : nil,
-            description: (trimmedDescription?.isEmpty == false) ? trimmedDescription : nil,
+            description: trimmedDescription,
             avatar: (trimmedAvatar?.isEmpty == false) ? trimmedAvatar : nil,
-            quickActions: parseQuickActions(from: data)
+            quickActions: parseQuickActions(from: data),
+            features: Set(info.features ?? []),
+            hostedWorkflows: parseHostedWorkflows(from: data)
         )
+    }
+
+    /// `hosted_workflows` on its own envelope, so one bad entry can't fail
+    /// the agent's metadata.
+    static func parseHostedWorkflows(from data: Data) -> [HostedWorkflowWire] {
+        struct Envelope: Decodable { let hosted_workflows: [Lossy]? }
+        struct Lossy: Decodable {
+            let value: HostedWorkflowWire?
+            init(from decoder: Decoder) throws { value = try? HostedWorkflowWire(from: decoder) }
+        }
+        let entries = (try? JSONDecoder().decode(Envelope.self, from: data))?.hosted_workflows ?? []
+        return entries.compactMap(\.value).prefix(100).map { $0 }
+    }
+
+    /// A buffered JSON request to a paired Osaurus agent, over the Secure
+    /// Channel when the provider has one (never a cleartext fallback).
+    /// Nil when the peer can't be reached; otherwise the inner status and
+    /// body, errors included.
+    static func osaurusJSONRequest(
+        provider: RemoteProvider, method: String, path: String, body: Data? = nil, timeout: TimeInterval = 15
+    ) async -> (data: Data, statusCode: Int)? {
+        guard let url = provider.url(for: path) else { return nil }
+        let headers = await provider.resolvedHeadersOffMainActor()
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            req.httpBody = body
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        req.timeoutInterval = timeout
+        for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
+        return await osaurusGET(req, provider: provider)
     }
 
     /// Decode + sanitize the agent's Action Bar (`chat_quick_actions`) from a
@@ -6062,7 +7983,7 @@ extension RemoteProviderService {
         return models
     }
 
-    /// Fetch all models from the Anthropic `/v1/models` endpoint, handling pagination.
+    /// Fetch all model ids from the Anthropic `/v1/models` endpoint, handling pagination.
     ///
     /// Shared between `fetchModels(from:)` and `RemoteProviderManager.testAnthropicConnection`.
     static func fetchAnthropicModels(
@@ -6070,7 +7991,17 @@ extension RemoteProviderService {
         headers: [String: String],
         timeout: TimeInterval = 30
     ) async throws -> [String] {
-        var allModels: [String] = []
+        try await fetchAnthropicModelInfos(baseURL: baseURL, headers: headers, timeout: timeout).map(\.id)
+    }
+
+    /// Like `fetchAnthropicModels` but keeps each entry's capability, context,
+    /// and lifecycle metadata.
+    static func fetchAnthropicModelInfos(
+        baseURL: URL,
+        headers: [String: String],
+        timeout: TimeInterval = 30
+    ) async throws -> [AnthropicModelInfo] {
+        var allModels: [AnthropicModelInfo] = []
         var afterId: String?
 
         while true {
@@ -6101,7 +8032,7 @@ extension RemoteProviderService {
             }
 
             let modelsResponse = try JSONDecoder().decode(AnthropicModelsResponse.self, from: data)
-            allModels.append(contentsOf: modelsResponse.data.map { $0.id })
+            allModels.append(contentsOf: modelsResponse.data)
 
             if modelsResponse.has_more, let lastId = modelsResponse.last_id {
                 afterId = lastId
@@ -6231,12 +8162,20 @@ extension RemoteProviderService {
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             // OpenAI/xAI format: {"error": {"message": "...", "type": "...", "code": "..."}}
             if let error = json["error"] as? [String: Any] {
-                if let message = error["message"] as? String {
+                if var message = error["message"] as? String {
+                    // OpenRouter wraps the upstream reason in `metadata.raw`
+                    // behind a generic "Provider returned error" (#3051).
+                    if let upstream = openRouterUpstreamMessage(error) {
+                        message = "\(message): \(upstream)"
+                    }
                     if let friendly = friendlyUpstreamRejection(message) {
                         return friendly
                     }
                     // Include error code if available for more context
                     if let code = error["code"] as? String {
+                        return "\(message) (code: \(code))"
+                    }
+                    if let code = error["code"] as? Int {
                         return "\(message) (code: \(code))"
                     }
                     return message
@@ -6262,16 +8201,42 @@ extension RemoteProviderService {
         return "HTTP \(statusCode): Unknown error"
     }
 
+    /// The upstream provider's message from an OpenRouter error's
+    /// `metadata.raw`, which is usually a JSON string with its own `message`
+    /// (or `error.message`) but can be plain text.
+    static func openRouterUpstreamMessage(_ error: [String: Any]) -> String? {
+        guard let metadata = error["metadata"] as? [String: Any],
+            let raw = metadata["raw"] as? String,
+            !raw.isEmpty
+        else { return nil }
+        if let inner = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] {
+            if let message = inner["message"] as? String { return message }
+            if let nested = inner["error"] as? [String: Any],
+                let message = nested["message"] as? String
+            {
+                return message
+            }
+        }
+        return raw.count > 300 ? String(raw.prefix(300)) + "..." : raw
+    }
+
+    static func isUserMediaContentShapeRejection(_ data: Data) -> Bool {
+        isUserMediaContentShapeRejection(String(decoding: data, as: UTF8.self))
+    }
+
+    static func isUserMediaContentShapeRejection(_ message: String) -> Bool {
+        message.lowercased().contains("user message content must be a string")
+    }
+
     /// Rewrite known upstream-adapter rejections into actionable copy. The
     /// Router's non-vision upstream adapters reject array-form user content
     /// with a terse protocol message that means nothing to a user staring at
     /// a chat bubble — translate it to what actually happened and how to
     /// recover. Returns nil for everything else (message passes through).
     static func friendlyUpstreamRejection(_ message: String) -> String? {
-        let lowered = message.lowercased()
-        if lowered.contains("user message content must be a string") {
+        if isUserMediaContentShapeRejection(message) {
             return
-                "This model doesn't accept image, audio, or video attachments. Remove the attachment from the conversation (or start a new chat without it), or switch to a vision-capable model."
+                "This model rejected multimodal message content. Remove the attachment and retry, or switch to a model that supports that media type."
         }
         return nil
     }

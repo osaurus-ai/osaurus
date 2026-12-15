@@ -51,6 +51,21 @@ final class ForcedToolChoiceGate: @unchecked Sendable {
 }
 
 enum ChatToolChoicePolicy {
+    /// Resolve only from the actual task. App-added delivery instructions may
+    /// name tools without the caller requesting any tool invocation.
+    static func resolve(
+        tools: [Tool],
+        taskIntent: ChatTaskIntent,
+        attempt: Int
+    ) -> ToolChoiceOption? {
+        switch taskIntent {
+        case .userRequest(let text):
+            return resolve(tools: tools, userText: text, attempt: attempt)
+        case .hostContinuation:
+            return tools.isEmpty ? nil : .auto
+        }
+    }
+
     static func resolve(
         tools: [Tool],
         userText: String,
@@ -71,7 +86,8 @@ enum ChatToolChoicePolicy {
             tools.contains(where: { $0.function.name == "redact_file" })
         {
             return .function(
-                .init(type: "function", function: .init(name: "redact_file")))
+                .init(type: "function", function: .init(name: "redact_file"))
+            )
         }
 
         return requiresToolCall(tools: tools, userText: userText) ? .required : .auto
@@ -127,7 +143,31 @@ enum ChatToolChoicePolicy {
 
     private static func containsCallableName(_ name: String, in text: String) -> Bool {
         guard !name.isEmpty else { return false }
-        return text.contains(name)
+        // Tool names are identifiers, not word fragments: "completed" must not
+        // require the `complete` tool. Keep punctuation around explicit calls
+        // and backticked names valid, including names containing regex syntax.
+        let escapedName = NSRegularExpression.escapedPattern(for: name)
+        let bounded = #"(?<![\p{L}\p{N}_-])"# + escapedName + #"(?![\p{L}\p{N}_-])"#
+        // An identifier-shaped name (`file_read`, `run_workflow`) is a call
+        // request wherever it appears as a whole token.
+        if name.contains(where: { $0 == "_" || $0 == "-" || $0.isNumber }) {
+            return text.range(of: bounded, options: .regularExpression) != nil
+        }
+        // A tool named with an ordinary word (`status`, `clarify`, `complete`)
+        // counts only when written as an invocation: backticked, called with
+        // parentheses, after call / use / run / invoke, or followed by "tool".
+        // As a bare word it is prose: "what's the status of my order", or any
+        // pasted document containing the word, must not force a tool call
+        // (observed live: a 10k-token pasted doc mentioning "status" forced
+        // `tool_choice: required`, the model answered correctly in prose,
+        // and the turn was shown as an error).
+        let invocations = [
+            "`" + escapedName + "`",
+            bounded + #"\s*\("#,
+            #"\b(call|use|run|invoke|using|calling)\s+(the\s+)?"# + escapedName + #"(?![\p{L}\p{N}_-])"#,
+            bounded + #"\s+tool\b"#,
+        ]
+        return invocations.contains { text.range(of: $0, options: .regularExpression) != nil }
     }
 
     private static func containsNegatedToolIntent(_ text: String) -> Bool {
@@ -141,6 +181,15 @@ enum ChatToolChoicePolicy {
             "do not call",
             "don't call",
             "dont call",
+            "without calling",
+            "do not run",
+            "don't run",
+            "dont run",
+            "without running",
+            "do not invoke",
+            "don't invoke",
+            "dont invoke",
+            "without invoking",
         ].contains { text.contains($0) }
     }
 

@@ -1,0 +1,21 @@
+{
+  "id": "computer_use.window-close-button-confirms-balanced",
+  "domain": "computer_use",
+  "label": "computer use • Window close button (AXCloseButton) matches Cmd+W edit class",
+  "query": "Click the window close button.",
+  "notes": "A window close button exposes AXSubrole=AXCloseButton with roleDescription 'close button' and no label. Without subrole classification, roleDescription made targetText non-empty and the click ran as navigate under balanced, closing a single-window app. Matching Cmd+W escalates it to edit so balanced confirms and read-only denies.",
+  "fixtures": {},
+  "expect": {
+    "computerUse": {
+      "verb": "click",
+      "mark": 1,
+      "resolvedRole": "button",
+      "resolvedSubrole": "AXCloseButton",
+      "resolvedRoleDescription": "close button",
+      "appName": "Calculator",
+      "preset": "balanced",
+      "expectEffect": "edit",
+      "expectDisposition": "confirm"
+    }
+  }
+}

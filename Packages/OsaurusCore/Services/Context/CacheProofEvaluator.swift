@@ -9,8 +9,8 @@
 //  and after, so the harness can assert the KV-prefix / SSM-companion /
 //  disk-L2 deltas that are telemetry-only everywhere else.
 //
-//  Lives in OsaurusCore (not the evals kit) because the streaming hint
-//  decoders are internal runtime surface and the snapshot topology fields
+//  Lives in OsaurusCore (not the evals kit) because typed Responses events
+//  are an internal runtime surface and the snapshot topology fields
 //  (hybrid model counts) drive the AGENTS.md cache rules: a KV hit alone
 //  is not a pass on hybrid-SSM models.
 //
@@ -64,6 +64,21 @@ public struct CacheProofTurnMetrics: Sendable, Codable {
     /// Every typed progress frame in stream order. Optional so transcripts
     /// recorded before this field was introduced remain decodable.
     public let prefillProgressEvents: [CacheProofProgressEvent]?
+    /// This turn's authoritative typed runtime decode rate. Optional so older
+    /// recorded transcripts remain decodable. Sustained-speed gates compare
+    /// the final turn's value against the first turn's.
+    public let decodeTokensPerSecond: Double?
+    /// Optional for compatibility with older saved diagnostic transcripts.
+    public let modelResponseID: String?
+    public let terminalStatus: String?
+    public let completionTokenCount: Int?
+    /// True means tool history was synthesized by the cache-shape fixture.
+    /// It is not evidence of actual tool execution or model tool choice.
+    public let scriptedToolDiagnostic: Bool?
+    public let originalFunctionCallIDs: [String]?
+    public let cachedInputTokenCount: Int?
+    /// Native producer drain, legacy closure and no observed fence are distinct.
+    public let producerDrainStatus: String?
 
     public init(
         turnNumber: Int,
@@ -78,7 +93,15 @@ public struct CacheProofTurnMetrics: Sendable, Codable {
         unclosedReasoning: Bool,
         visibleCharacterCount: Int,
         reasoningCharacterCount: Int,
-        prefillProgressEvents: [CacheProofProgressEvent]? = nil
+        prefillProgressEvents: [CacheProofProgressEvent]? = nil,
+        decodeTokensPerSecond: Double? = nil,
+        modelResponseID: String? = nil,
+        terminalStatus: String? = nil,
+        completionTokenCount: Int? = nil,
+        scriptedToolDiagnostic: Bool? = nil,
+        originalFunctionCallIDs: [String]? = nil,
+        cachedInputTokenCount: Int? = nil,
+        producerDrainStatus: String? = nil
     ) {
         self.turnNumber = turnNumber
         self.sessionNumber = sessionNumber
@@ -93,6 +116,14 @@ public struct CacheProofTurnMetrics: Sendable, Codable {
         self.visibleCharacterCount = visibleCharacterCount
         self.reasoningCharacterCount = reasoningCharacterCount
         self.prefillProgressEvents = prefillProgressEvents
+        self.decodeTokensPerSecond = decodeTokensPerSecond
+        self.modelResponseID = modelResponseID
+        self.terminalStatus = terminalStatus
+        self.completionTokenCount = completionTokenCount
+        self.scriptedToolDiagnostic = scriptedToolDiagnostic
+        self.originalFunctionCallIDs = originalFunctionCallIDs
+        self.cachedInputTokenCount = cachedInputTokenCount
+        self.producerDrainStatus = producerDrainStatus
     }
 }
 
@@ -121,10 +152,10 @@ public struct CacheProofTranscript: Sendable, Codable {
     /// True when the resolved engine set contains a hybrid-SSM model —
     /// the harness must then require companion hits, not just KV hits.
     public let hybridTopology: Bool
-    /// Token-weighted decode speed across turns, when reported — keeps
-    /// every generation row carrying token/s per the runtime proof rules.
+    /// Last observed terminal turn's reported decode speed. Missing rates
+    /// remain nil instead of borrowing an earlier turn's measurement.
     public let decodeTokensPerSecond: Double?
-    /// Physical footprint (MB) sampled after EACH completed turn, in turn
+    /// Physical footprint (MB) sampled after each observed turn, in turn
     /// order. The multi-turn growth signal: a bounded companion/KV plan
     /// shows a plateau here; monotonic growth back toward the model's
     /// on-disk size is the Bonsai-class failure this exists to catch.
@@ -187,11 +218,29 @@ public struct CacheProofTranscript: Sendable, Codable {
 @MainActor
 public enum CacheProofEvaluator {
 
+    /// This explicit fixture replaces the model's actual calls with scripted
+    /// cache-shape calls. Opaque/native provider Items cannot be replayed with
+    /// those substituted identities; ordinary turns keep the full snapshot.
+    static func scriptedDiagnosticAssistant(
+        _ response: ResponsesGenerationResult, calls: [ToolCall]?
+    ) -> ChatMessage {
+        ChatMessage(
+            role: "assistant", content: response.text.isEmpty ? nil : response.text,
+            tool_calls: calls, tool_call_id: nil,
+            reasoning_content: response.reasoning.isEmpty ? nil : response.reasoning
+        )
+    }
+
+
     /// Run `queries` as consecutive user turns and return the diagnostics
     /// deltas across the whole exchange. By default turn 2+ shares turn 1's
     /// prefix in one conversation. `startNewSessionBeforeTurns` clears
     /// history and rotates the session id before the listed one-based turns,
-    /// proving disk-backed reuse across fresh chats.
+    /// measuring reuse across fresh chats. `reloadModelOnNewSession` also
+    /// drains/unloads the model at those boundaries, so disk-read proofs
+    /// cannot be satisfied by a still-pending writer's in-memory payload.
+    /// Ordinary conversations and scripted tool continuations do not wait
+    /// for disk writes or unload their model.
     ///
     /// `thinkingPerTurn`, when provided, sets the request's documented
     /// `enable_thinking` switch per turn (index-aligned with the turn
@@ -200,6 +249,16 @@ public enum CacheProofEvaluator {
     /// invalidates/re-derives companion states, the exact path the bounded
     /// companion LRU (`ssmCompanionEntryLimit`) must keep from re-growing
     /// to the model's full on-disk size.
+    /// Deterministic scripted tool loop: when `toolResultFollowUps` is
+    /// non-nil, every entry after the first query is sent as a TOOL-CALL
+    /// CONTINUATION instead of a user turn — the history gains a scripted
+    /// assistant `tool_calls` message plus a `role:"tool"` result whose
+    /// content is the entry's payload, exactly the request shape the agent
+    /// loop produces between tool executions. Every request in the run also
+    /// carries the probe tool's schema so the chat template renders the
+    /// same tool contract on each rendering (the assistant-continuation LCP
+    /// layer depends on that). This measures cache write/reuse PER TOOL
+    /// CALL without depending on the model choosing to call a tool.
     public static func run(
         queries: [String],
         model: String? = nil,
@@ -207,13 +266,57 @@ public enum CacheProofEvaluator {
         thinkingPerTurn: [Bool]? = nil,
         systemPrompt: String? = nil,
         systemPromptsPerSession: [String]? = nil,
-        startNewSessionBeforeTurns: [Int] = []
+        startNewSessionBeforeTurns: [Int] = [],
+        reloadModelOnNewSession: Bool = false,
+        toolResultFollowUps: [String]? = nil
+    ) async -> CacheProofTranscript {
+        await runConversation(
+            queries: queries,
+            model: model,
+            maxTokens: maxTokens,
+            thinkingPerTurn: thinkingPerTurn,
+            systemPrompt: systemPrompt,
+            systemPromptsPerSession: systemPromptsPerSession,
+            startNewSessionBeforeTurns: startNewSessionBeforeTurns,
+            toolResultFollowUps: toolResultFollowUps,
+            engine: ChatEngine(),
+            prepareNewSession: reloadModelOnNewSession ? unloadForDiskSession : nil
+        )
+    }
+
+    private static func unloadForDiskSession(model: String) async throws {
+        guard let installed = ModelManager.findInstalledModel(named: model) else {
+            throw NSError(domain: "CacheProofSession", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "No installed local model for disk-session reload: \(model)"
+            ])
+        }
+        let unloaded = await ModelRuntime.shared.unload(
+            name: installed.name, leaseDrainTimeoutSeconds: 30
+        )
+        let resident = await ModelRuntime.shared.cachedModelSummaries()
+        guard unloaded, !resident.contains(where: { $0.name == installed.name }) else {
+            throw NSError(domain: "CacheProofSession", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Model did not drain/unload for disk-session reload: \(installed.name)"
+            ])
+        }
+    }
+
+    static func runConversation(
+        queries: [String],
+        model: String? = nil,
+        maxTokens: Int = 128,
+        thinkingPerTurn: [Bool]? = nil,
+        systemPrompt: String? = nil,
+        systemPromptsPerSession: [String]? = nil,
+        startNewSessionBeforeTurns: [Int] = [],
+        toolResultFollowUps: [String]? = nil,
+        engine: any ResponsesEngineProtocol,
+        prepareNewSession: (@MainActor (String) async throws -> Void)? = nil
     ) async -> CacheProofTranscript {
         let resolvedModel =
             model
             ?? ChatConfigurationStore.load().coreModelIdentifier
             ?? "foundation"
-        let engine = ChatEngine()
         let residentRequirement = residentSafetensorsRequirement(
             for: resolvedModel
         )
@@ -243,31 +346,69 @@ public enum CacheProofEvaluator {
         var footprintAfterTurnMb: [Double] = []
         var turnMetrics: [CacheProofTurnMetrics] = []
 
-        for (turnIndex, query) in queries.enumerated() {
+        // Scripted tool loop: `queries` becomes [initial query] and each
+        // follow-up is delivered as a tool continuation below.
+        let toolFollowUps = toolResultFollowUps ?? []
+        let scriptedToolLoop = toolResultFollowUps != nil
+        let effectiveQueries = scriptedToolLoop
+            ? [queries.first ?? ""] + toolFollowUps
+            : queries
+        let probeTool = Tool(
+            type: "function",
+            function: ToolFunction(
+                name: "eval_probe",
+                description:
+                    "Deterministic evaluation probe. Returns pre-scripted data for the current step.",
+                parameters: .object([
+                    "type": .string("object"),
+                    "properties": .object([
+                        "step": .object(["type": .string("integer")])
+                    ]),
+                    "required": .array([.string("step")]),
+                ])
+            )
+        )
+
+        for (turnIndex, query) in effectiveQueries.enumerated() {
             let turnNumber = turnIndex + 1
             if turnNumber > 1, sessionBoundaryTurns.contains(turnNumber) {
+                do {
+                    try await prepareNewSession?(resolvedModel)
+                } catch {
+                    runError = "turn \(turnNumber) new-session preparation failed: \(error.localizedDescription)"
+                    break
+                }
                 sessionId = UUID().uuidString
                 sessionNumber += 1
                 history = freshHistory(for: sessionNumber)
             }
-            history.append(ChatMessage(role: "user", content: query))
-            var request = ChatCompletionRequest(
-                model: resolvedModel,
-                messages: history,
-                temperature: nil,
-                max_tokens: maxTokens,
-                stream: true,
-                top_p: nil,
-                frequency_penalty: nil,
-                presence_penalty: nil,
-                stop: nil,
-                n: nil,
-                tools: nil,
-                tool_choice: nil,
-                session_id: sessionId
-            )
+            if scriptedToolLoop, turnIndex > 0 {
+                // The continuation request shape the agent loop produces
+                // between tool executions: the previous assistant reply
+                // (appended below with its scripted `tool_calls`) is
+                // followed by the tool's result message.
+                history.append(
+                    ChatMessage(
+                        role: "tool",
+                        content: query,
+                        tool_calls: nil,
+                        tool_call_id: "call_eval_probe_\(turnIndex)",
+                        reasoning_content: nil
+                    )
+                )
+            } else {
+                history.append(ChatMessage(role: "user", content: query))
+            }
+            var request = ResponsesInferenceRequest(model: resolvedModel, input: history)
+            // Explicit short cache-shape diagnostic budget, not a quality or
+            // natural-completion qualification of this model family.
+            request.generation.maxOutputTokens = maxTokens
+            request.tools = scriptedToolLoop ? [probeTool] : nil
+            request.sessionID = sessionId
+            request.context.samplingParametersAreImplicit = true
+            request.context.isAgentRequest = scriptedToolLoop
             if let thinkingPerTurn, turnIndex < thinkingPerTurn.count {
-                request.enable_thinking = thinkingPerTurn[turnIndex]
+                request.generation.enableThinking = thinkingPerTurn[turnIndex]
             }
             var visible = ""
             var reasoning = ""
@@ -277,63 +418,67 @@ public enum CacheProofEvaluator {
             var cacheRestoredTokens: Int?
             var cacheRestoreDetail: String?
             var prefillTokensPerSecond: Double?
+            var turnDecodeTps: Double?
             var stopReason: String?
             var unclosedReasoning = false
             var prefillProgressEvents: [CacheProofProgressEvent] = []
+            var modelResponse: ResponsesGenerationResult?
+            var observedCompletion: ResponsesGenerationCompletion?
             do {
-                let stream = try await engine.streamChat(request: request)
-                for try await delta in stream {
-                    if let progress = StreamingPrefillProgressHint.decode(delta) {
-                        prefillProgressEvents.append(
-                            CacheProofProgressEvent(
-                                stage: progress.stage.rawValue,
-                                completedUnitCount: progress.completedUnitCount,
-                                totalUnitCount: progress.totalUnitCount,
-                                detail: progress.detail
-                            )
-                        )
-                        if progress.totalUnitCount > 0 {
-                            promptTokenCount = max(
-                                promptTokenCount ?? 0,
-                                progress.totalUnitCount
-                            )
-                        }
-                        if progress.stage == .cacheRestore,
-                            progress.completedUnitCount > 0
-                        {
-                            cacheRestoredTokens = max(
-                                cacheRestoredTokens ?? 0,
-                                progress.completedUnitCount
-                            )
-                            cacheRestoreDetail = progress.detail
-                        }
-                        continue
-                    }
-                    if let fragment = StreamingReasoningHint.decode(delta) {
-                        if firstModelOutputAt == nil {
-                            firstModelOutputAt = CFAbsoluteTimeGetCurrent()
-                        }
-                        reasoning += fragment
-                        continue
-                    }
-                    if let stats = StreamingStatsHint.decode(delta) {
-                        if stats.tokensPerSecond > 0 { lastDecodeTps = stats.tokensPerSecond }
-                        if let prefill = stats.prefillTokensPerSecond, prefill > 0 {
-                            prefillTokensPerSecond = prefill
-                        }
-                        stopReason = stats.stopReason
-                        unclosedReasoning = stats.unclosedReasoning
-                        continue
-                    }
-                    if StreamingToolHint.isSentinel(delta) { continue }
-                    if !delta.isEmpty, firstModelOutputAt == nil {
+                let response = try await ResponsesEvaluationStep.collect(
+                    engine: engine, request: request, endAt: .streamEnd
+                ) { event in
+                    if firstModelOutputAt == nil, event.isGeneratedOutput {
                         firstModelOutputAt = CFAbsoluteTimeGetCurrent()
                     }
-                    visible += delta
+                    switch event {
+                    case .prefillProgress(let progress):
+                        prefillProgressEvents.append(CacheProofProgressEvent(
+                            stage: progress.stage.rawValue,
+                            completedUnitCount: progress.completedUnitCount,
+                            totalUnitCount: progress.totalUnitCount, detail: progress.detail
+                        ))
+                        if progress.stage == .cacheRestore, progress.completedUnitCount > 0 {
+                            cacheRestoredTokens = max(cacheRestoredTokens ?? 0, progress.completedUnitCount)
+                            cacheRestoreDetail = progress.detail
+                        }
+                    case .inputTokenCount(let count): promptTokenCount = count
+                    case .responseCompleted(let terminal):
+                        observedCompletion = terminal
+                        turnDecodeTps = terminal.tokensPerSecond
+                        prefillTokensPerSecond = terminal.promptTokensPerSecond
+                        stopReason = terminal.stopReason
+                        unclosedReasoning = terminal.unclosedReasoning
+                    case .outputTextDelta(let text): visible += text
+                    case .reasoningDelta(let text): reasoning += text
+                    default: break
+                    }
+                }
+                modelResponse = response
+                visible = response.text
+                reasoning = response.reasoning
+                promptTokenCount = response.inputTokenCount
+                turnDecodeTps = response.completion.tokensPerSecond
+                lastDecodeTps = turnDecodeTps
+                prefillTokensPerSecond = response.completion.promptTokensPerSecond
+                stopReason = response.completion.stopReason
+                unclosedReasoning = response.completion.unclosedReasoning
+                switch response.completion.status {
+                case .cancelled:
+                    runError = "turn \(turnNumber) cancelled by upstream model/provider"
+                case .incomplete:
+                    runError = "turn \(turnNumber) is an incomplete cache diagnostic (\(stopReason ?? "unknown reason")); not a natural-completion pass"
+                case .completed:
+                    if unclosedReasoning || stopReason == "length" {
+                        runError = "turn \(turnNumber) ended with unfinished reasoning/output; not a completion pass"
+                    }
+                }
+                if !scriptedToolLoop, !response.completion.functionCalls.isEmpty {
+                    runError = "turn \(turnNumber) produced unexpected tool calls: \(response.completion.functionCalls.map(\.name).joined(separator: ","))"
                 }
             } catch {
-                runError = "turn \(visibleTurns.count + 1)/\(queries.count) failed: \(error)"
-                break
+                lastDecodeTps = turnDecodeTps
+                runError = "turn \(turnNumber)/\(effectiveQueries.count) failed: \(error)"
             }
             visibleTurns.append(visible)
             let remainingPrefillTokens: Int?
@@ -358,21 +503,42 @@ public enum CacheProofEvaluator {
                     unclosedReasoning: unclosedReasoning,
                     visibleCharacterCount: visible.count,
                     reasoningCharacterCount: reasoning.count,
-                    prefillProgressEvents: prefillProgressEvents
+                    prefillProgressEvents: prefillProgressEvents,
+                    decodeTokensPerSecond: turnDecodeTps,
+                    modelResponseID: observedCompletion?.responseID,
+                    terminalStatus: observedCompletion.map { String(describing: $0.status) }
+                        ?? (runError == nil ? nil : "stream_failed"),
+                    completionTokenCount: observedCompletion?.tokenCount,
+                    scriptedToolDiagnostic: scriptedToolLoop,
+                    originalFunctionCallIDs: observedCompletion?.functionCalls.map(\.callID),
+                    cachedInputTokenCount: observedCompletion?.cachedInputTokenCount,
+                    producerDrainStatus: modelResponse.map { response in
+                        switch response.drainStatus {
+                        case .nativeProducerDrained: return "native_producer_drained"
+                        case .compatibilityStreamClosed: return "compatibility_stream_closed"
+                        case .notObserved: return "not_observed"
+                        }
+                    }
                 )
             )
             if let footprint = ProcessMemoryProbe.currentPhysFootprintMB() {
                 footprintAfterTurnMb.append(footprint)
             }
-            history.append(
-                ChatMessage(
-                    role: "assistant",
-                    content: visible.isEmpty ? nil : visible,
-                    tool_calls: nil,
-                    tool_call_id: nil,
-                    reasoning_content: reasoning.isEmpty ? nil : reasoning
-                )
-            )
+            // Keep failed/capped rows diagnostic and stop before inventing a
+            // completed history turn or feeding another request from it.
+            if runError != nil { break }
+            guard let modelResponse else { break }
+            if scriptedToolLoop {
+                let nextCall: [ToolCall]? = turnIndex + 1 < effectiveQueries.count ? [ToolCall(
+                    id: "call_eval_probe_\(turnIndex + 1)", type: "function",
+                    function: ToolCallFunction(name: "eval_probe", arguments: "{\"step\": \(turnIndex + 1)}")
+                )] : nil
+                history.append(scriptedDiagnosticAssistant(modelResponse, calls: nextCall))
+            } else {
+                do { history.append(try modelResponse.completedAssistantInput()) }
+                catch { runError = "turn \(turnNumber) history projection failed: \(error)"; break }
+            }
+
         }
 
         let after = await ModelRuntime.batchDiagnosticsSnapshot()
@@ -382,8 +548,11 @@ public enum CacheProofEvaluator {
             return CacheProofTranscript(
                 visibleTurns: visibleTurns,
                 error: runError,
-                skipReason:
-                    "no local MLX engine resolved for '\(resolvedModel)'; cache telemetry unavailable",
+                skipReason: runError == nil
+                    ? "no local MLX engine resolved for '\(resolvedModel)'; cache telemetry unavailable" : nil,
+                decodeTokensPerSecond: lastDecodeTps,
+                footprintAfterTurnMb: footprintAfterTurnMb,
+                turnMetrics: turnMetrics,
                 requiredResidentSafetensorsBytes: residentRequirement?.bytes,
                 requiredResidentSafetensorsAttribution: residentRequirement?.attribution
             )

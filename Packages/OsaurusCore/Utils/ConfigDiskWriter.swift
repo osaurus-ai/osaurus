@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import OsaurusRepository
 
 /// Serializes configuration-file writes onto a background queue so the
 /// `@MainActor` configuration stores never pay disk I/O on the main thread.
@@ -35,6 +36,12 @@ enum ConfigDiskWriter {
         synchronous: Bool,
         onError: (@Sendable (Error) -> Void)? = nil
     ) {
+        do {
+            try TestProcessIsolation.refuseRealData(url)
+        } catch {
+            onError?(error)
+            return
+        }
         if synchronous {
             do { try data.write(to: url, options: .atomic) } catch { onError?(error) }
         } else {

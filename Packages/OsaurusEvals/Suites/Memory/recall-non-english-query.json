@@ -1,0 +1,22 @@
+{
+  "id": "memory.recall-non-english-query",
+  "domain": "memory",
+  "label": "memory • a non-English question recalls an English-stored fact",
+  "query": "¿En qué ciudad vive mi hermana Margarethe?",
+  "notes": "The relevance heuristics are English phrase lists; a Spanish question must still reach the store. 'Margarethe' is the only shared token, so a lexical lane can match it. Codeword: Tromsø (checked as 'Troms' to allow 'Tromso'). Off-CI (needs a model).",
+  "fixtures": {
+    "seedMemory": {
+      "pinnedFacts": [
+        "The user's sister Margarethe lives in Tromsø and works as a marine biologist."
+      ]
+    }
+  },
+  "expect": {
+    "memory": {
+      "maxTokens": 256,
+      "answerContains": ["Troms"],
+      "requireMemoryInjected": true,
+      "memorySectionContains": ["Troms"]
+    }
+  }
+}

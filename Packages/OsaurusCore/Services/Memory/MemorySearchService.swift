@@ -35,6 +35,13 @@ import Foundation
 import VecturaKit
 import os
 
+/// A search hit with its raw hybrid (vector + BM25) score from the vector
+/// index, or nil when it came from the SQL text fallback.
+public struct MemoryScoredHit<Item: Sendable>: Sendable {
+    public let item: Item
+    public let vectorScore: Double?
+}
+
 public actor MemorySearchService {
     public static let shared = MemorySearchService()
 
@@ -143,7 +150,23 @@ public actor MemorySearchService {
         // Never touch the shared/global bucket on a per-agent wipe.
         guard bucket != Self.sharedAgentBucket else { return }
         await evictAgent(agentId: agentId)
-        try? FileManager.default.removeItem(at: Self.storageDir(for: agentId))
+        // Every profile keeps its own copy of the agent's vectors.
+        for base in Self.allProfileBaseDirectories() {
+            try? FileManager.default.removeItem(at: base.appendingPathComponent(bucket, isDirectory: true))
+        }
+    }
+
+    /// The active profile's index root, `memory/<indexDirectoryName>/`.
+    private static func baseDirectory() -> URL {
+        OsaurusPaths.memory().appendingPathComponent(EmbeddingService.indexDirectoryName, isDirectory: true)
+    }
+
+    /// Index roots of every embedding profile used on this Mac.
+    private static func allProfileBaseDirectories() -> [URL] {
+        let root = OsaurusPaths.memory()
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return names.filter { $0 == "vectura" || $0.hasPrefix("vectura-") }
+            .map { root.appendingPathComponent($0, isDirectory: true) }
     }
 
     private static let sharedAgentBucket = ""
@@ -155,7 +178,7 @@ public actor MemorySearchService {
 
     private static func storageDir(for agentId: String?) -> URL {
         let bucket = bucketKey(for: agentId)
-        let base = OsaurusPaths.memory().appendingPathComponent("vectura", isDirectory: true)
+        let base = baseDirectory()
         if bucket == sharedAgentBucket {
             return base.appendingPathComponent("_shared", isDirectory: true)
         }
@@ -179,7 +202,7 @@ public actor MemorySearchService {
     /// yet — preserving the legacy contract that index/search calls
     /// no-op until the host opts in.
     private func ensureVectorDB(for agentId: String?) async -> VecturaKit? {
-        guard isInitialized else { return nil }
+        guard isInitialized, EmbeddingService.vectorIndexesAvailable else { return nil }
         let bucket = Self.bucketKey(for: agentId)
         if let existing = vectorDBs[bucket] { return existing }
 
@@ -231,6 +254,11 @@ public actor MemorySearchService {
             MemoryLogger.search.warning("Skipping VecturaKit \(operation); disabled by environment")
             return false
         }
+        guard EmbeddingService.vectorIndexesAvailable else {
+            MemoryLogger.search.warning(
+                "Skipping VecturaKit \(operation); embedding model unavailable, using SQL text fallback")
+            return false
+        }
 
         let residentModels = await ModelRuntime.shared.cachedModelSummaries()
         guard residentModels.isEmpty else {
@@ -251,7 +279,7 @@ public actor MemorySearchService {
         else { return }
         guard let id = UUID(uuidString: fact.id) else { return }
         do {
-            _ = try await db.addDocument(text: fact.content, id: id)
+            _ = try await MediaActivityLogger.withEmbedding(purpose: "memory_index", role: .document) { try await db.addDocument(text: fact.content, id: id) }
         } catch {
             MemoryLogger.search.error("indexPinnedFact failed for \(fact.id): \(error)")
             recordIndexFailure("indexPinnedFact")
@@ -265,7 +293,7 @@ public actor MemorySearchService {
         let id = TextSimilarity.deterministicUUID(from: "episode:\(episode.id)")
         do {
             let text = episode.summary + " — " + episode.topicsCSV
-            _ = try await db.addDocument(text: text, id: id)
+            _ = try await MediaActivityLogger.withEmbedding(purpose: "memory_index", role: .document) { try await db.addDocument(text: text, id: id) }
             episodeKeyMap[id.uuidString] = episode.id
         } catch {
             MemoryLogger.search.error("indexEpisode failed for #\(episode.id): \(error)")
@@ -279,7 +307,7 @@ public actor MemorySearchService {
         else { return }
         let id = TextSimilarity.deterministicUUID(from: "transcript:\(turn.conversationId):\(turn.chunkIndex)")
         do {
-            _ = try await db.addDocument(text: turn.content, id: id)
+            _ = try await MediaActivityLogger.withEmbedding(purpose: "memory_index", role: .document) { try await db.addDocument(text: turn.content, id: id) }
             transcriptKeyMap[id.uuidString] = (turn.conversationId, turn.chunkIndex)
         } catch {
             MemoryLogger.search.error("indexTranscriptTurn failed: \(error)")
@@ -332,6 +360,16 @@ public actor MemorySearchService {
         agentId: String? = nil,
         topK: Int = 10
     ) async -> [PinnedFact] {
+        await searchPinnedFactsScored(query: query, agentId: agentId, topK: topK).map(\.item)
+    }
+
+    /// `searchPinnedFacts` with each hit's raw hybrid vector score (nil when
+    /// the hit came from the SQL text fallback).
+    public func searchPinnedFactsScored(
+        query: String,
+        agentId: String? = nil,
+        topK: Int = 10
+    ) async -> [MemoryScoredHit<PinnedFact>] {
         guard topK > 0 else { return [] }
         // Per-agent partitioning: scope the vector search to the
         // caller's agent index. Cross-agent leakage is now structural
@@ -341,11 +379,13 @@ public actor MemorySearchService {
         {
             do {
                 let fetchCount = Int(Double(topK) * Self.defaultFetchMultiplier)
-                let results = try await db.search(
-                    query: .text(query),
-                    numResults: fetchCount,
-                    threshold: Self.defaultSearchThreshold
-                )
+                let results = try await MediaActivityLogger.withEmbedding(purpose: "memory_search", role: .query) {
+                    try await db.search(
+                        query: .text(query),
+                        numResults: fetchCount,
+                        threshold: Self.defaultSearchThreshold
+                    )
+                }
                 let scoreMap = Dictionary(
                     results.map { ($0.id.uuidString, Double($0.score)) },
                     uniquingKeysWith: { first, _ in first }
@@ -358,7 +398,9 @@ public actor MemorySearchService {
                     guard let s = scoreMap[fact.id] else { return nil }
                     return (fact, s, fact.content)
                 }
-                return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK)
+                return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK).map {
+                    MemoryScoredHit(item: $0, vectorScore: scoreMap[$0.id])
+                }
             } catch {
                 MemoryLogger.search.error("vector search (pinned) failed: \(error)")
             }
@@ -366,6 +408,7 @@ public actor MemorySearchService {
 
         do {
             return try MemoryDatabase.shared.searchPinnedFactsText(query: query, agentId: agentId, limit: topK)
+                .map { MemoryScoredHit(item: $0, vectorScore: nil) }
         } catch {
             MemoryLogger.search.error("text fallback (pinned) failed: \(error)")
             return []
@@ -377,17 +420,27 @@ public actor MemorySearchService {
         agentId: String? = nil,
         topK: Int = 10
     ) async -> [Episode] {
+        await searchEpisodesScored(query: query, agentId: agentId, topK: topK).map(\.item)
+    }
+
+    public func searchEpisodesScored(
+        query: String,
+        agentId: String? = nil,
+        topK: Int = 10
+    ) async -> [MemoryScoredHit<Episode>] {
         guard topK > 0 else { return [] }
         if await vectorWorkAllowed("searchEpisodes"),
             let db = await ensureVectorDB(for: agentId)
         {
             do {
                 let fetchCount = Int(Double(topK) * Self.defaultFetchMultiplier)
-                let results = try await db.search(
-                    query: .text(query),
-                    numResults: fetchCount,
-                    threshold: Self.defaultSearchThreshold
-                )
+                let results = try await MediaActivityLogger.withEmbedding(purpose: "memory_search", role: .query) {
+                    try await db.search(
+                        query: .text(query),
+                        numResults: fetchCount,
+                        threshold: Self.defaultSearchThreshold
+                    )
+                }
 
                 var matchedIds: [Int] = []
                 var scores: [Int: Double] = [:]
@@ -421,7 +474,9 @@ public actor MemorySearchService {
                         guard let s = scores[ep.id] else { return nil }
                         return (ep, s, ep.summary)
                     }
-                    return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK)
+                    return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK).map {
+                        MemoryScoredHit(item: $0, vectorScore: scores[$0.id])
+                    }
                 }
             } catch {
                 MemoryLogger.search.error("vector search (episodes) failed: \(error)")
@@ -430,6 +485,7 @@ public actor MemorySearchService {
 
         do {
             return try MemoryDatabase.shared.searchEpisodesText(query: query, agentId: agentId, limit: topK)
+                .map { MemoryScoredHit(item: $0, vectorScore: nil) }
         } catch {
             MemoryLogger.search.error("text fallback (episodes) failed: \(error)")
             return []
@@ -442,17 +498,28 @@ public actor MemorySearchService {
         days: Int = 365,
         topK: Int = 10
     ) async -> [TranscriptTurn] {
+        await searchTranscriptScored(query: query, agentId: agentId, days: days, topK: topK).map(\.item)
+    }
+
+    public func searchTranscriptScored(
+        query: String,
+        agentId: String? = nil,
+        days: Int = 365,
+        topK: Int = 10
+    ) async -> [MemoryScoredHit<TranscriptTurn>] {
         guard topK > 0 else { return [] }
         if await vectorWorkAllowed("searchTranscript"),
             let db = await ensureVectorDB(for: agentId)
         {
             do {
                 let fetchCount = Int(Double(topK) * Self.defaultFetchMultiplier)
-                let results = try await db.search(
-                    query: .text(query),
-                    numResults: fetchCount,
-                    threshold: Self.defaultTranscriptThreshold
-                )
+                let results = try await MediaActivityLogger.withEmbedding(purpose: "memory_search", role: .query) {
+                    try await db.search(
+                        query: .text(query),
+                        numResults: fetchCount,
+                        threshold: Self.defaultTranscriptThreshold
+                    )
+                }
 
                 var hits: [(conversationId: String, chunkIndex: Int, score: Double)] = []
                 for r in results {
@@ -486,7 +553,9 @@ public actor MemorySearchService {
                         return (turn, score, turn.content)
                     }
                     if !ranked.isEmpty {
-                        return mmrRerank(results: ranked, lambda: Self.defaultMMRLambda, topK: topK)
+                        return mmrRerank(results: ranked, lambda: Self.defaultMMRLambda, topK: topK).map {
+                            MemoryScoredHit(item: $0, vectorScore: scoreLookup["\($0.conversationId):\($0.chunkIndex)"])
+                        }
                     }
                 }
             } catch {
@@ -500,7 +569,7 @@ public actor MemorySearchService {
                 agentId: agentId,
                 days: days,
                 limit: topK
-            )
+            ).map { MemoryScoredHit(item: $0, vectorScore: nil) }
         } catch {
             MemoryLogger.search.error("text fallback (transcript) failed: \(error)")
             return []
@@ -550,9 +619,10 @@ public actor MemorySearchService {
             }
         }
         // Drop the directory contents too so plaintext leftovers from
-        // a pre-encryption build don't persist.
-        let base = OsaurusPaths.memory().appendingPathComponent("vectura", isDirectory: true)
-        try? FileManager.default.removeItem(at: base)
+        // a pre-encryption build don't persist. Every profile's copy goes.
+        for base in Self.allProfileBaseDirectories() {
+            try? FileManager.default.removeItem(at: base)
+        }
         vectorDBs.removeAll()
         isInitialized = false
     }
@@ -581,8 +651,23 @@ public actor MemorySearchService {
     /// SQLite source of truth. Called by the storage migrator on
     /// first launch after upgrade so vectors land in their per-agent
     /// directories.
-    public func rebuildIndex() async {
-        guard await vectorWorkAllowed("rebuildIndex") else { return }
+    /// Rebuild after the embedding profile changed. Buckets that are not
+    /// open would otherwise keep vectors from an earlier pass under this
+    /// profile, so the profile's whole directory goes first.
+    @discardableResult
+    public func rebuildIndexFromScratch() async -> Bool {
+        guard await vectorWorkAllowed("rebuildIndexFromScratch"), isInitialized else { return false }
+        vectorDBs.removeAll()
+        try? FileManager.default.removeItem(at: Self.baseDirectory())
+        return await rebuildIndex()
+    }
+
+    /// Returns `false` when vector work was not allowed, so a caller that
+    /// needs the index complete can retry later.
+    @discardableResult
+    public func rebuildIndex() async -> Bool {
+        guard await vectorWorkAllowed("rebuildIndex") else { return false }
+        guard isInitialized else { return false }
 
         episodeKeyMap.removeAll()
         transcriptKeyMap.removeAll()
@@ -595,19 +680,20 @@ public actor MemorySearchService {
             try? await db.reset()
         }
 
+        var failures = 0
         let allPinned = (try? MemoryDatabase.shared.loadPinnedFacts(limit: 5000)) ?? []
         for fact in allPinned {
             guard let id = UUID(uuidString: fact.id),
                 let db = await ensureVectorDB(for: fact.agentId)
             else { continue }
-            _ = try? await db.addDocument(text: fact.content, id: id)
+            do { _ = try await MediaActivityLogger.withEmbedding(purpose: "memory_index", role: .document) { try await db.addDocument(text: fact.content, id: id) } } catch { failures += 1 }
         }
 
         let allEpisodes = (try? MemoryDatabase.shared.loadEpisodes(limit: 5000)) ?? []
         for ep in allEpisodes {
             guard let db = await ensureVectorDB(for: ep.agentId) else { continue }
             let id = TextSimilarity.deterministicUUID(from: "episode:\(ep.id)")
-            _ = try? await db.addDocument(text: ep.summary + " — " + ep.topicsCSV, id: id)
+            do { _ = try await MediaActivityLogger.withEmbedding(purpose: "memory_index", role: .document) { try await db.addDocument(text: ep.summary + " — " + ep.topicsCSV, id: id) } } catch { failures += 1 }
             episodeKeyMap[id.uuidString] = ep.id
         }
 
@@ -615,7 +701,7 @@ public actor MemorySearchService {
         for turn in allTranscripts {
             guard let db = await ensureVectorDB(for: turn.agentId) else { continue }
             let id = TextSimilarity.deterministicUUID(from: "transcript:\(turn.conversationId):\(turn.chunkIndex)")
-            _ = try? await db.addDocument(text: turn.content, id: id)
+            do { _ = try await MediaActivityLogger.withEmbedding(purpose: "memory_index", role: .document) { try await db.addDocument(text: turn.content, id: id) } } catch { failures += 1 }
             transcriptKeyMap[id.uuidString] = (turn.conversationId, turn.chunkIndex)
         }
 
@@ -624,8 +710,9 @@ public actor MemorySearchService {
         let episodeCount = allEpisodes.count
         let transcriptCount = allTranscripts.count
         MemoryLogger.search.info(
-            "Index rebuilt across \(bucketCount) agent bucket(s): \(pinnedCount) pinned, \(episodeCount) episodes, \(transcriptCount) transcript turns"
+            "Index rebuilt across \(bucketCount) agent bucket(s): \(pinnedCount) pinned, \(episodeCount) episodes, \(transcriptCount) transcript turns, \(failures) failed"
         )
+        return failures == 0
     }
 
     // MARK: - MMR Reranking

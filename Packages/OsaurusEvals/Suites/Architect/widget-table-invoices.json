@@ -1,0 +1,116 @@
+{
+  "id": "architect.widget-table-invoices",
+  "domain": "architect",
+  "label": "architect • a table widget over the rows the workflow returns",
+  "query": "Add a Home widget for this: a table of the open invoices with the number, customer, amount and due date.",
+  "notes": "Preset coverage: table. The harness installs \"Open Invoices\" and opens it. Pins a table widget whose rows and columns read the output's `invoices` rows, the step kept, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/invoices/open",
+            "body": {
+              "invoices": [
+                {
+                  "number": "INV-1042",
+                  "customer": "Northwind Supply",
+                  "amount": 1280.0,
+                  "due": "2026-12-12"
+                },
+                {
+                  "number": "INV-1047",
+                  "customer": "Acme Studio",
+                  "amount": 460.0,
+                  "due": "2026-12-15"
+                },
+                {
+                  "number": "INV-1051",
+                  "customer": "Blue Heron Cafe",
+                  "amount": 92.5,
+                  "due": "2026-12-20"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Open Invoices",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "invoices",
+              "kind": "http",
+              "name": "Read Open Invoices",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/invoices/open"
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "invoices": "{{nodes.invoices.output.body.invoices}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "invoices": {
+                "type": "array",
+                "title": "Invoices",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "string"
+                    },
+                    "customer": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "number"
+                    },
+                    "due": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "invoices"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "invoices"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "table",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

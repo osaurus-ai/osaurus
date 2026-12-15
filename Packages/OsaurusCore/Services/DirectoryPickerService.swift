@@ -17,6 +17,10 @@ public final class DirectoryPickerService: ObservableObject {
     @Published var hasValidDirectory: Bool = false
 
     private let bookmarkKey = "ModelDirectoryBookmark"
+    private let defaults: UserDefaults
+    private let sharedDefaults: UserDefaults?
+    private let publishBookmarkCache: (URL?) -> Void
+    private let directoryChanged: () -> Void
     private var securityScopedResource: URL?
 
     // MARK: - Bookmark URL Cache (in-memory, avoids expensive IPC)
@@ -48,6 +52,7 @@ public final class DirectoryPickerService: ObservableObject {
         cacheLock.lock()
         processOverrideDirectory = url
         cachedDefaultDirectory = nil
+        cacheGeneration &+= 1
         cacheLock.unlock()
     }
 
@@ -57,11 +62,16 @@ public final class DirectoryPickerService: ObservableObject {
         return processOverrideDirectory
     }
 
+    /// Bumped by every cache write, so a resolution that raced one doesn't
+    /// store its older answer over it.
+    private static nonisolated(unsafe) var cacheGeneration: UInt64 = 0
+
     nonisolated private static func invalidateCache() {
         cacheLock.lock()
         cachedBookmarkURL = nil
         cachedDefaultDirectory = nil
         cacheInitialized = false
+        cacheGeneration &+= 1
         cacheLock.unlock()
     }
 
@@ -72,14 +82,25 @@ public final class DirectoryPickerService: ObservableObject {
             cacheLock.unlock()
             return result
         }
+        let generation = cacheGeneration
+        cacheLock.unlock()
 
+        // Resolution is IPC that can wait on the main thread, so it runs
+        // outside `cacheLock`: a main-thread caller blocked on the lock would
+        // otherwise deadlock against it.
+        let resolved = resolveBookmark(UserDefaults.standard.data(forKey: "ModelDirectoryBookmark"))
+
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if cacheInitialized { return cachedBookmarkURL }
+        guard cacheGeneration == generation else { return resolved }
+        cachedBookmarkURL = resolved
         cacheInitialized = true
-        guard let bookmarkData = UserDefaults.standard.data(forKey: "ModelDirectoryBookmark") else {
-            cachedBookmarkURL = nil
-            cacheLock.unlock()
-            return nil
-        }
+        return resolved
+    }
 
+    nonisolated private static func resolveBookmark(_ bookmarkData: Data?) -> URL? {
+        guard let bookmarkData else { return nil }
         var isStale = false
         // Try security-scoped resolution first
         if let url = try? URL(
@@ -88,108 +109,135 @@ public final class DirectoryPickerService: ObservableObject {
             relativeTo: nil,
             bookmarkDataIsStale: &isStale
         ), !isStale {
-            cachedBookmarkURL = url
-            cacheLock.unlock()
             return url
         }
 
         // Fallback: resolve without security scope (works for non-sandboxed apps
         // when the security-scoped bookmark becomes stale, e.g. after volume remount)
-        if let url = try? URL(
+        return try? URL(
             resolvingBookmarkData: bookmarkData,
             options: [],
             relativeTo: nil,
             bookmarkDataIsStale: &isStale
-        ) {
-            cachedBookmarkURL = url
-            cacheLock.unlock()
-            return url
-        }
-
-        cachedBookmarkURL = nil
-        cacheLock.unlock()
-        return nil
+        )
     }
 
     nonisolated private static func updateCache(with url: URL) {
         cacheLock.lock()
         cachedBookmarkURL = url
         cacheInitialized = true
+        cacheGeneration &+= 1
         cacheLock.unlock()
     }
 
-    private init() {
-        loadSavedDirectory()
-        SystemMonitorService.shared.updateStoragePath(Self.effectiveModelsDirectory().path)
+    private convenience init() {
+        self.init(
+            defaults: .standard,
+            sharedDefaults: UserDefaults(suiteName: "group.com.osaurus.shared"),
+            publishBookmarkCache: { url in
+                if let url { Self.updateCache(with: url) } else { Self.invalidateCache() }
+            },
+            directoryChanged: {
+                ModelManager.invalidateLocalModelsCache()
+                Self.refreshStoragePathOffMain()
+                NotificationCenter.default.post(name: .localModelsChanged, object: nil)
+            }
+        )
+        Self.refreshStoragePathOffMain()
     }
 
-    /// Load previously saved directory from security-scoped bookmark
+    /// Resolve the effective models directory off the main thread, then hand
+    /// the path to `SystemMonitorService` on the main actor.
+    ///
+    /// Without a saved bookmark, resolution enumerates `~/MLXModels` and the
+    /// legacy `~/Documents/MLXModels`; on iCloud-synced or TCC-gated
+    /// `~/Documents` that `open()` can block for seconds. `shared` is first
+    /// touched from `applicationDidFinishLaunching`, so doing this inline
+    /// froze launch (APPLE-MACOS-4DS).
+    private static func refreshStoragePathOffMain() {
+        storagePathRefreshToken &+= 1
+        let token = storagePathRefreshToken
+        Task.detached(priority: .utility) {
+            let path = Self.effectiveModelsDirectory().path
+            await MainActor.run {
+                // A newer refresh (e.g. a directory change) supersedes this one.
+                guard token == Self.storagePathRefreshToken else { return }
+                SystemMonitorService.shared.updateStoragePath(path)
+            }
+        }
+    }
+
+    /// Main-actor counter so only the latest storage-path refresh publishes.
+    private static var storagePathRefreshToken: UInt64 = 0
+
+    /// Injected stores and side-effect sinks keep directory-selection tests out
+    /// of the user's app and shared CLI preferences.
+    init(
+        defaults: UserDefaults,
+        sharedDefaults: UserDefaults?,
+        publishBookmarkCache: @escaping (URL?) -> Void,
+        directoryChanged: @escaping () -> Void
+    ) {
+        self.defaults = defaults
+        self.sharedDefaults = sharedDefaults
+        self.publishBookmarkCache = publishBookmarkCache
+        self.directoryChanged = directoryChanged
+        loadSavedDirectory()
+    }
+
+    /// Publish the same selection to UI, the app cache and the CLI's plain
+    /// path fallback. An environment override remains a resolver concern and
+    /// must never replace this persisted user selection.
+    private func publishSelection(_ url: URL?) {
+        selectedDirectory = url
+        hasValidDirectory = url != nil
+        if let url {
+            sharedDefaults?.set(url.path, forKey: "modelsDirectoryPath")
+        } else {
+            sharedDefaults?.removeObject(forKey: "modelsDirectoryPath")
+        }
+        publishBookmarkCache(url)
+    }
+
+    /// Load previously saved directory from security-scoped bookmark.
     private func loadSavedDirectory() {
-        guard let bookmarkData = UserDefaults.standard.data(forKey: bookmarkKey) else {
+        guard let bookmarkData = defaults.data(forKey: bookmarkKey) else {
+            // No app selection is not proof that a shared CLI fallback is
+            // invalid. Reset and a malformed existing bookmark clear it.
+            publishBookmarkCache(nil)
             return
         }
 
-        do {
-            var isStale = false
-            let url = try URL(
-                resolvingBookmarkData: bookmarkData,
-                options: .withSecurityScope,
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            )
-
-            if isStale {
-                // Bookmark is stale (e.g. volume remounted), try without security scope
-                if let fallbackURL = try? URL(
-                    resolvingBookmarkData: bookmarkData,
-                    options: [],
-                    relativeTo: nil,
-                    bookmarkDataIsStale: &isStale
-                ) {
-                    selectedDirectory = fallbackURL
-                    hasValidDirectory = true
-                    Self.updateCache(with: fallbackURL)
-                } else {
-                    UserDefaults.standard.removeObject(forKey: bookmarkKey)
-                    Self.invalidateCache()
-                }
-                return
-            }
-
-            // Start accessing the security-scoped resource
-            guard url.startAccessingSecurityScopedResource() else {
-                print("Failed to start accessing security-scoped resource, using URL directly")
-                selectedDirectory = url
-                hasValidDirectory = true
-                Self.updateCache(with: url)
-                return
-            }
-
-            selectedDirectory = url
-            securityScopedResource = url
-            hasValidDirectory = true
-
-            // Populate the static cache with the resolved URL
-            Self.updateCache(with: url)
-
-        } catch {
-            print("Failed to resolve security-scoped bookmark: \(error), trying without scope")
-            // Fallback: resolve without security scope for non-sandboxed apps
+        var isStale = false
+        let scopedURL = try? URL(
+            resolvingBookmarkData: bookmarkData,
+            options: .withSecurityScope,
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        )
+        let url: URL?
+        if let scopedURL, !isStale {
+            url = scopedURL
+        } else {
+            // Non-sandboxed apps and remounted volumes may resolve only the
+            // ordinary bookmark. Preserve that existing fallback contract.
             var fallbackStale = false
-            if let fallbackURL = try? URL(
+            url = try? URL(
                 resolvingBookmarkData: bookmarkData,
                 options: [],
                 relativeTo: nil,
                 bookmarkDataIsStale: &fallbackStale
-            ) {
-                selectedDirectory = fallbackURL
-                hasValidDirectory = true
-                Self.updateCache(with: fallbackURL)
-            } else {
-                UserDefaults.standard.removeObject(forKey: bookmarkKey)
-                Self.invalidateCache()
-            }
+            )
         }
+        guard let url else {
+            defaults.removeObject(forKey: bookmarkKey)
+            publishSelection(nil)
+            return
+        }
+        if url.startAccessingSecurityScopedResource() {
+            securityScopedResource = url
+        }
+        publishSelection(url)
     }
 
     /// Present directory picker and save selection
@@ -211,48 +259,49 @@ public final class DirectoryPickerService: ObservableObject {
         }
     }
 
-    /// Save directory selection from SwiftUI file picker
+    /// Both native pickers enter the same bookmark/selection transaction.
     @MainActor func saveDirectoryFromFilePicker(_ url: URL) {
-        // For security-scoped resources from file picker, we need to start accessing first
-        guard url.startAccessingSecurityScopedResource() else {
-            print("Failed to access security-scoped resource from file picker")
-            return
-        }
-
         saveDirectory(url)
     }
 
-    /// Save directory selection with security-scoped bookmark
+    /// Save directory selection with security-scoped bookmark. A false scope
+    /// result is normal in a non-sandboxed app; require actual directory read
+    /// access before accepting that fallback. Failed saves retain the old state.
     private func saveDirectory(_ url: URL) {
-        // Stop accessing previous resource
-        securityScopedResource?.stopAccessingSecurityScopedResource()
-
-        do {
-            // Create security-scoped bookmark
-            let bookmarkData = try url.bookmarkData(
-                options: .withSecurityScope,
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
-
-            // Save bookmark to UserDefaults
-            UserDefaults.standard.set(bookmarkData, forKey: bookmarkKey)
-
-            // Start accessing the new resource
-            guard url.startAccessingSecurityScopedResource() else {
-                print("Failed to start accessing newly selected directory")
+        let scopedAccess = url.startAccessingSecurityScopedResource()
+        if !scopedAccess {
+            guard (try? FileManager.default.contentsOfDirectory(
+                at: url, includingPropertiesForKeys: nil
+            )) != nil else {
+                print("Failed to access selected models directory")
                 return
             }
+        }
 
-            selectedDirectory = url
-            securityScopedResource = url
-            hasValidDirectory = true
+        do {
+            let bookmarkData: Data
+            do {
+                bookmarkData = try url.bookmarkData(
+                    options: .withSecurityScope,
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+            } catch {
+                guard !scopedAccess else { throw error }
+                bookmarkData = try url.bookmarkData(
+                    options: [], includingResourceValuesForKeys: nil, relativeTo: nil
+                )
+            }
 
-            // Update the static cache with the new URL
-            Self.updateCache(with: url)
+            // Commit only after access and bookmark creation succeed. The new
+            // scope was acquired once, and the prior scope is released once.
+            securityScopedResource?.stopAccessingSecurityScopedResource()
+            securityScopedResource = scopedAccess ? url : nil
+            defaults.set(bookmarkData, forKey: bookmarkKey)
+            publishSelection(url)
             notifyModelsDirectoryChanged()
-
         } catch {
+            if scopedAccess { url.stopAccessingSecurityScopedResource() }
             print("Failed to create security-scoped bookmark: \(error)")
         }
     }
@@ -292,13 +341,21 @@ public final class DirectoryPickerService: ObservableObject {
             cacheLock.unlock()
             return cached
         }
+        let generation = cacheGeneration
         cacheLock.unlock()
 
         let resolved = resolveDefaultModelsDirectory()
 
+        // Resolution can now run on a background task (see
+        // `refreshStoragePathOffMain`) concurrently with a reset, override
+        // or bookmark change. Only memoize if no cache write/invalidation
+        // happened meanwhile, so a stale answer can't outlive the change.
         cacheLock.lock()
-        cachedDefaultDirectory = resolved
-        cacheLock.unlock()
+        defer { cacheLock.unlock() }
+        if let cached = cachedDefaultDirectory { return cached }
+        if cacheGeneration == generation {
+            cachedDefaultDirectory = resolved
+        }
         return resolved
     }
 
@@ -362,7 +419,7 @@ public final class DirectoryPickerService: ObservableObject {
 
     nonisolated private static func modelsDirectoryEnvironmentOverride() -> URL? {
         guard
-            let raw = ProcessInfo.processInfo.environment["OSU_MODELS_DIR"]?
+            let raw = ProcessEnvironment.value("OSU_MODELS_DIR")?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
             !raw.isEmpty
         else { return nil }
@@ -373,20 +430,14 @@ public final class DirectoryPickerService: ObservableObject {
     @MainActor func resetDirectory() {
         securityScopedResource?.stopAccessingSecurityScopedResource()
         securityScopedResource = nil
-        selectedDirectory = nil
-        hasValidDirectory = false
-        UserDefaults.standard.removeObject(forKey: bookmarkKey)
-
-        // Invalidate the static cache
-        Self.invalidateCache()
+        defaults.removeObject(forKey: bookmarkKey)
+        publishSelection(nil)
         notifyModelsDirectoryChanged()
     }
 
-    /// Notify the rest of the app that the models directory changed so local models are rescanned.
+    /// Notify the rest of the app that the models directory changed.
     private func notifyModelsDirectoryChanged() {
-        ModelManager.invalidateLocalModelsCache()
-        SystemMonitorService.shared.updateStoragePath(Self.effectiveModelsDirectory().path)
-        NotificationCenter.default.post(name: .localModelsChanged, object: nil)
+        directoryChanged()
     }
 
     deinit {

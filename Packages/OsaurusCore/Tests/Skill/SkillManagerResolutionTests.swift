@@ -83,17 +83,75 @@ struct SkillManagerResolutionTests {
             )
 
             // Budget fits the small file but not the large one: the small
-            // file must still load, and the large one must be *named* in
-            // the omission note rather than silently dropped.
+            // file must still load, and the large one must be *listed*
+            // rather than silently dropped.
             let budgeted = await SkillManager.shared.buildFullInstructions(
                 for: skill,
                 referenceBudget: 100
             )
             #expect(budgeted.contains("alpha reference body"))
             #expect(!budgeted.contains(String(repeating: "x", count: 200)))
-            #expect(budgeted.contains("Omitted references"))
-            #expect(budgeted.contains("big.md"))
+            #expect(budgeted.contains("## Files"))
+            #expect(budgeted.contains("- references/big.md"))
+            #expect(!budgeted.contains("- references/alpha.md"))
         }
+    }
+
+    // MARK: - Skill-relative resources (issue #1803)
+
+    @Test @MainActor
+    func fullInstructionsIncludeResolvedSkillDirectoryBeforeBody() async throws {
+        try await Self.withTempSkillStorage {
+            let skill = await SkillManager.shared.create(
+                name: "Directory Anchor \(UUID().uuidString.prefix(6))",
+                description: "directory anchor fixture",
+                instructions: "Run `python3 scripts/main.py`."
+            )
+            let expectedDirectory = SkillStore.skillDirectory(for: skill)
+                .standardizedFileURL.path
+
+            let full = await SkillManager.shared.buildFullInstructions(for: skill)
+
+            let directoryLine =
+                "Skill directory: `\(expectedDirectory)`. "
+                + "Resolve relative paths in this skill against that directory."
+            let directoryRange = full.range(of: directoryLine)
+            let bodyRange = full.range(of: "Run `python3 scripts/main.py`.")
+            #expect(directoryRange != nil)
+            #expect(bodyRange != nil)
+            #expect(directoryRange!.lowerBound < bodyRange!.lowerBound)
+            #expect(expectedDirectory.hasPrefix("/"))
+            #expect(!expectedDirectory.contains("/../"))
+        }
+    }
+
+    @Test @MainActor
+    func fullInstructionsDoNotInventDirectoryForBuiltInSkill() async throws {
+        try await Self.withTempSkillStorage {
+            let skill = try #require(Skill.builtInSkills.first)
+            let synthesizedDirectory = SkillStore.skillDirectory(for: skill)
+                .standardizedFileURL.path
+            #expect(!FileManager.default.fileExists(atPath: synthesizedDirectory))
+
+            let full = await SkillManager.shared.buildFullInstructions(for: skill)
+
+            #expect(!full.contains("Skill directory: `\(synthesizedDirectory)`"))
+            #expect(full.contains(skill.instructions))
+        }
+    }
+
+    @Test("slash skill wrapper says the skill is active, not a callable tool") @MainActor
+    func activeSkillWrapperPreventsSkillNameToolHallucination() {
+        let section = SkillManager.activeSkillPromptSection(
+            name: "directory-anchor-proof",
+            body: "Run `python3 scripts/main.py`."
+        )
+
+        #expect(section.contains("## Active Skill Instructions: directory-anchor-proof"))
+        #expect(section.contains("This skill is already loaded for this turn."))
+        #expect(section.contains("Do not search for it"))
+        #expect(section.contains("invoke a tool named after the skill"))
+        #expect(section.contains("Run `python3 scripts/main.py`."))
     }
 
     // MARK: - Fixtures

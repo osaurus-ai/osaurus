@@ -1,0 +1,79 @@
+{
+  "bonjourEnabled" : false,
+  "createdAt" : "2026-10-01T17:00:00Z",
+  "defaultModel" : "fixture\/remote-model",
+  "description" : "Finds and summarizes sources.",
+  "id" : "C1A55100-0000-4000-8000-0000000000A1",
+  "isBuiltIn" : false,
+  "memoryEnabled" : true,
+  "name" : "Fixture Researcher",
+  "settings" : {
+    "appleScriptEnabled" : false,
+    "appleScriptExecutionMode" : "confirmEach",
+    "artifactsEnabled" : true,
+    "browserUseEnabled" : false,
+    "calculatorEnabled" : false,
+    "clarifyEnabled" : true,
+    "computerUseEnabled" : false,
+    "dbEnabled" : false,
+    "enabledAppleApps" : [
+
+    ],
+    "followUp" : {
+      "model" : ""
+    },
+    "imageEnabled" : false,
+    "knowledgeCollectionIds" : [
+
+    ],
+    "knowledgeCuratorEnabled" : false,
+    "knowledgeEnabled" : false,
+    "limits" : {
+      "storageBytesLimit" : 104857600,
+      "storageWarnPercent" : 80
+    },
+    "redactionToolsEnabled" : false,
+    "renderChartEnabled" : false,
+    "schedule" : {
+      "allowedDaysMask" : 127,
+      "dailyRunCap" : 6,
+      "maxHorizonSeconds" : 604800,
+      "minIntervalSeconds" : 3600,
+      "mode" : "ambient",
+      "quietHoursEnd" : 420,
+      "quietHoursStart" : 1320
+    },
+    "screenContextEnabled" : true,
+    "searchMemoryEnabled" : false,
+    "selfSchedulingEnabled" : false,
+    "showResponseMetrics" : false,
+    "spawnDelegationEnabled" : false,
+    "spawnableAgentIDs" : [
+
+    ],
+    "speakEnabled" : false,
+    "subagentBudgets" : {
+      "maxDelegateTokens" : 8192,
+      "maxDelegateTurns" : 24,
+      "maxElapsedSeconds" : 900,
+      "maxParallelSpawns" : 3,
+      "maxRemoteParallelSpawns" : 8
+    },
+    "subagentModelOverrides" : {
+
+    },
+    "subagentPermissions" : {
+      "policies" : {
+
+      }
+    },
+    "taskChecklistEnabled" : true,
+    "videoEnabled" : false,
+    "webSearchEnabled" : true
+  },
+  "systemPrompt" : "You research questions and cite your sources.",
+  "temperature" : 0.4,
+  "themeId" : "C1A55100-0000-4000-8000-0000000000E1",
+  "toolsEnabled" : true,
+  "updatedAt" : "2026-10-01T17:00:00Z"
+}

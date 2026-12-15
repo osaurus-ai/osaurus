@@ -32,6 +32,7 @@ public enum CaptureTier: String, Codable, Sendable, CaseIterable {
 public struct CUElement: Sendable, Equatable, Codable {
     public let id: String
     public let role: String
+    public let subrole: String?
     public let roleDescription: String?
     public let label: String?
     public let value: String?
@@ -52,6 +53,7 @@ public struct CUElement: Sendable, Equatable, Codable {
     public init(
         id: String,
         role: String,
+        subrole: String? = nil,
         roleDescription: String? = nil,
         label: String? = nil,
         value: String? = nil,
@@ -69,6 +71,7 @@ public struct CUElement: Sendable, Equatable, Codable {
     ) {
         self.id = id
         self.role = role
+        self.subrole = subrole
         self.roleDescription = roleDescription
         self.label = label
         self.value = value
@@ -127,18 +130,38 @@ public struct CUWindowSummary: Sendable, Equatable, Codable {
     }
 }
 
+/// A rectangle in global screen points (origin top-left of the primary
+/// display, as AX and CGWindowList report them).
+public struct CUScreenRegion: Sendable, Equatable, Codable {
+    public let x: Double
+    public let y: Double
+    public let w: Double
+    public let h: Double
+
+    public init(x: Double, y: Double, w: Double, h: Double) {
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+    }
+}
+
 /// Encoded screenshot bytes for the som/vision tiers.
 public struct CUImage: Sendable, Equatable {
     public let base64: String
     public let mimeType: String
     public let width: Int
     public let height: Int
+    /// The screen area the image shows. A point in the image maps to the
+    /// screen through it; `nil` when the capture couldn't tell.
+    public let region: CUScreenRegion?
 
-    public init(base64: String, mimeType: String, width: Int, height: Int) {
+    public init(base64: String, mimeType: String, width: Int, height: Int, region: CUScreenRegion? = nil) {
         self.base64 = base64
         self.mimeType = mimeType
         self.width = width
         self.height = height
+        self.region = region
     }
 }
 
@@ -223,11 +246,17 @@ public struct CUAppInfo: Sendable, Equatable, Codable {
     public let pid: Int32
     public let bundleId: String?
     public let name: String
+    /// Whether the app exposed a populated accessibility window within the
+    /// open readiness budget. `false` means it launched (or was already
+    /// running) but its tree was not queryable in time — the loop reports
+    /// that instead of calling the open a success.
+    public var ready: Bool
 
-    public init(pid: Int32, bundleId: String?, name: String) {
+    public init(pid: Int32, bundleId: String?, name: String, ready: Bool = true) {
         self.pid = pid
         self.bundleId = bundleId
         self.name = name
+        self.ready = ready
     }
 }
 
@@ -387,6 +416,11 @@ public enum CUElementAction: Sendable {
     case typeText(id: String?, pid: Int32?, text: String, replace: Bool = true)
     case pressKey(pid: Int32?, key: String, modifiers: [String] = [])
     case clearField(id: String)
+    /// Step a slider / stepper through its own `AXIncrement` / `AXDecrement`.
+    case adjust(id: String, increment: Bool, steps: Int)
+    /// Pick the option titled `option` from a popup button, menu button, or
+    /// combo box.
+    case selectOption(id: String, option: String)
 }
 
 /// An action addressed to raw screen coordinates / a pid (no element id).
@@ -406,6 +440,8 @@ public enum CUCoordinateAction: Sendable {
         pid: Int32? = nil
     )
     case drag(startX: Double, startY: Double, endX: Double, endY: Double, pid: Int32? = nil)
+    /// Move the pointer to a point without pressing a button.
+    case move(x: Double, y: Double, pid: Int32? = nil)
 }
 
 // MARK: - Availability + errors
@@ -473,10 +509,18 @@ public protocol MacDriver: Sendable {
     /// Launch (or attach to) an app, backgrounded by default.
     func open(identifier: String, background: Bool) async -> Result<CUAppInfo, MacDriverError>
 
+    /// Whether the process the loop is driving is still alive. `nil` when the
+    /// driver cannot tell (scripted / mock drivers), in which case the loop
+    /// skips the liveness check. The native driver answers from NSWorkspace so
+    /// a quit or relaunched app is reported before input is posted at a pid
+    /// that no longer exists (or now belongs to a different process).
+    func isRunning(pid: Int32) async -> Bool?
+
     /// Perceive an app at a given tier. `interactiveOnly` controls whether the
-    /// AX traversal keeps only actionable elements (buttons, fields, …) or also
-    /// includes passive content roles like `statictext` — the latter is what
-    /// the screen-context distiller needs to surface real on-screen text rather
+    /// AX traversal keeps actionable elements (buttons, fields, …) plus the first
+    /// few passive elements that carry a value (a display, a status line), or
+    /// every passive content role like `statictext` — the latter is what the
+    /// screen-context distiller needs to surface real on-screen text rather
     /// than UI chrome.
     func capture(
         pid: Int32,
@@ -506,6 +550,10 @@ public protocol MacDriver: Sendable {
     /// Capture a screenshot (used by the escalation/vision path).
     func screenshot(pid: Int32?, windowId: Int?, annotate: Bool) async -> CUImage?
 
+    /// A full-resolution capture of `region` (screen points) of `pid`'s
+    /// window. `nil` when pixels are unavailable.
+    func zoom(pid: Int32, region: CUScreenRegion) async -> CUImage?
+
     /// Record side-effect-free narration/telemetry for legibility.
     func narrate(_ note: String, step: Int?, total: Int?) async
 }
@@ -517,6 +565,12 @@ extension MacDriver {
     /// and the fixture replay driver override this; scripted drivers that only
     /// model actionable controls fall back to the snapshot's focused element.
     public func focusedContent(pid: Int32) async -> CUFocusedContent? { nil }
+
+    /// Default: liveness unknown, so the loop does not gate on it.
+    public func isRunning(pid: Int32) async -> Bool? { nil }
+
+    /// Default: no pixels to zoom into.
+    public func zoom(pid: Int32, region: CUScreenRegion) async -> CUImage? { nil }
 
     public func capture(pid: Int32, tier: CaptureTier) async -> CUSnapshot {
         await capture(

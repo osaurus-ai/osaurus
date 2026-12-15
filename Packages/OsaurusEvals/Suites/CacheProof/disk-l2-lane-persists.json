@@ -10,7 +10,7 @@
       "followUpTurns": [
         "Now rewrite it so every line starts with the letter S."
       ],
-      "maxTokens": 160,
+      "maxTokens": 1024,
       "minDiskL2StoresDelta": 1
     }
   }

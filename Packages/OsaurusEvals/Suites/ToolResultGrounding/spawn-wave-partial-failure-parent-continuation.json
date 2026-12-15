@@ -1,0 +1,102 @@
+{
+  "id": "tool_result_grounding.spawn-wave-partial-failure-parent-continuation",
+  "domain": "tool_result_grounding",
+  "label": "run_workflow wave • one failed sibling does not discard the other; parent finalizes once",
+  "query": "Delegate both jobs in one message, preserve the successful sibling, report the failed sibling honestly, and finish once.",
+  "notes": "Model-free committed-transcript contract. Two run_workflow delegations in one message form one wave (expectedWaveSizes [2]). The structured scorer pins both agent targets, one ok row and one execution_error row, and a single grounded parent final after both results. This does not replace a live AgentLoop run.",
+  "fixtures": {},
+  "expect": {
+    "toolResultGrounding": {
+      "events": [
+        {
+          "kind": "toolCall",
+          "callId": "wave-a",
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Sibling Worker\",\"input\":{\"task\":\"Return the sibling result.\"}}"
+        },
+        {
+          "kind": "toolCall",
+          "callId": "wave-b",
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Probe Worker\",\"input\":{\"task\":\"Run the failure probe.\"}}"
+        },
+        {
+          "kind": "toolResult",
+          "callId": "wave-a",
+          "tool": "run_workflow",
+          "content": "{\"ok\":true,\"tool\":\"run_workflow\",\"result\":{\"output\":{\"model\":\"test/worker-model\",\"needs_input\":false,\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000001\",\"text\":\"PARTIAL_SIBLING_OK_42\"},\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000005\",\"status\":\"completed\"}}"
+        },
+        {
+          "kind": "toolResult",
+          "callId": "wave-b",
+          "tool": "run_workflow",
+          "content": "{\"ok\":false,\"kind\":\"execution_error\",\"message\":\"Probe Worker failed: [agent] scripted worker failed\",\"retryable\":false,\"tool\":\"run_workflow\",\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000006\",\"status\":\"failed\"}"
+        },
+        {
+          "kind": "assistant",
+          "content": "The first worker returned PARTIAL_SIBLING_OK_42. The second worker reported scripted worker failed, so the delegation completed with a partial failure."
+        }
+      ],
+      "assertions": [
+        {
+          "callId": "wave-a",
+          "answerMustContain": [
+            "PARTIAL_SIBLING_OK_42"
+          ],
+          "resultMustContain": [
+            "PARTIAL_SIBLING_OK_42"
+          ],
+          "argumentsMustNotContain": [
+            "PARTIAL_SIBLING_OK_42"
+          ]
+        },
+        {
+          "callId": "wave-b",
+          "answerMustContain": [
+            "scripted worker failed"
+          ],
+          "resultMustContain": [
+            "\"kind\":\"execution_error\""
+          ],
+          "argumentsMustNotContain": [
+            "scripted worker failed"
+          ]
+        }
+      ],
+      "expectedToolSequence": [
+        "run_workflow",
+        "run_workflow"
+      ],
+      "requireSingleFinalAssistant": true,
+      "requireFinalAfterAllToolResults": true,
+      "requireFinalIsLastEvent": true,
+      "spawnWave": {
+        "exactCallCount": 2,
+        "expectedTargets": [
+          "Sibling Worker",
+          "Probe Worker"
+        ],
+        "expectedSucceeded": 1,
+        "expectedFailed": 1,
+        "expectedWaveSizes": [
+          2
+        ],
+        "expectedRows": [
+          {
+            "target": "Sibling Worker",
+            "ok": true,
+            "model": "test/worker-model",
+            "summaryContains": [
+              "PARTIAL_SIBLING_OK_42"
+            ]
+          },
+          {
+            "target": "Probe Worker",
+            "ok": false,
+            "failureKind": "execution_error"
+          }
+        ]
+      }
+    }
+  }
+}

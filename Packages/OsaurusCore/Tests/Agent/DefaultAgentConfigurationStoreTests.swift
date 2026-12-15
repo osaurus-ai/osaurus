@@ -51,7 +51,6 @@ struct DefaultAgentConfigurationStoreTests {
                     defaultModel: "mlx-community/Qwen3-4B-Instruct",
                     temperature: 0.42,
                     maxTokens: 9_001,
-                    disableTools: true,
                     autonomousExec: nil,
                     toolSelectionMode: .manual,
                     manualToolNames: ["osaurus_status", "osaurus_list"]
@@ -79,10 +78,28 @@ struct DefaultAgentConfigurationStoreTests {
         #expect(decoded.defaultModel == nil)
         #expect(decoded.temperature == nil)
         #expect(decoded.maxTokens == nil)
-        #expect(decoded.disableTools == false)
         #expect(decoded.autonomousExec == nil)
         #expect(decoded.toolSelectionMode == nil)
         #expect(decoded.manualToolNames == nil)
+        #expect(decoded.avatar == nil)
+        #expect(decoded.customAvatarFilename == nil)
+    }
+
+    @Test
+    @MainActor
+    func savedAvatar_rendersOnTheOrchestrator_andResetRestoresTheGreenDino() async throws {
+        try await StoragePathsTestLock.shared.run {
+            try await Self.withTempOverride {
+                var configured = DefaultAgentConfigurationStore.load()
+                configured.avatar = "orange"
+                DefaultAgentConfigurationStore.save(configured)
+                #expect(Agent.default.avatar == "orange")
+
+                DefaultAgentConfigurationStore.resetCacheForTests()
+                #expect(Agent.default.avatar == Agent.defaultAgentStockAvatar)
+                #expect(DefaultAgentConfigurationStore.load().avatar == "orange")
+            }
+        }
     }
 
     /// Legacy `manualSkillNames` keys must decode as ignored extra data —
@@ -95,6 +112,20 @@ struct DefaultAgentConfigurationStoreTests {
             from: Data(json.utf8)
         )
         #expect(decoded.manualToolNames == ["osaurus_status"])
+    }
+
+    @Test
+    func decode_legacyDisableTools_isIgnoredAndDropped() throws {
+        let json = #"{"disableTools": true, "systemPrompt": "legacy"}"#
+        let decoded = try JSONDecoder().decode(
+            DefaultAgentConfiguration.self,
+            from: Data(json.utf8)
+        )
+        #expect(decoded.systemPrompt == "legacy")
+
+        let encoded = try JSONEncoder().encode(decoded)
+        let encodedJSON = try #require(String(data: encoded, encoding: .utf8))
+        #expect(!encodedJSON.contains("disableTools"))
     }
 
 }

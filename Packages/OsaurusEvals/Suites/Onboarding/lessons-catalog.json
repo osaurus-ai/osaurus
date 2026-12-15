@@ -1,0 +1,12 @@
+{
+  "id": "onboarding.lessons-catalog",
+  "domain": "onboarding",
+  "label": "onboarding • every bundled lesson decodes, is reachable, and runs to completion against a fake app",
+  "query": "lessons_catalog",
+  "fixtures": {},
+  "expect": {
+    "onboarding": {
+      "check": "lessons_catalog"
+    }
+  }
+}

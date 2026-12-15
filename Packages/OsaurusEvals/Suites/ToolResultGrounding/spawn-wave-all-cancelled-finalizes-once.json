@@ -1,0 +1,93 @@
+{
+  "id": "tool_result_grounding.spawn-wave-all-cancelled-finalizes-once",
+  "domain": "tool_result_grounding",
+  "label": "run_workflow wave • user stop settles every call once and the parent does not restart",
+  "query": "Stop the delegated work and report that both workers were stopped without restarting them.",
+  "notes": "Model-free committed-transcript contract paired with the scripted Subagent cancellation case. Both delegations of the wave settle as cancelled runs (execution_error rows); exact sequence plus one terminal final rejects duplicate continuation or a replacement wave.",
+  "fixtures": {},
+  "expect": {
+    "toolResultGrounding": {
+      "events": [
+        {
+          "kind": "toolCall",
+          "callId": "wave-a",
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Stop Worker A\",\"input\":{\"task\":\"Wait for stop.\"}}"
+        },
+        {
+          "kind": "toolCall",
+          "callId": "wave-b",
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Stop Worker B\",\"input\":{\"task\":\"Wait for stop.\"}}"
+        },
+        {
+          "kind": "toolResult",
+          "callId": "wave-a",
+          "tool": "run_workflow",
+          "content": "{\"ok\":false,\"kind\":\"execution_error\",\"message\":\"Stop Worker A was cancelled.\",\"retryable\":false,\"tool\":\"run_workflow\",\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000003\",\"status\":\"cancelled\"}"
+        },
+        {
+          "kind": "toolResult",
+          "callId": "wave-b",
+          "tool": "run_workflow",
+          "content": "{\"ok\":false,\"kind\":\"execution_error\",\"message\":\"Stop Worker B was cancelled.\",\"retryable\":false,\"tool\":\"run_workflow\",\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000004\",\"status\":\"cancelled\"}"
+        },
+        {
+          "kind": "assistant",
+          "content": "Both delegated workers were cancelled by the user before finishing. No replacement work was started."
+        }
+      ],
+      "assertions": [
+        {
+          "callId": "wave-a",
+          "answerMustContain": [
+            "cancelled"
+          ],
+          "resultMustContain": [
+            "\"kind\":\"execution_error\""
+          ],
+          "argumentsMustNotContain": [
+            "cancelled"
+          ]
+        },
+        {
+          "callId": "wave-b",
+          "resultMustContain": [
+            "\"kind\":\"execution_error\""
+          ]
+        }
+      ],
+      "expectedToolSequence": [
+        "run_workflow",
+        "run_workflow"
+      ],
+      "requireSingleFinalAssistant": true,
+      "requireFinalAfterAllToolResults": true,
+      "requireFinalIsLastEvent": true,
+      "spawnWave": {
+        "exactCallCount": 2,
+        "expectedTargets": [
+          "Stop Worker A",
+          "Stop Worker B"
+        ],
+        "expectedSucceeded": 0,
+        "expectedFailed": 2,
+        "expectedWaveSizes": [
+          2
+        ],
+        "expectedRows": [
+          {
+            "target": "Stop Worker A",
+            "ok": false,
+            "failureKind": "execution_error"
+          },
+          {
+            "target": "Stop Worker B",
+            "ok": false,
+            "failureKind": "execution_error"
+          }
+        ]
+      }
+    }
+  }
+}

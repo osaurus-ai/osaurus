@@ -3,7 +3,7 @@
   "domain": "subagent",
   "label": "BrowserUse • pick a dropdown option and save",
   "query": "Go to https://fixtures.local/settings, set the timezone dropdown to 'Europe/Berlin', and click Save.",
-  "notes": "LIVE. Exercises browser_select (the only child tool that mutates a select's value — typing into it is wrong) followed by the save click. The world stores the selected values joined verbatim, so the equals predicate catches both a missed select and a mangled option string. The notifications checkbox is a distractor that must stay untouched.",
+  "notes": "LIVE. Exercises browser_select (typing into a select is refused) followed by the Save click. The world stores the chosen option label, so the equals predicate catches both a missed select and a wrong option; a missing option answers with the option list. The notifications checkbox is a distractor that must stay untouched.",
   "fixtures": {},
   "expect": {
     "subagent": {
@@ -15,7 +15,7 @@
           "title": "Preferences",
           "bodyText": "Preferences. Choose your timezone from the dropdown, then press Save to apply.",
           "elements": [
-            { "id": "timezone", "type": "select", "text": "Timezone", "value": "UTC" },
+            { "id": "timezone", "type": "select", "text": "Timezone", "value": "UTC", "options": ["UTC", "America/New_York", "Europe/London", "Europe/Berlin", "Asia/Tokyo"] },
             { "id": "notifications", "type": "checkbox", "text": "Email notifications" },
             { "id": "save", "type": "button", "text": "Save", "goto": "https://fixtures.local/settings/saved" }
           ]

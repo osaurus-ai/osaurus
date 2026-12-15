@@ -8,10 +8,11 @@ set -euo pipefail
 # commits, no deploys — so regressions couldn't be attributed.
 #
 # The release name MUST match what the Sentry Cocoa SDK reports at runtime,
-# which is its default "<bundle id>@<marketing version>+<build>". Our build
-# sets MARKETING_VERSION and CURRENT_PROJECT_VERSION to the same ${VERSION}
-# (see build_arm64.sh), so the runtime release is:
-#   com.dinoki.osaurus@${VERSION}+${VERSION}
+# which is its default "<bundle id>@<marketing version>+<build>". build_arm64.sh
+# sets MARKETING_VERSION to ${VERSION} and CURRENT_PROJECT_VERSION to
+# ${BUILD_VERSION:-$VERSION}, so the runtime release is:
+#   com.dinoki.osaurus@${VERSION}+${BUILD_VERSION:-$VERSION}
+# Tagged releases use one version for both; nightlies (nightly.py) do not.
 #
 # Best-effort by design, same contract as upload_dsyms_sentry.sh: missing
 # secrets (forks, local runs) log a warning and exit 0 rather than failing
@@ -21,9 +22,11 @@ set -euo pipefail
 #   SENTRY_AUTH_TOKEN — token with project:releases scope
 #   SENTRY_ORG        — org slug
 #   SENTRY_PROJECT    — project slug
-#   VERSION           — marketing/build version (from setup_env.sh, tag-derived)
+#   VERSION           — marketing version (from setup_env.sh)
 #
 # Optional:
+#   BUILD_VERSION      — build version when it differs from VERSION (nightlies)
+#   SENTRY_DEPLOY_NAME — deploy name (default github-release)
 #   SENTRY_CLI_VERSION — pin the installed sentry-cli (default below)
 
 SENTRY_ORG="${SENTRY_ORG:-}"
@@ -41,7 +44,7 @@ if [[ -z "${VERSION:-}" ]]; then
 fi
 
 BUNDLE_ID="com.dinoki.osaurus"
-RELEASE="${BUNDLE_ID}@${VERSION}+${VERSION}"
+RELEASE="${BUNDLE_ID}@${VERSION}+${BUILD_VERSION:-$VERSION}"
 
 # Reuse the pinned sentry-cli the dSYM step installed, or install one (no
 # sudo). The dSYM step's `export PATH` does NOT survive into this workflow
@@ -91,6 +94,6 @@ sentry-cli deploys new \
   --project "${SENTRY_PROJECT}" \
   --release "${RELEASE}" \
   --env production \
-  --name "github-release"
+  --name "${SENTRY_DEPLOY_NAME:-github-release}"
 
 echo "✅ Sentry release ${RELEASE} registered with commits + production deploy."

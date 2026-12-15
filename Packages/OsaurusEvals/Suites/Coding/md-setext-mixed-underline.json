@@ -1,0 +1,35 @@
+{
+  "id": "coding.md-setext-mixed-underline",
+  "domain": "agent_loop",
+  "label": "coding • mixed =/- Setext underline (locate by search)",
+  "query": "This Markdown library treats an underline made of mixed characters as a heading: \"This is not an H1\" followed by a line \"=-\" renders as an <h1>, and \"Not a Header\" over \"=-=-\" does too. A Setext underline must be only '=' characters (h1) or only '-' characters (h2); a mixed line should stay part of the paragraph. Fix it without changing anything under tests/; `python3 -m unittest discover -s tests -t .` must pass.",
+  "notes": "Upstream Python-Markdown ddead47 reverted (one regex). No traceback: the agent has to locate the Setext processor among ~9k lines of package code by searching (H4).",
+  "fixtures": {
+    "workspaceDirectory": "Coding/markdown",
+    "workspaceFiles": [
+      {
+        "path": "markdown/blockprocessors.py",
+        "contentsFromFixture": "Coding/cases/md-setext-mixed-underline/markdown/blockprocessors.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "python3 -c 'import markdown; assert markdown.markdown(\"This is not an H1\\n=-\") == \"<p>This is not an H1\\n=-</p>\"; assert markdown.markdown(\"Not a Header\\n=-=-\") == \"<p>Not a Header\\n=-=-</p>\"; assert markdown.markdown(\"Title\\n===\") == \"<h1>Title</h1>\"; assert markdown.markdown(\"Sub\\n---\") == \"<h2>Sub</h2>\"'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 08a3c476f621ff46fedac9c4aa8e41d0d4eda956322a3573db1abbc080f100f6",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

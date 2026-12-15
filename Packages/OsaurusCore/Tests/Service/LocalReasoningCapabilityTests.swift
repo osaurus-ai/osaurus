@@ -9,6 +9,168 @@ import Testing
 
 @Suite("LocalReasoningCapability template analysis")
 struct LocalReasoningCapabilityTests {
+    @Test("JANG native thinking declaration survives agent dispatch defaults")
+    func jangNativeThinkingDefault() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let template = """
+            {% if add_generation_prompt %}{{ '<|im_start|>assistant\\n' }}
+            {% if enable_thinking is false %}{{ '<think></think>' }}{% endif %}{% endif %}
+            """
+        try template.write(to: directory.appendingPathComponent("chat_template.jinja"), atomically: true, encoding: .utf8)
+        for enabled in [false, true] {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "chat": ["thinking": ["supported": true, "template_flag": "enable_thinking", "default": enabled]]
+            ])
+            try data.write(to: directory.appendingPathComponent("jang_config.json"))
+            let capability = LocalReasoningCapability.detect(at: directory)
+            #expect(capability.declaredDefaultThinkingOn == enabled)
+            #expect(capability.defaultThinkingOn == enabled)
+            for explicit: Bool? in [nil, false, true] {
+                #expect(AgentReasoningPolicy.defaultEnableThinking(
+                    isAgentOrToolRequest: true,
+                    explicitEnableThinking: explicit,
+                    explicitReasoningEffort: nil,
+                    modelOptions: [:],
+                    usesReasoningEffortControl: false,
+                    capability: capability
+                ) == explicit)
+            }
+        }
+        let generation = Data(#"{"default_chat_template_kwargs":{"enable_thinking":false}}"#.utf8)
+        try generation.write(to: directory.appendingPathComponent("generation_config.json"))
+        #expect(LocalReasoningCapability.detect(at: directory).declaredDefaultThinkingOn == false)
+    }
+
+    @Test("JANG thinking metadata must declare the supported native template flag")
+    func incompleteJangThinkingDeclaration() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try "{% if enable_thinking is false %}{{ '<think></think>' }}{% endif %}"
+            .write(to: directory.appendingPathComponent("chat_template.jinja"), atomically: true, encoding: .utf8)
+        for thinking: [String: Any] in [
+            ["supported": false, "template_flag": "enable_thinking", "default": true],
+            ["supported": true, "template_flag": "different_control", "default": true],
+            ["supported": true, "default": true],
+            ["supported": true, "template_flag": "enable_thinking"],
+        ] {
+            let data = try JSONSerialization.data(withJSONObject: ["chat": ["thinking": thinking]])
+            try data.write(to: directory.appendingPathComponent("jang_config.json"))
+            #expect(LocalReasoningCapability.detect(at: directory).declaredDefaultThinkingOn == nil)
+        }
+    }
+
+    @Test("Native omitted mode yields to an explicit publisher default without rewriting the template")
+    func nativeOmissionAndPublisherDefault() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let template = """
+            {% if add_generation_prompt %}{% if enable_thinking is defined %}
+            {% if enable_thinking is true %}{{ '<think>' }}
+            {% elif enable_thinking is false %}{{ '<think></think>' }}{% endif %}
+            {% endif %}{% endif %}
+            """
+        let templateURL = directory.appendingPathComponent("chat_template.jinja")
+        try template.write(to: templateURL, atomically: true, encoding: .utf8)
+        let omitted = LocalReasoningCapability.detect(at: directory)
+        #expect(omitted.preservesOmittedThinking)
+        #expect(omitted.declaredDefaultThinkingOn == nil)
+        for enabled in [false, true] {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "default_chat_template_kwargs": ["enable_thinking": enabled]
+            ])
+            try data.write(to: directory.appendingPathComponent("generation_config.json"))
+            let declared = LocalReasoningCapability.detect(at: directory)
+            #expect(!declared.preservesOmittedThinking)
+            #expect(declared.declaredDefaultThinkingOn == enabled)
+            #expect(declared.defaultThinkingOn == enabled)
+            #expect(try String(contentsOf: templateURL, encoding: .utf8) == template)
+        }
+    }
+
+    @Test("Explicit-only native tail preserves omission as a third mode")
+    func explicitOnlyNativeThinkingTail() {
+        let tail = """
+            {% if add_generation_prompt %}
+            {{ '<|im_start|>assistant\\n' }}
+            {% if enable_thinking is defined %}
+            {% if enable_thinking is false %}{{ '<think>\\n\\n</think>\\n\\n' }}
+            {% elif enable_thinking is true %}{{ '<think>\\n' }}{% endif %}
+            {% endif %}{% endif %}
+            """
+        #expect(LocalReasoningCapability.analyze(template: tail).preservesOmittedThinking)
+        #expect(
+            !LocalReasoningCapability.analyze(
+                template:
+                    tail.replacingOccurrences(
+                        of: "{% endif %}{% endif %}",
+                        with: "{% else %}{{ '<think>' }}{% endif %}{% endif %}"
+                    )
+            ).preservesOmittedThinking
+        )
+        #expect(
+            !LocalReasoningCapability.analyze(
+                template:
+                    "{% if add_generation_prompt %}{% if enable_thinking is defined and enable_thinking is false %}"
+                    + "{{ '<think></think>' }}{% else %}{{ '<think>' }}{% endif %}{% endif %}"
+            ).preservesOmittedThinking
+        )
+    }
+
+    @Test("MiniMax-M3.1: <mm:think> rail; thinking_mode makes it toggleable with Adaptive as the omitted mode")
+    func miniMaxM3ThinkingMode() {
+        // The M3.1 template's own lines (bundle chat_template.jinja, sha256 e8fa0fa5...).
+        let withMode = """
+            {%- set think_begin_token = '<mm:think>' -%}{%- set think_end_token = '</mm:think>' -%}
+            {%- if thinking_mode is defined and thinking_mode == "enabled" -%}{{- 'Current thinking mode: enabled.' }}
+            {%- elif thinking_mode is defined and thinking_mode == "disabled" -%}{{- 'Current thinking mode: disabled.' }}
+            {%- else -%}{{- 'Current thinking mode: adaptive.' }}{%- endif -%}
+            {%- if add_generation_prompt -%}{{- bos_token ~ 'ai' ~ '\n' }}
+            {%- if thinking_mode is defined and thinking_mode == "disabled" -%}{{- think_end_token }}
+            {%- elif thinking_mode is defined and thinking_mode == "enabled" -%}{{- think_begin_token }}{%- endif -%}{%- endif -%}
+            """
+        let capability = LocalReasoningCapability.analyze(template: withMode)
+        #expect(capability.supportsThinking)
+        #expect(capability.isToggleableThinking)
+        #expect(capability.preservesOmittedThinking)
+        // Untouched: no enable_thinking is sent, so the template's adaptive mode is what runs.
+        #expect(AgentReasoningPolicy.defaultEnableThinking(
+            isAgentOrToolRequest: true, explicitEnableThinking: nil, explicitReasoningEffort: nil,
+            modelOptions: [:], usesReasoningEffortControl: false, capability: capability) == nil)
+        // As first shipped (adaptive only): a reasoning channel, no toggle.
+        let adaptiveOnly = """
+            {%- set think_begin_token = '<mm:think>' -%}{{- 'Current thinking mode: adaptive.' }}
+            {%- if add_generation_prompt -%}{{- bos_token ~ 'ai' ~ '\n' }}{%- endif -%}
+            """
+        let shipped = LocalReasoningCapability.analyze(template: adaptiveOnly)
+        #expect(shipped.supportsThinking && !shipped.isToggleableThinking && !shipped.preservesOmittedThinking)
+    }
+
+    @Test("Ling-3.2-Air: is-not-defined normalization sets defaultThinkingOn truthfully")
+    func ling32AirNotDefinedThinkingDefault() {
+        let onTemplate = """
+            {%- if enable_thinking is not defined %}
+                {%- set enable_thinking = true %}
+            {%- endif %}
+            {%- if enable_thinking %}{{- '<think>' }}{%- else %}{{- '<think></think>' }}{%- endif %}
+            """
+        let onCap = LocalReasoningCapability.analyze(template: onTemplate)
+        #expect(onCap.supportsThinking)
+        #expect(onCap.hasEnableThinkingKwarg)
+        #expect(onCap.isToggleableThinking)
+        #expect(onCap.defaultThinkingOn)
+        #expect(!onCap.preservesOmittedThinking)
+
+        let offTemplate = onTemplate.replacingOccurrences(
+            of: "set enable_thinking = true", with: "set enable_thinking = false")
+        let offCap = LocalReasoningCapability.analyze(template: offTemplate)
+        #expect(offCap.isToggleableThinking)
+        #expect(!offCap.defaultThinkingOn)
+    }
+
     @Test("MiniMax-style template: injects <think>, has enable_thinking kwarg")
     func minimaxStyle() {
         let template = """
@@ -171,6 +333,172 @@ struct LocalReasoningCapabilityTests {
         #expect(!LocalReasoningCapability.detectDefaultThinkingOn(template.lowercased()))
     }
 
+    // MARK: - Raptor / Bailing V3 normalisation block
+
+    /// Raptor-v0.5-8B-A1B (Bailing V3 / Ling 3 template): the template
+    /// normalises `enable_thinking` into a `thinking_option` string and the
+    /// undefined-kwarg fallback (`elif thinking_option is not defined`) sets
+    /// it to `'on'`. No `default(...)` filter, no ternary, no `is false`
+    /// gate — the old detector fell through to OFF and the chip lied.
+    static let raptorTemplateExcerpt = """
+        {#- Bailing V3 chat template -#}
+        {#- Supports: thinking option, tool calling -#}
+
+        {#- ==================== thinking option normalization ==================== -#}
+        {%- if enable_thinking is defined %}
+        {%- if enable_thinking %}
+        {%- set thinking_option = 'on' %}
+        {%- else %}
+        {%- set thinking_option = 'off' %}
+        {%- endif %}
+        {%- elif thinking_option is not defined %}
+        {%- set thinking_option = 'on' %}
+        {%- endif %}
+
+        {#- ==================== preserved thinking  ==================== -#}
+        {% set preserved_thinking = true %}
+
+        {#- ==================== generation prompt ==================== -#}
+        {%- if add_generation_prompt %}
+            {{- '<role>ASSISTANT</role>' }}
+            {%- if thinking_option == 'on' %}
+                {{- '\n<think>' }}
+            {%- elif thinking_option == 'off' %}
+                {{- '\n<think></think>' }}
+            {%- endif %}
+        {%- endif %}
+        """
+
+    @Test("Raptor normalisation block: undefined kwarg ⇒ thinking_option='on' ⇒ defaults ON")
+    func raptorTemplateDefaultsThinkingOn() {
+        let cap = LocalReasoningCapability.analyze(template: Self.raptorTemplateExcerpt)
+        #expect(cap.supportsThinking)
+        #expect(cap.hasEnableThinkingKwarg)
+        #expect(cap.isToggleableThinking)
+        #expect(cap.defaultThinkingOn)
+        // Template-inferred: not a `generation_config` declaration.
+        #expect(cap.declaredDefaultThinkingOn == nil)
+    }
+
+    @Test("Normalisation block whose fallback sets 'off' ⇒ defaults OFF")
+    func normalisationFallbackOffDefaultsOff() {
+        let template = """
+            {%- if enable_thinking is defined %}
+            {%- if enable_thinking %}{%- set thinking_option = 'on' %}{%- else %}{%- set thinking_option = 'off' %}{%- endif %}
+            {%- else %}
+            {%- set thinking_option = 'off' %}
+            {%- endif %}
+            {%- if thinking_option == 'on' %}{{- '<think>' }}{%- else %}{{- '<think></think>' }}{%- endif %}
+            """
+        #expect(!LocalReasoningCapability.detectDefaultThinkingOn(template.lowercased()))
+    }
+
+    @Test("Fallback branch extraction skips the nested inner if/else")
+    func fallbackBranchExtractionIsDepthAware() {
+        let branch = LocalReasoningCapability.undefinedKwargFallbackBranch(
+            Self.raptorTemplateExcerpt.lowercased()
+        )
+        let text = branch ?? ""
+        #expect(branch != nil)
+        // The inner `{%- else %}` (which sets 'off') belongs to the nested
+        // `if enable_thinking` block and must NOT be mistaken for the
+        // fallback branch of the outer `is defined` block.
+        #expect(text.contains("set thinking_option = 'on'"))
+        #expect(!text.contains("'off'"))
+        #expect(LocalReasoningCapability.fallbackBranchTurnsThinkingOn(text) == true)
+    }
+
+    @Test("`is defined` guard with no fallback branch ⇒ no verdict (Qwen3 read guard)")
+    func isDefinedGuardWithoutFallbackYieldsNothing() {
+        let template = "{% if enable_thinking is defined %}{% set x = enable_thinking %}{% endif %}"
+        #expect(LocalReasoningCapability.undefinedKwargFallbackBranch(template.lowercased()) == nil)
+        // And the existing conventions are untouched: this template has no
+        // ON default signal, so it stays OFF.
+        #expect(!LocalReasoningCapability.detectDefaultThinkingOn(template.lowercased()))
+    }
+
+    /// Raptor's `jang_config.json` carries a TOP-LEVEL `reasoning` block
+    /// (no `chat.reasoning`, no `capabilities`) with `"default": "on"`.
+    /// `DeclaredReasoningEffort` already reads that block; the chip default
+    /// must read it too.
+    static let raptorJangConfigExcerpt = Data(
+        #"""
+        {
+          "chat": {
+            "sampling_defaults": {"temperature": 0.7, "top_p": 0.95, "top_k": 20},
+            "stop_token_ids": [156895],
+            "role_framing": {"style": "bailing_v3"}
+          },
+          "reasoning": {
+            "supported": true,
+            "parser": "bailing_v3",
+            "default": "on",
+            "think_in_template": true,
+            "enable_kwarg": "enable_thinking",
+            "off_is_prefilled_closed_block": true,
+            "off_prefill": "<think></think>",
+            "preserve_thinking_supported": true,
+            "preserve_thinking_default": true
+          },
+          "tools": {"supported": true, "parser": "bailing_v3_xml_arg"}
+        }
+        """#.utf8
+    )
+
+    @Test("jang_config top-level reasoning.default='on' ⇒ serving default ON")
+    func raptorJangConfigTopLevelDefaultOn() {
+        #expect(LocalReasoningCapability.jangConfigDefaultThinkingOn(data: Self.raptorJangConfigExcerpt) == true)
+        // The template-less fallback reads the same block.
+        let cap = LocalReasoningCapability.analyzeJangConfig(data: Self.raptorJangConfigExcerpt)
+        #expect(cap?.supportsThinking == true)
+        #expect(cap?.defaultThinkingOn == true)
+        #expect(cap?.hasEnableThinkingKwarg == false, "the kwarg flag stays template-driven")
+    }
+
+    @Test("jang_config top-level reasoning.default='off' ⇒ serving default OFF")
+    func jangConfigTopLevelDefaultOff() {
+        let data = Data(#"{"reasoning": {"supported": true, "default": "off"}}"#.utf8)
+        #expect(LocalReasoningCapability.jangConfigDefaultThinkingOn(data: data) == false)
+    }
+
+    @Test("jang_config top-level reasoning without a default key ⇒ nil (template decides)")
+    func jangConfigTopLevelWithoutDefaultIsNil() {
+        let data = Data(#"{"reasoning": {"supported": true, "parser": "bailing_v3"}}"#.utf8)
+        #expect(LocalReasoningCapability.jangConfigDefaultThinkingOn(data: data) == nil)
+    }
+
+    @Test("jang_config legacy chat.reasoning default_mode still read")
+    func jangConfigLegacyChatReasoningDefaultStillRead() {
+        let data = Data(
+            #"{"chat": {"reasoning": {"supported": true, "default_mode": "chat"}}}"#.utf8
+        )
+        #expect(LocalReasoningCapability.jangConfigDefaultThinkingOn(data: data) == false)
+    }
+
+    /// End to end on disk: a Raptor-shaped bundle directory (template +
+    /// jang_config, no generation_config declaration) resolves to a
+    /// toggleable capability whose default is ON, and the ON default is
+    /// presentation metadata only — `declaredDefaultThinkingOn` stays nil so
+    /// request construction keeps sending nothing until the user chooses.
+    @Test("Raptor-shaped bundle directory ⇒ toggleable, default ON, nothing declared")
+    func raptorShapedBundleDirectoryDefaultsOn() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raptor-shaped-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Self.raptorTemplateExcerpt.write(
+            to: dir.appendingPathComponent("chat_template.jinja"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try Self.raptorJangConfigExcerpt.write(to: dir.appendingPathComponent("jang_config.json"))
+
+        let cap = LocalReasoningCapability.detect(at: dir)
+        #expect(cap.isToggleableThinking)
+        #expect(cap.defaultThinkingOn)
+        #expect(cap.declaredDefaultThinkingOn == nil)
+    }
+
     // MARK: - jang_config.json chat.reasoning fallback (DSV4-class bundles)
 
     /// DSV4-Flash ships NO chat_template in tokenizer_config.json — the
@@ -283,6 +611,65 @@ struct LocalReasoningCapabilityTests {
         #expect(LocalReasoningCapability.analyzeJangConfig(data: data) == nil)
     }
 
+    // MARK: - Generic bundle capability declaration
+
+    @Test("Muse-style capabilities declare a channel without inventing a toggle")
+    func declaredMuseReasoningChannel() {
+        let data = Data(
+            #"""
+            {
+              "model_type": "muse_glimmer",
+              "capabilities": {
+                "supports_thinking": true,
+                "reasoning_parser": "muse_glimmer",
+                "reasoning_control": "reasoning_strength"
+              }
+            }
+            """#.utf8
+        )
+        let cap = LocalReasoningCapability.analyzeDeclaredCapabilities(data: data)
+        #expect(cap?.supportsThinking == true)
+        #expect(cap?.hasEnableThinkingKwarg == false)
+        #expect(cap?.isToggleableThinking == false)
+        #expect(cap?.templateInjectsThinkTag == false)
+        #expect(cap?.declaredDefaultThinkingOn == nil)
+    }
+
+    @Test("A declared channel supplements template analysis only")
+    func declaredChannelMergesWithoutFabricatingTemplateMechanics() throws {
+        let template = LocalReasoningCapability.analyze(
+            template: "Reasoning strength: {{ reasoning_strength | default('high') }}"
+        )
+        let declared = try #require(
+            LocalReasoningCapability.analyzeDeclaredCapabilities(
+                data: Data(#"{"capabilities":{"supports_thinking":true}}"#.utf8)
+            )
+        )
+        let merged = LocalReasoningCapability.merge(
+            templateCapability: template,
+            declaredCapability: declared
+        )
+        #expect(merged.supportsThinking)
+        #expect(!merged.hasEnableThinkingKwarg)
+        #expect(!merged.templateInjectsThinkTag)
+        #expect(!merged.isToggleableThinking)
+        #expect(merged.declaredDefaultThinkingOn == nil)
+    }
+
+    @Test("Missing or false supports_thinking is not a capability declaration")
+    func absentDeclaredReasoningChannel() {
+        #expect(
+            LocalReasoningCapability.analyzeDeclaredCapabilities(
+                data: Data(#"{"capabilities":{"supports_thinking":false}}"#.utf8)
+            ) == nil
+        )
+        #expect(
+            LocalReasoningCapability.analyzeDeclaredCapabilities(
+                data: Data(#"{"capabilities":{"reasoning_parser":"muse_glimmer"}}"#.utf8)
+            ) == nil
+        )
+    }
+
     // MARK: - Filesystem integration
 
     /// End-to-end: scratch directory with NO chat template but WITH a
@@ -328,6 +715,31 @@ struct LocalReasoningCapabilityTests {
         defer { try? FileManager.default.removeItem(at: tmp) }
 
         #expect(LocalReasoningCapability.readJangConfigReasoning(at: tmp) == nil)
+    }
+
+    @Test("Filesystem: config capabilities surface a non-toggle reasoning channel")
+    func filesystemDeclaredReasoningCapability() throws {
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent(
+                "osaurus-reasoning-declared-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        try FileManager.default.createDirectory(
+            at: tmp,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        try #"{"capabilities":{"supports_thinking":true,"reasoning_parser":"muse_glimmer"}}"#
+            .write(
+                to: tmp.appendingPathComponent("config.json"),
+                atomically: true,
+                encoding: .utf8
+            )
+
+        let cap = LocalReasoningCapability.readDeclaredReasoningCapability(at: tmp)
+        #expect(cap?.supportsThinking == true)
+        #expect(cap?.isToggleableThinking == false)
     }
 
     @Test("Filesystem: VLM chat_template.json sidecar wins when tokenizer_config is text-only")

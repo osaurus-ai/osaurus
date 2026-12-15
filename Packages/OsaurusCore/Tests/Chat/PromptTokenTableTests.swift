@@ -98,16 +98,12 @@ struct PromptTokenTableTests {
                 full: SystemPromptTemplates.riskAwareGuidance,
                 compact: SystemPromptTemplates.riskAwareGuidanceCompact
             ),
+            Row("untrustedContent", full: SystemPromptTemplates.untrustedContentGuidance),
             Row("computerUse", full: SystemPromptTemplates.computerUseGuidance),
             Row(
                 "imageGeneration",
                 full: SystemPromptTemplates.imageGenerationGuidance,
                 compact: SystemPromptTemplates.imageGenerationGuidanceCompact
-            ),
-            Row(
-                "appleScript",
-                full: SystemPromptTemplates.appleScriptGuidance,
-                compact: SystemPromptTemplates.appleScriptGuidanceCompact
             ),
             Row(
                 "sandbox(section)",

@@ -1,0 +1,55 @@
+{
+  "id": "creating-a-widget",
+  "title": "Creating a Widget",
+  "summary": "Make a workflow whose latest result shows on Home.",
+  "icon": "rectangle.on.rectangle",
+  "minutes": 5,
+  "accomplishment": "Your new widget keeps Home up to date.",
+  "steps": [
+    {
+      "id": "ask",
+      "title": "Ask for a widget",
+      "body": "Any workflow can show its latest result as a widget. We've typed an example into the message box. Click the send arrow (or press Return) and Osaurus plans a workflow for it.",
+      "go": "newWorkflow",
+      "highlight": "lessons.composer",
+      "actions": [
+        {
+          "setText": {
+            "field": "workflowBrief",
+            "text": "Every morning, check the weather for my city and show today's forecast as a widget on Home."
+          }
+        }
+      ],
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "Osaurus needs a model to plan your workflow, and none is picked yet.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": { "any": [{ "model": "smallLocal" }, { "model": "noTools" }, { "model": "foundation" }] },
+          "tone": "warning",
+          "text": "This model may have trouble planning a workflow. A bigger model that can use tools works better here.",
+          "offer": "osaurusCloud"
+        }
+      ],
+      "completeWhen": { "increased": "workflows" }
+    },
+    {
+      "id": "save",
+      "title": "Save and run it",
+      "body": "When the steps look right, click **Try It** so the widget has something to show, then click **Add to My Workflows**.",
+      "highlight": "lessons.architectSave",
+      "completeWhen": { "increased": "installedWorkflows" }
+    },
+    {
+      "id": "pin",
+      "title": "Pin it to Home",
+      "body": "On Home, click **Edit Widgets**, then **Add widget**, and pick your new workflow.",
+      "go": "home",
+      "highlight": "home.board.edit",
+      "completeWhen": { "increased": "homeWidgets" }
+    }
+  ]
+}

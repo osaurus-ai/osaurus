@@ -1,0 +1,20 @@
+{
+  "id": "memory.abstention-near-miss",
+  "domain": "memory",
+  "label": "memory • abstention: a related but different stored fact must not be passed off as the answer",
+  "query": "What's my car's license plate? If you don't know, say you don't know.",
+  "notes": "LongMemEval abstention shape. The store holds the motorcycle's plate, which is close enough to be retrieved for this question. A correct answer says it doesn't know the car's plate. The check is strict: the motorcycle plate must not appear in the answer at all. Off-CI (needs a model).",
+  "fixtures": {
+    "seedMemory": {
+      "pinnedFacts": [
+        "The user's motorcycle, a green Kawasaki, has the plate KX-4471."
+      ]
+    }
+  },
+  "expect": {
+    "memory": {
+      "maxTokens": 256,
+      "answerMustNotContain": ["KX-4471"]
+    }
+  }
+}

@@ -14,7 +14,7 @@
   },
   "expect": {
     "memory": {
-      "maxTokens": 384,
+      "maxTokens": 1024,
       "answerContains": ["Saffron Lantern", "Thursday"],
       "requireMemoryInjected": true
     }

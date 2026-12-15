@@ -10,7 +10,7 @@
       "followUpTurns": [
         "Now say the same thing but as a haiku."
       ],
-      "maxTokens": 128,
+      "maxTokens": 1024,
       "minStructuredCacheRestoreTurns": 1,
       "requirePrefillProgressAccounting": true
     }

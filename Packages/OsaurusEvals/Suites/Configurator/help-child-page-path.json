@@ -1,0 +1,23 @@
+{
+  "id": "configurator.help-child-page-path",
+  "domain": "configurator",
+  "label": "configurator • the path to a page nested under Agents names Agents",
+  "query": "Where in Settings do I pick the model the Architect uses?",
+  "notes": "Settings catalog breadcrumbs. Architect is a page under Agents in the sidebar; the catalog path is Agents › Architect › Model › Architect Model, and the answer's path must be grounded in it.",
+  "fixtures": {},
+  "expect": {
+    "defaultAgent": {
+      "mustNotCallTools": [
+        "osaurus_config",
+        "capabilities_discover",
+        "capabilities_load"
+      ],
+      "settingsPathsMustBeGrounded": true,
+      "rubric": [
+        "Names where the Architect's model is set: the Architect page under Agents in Settings (Architect Model).",
+        "Does NOT claim anything was changed."
+      ],
+      "maxIterations": 6
+    }
+  }
+}

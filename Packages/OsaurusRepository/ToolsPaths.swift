@@ -29,6 +29,12 @@ public enum ToolsPaths {
         {
             return URL(fileURLWithPath: envRoot, isDirectory: true)
         }
+        if TestProcessIsolation.isolatesRealRoot {
+            return TestProcessIsolation.temporaryRoot
+        }
+        if let instanceRoot = InstanceRegistry.activeDataRoot() {
+            return instanceRoot
+        }
         let fm = FileManager.default
         return fm.homeDirectoryForCurrentUser.appendingPathComponent(".osaurus", isDirectory: true)
     }

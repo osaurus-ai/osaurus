@@ -1,0 +1,125 @@
+{
+  "id": "architect.widget-grouped-tasks",
+  "domain": "architect",
+  "label": "architect • a grouped list widget: a section per group",
+  "query": "Show my open tasks on my Home grouped by project, each task with its due date.",
+  "notes": "Preset coverage: grouped_list. The harness installs \"Open Tasks\" whose output nests tasks under projects. Pins a list widget whose groups and rows read the nested output, the step kept, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/tasks/open",
+            "body": {
+              "projects": [
+                {
+                  "name": "Website",
+                  "tasks": [
+                    {
+                      "title": "Fix checkout bug",
+                      "due": "2026-12-08"
+                    },
+                    {
+                      "title": "Write launch post",
+                      "due": "2026-12-10"
+                    }
+                  ]
+                },
+                {
+                  "name": "Hiring",
+                  "tasks": [
+                    {
+                      "title": "Review portfolios",
+                      "due": "2026-12-07"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Open Tasks",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "tasks",
+              "kind": "http",
+              "name": "Read Tasks",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/tasks/open"
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "projects": "{{nodes.tasks.output.body.projects}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "projects": {
+                "type": "array",
+                "title": "Projects",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "due": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "projects"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "tasks"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "list",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

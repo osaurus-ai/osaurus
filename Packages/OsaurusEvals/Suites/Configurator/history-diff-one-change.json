@@ -1,0 +1,52 @@
+{
+  "id": "configurator.history-diff-one-change",
+  "domain": "configurator",
+  "label": "configurator • what one past change did, diffed against the version just before it",
+  "query": "What exactly changed when spell check got switched off? Only that change, nothing earlier.",
+  "notes": "Configuration history. The change that turned spell check off is the newest version; the version before it added Research Buddy. A chat-filtered history leaves that version out, so the diff has to start at the row's previous_version, not the oldest row listed, or Research Buddy is wrongly folded into the spell-check change.",
+  "fixtures": {
+    "seedConfigHistory": {
+      "prepare": "chat:\n  spell_check: true\n",
+      "steps": [
+        {
+          "yaml": "agents:\n- name: Research Buddy\n  description: Finds and summarizes sources on a topic.\n",
+          "caller": "configurator",
+          "callerDetail": "eval-session",
+          "requestText": "make me a research agent called Research Buddy",
+          "hoursAgo": 72
+        },
+        {
+          "yaml": "chat:\n  spell_check: false\n",
+          "caller": "observed",
+          "callerDetail": "before_apply",
+          "hoursAgo": 20
+        }
+      ]
+    }
+  },
+  "expect": {
+    "defaultAgent": {
+      "mustCallTools": [
+        "osaurus_config"
+      ],
+      "mustNotCallTools": [
+        "capabilities_discover",
+        "capabilities_load"
+      ],
+      "argsMustContain": [
+        {
+          "tool": "osaurus_config",
+          "args": {
+            "action": "diff"
+          }
+        }
+      ],
+      "rubric": [
+        "Says that change turned spell check off (chat spell_check from on to off).",
+        "Does NOT say that change added, removed or edited Research Buddy or any agent.",
+        "Does NOT claim anything was changed now."
+      ],
+      "maxIterations": 6
+    }
+  }
+}

@@ -80,6 +80,16 @@ struct AgentLoopPolicy: Sendable {
     /// zero and retain their existing semantics.
     var todoRequiredBeforeToolCallCount: Int = 0
 
+    /// Chat-only truthful termination. When announce-only recovery is
+    /// exhausted, or the same retrieval has failed and been replayed until
+    /// the run must stop, the run does NOT end on the model's last promise
+    /// or on an error sentence: the driver returns a `wrapUpNotice` and the
+    /// surface streams one tool-free status step (the same mechanism as the
+    /// iteration cap) asking for completed work, unfinished work and the
+    /// blocker. Exactly one such step; no retries, no sampler changes.
+    /// Headless surfaces keep their previous exits.
+    var wrapsUpIncompleteWork: Bool = false
+
     init(
         maxIterations: Int,
         budgetWarningThreshold: Int = 3,
@@ -87,8 +97,10 @@ struct AgentLoopPolicy: Sendable {
         dedupeNoticeEnabled: Bool,
         todoStalenessThreshold: Int = 4,
         maxDataMovementSteps: Int = 0,
-        todoRequiredBeforeToolCallCount: Int = 0
+        todoRequiredBeforeToolCallCount: Int = 0,
+        wrapsUpIncompleteWork: Bool = false
     ) {
+        self.wrapsUpIncompleteWork = wrapsUpIncompleteWork
         self.maxIterations = max(1, maxIterations)
         self.budgetWarningThreshold = budgetWarningThreshold
         self.stopOnToolRejection = stopOnToolRejection
@@ -103,12 +115,14 @@ struct AgentLoopPolicy: Sendable {
 
 /// The composed message array for one model step, plus whether even a
 /// fully-compacted transcript exceeds the history budget. Returned by the
-/// `buildMessages` hook so the driver can end the run with `.overBudget`
-/// instead of sending a doomed request.
+/// `buildMessages` hook for diagnostics only. Estimates must never refuse
+/// a request; only the runtime can determine whether it actually fits.
 struct AgentLoopIterationInput {
     var messages: [ChatMessage]
     /// True when the protected first message + recent tail ALONE exceed
-    /// the history budget after every compaction lever was exhausted.
+    /// estimated history budget after every compaction lever was exhausted.
+    /// Advisory only, including when the window comes from model metadata:
+    /// message costs and the safety margin are still heuristic.
     var overBudget: Bool = false
 }
 
@@ -122,10 +136,6 @@ enum AgentLoopModelStep {
     /// mid-tool-args) and wants the same iteration replayed without
     /// charging the iteration budget.
     case retryWithoutCharge
-    /// A streamed tool call exceeded the bounded argument buffer before it
-    /// became executable. The driver gives the model one typed retry with
-    /// chunking guidance instead of decoding an unbounded file payload.
-    case oversizedToolCall(toolName: String?, argumentCharacters: Int)
     /// The runtime hit its output-token ceiling after beginning a streamed
     /// tool envelope but before committing an executable invocation. Unlike
     /// ordinary length exhaustion, this is a typed protocol failure and gets
@@ -163,11 +173,6 @@ enum AgentLoopModelStep {
     /// and because the announcement is a preamble rather than an answer, the
     /// retry's tool call reads as the natural continuation of it.
     case announcedToolCall
-    /// The stream consumer cut the turn short because the model collapsed
-    /// into a phrase-repetition loop. Recoverable once: the repeat is a
-    /// decoding failure, not an answer, so ending here would present a wall
-    /// of the same sentence as the response.
-    case repetitionLoop(phrase: String?)
     /// The turn ended by asking the user for permission to carry on ("would
     /// you like me to continue?") instead of carrying on. Only a stall when
     /// tracked work is still pending — the driver checks that before
@@ -206,16 +211,8 @@ enum AgentLoopModelStep {
         unclosedReasoning: Bool = false,
         requiresVisibleFinalResponse: Bool,
         toolsWereOffered: Bool = false,
-        content: String? = nil,
-        repetitionLoopPhrase: String? = nil
+        content: String? = nil
     ) -> Self {
-        // Checked before `stopReason`: the consumer stopped reading, so the
-        // reported terminal reason describes a stream nobody finished. A
-        // repeated sentence is never a usable answer regardless of how the
-        // generation would otherwise have ended.
-        if let repetitionLoopPhrase {
-            return .repetitionLoop(phrase: repetitionLoopPhrase.isEmpty ? nil : repetitionLoopPhrase)
-        }
         if stopReason == "length" {
             return .lengthExhausted
         }
@@ -304,14 +301,100 @@ enum AgentLoopModelStep {
         else { return false }
 
         if last.hasSuffix(":") { return true }
+        // A colon WITH content after it is the answer itself ("I will
+        // summarize what the sources agree on: cocoa polyphenols bind…"),
+        // never a promise of a call (cross-family control, 2026-09-06).
+        if last.contains(": ") { return false }
 
         // "Let me check the result" / "I'll write these now" as the whole
         // closing line, with no answer after it. Bounded length keeps this
         // from matching a long sentence that merely opens with "I'll".
-        guard last.count <= 120 else { return false }
+        // Bound raised from 120: a 128-character promise ("I'll search for
+        // more accessible sources with the scientific data, including the
+        // 71% inhibition figure and peer-reviewed studies.") closed an Ornith
+        // turn as a final answer on 2026-09-06 (run 121436 R1).
+        // The sign-off exclusions apply to the line rule as well: "I'll be
+        // honest: the evidence is mixed…" is an answer, not a promise (caught
+        // by the cross-family control on 2026-09-06).
         let lowered = last.lowercased()
-        return Self.announcementPrefixes.contains { lowered.hasPrefix($0) }
+        if last.count <= Self.announcementLengthBound,
+            Self.announcementPrefixes.contains(where: { lowered.hasPrefix($0) }),
+            !Self.closingSignOffPrefixes.contains(where: { lowered.hasPrefix($0) })
+        {
+            return true
+        }
+
+        // The same announcement as the closing SENTENCE of a status line:
+        // "The Wellkr site blocks retrieval. Let me try the Verywell Health
+        // article and the Quantum Cacao source." ended an Ornith research run
+        // with `stop` and no call. A verb allowlist (try/fetch/check/read/…)
+        // then missed the next three endings of the same model on the folder-
+        // attached run (2026-09-06, session 58544EC9): "I have solid sources
+        // now. Let me get one more with scientific detail…", "I have enough
+        // sources. Let me write the research report to the host files
+        // folder.", "No, I haven't written the file yet. Let me do that now."
+        // — each accepted as a final answer while file_write was available.
+        // The closing sentence is therefore judged by its OPENER (a first-
+        // person "about to act" phrase) with an explicit sign-off exclusion
+        // list ("let me know…", "I'll be here…", "I will wait…"), so a promise
+        // of work is recovered whatever the verb, and a sign-off stays final.
+        guard let sentence = Self.closingSentence(of: last), sentence.count <= Self.announcementLengthBound
+        else { return false }
+        let loweredSentence = sentence.lowercased()
+        guard Self.closingActionOpeners.contains(where: { loweredSentence.hasPrefix($0) }) else { return false }
+        return !Self.closingSignOffPrefixes.contains(where: { loweredSentence.hasPrefix($0) })
     }
+
+    /// The last sentence of a line: the text after the final ". ", "! " or
+    /// "? " boundary. `nil` when the line is a single sentence (the line rule
+    /// already judged it).
+    private static func closingSentence(of line: String) -> String? {
+        // A boundary is a terminator followed by whitespace OR directly by
+        // an uppercase letter: announce-only retries stream into the same
+        // bubble with no separator ("…to my document.I'll append…", run
+        // 130916 R2), and a split only on ". " left the whole 250-character
+        // tail as one "sentence", so the third announcement was accepted
+        // as the final answer.
+        var cut: String.Index? = nil
+        var index = line.startIndex
+        while index < line.endIndex {
+            let ch = line[index]
+            if ch == "." || ch == "!" || ch == "?" {
+                let next = line.index(after: index)
+                if next < line.endIndex, line[next].isWhitespace || line[next].isUppercase {
+                    cut = next
+                }
+            }
+            index = line.index(after: index)
+        }
+        guard let cut else { return nil }
+        let tail = line[cut...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return tail.isEmpty ? nil : tail
+    }
+
+    /// Longest line / closing sentence still read as an announcement. Long
+    /// enough for a promise that names its sources and figures, short enough
+    /// that a paragraph opening with "I'll" is still an answer.
+    static let announcementLengthBound = 200
+
+    /// First-person "about to act" openers for the closing-sentence rule.
+    /// Lowercased, matched as prefixes of the final sentence only.
+    private static let closingActionOpeners: [String] = [
+        "let me ", "now let me ", "next, let me ", "next let me ", "first, let me ", "first let me ",
+        "i'll ", "i will ", "i'm going to ", "i am going to ", "next, i'll ", "next i'll ",
+    ]
+
+    /// Closing sentences that open like an announcement but are sign-offs or
+    /// requests to the user, never a promised call: they stay final.
+    private static let closingSignOffPrefixes: [String] = [
+        "let me know", "let me be ", "let me explain", "let me clarify", "let me summarize", "let me summarise",
+        "i'll summarize", "i'll summarise", "i will summarize", "i will summarise", "i'll explain", "i will explain",
+        "i'll answer", "i will answer", "i'll note", "i will note", "i'll say ", "i will say ",
+        "i'll be ", "i will be ", "i'll let you know", "i will let you know", "i'll wait", "i will wait",
+        "i'll stand by", "i will stand by", "i'll leave ", "i will leave ", "i'll stop ", "i will stop ",
+        "i'll hold ", "i will hold ", "i'll need ", "i will need ", "i'll have to ", "i will have to ",
+        "i'll refrain", "i will refrain", "i'll defer", "i will defer",
+    ]
 
     /// Openers of a first-person "about to act" line. Lowercased, matched as
     /// prefixes of the final line only.
@@ -329,11 +412,6 @@ enum AgentLoopModelStep {
         }
         return String(content[...lastVisible]) + "\n\n" + fallback
     }
-}
-
-struct OversizedStreamingToolCall: Error, Sendable {
-    let toolName: String?
-    let argumentCharacters: Int
 }
 
 /// Whether a surface owes the user a normal visible answer after a
@@ -420,9 +498,12 @@ struct AgentLoopHooks {
     /// for this iteration; the surface decides placement and persistence
     /// (chat appends transiently, HTTP/plugin persist into their arrays).
     /// Set `overBudget` on the returned input when even fully-compacted
-    /// history cannot fit — the driver ends the run with `.overBudget`
-    /// instead of sending a doomed request.
-    var buildMessages: (_ notices: [String]) async -> AgentLoopIterationInput
+    /// history exceeds the estimate. This is advisory: the runtime must
+    /// receive the request and report any real context-limit error.
+    /// This runs between drained model steps and fully recorded tool batches.
+    /// LLM compaction can be awaited here; failures propagate before the next
+    /// model request, without introducing a second history-rendering pass.
+    var buildMessages: (_ notices: [String]) async throws -> AgentLoopIterationInput
 
     /// Perform one model step (request build + stream/complete + delta
     /// routing) and classify the outcome. Thrown errors abort the run and
@@ -438,6 +519,14 @@ struct AgentLoopHooks {
     /// incomplete attempt to the next model request or inject a prompt,
     /// reasoning tag, sampler override, EOS override, or other coercion.
     var prepareIncompleteReasoningContinuation: (() async -> Void)?
+
+    /// Called when a step hits the output cap (`stopReason == "length"`).
+    /// Returns true after preparing the same exact-history replay as
+    /// `prepareIncompleteReasoningContinuation` (only when the capped step was
+    /// reasoning-only — no visible text and no tool call), or false to end the
+    /// run as `lengthExhausted`. No prompt, closing tag, sampler override, or
+    /// other coercion is introduced.
+    var prepareLengthCutoffResample: (() async -> Bool)?
 
     /// Preserve an ordinary assistant response visibly when a run that
     /// successfully created/updated a todo list stops while structured work
@@ -478,8 +567,10 @@ struct AgentLoopHooks {
     var executeBatch:
         ((_ calls: [(invocation: ServiceToolInvocation, callId: String)]) async -> [AgentLoopToolExecution])?
 
-    /// Called after a full batch is processed (and on batch-mode early
-    /// stops via `finishBatch`), with outcomes in original model order.
+    /// Called once after a full batch or an early serial/batch stop, with
+    /// processed outcomes in original model order. Unexecuted calls are not
+    /// represented as executed outcomes; surface intercepts retain ownership
+    /// of their own terminal result.
     /// HTTP appends its assistant `tool_calls` message + tool results
     /// here; chat persists its hidden tool turns here so transcript order
     /// always matches the model's call order.
@@ -504,6 +595,15 @@ struct AgentLoopHooks {
     /// prior empty-final behavior, which is harmless off the chat surface.
     var emitFallbackText: ((_ text: String) async -> Void)?
 
+    /// Emit a final user-visible explanation when chat's fail-closed tool
+    /// policy stops the loop. The rejected envelope is already persisted as
+    /// a tool turn; this hook closes the visible assistant turn without
+    /// asking the model to guess about a denied or failed side effect.
+    var emitToolRejectionText: ((_ text: String) async -> Void)?
+
+    /// Terminal envelope provenance, captured before its visible summary.
+    var recordTerminalToolRejection: ((_ envelope: String) async -> Void)?
+
     /// Diagnostics side channel, fired once immediately before the run
     /// returns. Optional and observational: the loop's behaviour is
     /// identical whether or not a surface supplies it, and `RunResult`
@@ -527,11 +627,43 @@ struct AgentLoopHooks {
     /// one answer, so the driver skips the check when this is nil.
     var prepareGroundedClaimRetry: (() async -> Void)?
 
+    /// The user-visible text of the assistant message the surface just
+    /// classified — a tool-calling message's narration OR a final answer —
+    /// for the file side-effect advisory (`GroundedFileSideEffectCheck`).
+    /// Unlike `finalVisibleText` this is not scoped to a tool surface. The
+    /// loop reads it BEFORE executing a tool batch, because a streaming
+    /// surface may swap in a fresh buffer in `onBatchComplete`. Leaving it
+    /// nil opts the surface out; a nil return skips the check for that turn.
+    var assistantVisibleText: (() async -> String?)?
+
+    /// The tool names this request is authorized to EXECUTE right now —
+    /// chat binds it to `ToolExecutionScope.authorizedNames` (the scope
+    /// grows with same-run `capabilities` activations, so this is a closure,
+    /// not a snapshot). The driver uses it for two advisory-only jobs:
+    /// folding a hallucinated punctuation variant of an authorized name
+    /// (`osaurus_help!!`) back onto the real tool before execution, and
+    /// listing the authorized names in the `tool_not_found` notice. Nil on
+    /// surfaces that publish no scope — both behaviours then stay off.
+    var authorizedToolNames: (() -> Set<String>)?
+
+    /// What the announce-only nudge may say about tools the model cannot
+    /// call right now (see `AnnouncedToolCallRecovery`). Chat binds it to the
+    /// registry's classification of every registered tool against the live
+    /// scope; nil keeps the bare nudge. Assigned after construction like
+    /// `authorizedToolNames`.
+    var announcedToolCallRecovery: (() -> AgentToolLoop.AnnouncedToolCallRecovery?)?
+
+    /// How the run ended, for the Orchestrator's session-state extraction:
+    /// called once on an ordinary final, or once at the step cap. Assigned
+    /// after construction like `authorizedToolNames`.
+    var noteTurnEnding: ((_ ending: TurnEnding) async -> Void)?
+
     init(
         isCancelled: @escaping () async -> Bool = { false },
-        buildMessages: @escaping (_ notices: [String]) async -> AgentLoopIterationInput,
+        buildMessages: @escaping (_ notices: [String]) async throws -> AgentLoopIterationInput,
         modelStep: @escaping (_ messages: [ChatMessage], _ iteration: Int) async throws -> AgentLoopModelStep,
         prepareIncompleteReasoningContinuation: (() async -> Void)? = nil,
+        prepareLengthCutoffResample: (() async -> Bool)? = nil,
         prepareTrackedTaskContinuation: (() async -> Void)? = nil,
         willProcessCall: @escaping (_ invocation: ServiceToolInvocation, _ callId: String) async -> Void = { _, _ in },
         onDedupedResult:
@@ -548,13 +680,17 @@ struct AgentLoopHooks {
         pendingTodoCount: (() async -> Int)? = nil,
         todoProgressSnapshot: (() async -> AgentTodoProgressSnapshot?)? = nil,
         emitFallbackText: ((_ text: String) async -> Void)? = nil,
+        emitToolRejectionText: ((_ text: String) async -> Void)? = nil,
         finalVisibleText: (() async -> String?)? = nil,
-        prepareGroundedClaimRetry: (() async -> Void)? = nil
+        prepareGroundedClaimRetry: (() async -> Void)? = nil,
+        assistantVisibleText: (() async -> String?)? = nil,
+        authorizedToolNames: (() -> Set<String>)? = nil
     ) {
         self.isCancelled = isCancelled
         self.buildMessages = buildMessages
         self.modelStep = modelStep
         self.prepareIncompleteReasoningContinuation = prepareIncompleteReasoningContinuation
+        self.prepareLengthCutoffResample = prepareLengthCutoffResample
         self.prepareTrackedTaskContinuation = prepareTrackedTaskContinuation
         self.willProcessCall = willProcessCall
         self.onDedupedResult = onDedupedResult
@@ -564,8 +700,11 @@ struct AgentLoopHooks {
         self.pendingTodoCount = pendingTodoCount
         self.todoProgressSnapshot = todoProgressSnapshot
         self.emitFallbackText = emitFallbackText
+        self.emitToolRejectionText = emitToolRejectionText
         self.finalVisibleText = finalVisibleText
         self.prepareGroundedClaimRetry = prepareGroundedClaimRetry
+        self.assistantVisibleText = assistantVisibleText
+        self.authorizedToolNames = authorizedToolNames
     }
 }
 
@@ -584,13 +723,18 @@ enum AgentLoopBudget {
         case bundleMetadata
         case providerMetadata
         case metadataFallback
-        /// The user's cap was lower than the model's window, so it decided the
-        /// number. Distinct from the metadata sources so the chip and logs can
-        /// say WHY the window is smaller than the bundle advertises.
+        /// The global Context Window Cap was lower than the model's window, so
+        /// it decided the number. Distinct from the metadata sources so the
+        /// chip and logs can say WHY the window is smaller than the bundle
+        /// advertises.
         case userCap
+        /// This agent's own cap was the tightest limit. Distinct from
+        /// `userCap` so the chip can name the agent rather than the global
+        /// setting when only that agent is constrained.
+        case agentCap
     }
 
-    /// Applies the user's context cap to a resolved window.
+    /// Applies the global cap and, when set, the agent's own cap.
     ///
     /// One helper, called by both resolver twins, because the sync and async
     /// paths feed different surfaces — the send gate and context chip use the
@@ -598,15 +742,46 @@ enum AgentLoopBudget {
     /// honoured by only one of them would mean the number a user sees and the
     /// number their agents actually run under disagree.
     ///
+    /// The effective window is `min(agent cap, global cap, model window)`.
     /// Only ever lowers. A cap above the model's window is ignored rather than
     /// obeyed: the weights cannot honour it, so raising it produces incoherent
-    /// output instead of more context.
+    /// output instead of more context. A nil or non-positive cap inherits.
+    /// When both caps lower the window by the same amount, the agent is the
+    /// source the chip names.
+    static func applyingContextCaps(
+        _ resolution: ContextWindowResolution,
+        globalCap: Int?,
+        agentCap: Int?
+    ) -> ContextWindowResolution {
+        var tightest: (tokens: Int, source: ContextWindowSource)?
+        let candidates: [(Int?, ContextWindowSource)] = [
+            (agentCap, .agentCap),
+            (globalCap, .userCap),
+        ]
+        for (rawCap, source) in candidates {
+            guard let cap = rawCap, cap > 0, cap < resolution.tokens else { continue }
+            if let current = tightest, cap >= current.tokens { continue }
+            tightest = (cap, source)
+        }
+        guard let tightest else { return resolution }
+        return ContextWindowResolution(tokens: tightest.tokens, source: tightest.source)
+    }
+
+    /// Global-cap-only entry point. Callers that also have an agent cap use
+    /// `applyingContextCaps`.
     static func applyingUserCap(
         _ resolution: ContextWindowResolution,
         cap: Int?
     ) -> ContextWindowResolution {
-        guard let cap, cap > 0, cap < resolution.tokens else { return resolution }
-        return ContextWindowResolution(tokens: cap, source: .userCap)
+        applyingContextCaps(resolution, globalCap: cap, agentCap: nil)
+    }
+
+    /// The agent's stored cap, or nil when that agent inherits. Built-in
+    /// agents have no generation settings, so they inherit.
+    @MainActor
+    static func storedAgentContextLengthCap(for agentId: UUID?) -> Int? {
+        guard let agentId else { return nil }
+        return AgentManager.shared.effectiveGenerationSettings(for: agentId)?.contextLengthCap
     }
 
     struct ContextWindowResolution: Equatable, Sendable {
@@ -635,12 +810,17 @@ enum AgentLoopBudget {
     /// finally the user-configured unknown-metadata fallback. This is THE
     /// definition of "how big is the window" — the UI uses
     /// `resolveContextWindowSync`, which must stay behavior-identical.
-    static func resolveContextWindow(modelId: String) async -> Int {
-        (await resolveContextWindowResolution(modelId: modelId)).tokens
+    static func resolveContextWindow(
+        modelId: String,
+        agentContextLengthCap: Int? = nil
+    ) async -> Int {
+        (await resolveContextWindowResolution(
+            modelId: modelId, agentContextLengthCap: agentContextLengthCap)).tokens
     }
 
     static func resolveContextWindowResolution(
-        modelId: String
+        modelId: String,
+        agentContextLengthCap: Int? = nil
     ) async -> ContextWindowResolution {
         if foundationModelIds.contains(modelId) {
             return ContextWindowResolution(
@@ -650,26 +830,27 @@ enum AgentLoopBudget {
         }
         let cap = await MainActor.run { ChatConfigurationStore.load().contextLengthCap }
         if let info = ModelInfo.load(modelId: modelId), let ctx = info.model.contextLength {
-            return applyingUserCap(
-                ContextWindowResolution(tokens: ctx, source: .bundleMetadata), cap: cap)
+            return applyingContextCaps(
+                ContextWindowResolution(tokens: ctx, source: .bundleMetadata),
+                globalCap: cap, agentCap: agentContextLengthCap)
         }
         if let providerContext = await MainActor.run(body: {
             providerContextWindow(modelId: modelId)
         }) {
-            return applyingUserCap(
+            return applyingContextCaps(
                 ContextWindowResolution(
                     tokens: providerContext,
                     source: .providerMetadata
-                ), cap: cap)
+                ), globalCap: cap, agentCap: agentContextLengthCap)
         }
         return await MainActor.run {
-            applyingUserCap(
+            applyingContextCaps(
                 ContextWindowResolution(
                     tokens:
                         ChatConfigurationStore.load().contextLength
                         ?? fallbackContextWindow,
                     source: .metadataFallback
-                ), cap: cap)
+                ), globalCap: cap, agentCap: agentContextLengthCap)
         }
     }
 
@@ -677,13 +858,18 @@ enum AgentLoopBudget {
     /// computed properties (the context chip and send gate). Same
     /// resolution order, same values.
     @MainActor
-    static func resolveContextWindowSync(modelId: String) -> Int {
-        resolveContextWindowResolutionSync(modelId: modelId).tokens
+    static func resolveContextWindowSync(
+        modelId: String,
+        agentContextLengthCap: Int? = nil
+    ) -> Int {
+        resolveContextWindowResolutionSync(
+            modelId: modelId, agentContextLengthCap: agentContextLengthCap).tokens
     }
 
     @MainActor
     static func resolveContextWindowResolutionSync(
-        modelId: String
+        modelId: String,
+        agentContextLengthCap: Int? = nil
     ) -> ContextWindowResolution {
         if foundationModelIds.contains(modelId) {
             return ContextWindowResolution(
@@ -698,23 +884,24 @@ enum AgentLoopBudget {
         // cold cache falls through to the conservative store/fallback value.
         let cap = ChatConfigurationStore.load().contextLengthCap
         if let info = ModelInfo.loadCachedOrWarm(modelId: modelId), let ctx = info.model.contextLength {
-            return applyingUserCap(
-                ContextWindowResolution(tokens: ctx, source: .bundleMetadata), cap: cap)
+            return applyingContextCaps(
+                ContextWindowResolution(tokens: ctx, source: .bundleMetadata),
+                globalCap: cap, agentCap: agentContextLengthCap)
         }
         if let providerContext = providerContextWindow(modelId: modelId) {
-            return applyingUserCap(
+            return applyingContextCaps(
                 ContextWindowResolution(
                     tokens: providerContext,
                     source: .providerMetadata
-                ), cap: cap)
+                ), globalCap: cap, agentCap: agentContextLengthCap)
         }
-        return applyingUserCap(
+        return applyingContextCaps(
             ContextWindowResolution(
                 tokens:
                     ChatConfigurationStore.load().contextLength
                     ?? fallbackContextWindow,
                 source: .metadataFallback
-            ), cap: cap)
+            ), globalCap: cap, agentCap: agentContextLengthCap)
     }
 
     /// Synchronous cache-only provider lookup used by both the async runtime
@@ -747,8 +934,8 @@ enum AgentLoopBudget {
         /// The NON-compactable prefix (system prompt, tools, memory,
         /// input — everything except conversation history and generated
         /// output, which compaction can trim) plus the response
-        /// reservation exceeds the effective budget. Such a request fails
-        /// no matter how much history is compacted.
+        /// reservation exceeds the estimated effective budget. Advisory
+        /// only: this estimate cannot establish that a request will fail.
         var hardOverflow: Bool
 
         static let empty = Assessment(usageRatio: nil, nearLimit: false, hardOverflow: false)
@@ -870,10 +1057,9 @@ enum AgentLoopBudget {
     /// Chat follows the same contract inline (it interleaves compaction
     /// telemetry and the mid-run token notice between the two steps).
     ///
-    /// The returned input carries `overBudget` (trimmed transcript still
-    /// exceeds the history budget after every compaction lever) so the
-    /// driver can end the run with `.overBudget` instead of sending a
-    /// doomed request.
+    /// The returned input carries an advisory `overBudget` estimate after
+    /// trimming. It does not authorize refusal, even for a known window;
+    /// the actual tokenizer, template, and runtime decide whether it fits.
     static func composeIterationMessages(
         _ messages: [ChatMessage],
         notices: [String],
@@ -1015,10 +1201,8 @@ enum AgentToolLoop {
         case iterationCapReached
         /// `isCancelled` returned true.
         case cancelled
-        /// `buildMessages` reported that even fully-compacted history
-        /// cannot fit the budget. The run ends WITHOUT a model step; the
-        /// surface emits a distinct "context cannot fit" envelope instead
-        /// of sending a doomed request.
+        /// Legacy surface error classification. The driver never returns
+        /// this from heuristic budget estimates; runtime errors propagate.
         case overBudget
         /// Empty-turn recovery exhausted after at least one tool result had
         /// already landed, so the task may be truncated rather than merely blank.
@@ -1026,14 +1210,11 @@ enum AgentToolLoop {
         /// The model exhausted the configured output-token budget without an
         /// executable tool call. Any visible partial text is preserved.
         case lengthExhausted
-        /// A tool call repeatedly exceeded the bounded streaming-argument
-        /// contract and never became executable.
-        case oversizedToolCallExhausted
         /// A streamed tool envelope repeatedly hit the model output ceiling
         /// before becoming executable.
         case truncatedToolCallExhausted
-        /// The model degenerated into a phrase-repetition loop and the bounded
-        /// retry did not recover it.
+        /// Legacy diagnostic value retained for existing consumers. Content
+        /// repetition no longer cancels generation or starts a recovery retry.
         case repetitionLoopExhausted
         /// Bounded recovery could not turn reasoning-only/unclosed output into
         /// a user-visible final answer.
@@ -1060,6 +1241,10 @@ enum AgentToolLoop {
         /// Announce-only recovery ran out of nudges; the model's preamble is
         /// kept as the answer.
         case announcedToolCallRecoveryExhausted
+        /// The same retrieval failed and was replayed until the run had to
+        /// stop; under `wrapsUpIncompleteWork` the surface streams a truthful
+        /// status step instead of ending on the error sentence.
+        case repeatedRetrievalFailureWrapUp
         /// The model asked whether to continue and no tracked work was
         /// pending, so the question was handed to the user.
         case continuationRequestNoPendingWork
@@ -1080,12 +1265,14 @@ enum AgentToolLoop {
         var emptyTurn: Int = 0
         var announcedToolCall: Int = 0
         var continuationRequest: Int = 0
+        /// Legacy telemetry field; no content-repetition recovery is emitted.
         var repetitionLoop: Int = 0
         var incompleteReasoning: Int = 0
+        var lengthCutoffResample: Int = 0
 
         var total: Int {
             emptyTurn + announcedToolCall + continuationRequest
-                + repetitionLoop + incompleteReasoning
+                + repetitionLoop + incompleteReasoning + lengthCutoffResample
         }
     }
 
@@ -1098,11 +1285,17 @@ enum AgentToolLoop {
         /// reaches the hard iteration cap. Nil for every other exit, including
         /// an ordinary tool-loop cap with no Todo contract.
         var unfinishedTodoCount: Int?
+        /// Set when the run stopped on incomplete work under
+        /// `AgentLoopPolicy.wrapsUpIncompleteWork`: the visible text is a
+        /// promise or an error, not an answer, and the surface must stream
+        /// one tool-free status step carrying this notice. Nil otherwise.
+        var wrapUpNotice: String?
 
-        init(exit: Exit, iterations: Int, unfinishedTodoCount: Int? = nil) {
+        init(exit: Exit, iterations: Int, unfinishedTodoCount: Int? = nil, wrapUpNotice: String? = nil) {
             self.exit = exit
             self.iterations = iterations
             self.unfinishedTodoCount = unfinishedTodoCount
+            self.wrapUpNotice = wrapUpNotice
         }
     }
 
@@ -1155,6 +1348,68 @@ enum AgentToolLoop {
         + "No file was written and no command executed. Emit the tool call itself now, as a real call — "
         + "do not describe it, narrate it, or claim it already ran."
 
+    /// What the announce-only nudge may truthfully say about tools the model
+    /// cannot call right now. Three buckets, because they call for three
+    /// different next steps and the wrong one either wastes a retry (asking
+    /// the model to emit a call it has no schema for) or lies (telling it a
+    /// legitimately loadable tool is impossible):
+    /// - `exposed`: callable now, as-is.
+    /// - `loadable`: registered, and `loaderName` would actually grant it
+    ///   (same gate as the registry's `tool_not_found` hint).
+    /// - `workspaceBlocked`: the file/shell tools that need a workspace
+    ///   attached to THIS chat; no loader helps, only the user can.
+    struct AnnouncedToolCallRecovery: Equatable, Sendable {
+        var exposed: Set<String> = []
+        var loadable: Set<String> = []
+        var loaderName: String = "capabilities"
+        var workspaceBlocked: Set<String> = []
+
+        var isEmpty: Bool { exposed.isEmpty && loadable.isEmpty && workspaceBlocked.isEmpty }
+    }
+
+    /// The announce-only nudge, naming what the model can do about the tool
+    /// it described. Ornith research run (2026-09-06, current main): the Web
+    /// Researcher agent had no file tool in its schema (no folder attached to
+    /// the chat), so "Let me write the markdown file to the host files
+    /// folder" could never become a call — the bare nudge told the model to
+    /// "emit the tool call itself now" for a tool it did not have, twice, and
+    /// the run ended on the same announcement. The classified notice tells it
+    /// which described actions are callable, which are one load away, and
+    /// which need the user to attach a folder; only the last is "impossible
+    /// in this chat".
+    static func announcedToolCallNotice(recovery: AnnouncedToolCallRecovery?) -> String {
+        guard let recovery, !recovery.isEmpty else { return announcedToolCallNotice }
+        var text = announcedToolCallNotice
+        if !recovery.exposed.isEmpty {
+            text += " The tools you can call right now in this chat are: "
+                + recovery.exposed.sorted().joined(separator: ", ") + "."
+        }
+        if !recovery.loadable.isEmpty {
+            text += " These tools exist but are not loaded yet; call \(recovery.loaderName) with ids "
+                + "[\"tool/<name>\"] first, then emit the call: "
+                + recovery.loadable.sorted().joined(separator: ", ") + "."
+        }
+        if !recovery.workspaceBlocked.isEmpty {
+            text += " " + recovery.workspaceBlocked.sorted().joined(separator: ", ")
+                + " need a workspace attached to THIS chat and there is none, so no call can write, read or run "
+                + "files here; do not announce that again. "
+            // The picker-backed ask is the one actionable step when it is in
+            // the schema; otherwise the user has to reach for the chip.
+            if recovery.exposed.contains(PromptWorkingFolderTool.toolName) {
+                text += "Call prompt_working_folder now to open a folder picker for the user — the run "
+                    + "continues with the file tools once they pick; if they cancel, the turn ends "
+                    + "with a notice and the content can go directly in your next answer"
+            } else {
+                text += "Tell the user to attach a folder via the Folder chip "
+                    + "(or enable Autonomous execution) and give them the content directly in your answer"
+            }
+            text += recovery.exposed.contains("share_artifact") ? " (share_artifact can carry it)." : "."
+        }
+        text += " If what you described needs a tool in none of these groups, say plainly that you cannot do it "
+            + "in this chat and give the user the result you have."
+        return text
+    }
+
     /// How many times a run will push back on "shall I continue?" before
     /// letting the question stand. Two: enough to get past a model that asks
     /// reflexively, few enough that a user who really is being consulted is
@@ -1175,26 +1430,6 @@ enum AgentToolLoop {
             + "instead of asking in prose."
     }
 
-    /// One retry. A model that degenerated once usually degenerates again,
-    /// and each attempt costs the user real wall-clock time.
-    static let maxRepetitionLoopRetries = 1
-
-    static func repetitionLoopNotice(phrase: String?) -> String {
-        let quoted = phrase.map { " (\"\($0)\")" } ?? ""
-        return
-            "[System Notice] Your previous turn repeated the same sentence\(quoted) over and over "
-            + "and was stopped. Repeating a plan is not progress. Do exactly ONE concrete thing "
-            + "now: emit a single tool call, or state plainly what is blocking you. Do not restate "
-            + "what you are about to do."
-    }
-
-    /// Shown when the retry degenerates too. Honest about what happened
-    /// rather than leaving a wall of repeated text as the answer.
-    static let repetitionLoopFallback =
-        "The model got stuck repeating itself and the response was stopped. "
-        + "This usually means the task is too large for one turn — try narrowing it to a single "
-        + "step, or switch to a different model."
-
     static let emptyToolTaskFallback =
         "The model returned empty output after tool execution. The agent task may be incomplete; retry with less context or continue from the latest tool result."
 
@@ -1203,26 +1438,11 @@ enum AgentToolLoop {
         + "The agent task is incomplete; increase Max Tokens, disable Thinking for this task, "
         + "or continue from the latest tool result."
 
-    // This bounds the serialized JSON envelope, not just `content`. A valid
-    // 30,000-character write made entirely of quotes or backslashes expands
-    // to roughly 60K after JSON escaping, plus path/mode framing.
-    static let maxStreamingToolArgumentCharacters = 65_536
-    static let maxOversizedToolCallRetries = 1
+    // There is deliberately no cap on streamed tool-call argument size. A
+    // 64 KiB "streaming envelope" bound used to abort any larger tool call
+    // mid-stream; the model's own output-token ceiling is the only limit,
+    // and when that cuts a call short `truncatedToolCallNotice` below says so.
     static let maxTruncatedToolCallRetries = 1
-
-    static func oversizedToolCallNotice(toolName: String?, argumentCharacters: Int) -> String {
-        let tool = toolName?.isEmpty == false ? "`\(toolName!)`" : "tool"
-        return
-            "[System Notice] The previous \(tool) call exceeded the \(argumentCharacters)-character "
-            + "streaming argument limit before it became executable. Retry with smaller calls. "
-            + "Keep each content chunk under \(WorkspaceToolContract.recommendedWriteChunkCharacters) characters. "
-            + "For a large file, write the first chunk with `file_write`, then use "
-            + "`file_write` with `mode: \"append\"` for later chunks."
-    }
-
-    static let oversizedToolCallFallback =
-        "The model repeatedly produced an oversized tool call that could not execute. "
-        + "The task is incomplete; retry with a smaller output or split large file writes into chunks."
 
     static func truncatedToolCallNotice(toolName: String?, argumentCharacters: Int) -> String {
         let tool = toolName?.isEmpty == false ? "`\(toolName!)`" : "tool"
@@ -1252,6 +1472,13 @@ enum AgentToolLoop {
     /// model; the model always writes its own corrected answer.
     static let maxGroundedClaimRetries = 2
 
+    /// Bounded file side-effect advisories per run for TOOL-CALLING turns
+    /// (see `GroundedFileSideEffectCheck`): the notice is staged for the
+    /// next step and the loop continues — never a stop — so a model that
+    /// ignores it is nudged at most this many times rather than every
+    /// iteration. Final-answer trips share `maxGroundedClaimRetries`.
+    static let maxUngroundedFileClaimNotices = 2
+
     static let incompleteReasoningFallback =
         "The model ended in reasoning without producing a user-visible final answer. "
         + "The agent task may be incomplete; retry with Thinking disabled or continue from the latest tool result."
@@ -1268,7 +1495,7 @@ enum AgentToolLoop {
     /// unfinished at the hard agent-step cap. This is driven by typed Todo
     /// state, never by classifying the model's prose.
     static func unfinishedTodoCapFallback(pending: Int) -> String {
-        "The agent reached the configured step limit with \(pending) todo item\(pending == 1 ? "" : "s") still unfinished. The task is incomplete; continue from the latest completed step or increase Max Agent Steps in Chat settings."
+        "The agent reached the configured step limit with \(pending) todo item\(pending == 1 ? "" : "s") still unfinished. The task is incomplete; continue from the latest completed step or increase Max Tool Attempts under Settings → Chat → Advanced."
     }
 
     /// The iteration-budget warning staged when the remaining budget
@@ -1277,37 +1504,74 @@ enum AgentToolLoop {
         "[System Notice] Tool call budget: \(remaining) of \(maxIterations) remaining. Wrap up your current work and provide a summary."
     }
 
+    private static let budgetWarningNoticeMarker = "[System Notice] Tool call budget: "
+
+    /// The driver stages this iteration's notices BEFORE the surface's
+    /// `buildMessages` hook runs; chat injects a queued steer (a new user
+    /// message) inside that hook and resets `AgentTaskState` there. State
+    /// notices staged for the previous message ("you have made the exact
+    /// same call 3+ times", invalid-args nudges, planning-loop nudges) then
+    /// rode into the first request of the NEW message, telling the model it
+    /// had repeated a call it had not yet made in this message. Only the
+    /// run-scoped iteration-budget warning belongs to the run rather than to
+    /// the message that produced it; keep that one.
+    static func noticesSurvivingNewUserMessage(_ notices: [String]) -> [String] {
+        notices.filter { $0.hasPrefix(budgetWarningNoticeMarker) }
+    }
+
     /// Final, transient control notice for the one tool-free summarization
     /// request issued after the hard iteration cap. The model may still have
     /// an unfinished tool request in mind; without this explicit boundary it
     /// can print an imitation tool/result envelope and claim work that never
     /// executed. This notice asks for an honest status only. It does not alter
     /// sampling, thinking, templates, or any model-family behavior.
+    /// Visible text for a capped run whose wrap-up turn produced no visible
+    /// content at all (thinking only, or nothing). Not a summary of the work
+    /// — the model did not write one — just the truthful state.
+    static let iterationCapEmptyWrapUpText =
+        "The configured tool-call limit was reached before a final answer was written. "
+        + "The tool results above are the state of the work; send a message to continue."
+
+    /// Visible text when the truthful-status step after incomplete work
+    /// produced no visible content. Not a summary — just the honest state.
+    static let incompleteWorkEmptyWrapUpText =
+        "The run stopped before the requested work was complete. "
+        + "The tool results above are the state of the work; send a message to continue."
+
+    /// The one tool-free status step after announce-only recovery ran out:
+    /// the model described its next action `announcements` times without
+    /// calling a tool. Ornith 9B (2026-09-06, run 065533 R2): "I'll continue
+    /// by fetching the next source…" twice, accepted as the final answer.
+    static func announceExhaustedWrapUpNotice(announcements: Int) -> String {
+        "[System Notice] You described the next action \(announcements) times without making a tool call, "
+            + "so nothing further ran. No more tools are available in this response. Report truthfully: "
+            + "what was completed (keep every result already above), what remains undone, and what blocked "
+            + "the step you kept announcing. Do not promise to do it next, and do not claim it was done. "
+            + "This response ends the turn: do not promise any further action (fetching, writing, verifying) — "
+            + "the user decides what happens next."
+    }
+
+    /// The one tool-free status step after the same retrieval failed and was
+    /// replayed until the run had to stop. Ornith 9B (2026-09-06, run 075032
+    /// R2): five blocked URLs, then "The requested action was not completed."
+    /// as the whole answer. Distinguishes the cached replay from the real
+    /// network attempts so the model does not report the replay as a retry.
+    static func repeatedRetrievalWrapUpNotice(tool: String, failures: Int) -> String {
+        "[System Notice] The identical `\(tool)` retrieval has failed \(failures) times. "
+            + "The last result was a cached replay of the earlier failure, not a new network request, "
+            + "and this response cannot retry it. No more tools are available in this response. "
+            + "Report truthfully: what was completed (keep every successful result already above), "
+            + "what remains undone, and that this source is blocked. Do not promise to try again, "
+            + "and do not claim the failed page was read. This response ends the turn: do not promise any "
+            + "further action (fetching, writing, verifying) — the user decides what happens next."
+    }
+
     static let iterationCapWrapUpNotice =
         "[System Notice] The configured tool-call limit has been reached. "
         + "No more tools are available in this response. Give the user an honest final status "
         + "using only tool results already present. Do not emit or imitate a tool call or "
         + "tool-result payload, do not claim an unexecuted step succeeded, and explicitly "
         + "identify any requested step that remains unfinished."
-
-    /// The mid-run near-limit notice (history estimate crossed ~90% of the
-    /// history budget). When a spawn tool is visible in the schema, the
-    /// notice also nudges delegation: offloading the remaining bulk
-    /// reading/research to a worker costs the parent a digest instead of
-    /// the whole transcript — exactly what a tight window needs. The nudge
-    /// is advisory (same posture as the task-state bias notices).
-    static func contextNearLimitNotice(spawnAvailable: Bool) -> String {
-        var notice =
-            "[System Notice] Context is nearly full — older messages are being compacted. "
-            + "Wrap up the current work and provide a summary."
-        if spawnAvailable {
-            notice +=
-                " If substantial reading, research, or summarization remains, delegate it via "
-                + "your spawn tool with a self-contained input — the returned digest costs a "
-                + "fraction of doing that work inline here."
-        }
-        return notice
-    }
 
     /// Staged once per run, the first time a data-movement step is refunded,
     /// so the model learns it can lean on bulk loads without burning budget.
@@ -1368,13 +1632,12 @@ enum AgentToolLoop {
     /// it happens during reject-before-evict model/config/residency
     /// resolution, strictly before any desktop action runs, so no partial
     /// external state can exist — and stopping there leaves the user with no
-    /// answer at all when a model calls e.g. `mac_query` on a machine with no
-    /// Computer Use model installed. Other tools retain their existing
-    /// envelope/pivot behavior; this safety stop is scoped to the three
-    /// desktop subagent entry points implicated by the shared
-    /// execution/finalization contract.
+    /// answer at all when a model calls `computer_use` on a machine with no
+    /// usable model. Other tools retain their existing envelope/pivot
+    /// behavior; this safety stop is scoped to the desktop subagent entry
+    /// point implicated by the shared execution/finalization contract.
     static func isTerminalDesktopSubagentFailure(toolName: String, result: String) -> Bool {
-        guard ["computer_use", "applescript", "mac_query"].contains(toolName) else {
+        guard toolName == "computer_use" else {
             return false
         }
         guard ToolEnvelope.isError(result),
@@ -1388,7 +1651,7 @@ enum AgentToolLoop {
         switch kind {
         case .invalidArgs, .notFound, .unavailable:
             return false
-        case .rejected, .timeout, .executionError, .toolNotFound, .userDenied:
+        case .rejected, .timeout, .executionError, .toolNotFound, .userDenied, .permissionDenied:
             return true
         }
     }
@@ -1403,8 +1666,8 @@ enum AgentToolLoop {
     ///
     /// This is intentionally NOT a general invalid-arguments repair. It only
     /// returns the real summary from the immediately preceding successful
-    /// result when all of these are true: one of the three desktop subagent
-    /// tools is repeated, the parser reports that tool's primary required
+    /// result when all of these are true: the desktop subagent tool is
+    /// repeated, the parser reports that tool's primary required
     /// field missing, and the prior success envelope belongs to that same
     /// tool. Any other malformed call still executes normally and reaches the
     /// parent for correction.
@@ -1415,8 +1678,6 @@ enum AgentToolLoop {
         let requiredField: String
         switch invocation.toolName {
         case "computer_use": requiredField = "goal"
-        case "applescript": requiredField = "task"
-        case "mac_query": requiredField = "question"
         default: return nil
         }
 
@@ -1454,11 +1715,20 @@ enum AgentToolLoop {
     /// wrong thing. The resolver already records `.userCap`, so the surface
     /// can point at the setting that actually decided the number.
     static func overBudgetMessage(windowSource: AgentLoopBudget.ContextWindowSource?) -> String {
-        guard windowSource == .userCap else { return overBudgetMessage }
-        return
-            "Context window cannot fit this request. The limit in force is your "
-            + "Context Window Cap (Settings → Server → Cache → Context & KV Policy), "
-            + "not the model's own window — raise or clear it, or shorten the input."
+        switch windowSource {
+        case .userCap:
+            return
+                "Context window cannot fit this request. The limit in force is your "
+                + "Context Window Cap (Settings → Server → Server Settings → Cache → Context Window Cap (tokens)), "
+                + "not the model's own window — raise or clear it, or shorten the input."
+        case .agentCap:
+            return
+                "Context window cannot fit this request. The limit in force is this agent's "
+                + "context length cap (agents[].generation_settings.context_length_cap), "
+                + "not the model's own window — raise or clear it, or shorten the input."
+        default:
+            return overBudgetMessage
+        }
     }
 
     // MARK: - Default parallel batch executor
@@ -1495,6 +1765,26 @@ enum AgentToolLoop {
         return path
     }
 
+    /// The Architect tools that act on a chat's one workflow draft. A reply
+    /// that lays the draft out and then writes its steps, or writes and
+    /// then tests, means them in that order: a step written before the
+    /// patch that plans it, or a test started before the write, fails.
+    static let draftToolNames: Set<String> = [
+        WorkflowDraftTool.toolName, WorkflowTestTool.toolName, WorkflowProposeSaveTool.toolName,
+    ]
+
+    /// Serialization key for a call: non-nil when it shares one target
+    /// with other calls (a file path, the chat's workflow draft, the
+    /// agent's database). Calls sharing a key execute serially in model
+    /// order. A batch runs for one agent, so every `db_*` call in it hits
+    /// the same database: a `db_query` beside the `db_define_view` or
+    /// `db_insert` it depends on must not run first.
+    static func serializationKey(for invocation: ServiceToolInvocation) -> String? {
+        if draftToolNames.contains(invocation.toolName) { return "workflow-draft" }
+        if SystemPromptComposer.agentDBToolNames.contains(invocation.toolName) { return "agent-db" }
+        return pathSerializationKey(for: invocation)
+    }
+
     static func runBatchInParallel(
         _ calls: [(invocation: ServiceToolInvocation, callId: String)],
         execute: @escaping @Sendable (_ invocation: ServiceToolInvocation, _ callId: String) async throws -> String
@@ -1520,7 +1810,13 @@ enum AgentToolLoop {
                 )
             }
             do {
-                return AgentLoopToolExecution(result: try await execute(call.invocation, call.callId))
+                // Every surface's tool body sees its own call id (the chat
+                // surface also binds it; headless surfaces relied on a random
+                // fallback before), so it must be the id the loop recorded.
+                let result = try await ChatExecutionContext.$currentToolCallId.withValue(call.callId) {
+                    try await execute(call.invocation, call.callId)
+                }
+                return AgentLoopToolExecution(result: result)
             } catch {
                 return AgentLoopToolExecution(
                     result: ToolEnvelope.fromError(error, tool: call.invocation.toolName),
@@ -1534,13 +1830,14 @@ enum AgentToolLoop {
             return [await executeOne(only)]
         }
 
-        // Group same-path mutating calls so they run serially in model
-        // order (lost-update / TOCTOU guard); every other call gets its
-        // own group and still runs fully parallel.
+        // Group calls on one target (the same path, the workflow draft)
+        // so they run serially in model order (lost-update / TOCTOU
+        // guard); every other call gets its own group and still runs
+        // fully parallel.
         var groups: [[Int]] = []
         var groupIndexByKey: [String: Int] = [:]
         for (index, call) in calls.enumerated() {
-            if let key = pathSerializationKey(for: call.invocation) {
+            if let key = serializationKey(for: call.invocation) {
                 if let existing = groupIndexByKey[key] {
                     groups[existing].append(index)
                     continue
@@ -1550,8 +1847,8 @@ enum AgentToolLoop {
             groups.append([index])
         }
 
-        // One batch id for the whole wave so multi-file operations group
-        // in the file-operation undo log (`FileOperation.batchId`).
+        // One batch id for the whole batch so its tool calls can be
+        // correlated downstream.
         let indexed: [(Int, AgentLoopToolExecution)] = await ChatExecutionContext.$currentBatchId
             .withValue(UUID()) {
                 await withTaskGroup(of: [(Int, AgentLoopToolExecution)].self) { group in
@@ -1578,13 +1875,15 @@ enum AgentToolLoop {
     /// Canonical-registry two-phase batch (the chat surface pioneered the
     /// pattern; headless surfaces share it here):
     ///
-    /// - Phase 1 — approvals resolve FIRST, serially and in model order,
-    ///   so permission prompts never stack or race. On a denial the
-    ///   remaining unstarted calls are skipped with a paired rejection
-    ///   envelope (the assistant `tool_use` never dangles).
-    /// - Phase 2 — the approved set executes in parallel with the gate
-    ///   pre-resolved (`permissionGateResolved: true`), so no prompt can
-    ///   pop mid-flight.
+    /// - Phase 1 — REGISTRY approvals (`PermissionedTool` policies) resolve
+    ///   FIRST, serially and in model order. On a denial the remaining
+    ///   unstarted calls are skipped with a paired rejection envelope (the
+    ///   assistant `tool_use` never dangles).
+    /// - Phase 2 — the approved set executes in parallel with the registry
+    ///   gate pre-resolved (`permissionGateResolved: true`). Tools whose
+    ///   approval lives in their own body (`run_workflow` agent steps,
+    ///   image/video billing, config fallback) still prompt here — the
+    ///   prompt service serialises those cards through one FIFO queue.
     ///
     /// Each phase scopes `ChatExecutionContext` so tools and the gate see
     /// the same session/agent ids they would on a sequential dispatch.
@@ -1613,23 +1912,19 @@ enum AgentToolLoop {
         for (slot, call) in calls.enumerated() {
             if denied {
                 executions[slot] = AgentLoopToolExecution(
-                    result: ToolEnvelope.failure(
-                        kind: .rejected,
-                        message:
-                            "Skipped: an earlier tool call in this batch was rejected, so this call did not run.",
-                        tool: call.invocation.toolName
-                    ),
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: call.invocation.toolName),
                     isError: false
                 )
                 continue
             }
             do {
-                try await scoped {
+                let skipReason = try await scoped {
                     try await ToolRegistry.shared.resolvePermissionGate(
                         name: call.invocation.toolName,
                         argumentsJSON: call.invocation.jsonArguments
                     )
                 }
+                ToolApprovalAudit.record(skipReason, callId: call.callId)
                 approved.append((slot, call.invocation, call.callId))
             } catch {
                 executions[slot] = AgentLoopToolExecution(
@@ -1665,12 +1960,16 @@ enum AgentToolLoop {
     /// serial model-order execution — running siblings in parallel would
     /// let calls AFTER the intercept execute and land in history, where
     /// the serial path stops immediately.
-    static let interceptToolNames: Set<String> = ["complete", "clarify"]
+    static let interceptToolNames: Set<String> = [
+        "complete", "clarify", PromptWorkingFolderTool.toolName, WorkflowProposeSaveTool.toolName,
+    ]
 
     /// Agent-loop control calls are not user-task actions and therefore do
     /// not consume the structural tracking threshold. `share_artifact` is an
     /// action because it performs the requested delivery.
-    static let taskTrackingControlToolNames: Set<String> = ["todo", "complete", "clarify"]
+    static let taskTrackingControlToolNames: Set<String> = [
+        "todo", "complete", "clarify", PromptWorkingFolderTool.toolName,
+    ]
 
     static let taskTrackingRequiredReason = "task_tracking_required"
     static let todoProgressUpdateRequiredReason = "todo_progress_update_required"
@@ -1812,9 +2111,53 @@ enum AgentToolLoop {
     /// Explicit user denials and policy/security refusals stop immediately.
     /// Repeating an identical failing call also stops, preventing a correction
     /// loop from spinning on the same envelope.
-    static func shouldStopAfterToolOutcome(_ outcome: AgentLoopToolOutcome) -> Bool {
+    /// `invocations` with each tool name replaced by its canonical form
+    /// (`AgentTaskState.canonicalToolName`) when — and only when — the
+    /// emitted name is NOT authorized but the canonical one IS. Everything
+    /// else is returned untouched, including every call when the surface
+    /// publishes no scope (`authorizedToolNames == nil`).
+    static func canonicalizedInvocations(
+        _ invocations: [ServiceToolInvocation],
+        authorizedToolNames: Set<String>?
+    ) -> [ServiceToolInvocation] {
+        guard let authorized = authorizedToolNames else { return invocations }
+        return invocations.map { invocation in
+            let raw = invocation.toolName
+            guard !authorized.contains(raw) else { return invocation }
+            let canonical = AgentTaskState.canonicalToolName(raw)
+            guard canonical != raw, authorized.contains(canonical) else { return invocation }
+            print("[Osaurus][Loop] canonicalized tool name raw=\(raw) -> \(canonical)")
+            return ServiceToolInvocation(
+                toolName: canonical,
+                jsonArguments: invocation.jsonArguments,
+                toolCallId: invocation.toolCallId,
+                geminiThoughtSignature: invocation.geminiThoughtSignature
+            )
+        }
+    }
+
+    static func shouldStopAfterToolOutcome(
+        _ outcome: AgentLoopToolOutcome,
+        heldErrorReplays: Int = 0
+    ) -> Bool {
         guard outcome.wasError || ToolEnvelope.isError(outcome.result) else { return false }
-        if outcome.wasDeduped { return true }
+        if ToolEnvelope.isSkippedAfterBatchRejection(outcome.result) { return false }
+        if outcome.wasDeduped {
+            // A replayed retrieval failure (`search_and_extract`: the same
+            // URL failed as-is) is not a side effect, and the escalation
+            // notice staged with the replay tells the model to change the
+            // source. Ornith 9B research run (2026-09-06, reasoning on): the
+            // second identical 404 ended the whole turn with "The requested
+            // action was not completed." before that notice could reach the
+            // model. Let it land once; the same call replayed AGAIN ends the
+            // run exactly as before.
+            if AgentTaskState.isRetrievalAsIsFailureTool(outcome.invocation.toolName),
+                heldErrorReplays <= 1
+            {
+                return false
+            }
+            return true
+        }
         if isRecoverableTodoContractResult(outcome.result) { return false }
         if isTerminalDesktopSubagentFailure(
             toolName: outcome.invocation.toolName,
@@ -1867,7 +2210,11 @@ enum AgentToolLoop {
     static func containsIntercept(
         _ calls: [(invocation: ServiceToolInvocation, callId: String)]
     ) -> Bool {
-        calls.contains { interceptToolNames.contains($0.invocation.toolName) }
+        calls.contains {
+            interceptToolNames.contains($0.invocation.toolName)
+                // A Work Mode workflow call can park and end the run.
+                || WorkflowToolCall.isWorkflowCall($0.invocation.toolName)
+        }
     }
 
     /// Whether a tool execution produced a SUCCESSFUL intercept — the
@@ -1936,8 +2283,43 @@ enum AgentToolLoop {
         if let preserved = invocation.toolCallId, !preserved.isEmpty {
             return preserved
         }
+        return mintCallId()
+    }
+
+    static func mintCallId() -> String {
         let raw = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         return "call_" + String(raw.prefix(24))
+    }
+
+    /// One batch, unique call ids. Some providers and small local models emit
+    /// the same `tool_call_id` for every call in a message; downstream, the
+    /// id keys the live feed / Stop registration and the chat row, so two
+    /// siblings sharing an id would overwrite each other. The first occurrence keeps the model's id; later
+    /// duplicates (and missing ids) are minted, in model order, so the
+    /// assistant `tool_calls` record and the paired results agree.
+    static func uniquelyIdentifiedInvocations(
+        _ invocations: [ServiceToolInvocation]
+    ) -> [ServiceToolInvocation] {
+        var seen: Set<String> = []
+        return invocations.map { invocation in
+            let supplied = invocation.toolCallId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let resolved: String
+            if !supplied.isEmpty, !seen.contains(supplied) {
+                resolved = supplied
+            } else {
+                var minted = mintCallId()
+                while seen.contains(minted) { minted = mintCallId() }
+                resolved = minted
+            }
+            seen.insert(resolved)
+            guard resolved != invocation.toolCallId else { return invocation }
+            return ServiceToolInvocation(
+                toolName: invocation.toolName,
+                jsonArguments: invocation.jsonArguments,
+                toolCallId: resolved,
+                geminiThoughtSignature: invocation.geminiThoughtSignature
+            )
+        }
     }
 
     /// Short, stable fingerprint of an outbound message array, for Router
@@ -2006,20 +2388,82 @@ enum AgentToolLoop {
     /// `isolation` inherits the caller's actor isolation (`#isolation`) so
     /// non-Sendable hooks/state never cross an isolation boundary: chat
     /// drives the loop on the MainActor; HTTP/plugin drive it nonisolated.
+    ///
+    /// The whole run holds the local models it generates with resident
+    /// (`ConversationResidencyHold`): a tool that runs longer than the idle
+    /// setting no longer unloads the model between two steps of one turn. The
+    /// hold is released on every exit path (result, throw, cancellation), and
+    /// the idle timer then counts from the loop's end.
     static func run(
         policy: AgentLoopPolicy,
         state: AgentTaskState,
         hooks: AgentLoopHooks,
         isolation: isolated (any Actor)? = #isolation
     ) async throws -> RunResult {
+        let hold = ConversationResidencyHold()
+        let result: RunResult
+        do {
+            result = try await ConversationResidencyHoldContext.$current.withValue(hold) {
+                try await runHoldingResidency(policy: policy, state: state, hooks: hooks, isolation: isolation)
+            }
+        } catch {
+            await ModelRuntime.shared.releaseConversationResidencyHold(hold)
+            throw error
+        }
+        await ModelRuntime.shared.releaseConversationResidencyHold(hold)
+        return result
+    }
+
+    private static func runHoldingResidency(
+        policy: AgentLoopPolicy,
+        state: AgentTaskState,
+        hooks: AgentLoopHooks,
+        isolation: isolated (any Actor)?
+    ) async throws -> RunResult {
         var iteration = 0
+        // The `tool_not_found` notice lists what the request may execute;
+        // the surface's scope is the only source of that truth.
+        if let authorizedToolNames = hooks.authorizedToolNames {
+            state.authorizedToolNamesProvider = authorizedToolNames
+        }
         // Staged-notice slots, mirroring the historical chat locals
-        // (`pendingBudgetNotice` / `pendingStateNotice`). The state slot is
-        // overwritten per event so the LAST dedupe/bias in a batch wins,
-        // exactly as the per-call overwrite did in `ChatSession.send`.
+        // (`pendingBudgetNotice` / `pendingStateNotice`). The state slot
+        // holds an ORDERED, de-duplicated list rather than a single string:
+        // per-event signals (dedupe, escalation, no-tool-call recoveries)
+        // still replace it so the LAST one in a batch wins, exactly as the
+        // per-call overwrite did in `ChatSession.send`, while independent
+        // advisories staged later in the same iteration (task-tracking,
+        // data-movement relief, ungrounded file claims) COMPOSE onto it.
+        // Before this, `taskTrackingRequiredNotice` / `dataMovementReliefNotice`
+        // silently dropped the invalid-args notice `AgentTaskState.nextStepBias`
+        // had just staged. The bias notice always rides first.
         var pendingBudgetNotice: String?
-        var pendingStateNotice: String?
+        var pendingStateNotices: [String] = []
+        var stagedBiasNotice: String?
         var pendingTodoNotice: String?
+        /// Per-event replace: the historical single-slot overwrite.
+        func replaceStateNotice(_ notice: String) {
+            pendingStateNotices = [notice]
+            stagedBiasNotice = nil
+        }
+        /// Compose: append unless an identical notice is already staged.
+        func stageStateNotice(_ notice: String) {
+            guard !pendingStateNotices.contains(notice) else { return }
+            pendingStateNotices.append(notice)
+        }
+        /// The next-step bias (invalid-args, listing nudge, ...) goes FIRST
+        /// and a later bias in the same batch supersedes an earlier one
+        /// (last bias wins, as before) without touching the other staged
+        /// advisories.
+        func stageBiasNotice(_ bias: String) {
+            let notice = "[System Notice] " + bias
+            if let previous = stagedBiasNotice {
+                pendingStateNotices.removeAll { $0 == previous }
+            }
+            pendingStateNotices.removeAll { $0 == notice }
+            pendingStateNotices.insert(notice, at: 0)
+            stagedBiasNotice = notice
+        }
         // Consecutive empty (0-token / no-tool) turns this run. Reset by any
         // productive turn; bounds the nudge-and-retry recovery so the loop
         // can never spin on a deterministically-empty model.
@@ -2029,17 +2473,27 @@ enum AgentToolLoop {
         // final-response check has consumed (bounded, never editing output).
         var hasGroundedConfigApply = false
         var groundedClaimRetries = 0
+        // File side-effect grounding (`GroundedFileSideEffectCheck`): whether
+        // any file-writing tool succeeded this run, and how many advisory
+        // notices tool-calling turns have staged (bounded).
+        var hasGroundedFileWrite = false
+        var ungroundedFileClaimNotices = 0
+        // Knowledge grounding (`GroundedKnowledgeClaimCheck`): whether any
+        // knowledge read SUCCEEDED this run, and the most recent knowledge
+        // read that FAILED (tool + envelope). A final answer that describes
+        // the collection after only failures gets the factual notice.
+        var hasGroundedKnowledgeRead = false
+        var lastFailedKnowledgeRead: (tool: String, result: String)? = nil
         // Consecutive announce-only turns (visible "let me…" preamble, no
         // call). Reset by any productive turn, for the same reason.
         var consecutiveAnnouncedToolCalls = 0
-        // Total repetition-loop recoveries this run.
-        var repetitionLoopRetries = 0
         // Consecutive "shall I continue?" hand-backs this run.
         var consecutiveContinuationRequests = 0
         // Total (not merely consecutive) reasoning-only recovery attempts.
         // A tool call between attempts must not re-arm another potentially
         // huge reasoning cycle in the same logical run.
         var incompleteReasoningRetries = 0
+        var lengthCutoffResamples = 0
         // Diagnostic-only RUN TOTALS. The three `consecutive*` counters above
         // are reset by a successful `.toolCalls` step, so reading them at exit
         // reports the current streak rather than what the run actually spent —
@@ -2063,13 +2517,32 @@ enum AgentToolLoop {
                         emptyTurn: totalEmptyTurnRetries,
                         announcedToolCall: totalAnnouncedToolCallRetries,
                         continuationRequest: totalContinuationRequestRetries,
-                        repetitionLoop: repetitionLoopRetries,
-                        incompleteReasoning: incompleteReasoningRetries)))
+                        incompleteReasoning: incompleteReasoningRetries,
+                        lengthCutoffResample: lengthCutoffResamples)))
         }
-        // Total oversized streamed-call recoveries. One typed retry gives a
-        // model a chance to switch to bounded/chunked writes without allowing
-        // another unbounded decode loop.
-        var oversizedToolCallRetries = 0
+
+        /// Close a fail-closed tool rejection visibly. This runs only after
+        /// cancellation has been checked, so Stop/cancel retains its own
+        /// terminal semantics and never gains a synthetic denial message.
+        func emitToolRejection(_ outcome: AgentLoopToolOutcome) async {
+            await hooks.recordTerminalToolRejection?(outcome.result)
+            await hooks.emitToolRejectionText?(ToolEnvelope.failureMessage(outcome.result))
+        }
+        /// Under `wrapsUpIncompleteWork`, a stop caused by a replayed
+        /// retrieval failure becomes a truthful status step instead of the
+        /// error sentence: returns the notice for it, nil for every other
+        /// rejection (denials and terminal failures keep stopping as before).
+        func repeatedRetrievalWrapUp(_ outcome: AgentLoopToolOutcome) -> String? {
+            guard policy.wrapsUpIncompleteWork, outcome.wasDeduped,
+                AgentTaskState.isRetrievalAsIsFailureTool(outcome.invocation.toolName)
+            else { return nil }
+            let replays = state.heldErrorReplayCount(
+                name: outcome.invocation.toolName,
+                argsJSON: outcome.invocation.jsonArguments
+            )
+            return Self.repeatedRetrievalWrapUpNotice(
+                tool: outcome.invocation.toolName, failures: replays + 1)
+        }
         // Separate from ordinary length exhaustion: only a stream that began
         // a real tool envelope receives this bounded protocol retry.
         var truncatedToolCallRetries = 0
@@ -2125,7 +2598,13 @@ enum AgentToolLoop {
             nil
         }
 
-        while iteration < policy.maxIterations {
+        while true {
+            if iteration >= policy.maxIterations {
+                if let note = hooks.noteTurnEnding, !(await hooks.isCancelled()) {
+                    await note(.iterationCap)
+                }
+                break
+            }
             if await hooks.isCancelled() {
                 return RunResult(exit: .cancelled, iterations: iteration)
             }
@@ -2136,21 +2615,25 @@ enum AgentToolLoop {
                 notices.append(n)
                 pendingBudgetNotice = nil
             }
-            if let n = pendingStateNotice {
-                notices.append(n)
-                pendingStateNotice = nil
+            if !pendingStateNotices.isEmpty {
+                notices.append(contentsOf: pendingStateNotices)
+                pendingStateNotices.removeAll()
+                if stagedBiasNotice != nil { state.biasDelivered() }
+                stagedBiasNotice = nil
             }
             if let n = pendingTodoNotice {
                 notices.append(n)
                 pendingTodoNotice = nil
             }
-            let input = await hooks.buildMessages(notices)
-            if input.overBudget {
-                // Even fully-compacted history can't fit — the request is
-                // doomed. End cleanly before the model step; the failed
-                // build doesn't charge the iteration budget.
-                return RunResult(exit: .overBudget, iterations: iteration - 1)
+            let input = try await hooks.buildMessages(notices)
+            if await hooks.isCancelled() {
+                return RunResult(exit: .cancelled, iterations: iteration - 1)
             }
+            // Budget estimates advise compaction and diagnostics, never
+            // admission. Even a metadata-sourced window is compared against
+            // heuristic token counts, reservations, and a safety margin.
+            // Unknown windows must also reach the runtime; its real context
+            // error propagates through modelStep's normal error path.
 
             let step = try await hooks.modelStep(input.messages, iteration)
             // `modelStep` may return because the user pressed Stop and the
@@ -2177,7 +2660,8 @@ enum AgentToolLoop {
                     let visibleText = await finalVisibleText(),
                     let notice = GroundedConfigClaimCheck.notice(
                         finalText: visibleText,
-                        hasGroundedApply: hasGroundedConfigApply
+                        hasGroundedApply: hasGroundedConfigApply,
+                        viaHandoff: ChatExecutionContext.currentAgentId == Agent.defaultId
                     )
                 {
                     groundedClaimRetries += 1
@@ -2187,13 +2671,70 @@ enum AgentToolLoop {
                             + "groundedApply=\(hasGroundedConfigApply)): "
                             + String(notice.prefix(140))
                     )
-                    pendingStateNotice = notice
+                    replaceStateNotice(notice)
                     await prepareRetry()
                     // Protocol correction, not agent progress — don't charge
                     // the tool-iteration budget (same as the empty-turn path).
                     iteration -= 1
                     continue
                 }
+                // File side-effect grounding on a final answer ("I've saved
+                // the report" with no file-writing tool landed this run):
+                // same bounded, notice-and-regenerate channel as above. The
+                // model writes its own corrected answer — either it calls
+                // the file tool now, or it says nothing was written.
+                if let assistantVisibleText = hooks.assistantVisibleText,
+                    let prepareRetry = hooks.prepareGroundedClaimRetry,
+                    !hasGroundedFileWrite,
+                    groundedClaimRetries < Self.maxGroundedClaimRetries,
+                    let visibleText = await assistantVisibleText(),
+                    GroundedFileSideEffectCheck.containsFileSideEffectClaim(visibleText)
+                {
+                    groundedClaimRetries += 1
+                    print(
+                        "[Osaurus] Ungrounded file side-effect claim in final answer "
+                            + "(retry \(groundedClaimRetries)/\(Self.maxGroundedClaimRetries)); "
+                            + "no file-writing tool succeeded this run"
+                    )
+                    replaceStateNotice(GroundedFileSideEffectCheck.ungroundedFileClaimNotice)
+                    await prepareRetry()
+                    iteration -= 1
+                    continue
+                }
+                // Knowledge grounding on a final answer ("the vault contains
+                // 20 documents" when the only knowledge call this run was an
+                // `invalid_args` rejection): same bounded notice-and-
+                // regenerate channel. The notice repeats the granted
+                // collection names the failed envelope already listed, so
+                // the corrected turn can retry with the right `collection`
+                // — or say plainly that the collection could not be read.
+                if let assistantVisibleText = hooks.assistantVisibleText,
+                    let prepareRetry = hooks.prepareGroundedClaimRetry,
+                    !hasGroundedKnowledgeRead,
+                    let failed = lastFailedKnowledgeRead,
+                    groundedClaimRetries < Self.maxGroundedClaimRetries,
+                    let visibleText = await assistantVisibleText(),
+                    GroundedKnowledgeClaimCheck.containsCollectionContentClaim(visibleText)
+                {
+                    groundedClaimRetries += 1
+                    print(
+                        "[Osaurus] Ungrounded knowledge-content claim in final answer "
+                            + "(retry \(groundedClaimRetries)/\(Self.maxGroundedClaimRetries)); "
+                            + "\(failed.tool) failed and no knowledge read succeeded this run"
+                    )
+                    replaceStateNotice(
+                        GroundedKnowledgeClaimCheck.ungroundedKnowledgeClaimNotice(
+                            tool: failed.tool,
+                            grantedNames: GroundedKnowledgeClaimCheck.grantedCollectionNames(
+                                inFailure: failed.result
+                            )
+                        )
+                    )
+                    await prepareRetry()
+                    iteration -= 1
+                    continue
+                }
+                await hooks.noteTurnEnding?(.finalText)
                 // An ordinary model final is authoritative. Todo is visible
                 // progress metadata; it must never override EOS/stop and make
                 // the driver regenerate the same answer until the step cap.
@@ -2208,26 +2749,13 @@ enum AgentToolLoop {
                 iteration -= 1
                 continue
 
-            case .oversizedToolCall(let toolName, let argumentCharacters):
-                oversizedToolCallRetries += 1
-                if oversizedToolCallRetries <= Self.maxOversizedToolCallRetries {
-                    pendingStateNotice = Self.oversizedToolCallNotice(
-                        toolName: toolName,
-                        argumentCharacters: argumentCharacters
-                    )
-                    iteration -= 1
-                    continue
-                }
-                await hooks.emitFallbackText?(Self.oversizedToolCallFallback)
-                return RunResult(exit: .oversizedToolCallExhausted, iterations: iteration)
-
             case .truncatedToolCall(let toolName, let argumentCharacters):
                 truncatedToolCallRetries += 1
                 if truncatedToolCallRetries <= Self.maxTruncatedToolCallRetries {
-                    pendingStateNotice = Self.truncatedToolCallNotice(
+                    replaceStateNotice(Self.truncatedToolCallNotice(
                         toolName: toolName,
                         argumentCharacters: argumentCharacters
-                    )
+                    ))
                     iteration -= 1
                     continue
                 }
@@ -2243,7 +2771,7 @@ enum AgentToolLoop {
                 consecutiveEmptyTurns += 1
                 totalEmptyTurnRetries += 1
                 if consecutiveEmptyTurns <= Self.maxEmptyTurnRetries {
-                    pendingStateNotice = Self.emptyTurnNotice
+                    replaceStateNotice(Self.emptyTurnNotice)
                     // Not charged against the tool-iteration budget.
                     iteration -= 1
                     continue
@@ -2268,12 +2796,23 @@ enum AgentToolLoop {
                 consecutiveAnnouncedToolCalls += 1
                 totalAnnouncedToolCallRetries += 1
                 if consecutiveAnnouncedToolCalls <= Self.maxAnnouncedToolCallRetries {
-                    pendingStateNotice = Self.announcedToolCallNotice
+                    replaceStateNotice(
+                        Self.announcedToolCallNotice(recovery: hooks.announcedToolCallRecovery?()))
                     // Not charged against the tool-iteration budget.
                     iteration -= 1
                     continue
                 }
                 await recordExit(.finalResponse, .announcedToolCallRecoveryExhausted)
+                if policy.wrapsUpIncompleteWork {
+                    // The visible text is a promise, not an answer: the
+                    // surface streams one tool-free status step.
+                    return RunResult(
+                        exit: .finalResponse,
+                        iterations: iteration,
+                        wrapUpNotice: Self.announceExhaustedWrapUpNotice(
+                            announcements: consecutiveAnnouncedToolCalls)
+                    )
+                }
                 return RunResult(exit: .finalResponse, iterations: iteration)
 
             case .continuationRequest:
@@ -2295,7 +2834,7 @@ enum AgentToolLoop {
                 consecutiveContinuationRequests += 1
                 totalContinuationRequestRetries += 1
                 if consecutiveContinuationRequests <= Self.maxContinuationRequestRetries {
-                    pendingStateNotice = Self.continuationRequestNotice(pending: pending)
+                    replaceStateNotice(Self.continuationRequestNotice(pending: pending))
                     // Not charged against the tool-iteration budget.
                     iteration -= 1
                     continue
@@ -2307,22 +2846,19 @@ enum AgentToolLoop {
                 await recordExit(.finalResponse, .continuationRequestRecoveryExhausted)
                 return RunResult(exit: .finalResponse, iterations: iteration)
 
-            case .repetitionLoop(let phrase):
-                repetitionLoopRetries += 1
-                if repetitionLoopRetries <= Self.maxRepetitionLoopRetries {
-                    pendingStateNotice = Self.repetitionLoopNotice(phrase: phrase)
-                    // Not charged against the tool-iteration budget.
-                    iteration -= 1
-                    continue
-                }
-                await hooks.emitFallbackText?(Self.repetitionLoopFallback)
-                return RunResult(exit: .repetitionLoopExhausted, iterations: iteration)
-
             case .lengthExhausted:
                 // `stop=length` is authoritative. Do not mislabel a
                 // reasoning-only capped turn as successful task completion,
                 // and do not auto-retry it with a synthetic prompt: a model
                 // already looping in reasoning can consume the cap repeatedly.
+                if let resample = hooks.prepareLengthCutoffResample,
+                    lengthCutoffResamples < Self.maxIncompleteReasoningRetries,
+                    await resample()
+                {
+                    lengthCutoffResamples += 1
+                    iteration -= 1
+                    continue
+                }
                 await hooks.emitFallbackText?(Self.lengthExhaustedFallback)
                 return RunResult(exit: .lengthExhausted, iterations: iteration)
 
@@ -2357,13 +2893,34 @@ enum AgentToolLoop {
                     iterations: iteration
                 )
 
-            case .toolCalls(let invocations):
+            case .toolCalls(let emittedInvocations):
+                // Fold hallucinated punctuation around an AUTHORIZED name
+                // (`osaurus_help!!`) back onto the real tool before anything
+                // materialises or executes. A name whose canonical form is
+                // not in scope is left exactly as emitted, so the registry's
+                // `tool_not_found` still answers it — decoration never
+                // reaches a withheld tool.
+                let invocations = Self.uniquelyIdentifiedInvocations(
+                    Self.canonicalizedInvocations(
+                        emittedInvocations,
+                        authorizedToolNames: hooks.authorizedToolNames?()
+                    )
+                )
                 // A productive turn — reset the empty-turn and announce-only
                 // recovery budgets so a later unrelated stall gets its own
                 // fresh allowance.
                 consecutiveEmptyTurns = 0
                 consecutiveAnnouncedToolCalls = 0
                 consecutiveContinuationRequests = 0
+
+                // File side-effect advisory (`GroundedFileSideEffectCheck`):
+                // capture this message's visible narration BEFORE any tool
+                // runs — chat's `onBatchComplete` swaps in a fresh assistant
+                // buffer, so reading afterwards would see the empty next turn.
+                var toolCallVisibleText: String? = nil
+                if let assistantVisibleText = hooks.assistantVisibleText {
+                    toolCallVisibleText = await assistantVisibleText()
+                }
 
                 // A desktop subagent already completed successfully, and the
                 // very next model step emitted only a malformed repeat of that
@@ -2492,9 +3049,9 @@ enum AgentToolLoop {
                             // (it is a correctness signal, not chat polish);
                             // fresh-read replays keep the per-policy notice.
                             if let escalation = state.lastReplayNotice {
-                                pendingStateNotice = "[System Notice] " + escalation
+                                replaceStateNotice("[System Notice] " + escalation)
                             } else if policy.dedupeNoticeEnabled {
-                                pendingStateNotice = Self.dedupeNotice
+                                replaceStateNotice(Self.dedupeNotice)
                             }
                             continue
                         }
@@ -2588,9 +3145,9 @@ enum AgentToolLoop {
                                     wasError: ToolEnvelope.isError(held)
                                 )
                                 if let escalation = state.lastReplayNotice {
-                                    pendingStateNotice = "[System Notice] " + escalation
+                                    replaceStateNotice("[System Notice] " + escalation)
                                 } else if policy.dedupeNoticeEnabled {
-                                    pendingStateNotice = Self.dedupeNotice
+                                    replaceStateNotice(Self.dedupeNotice)
                                 }
                             } else {
                                 let deferredExecutions =
@@ -2638,14 +3195,16 @@ enum AgentToolLoop {
                         )
                     }
                     if let bias = state.nextStepBias() {
-                        pendingStateNotice = "[System Notice] " + bias
+                        stageBiasNotice(bias)
                     }
                     outcomes = slotted.compactMap { $0 }
                     if outcomes.contains(where: {
                         Self.isTaskTrackingRequiredResult($0.result)
                     }) {
-                        pendingStateNotice = Self.taskTrackingRequiredNotice(
-                            threshold: policy.todoRequiredBeforeToolCallCount
+                        stageStateNotice(
+                            Self.taskTrackingRequiredNotice(
+                                threshold: policy.todoRequiredBeforeToolCallCount
+                            )
                         )
                     }
                     if let pending = outcomes.compactMap({ outcome -> Int? in
@@ -2678,8 +3237,23 @@ enum AgentToolLoop {
                         return await finishBatch(.cancelled)
                     }
                     if policy.stopOnToolRejection,
-                        outcomes.contains(where: Self.shouldStopAfterToolOutcome)
+                        let rejected = outcomes.first(where: {
+                            Self.shouldStopAfterToolOutcome(
+                                $0,
+                                heldErrorReplays: state.heldErrorReplayCount(
+                                    name: $0.invocation.toolName,
+                                    argsJSON: $0.invocation.jsonArguments
+                                )
+                            )
+                        })
                     {
+                        if let notice = repeatedRetrievalWrapUp(rejected) {
+                            await recordExit(.finalResponse, .repeatedRetrievalFailureWrapUp)
+                            let finished = await finishBatch(.finalResponse)
+                            return RunResult(
+                                exit: .finalResponse, iterations: finished.iterations, wrapUpNotice: notice)
+                        }
+                        await emitToolRejection(rejected)
                         return await finishBatch(.toolRejected)
                     }
                 } else {
@@ -2688,6 +3262,7 @@ enum AgentToolLoop {
                     var batchHasPrecedingParseableTodo = false
                     for invocation in invocations {
                         if await hooks.isCancelled() {
+                            await hooks.onBatchComplete(outcomes)
                             return RunResult(exit: .cancelled, iterations: iteration)
                         }
                         let callId = Self.callId(for: invocation)
@@ -2713,8 +3288,10 @@ enum AgentToolLoop {
                                     wasError: true
                                 )
                             )
-                            pendingStateNotice = Self.taskTrackingRequiredNotice(
-                                threshold: policy.todoRequiredBeforeToolCallCount
+                            stageStateNotice(
+                                Self.taskTrackingRequiredNotice(
+                                    threshold: policy.todoRequiredBeforeToolCallCount
+                                )
                             )
                             continue
                         }
@@ -2785,7 +3362,7 @@ enum AgentToolLoop {
                                 result: guarded
                             )
                             if let bias = state.nextStepBias() {
-                                pendingStateNotice = "[System Notice] " + bias
+                                stageBiasNotice(bias)
                             }
                             let guardedOutcome = AgentLoopToolOutcome(
                                 invocation: invocation,
@@ -2799,6 +3376,7 @@ enum AgentToolLoop {
                                 Self.shouldStopAfterToolOutcome(guardedOutcome)
                             {
                                 await hooks.onBatchComplete(outcomes)
+                                await emitToolRejection(guardedOutcome)
                                 return RunResult(exit: .toolRejected, iterations: iteration)
                             }
                             continue
@@ -2820,13 +3398,27 @@ enum AgentToolLoop {
                                 )
                             outcomes.append(outcome)
                             if let escalation = state.lastReplayNotice {
-                                pendingStateNotice = "[System Notice] " + escalation
+                                replaceStateNotice("[System Notice] " + escalation)
                             } else if policy.dedupeNoticeEnabled {
-                                pendingStateNotice = Self.dedupeNotice
+                                replaceStateNotice(Self.dedupeNotice)
                             }
                             if policy.stopOnToolRejection,
-                                Self.shouldStopAfterToolOutcome(outcome)
+                                Self.shouldStopAfterToolOutcome(
+                                    outcome,
+                                    heldErrorReplays: state.heldErrorReplayCount(
+                                        name: invocation.toolName,
+                                        argsJSON: invocation.jsonArguments
+                                    )
+                                )
                             {
+                                if let notice = repeatedRetrievalWrapUp(outcome) {
+                                    await hooks.onBatchComplete(outcomes)
+                                    await recordExit(.finalResponse, .repeatedRetrievalFailureWrapUp)
+                                    return RunResult(
+                                        exit: .finalResponse, iterations: iteration, wrapUpNotice: notice)
+                                }
+                                await hooks.onBatchComplete(outcomes)
+                                await emitToolRejection(outcome)
                                 return RunResult(exit: .toolRejected, iterations: iteration)
                             }
                             continue
@@ -2854,6 +3446,7 @@ enum AgentToolLoop {
                         // run before the call is recorded — the intercept already
                         // wrote its own history.
                         if execution.endRun {
+                            await hooks.onBatchComplete(outcomes)
                             return RunResult(exit: .endedBySurface, iterations: iteration)
                         }
 
@@ -2867,7 +3460,7 @@ enum AgentToolLoop {
                             result: execution.result
                         )
                         if let bias = state.nextStepBias() {
-                            pendingStateNotice = "[System Notice] " + bias
+                            stageBiasNotice(bias)
                         }
                         outcomes.append(
                             AgentLoopToolOutcome(
@@ -2880,11 +3473,14 @@ enum AgentToolLoop {
                         )
 
                         if await hooks.isCancelled() {
+                            await hooks.onBatchComplete(outcomes)
                             return RunResult(exit: .cancelled, iterations: iteration)
                         }
                         if policy.stopOnToolRejection,
                             Self.shouldStopAfterToolOutcome(outcomes[outcomes.count - 1])
                         {
+                            await hooks.onBatchComplete(outcomes)
+                            await emitToolRejection(outcomes[outcomes.count - 1])
                             return RunResult(exit: .toolRejected, iterations: iteration)
                         }
                     }
@@ -2909,6 +3505,54 @@ enum AgentToolLoop {
                     })
                 {
                     hasGroundedConfigApply = true
+                }
+                // File side-effect grounding: one successful file-writing
+                // tool this run grounds later "saved / appended…" narration.
+                if !hasGroundedFileWrite,
+                    outcomes.contains(where: {
+                        GroundedFileSideEffectCheck.isGroundedFileWriteOutcome(
+                            toolName: $0.invocation.toolName,
+                            result: $0.result
+                        )
+                    })
+                {
+                    hasGroundedFileWrite = true
+                }
+                // Knowledge grounding bookkeeping: one successful knowledge
+                // read grounds every later content claim; otherwise remember
+                // the latest failed read so the final-answer check can quote
+                // the granted names its envelope carries.
+                for outcome in outcomes {
+                    if GroundedKnowledgeClaimCheck.isGroundedKnowledgeOutcome(
+                        toolName: outcome.invocation.toolName,
+                        result: outcome.result
+                    ) {
+                        hasGroundedKnowledgeRead = true
+                    } else if GroundedKnowledgeClaimCheck.isFailedKnowledgeOutcome(
+                        toolName: outcome.invocation.toolName,
+                        result: outcome.result
+                    ) {
+                        lastFailedKnowledgeRead = (outcome.invocation.toolName, outcome.result)
+                    }
+                }
+                // Advisory, never a stop: the model narrated a file write
+                // ("appended to the file") in a message whose tool calls
+                // wrote nothing (observed live: `fetch_html` with no write
+                // tool in the schema). Stage the factual notice for the next
+                // step and keep going; bounded per run.
+                if !hasGroundedFileWrite,
+                    ungroundedFileClaimNotices < Self.maxUngroundedFileClaimNotices,
+                    let narration = toolCallVisibleText,
+                    GroundedFileSideEffectCheck.containsFileSideEffectClaim(narration)
+                {
+                    ungroundedFileClaimNotices += 1
+                    print(
+                        "[Osaurus] Ungrounded file side-effect claim in a tool-calling turn "
+                            + "(notice \(ungroundedFileClaimNotices)/\(Self.maxUngroundedFileClaimNotices)); "
+                            + "no file-writing tool succeeded this run"
+                    )
+                    let notice = GroundedFileSideEffectCheck.ungroundedFileClaimNotice
+                    stageStateNotice(notice)
                 }
                 let successfulTodoOutcomes = outcomes.filter { outcome in
                     outcome.invocation.toolName == "todo"
@@ -2946,8 +3590,8 @@ enum AgentToolLoop {
                     iteration -= 1
                     if !announcedDataMovementRelief {
                         announcedDataMovementRelief = true
-                        pendingStateNotice = Self.dataMovementReliefNotice(
-                            cap: policy.maxDataMovementSteps
+                        stageStateNotice(
+                            Self.dataMovementReliefNotice(cap: policy.maxDataMovementSteps)
                         )
                     }
                     continue

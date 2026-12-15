@@ -63,7 +63,42 @@ struct MemoryConfigurationTests {
         let config = try JSONDecoder().decode(MemoryConfiguration.self, from: data)
         #expect(config.enabled == false)
         #expect(config.memoryBudgetTokens == 800)
-        #expect(config.embeddingBackend == "mlx")
+        #expect(config.externalProvider == ExternalMemoryProviderConfiguration())
+        #expect(config.externalProvider.isActive == false)
+    }
+
+    /// Configs written before the cleanup still carry the dead embedding
+    /// keys and the retired `llm` gate mode; both must keep loading.
+    @Test func decodesLegacyKeysAndRetiredGateMode() throws {
+        let json = #"""
+            {"enabled": true, "embeddingBackend": "mlx", "embeddingModel": "nomic-embed-text-v1.5",
+             "relevanceGateMode": "llm", "memoryBudgetTokens": 1200}
+            """#
+        let config = try JSONDecoder().decode(MemoryConfiguration.self, from: Data(json.utf8))
+        #expect(config.relevanceGateMode == .heuristic)
+        #expect(config.memoryBudgetTokens == 1200)
+        let reencoded = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+        #expect(!reencoded.contains("embeddingBackend"))
+        #expect(!reencoded.contains("embeddingModel"))
+    }
+
+    @Test func externalProviderPresetsAndRoundTrip() throws {
+        var config = MemoryConfiguration()
+        config.externalProvider = ExternalMemoryProviderConfiguration(
+            enabled: true, preset: .cognee, mcpProviderId: UUID(), recallTimeoutMs: 50)
+        #expect(config.externalProvider.recallTool == "search")
+        #expect(config.externalProvider.storeTool == "cognify")
+        let validated = config.validated()
+        #expect(validated.externalProvider.recallTimeoutMs == 250)
+        let decoded = try JSONDecoder().decode(
+            MemoryConfiguration.self, from: try JSONEncoder().encode(validated))
+        #expect(decoded == validated)
+        #expect(decoded.externalProvider.isActive)
+
+        let switched = decoded.externalProvider.applying(preset: .knowledgeGraph)
+        #expect(switched.recallTool == "search_nodes")
+        #expect(switched.storeTool == "create_entities")
+        #expect(switched.mcpProviderId == decoded.externalProvider.mcpProviderId)
     }
 
     @Test func roundTrips() throws {
@@ -948,5 +983,42 @@ struct ProjectMemoryTranscriptTests {
         let counts = try db.projectNamespaceCounts()
         #expect(counts.allSatisfy { $0.namespaceKey.hasPrefix("project-") })
         #expect(counts.isEmpty)
+    }
+}
+
+// MARK: - Consolidator scheduling
+
+/// Regression for the "consolidator never runs" report: the old loop slept
+/// for the full interval before its first pass and kept `lastRun` only in
+/// memory, so every relaunch restarted a 24h countdown. The scheduler now
+/// ticks frequently and asks `isDue`, which must treat "never ran" as due
+/// and compare wall-clock elapsed time against the interval.
+struct MemoryConsolidatorScheduleTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func neverRanIsDue() {
+        #expect(MemoryConsolidator.isDue(lastRun: nil, intervalHours: 24, now: now))
+    }
+
+    @Test func recentRunIsNotDue() {
+        let last = now.addingTimeInterval(-23 * 3600)
+        #expect(!MemoryConsolidator.isDue(lastRun: last, intervalHours: 24, now: now))
+    }
+
+    @Test func exactIntervalIsDue() {
+        let last = now.addingTimeInterval(-24 * 3600)
+        #expect(MemoryConsolidator.isDue(lastRun: last, intervalHours: 24, now: now))
+    }
+
+    @Test func overdueAfterRestartIsDue() {
+        // Three days since the persisted run, regardless of process uptime.
+        let last = now.addingTimeInterval(-72 * 3600)
+        #expect(MemoryConsolidator.isDue(lastRun: last, intervalHours: 24, now: now))
+    }
+
+    @Test func nonPositiveIntervalClampsToOneHour() {
+        let last = now.addingTimeInterval(-3600)
+        #expect(MemoryConsolidator.isDue(lastRun: last, intervalHours: 0, now: now))
+        #expect(!MemoryConsolidator.isDue(lastRun: now.addingTimeInterval(-60), intervalHours: -5, now: now))
     }
 }

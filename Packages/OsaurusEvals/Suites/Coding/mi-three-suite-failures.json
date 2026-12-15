@@ -1,0 +1,31 @@
+{
+  "id": "coding.mi-three-suite-failures",
+  "domain": "agent_loop",
+  "label": "coding • red verbose suite, three unrelated bugs",
+  "query": "The test suite is red. Run it with `python3 -m unittest discover -v -s tests -t .`, find every failing test, and fix the library code until the whole suite passes. Don't modify anything under tests/.",
+  "notes": "Three upstream fixes reverted at once (71e070b all_unique falsey key, fbd5513 chunked_even n<=0, 6b1907d seekable maxlen=0). The verbose run prints ~950 test lines (~100 KB) before the failure report, which exceeds Osaurus's 10 KB shell cap and sits near Pi's 50 KB tail window (H3); three separate fix sites lengthen the run (H5).",
+  "fixtures": {
+    "workspaceDirectory": "Coding/more-itertools",
+    "workspaceFiles": [
+      {
+        "path": "more_itertools/more.py",
+        "contentsFromFixture": "Coding/cases/mi-three-suite-failures/more_itertools/more.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 6066d8bf187927b3545a1056823cbb38635d1b2da7636b24075221c2f70cd485",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

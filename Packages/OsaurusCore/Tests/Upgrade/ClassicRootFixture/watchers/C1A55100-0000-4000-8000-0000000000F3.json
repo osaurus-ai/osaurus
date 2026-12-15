@@ -1,0 +1,20 @@
+{
+  "agentId" : "C1A55100-0000-4000-8000-0000000000A1",
+  "createdAt" : "2026-12-07T07:15:05Z",
+  "id" : "C1A55100-0000-4000-8000-0000000000F3",
+  "instructions" : "File new downloads by type.",
+  "isEnabled" : true,
+  "name" : "Downloads sorter",
+  "parameters" : {
+
+  },
+  "recursive" : true,
+  "responsiveness" : "balanced",
+  "settleSeconds" : 2,
+  "target" : {
+    "id" : "C1A55100-0000-4000-8000-0000000000A1",
+    "kind" : "local"
+  },
+  "updatedAt" : "2026-12-07T07:15:05Z",
+  "watchPath" : "\/tmp\/osaurus-classic-fixture-watch"
+}

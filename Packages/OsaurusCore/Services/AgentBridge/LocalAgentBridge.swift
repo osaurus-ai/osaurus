@@ -4,7 +4,8 @@
 //
 //  In-process implementation of `AgentRuntimeBridge`. Holds direct
 //  references to `AgentDatabaseStore` (per-agent SQLite), `SchedulerDatabase`
-//  (next-run + run history + pause), and `NotificationService` (delivery).
+//  (pause), `SelfScheduleAutomations` (the next-run slot), and
+//  `NotificationService` (delivery).
 //
 //  Concurrency model (spec §1.4, §16 Q1):
 //
@@ -77,10 +78,17 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         sql: String,
         params: [AgentSQLValue],
         limit: Int?,
-        offset: Int?
+        offset: Int?,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> AgentQueryResult {
         try AgentDatabaseStore.shared.database(for: agentId)
-            .query(sql: sql, params: params, limit: limit, offset: offset)
+            .query(
+                sql: sql,
+                params: params,
+                limit: limit,
+                offset: offset,
+                cancellation: cancellation
+            )
     }
 
     public func schemaSnapshot(agentId: UUID) throws -> String {
@@ -110,7 +118,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         name: String,
         purpose: String,
         columns: [AgentColumnSpec],
-        indexes: [AgentIndexSpec]
+        indexes: [AgentIndexSpec],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentCreateTableResult {
         try serialized(agentId) {
             let actor = self.currentActor()
@@ -122,7 +131,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 columns: columns,
                 indexes: indexes,
                 actor: actor,
-                runId: runId
+                runId: runId,
+                cancellation: cancellation
             )
             let downSQL = "DROP TABLE \(name);"
             let migration = MigrationGenerator.writePair(
@@ -143,7 +153,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
     public func alterTableAddColumns(
         agentId: UUID,
         name: String,
-        additions: [AgentColumnSpec]
+        additions: [AgentColumnSpec],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentCreateTableResult {
         try serialized(agentId) {
             let actor = self.currentActor()
@@ -153,7 +164,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 name: name,
                 additions: additions,
                 actor: actor,
-                runId: runId
+                runId: runId,
+                cancellation: cancellation
             )
             let up = applied.map { $0 + ";" }.joined(separator: "\n")
             // Down: drop the added columns. SQLite supports DROP COLUMN
@@ -181,7 +193,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         agentId: UUID,
         upSQL: String,
         downSQL: String,
-        description: String
+        description: String,
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentCreateTableResult {
         try serialized(agentId) {
             let actor = self.currentActor()
@@ -192,7 +205,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 downSQL: downSQL,
                 description: description,
                 actor: actor,
-                runId: runId
+                runId: runId,
+                cancellation: cancellation
             )
             let migration = MigrationGenerator.writePair(
                 for: agentId,
@@ -212,7 +226,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
     public func insert(
         agentId: UUID,
         table: String,
-        row: [String: AgentSQLValue]
+        row: [String: AgentSQLValue],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentInsertResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -220,7 +235,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 table: table,
                 row: row,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentInsertResult(rowID: rowID)
         }
@@ -231,7 +247,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         agentId: UUID,
         table: String,
         keyColumns: [String],
-        row: [String: AgentSQLValue]
+        row: [String: AgentSQLValue],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentInsertResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -240,7 +257,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 keyColumns: keyColumns,
                 row: row,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentInsertResult(rowID: rowID)
         }
@@ -250,7 +268,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
     public func insertMany(
         agentId: UUID,
         table: String,
-        rows: [[String: AgentSQLValue]]
+        rows: [[String: AgentSQLValue]],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentBulkInsertResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -258,7 +277,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 table: table,
                 rows: rows,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentBulkInsertResult(rowIDs: rowIDs, count: rowIDs.count)
         }
@@ -269,7 +289,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         agentId: UUID,
         table: String,
         keyColumns: [String],
-        rows: [[String: AgentSQLValue]]
+        rows: [[String: AgentSQLValue]],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentMutationResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -278,7 +299,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 keyColumns: keyColumns,
                 rows: rows,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentMutationResult(rowsAffected: count)
         }
@@ -290,7 +312,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         table: String,
         rows: [[String: AgentSQLValue]],
         keyColumns: [String],
-        columns: [String]
+        columns: [String],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentImportResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -299,7 +322,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 rows: rows,
                 keyColumns: keyColumns,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentImportResult(
                 table: table,
@@ -315,7 +339,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         table: String,
         set: [String: AgentSQLValue],
         whereClause: [String: AgentSQLValue],
-        includeDeleted: Bool
+        includeDeleted: Bool,
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentMutationResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -325,7 +350,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 whereClause: whereClause,
                 includeDeleted: includeDeleted,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentMutationResult(rowsAffected: affected)
         }
@@ -335,7 +361,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
     public func softDelete(
         agentId: UUID,
         table: String,
-        whereClause: [String: AgentSQLValue]
+        whereClause: [String: AgentSQLValue],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentMutationResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -343,7 +370,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 table: table,
                 whereClause: whereClause,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentMutationResult(rowsAffected: affected)
         }
@@ -374,7 +402,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
     public func restore(
         agentId: UUID,
         table: String,
-        whereClause: [String: AgentSQLValue]
+        whereClause: [String: AgentSQLValue],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentMutationResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -382,7 +411,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 table: table,
                 whereClause: whereClause,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             return AgentMutationResult(rowsAffected: affected)
         }
@@ -392,7 +422,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
     public func execute(
         agentId: UUID,
         sql: String,
-        params: [AgentSQLValue]
+        params: [AgentSQLValue],
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentExecuteResult {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -400,7 +431,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 sql: sql,
                 params: params,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             // Raw SQL might mutate schema; opportunistically refresh
             // the artifacts so the user-facing files don't drift.
@@ -418,19 +450,30 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         params: [AgentSQLValue],
         url: URL,
         format: DatabaseExport.Format,
-        maxBytes: Int
+        maxBytes: Int,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> DatabaseExport.Result {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
             try AgentDatabase.validateReadOnlyQuery(sql)
-            let probe = try database.query(sql: sql, params: params, limit: 1, offset: 0)
+            let probe = try database.query(
+                sql: sql,
+                params: params,
+                limit: 1,
+                offset: 0,
+                cancellation: cancellation
+            )
             return try DatabaseExport.streamWrite(
                 url: url,
                 format: format,
                 maxBytes: maxBytes,
                 headerColumns: probe.columns
             ) { emit in
-                _ = try database.forEachQueryRow(sql: sql, params: params) { columns, row in
+                _ = try database.forEachQueryRow(
+                    sql: sql,
+                    params: params,
+                    cancellation: cancellation
+                ) { columns, row in
                     try emit(columns, row)
                 }
             }
@@ -446,7 +489,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         sql: String,
         renderHint: String,
         refresh: String,
-        description: String?
+        description: String?,
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentSavedView {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
@@ -457,7 +501,8 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 refresh: refresh,
                 description: description,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             // A new view shifts the schema snapshot; keep the disk
             // artifact in sync so the file the user sees in their
@@ -468,13 +513,18 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
     }
 
     @discardableResult
-    public func dropView(agentId: UUID, name: String) throws -> Bool {
+    public func dropView(
+        agentId: UUID,
+        name: String,
+        cancellation: AgentDatabaseCancellation?
+    ) throws -> Bool {
         try serialized(agentId) {
             let database = try AgentDatabaseStore.shared.database(for: agentId)
             let existed = try database.dropView(
                 name: name,
                 actor: self.currentActor(),
-                runId: ChatExecutionContext.currentRunId
+                runId: ChatExecutionContext.currentRunId,
+                cancellation: cancellation
             )
             self.refreshSchemaArtifacts(agentId: agentId, database: database)
             return existed
@@ -503,35 +553,32 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
 
     public func runView(
         agentId: UUID,
-        name: String
+        name: String,
+        cancellation: AgentDatabaseCancellation?
     ) throws -> AgentQueryResult {
-        try AgentDatabaseStore.shared.database(for: agentId).runView(name: name)
+        try AgentDatabaseStore.shared.database(for: agentId)
+            .runView(name: name, cancellation: cancellation)
     }
 
     // MARK: - AgentRuntimeBridge (scheduling, spec §9)
 
+    /// The wake lives on the agent's owned schedule automation
+    /// (`SelfScheduleAutomations`), so this runs on the main actor.
+    @MainActor
     @discardableResult
     public func scheduleNextRun(
         agentId: UUID,
         request: AgentScheduleRequest,
         bounds: AgentScheduleSettings
     ) throws -> AgentScheduleResult {
-        try serialized(agentId) {
-            try SchedulerDatabase.shared.open()
-
+        do {
             // Daily cap: in manual mode the cap is 0 — every self-schedule
             // attempt is rejected. We still want user-driven edits through
             // the Next Run panel to land regardless of the cap (the user is
             // the safety valve, not the dispatcher), so this guard only
             // fires for `.agent` writes (spec §13).
             let isAgentWrite = request.scheduledBy == .agent
-            let runWindow: TimeInterval = 24 * 3600
-            let usedToday =
-                (try? SchedulerDatabase.shared.successfulOrErroredRunCount(
-                    agentId: agentId,
-                    triggerKind: .schedule,
-                    in: runWindow
-                )) ?? 0
+            let usedToday = SelfScheduleAutomations.runsToday(agentId: agentId)
             let remainingBudget = max(0, bounds.dailyRunCap - usedToday)
 
             if isAgentWrite && bounds.mode == .manual {
@@ -551,7 +598,7 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 )
             }
             if isAgentWrite,
-                let pauseRecord = (try? SchedulerDatabase.shared.pauseInfo(for: agentId)),
+                let pauseRecord = try? pauseInfo(agentId: agentId),
                 pauseRecord.pausedUntil > Date()
             {
                 return AgentScheduleResult(
@@ -633,10 +680,7 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
                 scheduledBy: request.scheduledBy,
                 scheduledAtWall: Date()
             )
-            let stored = try SchedulerDatabase.shared.upsertNextRun(entry)
-            // Poke the scheduler so it doesn't wait out its 60s idle
-            // sleep to notice a freshly inserted near-term row.
-            Task { @MainActor in NextRunScheduler.shared.notifyRowChanged() }
+            let stored = SelfScheduleAutomations.schedule(entry)
             return AgentScheduleResult(
                 entry: stored,
                 clamped: !reasons.isEmpty,
@@ -646,22 +690,19 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         }
     }
 
+    @MainActor
     @discardableResult
     public func cancelNextRun(agentId: UUID) throws -> Bool {
-        try serialized(agentId) {
-            try SchedulerDatabase.shared.open()
-            let existed = (try? SchedulerDatabase.shared.nextRun(for: agentId)) != nil
-            try SchedulerDatabase.shared.clearNextRun(for: agentId)
-            Task { @MainActor in NextRunScheduler.shared.notifyRowChanged() }
-            return existed
-        }
+        SelfScheduleAutomations.cancel(agentId: agentId)
     }
 
+    @MainActor
     public func nextRun(agentId: UUID) throws -> NextRunEntry? {
-        try SchedulerDatabase.shared.open()
-        return try SchedulerDatabase.shared.nextRun(for: agentId)
+        SelfScheduleAutomations.entry(for: agentId)
     }
 
+    /// A paused agent's wake waits for the pause to end
+    /// (`ScheduleEventSource` re-arms it when it comes due).
     public func pauseAgent(
         agentId: UUID,
         until: Date,
@@ -670,10 +711,6 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         try serialized(agentId) {
             try SchedulerDatabase.shared.open()
             try SchedulerDatabase.shared.pause(agentId: agentId, until: until, reason: reason)
-            // No row change, but the scheduler's pause check fires at
-            // tick time — waking early lets the next iteration skip a
-            // just-paused agent immediately.
-            Task { @MainActor in NextRunScheduler.shared.notifyRowChanged() }
         }
     }
 
@@ -681,7 +718,6 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
         try serialized(agentId) {
             try SchedulerDatabase.shared.open()
             try SchedulerDatabase.shared.unpause(agentId: agentId)
-            Task { @MainActor in NextRunScheduler.shared.notifyRowChanged() }
         }
     }
 
@@ -844,5 +880,191 @@ public final class LocalAgentBridge: @unchecked Sendable, AgentRuntimeBridge {
             probe = next
         }
         return probe
+    }
+}
+
+// MARK: - AgentRuntimeBridge witnesses (no cancellation)
+
+/// Protocol-shaped entry points for callers with nothing to cancel (UI
+/// edits, tests). `db_*` tools call the `cancellation:` variants so Stop and
+/// the registry timeout can interrupt SQLite mid-statement.
+extension LocalAgentBridge {
+    @discardableResult
+    public func createTable(
+        agentId: UUID,
+        name: String,
+        purpose: String,
+        columns: [AgentColumnSpec],
+        indexes: [AgentIndexSpec]
+    ) throws -> AgentCreateTableResult {
+        try createTable(
+            agentId: agentId,
+            name: name,
+            purpose: purpose,
+            columns: columns,
+            indexes: indexes,
+            cancellation: nil
+        )
+    }
+
+    @discardableResult
+    public func alterTableAddColumns(
+        agentId: UUID,
+        name: String,
+        additions: [AgentColumnSpec]
+    ) throws -> AgentCreateTableResult {
+        try alterTableAddColumns(agentId: agentId, name: name, additions: additions, cancellation: nil)
+    }
+
+    @discardableResult
+    public func runMigration(
+        agentId: UUID,
+        upSQL: String,
+        downSQL: String,
+        description: String
+    ) throws -> AgentCreateTableResult {
+        try runMigration(
+            agentId: agentId,
+            upSQL: upSQL,
+            downSQL: downSQL,
+            description: description,
+            cancellation: nil
+        )
+    }
+
+    @discardableResult
+    public func insert(
+        agentId: UUID,
+        table: String,
+        row: [String: AgentSQLValue]
+    ) throws -> AgentInsertResult {
+        try insert(agentId: agentId, table: table, row: row, cancellation: nil)
+    }
+
+    @discardableResult
+    public func upsert(
+        agentId: UUID,
+        table: String,
+        keyColumns: [String],
+        row: [String: AgentSQLValue]
+    ) throws -> AgentInsertResult {
+        try upsert(agentId: agentId, table: table, keyColumns: keyColumns, row: row, cancellation: nil)
+    }
+
+    @discardableResult
+    public func insertMany(
+        agentId: UUID,
+        table: String,
+        rows: [[String: AgentSQLValue]]
+    ) throws -> AgentBulkInsertResult {
+        try insertMany(agentId: agentId, table: table, rows: rows, cancellation: nil)
+    }
+
+    @discardableResult
+    public func upsertMany(
+        agentId: UUID,
+        table: String,
+        keyColumns: [String],
+        rows: [[String: AgentSQLValue]]
+    ) throws -> AgentMutationResult {
+        try upsertMany(
+            agentId: agentId,
+            table: table,
+            keyColumns: keyColumns,
+            rows: rows,
+            cancellation: nil
+        )
+    }
+
+    @discardableResult
+    public func importRows(
+        agentId: UUID,
+        table: String,
+        rows: [[String: AgentSQLValue]],
+        keyColumns: [String],
+        columns: [String]
+    ) throws -> AgentImportResult {
+        try importRows(
+            agentId: agentId,
+            table: table,
+            rows: rows,
+            keyColumns: keyColumns,
+            columns: columns,
+            cancellation: nil
+        )
+    }
+
+    @discardableResult
+    public func update(
+        agentId: UUID,
+        table: String,
+        set: [String: AgentSQLValue],
+        whereClause: [String: AgentSQLValue],
+        includeDeleted: Bool
+    ) throws -> AgentMutationResult {
+        try update(
+            agentId: agentId,
+            table: table,
+            set: set,
+            whereClause: whereClause,
+            includeDeleted: includeDeleted,
+            cancellation: nil
+        )
+    }
+
+    @discardableResult
+    public func softDelete(
+        agentId: UUID,
+        table: String,
+        whereClause: [String: AgentSQLValue]
+    ) throws -> AgentMutationResult {
+        try softDelete(agentId: agentId, table: table, whereClause: whereClause, cancellation: nil)
+    }
+
+    @discardableResult
+    public func restore(
+        agentId: UUID,
+        table: String,
+        whereClause: [String: AgentSQLValue]
+    ) throws -> AgentMutationResult {
+        try restore(agentId: agentId, table: table, whereClause: whereClause, cancellation: nil)
+    }
+
+    @discardableResult
+    public func execute(
+        agentId: UUID,
+        sql: String,
+        params: [AgentSQLValue]
+    ) throws -> AgentExecuteResult {
+        try execute(agentId: agentId, sql: sql, params: params, cancellation: nil)
+    }
+
+    @discardableResult
+    public func defineView(
+        agentId: UUID,
+        name: String,
+        sql: String,
+        renderHint: String,
+        refresh: String,
+        description: String?
+    ) throws -> AgentSavedView {
+        try defineView(
+            agentId: agentId,
+            name: name,
+            sql: sql,
+            renderHint: renderHint,
+            refresh: refresh,
+            description: description,
+            cancellation: nil
+        )
+    }
+
+    @discardableResult
+    public func dropView(agentId: UUID, name: String) throws -> Bool {
+        try dropView(agentId: agentId, name: name, cancellation: nil)
+    }
+
+    public func runView(agentId: UUID, name: String) throws -> AgentQueryResult {
+        try runView(agentId: agentId, name: name, cancellation: nil)
     }
 }

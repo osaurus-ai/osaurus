@@ -13,121 +13,64 @@
 //
 
 import Foundation
+import MLXLMCommon
 
 // MARK: - Public transcript
 
 /// Decode-friendly record of one agent-loop eval run.
 public struct AgentLoopTranscript: Sendable, Codable {
-    /// Structured observation extracted from a successful `spawn_batch`
-    /// result. Keeping this alongside the bounded result preview lets evals
-    /// score every child row without retaining arbitrarily large tool output.
-    public struct SpawnBatchObservation: Sendable, Codable, Equatable {
-        public struct ChildRow: Sendable, Codable, Equatable {
-            public let id: String?
-            public let targetType: String?
-            public let target: String?
-            public let ok: Bool?
-            public let model: String?
-            public let summary: String?
-
-            public init(
-                id: String?,
-                targetType: String?,
-                target: String?,
-                ok: Bool?,
-                model: String?,
-                summary: String?
-            ) {
-                self.id = id
-                self.targetType = targetType
-                self.target = target
-                self.ok = ok
-                self.model = model
-                self.summary = summary
-            }
-        }
-
-        public struct ExecutionWave: Sendable, Codable, Equatable {
-            public let wave: Int?
-            public let remoteJobs: Int?
-            public let effectiveLocalSlots: Int?
-            public let localSubwaves: [Int]?
-            public let limitingFactors: [String]?
-
-            public init(
-                wave: Int?,
-                remoteJobs: Int?,
-                effectiveLocalSlots: Int?,
-                localSubwaves: [Int]?,
-                limitingFactors: [String]?
-            ) {
-                self.wave = wave
-                self.remoteJobs = remoteJobs
-                self.effectiveLocalSlots = effectiveLocalSlots
-                self.localSubwaves = localSubwaves
-                self.limitingFactors = limitingFactors
-            }
-
-            public var isWellFormed: Bool {
-                wave != nil
-                    && remoteJobs != nil
-                    && effectiveLocalSlots != nil
-                    && localSubwaves != nil
-                    && limitingFactors != nil
-            }
-        }
-
-        public let resultKind: String
-        public let maxParallel: Int?
-        public let reportedSucceeded: Int?
-        public let reportedFailed: Int?
-        public let observedSucceeded: Int
-        public let observedFailed: Int
-        public let orderedJobIds: [String]
-        /// Ordered, structured child truth retained from the production
-        /// aggregate. Unlike the parent final text, these fields prove which
-        /// target actually ran, which model resolved, and what that child
-        /// returned.
-        public let childRows: [ChildRow]
-        public let aggregateStatus: String?
-        /// nil means the result predates execution diagnostics or omitted
-        /// them. An empty array means an execution object was present but
-        /// reported no parseable waves.
-        public let executionWaves: [ExecutionWave]?
-        public let everyExecutionWaveWellFormed: Bool?
-        public let cacheAvailable: Bool?
-        /// True only when every result row has a non-empty id, an `ok` value,
-        /// and a nested tool envelope whose `ok` agrees with the row.
-        public let everyRowSettled: Bool
+    /// Structured observation extracted from one `run_workflow` delegation
+    /// (success or failure). Several delegations issued in one model step
+    /// form one wave; evals group `ToolInvocation`s by `step` to score the
+    /// fan-out, and read these rows to prove which agent ran, which model
+    /// answered, and what it returned — without retaining arbitrarily large
+    /// tool output.
+    public struct SpawnCallObservation: Sendable, Codable, Equatable {
+        /// `workflow` argument as the model wrote it (an agent name, or
+        /// `Name@Workspace` for a teammate's shared agent).
+        public let target: String?
+        /// `input.continue` when the call resumed an earlier session.
+        public let continuedSessionId: String?
+        public let ok: Bool
+        public let model: String?
+        public let summary: String?
+        public let sessionId: String?
+        public let needsInput: Bool?
+        /// Failure envelope kind (`execution_error`, `unavailable`, …), or the
+        /// run status of a result that did not complete, when `ok` is false.
+        public let failureKind: String?
+        /// The `agent` the step's output names.
+        public let resolvedAgentName: String?
 
         public init(
-            resultKind: String,
-            maxParallel: Int?,
-            reportedSucceeded: Int?,
-            reportedFailed: Int?,
-            observedSucceeded: Int,
-            observedFailed: Int,
-            orderedJobIds: [String],
-            childRows: [ChildRow] = [],
-            everyRowSettled: Bool,
-            aggregateStatus: String? = nil,
-            executionWaves: [ExecutionWave]? = nil,
-            everyExecutionWaveWellFormed: Bool? = nil,
-            cacheAvailable: Bool? = nil
+            target: String?,
+            continuedSessionId: String? = nil,
+            ok: Bool,
+            model: String? = nil,
+            summary: String? = nil,
+            sessionId: String? = nil,
+            needsInput: Bool? = nil,
+            failureKind: String? = nil,
+            resolvedAgentName: String? = nil
         ) {
-            self.resultKind = resultKind
-            self.maxParallel = maxParallel
-            self.reportedSucceeded = reportedSucceeded
-            self.reportedFailed = reportedFailed
-            self.observedSucceeded = observedSucceeded
-            self.observedFailed = observedFailed
-            self.orderedJobIds = orderedJobIds
-            self.childRows = childRows
-            self.everyRowSettled = everyRowSettled
-            self.aggregateStatus = aggregateStatus
-            self.executionWaves = executionWaves
-            self.everyExecutionWaveWellFormed = everyExecutionWaveWellFormed
-            self.cacheAvailable = cacheAvailable
+            self.target = target
+            self.continuedSessionId = continuedSessionId
+            self.ok = ok
+            self.model = model
+            self.summary = summary
+            self.sessionId = sessionId
+            self.needsInput = needsInput
+            self.failureKind = failureKind
+            self.resolvedAgentName = resolvedAgentName
+        }
+
+        /// True when `expected` names this row's agent by the `workflow`
+        /// argument or the output's agent name (case-insensitive).
+        public func addresses(_ expected: String) -> Bool {
+            let want = expected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return [target, resolvedAgentName]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .contains(want)
         }
     }
 
@@ -143,8 +86,15 @@ public struct AgentLoopTranscript: Sendable, Codable {
         /// True when the result was an error envelope — drives the opt-in
         /// `noToolErrors` scoring assertion without parsing previews.
         public let wasError: Bool
-        /// Parsed only for successful `spawn_batch` results.
-        public let spawnBatch: SpawnBatchObservation?
+        /// 1-based model step that issued this call. Calls sharing a step
+        /// were emitted in one model message — one delegation wave.
+        public let step: Int
+        /// Parsed for every `run_workflow` result (success or failure).
+        public let spawnCall: SpawnCallObservation?
+        /// Complete child digest, extracted before the forensic preview is truncated.
+        public let spawnSummary: String?
+        /// Length of the full result the model read, for context-cost reports.
+        public let resultCharacters: Int?
 
         public init(
             name: String,
@@ -152,14 +102,20 @@ public struct AgentLoopTranscript: Sendable, Codable {
             resultPreview: String,
             wasDeduped: Bool,
             wasError: Bool = false,
-            spawnBatch: SpawnBatchObservation? = nil
+            step: Int = 0,
+            spawnCall: SpawnCallObservation? = nil,
+            spawnSummary: String? = nil,
+            resultCharacters: Int? = nil
         ) {
             self.name = name
             self.arguments = arguments
             self.resultPreview = resultPreview
             self.wasDeduped = wasDeduped
             self.wasError = wasError
-            self.spawnBatch = spawnBatch
+            self.step = step
+            self.spawnCall = spawnCall
+            self.spawnSummary = spawnSummary
+            self.resultCharacters = resultCharacters
         }
     }
 
@@ -194,6 +150,19 @@ public struct AgentLoopTranscript: Sendable, Codable {
         /// Honest request-resolution state without inventing a downstream
         /// bundle default when the evaluator did not explicitly override it.
         public let thinkingState: String?
+        /// Native-MTP evidence for this step, from the runtime's completion
+        /// stats. All nil = native MTP did not produce this step's tokens
+        /// (not requested, or gate-excluded) — the same meaning as vmlx's
+        /// `nativeMTPStats == nil`. Never inferred from settings.
+        public let mtpDepth: Int?
+        public let mtpActiveDepth: Int?
+        public let mtpVerifyCalls: Int?
+        public let mtpAcceptedDraftTokens: Int?
+        public let mtpBonusTokens: Int?
+        public let mtpRejectedTokens: Int?
+        public let mtpARFallbackTokens: Int?
+        public let mtpAdaptiveDownshifts: Int?
+        public let mtpAdaptiveFallbackReason: String?
 
         public init(
             step: Int,
@@ -208,7 +177,16 @@ public struct AgentLoopTranscript: Sendable, Codable {
             completionTokens: Int? = nil,
             decodeTokensPerSecond: Double? = nil,
             decodeThroughputAttribution: String? = nil,
-            requestedEnableThinking: Bool?
+            requestedEnableThinking: Bool?,
+            mtpDepth: Int? = nil,
+            mtpActiveDepth: Int? = nil,
+            mtpVerifyCalls: Int? = nil,
+            mtpAcceptedDraftTokens: Int? = nil,
+            mtpBonusTokens: Int? = nil,
+            mtpRejectedTokens: Int? = nil,
+            mtpARFallbackTokens: Int? = nil,
+            mtpAdaptiveDownshifts: Int? = nil,
+            mtpAdaptiveFallbackReason: String? = nil
         ) {
             self.step = step
             self.stopReason = stopReason
@@ -229,6 +207,15 @@ public struct AgentLoopTranscript: Sendable, Codable {
             self.thinkingState = requestedEnableThinking.map {
                 $0 ? "explicitEnabled" : "explicitDisabled"
             } ?? "runtimeDefault"
+            self.mtpDepth = mtpDepth
+            self.mtpActiveDepth = mtpActiveDepth
+            self.mtpVerifyCalls = mtpVerifyCalls
+            self.mtpAcceptedDraftTokens = mtpAcceptedDraftTokens
+            self.mtpBonusTokens = mtpBonusTokens
+            self.mtpRejectedTokens = mtpRejectedTokens
+            self.mtpARFallbackTokens = mtpARFallbackTokens
+            self.mtpAdaptiveDownshifts = mtpAdaptiveDownshifts
+            self.mtpAdaptiveFallbackReason = mtpAdaptiveFallbackReason
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -246,6 +233,15 @@ public struct AgentLoopTranscript: Sendable, Codable {
             case decodeThroughputAttribution
             case requestedEnableThinking
             case thinkingState
+            case mtpDepth
+            case mtpActiveDepth
+            case mtpVerifyCalls
+            case mtpAcceptedDraftTokens
+            case mtpBonusTokens
+            case mtpRejectedTokens
+            case mtpARFallbackTokens
+            case mtpAdaptiveDownshifts
+            case mtpAdaptiveFallbackReason
         }
 
         public init(from decoder: Decoder) throws {
@@ -281,111 +277,83 @@ public struct AgentLoopTranscript: Sendable, Codable {
                 ?? requestedEnableThinking.map {
                     $0 ? "explicitEnabled" : "explicitDisabled"
                 } ?? "runtimeDefault"
+            mtpDepth = try container.decodeIfPresent(Int.self, forKey: .mtpDepth)
+            mtpActiveDepth = try container.decodeIfPresent(Int.self, forKey: .mtpActiveDepth)
+            mtpVerifyCalls = try container.decodeIfPresent(Int.self, forKey: .mtpVerifyCalls)
+            mtpAcceptedDraftTokens = try container.decodeIfPresent(
+                Int.self, forKey: .mtpAcceptedDraftTokens)
+            mtpBonusTokens = try container.decodeIfPresent(Int.self, forKey: .mtpBonusTokens)
+            mtpRejectedTokens = try container.decodeIfPresent(Int.self, forKey: .mtpRejectedTokens)
+            mtpARFallbackTokens = try container.decodeIfPresent(
+                Int.self, forKey: .mtpARFallbackTokens)
+            mtpAdaptiveDownshifts = try container.decodeIfPresent(
+                Int.self, forKey: .mtpAdaptiveDownshifts)
+            mtpAdaptiveFallbackReason = try container.decodeIfPresent(
+                String.self, forKey: .mtpAdaptiveFallbackReason)
         }
     }
 
-    /// Parse the stable aggregate fields and ordered child rows from a
-    /// production `spawn_batch` envelope. Failed all-child aggregates retain
-    /// their structured result payload so evals can inspect settled rows and
-    /// terminal status instead of losing them behind the outer failure.
-    public static func spawnBatchObservation(
-        from result: String
-    ) -> SpawnBatchObservation? {
-        guard
-            let payload = ToolEnvelope.resultPayload(result) as? [String: Any],
-            payload["kind"] as? String == "spawn_batch_result",
-            let rows = payload["results"] as? [[String: Any]]
+    /// The tool a launcher delegates to another agent with.
+    public static let delegationToolName = RunWorkflowTool.toolName
+
+    /// The agent step's output in a completed `run_workflow` result.
+    private static func delegationOutput(_ envelope: String) -> [String: Any]? {
+        guard ToolEnvelope.isSuccess(envelope),
+            let result = ToolEnvelope.resultPayload(envelope) as? [String: Any],
+            result["status"] as? String == WorkflowCallResult.Status.completed.rawValue
         else { return nil }
+        return result["output"] as? [String: Any]
+    }
 
-        var ids: [String] = []
-        var observedSucceeded = 0
-        var observedFailed = 0
-        var everyRowSettled = true
-        var childRows: [SpawnBatchObservation.ChildRow] = []
-        for row in rows {
-            let nested = row["envelope"] as? [String: Any]
-            let nestedResult = nested?["result"] as? [String: Any]
-            childRows.append(
-                .init(
-                    id: row["id"] as? String,
-                    targetType: row["target_type"] as? String,
-                    target: row["target"] as? String,
-                    ok: row["ok"] as? Bool,
-                    model: nestedResult?["model"] as? String,
-                    summary: nestedResult?["summary"] as? String
-                )
+    /// Extract an exact successful single-child digest for behavioral scoring.
+    public static func spawnSummary(from envelope: String, tool: String) -> String? {
+        guard tool == RunWorkflowTool.toolName else { return nil }
+        return delegationOutput(envelope)?["text"] as? String
+    }
+
+    /// Parse one `run_workflow` delegation (arguments + result envelope)
+    /// into a structured row. Failures keep their envelope kind and message
+    /// so evals can inspect a settled-but-failed sibling instead of losing
+    /// it behind the outer error.
+    public static func spawnCallObservation(
+        tool: String,
+        arguments: String,
+        result: String
+    ) -> SpawnCallObservation? {
+        guard tool == RunWorkflowTool.toolName else { return nil }
+        let args =
+            (arguments.data(using: .utf8)).flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            } ?? [:]
+        let input = args["input"] as? [String: Any]
+        let target = (args["workflow"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let continued = (input?[AgentWrapperCatalog.continueInput] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let envelope =
+            (result.data(using: .utf8)).flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            } ?? [:]
+        if ToolEnvelope.isSuccess(result) {
+            let output = delegationOutput(result)
+            return SpawnCallObservation(
+                target: target?.isEmpty == false ? target : nil,
+                continuedSessionId: continued?.isEmpty == false ? continued : nil,
+                ok: output != nil,
+                model: output?["model"] as? String,
+                summary: output?["text"] as? String,
+                sessionId: output?["session_id"] as? String,
+                needsInput: output?["needs_input"] as? Bool,
+                failureKind: output == nil
+                    ? (ToolEnvelope.resultPayload(result) as? [String: Any])?["status"] as? String : nil,
+                resolvedAgentName: output?["agent"] as? String
             )
-            guard let id = row["id"] as? String, !id.isEmpty,
-                let ok = row["ok"] as? Bool,
-                let nested,
-                let nestedOK = nested["ok"] as? Bool,
-                nestedOK == ok
-            else {
-                everyRowSettled = false
-                continue
-            }
-            ids.append(id)
-            if ok {
-                observedSucceeded += 1
-            } else {
-                observedFailed += 1
-            }
         }
-        if ids.count != rows.count {
-            everyRowSettled = false
-        }
-
-        var executionWaves: [SpawnBatchObservation.ExecutionWave]?
-        var everyExecutionWaveWellFormed: Bool?
-        var cacheAvailable: Bool?
-        if let execution = payload["execution"] as? [String: Any] {
-            if let rawWaves = execution["waves"] as? [Any] {
-                var parsedWaves: [SpawnBatchObservation.ExecutionWave] = []
-                var allWavesWellFormed = true
-                for rawWave in rawWaves {
-                    guard let wave = rawWave as? [String: Any] else {
-                        allWavesWellFormed = false
-                        continue
-                    }
-                    let parsed = SpawnBatchObservation.ExecutionWave(
-                        wave: wave["wave"] as? Int,
-                        remoteJobs: wave["remote_jobs"] as? Int,
-                        effectiveLocalSlots: wave["effective_local_slots"] as? Int,
-                        localSubwaves: wave["local_subwaves"] as? [Int],
-                        limitingFactors: wave["limited_by"] as? [String]
-                    )
-                    allWavesWellFormed = allWavesWellFormed && parsed.isWellFormed
-                    parsedWaves.append(parsed)
-                }
-                executionWaves = parsedWaves
-                everyExecutionWaveWellFormed =
-                    allWavesWellFormed && parsedWaves.count == rawWaves.count
-            } else {
-                executionWaves = []
-                everyExecutionWaveWellFormed = false
-            }
-            if let cache = execution["cache"] as? [String: Any] {
-                cacheAvailable = cache["available"] as? Bool
-            }
-        } else if payload["execution"] != nil {
-            executionWaves = []
-            everyExecutionWaveWellFormed = false
-        }
-
-        return SpawnBatchObservation(
-            resultKind: "spawn_batch_result",
-            maxParallel: payload["max_parallel"] as? Int,
-            reportedSucceeded: payload["succeeded"] as? Int,
-            reportedFailed: payload["failed"] as? Int,
-            observedSucceeded: observedSucceeded,
-            observedFailed: observedFailed,
-            orderedJobIds: ids,
-            childRows: childRows,
-            everyRowSettled: everyRowSettled,
-            aggregateStatus: payload["aggregate_status"] as? String,
-            executionWaves: executionWaves,
-            everyExecutionWaveWellFormed: everyExecutionWaveWellFormed,
-            cacheAvailable: cacheAvailable
+        return SpawnCallObservation(
+            target: target?.isEmpty == false ? target : nil,
+            continuedSessionId: continued?.isEmpty == false ? continued : nil,
+            ok: false,
+            summary: envelope["message"] as? String,
+            failureKind: envelope["kind"] as? String
         )
     }
 
@@ -474,6 +442,19 @@ public struct AgentLoopTranscript: Sendable, Codable {
     /// context the loop sent, so it reconciles with `promptTokensTotal` /
     /// `peakContextTokens` above. nil on aborted runs that never composed.
     public let contextAttribution: ContextAttribution?
+    /// Input tokens the provider billed, summed across model steps; unlike
+    /// `promptTokensTotal` this is reported, not estimated. nil when any
+    /// step's response carried no usage.
+    public let providerInputTokens: Int?
+    /// The part of `providerInputTokens` the provider read from its prompt
+    /// cache. nil when no step reported one.
+    public let providerCachedInputTokens: Int?
+    /// The final text of each turn before the last, in order, when the run
+    /// had scripted follow-up messages. nil for a one-turn run.
+    public let earlierReplies: [String]?
+    /// Model requests sent again because the provider throttled or dropped
+    /// them (`OSAURUS_EVAL_PROVIDER_RETRIES`). nil when there were none.
+    public let providerRetries: Int?
 
     public init(
         toolCalls: [ToolInvocation],
@@ -497,8 +478,16 @@ public struct AgentLoopTranscript: Sendable, Codable {
         promptTokensTotal: Int? = nil,
         peakContextTokens: Int? = nil,
         modelSteps: Int? = nil,
-        contextAttribution: ContextAttribution? = nil
+        contextAttribution: ContextAttribution? = nil,
+        providerInputTokens: Int? = nil,
+        providerCachedInputTokens: Int? = nil,
+        earlierReplies: [String]? = nil,
+        providerRetries: Int? = nil
     ) {
+        self.earlierReplies = earlierReplies
+        self.providerRetries = providerRetries
+        self.providerInputTokens = providerInputTokens
+        self.providerCachedInputTokens = providerCachedInputTokens
         self.toolCalls = toolCalls
         self.finalText = finalText
         self.iterations = iterations
@@ -521,6 +510,48 @@ public struct AgentLoopTranscript: Sendable, Codable {
         self.peakContextTokens = peakContextTokens
         self.modelSteps = modelSteps
         self.contextAttribution = contextAttribution
+    }
+}
+
+extension AgentLoopEvaluator {
+    /// Seconds to wait before sending a model request again, for an error
+    /// that is the provider's (a throttle, an outage, a dropped connection)
+    /// and nil for any other. The wait doubles with each attempt already
+    /// made, up to a minute: a provider that says "retry in 2 s" while it is
+    /// still busy says it again.
+    static func providerRetryDelay(_ error: Error, attempt: Int = 0) -> TimeInterval? {
+        guard let base = providerRetryBaseDelay(error) else { return nil }
+        return min(base * pow(2, Double(max(0, min(attempt, 6)))), 60)
+    }
+
+    private static func providerRetryBaseDelay(_ error: Error) -> TimeInterval? {
+        switch error as? RemoteProviderServiceError {
+        case .rateLimited(let retryAfter, _)?:
+            return min(max(retryAfter ?? 5, 2), 60)
+        case .requestFailed(let message)?, .requestFailedWithDiagnostics(let message, _)?, .streamingError(let message)?:
+            // A gateway that has no model to hand the request to, or lost it
+            // part way: `HTTP 502: The model is currently unavailable`.
+            if ["HTTP 500", "HTTP 502", "HTTP 504"].contains(where: message.hasPrefix) { return 30 }
+            if message.contains("error decoding response body") { return 5 }
+            return nil
+        default:
+            break
+        }
+        let code: URLError.Code?
+        if let urlError = error as? URLError {
+            code = urlError.code
+        } else {
+            let ns = error as NSError
+            code = ns.domain == NSURLErrorDomain ? URLError.Code(rawValue: ns.code) : nil
+        }
+        guard let code else { return nil }
+        switch code {
+        case .timedOut, .networkConnectionLost, .cannotConnectToHost, .notConnectedToInternet, .dnsLookupFailed,
+            .secureConnectionFailed:
+            return 5
+        default:
+            return nil
+        }
     }
 }
 
@@ -562,6 +593,17 @@ struct AgentLoopStepProgressTracker: Sendable {
 
     static func startMessage(step: Int) -> String {
         "[evals][agent-loop] step=\(step) phase=model_start"
+    }
+
+    /// Accounting and prefill progress precede generation. Only text,
+    /// reasoning, or generated tool-envelope bytes establish first output.
+    static func isGeneratedOutput(_ delta: String) -> Bool {
+        guard StreamingToolHint.isSentinel(delta) else { return !delta.isEmpty }
+        let payload = StreamingReasoningHint.decode(delta)
+            ?? StreamingToolHint.decode(delta)
+            ?? StreamingToolHint.decodeArgs(delta)
+            ?? StreamingToolCallProgressHint.decode(delta)
+        return payload.map { !$0.isEmpty } ?? false
     }
 
     mutating func observe(
@@ -630,9 +672,24 @@ struct AgentLoopStepProgressTracker: Sendable {
 /// registration are.
 @MainActor
 public enum AgentLoopEvaluator {
+    /// A headless run has no chat window, but remains eligible for the
+    /// ordinary local-parent handoff/restore ownership contract.
+    static let inferenceSource: RequestSource = .evaluation
+
+    /// A processed-call cancellation fixture specifies an exact interruption
+    /// boundary, which cannot be observed after parallel dispatch has already
+    /// executed all siblings. Exercise the production serial loop for this
+    /// fixture only. Ordinary evals retain the production parallel executor;
+    /// real batch cancellation is covered separately by task-cancellation tests.
+    static func applyProcessedCallCancellation(
+        to hooks: inout AgentLoopHooks,
+        after count: Int?
+    ) {
+        if count != nil { hooks.executeBatch = nil }
+    }
 
     private static func emitStepProgress(_ message: String) {
-        FileHandle.standardError.write(Data("\(message)\n".utf8))
+        RuntimeDiagnostics.write(Data("\(message)\n".utf8))
     }
 
     /// Run the canonical agent loop against a seeded `workspace` folder
@@ -649,9 +706,9 @@ public enum AgentLoopEvaluator {
     ///   - contextWindowOverride: when set, the budget manager is built
     ///     against this window instead of the model's real one — the
     ///     compaction-stress lever ("long tool outputs on a small window").
-    ///   - streaming: when true (default, matching the chat surface) each
-    ///     model step uses the streaming path — where the delta routing,
-    ///     tool-call assembly, and most local-model parser bugs live.
+    ///   - streaming: when true (default) emit per-channel live progress.
+    ///     Both modes consume canonical typed Responses events and completed
+    ///     whole call batches; neither routes through Chat Completions.
     ///   - enableThinking: explicit chat-toggle choice copied to every model
     ///     step. nil preserves the production unspecified-agent policy.
     ///   - maxTokens: explicit per-step response cap. nil follows the same
@@ -675,6 +732,14 @@ public enum AgentLoopEvaluator {
     ///     production `.cancelled` exit at the next cancellation checkpoint
     ///     — the same path a user's stop button drives. nil (default)
     ///     never cancels.
+    ///   - sessionId: the chat id tools see; nil makes a fresh one. Callers
+    ///     pass one to seed per-chat state (an Architect draft) before the run.
+    ///   - clarifyReplies: scripted user replies. Each successful `clarify`
+    ///     takes the next one as the user's following message instead of
+    ///     ending the run; once they run out, `clarify` ends it as usual.
+    ///   - followUps: the person's next messages. Each joins the same chat
+    ///     after the turn before it ends with a final response, and starts a
+    ///     new turn; a turn that ends any other way ends the run.
     public static func run(
         task: String,
         workspace: URL,
@@ -688,7 +753,55 @@ public enum AgentLoopEvaluator {
         stopOnToolRejection: Bool = false,
         sandbox: AgentLoopSandboxMode? = nil,
         useHostFolder: Bool = true,
-        cancelAfterToolCalls: Int? = nil
+        cancelAfterToolCalls: Int? = nil,
+        sessionId: String? = nil,
+        clarifyReplies: [String] = [],
+        followUps: [String] = [],
+        heard: String? = nil
+    ) async -> AgentLoopTranscript {
+        await ChatExecutionContext.$inferenceSourceOverride.withValue(inferenceSource) {
+            await runConversation(
+                task: task,
+                workspace: workspace,
+                agentId: agentId,
+                maxIterations: maxIterations,
+                model: model,
+                contextWindowOverride: contextWindowOverride,
+                streaming: streaming,
+                maxTokens: maxTokens,
+                enableThinking: enableThinking,
+                stopOnToolRejection: stopOnToolRejection,
+                sandbox: sandbox,
+                useHostFolder: useHostFolder,
+                cancelAfterToolCalls: cancelAfterToolCalls,
+                sessionId: sessionId,
+                clarifyReplies: clarifyReplies,
+                followUps: followUps,
+                heard: heard,
+                engine: ChatEngine(source: inferenceSource)
+            )
+        }
+    }
+
+    static func runConversation(
+        task: String,
+        workspace: URL,
+        agentId: UUID? = nil,
+        maxIterations: Int = 10,
+        model: String? = nil,
+        contextWindowOverride: Int? = nil,
+        streaming: Bool = true,
+        maxTokens: Int? = nil,
+        enableThinking: Bool? = nil,
+        stopOnToolRejection: Bool = false,
+        sandbox: AgentLoopSandboxMode? = nil,
+        useHostFolder: Bool = true,
+        cancelAfterToolCalls: Int? = nil,
+        sessionId: String? = nil,
+        clarifyReplies: [String] = [],
+        followUps: [String] = [],
+        heard: String? = nil,
+        engine: any ResponsesEngineProtocol
     ) async -> AgentLoopTranscript {
         // The Default agent's schema is hard-restricted to the 8-tool
         // configure baseline (folder write tools enter only via
@@ -707,9 +820,8 @@ public enum AgentLoopEvaluator {
         // inference provenance as ChatSession so ModelRuntime attributes the
         // resident parent to this invoking surface; otherwise the default
         // `.httpAPI` engine marks it as unrelated protected work and a real
-        // different-local spawn handoff is rejected before execution.
+        // different-local delegation handoff is rejected before execution.
         let sessionSource: SessionSource = .chat
-        let engine = ChatEngine(source: sessionSource.inferenceSource)
 
         // Workspace context + folder tools, mirroring the chat path's
         // host-folder mode. Pure sandbox mode composes with NO host folder
@@ -787,7 +899,7 @@ public enum AgentLoopEvaluator {
         )
         let systemPrompt = composed.prompt
         let toolSpecs = composed.tools
-        let toolScope = ToolExecutionScope(exposed: toolSpecs)
+        let toolScope = ToolExecutionScope(exposed: toolSpecs, codeOnlyWorkspace: composed.codeOnlyWorkspace)
 
         // Shared loop budget wiring (same as chat/HTTP/plugin) with a
         // run-scoped sticky watermark.
@@ -795,7 +907,11 @@ public enum AgentLoopEvaluator {
         if let contextWindowOverride {
             contextWindow = contextWindowOverride
         } else {
-            contextWindow = await AgentLoopBudget.resolveContextWindow(modelId: resolvedModel)
+            let agentCap = await MainActor.run {
+                AgentLoopBudget.storedAgentContextLengthCap(for: resolvedAgentId)
+            }
+            contextWindow = await AgentLoopBudget.resolveContextWindow(
+                modelId: resolvedModel, agentContextLengthCap: agentCap)
         }
         // Production Chat sends the effective per-agent override and otherwise
         // leaves max_tokens nil so the active bundle/runtime config remains the
@@ -816,14 +932,25 @@ public enum AgentLoopEvaluator {
         // so the inference layer's paged-KV prefix cache can reuse the
         // prompt across iterations — the production loops all do, and KV
         // reuse is itself behaviour under test.
-        let sessionId = "agent-loop-eval-\(UUID().uuidString)"
-        let state = AgentTaskState()
+        let sessionId = sessionId ?? "agent-loop-eval-\(UUID().uuidString)"
+        var pendingReplies = clarifyReplies
+        var queuedReply: String?
+        // The person's words for the turn the tools run in, as chat binds
+        // them: what they typed (`heard`, without the attachments the task
+        // carries; else the task), then each scripted reply once it joins.
+        let turnText = EvalTurnText(heard ?? task)
+        var pendingFollowUps = followUps
+        var turnFinalTexts: [String] = []
         var transcriptCalls: [AgentLoopTranscript.ToolInvocation] = []
+        var pendingBatch = ResponsesToolBatchHistory()
+        var pendingTranscript: [String: AgentLoopTranscript.ToolInvocation] = [:]
+        var currentAssistantContent = ""
+        var processedCallCount = 0
         var noticesSeen: [String] = []
         var stepDiagnostics: [AgentLoopTranscript.StepDiagnostic] = []
         var finalText = ""
         // Per-run generation telemetry, accumulated across model steps
-        // from the streaming `StreamingStatsHint`. Token-weighted so a
+        // from typed response completion. Token-weighted so a
         // long decode step dominates the mean over a 2-token step. TTFT
         // and prefill speed are recorded from the FIRST step only (the
         // cold prefill); later steps reuse the KV prefix and aren't
@@ -831,6 +958,11 @@ public enum AgentLoopEvaluator {
         var decodeTpsWeightedSum = 0.0
         var decodeTpsTokenWeight = 0
         var completionTokensTotal = 0
+        var completionUsageComplete = true
+        // Provider-reported input usage, for what the run was billed.
+        var providerInputTokensTotal = 0
+        var providerInputUsageComplete = true
+        var providerCachedInputTokensTotal: Int?
         var firstStepTtftMs: Double?
         var firstStepPrefillTps: Double?
         let loopStarted = Date()
@@ -845,6 +977,7 @@ public enum AgentLoopEvaluator {
         var promptTokensTotal = 0
         var peakContextTokens = 0
         var modelStepCount = 0
+        var providerRetries = 0
         // First model step's input estimate — the cold-prefill cost the
         // attribution block reports separately from the cumulative total.
         var firstStepInputTokens: Int?
@@ -887,7 +1020,7 @@ public enum AgentLoopEvaluator {
                 prefillTokensPerSecond: firstStepPrefillTps,
                 ttftMs: firstStepTtftMs,
                 firstActionMs: firstActionMs,
-                completionTokens: sawAnyModelStep ? completionTokensTotal : nil,
+                completionTokens: sawAnyModelStep && completionUsageComplete ? completionTokensTotal : nil,
                 promptTokensTotal: modelStepCount > 0 ? promptTokensTotal : nil,
                 peakContextTokens: modelStepCount > 0 ? peakContextTokens : nil,
                 modelSteps: modelStepCount > 0 ? modelStepCount : nil,
@@ -901,47 +1034,47 @@ public enum AgentLoopEvaluator {
                     cumulativeInputTokens: modelStepCount > 0 ? promptTokensTotal : nil,
                     modelSteps: modelStepCount > 0 ? modelStepCount : nil,
                     history: history
-                )
+                ),
+                providerInputTokens: sawAnyModelStep && providerInputUsageComplete
+                    ? providerInputTokensTotal : nil,
+                providerCachedInputTokens: providerCachedInputTokensTotal,
+                earlierReplies: turnFinalTexts.isEmpty ? nil : turnFinalTexts,
+                providerRetries: providerRetries > 0 ? providerRetries : nil
             )
         }
 
         func makeRequest(
             _ messages: [ChatMessage],
-            stream: Bool,
             includeTools: Bool = true
-        ) -> ChatCompletionRequest {
-            let iterationToolSpecs = toolScope.modelVisibleSpecs
-            var request = ChatCompletionRequest(
-                model: resolvedModel,
-                messages: messages,
-                // Match the real chat surface: nil means the installed
-                // bundle's generation_config/JANG defaults win. A hidden
-                // greedy override can trap tool-capable models in a
-                // deterministic action loop that users never see with their
-                // configured sampler.
-                temperature: nil,
-                max_tokens: resolvedMaxTokens,
-                stream: stream,
-                top_p: nil,
-                frequency_penalty: nil,
-                presence_penalty: nil,
-                stop: nil,
-                n: nil,
-                tools: (includeTools && !iterationToolSpecs.isEmpty)
-                    ? iterationToolSpecs : nil,
-                tool_choice: (includeTools && !iterationToolSpecs.isEmpty) ? .auto : nil,
-                session_id: sessionId
-            )
-            request.samplingParametersAreImplicit = true
-            request.enable_thinking = enableThinking
-            request.isAgentRequest = includeTools && !iterationToolSpecs.isEmpty
+        ) -> ResponsesInferenceRequest {
+            let specs = toolScope.modelVisibleSpecs
+            var request = ResponsesInferenceRequest(model: resolvedModel, input: messages)
+            request.generation.maxOutputTokens = resolvedMaxTokens
+            request.generation.enableThinking = enableThinking
+            request.tools = includeTools && !specs.isEmpty ? specs : nil
+            request.toolChoice = includeTools && !specs.isEmpty ? .auto : nil
+            request.sessionID = sessionId
+            request.context.samplingParametersAreImplicit = true
+            request.context.isAgentRequest = includeTools && !specs.isEmpty
             return request
         }
 
+        // `OSAURUS_EVAL_PROVIDER_RETRIES` (0 unless set, at most 8) sends a
+        // step again when the provider throttled or dropped it. Eight waits
+        // add up to four minutes, which outlasts a per-minute rate limit.
+        let providerRetryLimit =
+            ProcessInfo.processInfo.environment["OSAURUS_EVAL_PROVIDER_RETRIES"].flatMap(Int.init).map { min(max($0, 0), 8) }
+            ?? 0
+
+        // `OSAURUS_EVAL_PREVIEW_CHARS` keeps more of each step's text in the
+        // transcript, for reading what a model deliberated over.
+        let previewLimit =
+            ProcessInfo.processInfo.environment["OSAURUS_EVAL_PREVIEW_CHARS"].flatMap(Int.init).map { max($0, 0) }
+            ?? 2_000
         func diagnosticPreview(_ value: String) -> String? {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
-            return String(trimmed.prefix(2_000))
+            return String(trimmed.prefix(previewLimit))
         }
 
         func recordStepDiagnostic(
@@ -954,7 +1087,8 @@ public enum AgentLoopEvaluator {
             toolArgumentCharacters: Int,
             completionTokens: Int? = nil,
             decodeTokensPerSecond: Double? = nil,
-            decodeThroughputAttribution: String? = nil
+            decodeThroughputAttribution: String? = nil,
+            mtp: MTPStatsSummary? = nil
         ) {
             let attribution = decodeThroughputAttribution
                 ?? (decodeTokensPerSecond != nil
@@ -974,7 +1108,16 @@ public enum AgentLoopEvaluator {
                     completionTokens: completionTokens,
                     decodeTokensPerSecond: decodeTokensPerSecond,
                     decodeThroughputAttribution: attribution,
-                    requestedEnableThinking: enableThinking
+                    requestedEnableThinking: enableThinking,
+                    mtpDepth: mtp?.depth,
+                    mtpActiveDepth: mtp?.activeDepth,
+                    mtpVerifyCalls: mtp?.verifyCalls,
+                    mtpAcceptedDraftTokens: mtp?.acceptedDraftTokens,
+                    mtpBonusTokens: mtp?.bonusTokens,
+                    mtpRejectedTokens: mtp?.rejectedTokens,
+                    mtpARFallbackTokens: mtp?.arFallbackTokens,
+                    mtpAdaptiveDownshifts: mtp?.adaptiveDownshifts,
+                    mtpAdaptiveFallbackReason: mtp?.adaptiveFallbackReason
                 )
             )
             Self.emitStepProgress(
@@ -990,43 +1133,19 @@ public enum AgentLoopEvaluator {
             )
         }
 
-        /// Append the assistant turn carrying this step's tool calls.
-        /// Call ids are pre-assigned (preserving model-supplied ids) so the
-        /// history's `tool_calls[].id` and the driver's per-call ids match.
-        /// Provider reasoning state is carried through like the chat surface
-        /// does: Gemini 3.x 400s if a functionCall part is re-sent without
-        /// its thought signature, and DeepSeek thinking mode 400s if
-        /// `reasoning_content` is not echoed back on assistant turns.
-        func appendAssistantToolCalls(
-            _ invocations: [ServiceToolInvocation],
-            content: String?,
-            reasoning: String? = nil
-        ) -> [ServiceToolInvocation] {
-            let withIds = invocations.map { inv in
-                ServiceToolInvocation(
-                    toolName: inv.toolName,
-                    jsonArguments: inv.jsonArguments,
-                    toolCallId: AgentToolLoop.callId(for: inv),
-                    geminiThoughtSignature: inv.geminiThoughtSignature
-                )
+        func commitBatch(_ commit: ResponsesToolBatchHistory.Commit?) {
+            guard let commit else { return }
+            history.append(contentsOf: commit.messages)
+            let calls = commit.assistant.tool_calls ?? []
+            for (call, result) in zip(calls, commit.results) {
+                transcriptCalls.append(pendingTranscript[call.id] ?? .init(
+                    name: call.function.name, arguments: call.function.arguments,
+                    resultPreview: String((result.content ?? "").prefix(300)),
+                    wasDeduped: false, wasError: ToolEnvelope.isError(result.content ?? ""),
+                    step: modelStepCount
+                ))
             }
-            history.append(
-                ChatMessage(
-                    role: "assistant",
-                    content: (content?.isEmpty == false) ? content : nil,
-                    tool_calls: withIds.map {
-                        ToolCall(
-                            id: $0.toolCallId ?? "",
-                            type: "function",
-                            function: ToolCallFunction(name: $0.toolName, arguments: $0.jsonArguments),
-                            geminiThoughtSignature: $0.geminiThoughtSignature
-                        )
-                    },
-                    tool_call_id: nil,
-                    reasoning_content: (reasoning?.isEmpty == false) ? reasoning : nil
-                )
-            )
-            return withIds
+            pendingTranscript.removeAll(keepingCapacity: true)
         }
 
         /// Registry dispatch for one call (shared by the serial hook and
@@ -1039,15 +1158,17 @@ public enum AgentLoopEvaluator {
                 return try await ChatExecutionContext.$toolExecutionScope.withValue(toolScope) {
                     try await ChatExecutionContext.$currentFolderRoot.withValue(evalFolderRoot) {
                         try await ChatExecutionContext.$currentSessionId.withValue(sessionId) {
-                            try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                                // Headless idle ceiling for `shell_run` when the model
-                                // passed no `timeout`: there is no [Terminate] button
-                                // here, so a hung command would wedge the eval run.
-                                try await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
-                                    try await ToolRegistry.shared.execute(
-                                        name: inv.toolName,
-                                        argumentsJSON: inv.jsonArguments
-                                    )
+                            try await ChatExecutionContext.$currentUserRequest.withValue(turnText.value) {
+                                try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                                    // Headless idle ceiling for `shell_run` when the model
+                                    // passed no `timeout`: there is no [Terminate] button
+                                    // here, so a hung command would wedge the eval run.
+                                    try await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
+                                        try await ToolRegistry.shared.execute(
+                                            name: inv.toolName,
+                                            argumentsJSON: inv.jsonArguments
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1070,19 +1191,20 @@ public enum AgentLoopEvaluator {
                 let loaded = await CapabilityLoadBuffer.shared.drain()
                 toolScope.activate(loaded)
             }
-            history.append(
-                ChatMessage(role: "tool", content: result, tool_calls: nil, tool_call_id: callId)
-            )
-            transcriptCalls.append(
-                .init(
+            pendingBatch.record(callID: callId, result: result)
+            processedCallCount += 1
+            pendingTranscript[callId] = .init(
                     name: inv.toolName,
                     arguments: inv.jsonArguments,
                     resultPreview: String(result.prefix(300)),
                     wasDeduped: false,
                     wasError: isError,
-                    spawnBatch: AgentLoopTranscript.spawnBatchObservation(from: result)
+                    step: modelStepCount,
+                    spawnCall: AgentLoopTranscript.spawnCallObservation(
+                        tool: inv.toolName, arguments: inv.jsonArguments, result: result),
+                    spawnSummary: AgentLoopTranscript.spawnSummary(from: result, tool: inv.toolName),
+                    resultCharacters: result.count
                 )
-            )
             // Agent-loop intercepts, mirroring the chat surface: a
             // successful `complete` ends the run and a successful `clarify`
             // ends the run awaiting user input (headless: no answer ever
@@ -1096,10 +1218,7 @@ public enum AgentLoopEvaluator {
             // bare-`complete` behavior the chat banner still renders).
             if inv.toolName == "complete", !isError {
                 completedViaTool = true
-                let answer =
-                    history.last(where: { $0.role == "assistant" })?
-                    .content?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let answer = currentAssistantContent.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !answer.isEmpty {
                     finalText = answer
                 } else if let summary = CompleteTool.parseSummary(from: inv.jsonArguments) {
@@ -1108,6 +1227,10 @@ public enum AgentLoopEvaluator {
                 return AgentLoopToolExecution(result: result, endRun: true)
             }
             if inv.toolName == "clarify", !isError {
+                if queuedReply == nil, !pendingReplies.isEmpty {
+                    queuedReply = pendingReplies.removeFirst()
+                    return AgentLoopToolExecution(result: result)
+                }
                 clarifiedViaTool = true
                 return AgentLoopToolExecution(result: result, endRun: true)
             }
@@ -1118,6 +1241,7 @@ public enum AgentLoopEvaluator {
         // with or without it). Captured on the main actor like the rest of
         // this evaluator's mutable run state.
         var exitDiagnostics: AgentToolLoop.ExitDiagnostics?
+        var lastStepWasReasoningOnlyCutoff = false
 
         var hooks = AgentLoopHooks(
             isCancelled: {
@@ -1125,7 +1249,7 @@ public enum AgentLoopEvaluator {
                 // budget is reached. Reads the same transcript array the
                 // executors append to (all on the main actor, so no race).
                 guard let cancelAfterToolCalls else { return false }
-                return transcriptCalls.count >= cancelAfterToolCalls
+                return processedCallCount >= cancelAfterToolCalls
             },
             buildMessages: { notices in
                 // Canonical notice contract: trim with the system prefix
@@ -1133,6 +1257,13 @@ public enum AgentLoopEvaluator {
                 // are also recorded for the transcript so cases can assert
                 // a nudge/warning actually fired.
                 noticesSeen.append(contentsOf: notices)
+                // A scripted reply joins after the whole tool batch, so tool
+                // results stay contiguous with their assistant turn.
+                if let reply = queuedReply {
+                    history.append(ChatMessage(role: "user", content: reply))
+                    turnText.set(reply)
+                    queuedReply = nil
+                }
                 var msgs: [ChatMessage] = [ChatMessage(role: "system", content: systemPrompt)]
                 msgs.append(contentsOf: history)
                 return AgentLoopBudget.composeIterationMessages(
@@ -1157,355 +1288,133 @@ public enum AgentLoopEvaluator {
                 Self.emitStepProgress(
                     AgentLoopStepProgressTracker.startMessage(step: modelStepCount)
                 )
-                if streaming {
-                    // Streaming path (default, matching chat): delta routing
-                    // and tool-call assembly — where most local-model parser
-                    // bugs live — are part of what's under test.
-                    var content = ""
-                    // Reasoning deltas are kept (not shown in finalText) so
-                    // assistant turns can echo `reasoning_content` back to
-                    // providers that require it in thinking mode (DeepSeek).
-                    var reasoning = ""
-                    var terminalStopReason: String?
-                    var terminalUnclosedReasoning = false
-                    var streamedToolName: String?
-                    var streamedToolArgumentCharacters = 0
-                    var sawToolCallProgress = false
-                    var stepCompletionTokens: Int?
-                    var stepDecodeTokensPerSecond: Double?
-                    var stepThroughputAttribution = "unavailable_stream_ended_without_vmlx_info"
-                    let stepStarted = Date()
-                    var stepProgress = AgentLoopStepProgressTracker(
-                        step: modelStepCount,
-                        startedAt: stepStarted
-                    )
-                    let isFirstStep = !sawAnyModelStep
-                    sawAnyModelStep = true
+                let stepStarted = Date()
+                let isFirstStep = !sawAnyModelStep
+                sawAnyModelStep = true
+                var progress = AgentLoopStepProgressTracker(step: modelStepCount, startedAt: stepStarted)
+                var pendingToolName: String?
+                var argumentCharacters = 0
+                var sawToolProgress = false
+                var collected: ResponsesGenerationResult?
+                var attempt = 0
+                while collected == nil {
                     do {
-                        let stream = try await engine.streamChat(
-                            request: makeRequest(effective, stream: true)
-                        )
-                        for try await delta in stream {
-                            // TTFT: first streamed delta of the FIRST step,
-                            // regardless of channel (reasoning / content /
-                            // tool hint all count as "model produced output").
-                            if isFirstStep, firstStepTtftMs == nil {
+                        collected = try await ResponsesEvaluationStep.collect(
+                            engine: engine, request: makeRequest(effective)
+                        ) { event in
+                            if isFirstStep, firstStepTtftMs == nil, event.isGeneratedOutput {
                                 firstStepTtftMs = Date().timeIntervalSince(stepStarted) * 1000
                             }
-                            if let toolName = StreamingToolHint.decode(delta) {
-                                if let progress = stepProgress.observe(
-                                    channel: .toolEnvelope,
-                                    characterCount: toolName.count,
-                                    at: Date()
-                                ) {
-                                    Self.emitStepProgress(progress)
-                                }
-                                sawToolCallProgress = true
-                                streamedToolName = toolName.isEmpty ? nil : toolName
-                                // Local envelope-first parsing replays canonical
-                                // arguments after the name commits.
-                                streamedToolArgumentCharacters = 0
-                                continue
+                            guard streaming else { return }
+                            let channel: AgentLoopStepProgressTracker.Channel
+                            let count: Int
+                            switch event {
+                            case .outputTextDelta(let text): channel = .content; count = text.count
+                            case .reasoningDelta(let text): channel = .reasoning; count = text.count
+                            case .functionNamePreview(let name):
+                                pendingToolName = name; sawToolProgress = true
+                                channel = .toolEnvelope; count = name.count
+                            case .functionArgumentsPreview(let fragment):
+                                sawToolProgress = true; argumentCharacters += fragment.utf8.count
+                                channel = .toolEnvelope; count = fragment.count
+                            case .toolEnvelopeDelta(let fragment):
+                                sawToolProgress = true
+                                channel = .toolEnvelope; count = fragment.count
+                            default: return
                             }
-                            if let fragment = StreamingToolHint.decodeArgs(delta) {
-                                if let progress = stepProgress.observe(
-                                    channel: .toolEnvelope,
-                                    characterCount: fragment.count,
-                                    at: Date()
-                                ) {
-                                    Self.emitStepProgress(progress)
-                                }
-                                sawToolCallProgress = true
-                                streamedToolArgumentCharacters += fragment.utf8.count
-                                if streamedToolArgumentCharacters
-                                    > AgentToolLoop.maxStreamingToolArgumentCharacters
-                                {
-                                    recordStepDiagnostic(
-                                        step: modelStepCount,
-                                        stopReason: "oversized_tool_call",
-                                        content: content,
-                                        reasoning: reasoning,
-                                        sawToolCallProgress: true,
-                                        pendingToolName: streamedToolName,
-                                        toolArgumentCharacters: streamedToolArgumentCharacters,
-                                        decodeThroughputAttribution:
-                                            "unavailable_oversized_tool_call_before_vmlx_info"
-                                    )
-                                    finalText = ""
-                                    return .oversizedToolCall(
-                                        toolName: streamedToolName,
-                                        argumentCharacters: streamedToolArgumentCharacters
-                                    )
-                                }
-                                continue
+                            if let message = progress.observe(channel: channel, characterCount: count, at: Date()) {
+                                Self.emitStepProgress(message)
                             }
-                            if let fragment = StreamingToolCallProgressHint.decode(delta) {
-                                if let progress = stepProgress.observe(
-                                    channel: .toolEnvelope,
-                                    characterCount: fragment.count,
-                                    at: Date()
-                                ) {
-                                    Self.emitStepProgress(progress)
-                                }
-                                sawToolCallProgress = true
-                                streamedToolArgumentCharacters += fragment.utf8.count
-                                if streamedToolArgumentCharacters
-                                    > AgentToolLoop.maxStreamingToolArgumentCharacters
-                                {
-                                    recordStepDiagnostic(
-                                        step: modelStepCount,
-                                        stopReason: "oversized_tool_call",
-                                        content: content,
-                                        reasoning: reasoning,
-                                        sawToolCallProgress: true,
-                                        pendingToolName: streamedToolName,
-                                        toolArgumentCharacters: streamedToolArgumentCharacters,
-                                        decodeThroughputAttribution:
-                                            "unavailable_oversized_tool_call_before_vmlx_info"
-                                    )
-                                    finalText = ""
-                                    return .oversizedToolCall(
-                                        toolName: streamedToolName,
-                                        argumentCharacters: streamedToolArgumentCharacters
-                                    )
-                                }
-                                continue
-                            }
-                            if let fragment = StreamingReasoningHint.decode(delta) {
-                                if let progress = stepProgress.observe(
-                                    channel: .reasoning,
-                                    characterCount: fragment.count,
-                                    at: Date()
-                                ) {
-                                    Self.emitStepProgress(progress)
-                                }
-                                reasoning += fragment
-                                continue
-                            }
-                            if let stats = StreamingStatsHint.decode(delta) {
-                                terminalStopReason = stats.stopReason
-                                terminalUnclosedReasoning = stats.unclosedReasoning
-                                // Authoritative end-of-step runtime stats:
-                                // token-weight the decode tps, sum tokens,
-                                // and keep the first step's prefill speed.
-                                if stats.tokensPerSecond > 0, stats.tokenCount > 0 {
-                                    decodeTpsWeightedSum += stats.tokensPerSecond * Double(stats.tokenCount)
-                                    decodeTpsTokenWeight += stats.tokenCount
-                                    stepDecodeTokensPerSecond = stats.tokensPerSecond
-                                    stepThroughputAttribution = "measured_vmlx_info"
-                                } else if stepDecodeTokensPerSecond == nil {
-                                    stepThroughputAttribution =
-                                        "unavailable_nonpositive_vmlx_info"
-                                }
-                                completionTokensTotal += max(0, stats.tokenCount)
-                                stepCompletionTokens = max(0, stats.tokenCount)
-                                // Prefill speed: keep the FIRST measured reading
-                                // (the cold prompt-processing pass). Not gated to
-                                // the first model step — an early step that ends
-                                // in a tool call throws `ServiceToolInvocations`
-                                // before emitting its end-of-step stats hint, so
-                                // the first prefill reading often arrives on a
-                                // later step. Take the first positive value seen.
-                                if firstStepPrefillTps == nil,
-                                    let prefill = stats.prefillTokensPerSecond,
-                                    prefill > 0
-                                {
-                                    firstStepPrefillTps = prefill
-                                }
-                                continue
-                            }
-                            if StreamingToolHint.isSentinel(delta) { continue }
-                            if let progress = stepProgress.observe(
-                                channel: .content,
-                                characterCount: delta.count,
-                                at: Date()
-                            ) {
-                                Self.emitStepProgress(progress)
-                            }
-                            content += delta
                         }
-                        finalText = content
-                        recordStepDiagnostic(
-                            step: modelStepCount,
-                            stopReason: terminalStopReason,
-                            content: content,
-                            reasoning: reasoning,
-                            sawToolCallProgress: sawToolCallProgress,
-                            pendingToolName: streamedToolName,
-                            toolArgumentCharacters: streamedToolArgumentCharacters,
-                            completionTokens: stepCompletionTokens,
-                            decodeTokensPerSecond: stepDecodeTokensPerSecond,
-                            decodeThroughputAttribution: stepThroughputAttribution
-                        )
-                        if terminalStopReason == "length",
-                            sawToolCallProgress,
-                            streamedToolArgumentCharacters > 0
+                    } catch {
+                        // A throttled or dropped request says nothing about the
+                        // model: with `OSAURUS_EVAL_PROVIDER_RETRIES` the step is
+                        // sent again, and the transcript counts the retries.
+                        if attempt < providerRetryLimit, !Task.isCancelled, let wait = Self.providerRetryDelay(error, attempt: attempt)
                         {
-                            return .truncatedToolCall(
-                                toolName: streamedToolName,
-                                argumentCharacters: streamedToolArgumentCharacters
-                            )
+                            attempt += 1
+                            providerRetries += 1
+                            pendingToolName = nil
+                            argumentCharacters = 0
+                            sawToolProgress = false
+                            Self.emitStepProgress(
+                                "step \(modelStepCount): provider error (\(error.localizedDescription)); retry \(attempt) in \(Int(wait)) s")
+                            try await Task.sleep(for: .seconds(wait))
+                            continue
                         }
-                        return AgentLoopModelStep.classifyTerminal(
-                            contentIsBlank: content.trimmingCharacters(in: .whitespacesAndNewlines)
-                                .isEmpty,
-                            thinkingIsBlank: reasoning.trimmingCharacters(
-                                in: .whitespacesAndNewlines
-                            ).isEmpty,
-                            stopReason: terminalStopReason,
-                            unclosedReasoning: terminalUnclosedReasoning,
-                            requiresVisibleFinalResponse: true
-                        )
-                    } catch let invs as ServiceToolInvocations {
-                        recordStepDiagnostic(
-                            step: modelStepCount,
-                            stopReason: "tool_calls",
-                            content: content,
-                            reasoning: reasoning,
-                            sawToolCallProgress: true,
-                            pendingToolName: streamedToolName,
-                            toolArgumentCharacters: streamedToolArgumentCharacters,
-                            completionTokens: stepCompletionTokens,
-                            decodeTokensPerSecond: stepDecodeTokensPerSecond,
-                            decodeThroughputAttribution: stepDecodeTokensPerSecond == nil
-                                ? "unavailable_tool_call_before_vmlx_info"
-                                : stepThroughputAttribution
-                        )
-                        // Interim prose preceding tool calls is NOT the
-                        // final answer (never let it go stale into the
-                        // transcript's finalText) — but it DOES stay in
-                        // history, like the chat surface: the model's
-                        // narrated findings must survive later compaction
-                        // of the tool results they describe.
-                        finalText = ""
-                        return .toolCalls(
-                            appendAssistantToolCalls(
-                                invs.invocations,
-                                content: content,
-                                reasoning: reasoning
-                            )
-                        )
-                    } catch let inv as ServiceToolInvocation {
-                        recordStepDiagnostic(
-                            step: modelStepCount,
-                            stopReason: "tool_call",
-                            content: content,
-                            reasoning: reasoning,
-                            sawToolCallProgress: true,
-                            pendingToolName: inv.toolName,
-                            toolArgumentCharacters: inv.jsonArguments.utf8.count,
-                            completionTokens: stepCompletionTokens,
-                            decodeTokensPerSecond: stepDecodeTokensPerSecond,
-                            decodeThroughputAttribution: stepDecodeTokensPerSecond == nil
-                                ? "unavailable_tool_call_before_vmlx_info"
-                                : stepThroughputAttribution
-                        )
-                        finalText = ""
-                        return .toolCalls(
-                            appendAssistantToolCalls([inv], content: content, reasoning: reasoning)
-                        )
+                        completionUsageComplete = false
+                        providerInputUsageComplete = false
+                        throw error
                     }
                 }
-
-                let response = try await engine.completeChat(
-                    request: makeRequest(effective, stream: false)
-                )
-                guard let choice = response.choices.first else {
-                    recordStepDiagnostic(
-                        step: modelStepCount,
-                        stopReason: nil,
-                        content: "",
-                        reasoning: "",
-                        sawToolCallProgress: false,
-                        pendingToolName: nil,
-                        toolArgumentCharacters: 0,
-                        completionTokens: response.usage.completion_tokens,
-                        decodeTokensPerSecond: response.usage.tokens_per_second,
-                        decodeThroughputAttribution: response.usage.tokens_per_second == nil
-                            ? "unavailable_response_without_vmlx_info"
-                            : "measured_vmlx_info"
-                    )
-                    return .finalResponse
+                guard let response = collected else { throw CancellationError() }
+                let terminal = response.completion
+                if let count = response.inputTokenCount {
+                    providerInputTokensTotal += count
+                } else { providerInputUsageComplete = false }
+                if let cached = terminal.cachedInputTokenCount {
+                    providerCachedInputTokensTotal = (providerCachedInputTokensTotal ?? 0) + cached
                 }
-                guard let calls = choice.message.tool_calls, !calls.isEmpty else {
-                    let text = choice.message.content ?? ""
-                    let reasoning = choice.message.reasoning_content ?? ""
-                    finalText = text
-                    recordStepDiagnostic(
-                        step: modelStepCount,
-                        stopReason: choice.finish_reason,
-                        content: text,
-                        reasoning: reasoning,
-                        sawToolCallProgress: false,
-                        pendingToolName: nil,
-                        toolArgumentCharacters: 0,
-                        completionTokens: response.usage.completion_tokens,
-                        decodeTokensPerSecond: response.usage.tokens_per_second,
-                        decodeThroughputAttribution: response.usage.tokens_per_second == nil
-                            ? "unavailable_response_without_vmlx_info"
-                            : "measured_vmlx_info"
-                    )
-                    return AgentLoopModelStep.classifyTerminal(
-                        contentIsBlank: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                        thinkingIsBlank: reasoning
-                            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                        stopReason: choice.finish_reason,
-                        requiresVisibleFinalResponse: true
-                    )
+                if let count = terminal.tokenCount {
+                    completionTokensTotal += count
+                } else { completionUsageComplete = false }
+                if let count = terminal.tokenCount, count > 0,
+                    let rate = terminal.tokensPerSecond, rate > 0
+                {
+                    decodeTpsWeightedSum += rate * Double(count)
+                    decodeTpsTokenWeight += count
                 }
+                // Only the first step qualifies as the cold-prefill sample.
+                // A later cached step must not be substituted if it was absent.
+                if isFirstStep { firstStepPrefillTps = terminal.promptTokensPerSecond }
+                let calls = terminal.functionCalls
                 recordStepDiagnostic(
-                    step: modelStepCount,
-                    stopReason: choice.finish_reason,
-                    content: choice.message.content ?? "",
-                    reasoning: choice.message.reasoning_content ?? "",
-                    sawToolCallProgress: true,
-                    pendingToolName: calls.first?.function.name,
-                    toolArgumentCharacters: calls.reduce(0) { $0 + $1.function.arguments.utf8.count },
-                    completionTokens: response.usage.completion_tokens,
-                    decodeTokensPerSecond: response.usage.tokens_per_second,
-                    decodeThroughputAttribution: response.usage.tokens_per_second == nil
-                        ? "unavailable_tool_call_before_vmlx_info"
-                        : "measured_vmlx_info"
+                    step: modelStepCount, stopReason: terminal.stopReason,
+                    content: response.text, reasoning: response.reasoning,
+                    sawToolCallProgress: sawToolProgress || !calls.isEmpty,
+                    pendingToolName: calls.first?.name ?? pendingToolName,
+                    toolArgumentCharacters: calls.isEmpty ? argumentCharacters : calls.reduce(0) { $0 + $1.arguments.utf8.count },
+                    completionTokens: terminal.tokenCount,
+                    decodeTokensPerSecond: terminal.tokensPerSecond,
+                    decodeThroughputAttribution: terminal.tokensPerSecond == nil
+                        ? "unavailable_unreported_typed_response" : "measured_typed_response",
+                    mtp: terminal.mtp
                 )
-                // Tool calls present: any prose on this turn is interim
-                // narration, not the final answer. `reasoning_content` is
-                // preserved for providers that require it echoed (DeepSeek).
-                finalText = ""
-                history.append(
-                    ChatMessage(
-                        role: "assistant",
-                        content: choice.message.content,
-                        tool_calls: calls,
-                        tool_call_id: nil,
-                        reasoning_content: choice.message.reasoning_content
-                    )
-                )
-                return .toolCalls(
-                    calls.map {
-                        ServiceToolInvocation(
-                            toolName: $0.function.name,
-                            jsonArguments: $0.function.arguments,
-                            toolCallId: $0.id
-                        )
-                    }
-                )
+                finalText = response.text
+                let step = try ResponsesEvaluationStep.classify(response, toolsWereOffered: !toolScope.modelVisibleSpecs.isEmpty)
+                if case .lengthExhausted = step {
+                    lastStepWasReasoningOnlyCutoff = calls.isEmpty
+                        && response.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && !response.reasoning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                } else {
+                    lastStepWasReasoningOnlyCutoff = false
+                }
+                if case .toolCalls = step {
+                    try pendingBatch.begin(SecretArgumentScrubber.recordedAssistantMessage(try response.completedAssistantInput()))
+                    pendingTranscript.removeAll(keepingCapacity: true)
+                    currentAssistantContent = response.text
+                    finalText = ""
+                } else {
+                    finalText = response.text
+                }
+                return step
             },
             onDedupedResult: { inv, callId, held in
                 if firstActionMs == nil {
                     firstActionMs = Date().timeIntervalSince(loopStarted) * 1000
                 }
-                history.append(
-                    ChatMessage(role: "tool", content: held, tool_calls: nil, tool_call_id: callId)
-                )
-                transcriptCalls.append(
-                    .init(
+                pendingBatch.record(callID: callId, result: held)
+                processedCallCount += 1
+                pendingTranscript[callId] = .init(
                         name: inv.toolName,
                         arguments: inv.jsonArguments,
                         resultPreview: String(held.prefix(300)),
                         wasDeduped: true,
-                        spawnBatch: AgentLoopTranscript.spawnBatchObservation(from: held)
+                        step: modelStepCount,
+                        spawnCall: AgentLoopTranscript.spawnCallObservation(
+                            tool: inv.toolName, arguments: inv.jsonArguments, result: held),
+                        spawnSummary: AgentLoopTranscript.spawnSummary(from: held, tool: inv.toolName)
                     )
-                )
             },
             executeTool: { inv, callId in
                 if firstActionMs == nil {
@@ -1544,13 +1453,15 @@ public enum AgentLoopEvaluator {
                 // same-path slots serialized. Auto-approve stays bound: eval
                 // runs are headless, an approval panel would hang the run.
                 let results = await ChatExecutionContext.$currentFolderRoot.withValue(evalFolderRoot) {
-                    await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                        await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
-                            await AgentToolLoop.runBatchInParallel(
-                                calls,
-                                sessionId: sessionId,
-                                agentId: resolvedAgentId
-                            )
+                    await ChatExecutionContext.$currentUserRequest.withValue(turnText.value) {
+                        await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                            await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
+                                await AgentToolLoop.runBatchInParallel(
+                                    calls,
+                                    sessionId: sessionId,
+                                    agentId: resolvedAgentId
+                                )
+                            }
                         }
                     }
                 }
@@ -1562,6 +1473,9 @@ public enum AgentLoopEvaluator {
                     )
                 }
                 return executions
+            },
+            onBatchComplete: { outcomes in
+                commitBatch(pendingBatch.complete(outcomes))
             },
             // Production parity: chat wires the todo-staleness nudge
             // (unchecked items + N iterations without a `todo` call →
@@ -1589,45 +1503,62 @@ public enum AgentLoopEvaluator {
             }
         )
 
+        applyProcessedCallCancellation(to: &hooks, after: cancelAfterToolCalls)
+
         hooks.recordExitDiagnostics = { diagnostics in
             exitDiagnostics = diagnostics
         }
+        // Chat parity: one natural retry of a reasoning-only step. A tool-free
+        // step never reaches `history`, so the retry already replays the exact
+        // pre-attempt messages; only the abandoned output is cleared.
+        hooks.prepareIncompleteReasoningContinuation = {
+            finalText = ""
+        }
+        hooks.prepareLengthCutoffResample = {
+            guard lastStepWasReasoningOnlyCutoff else { return false }
+            finalText = ""
+            return true
+        }
 
         do {
-            let runResult = try await ChatExecutionContext.$currentSessionSource.withValue(
-                sessionSource
-            ) {
-                try await ChatExecutionContext.$currentAgentId.withValue(resolvedAgentId) {
-                    try await ChatExecutionContext.$currentModelName.withValue(resolvedModel) {
-                        try await ChatExecutionContext.$currentEnableThinking.withValue(enableThinking) {
-                            try await AgentToolLoop.run(
-                                policy: AgentLoopPolicy(
-                                    maxIterations: maxIterations,
-                                    stopOnToolRejection: stopOnToolRejection,
-                                    dedupeNoticeEnabled: true,
-                                    maxDataMovementSteps: min(16, maxIterations)
-                                ),
-                                state: state,
-                                hooks: hooks
-                            )
+            // One loop run per turn, as chat runs one per message the person
+            // sends: fresh task state, the same history.
+            let hooks = hooks
+            func runTurn() async throws -> AgentToolLoop.RunResult {
+                try await ChatExecutionContext.$currentSessionSource.withValue(sessionSource) {
+                    try await ChatExecutionContext.$currentAgentId.withValue(resolvedAgentId) {
+                        try await ChatExecutionContext.$currentModelName.withValue(resolvedModel) {
+                            try await ChatExecutionContext.$currentEnableThinking.withValue(enableThinking) {
+                                try await AgentToolLoop.run(
+                                    policy: AgentLoopPolicy(
+                                        maxIterations: maxIterations,
+                                        stopOnToolRejection: stopOnToolRejection,
+                                        dedupeNoticeEnabled: true,
+                                        maxDataMovementSteps: min(16, maxIterations)
+                                    ),
+                                    state: AgentTaskState(),
+                                    hooks: hooks
+                                )
+                            }
                         }
                     }
                 }
             }
-            // Production parity (ChatView): when the iteration budget is
-            // exhausted mid-task, chat sends ONE final tool-free request over
-            // the same trimmed history and streams that as the visible
-            // answer. Without this, a cap-hitting eval run scores an empty
-            // finalText that no production user would ever see. The exit
-            // label stays `iterationCapReached` — cases can still assert the
-            // cap — but the transcript carries the wrap-up text.
-            if case .iterationCapReached = runResult.exit {
+            // Production parity (ChatView `streamToolFreeWrapUp`): ONE
+            // tool-free request over the same trimmed history with the
+            // surface's notice appended, streamed as the visible answer. The
+            // exit label is unchanged — cases can still assert the cap — but
+            // the transcript carries the text a chat user would see.
+            func toolFreeWrapUp(notice: String, emptyText: String) async {
                 var msgs: [ChatMessage] = [ChatMessage(role: "system", content: systemPrompt)]
                 msgs.append(contentsOf: history)
-                let trimmed = AgentLoopBudget.trimPreservingSystemPrefix(
-                    msgs,
-                    with: budgetManager,
-                    watermark: watermark
+                let trimmed = AgentLoopBudget.appendingTransientNotices(
+                    [notice],
+                    to: AgentLoopBudget.trimPreservingSystemPrefix(
+                        msgs,
+                        with: budgetManager,
+                        watermark: watermark
+                    )
                 )
                 // No tool schema on the wrap-up call (mirrors chat's
                 // `tools: nil`), so the token estimate excludes toolTokens.
@@ -1640,30 +1571,72 @@ public enum AgentLoopEvaluator {
                 // production drives here, and a failure must be visible in
                 // the transcript notices — not silently swallowed.
                 do {
-                    var content = ""
-                    let stream = try await engine.streamChat(
-                        request: makeRequest(trimmed, stream: true, includeTools: false)
+                    let response = try await ResponsesEvaluationStep.collect(
+                        engine: engine, request: makeRequest(trimmed, includeTools: false)
                     )
-                    for try await delta in stream {
-                        if StreamingReasoningHint.decode(delta) != nil { continue }
-                        if let stats = StreamingStatsHint.decode(delta) {
-                            if stats.tokensPerSecond > 0, stats.tokenCount > 0 {
-                                decodeTpsWeightedSum +=
-                                    stats.tokensPerSecond * Double(stats.tokenCount)
-                                decodeTpsTokenWeight += stats.tokenCount
-                            }
-                            completionTokensTotal += max(0, stats.tokenCount)
-                            continue
-                        }
-                        if StreamingToolHint.isSentinel(delta) { continue }
-                        content += delta
+                    if let count = response.inputTokenCount {
+                        providerInputTokensTotal += count
+                    } else { providerInputUsageComplete = false }
+                    if let cached = response.completion.cachedInputTokenCount {
+                        providerCachedInputTokensTotal = (providerCachedInputTokensTotal ?? 0) + cached
                     }
-                    let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !text.isEmpty { finalText = text }
+                    if let count = response.completion.tokenCount {
+                        completionTokensTotal += count
+                        if count > 0, let rate = response.completion.tokensPerSecond, rate > 0 {
+                            decodeTpsWeightedSum += rate * Double(count)
+                            decodeTpsTokenWeight += count
+                        }
+                    } else { completionUsageComplete = false }
+                    finalText = response.text
+                    if response.completion.status == .completed,
+                        finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    {
+                        finalText = emptyText
+                    } else {
+                        try ResponsesEvaluationStep.requireNaturalFinal(response)
+                    }
                 } catch {
+                    completionUsageComplete = false
+                    providerInputUsageComplete = false
                     noticesSeen.append("[post-cap wrap-up failed: \(error)]")
                 }
             }
+            // What ChatView shows after the loop returns: the step-limit
+            // fallback (no wrap-up call while a to-do is unfinished), the
+            // capped-run wrap-up, or the truthful-status step after a
+            // promise or a replayed failure.
+            func finishTurn(_ result: AgentToolLoop.RunResult) async {
+                if case .iterationCapReached = result.exit {
+                    if let pending = result.unfinishedTodoCount, pending > 0 {
+                        finalText = AgentToolLoop.unfinishedTodoCapFallback(pending: pending)
+                        noticesSeen.append("[post-cap: \(pending) unfinished to-do item(s), no wrap-up call]")
+                    } else {
+                        await toolFreeWrapUp(
+                            notice: AgentToolLoop.iterationCapWrapUpNotice,
+                            emptyText: AgentToolLoop.iterationCapEmptyWrapUpText
+                        )
+                    }
+                }
+                if let notice = result.wrapUpNotice {
+                    await toolFreeWrapUp(notice: notice, emptyText: AgentToolLoop.incompleteWorkEmptyWrapUpText)
+                }
+            }
+            var runResult = try await runTurn()
+            await finishTurn(runResult)
+            var earlierIterations = 0
+            while case .finalResponse = runResult.exit, !pendingFollowUps.isEmpty {
+                commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
+                earlierIterations += runResult.iterations
+                turnFinalTexts.append(finalText)
+                let next = pendingFollowUps.removeFirst()
+                history.append(ChatMessage(role: "assistant", content: finalText))
+                history.append(ChatMessage(role: "user", content: next))
+                turnText.set(next)
+                finalText = ""
+                runResult = try await runTurn()
+                await finishTurn(runResult)
+            }
+            commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
             // A run ended by a successful `complete` intercept IS the
             // model's final response (the summary), not a surface
             // interruption — report it as the happy-path exit so cases
@@ -1683,7 +1656,7 @@ public enum AgentLoopEvaluator {
             // can never leak buffered specs process-wide.
             _ = await CapabilityLoadBuffer.shared.drain()
             return makeTranscript(
-                iterations: runResult.iterations,
+                iterations: earlierIterations + runResult.iterations,
                 exit: exitLabel,
                 loopMs: Date().timeIntervalSince(loopStarted) * 1000,
                 error: nil,
@@ -1691,6 +1664,7 @@ public enum AgentLoopEvaluator {
                 recoveryRetryTotal: exitDiagnostics?.counters.total ?? 0
             )
         } catch {
+            commitBatch(pendingBatch.finish(runExit: "errored"))
             // Same hygiene on the abort path — a crashed model step must
             // not leak pending tool specs into the next run.
             _ = await CapabilityLoadBuffer.shared.drain()
@@ -1713,10 +1687,21 @@ public enum AgentLoopEvaluator {
         case .overBudget: return "overBudget"
         case .emptyResponseExhausted: return "emptyResponseExhausted"
         case .lengthExhausted: return "lengthExhausted"
-        case .oversizedToolCallExhausted: return "oversizedToolCallExhausted"
         case .truncatedToolCallExhausted: return "truncatedToolCallExhausted"
         case .repetitionLoopExhausted: return "repetitionLoopExhausted"
         case .incompleteReasoningExhausted: return "incompleteReasoningExhausted"
         }
     }
+}
+
+/// The person's latest words in an eval run, read by tool calls that may run
+/// off the main actor.
+private final class EvalTurnText: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text: String
+
+    init(_ text: String) { self.text = text }
+
+    var value: String { lock.withLock { text } }
+    func set(_ text: String) { lock.withLock { self.text = text } }
 }

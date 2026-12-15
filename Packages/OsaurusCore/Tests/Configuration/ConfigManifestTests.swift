@@ -20,17 +20,19 @@ struct ConfigManifestDerivationTests {
 
     @Test
     func knownKeysMatchManifestSections() {
-        // Root must know every section plus `version`.
+        // Root must know every section plus `version`, and still accept the
+        // pre-events sections that are translated into `events`.
         let root = ConfigManifest.knownKeys[""]
-        #expect(root == Set(ConfigSectionID.allNames + ["version"]))
+        #expect(root == Set(ConfigSectionID.allNames + ["version"] + ConfigManifest.legacySections.map(\.name)))
         // Spot-check derived paths exist.
         for path in ["memory", "delegation", "agents[]", "agents[].capabilities",
-            "search_providers.providers[]"]
+            "search_providers.providers[]", "harness_runtimes[]", "agents[].claude_code",
+            "default_agent.claude_code"]
         {
             #expect(ConfigManifest.knownKeys[path] != nil, "missing knownKeys path `\(path)`")
         }
-        // Scope reduction 2: the removed sections must not resurface.
-        for removed in ["server", "chat", "app"] {
+        // Scope reduction 2: the removed section must not resurface.
+        for removed in ["server"] {
             #expect(ConfigManifest.knownKeys[removed] == nil, "`\(removed)` crept back")
         }
     }
@@ -122,10 +124,15 @@ struct ConfigManifestDerivationTests {
         #expect(items["required"] as? [String] == ["name"])
 
         // Enum constraints survive derivation.
+        let agentProps = try #require(items["properties"] as? [String: Any])
+        let approvals = try #require(agentProps["tool_approvals"] as? [String: Any])
+        #expect((approvals["enum"] as? [String])?.contains("use_global") == true)
+
+        // Removed keys are decode-only and never advertised.
         let delegation = try #require(properties["delegation"] as? [String: Any])
         let delegationProps = try #require(delegation["properties"] as? [String: Any])
-        let spawnAccess = try #require(delegationProps["spawn_tool_access"] as? [String: Any])
-        #expect((spawnAccess["enum"] as? [String])?.contains("read_only") == true)
+        #expect(delegationProps["applescript_execution_mode"] == nil)
+        #expect(delegationProps["applescript_enabled"] == nil)
     }
 
     @Test
@@ -180,6 +187,16 @@ struct ConfigJSONFormatTests {
         } catch {
             Issue.record("unexpected error type: \(error)")
         }
+    }
+
+    @Test
+    func legacyDefaultAgentDisableToolsIsAcceptedButDropped() throws {
+        let json = #"{"default_agent": {"disable_tools": true, "max_tokens": 2048}}"#
+        let document = try ConfigYAML.decode(json)
+        #expect(document.defaultAgent?.maxTokens == .value(2048))
+
+        let encoded = try ConfigJSON.encode(document)
+        #expect(!encoded.contains("disable_tools"))
     }
 
     @Test

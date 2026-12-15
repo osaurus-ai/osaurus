@@ -1,0 +1,34 @@
+{
+  "id": "connect-to-calendar",
+  "title": "Connect to Calendar",
+  "summary": "Let your agents see your calendar and plan around it.",
+  "icon": "calendar",
+  "minutes": 3,
+  "accomplishment": "Your agents can now see your calendar.",
+  "steps": [
+    {
+      "id": "allow",
+      "title": "Let Osaurus see your calendar",
+      "body": "Osaurus asks macOS before it looks at your calendar. Click **Allow** in this window, then choose “Allow Full Access” when macOS asks.",
+      "control": { "permission": "calendar" },
+      "completeWhen": { "permission": "calendar" }
+    },
+    {
+      "id": "agent",
+      "title": "Give an agent your calendar",
+      "body": "Each agent only uses the apps you turn on for it. In **Agents**, click the agent you want, open **Abilities**, and turn on **Calendar**.",
+      "go": "agents",
+      "highlight": "lessons.agent.planner",
+      "completeWhen": { "has": "calendarAgents" }
+    },
+    {
+      "id": "ask",
+      "title": "Ask about your day",
+      "body": "We've typed a question into a new chat. Pick the agent with Calendar turned on, then click the send arrow (or press Return).",
+      "go": "newChat",
+      "highlight": "lessons.composer",
+      "actions": [{ "setText": { "field": "chatInput", "text": "What's on my calendar today?" } }],
+      "completeWhen": { "increased": "chats" }
+    }
+  ]
+}

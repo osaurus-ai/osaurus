@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Checkout</title></head><body>
+<h1>Checkout</h1>
+<p id="result">Not signed in</p>
+<button id="signin">Sign in with Fixture ID</button>
+<script>
+  // Like OAuth and payment popups: the popup reports back through window.opener, then closes itself.
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.user) document.getElementById('result').textContent = 'Signed in as ' + e.data.user;
+  });
+  document.getElementById('signin').addEventListener('click', () => window.open('/signin-popup.html', 'fixture-id', 'width=480,height=600'));
+</script>
+</body></html>

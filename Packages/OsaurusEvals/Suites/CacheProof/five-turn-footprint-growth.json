@@ -13,7 +13,7 @@
         "Sketch a simple 4-week planting schedule for them.",
         "Now condense that whole plan into three bullet points."
       ],
-      "maxTokens": 192,
+      "maxTokens": 1024,
       "maxFootprintGrowthMb": 1024,
       "gatePeakFootprintToResolvedBudget": true,
       "requireCompanionOnHybrid": false

@@ -126,4 +126,51 @@ extension AgentChannelStatusPresentation {
     static var transportNotRunning: AgentChannelStatusPresentation {
         .init(label: L("Not running"), tone: .neutral)
     }
+
+    /// One plain sentence for a receive-transport state: what is happening
+    /// and, when something is wrong, what to do. Runtimes write `summary`
+    /// for diagnostics; the settings UI shows this instead.
+    static func transportSentence(for state: AgentChannelTransportHealthState, now: Date) -> String {
+        switch state.status {
+        case .disabled:
+            return L("Receiving is off. Turn it on in Receiving.")
+        case .idle:
+            return L("Getting ready to listen for messages.")
+        case .healthy:
+            return L("Listening for new messages.")
+        case .degraded:
+            if let nextRetryAt = state.nextRetryAt, nextRetryAt > now {
+                return L("Lost the connection. Trying again \(relative(nextRetryAt, now: now)).")
+            }
+            return L("Lost the connection. Trying again shortly.")
+        case .conflict:
+            return L(
+                "Another app is already receiving this bot's messages, so Osaurus can't. Disconnect the other app, then press Test Connection."
+            )
+        case .failed:
+            return L("Osaurus stopped listening. Check the details in Connect, then press Test Connection.")
+        }
+    }
+
+    /// Short facts under the sentence: when it last checked or failed, and
+    /// how many messages came in.
+    static func transportFacts(for state: AgentChannelTransportHealthState, now: Date) -> [String] {
+        var facts: [String] = []
+        if let lastSuccessAt = state.lastSuccessAt {
+            facts.append(L("Last checked \(relative(lastSuccessAt, now: now))"))
+        }
+        if state.consecutiveFailures > 0, let lastFailureAt = state.lastFailureAt {
+            facts.append(L("Last problem \(relative(lastFailureAt, now: now))"))
+        }
+        if state.lastReceivedCount > 0 {
+            facts.append(L("\(state.lastReceivedCount) received in the last check"))
+        }
+        return facts
+    }
+
+    private static func relative(_ date: Date, now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
 }

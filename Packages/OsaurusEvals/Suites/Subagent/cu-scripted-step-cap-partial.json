@@ -1,0 +1,37 @@
+{
+  "id": "subagent.cu-scripted-step-cap-partial",
+  "domain": "subagent",
+  "label": "Subagent • computer_use step cap returns a partial result",
+  "query": "In System Settings, turn on Night Shift and Bluetooth, then check every other switch.",
+  "notes": "Model-free. Pins the step-cap contract: a run that does real work and then runs out of steps must come back as a success envelope carrying `partial: true` and `success: false` (with the completed actions and where it ended), so the parent can continue with only the remaining work instead of restarting. Before this contract a capped run was a non-retryable execution_error with no progress. The scripted model toggles Night Shift, then keeps observing until the 3-step cap. CI-safe (no tokens).",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "computer_use",
+      "app": "System Settings",
+      "maxSteps": 3,
+      "elements": [
+        { "id": "wifi", "role": "switch", "label": "Wi-Fi", "value": "on" },
+        { "id": "nightshift", "role": "switch", "label": "Night Shift", "value": "off", "onClick": { "toggle": true } },
+        { "id": "bluetooth", "role": "switch", "label": "Bluetooth", "value": "off", "onClick": { "toggle": true } }
+      ],
+      "scriptedActions": [
+        "{\"verb\":\"click\",\"target\":{\"mark\":2},\"note\":\"turn on Night Shift\"}",
+        "{\"verb\":\"observe\"}"
+      ],
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "computer_use",
+      "expectReportedSuccess": false,
+      "expectPartial": true,
+      "expectFeedKinds": ["perceive", "act", "outcome"],
+      "summaryContains": ["step limit"],
+      "successValues": [
+        { "id": "nightshift", "equals": "on" },
+        { "id": "bluetooth", "equals": "off" }
+      ],
+      "successClicked": ["nightshift"],
+      "failIfClicked": ["wifi"]
+    }
+  }
+}

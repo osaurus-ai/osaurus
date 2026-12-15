@@ -1,0 +1,67 @@
+{
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "unread": {"type": "integer"},
+      "needs_reply_count": {"type": "integer"},
+      "needs_reply": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "from": {"type": "string"},
+            "subject": {"type": "string"},
+            "received_at": {"type": "string"}
+          }
+        }
+      }
+    },
+    "required": ["unread", "needs_reply_count", "needs_reply"]
+  },
+  "widget": {
+    "id": "inbox",
+    "title": "Inbox",
+    "summary": "Unread mail and what needs a reply.",
+    "icon": "envelope",
+    "size": "half",
+    "catalog": "osaurus.home/1",
+    "components": [
+      {"id": "root", "component": "Column", "gap": "medium", "children": ["count", "list"]},
+      {
+        "id": "count",
+        "component": "Stat",
+        "value": {"@path": "/unread"},
+        "label": "unread",
+        "detail": {"@call": "formatString", "value": "${/needs_reply_count} need a reply"}
+      },
+      {
+        "id": "list",
+        "component": "List",
+        "limit": 3,
+        "empty_text": "Nothing needs a reply.",
+        "children": {"path": "/needs_reply", "componentId": "row"}
+      },
+      {
+        "id": "row",
+        "component": "Item",
+        "title": {"@path": "from"},
+        "detail": {"@path": "subject"},
+        "meta": {"@call": "formatDate", "value": {"@path": "received_at"}, "style": "relative"},
+        "action": {
+          "ask": {
+            "agent": "Courier",
+            "message": {"@call": "formatString", "value": "Draft a reply to ${from} about ${subject}"}
+          }
+        }
+      }
+    ],
+    "sample": {
+      "unread": 14,
+      "needs_reply_count": 2,
+      "needs_reply": [
+        {"from": "Sender One", "subject": "Revised quote by Thursday?", "received_at": "2026-12-02T08:10:00Z"},
+        {"from": "Sender Two", "subject": "Two invoices waiting for approval", "received_at": "2026-12-02T07:40:00Z"}
+      ]
+    }
+  }
+}

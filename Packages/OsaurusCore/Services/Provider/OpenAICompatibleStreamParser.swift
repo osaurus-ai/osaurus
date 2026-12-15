@@ -119,6 +119,15 @@ struct OpenAICompatibleStreamFramer {
             }
             carriageReturnLast = false
         }
+
+        /// Bytes of the line still waiting for its terminator.
+        var pendingByteCount: Int { lineBuffer.count }
+
+        /// Drops the bytes of the unterminated line received so far; the
+        /// rest of that line still arrives as one (truncated) line.
+        mutating func discardPending() {
+            lineBuffer = Data()
+        }
     }
 
     @inline(__always)
@@ -640,6 +649,11 @@ struct OpenAICompatibleStreamParser {
         state: inout RemoteProviderService.StreamingState,
         yield: (String) -> Void
     ) -> RemoteProviderService.StreamEventOutcome {
+        if let reasoning = delta?.reasoning_content, !reasoning.isEmpty {
+            state.yieldedReasoningCount += 1
+            yield(StreamingReasoningHint.encode(reasoning))
+        }
+
         if let toolCalls = delta?.tool_calls {
             for toolCall in toolCalls {
                 let idx = OpenAICompatibleToolCallAccumulator.resolveToolCallSlot(
@@ -655,7 +669,9 @@ struct OpenAICompatibleStreamParser {
                         id: nil, name: nil, args: "", thoughtSignature: nil
                     )
                 if let id = toolCall.id { current.id = id }
-                if let name = toolCall.function?.name, current.name == nil {
+                // Some compatible servers emit an empty placeholder before the name.
+                // Keep the slot unnamed until the actual nonempty name arrives.
+                if let name = toolCall.function?.name, !name.isEmpty, current.name == nil {
                     current.name = name
                     print("[Osaurus] OpenAI tool call detected: index=\(idx), name=\(name)")
                     yield(StreamingToolHint.encode(name))
@@ -667,14 +683,6 @@ struct OpenAICompatibleStreamParser {
                 state.accumulatedToolCalls[idx] = current
                 state.lastTouchedToolSlot = idx
             }
-        }
-
-        if state.accumulatedToolCalls.isEmpty,
-            let reasoning = delta?.reasoning_content,
-            !reasoning.isEmpty
-        {
-            state.yieldedReasoningCount += 1
-            yield(StreamingReasoningHint.encode(reasoning))
         }
 
         if state.accumulatedToolCalls.isEmpty,

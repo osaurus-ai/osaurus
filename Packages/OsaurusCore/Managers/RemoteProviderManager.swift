@@ -46,14 +46,46 @@ public enum RemoteProviderError: LocalizedError {
 @MainActor
 public final class RemoteProviderManager: ObservableObject {
     public static let shared = RemoteProviderManager()
-    public static let osaurusRouterProviderId = UUID(uuidString: "2CFBD528-62FD-4EF0-A143-3FE532F03840")!
-    /// Product-selected temporary model for the first-run local-download
-    /// experience. Match by final path component because Router ids are
-    /// provider-prefixed (for example `osaurus/deepseek-ai/...`).
-    static let firstRunOsaurusModelSlug = "deepseek-v4-flash"
+    public nonisolated static let osaurusRouterProviderId = UUID(uuidString: "2CFBD528-62FD-4EF0-A143-3FE532F03840")!
+    /// Product-selected first-run model on Osaurus Cloud: the newest DeepSeek
+    /// Flash, never older than this one. Match by final path component
+    /// because Router ids are provider-prefixed (for example
+    /// `osaurus/deepseek-v4-1-flash`).
+    nonisolated static let firstRunOsaurusModelSlug = "deepseek-v4-1-flash"
+
+    /// Product-selected default when end-to-end encrypted chat is on: the
+    /// Router id slug, or the enclave-side model name of the encrypted route.
+    nonisolated static let defaultEncryptedOsaurusModelSlug = "deepseek-v4-1-flash-1017"
+    nonisolated static let defaultEncryptedOsaurusUpstreamModel = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 
     /// Current configuration
-    @Published public private(set) var configuration: RemoteProviderConfiguration
+    @Published public private(set) var configuration: RemoteProviderConfiguration {
+        didSet {
+            Self.refreshProviderNameCache(configuration.providers)
+            invalidateConnectedSpawnModelTargetIndex()
+        }
+    }
+
+    /// Lock-protected id → display-name mirror so nonisolated loggers
+    /// (Insights egress attribution) can label a provider without hopping
+    /// to the main actor.
+    private nonisolated(unsafe) static var providerNameCache: [UUID: String] = [:]
+    private nonisolated static let providerNameLock = NSLock()
+
+    private nonisolated static func refreshProviderNameCache(_ providers: [RemoteProvider]) {
+        var cache: [UUID: String] = [:]
+        for provider in providers { cache[provider.id] = provider.name }
+        providerNameLock.lock()
+        providerNameCache = cache
+        providerNameLock.unlock()
+    }
+
+    /// Display name of a configured remote provider, from any actor.
+    public nonisolated static func providerDisplayName(for id: UUID) -> String? {
+        providerNameLock.lock()
+        defer { providerNameLock.unlock() }
+        return providerNameCache[id]
+    }
 
     /// SwiftUI mirror of `OsaurusRouter.isEnabled` (UserDefaults). The default
     /// expression runs before `init`'s body, so the first
@@ -63,7 +95,9 @@ public final class RemoteProviderManager: ObservableObject {
     @Published public private(set) var isOsaurusRouterEnabled: Bool = OsaurusRouter.isEnabled
 
     /// Runtime state for each provider
-    @Published public private(set) var providerStates: [UUID: RemoteProviderState] = [:]
+    @Published public private(set) var providerStates: [UUID: RemoteProviderState] = [:] {
+        didSet { invalidateConnectedSpawnModelTargetIndex() }
+    }
 
     /// Connectivity-driven offline mode, fed by the network path monitor
     /// below. While true, the manager exposes no remote chat services or
@@ -72,19 +106,38 @@ public final class RemoteProviderManager: ObservableObject {
     /// catalogs — they come back as-is on the recovery edge. Starts false
     /// (the monitor's baseline reading arrives asynchronously) so launch
     /// never flickers through a spurious offline state.
-    @Published public private(set) var isOffline: Bool = false
+    @Published public private(set) var isOffline: Bool = false {
+        didSet { invalidateConnectedSpawnModelTargetIndex() }
+    }
 
     /// Active service instances keyed by provider ID
-    private var services: [UUID: RemoteProviderService] = [:]
+    private var services: [UUID: RemoteProviderService] = [:] {
+        didSet { invalidateConnectedSpawnModelTargetIndex() }
+    }
 
-    /// Provider IDs created from Bonjour discovery — not persisted to disk
+    /// Memoized spawn catalog index. Rebuilding it walks every discovered
+    /// model of every connected provider, and the synchronous context-budget
+    /// preview asks for it several times per compose across every open chat
+    /// session on the main thread (APPLE-MACOS-1WN app hang). Cleared by the
+    /// `didSet` observers on every input it derives from; the workspace
+    /// address set (owned by `RemoteAgentManager`) is checked per read.
+    private var cachedConnectedSpawnModelTargetIndex:
+        (workspaceManagedAddresses: Set<String>, index: ConnectedSpawnModelTargetIndex)?
+
+    private func invalidateConnectedSpawnModelTargetIndex() {
+        cachedConnectedSpawnModelTargetIndex = nil
+    }
+
+    /// Provider IDs held only in memory — not persisted to disk
     private var ephemeralProviderIds: Set<UUID> = []
 
     /// Per-model metadata for the managed Osaurus Router, keyed by unprefixed
     /// model id (e.g. "<upstream>/model-b"). Captured from `/models` on
     /// connect/refetch so the picker can show provider, pricing, and context
     /// without a second request. Empty until the router connects.
-    private var osaurusRouterModelCatalog: [String: OsaurusRouterModel] = [:]
+    private var osaurusRouterModelCatalog: [String: OsaurusRouterModel] = [:] {
+        didSet { TEEChatTransport.noteCatalog(osaurusRouterModelCatalog) }
+    }
 
     /// Billable image/video catalogs are intentionally separate from
     /// `RemoteProviderState.discoveredModels`, which is chat/spawn-only.
@@ -96,9 +149,13 @@ public final class RemoteProviderManager: ObservableObject {
     /// the picker and chat budget honor the server's window instead of the
     /// 128k unknown-metadata fallback (issue #2301's workaround).
     private var customProviderContextLengths: [UUID: [String: Int]] = [:]
+    /// Input modalities the same `/models` entries declared, keyed the
+    /// same way. Only models whose entry made a claim appear.
+    private var customProviderInputModalities: [UUID: [String: Set<String>]] = [:]
 
     private init() {
         self.configuration = RemoteProviderConfigurationStore.load()
+        Self.refreshProviderNameCache(configuration.providers)
         ensureManagedOsaurusRouterProviderIfNeeded()
 
         // Initialize states for all providers
@@ -173,13 +230,13 @@ public final class RemoteProviderManager: ObservableObject {
 
     // MARK: - Provider Management
 
-    /// Returns true if the provider was created ephemerally from Bonjour discovery
+    /// Returns true if the provider is held only in memory
     public func isEphemeral(id: UUID) -> Bool {
         ephemeralProviderIds.contains(id)
     }
 
-    /// Add a new provider. Pass `isEphemeral: true` for Bonjour-discovered providers so they
-    /// are held only in memory and removed when the agent is deselected or goes offline.
+    /// Add a new provider. Pass `isEphemeral: true` for runtime providers (the eval
+    /// harness's) so they are held only in memory and never persisted.
     public func addProvider(
         _ provider: RemoteProvider,
         apiKey: String?,
@@ -191,8 +248,8 @@ public final class RemoteProviderManager: ObservableObject {
             ephemeralProviderIds.insert(provider.id)
         } else {
             // KPI: a user-configured remote provider. Only the closed-enum
-            // type is captured. Ephemeral Bonjour-discovered providers are
-            // excluded — they aren't a deliberate configuration action.
+            // type is captured. Ephemeral providers are excluded — they
+            // aren't a deliberate configuration action.
             FeatureTelemetry.remoteProviderAdded(providerType: provider.providerType.rawValue)
         }
 
@@ -243,7 +300,7 @@ public final class RemoteProviderManager: ObservableObject {
         persistsToDisk: Bool,
         connect shouldConnect: Bool
     ) {
-        if !credentialsDurable, !KeychainQueryHelpers.disablesKeychainForProcess {
+        if !credentialsDurable, !RemoteProviderKeychain.isStorageDisabled {
             providerStates[providerId]?.lastError =
                 "Could not save credentials to the Keychain — they may not survive relaunch."
             notifyStatusChanged()
@@ -381,7 +438,7 @@ public final class RemoteProviderManager: ObservableObject {
                     let refreshed = try await OpenAICodexOAuthService.refresh(tokens)
                     if !(await RemoteProviderKeychain.saveOAuthTokensOffMainActor(
                         refreshed, for: provider.id)),
-                        !KeychainQueryHelpers.disablesKeychainForProcess {
+                        !RemoteProviderKeychain.isStorageDisabled {
                         NSLog("RemoteProviderManager: failed to persist refreshed OAuth tokens")
                     }
                 }
@@ -390,7 +447,7 @@ public final class RemoteProviderManager: ObservableObject {
                     let refreshed = try await XAIOAuthService.refresh(tokens)
                     if !(await RemoteProviderKeychain.saveOAuthTokensOffMainActor(
                         refreshed, for: provider.id)),
-                        !KeychainQueryHelpers.disablesKeychainForProcess {
+                        !RemoteProviderKeychain.isStorageDisabled {
                         NSLog("RemoteProviderManager: failed to persist refreshed OAuth tokens")
                     }
                 }
@@ -421,6 +478,7 @@ public final class RemoteProviderManager: ObservableObject {
                     }
                     discoveredModels = discovery.models
                     customProviderContextLengths[provider.id] = discovery.contextLengths
+                    customProviderInputModalities[provider.id] = discovery.inputModalities
                 }
             } catch {
                 if provider.providerType == .azureOpenAI && !provider.manualModelIds.isEmpty {
@@ -429,7 +487,20 @@ public final class RemoteProviderManager: ObservableObject {
                     throw error
                 }
             }
-            let models = provider.mergedModelIds(discovered: discoveredModels)
+            let mergedModels = provider.mergedModelIds(discovered: discoveredModels)
+            let models: [String]
+            if provider.providerType == .gemini {
+                let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: mergedModels)
+                if geminiMedia.isEmpty {
+                    mediaModelCatalogs.removeValue(forKey: provider.id)
+                    models = mergedModels
+                } else {
+                    mediaModelCatalogs[provider.id] = geminiMedia
+                    models = GeminiMediaCatalog.chatModelIds(from: mergedModels)
+                }
+            } else {
+                models = mergedModels
+            }
             let resolvedHeaders = await provider.resolvedHeadersOffMainActor()
             let cachedOAuthTokens =
                 (provider.authType == .openAICodexOAuth || provider.authType == .xaiOAuth)
@@ -466,6 +537,9 @@ public final class RemoteProviderManager: ObservableObject {
 
             print("[Osaurus] Remote Provider '\(provider.name)': Connected with \(models.count) models")
 
+            if provider.providerType == .osaurusRouter {
+                seedStarterFavoritesFromOsaurusRouterCatalog()
+            }
             notifyStatusChanged()
             notifyModelsChanged()
 
@@ -522,6 +596,9 @@ public final class RemoteProviderManager: ObservableObject {
         }
         mediaModelCatalogs.removeValue(forKey: providerId)
         customProviderContextLengths.removeValue(forKey: providerId)
+        customProviderInputModalities.removeValue(forKey: providerId)
+        AnthropicModelCatalog.remove(providerId: providerId)
+        OllamaModelCatalog.remove(providerId: providerId)
 
         if let provider = configuration.provider(id: providerId) {
             if provider.providerType == .osaurusRouter {
@@ -540,8 +617,16 @@ public final class RemoteProviderManager: ObservableObject {
         try await connect(providerId: providerId)
     }
 
+    /// True from launch until the launch connect pass returns. `AppDelegate`
+    /// sets it before scheduling the pass, so a request that arrives before
+    /// a provider's first connect waits for it (`awaitService`) instead of
+    /// failing on a provider that is about to come up.
+    static var launchConnectPending = false
+
     /// Connect to all enabled providers on app launch
     public func connectEnabledProviders() async {
+        Self.launchConnectPending = true
+        defer { Self.launchConnectPending = false }
         ensureManagedOsaurusRouterProviderIfNeeded()
         // Honor the per-provider "Auto-connect" setting: only providers the
         // user left enabled AND auto-connect connect at launch. A provider
@@ -812,7 +897,8 @@ public final class RemoteProviderManager: ObservableObject {
                 }
                 return false
             case .invalidURL, .notConnected, .requestFailed,
-                .streamingError, .noModelsAvailable, .unsupportedParameter, .mcpEndpointDetected:
+                .streamingError, .noModelsAvailable, .unsupportedParameter, .mcpEndpointDetected, .sessionReplaced,
+                .outputTruncated:
                 return false
             }
         }
@@ -842,7 +928,11 @@ public final class RemoteProviderManager: ObservableObject {
     /// error message that retrying can never fix. Mirrors
     /// `MCPProviderManager.handlePermanentOAuthFailure`.
     public func handlePermanentOAuthFailure(providerId: UUID) {
-        RemoteProviderKeychain.deleteOAuthTokens(for: providerId)
+        // Keep the blocking `SecItemDelete` off the caller's (main) thread;
+        // the serial write queue preserves ordering with later token saves.
+        Keychain.performInBackground {
+            RemoteProviderKeychain.deleteOAuthTokens(for: providerId)
+        }
         if let service = services.removeValue(forKey: providerId) {
             Task { await service.invalidateSession() }
         }
@@ -856,6 +946,31 @@ public final class RemoteProviderManager: ObservableObject {
         providerStates[providerId] = state
         notifyStatusChanged()
         notifyModelsChanged()
+    }
+
+    /// Signs a sign-in session of an OAuth provider in. The primary session
+    /// is the provider's own sign-in; any other keeps its tokens in its own
+    /// Keychain account and is used by the agents assigned it.
+    public func oauthSignIn(providerId: UUID, session: SignInSession) async throws {
+        guard session.service == .modelProvider(providerId),
+            let provider = configuration.provider(id: providerId)
+        else { throw RemoteProviderServiceError.notConnected }
+        let tokens: RemoteProviderOAuthTokens
+        switch provider.authType {
+        case .openAICodexOAuth: tokens = try await OpenAICodexOAuthService.signIn()
+        case .xaiOAuth: tokens = try await XAIOAuthService.signIn()
+        default: throw RemoteProviderServiceError.requestFailed(L("This provider doesn't use a sign-in."))
+        }
+        if let sessionId = session.keychainSession {
+            RemoteProviderKeychain.saveOAuthTokens(tokens, for: providerId, session: sessionId)
+        } else {
+            let wasConnected = providerStates[providerId]?.isConnected ?? false
+            updateProvider(provider, apiKey: nil, oauthTokens: tokens)
+            if !wasConnected, provider.enabled {
+                Task { try? await connect(providerId: providerId) }
+            }
+        }
+        NotificationCenter.default.post(name: .signInSessionsDidChange, object: nil)
     }
 
     /// Observe identity creation/wipe, app re-activation, and wake-from-sleep
@@ -933,6 +1048,15 @@ public final class RemoteProviderManager: ObservableObject {
     /// on repeated satisfied updates (interface changes, DNS churn, …).
     private var lastNetworkPathWasSatisfied: Bool?
     private var networkRecoveryTask: Task<Void, Never>?
+    /// Pending debounced application of the latest path reading. Replaced on
+    /// every monitor callback so only the most recent value is applied.
+    private var pendingNetworkPathUpdateTask: Task<Void, Never>?
+    /// Coalescing window for path readings. Flapping links (wifi ↔ none) and
+    /// sleep/wake transitions emit bursts of updates; publishing `isOffline`
+    /// for each one fires the whole Combine/SwiftUI/AppKit fan-out
+    /// synchronously and showed up as a main-thread hang blocked on AppKit's
+    /// display-cycle transaction lock (Sentry APPLE-MACOS-1DA).
+    nonisolated static let networkPathDebounceNanoseconds: UInt64 = 250_000_000
 
     private func startNetworkRecoveryMonitor() {
         let monitor = NWPathMonitor()
@@ -940,16 +1064,32 @@ public final class RemoteProviderManager: ObservableObject {
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
             Task { @MainActor [weak self] in
-                self?.handleNetworkPathUpdate(satisfied: satisfied)
+                self?.scheduleNetworkPathUpdate(satisfied: satisfied)
             }
         }
         monitor.start(queue: DispatchQueue(label: "ai.osaurus.provider.pathmonitor"))
+    }
+
+    /// Debounce path readings: never mutate `@Published` state directly from
+    /// the monitor hop. Each reading cancels the previous pending one, and the
+    /// surviving (latest) value is applied after the settle window on a fresh
+    /// main-actor turn, so a burst of edges produces at most one publish.
+    private func scheduleNetworkPathUpdate(satisfied: Bool) {
+        pendingNetworkPathUpdateTask?.cancel()
+        pendingNetworkPathUpdateTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.networkPathDebounceNanoseconds)
+            guard !Task.isCancelled, let self else { return }
+            self.pendingNetworkPathUpdateTask = nil
+            self.handleNetworkPathUpdate(satisfied: satisfied)
+        }
     }
 
     /// Internal (not private) so offline-mode tests can drive connectivity
     /// edges without a real `NWPath`.
     func handleNetworkPathUpdate(satisfied: Bool) {
         defer { lastNetworkPathWasSatisfied = satisfied }
+        // Only publish on a real edge — assigning an unchanged `@Published`
+        // value would still fire the full SwiftUI invalidation fan-out.
         if isOffline == satisfied {
             isOffline = !satisfied
             // Remote models are gated on `isOffline` (see
@@ -1024,12 +1164,14 @@ public final class RemoteProviderManager: ObservableObject {
 
     /// Re-query `/models` for one connected provider without tearing down its
     /// service, flipping `isConnecting`, or refreshing OAuth.
-    public func refetchModels(providerId: UUID) async {
+    /// Returns true after a successful fetch, including an unchanged catalog.
+    @discardableResult
+    public func refetchModels(providerId: UUID) async -> Bool {
         guard let provider = configuration.provider(id: providerId),
             provider.enabled,
             var state = providerStates[providerId],
             state.isConnected
-        else { return }
+        else { return false }
 
         let discovered: [String]
         var mediaCatalogChanged = false
@@ -1062,23 +1204,71 @@ public final class RemoteProviderManager: ObservableObject {
                 discovered = discovery.models
                 contextLengthsChanged =
                     customProviderContextLengths[provider.id] != discovery.contextLengths
+                    || customProviderInputModalities[provider.id] != discovery.inputModalities
                 customProviderContextLengths[provider.id] = discovery.contextLengths
+                customProviderInputModalities[provider.id] = discovery.inputModalities
             }
         } catch {
-            return
+            return false
         }
 
-        let merged = provider.mergedModelIds(discovered: discovered)
+        let mergedModels = provider.mergedModelIds(discovered: discovered)
+        let merged: [String]
+        if provider.providerType == .gemini {
+            let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: mergedModels)
+            mediaCatalogChanged = (mediaModelCatalogs[providerId] ?? []) != geminiMedia
+            if geminiMedia.isEmpty {
+                mediaModelCatalogs.removeValue(forKey: providerId)
+                merged = mergedModels
+            } else {
+                mediaModelCatalogs[providerId] = geminiMedia
+                merged = GeminiMediaCatalog.chatModelIds(from: mergedModels)
+            }
+        } else {
+            merged = mergedModels
+        }
         lastModelRefetchAt[providerId] = Date()
         guard mediaCatalogChanged || contextLengthsChanged || merged != state.discoveredModels
-        else { return }
+        else { return true }
 
         state.discoveredModels = merged
         providerStates[providerId] = state
         if let service = services[providerId] {
             await service.updateModels(merged)
         }
+        if provider.providerType == .osaurusRouter {
+            // A starter favourite the Router did not offer at first connect
+            // (e.g. a model added to the catalog later) lands on refetch.
+            seedStarterFavoritesFromOsaurusRouterCatalog()
+        }
         notifyModelsChanged()
+        return true
+    }
+
+    /// Seed the Osaurus Cloud starter favourites from the Router's current
+    /// picker-prefixed catalog, and move stored models off the retired
+    /// unencrypted default. Cheap and idempotent; see
+    /// `FavoriteModelsStore.seedStarterFavoritesIfNeeded` and
+    /// `OsaurusCloudEncryptedUpgrade`.
+    private func seedStarterFavoritesFromOsaurusRouterCatalog() {
+        guard
+            let entry = cachedAvailableModels().first(where: {
+                $0.providerId == Self.osaurusRouterProviderId
+            })
+        else { return }
+        let items = osaurusRouterPickerItems(entry)
+        OsaurusCloudEncryptedUpgrade.apply(routerItems: items)
+        let encrypted = items
+            .filter { $0.goesEncrypted() }
+            .sorted { Self.blendedPrice($0) < Self.blendedPrice($1) }
+        FavoriteModelsStore.shared.seedStarterFavoritesIfNeeded(
+            routerModelIds: entry.models,
+            encryptedModelIds: encrypted.map(\.id),
+            routerSourceKey: ModelPickerItem.Source.remote(
+                providerName: entry.providerName,
+                providerId: Self.osaurusRouterProviderId
+            ).uniqueKey
+        )
     }
 
     /// Refresh every enabled provider's model list, coalesced and throttled.
@@ -1125,12 +1315,22 @@ public final class RemoteProviderManager: ObservableObject {
         return services[providerId]
     }
 
-    /// Get all connected services. Empty while offline: a remote request
-    /// cannot succeed without a network path, so chat routing sees no remote
-    /// services instead of dispatching a send that is guaranteed to fail.
+    /// Whether a configured provider is reachable under the current network
+    /// state. External providers require an active network path; loopback
+    /// providers (`localhost`, `127.0.0.0/8`, `::1`) stay reachable offline.
+    private func isReachable(_ provider: RemoteProvider) -> Bool {
+        !isOffline || provider.isLoopback
+    }
+
+    /// Get all connected services. External providers are omitted while offline
+    /// so chat routing doesn't dispatch doomed requests; loopback providers
+    /// (`localhost`, `127.0.0.1`, `::1`) remain reachable.
     public func connectedServices() -> [RemoteProviderService] {
-        guard !isOffline else { return [] }
-        return Array(services.values)
+        guard isOffline else { return Array(services.values) }
+        return configuration.providers.compactMap { provider in
+            guard isReachable(provider) else { return nil }
+            return services[provider.id]
+        }
     }
 
     /// Get all available models across all connected providers (with prefixes)
@@ -1243,17 +1443,18 @@ public final class RemoteProviderManager: ObservableObject {
         }
     }
 
-    /// Get all available models synchronously from cached state. Empty while
-    /// offline so the model picker (via `ModelPickerItemCache`) hides every
-    /// cloud model and chat sessions fall back to Foundation/local; the
-    /// underlying provider states are untouched, so the same models reappear
-    /// on the connectivity-recovery edge.
+    /// Get all available models synchronously from cached state. While offline,
+    /// external cloud providers are hidden so pickers fall back to local models,
+    /// while loopback custom providers (`localhost`, `127.0.0.1`, `::1`) stay
+    /// visible and usable. Underlying provider states are untouched so external
+    /// models reappear on the connectivity-recovery edge.
     public func cachedAvailableModels() -> [CachedProviderModels] {
-        guard !isOffline else { return [] }
-        ensureManagedOsaurusRouterProviderIfNeeded()
+        if !isOffline {
+            ensureManagedOsaurusRouterProviderIfNeeded()
+        }
         var result: [CachedProviderModels] = []
 
-        for provider in configuration.providers {
+        for provider in configuration.providers where isReachable(provider) && exposesModelsForInference(provider) {
             if let state = providerStates[provider.id], state.isConnected {
                 // Create prefixed model names. This remains the normal chat
                 // picker contract; spawn persistence uses the separate
@@ -1275,12 +1476,58 @@ public final class RemoteProviderManager: ObservableObject {
         return result
     }
 
+    // MARK: - Paired-peer inference exposure
+
+    /// Whether a provider belongs on the *inference* surfaces — Cloud Models,
+    /// the model picker, `/v1/models`. Third-party providers always do. A
+    /// native `.osaurus` peer (workspace teammate, LAN agent, or invite-link
+    /// share) does only when its owner shares models for inference
+    /// (`PeerInferenceSharing` on the host): the host then answers `/models`
+    /// with a real catalog; otherwise it answers with an empty one and the
+    /// peer stays a chat/delegation target (Mode 2, routed by provider id)
+    /// that never shows up as a cloud provider here. Pure over the state the
+    /// caller already holds so the rule is unit-testable.
+    nonisolated static func exposesModelsForInference(
+        providerType: RemoteProviderType,
+        discoveredModels: [String]
+    ) -> Bool {
+        providerType != .osaurus || !discoveredModels.isEmpty
+    }
+
+    func exposesModelsForInference(_ provider: RemoteProvider) -> Bool {
+        Self.exposesModelsForInference(
+            providerType: provider.providerType,
+            discoveredModels: providerStates[provider.id]?.discoveredModels ?? []
+        )
+    }
+
+    /// Whether the Providers page lists a provider (and its sidebar badge
+    /// counts it): never the managed Osaurus router, and never a paired agent
+    /// that shares no models for inference.
+    nonisolated static func isUserFacing(
+        providerType: RemoteProviderType,
+        discoveredModels: [String]
+    ) -> Bool {
+        providerType != .osaurusRouter
+            && exposesModelsForInference(providerType: providerType, discoveredModels: discoveredModels)
+    }
+
+    /// The providers the user manages on the Providers page, in their order.
+    var userFacingProviders: [RemoteProvider] {
+        configuration.providers.filter {
+            Self.isUserFacing(
+                providerType: $0.providerType,
+                discoveredModels: providerStates[$0.id]?.discoveredModels ?? []
+            )
+        }
+    }
+
     /// Connected billable media models. These never enter chat/spawn service
     /// model lists, but are published to media pickers and tool availability.
     func cachedMediaModels() -> [CachedProviderMediaModels] {
-        guard !isOffline else { return [] }
         return configuration.providers.compactMap { provider in
             guard
+                isReachable(provider),
                 providerStates[provider.id]?.isConnected == true,
                 let models = mediaModelCatalogs[provider.id],
                 !models.isEmpty
@@ -1305,8 +1552,35 @@ public final class RemoteProviderManager: ObservableObject {
     /// Current spawn-only remote catalog. A connected state without its live
     /// service is not dispatchable, so it is deliberately omitted.
     func connectedSpawnModelTargets() -> [ConnectedSpawnModelTarget] {
-        guard !isOffline else { return [] }
+        return connectedSpawnModelTargets(
+            excludingWorkspaceManagedAddresses: Self.currentWorkspaceManagedAddresses()
+        )
+    }
+
+    /// Lowercased addresses of teammate WORKSPACE agents. Providers minted by
+    /// pairing one are Mode 2 endpoints (the host runs its own agent), not a
+    /// bare-model catalog. They also connect/disconnect with the teammate's
+    /// presence, and this index feeds the composed prompt + delegation schema — so
+    /// including them would reset the prefix cache every time a teammate's
+    /// Mac slept. Their delegation path is `spawnableWorkspaceAgents`.
+    private static func currentWorkspaceManagedAddresses() -> Set<String> {
+        Set(
+            RemoteAgentManager.shared.remoteAgents
+                .filter(\.isWorkspaceManaged)
+                .map { $0.agentAddress.lowercased() }
+        )
+    }
+
+    private func connectedSpawnModelTargets(
+        excludingWorkspaceManagedAddresses workspaceManagedAddresses: Set<String>
+    ) -> [ConnectedSpawnModelTarget] {
         return configuration.providers.flatMap { provider -> [ConnectedSpawnModelTarget] in
+            guard isReachable(provider) else { return [] }
+            if let address = provider.remoteAgentAddress?.lowercased(),
+                workspaceManagedAddresses.contains(address)
+            {
+                return []
+            }
             guard
                 providerStates[provider.id]?.isConnected == true,
                 services[provider.id] != nil,
@@ -1336,8 +1610,23 @@ public final class RemoteProviderManager: ObservableObject {
     }
 
     /// Capture one indexed view of the current connected spawn catalog.
+    ///
+    /// Memoized: rebuilt only after provider configuration, connection state,
+    /// services, offline mode, or the workspace-agent roster changes.
     func connectedSpawnModelTargetIndex() -> ConnectedSpawnModelTargetIndex {
-        ConnectedSpawnModelTargetIndex(targets: connectedSpawnModelTargets())
+        let workspaceManagedAddresses = Self.currentWorkspaceManagedAddresses()
+        if let cached = cachedConnectedSpawnModelTargetIndex,
+            cached.workspaceManagedAddresses == workspaceManagedAddresses
+        {
+            return cached.index
+        }
+        let index = ConnectedSpawnModelTargetIndex(
+            targets: connectedSpawnModelTargets(
+                excludingWorkspaceManagedAddresses: workspaceManagedAddresses
+            )
+        )
+        cachedConnectedSpawnModelTargetIndex = (workspaceManagedAddresses, index)
+        return index
     }
 
     /// Resolve a canonical UUID-backed spawn id, or one unambiguous legacy
@@ -1387,21 +1676,137 @@ public final class RemoteProviderManager: ObservableObject {
             ?? entry.models.first
     }
 
-    /// DeepSeek V4 Flash for first-run Cloud, with the normal chat-capable
-    /// provider fallback if the Router temporarily omits that model.
+    /// The first-run Cloud model: the default encrypted model when encrypted
+    /// chat is on and the Router offers one, else the newest DeepSeek Flash,
+    /// with the normal chat-capable provider fallback if the Router
+    /// temporarily offers neither.
     public func firstRunOsaurusRouterModelId() -> String? {
         guard
             let entry = cachedAvailableModels().first(where: {
                 $0.providerId == Self.osaurusRouterProviderId
             })
         else { return nil }
-        return entry.models.first(where: Self.isFirstRunOsaurusModelId)
+        if let encrypted = Self.defaultEncryptedOsaurusModel(in: osaurusRouterPickerItems(entry)) {
+            return encrypted.id
+        }
+        return Self.newestFirstRunOsaurusModelId(in: entry.models)
             ?? entry.models.first { !ModelPickerItem.isLikelyEmbeddingOrRerankerID($0) }
             ?? entry.models.first
     }
 
-    static func isFirstRunOsaurusModelId(_ id: String) -> Bool {
-        id.split(separator: "/").last?.lowercased() == firstRunOsaurusModelSlug
+    /// The Router's models as the picker lists them, for those with metadata.
+    private func osaurusRouterPickerItems(_ entry: CachedProviderModels) -> [ModelPickerItem] {
+        entry.models.compactMap { id in
+            osaurusRouterMetadata(for: ModelPickerItemCache.unprefixedRouterModelId(id)).map {
+                ModelPickerItem.fromOsaurusRouterModel(
+                    prefixedId: id, providerName: entry.providerName,
+                    providerId: Self.osaurusRouterProviderId, metadata: $0)
+            }
+        }
+    }
+
+    /// The default Cloud model among encrypted models: the product-selected
+    /// one when offered, else the cheapest capable encrypted model. Nil when
+    /// encrypted chat is off or no Router model goes encrypted.
+    nonisolated static func defaultEncryptedOsaurusModel(
+        in items: [ModelPickerItem],
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> ModelPickerItem? {
+        let encrypted = items.filter { item in
+            guard case .remote(_, let providerId) = item.source, providerId == osaurusRouterProviderId
+            else { return false }
+            return item.isLikelyChatCapable && item.goesEncrypted(enabled: encryptedChatEnabled)
+        }
+        guard !encrypted.isEmpty else { return nil }
+        let chosen = encrypted.first { item in
+            FavoriteModelsStore.slug(of: item.id) == defaultEncryptedOsaurusModelSlug
+                || item.encryptedUpstreamModel?.caseInsensitiveCompare(defaultEncryptedOsaurusUpstreamModel)
+                    == .orderedSame
+        }
+        return chosen ?? lowestCostCapableOsaurusModel(in: encrypted)
+    }
+
+    /// Lowest-cost Router model, preferring chat models that support tools
+    /// with at least 32K context and publish pricing, and relaxing those
+    /// requirements when older metadata lacks a field.
+    nonisolated static func lowestCostCapableOsaurusModel(in items: [ModelPickerItem]) -> ModelPickerItem? {
+        func pricedMinimum(in candidates: [ModelPickerItem]) -> ModelPickerItem? {
+            candidates
+                .filter { $0.inputPriceMicroPerMTok != nil && $0.outputPriceMicroPerMTok != nil }
+                .min { lhs, rhs in
+                    let lhsCost = blendedPrice(lhs)
+                    let rhsCost = blendedPrice(rhs)
+                    if lhsCost != rhsCost { return lhsCost < rhsCost }
+                    // More context wins an exact price tie.
+                    let lhsContext = lhs.contextLength ?? 0
+                    let rhsContext = rhs.contextLength ?? 0
+                    if lhsContext != rhsContext { return lhsContext > rhsContext }
+                    return lhs.displayName < rhs.displayName
+                }
+        }
+        let capable = items.filter { $0.supportsToolCalling == true && ($0.contextLength ?? 0) >= 32_768 }
+        return pricedMinimum(in: capable)
+            ?? pricedMinimum(in: items.filter { $0.supportsToolCalling == true })
+            ?? pricedMinimum(in: items)
+            ?? items.first
+    }
+
+    /// Input plus output rate; unpriced models sort last.
+    nonisolated static func blendedPrice(_ item: ModelPickerItem) -> Double {
+        guard let input = item.inputPriceMicroPerMTok, let output = item.outputPriceMicroPerMTok else {
+            return .infinity
+        }
+        return Double(input) + Double(output)
+    }
+
+    /// The highest-version `deepseek-v<major>[-<minor>]-flash` id at or above
+    /// `firstRunOsaurusModelSlug`; retired older Flash ids never qualify.
+    nonisolated static func newestFirstRunOsaurusModelId(in ids: [String]) -> String? {
+        ids.compactMap { id in firstRunOsaurusModelVersion(id).map { (id: id, version: $0) } }
+            .max { $0.version.lexicographicallyPrecedes($1.version) }?.id
+    }
+
+    nonisolated static func isFirstRunOsaurusModelId(_ id: String) -> Bool {
+        firstRunOsaurusModelVersion(id) != nil
+    }
+
+    /// "DeepSeek V4.2 Flash" for `…/deepseek-v4-2-flash`, and for a build of
+    /// it such as `…/deepseek-v4-2-flash-1017`.
+    nonisolated static func firstRunOsaurusModelDisplayName(_ id: String) -> String? {
+        guard let parts = deepSeekFlashVersionParts(id) ?? deepSeekFlashVersionParts(withoutBuildSuffix(id))
+        else { return nil }
+        return "DeepSeek V\(parts.map(String.init).joined(separator: ".")) Flash"
+    }
+
+    /// `id` without a trailing `-<build>` of three or more digits.
+    private nonisolated static func withoutBuildSuffix(_ id: String) -> String {
+        guard let dash = id.lastIndex(of: "-") else { return id }
+        let build = id[id.index(after: dash)...]
+        return build.count >= 3 && build.allSatisfy(\.isASCII) && build.allSatisfy(\.isNumber)
+            ? String(id[..<dash]) : id
+    }
+
+    /// `[major, minor]` of a DeepSeek Flash id at or above the first-run floor.
+    private nonisolated static func firstRunOsaurusModelVersion(_ id: String) -> [Int]? {
+        guard let parts = deepSeekFlashVersionParts(id), let floor = deepSeekFlashVersionParts(firstRunOsaurusModelSlug)
+        else { return nil }
+        let version = parts.count == 1 ? parts + [0] : parts
+        let minimum = floor.count == 1 ? floor + [0] : floor
+        return minimum.lexicographicallyPrecedes(version) || version == minimum ? version : nil
+    }
+
+    private nonisolated static func deepSeekFlashVersionParts(_ id: String) -> [Int]? {
+        let slug = (id.split(separator: "/").last.map(String.init) ?? id).lowercased()
+        let prefix = "deepseek-v"
+        let suffix = "-flash"
+        guard slug.hasPrefix(prefix), slug.hasSuffix(suffix), slug.count > prefix.count + suffix.count else {
+            return nil
+        }
+        let core = slug.dropFirst(prefix.count).dropLast(suffix.count)
+        let pieces = core.split(separator: "-", omittingEmptySubsequences: false)
+        guard (1 ... 2).contains(pieces.count) else { return nil }
+        let numbers = pieces.compactMap { Int($0) }
+        return numbers.count == pieces.count ? numbers : nil
     }
 
     /// Metadata for an Osaurus Router model by its unprefixed id (the id as it
@@ -1419,6 +1824,20 @@ public final class RemoteProviderManager: ObservableObject {
     /// didn't report one (or the provider hasn't connected yet).
     func customProviderContextLength(providerId: UUID, unprefixedModelId: String) -> Int? {
         customProviderContextLengths[providerId]?[unprefixedModelId]
+    }
+
+    /// Input modalities (`text`, `image`, `video`, ...) a connected
+    /// provider's `/models` entry declared for `model`, a picker or spawn
+    /// id. Nil when the provider made no claim or isn't connected.
+    func declaredInputModalities(forModel model: String) -> Set<String>? {
+        guard let service = findService(forModel: model),
+            let bareId = service.extractModelName(model)
+        else { return nil }
+        return customProviderInputModalities[service.provider.id]?[bareId]
+    }
+
+    func _testSetDeclaredInputModalities(_ modalities: [String: Set<String>], providerId: UUID) {
+        customProviderInputModalities[providerId] = modalities
     }
 
     /// Unprefixed model ids in `catalog` that advertise image/vision input.
@@ -1816,6 +2235,8 @@ public final class RemoteProviderManager: ObservableObject {
         // simulated path edges (or a pending recovery sweep) into later tests.
         networkRecoveryTask?.cancel()
         networkRecoveryTask = nil
+        pendingNetworkPathUpdateTask?.cancel()
+        pendingNetworkPathUpdateTask = nil
         lastNetworkPathWasSatisfied = nil
         isOffline = false
         // Restore the master switch to its default (on) so a test that toggled
@@ -1824,11 +2245,143 @@ public final class RemoteProviderManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: OsaurusRouter.enabledDefaultsKey)
         osaurusRouterModelCatalog = [:]
         customProviderContextLengths = [:]
+        customProviderInputModalities = [:]
+        AnthropicModelCatalog.removeAll()
+        OllamaModelCatalog.removeAll()
         testFetchModelsOverride = nil
         testConnectionTransportOverride = nil
         testIdentityExistsOverride = nil
         testRetrySleepOverride = nil
         testNetworkRecoverySettleDelayOverride = nil
+        Self.launchConnectPending = false
+    }
+}
+
+// MARK: - Service readiness
+
+/// A model names a configured remote provider that has no live service.
+/// `provider` is the provider's display name.
+struct RemoteProviderUnavailable: Error, LocalizedError, Equatable, Sendable {
+    enum Reason: String, Sendable {
+        case offline
+        case disabled
+        case signInRequired
+        case connectFailed
+        case stillConnecting
+        case awaitingFirstCredit
+        case notConnected
+    }
+
+    var provider: String
+    var reason: Reason
+    var detail: String?
+
+    var errorDescription: String? {
+        switch reason {
+        case .offline:
+            return L("\(provider) can't be reached: this Mac is offline.")
+        case .disabled:
+            return L("\(provider) is turned off in Settings → Providers.")
+        case .signInRequired:
+            return L("\(provider) needs you to sign in again.")
+        case .connectFailed:
+            let why = detail.map { ": " + ProviderDiagnosticRedactor.safe($0, maxLength: 200) } ?? "."
+            return L("\(provider) didn't connect") + why
+        case .stillConnecting:
+            return L("\(provider) was still connecting when this step gave up waiting for it.")
+        case .awaitingFirstCredit:
+            return L("\(provider) is waiting for you to choose your welcome credit.")
+        case .notConnected:
+            return L("\(provider) isn't connected.")
+        }
+    }
+
+    /// The next thing to do, in one sentence.
+    var hint: String {
+        switch reason {
+        case .offline, .stillConnecting:
+            return L("Retry once \(provider) shows as connected in Settings → Providers.")
+        case .disabled, .notConnected:
+            return L("Connect \(provider) in Settings → Providers, or pick a model that is here.")
+        case .signInRequired:
+            return L("Sign in to \(provider) again in Settings → Providers.")
+        case .connectFailed:
+            return L("Open Settings → Providers to see why \(provider) didn't connect, then retry.")
+        case .awaitingFirstCredit:
+            return L("Finish choosing your welcome credit, then retry.")
+        }
+    }
+
+    /// Whether waiting and asking again could succeed without the person
+    /// changing anything.
+    var retryable: Bool {
+        switch reason {
+        case .offline, .stillConnecting: return true
+        case .connectFailed: return detail != nil
+        case .disabled, .signInRequired, .awaitingFirstCredit, .notConnected: return false
+        }
+    }
+}
+
+extension RemoteProviderManager {
+    /// How long a request waits for a provider that is connecting.
+    nonisolated static let serviceReadinessWaitLimit: TimeInterval = 45
+
+    /// The configured provider whose picker prefix `model` carries.
+    func configuredProvider(forModel model: String) -> RemoteProvider? {
+        let lowered = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let spawn = SpawnRemoteModelIdentity.parse(model) {
+            return configuration.provider(id: spawn.providerId)
+        }
+        return configuration.providers.first { lowered.hasPrefix(Self.pickerPrefix(for: $0.name) + "/") }
+    }
+
+    /// Waits up to `limit` for the provider `model` names to have a live
+    /// service, when a connect for it is under way: it is connecting now,
+    /// or the launch connect pass has not reached it yet. Returns nil when
+    /// the model is not a configured provider's or its service is live,
+    /// else why it is not. Never waits when nothing is connecting it.
+    func awaitService(
+        forModel model: String, limit: TimeInterval = RemoteProviderManager.serviceReadinessWaitLimit
+    ) async -> RemoteProviderUnavailable? {
+        guard let provider = configuredProvider(forModel: model) else { return nil }
+        let deadline = Date().addingTimeInterval(limit)
+        while true {
+            if let reason = readiness(of: provider) {
+                guard reason == .stillConnecting, Date() < deadline, !Task.isCancelled else {
+                    return RemoteProviderUnavailable(
+                        provider: provider.name, reason: reason,
+                        detail: reason == .connectFailed ? providerStates[provider.id]?.lastError : nil)
+                }
+            } else {
+                return nil
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    /// Nil when `provider` has a live service; `.stillConnecting` while a
+    /// connect for it is under way; else why it has none.
+    private func readiness(of provider: RemoteProvider) -> RemoteProviderUnavailable.Reason? {
+        guard isReachable(provider) else { return .offline }
+        if services[provider.id] != nil { return nil }
+        guard provider.enabled else { return .disabled }
+        let state = providerStates[provider.id]
+        if state?.requiresAuth == true { return .signInRequired }
+        if state?.isConnecting == true { return .stillConnecting }
+        if Self.isManagedOsaurusRouterProvider(provider),
+            RouterCreditAcquisitionCoordinator.shared.blocksGeneralSignedRequests
+        {
+            return .awaitingFirstCredit
+        }
+        // The launch pass retries a transient failure after a backoff, with
+        // `isConnecting` briefly false in between.
+        let launchWillConnect =
+            Self.launchConnectPending && provider.autoConnect
+            && (state?.lastError == nil || state?.lastFailureWasTransient == true)
+        if launchWillConnect { return .stillConnecting }
+        if state?.lastError != nil { return .connectFailed }
+        return .notConnected
     }
 }
 
@@ -1842,7 +2395,7 @@ extension RemoteProviderManager {
         var models: [OpenAIModel] = []
         let exposure = ModelExposureStore.shared
 
-        for provider in configuration.providers {
+        for provider in configuration.providers where exposesModelsForInference(provider) {
             guard let state = providerStates[provider.id], state.isConnected else {
                 continue
             }

@@ -76,8 +76,15 @@ public actor SkillSearchService {
 
     public func initialize() async {
         guard !isInitialized else { return }
+        guard EmbeddingService.vectorIndexesAvailable else {
+            SkillSearchLogger.search.error(
+                "Skill vector index closed: \(EmbeddingService.launchError?.localizedDescription ?? "embedding model unavailable")"
+            )
+            return
+        }
 
-        let storageDir = OsaurusPaths.skills().appendingPathComponent("vectura", isDirectory: true)
+        let storageDir = OsaurusPaths.skills().appendingPathComponent(
+            EmbeddingService.indexDirectoryName, isDirectory: true)
 
         for attempt in 1 ... 2 {
             do {
@@ -140,7 +147,9 @@ public actor SkillSearchService {
         do {
             let id = deterministicUUID(for: skill.id)
             let text = buildIndexText(for: skill)
-            _ = try await db.addDocument(text: text, id: id)
+            _ = try await MediaActivityLogger.withEmbedding(purpose: "skill_index", role: .document) {
+                try await db.addDocument(text: text, id: id)
+            }
         } catch {
             SkillSearchLogger.search.error("Failed to index skill \(skill.name): \(error)")
         }
@@ -171,23 +180,33 @@ public actor SkillSearchService {
 
     // MARK: - Search
 
+    /// `allowedSkillIds` limits ranking to an agent's scope before the top-K
+    /// cut (nil means every installed skill), so a limited agent gets its
+    /// best in-scope matches rather than whatever survives a later filter.
     public func search(
         query: String,
         topK: Int = 10,
-        threshold: Float? = nil
+        threshold: Float? = nil,
+        allowedSkillIds: Set<UUID>? = nil
     ) async -> [SkillSearchResult] {
         guard topK > 0 else { return [] }
+        if let allowedSkillIds, allowedSkillIds.isEmpty { return [] }
         let effectiveThreshold = threshold ?? Self.defaultSearchThreshold
         guard let db = vectorDB else {
-            return await searchLiveSkillsLexically(query: query, topK: topK, threshold: effectiveThreshold)
+            return await searchLiveSkillsLexically(
+                query: query, topK: topK, threshold: effectiveThreshold, allowedSkillIds: allowedSkillIds)
         }
         do {
-            let fetchCount = topK * 3
-            let results = try await db.search(
-                query: .text(query),
-                numResults: fetchCount,
-                threshold: effectiveThreshold
-            )
+            // A scoped search fetches a wider window: the agent's skills may
+            // rank below many out-of-scope ones.
+            let fetchCount = allowedSkillIds == nil ? topK * 3 : max(topK * 3, 64)
+            let results = try await MediaActivityLogger.withEmbedding(purpose: "skill_search", role: .query) {
+                try await db.search(
+                    query: .text(query),
+                    numResults: fetchCount,
+                    threshold: effectiveThreshold
+                )
+            }
 
             let scoreMap = Dictionary(
                 results.map { ($0.id.uuidString, Float($0.score)) },
@@ -195,8 +214,10 @@ public actor SkillSearchService {
             )
 
             let matchedSkillIds = results.compactMap { reverseIdMap[$0.id.uuidString] }
+                .filter { allowedSkillIds?.contains($0) ?? true }
             guard !matchedSkillIds.isEmpty else {
-                return await searchLiveSkillsLexically(query: query, topK: topK, threshold: effectiveThreshold)
+                return await searchLiveSkillsLexically(
+                    query: query, topK: topK, threshold: effectiveThreshold, allowedSkillIds: allowedSkillIds)
             }
 
             let allSkills = await MainActor.run { SkillManager.shared.skills }
@@ -213,10 +234,12 @@ public actor SkillSearchService {
                 .prefix(topK)
             )
             if !accepted.isEmpty { return accepted }
-            return await searchLiveSkillsLexically(query: query, topK: topK, threshold: effectiveThreshold)
+            return await searchLiveSkillsLexically(
+                query: query, topK: topK, threshold: effectiveThreshold, allowedSkillIds: allowedSkillIds)
         } catch {
             SkillSearchLogger.search.error("Skill search failed: \(error)")
-            return await searchLiveSkillsLexically(query: query, topK: topK, threshold: effectiveThreshold)
+            return await searchLiveSkillsLexically(
+                query: query, topK: topK, threshold: effectiveThreshold, allowedSkillIds: allowedSkillIds)
         }
     }
 
@@ -225,11 +248,13 @@ public actor SkillSearchService {
     public func searchWithDiagnostic(
         query: String,
         topK: Int,
-        threshold: Float
+        threshold: Float,
+        allowedSkillIds: Set<UUID>? = nil
     ) async -> (results: [SkillSearchResult], diagnostic: SkillSearchDiagnostic) {
         let indexedCount = await MainActor.run { SkillManager.shared.skills.count }
-        let raw = await search(query: query, topK: topK, threshold: 0.0)
-        let accepted = await search(query: query, topK: topK, threshold: threshold)
+        let raw = await search(query: query, topK: topK, threshold: 0.0, allowedSkillIds: allowedSkillIds)
+        let accepted = await search(
+            query: query, topK: topK, threshold: threshold, allowedSkillIds: allowedSkillIds)
         let diagnostic = SkillSearchDiagnostic(
             indexedSkillCount: indexedCount,
             rawHits: raw.map { SkillSearchDiagnostic.Hit(name: $0.skill.name, score: $0.searchScore) },
@@ -241,8 +266,10 @@ public actor SkillSearchService {
 
     // MARK: - Rebuild
 
-    public func rebuildIndex() async {
-        guard let db = vectorDB else { return }
+    /// Returns whether every skill was embedded into the index.
+    @discardableResult
+    public func rebuildIndex() async -> Bool {
+        guard let db = vectorDB else { return false }
         do {
             try await db.reset()
             reverseIdMap.removeAll()
@@ -258,11 +285,15 @@ public actor SkillSearchService {
                 ids.append(id)
             }
             if !texts.isEmpty {
-                _ = try await db.addDocuments(texts: texts, ids: ids)
+                _ = try await MediaActivityLogger.withEmbedding(purpose: "skill_index", role: .document) {
+                    try await db.addDocuments(texts: texts, ids: ids)
+                }
             }
             SkillSearchLogger.search.info("Skill index rebuilt with \(allSkills.count) skills")
+            return true
         } catch {
             SkillSearchLogger.search.error("Failed to rebuild skill index: \(error)")
+            return false
         }
     }
 
@@ -288,7 +319,8 @@ public actor SkillSearchService {
     private func searchLiveSkillsLexically(
         query: String,
         topK: Int,
-        threshold: Float
+        threshold: Float,
+        allowedSkillIds: Set<UUID>?
     ) async -> [SkillSearchResult] {
         guard topK > 0 else { return [] }
         let queryTokens = Self.searchTokens(in: query)
@@ -298,6 +330,9 @@ public actor SkillSearchService {
         if skills.isEmpty {
             await SkillManager.shared.refresh()
             skills = await MainActor.run { SkillManager.shared.skills }
+        }
+        if let allowedSkillIds {
+            skills = skills.filter { allowedSkillIds.contains($0.id) }
         }
 
         let results = skills.compactMap { skill -> SkillSearchResult? in

@@ -4,9 +4,9 @@
 //
 //  Pins the browser action → EffectClass mapping (`BrowserEffectClassifier`)
 //  and the pure `BrowserGate` decisions on top of the shared `AutonomyPolicy`
-//  + per-agent ceiling. These are the deterministic halves of the plan's
-//  "reads/navigation auto, typing edit, submit/auth/reset consequential"
-//  contract — the same gate ladder Computer Use uses.
+//  + per-agent ceiling: looking is a read, movement is navigation, typing is
+//  an edit, and submits, consequential clicks and page confirm dialogs are
+//  consequential — the same gate ladder Computer Use uses.
 //
 
 import Foundation
@@ -18,30 +18,21 @@ import Testing
 
 @Suite struct BrowserEffectClassifierTests {
 
-    @Test func perceptionAndInspectionAreReads() {
-        for action in [
-            "snapshot", "wait_for", "console_messages", "network_requests", "get_cookies",
-            "screenshot", "dialog_status", "read_page",
-        ] {
-            #expect(
-                BrowserEffectClassifier.classify(action: action, target: nil, submit: false)
-                    == .read)
+    @Test func lookingAndWaitingAreReads() {
+        for action in ["look", "wait"] {
+            #expect(BrowserEffectClassifier.classify(action: action, target: nil, submit: false) == .read)
         }
     }
 
     @Test func ordinaryMovementIsNavigate() {
-        for action in ["navigate", "back", "scroll", "hover"] {
-            #expect(
-                BrowserEffectClassifier.classify(action: action, target: nil, submit: false)
-                    == .navigate)
+        for action in ["navigate", "back", "scroll"] {
+            #expect(BrowserEffectClassifier.classify(action: action, target: nil, submit: false) == .navigate)
         }
     }
 
-    @Test func typingAndStateMutationAreEdits() {
-        for action in ["type", "select", "set_cookie", "handle_dialog"] {
-            #expect(
-                BrowserEffectClassifier.classify(action: action, target: nil, submit: false)
-                    == .edit)
+    @Test func typingAndChoosingAreEdits() {
+        for action in ["type", "select"] {
+            #expect(BrowserEffectClassifier.classify(action: action, target: nil, submit: false) == .edit)
         }
     }
 
@@ -49,39 +40,38 @@ import Testing
         // type(submit: true) and Enter fold the caller's submit intent in.
         #expect(
             BrowserEffectClassifier.classify(action: "type", target: nil, submit: true)
-                == .consequential)
+                == .consequential
+        )
         #expect(
             BrowserEffectClassifier.classify(action: "press_key", target: "Enter", submit: true)
-                == .consequential)
+                == .consequential
+        )
         // A plain key press is only navigation.
         #expect(
             BrowserEffectClassifier.classify(action: "press_key", target: "Tab", submit: false)
-                == .navigate)
+                == .navigate
+        )
     }
 
     @Test func clickEscalatesOnConsequentialTargets() {
         #expect(
             BrowserEffectClassifier.classify(action: "click", target: "Read more", submit: false)
-                == .navigate)
+                == .navigate
+        )
         for label in ["Submit", "Place order", "Delete account", "Sign in", "Buy now", "Checkout"] {
             #expect(
                 BrowserEffectClassifier.classify(action: "click", target: label, submit: false)
                     == .consequential,
-                "click on '\(label)' must be consequential")
+                "click on '\(label)' must be consequential"
+            )
         }
     }
 
-    @Test func authSessionAndScriptActionsAreAlwaysConsequential() {
-        // read_cookie_values: raw session tokens flowing into the transcript
-        // are an exfiltration channel, so it always needs a user confirm.
-        for action in [
-            "clear_cookies", "reset_session", "open_login", "execute_script",
-            "read_cookie_values",
-        ] {
-            #expect(
-                BrowserEffectClassifier.classify(action: action, target: nil, submit: false)
-                    == .consequential)
-        }
+    @Test func pageConfirmDialogsAreConsequential() {
+        #expect(
+            BrowserEffectClassifier.classify(action: "dialog_confirm", target: "Delete this file?", submit: false)
+                == .consequential
+        )
     }
 
     @Test func unknownActionsDefaultToEdit() {
@@ -89,7 +79,8 @@ import Testing
         // least require the edit disposition, never run as a free read.
         #expect(
             BrowserEffectClassifier.classify(action: "future_verb", target: nil, submit: false)
-                == .edit)
+                == .edit
+        )
     }
 
     @Test func targetDetectionIsCaseInsensitiveAndSubstring() {
@@ -106,10 +97,17 @@ import Testing
 @Suite struct BrowserGateTests {
 
     private func decide(
-        _ gate: BrowserGate, effect: EffectClass, host: String? = "example.com"
+        _ gate: BrowserGate,
+        effect: EffectClass,
+        host: String? = "example.com"
     ) -> GateDecision {
         gate.evaluate(
-            effect: effect, actionLabel: "Test", host: host, targetLabel: nil, typedText: nil)
+            effect: effect,
+            actionLabel: "Test",
+            host: host,
+            targetLabel: nil,
+            typedText: nil
+        )
     }
 
     @Test func balancedDefaultAllowsReadsAndNavigationConfirmsTheRest() {

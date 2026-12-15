@@ -1,0 +1,30 @@
+{
+  "id": "customizing-home",
+  "title": "Customizing Home",
+  "summary": "Arrange Home so it shows what you care about.",
+  "icon": "house",
+  "minutes": 2,
+  "accomplishment": "Home now shows what matters to you.",
+  "steps": [
+    {
+      "id": "edit",
+      "title": "Edit your widgets",
+      "body": "Home is yours to arrange. Click **Edit Widgets** to move, resize or remove what's on it.",
+      "go": "home",
+      "highlight": "home.board.edit"
+    },
+    {
+      "id": "add",
+      "title": "Add a widget",
+      "body": "While you're editing, click **Add widget** and pick a result you want to see every day.",
+      "highlight": "lessons.addWidget",
+      "completeWhen": { "increased": "homeWidgets" }
+    },
+    {
+      "id": "sections",
+      "title": "Choose what Home shows",
+      "body": "Click **Customize** to turn parts of Home on or off, like Start here and Lessons.",
+      "highlight": "home.customize"
+    }
+  ]
+}

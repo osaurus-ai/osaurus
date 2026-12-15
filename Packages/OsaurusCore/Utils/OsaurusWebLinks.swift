@@ -21,6 +21,21 @@ public enum OsaurusWebLinks {
     /// to the page root rather than a section anchor.
     public static let privacy = URL(string: "https://osaurus.ai/privacy")!
 
+    // MARK: - Help
+
+    /// The user guide, from Help's "Other Ways to Get Help".
+    public static let docs = URL(string: "https://docs.osaurus.ai/")!
+
+    /// How end-to-end encrypted Osaurus Cloud chats work, from the encryption
+    /// explainer card, the Cloud model browser and Privacy settings.
+    public static let cloudEncryption = URL(string: "https://docs.osaurus.ai/cloud-encryption")!
+
+    /// The community Discord server.
+    public static let discord = URL(string: "https://discord.gg/osaurus")!
+
+    /// Public bug tracker, for reports the user wants others to see.
+    public static let githubIssues = URL(string: "https://github.com/osaurus-ai/osaurus/issues")!
+
     // MARK: - Localized link copy
 
     /// "By continuing, you agree to the Terms and Privacy Policy." with both
@@ -42,6 +57,12 @@ public enum OsaurusWebLinks {
             format: L("Learn more in our [Privacy Policy](%1$@)."),
             privacy.absoluteString
         )
+    }
+
+    /// Link to the encryption doc, appended to encryption descriptions that
+    /// render markdown.
+    static var cloudEncryptionMarkdown: String {
+        String(format: L("[How encryption works](%1$@)"), cloudEncryption.absoluteString)
     }
 
     /// Diagnostics disclosure for the crash-report consent (final onboarding

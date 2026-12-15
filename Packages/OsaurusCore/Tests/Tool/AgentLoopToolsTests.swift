@@ -338,7 +338,7 @@ struct AgentLoopToolsTests {
     }
 
     @Test("prior-turn todo cannot make an unrelated current run blocked")
-    func complete_rejectsStaleSessionTodoInsideCanonicalRun() async throws {
+    func complete_ignoresStaleSessionTodoInsideCanonicalRun() async throws {
         try await withSession { sessionId in
             // Simulate the prior user turn: the checklist remains visible in
             // the session store after that turn returns a normal final answer.
@@ -348,8 +348,8 @@ struct AgentLoopToolsTests {
             #expect(await AgentTodoStore.shared.todo(for: sessionId) != nil)
 
             // A new canonical run gets a fresh marker. It did not call Todo,
-            // so an old unchecked checklist cannot authorize `complete` or
-            // turn this unrelated response into a BLOCKED banner.
+            // so an old unchecked checklist cannot turn this unrelated
+            // completion into a BLOCKED banner.
             let runScope = AgentTodoRunScope()
             let result =
                 try await ChatExecutionContext.$agentTodoRunScope.withValue(runScope) {
@@ -360,9 +360,9 @@ struct AgentLoopToolsTests {
                     )
                 }
 
-            #expect(ToolEnvelope.isError(result))
-            #expect(result.contains("current run called `todo`"))
-            #expect(result.contains("earlier user turn does not apply"))
+            #expect(ToolEnvelope.isSuccess(result))
+            #expect(result.contains("\"outcome\":\"completed\""))
+            #expect(result.contains("\"pending_todo_items\":0"))
         }
     }
 
@@ -530,5 +530,31 @@ struct AgentLoopToolsTests {
         #expect(SpeakTool.parse(argumentsJSON: #"{"text": "   "}"#) == nil)
         #expect(SpeakTool.parse(argumentsJSON: #"{}"#) == nil)
         #expect(SpeakTool.parse(argumentsJSON: "garbage") == nil)
+    }
+
+    @Test("completing all todo items does not prompt for a next pending action")
+    func todo_allCompleteMessageDoesNotPromptForNextPendingAction() async throws {
+        try await withSession { _ in
+            let runScope = AgentTodoRunScope()
+            try await ChatExecutionContext.$agentTodoRunScope.withValue(runScope) {
+                _ = try await TodoTool().execute(
+                    argumentsJSON: #"{"markdown": "- [ ] step 1\n- [ ] step 2"}"#
+                )
+                runScope.recordToolExecution(name: "file_write")
+                let result = try await TodoTool().execute(
+                    argumentsJSON: #"{"markdown": "- [x] step 1\n- [x] step 2"}"#
+                )
+                #expect(result.contains("Todo updated: 2/2 complete"))
+                #expect(!result.contains("Continue with the next concrete pending action"))
+                #expect(result.contains("All checklist items are done"))
+            }
+        }
+    }
+
+    @Test("complete and clarify descriptions encode explicit closure and missing-file boundaries")
+    func loopToolDescriptionsEncodeBoundaries() {
+        #expect(CompleteTool().description.contains("explicitly asks you to mark the task complete"))
+        #expect(ClarifyTool().description.contains("call this tool instead of asking in plain text"))
+        #expect(ClarifyTool().description.contains("Never use `clarify` merely to report"))
     }
 }

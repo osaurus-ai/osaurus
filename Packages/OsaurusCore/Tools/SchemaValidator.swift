@@ -95,6 +95,19 @@ public struct SchemaValidator {
                         field: key
                     )
                 }
+                // A value of the missing key sent as a key of its own:
+                // `{"reference": "", …}` for `{"action": "reference", …}`.
+                if case .array(let values)? = propertySchema?["enum"],
+                    let sent = obj.keys.sorted().first(where: { k in
+                        properties[k] == nil && values.contains { $0.stringValue == k }
+                    })
+                {
+                    return .fail(
+                        "Missing required property: \(key) (`\(sent)` is a value of `\(key)`, not a key of its own: "
+                            + "send \"\(key)\": \"\(sent)\")",
+                        field: key
+                    )
+                }
                 return .fail("Missing required property: \(key)", field: key)
             }
         }
@@ -214,9 +227,24 @@ public struct SchemaValidator {
             case "boolean":
                 guard isBoolLike(value) else { return typeMismatch("boolean", key: key) }
             case "object":
-                guard value is [String: Any] else { return typeMismatch("object", key: key) }
+                guard value is [String: Any] else {
+                    guard let text = value as? String, let broken = brokenJSON(text, opening: "{", name: key ?? "the value") else {
+                        return typeMismatch("object", key: key)
+                    }
+                    let label = key.map { " '\($0)'" } ?? ""
+                    return .fail("Property\(label) must be an object, not a string. \(broken)", field: key)
+                }
             case "array":
-                guard isArrayLike(value) else { return typeMismatch("array", key: key) }
+                guard isArrayLike(value) else {
+                    guard let text = value as? String else { return typeMismatch("array", key: key) }
+                    let label = key.map { " '\($0)'" } ?? ""
+                    return .fail(
+                        "Property\(label) must be an array, not a string. "
+                            + (brokenJSON(text, opening: "[", name: key ?? "the value")
+                                ?? "Send the items as a JSON array itself, not as text."),
+                        field: key
+                    )
+                }
             default:
                 break
             }
@@ -347,11 +375,135 @@ public struct SchemaValidator {
             return .ok()
         }
         let label = key.map { " '\($0)'" } ?? ""
-        return .fail("Property\(label) must be one of: \(allowed)", field: key)
+        return .fail(
+            "Property\(label) must be one of: \(enumValueList(allowed)). "
+                + "Got \(enumValueDescription(value))\(enumWrappingHint(value: value, allowed: allowed))",
+            field: key
+        )
+    }
+
+    /// Render the allowed enum values as a comma-separated list of bare
+    /// values (`"enabled", "disabled"`), never as a Swift/JSON array literal.
+    /// Observed live: `must be one of: ["enabled"]` read as "send the JSON
+    /// array `["enabled"]`", and the model did exactly that — the rendered
+    /// list was byte-identical to the rejected value, so the error was
+    /// uncorrectable from the model's side.
+    private static func enumValueList(_ allowed: [Any]) -> String {
+        allowed.map(enumValueDescription).joined(separator: ", ")
+    }
+
+    /// Quote strings the way a model would type them; leave numbers/bools
+    /// bare; JSON-encode containers compactly.
+    private static func enumValueDescription(_ value: Any) -> String {
+        if let s = value as? String {
+            let escaped =
+                s
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "\"\(escaped)\""
+        }
+        if value is NSNull { return "null" }
+        if let n = value as? NSNumber, isObjCBool(n) {
+            return n.boolValue ? "true" : "false"
+        }
+        if JSONSerialization.isValidJSONObject(value),
+            let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
+            let text = String(data: data, encoding: .utf8)
+        {
+            return text
+        }
+        return String(describing: value)
+    }
+
+    /// When the rejected value is an allowed value wrapped in an array —
+    /// either a real JSON array or a stringified one such as
+    /// `"[\"enabled\"]"` — name the fix explicitly. Without this the
+    /// received value and the allowed list look identical to the model.
+    private static func enumWrappingHint(value: Any, allowed: [Any]) -> String {
+        var wrapped: [Any]? = nil
+        if let arr = value as? [Any] {
+            wrapped = arr
+        } else if let s = value as? String {
+            let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("["), let data = trimmed.data(using: .utf8),
+                let arr = try? JSONSerialization.jsonObject(with: data) as? [Any]
+            {
+                wrapped = arr
+            }
+        }
+        guard let wrapped, !wrapped.isEmpty,
+            wrapped.allSatisfy({ element in
+                allowed.contains(where: { equalJSONValues($0, element) })
+            })
+        else { return "." }
+        if value is String {
+            return " — pass the bare string value, not a JSON array."
+        }
+        return " — pass the bare value, not an array."
     }
 
     /// Format a "Property [name] must be a[n] [type]" failure with the
     /// correct article for the given JSON Schema type name.
+    /// Why `text`, which starts like a JSON array or object, could not be
+    /// read as one: the parser's reason and the text around the spot. A
+    /// model that wrote the value as JSON and miscounted a bracket believes
+    /// it sent an array; "not a string" alone has it resend the same text.
+    /// Nil when the text does not start with `opening` or parses.
+    static func brokenJSON(_ text: String, opening: Character, name: String = "the value") -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.first == opening else { return nil }
+        do {
+            _ = try JSONSerialization.jsonObject(with: Data(trimmed.utf8))
+            return nil
+        } catch {
+            let info = (error as NSError).userInfo
+            var reason = "It arrived as text because it is not valid JSON"
+            if let index = info["NSJSONSerializationErrorIndex"] as? Int {
+                let bytes = Array(trimmed.utf8)
+                let at = min(max(index, 0), bytes.count)
+                let before = String(decoding: bytes[max(0, at - 60) ..< at], as: UTF8.self)
+                let kind = info["NSDebugDescription"] as? String ?? ""
+                let trace = JSONBracketTrace.scan(bytes, upTo: at, root: name)
+                if at >= bytes.count || kind.hasPrefix("Unexpected end") {
+                    reason += ": it ends at `…\(before)`"
+                    reason +=
+                        trace.open.isEmpty
+                        ? " before every `{` and `[` is closed."
+                        : " with these still open, innermost first: \(trace.openList)."
+                } else {
+                    let after = String(decoding: bytes[at ..< min(bytes.count, at + 20)], as: UTF8.self)
+                    let next = bytes[at]
+                    if kind.hasPrefix("Garbage") || trace.open.isEmpty {
+                        reason += ": the value is complete at `…\(before)`, and `\(after)` follows it."
+                    } else if trace.afterString, ![",", ":", "}", "]"].contains(Character(UnicodeScalar(next))) {
+                        // Text after a closed string: a quote inside it
+                        // ended it early.
+                        reason +=
+                            ": a string closes at `…\(before)` and `\(after)` follows it. A `\"` inside a string "
+                            + "is written `\\\"`."
+                        return reason + " Nothing in this call was applied. Send the whole call again with that fixed."
+                    } else {
+                        reason += ": it breaks at `\(after)`, after `…\(before)`."
+                        if next == UInt8(ascii: "}") || next == UInt8(ascii: "]"), let innermost = trace.open.last {
+                            let closer = Character(UnicodeScalar(next))
+                            reason +=
+                                " That `\(closer)` meets `\(JSONBracketTrace.short(innermost.path))`, opened with "
+                                + "`\(innermost.opener)`: everything inside it had already closed."
+                        } else {
+                            reason += " Open there, innermost first: \(trace.openList)."
+                        }
+                    }
+                }
+                if let run = trace.runSentence { reason += " " + run }
+            } else {
+                reason += "."
+            }
+            return reason
+                + " Nothing in this call was applied. Send the whole call again with the brackets corrected, not "
+                + "the same text."
+        }
+    }
+
     private static func typeMismatch(_ expected: String, key: String?) -> ValidationResult {
         let label = key.map { " '\($0)'" } ?? ""
         let article = startsWithVowel(expected) ? "an" : "a"
@@ -473,8 +625,20 @@ public struct SchemaValidator {
     /// and idempotent: passing already-coerced arguments is a no-op.
     /// Schemas without enough type information (no `type`, untyped
     /// `oneOf` / `anyOf`) fall through unchanged.
-    public static func coerceArguments(_ arguments: Any, against schema: JSONValue) -> Any {
+    /// `preservingEmpty` names top-level properties where an empty string is
+    /// meaningful (`new_string: ""` deletes the match), so the empty-optional
+    /// drop leaves them alone.
+    public static func coerceArguments(
+        _ arguments: Any,
+        against schema: JSONValue,
+        preservingEmpty: Set<String> = []
+    ) -> Any {
         guard case .object(let schemaObj) = schema else { return arguments }
+        if !preservingEmpty.isEmpty, case .string("object")? = schemaObj["type"],
+            let dict = arguments as? [String: Any]
+        {
+            return coerceObject(dict, schemaObject: schemaObj, preservingEmpty: preservingEmpty)
+        }
         return coerceValue(arguments, schemaObject: schemaObj)
     }
 
@@ -554,7 +718,8 @@ public struct SchemaValidator {
 
     private static func coerceObject(
         _ obj: [String: Any],
-        schemaObject: [String: JSONValue]
+        schemaObject: [String: JSONValue],
+        preservingEmpty: Set<String> = []
     ) -> [String: Any] {
         guard case .object(let propsDict)? = schemaObject["properties"] else { return obj }
         var out = unwrapSchemaBodyWrapper(in: obj, key: "properties", propsDict: propsDict)
@@ -566,7 +731,7 @@ public struct SchemaValidator {
         // and the decoded object contains at least one declared key.
         out = unwrapSchemaBodyWrapper(in: out, key: "arguments", propsDict: propsDict)
         out = normalizeKeySpelling(in: out, propsDict: propsDict)
-        out = dropEmptyOptionalStrings(in: out, propsDict: propsDict, required: requiredKeys(schemaObject))
+        out = dropEmptyOptionalStrings(in: out, propsDict: propsDict, required: requiredKeys(schemaObject) + preservingEmpty)
         for (key, value) in out {
             guard case .object(let propSchema)? = propsDict[key] else { continue }
             out[key] = coerceValue(value, schemaObject: propSchema)

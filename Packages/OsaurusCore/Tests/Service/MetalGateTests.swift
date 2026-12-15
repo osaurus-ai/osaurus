@@ -319,6 +319,10 @@ struct MetalGateTests {
     @Test func alreadyCancelledAcquireThrowsImmediately() async {
         let gate = MetalGate.makeForTesting()
         let task = Task { () -> Bool in
+            // Establish cancellation before admission. Cancelling from the
+            // parent races with this task completing on the idle gate.
+            withUnsafeCurrentTask { $0?.cancel() }
+            #expect(Task.isCancelled)
             do {
                 try await gate.enterGeneration(model: "never-ran")
                 await gate.exitGeneration(model: "never-ran")
@@ -327,7 +331,6 @@ struct MetalGateTests {
                 return error is CancellationError
             }
         }
-        task.cancel()
         let threwCancellation = await task.value
         #expect(threwCancellation)
     }
@@ -375,6 +378,29 @@ struct MetalGateTests {
         }
     }
 
+    @Test func aiguardDetectorIsGateBracketedInSource() throws {
+        let coreRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let detector = try String(
+            contentsOf: coreRoot.appendingPathComponent(
+                "PrivacyFilter/AIguard/AIguardPrivacyDetector.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(detector.contains("try await MetalGate.shared.enterPIIDetection()"))
+        #expect(detector.contains("await MetalGate.shared.exitPIIDetection()"))
+        #expect(detector.contains("let detected = model.detect(String(window.text))"))
+        if let enterIndex = detector.range(of: "let detected = model.detect(String(window.text))"),
+            let exitIndex = detector.range(of: "await MetalGate.shared.exitPIIDetection()\n        return")
+        {
+            #expect(enterIndex.lowerBound < exitIndex.lowerBound)
+        }
+    }
+
     // MARK: - Source contract: gate-holding code never awaits the PII owner
 
     @Test func gateHoldersDoNotInvokePrivacyFilter() throws {
@@ -410,6 +436,10 @@ struct MetalGateTests {
             #expect(
                 !source.contains("RampartModelManager"),
                 "\(name) references RampartModelManager from gate-holding code"
+            )
+            #expect(
+                !source.contains("AIguardModelManager"),
+                "\(name) references AIguardModelManager from gate-holding code"
             )
         }
     }
@@ -455,9 +485,19 @@ struct MetalGateTests {
         // NON-cancellable teardown owner (engine.unload immediately follows
         // entering the gate) — a teardown that gave up mid-wait on
         // cancellation would free buffers without the gate.
+        // Production still uses the shared gate; injection only supplies an
+        // isolated gate to explicit fixture construction.
+        #expect(imageService.contains("public init() {\n        metalGate = .shared"))
         #expect(
             imageService.contains(
-                "await MetalGate.shared.enterModelTeardown(model: \"image-unload\")\n        await engine.unload()"
+                """
+                await metalGate.enterModelTeardown(model: "image-unload")
+                        await engine.unload()
+                        loadedDirectoryName = nil
+                        loadedDirectoryURL = nil
+                        cleanupGPUCache()
+                        await metalGate.exitModelTeardown(model: "image-unload")
+                """
             )
         )
     }

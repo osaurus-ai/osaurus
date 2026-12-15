@@ -143,8 +143,8 @@ extension ChatMessage {
     /// Same message with different content parts. ChatMessage's stored fields
     /// are `let` and its designated inits each drop some field, so the policy
     /// rebuilds through this full-fields copy.
-    fileprivate func replacingContentParts(_ parts: [MessageContentPart]?) -> ChatMessage {
-        ChatMessage(
+    func replacingContentParts(_ parts: [MessageContentPart]?) -> ChatMessage {
+        var prepared = ChatMessage(
             role: role,
             content: content,
             contentParts: parts,
@@ -153,8 +153,11 @@ extension ChatMessage {
             tool_call_id: tool_call_id,
             reasoning_content: reasoning_content,
             reasoning_item_id: reasoning_item_id,
-            reasoning_encrypted: reasoning_encrypted
+            reasoning_encrypted: reasoning_encrypted,
+            responses_output_items: responses_output_items
         )
+        prepared.anthropic_thinking_blocks = anthropic_thinking_blocks
+        return prepared
     }
 }
 

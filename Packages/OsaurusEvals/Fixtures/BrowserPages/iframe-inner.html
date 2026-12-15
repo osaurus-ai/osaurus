@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Card</title></head><body>
+<label>Name on card <input id="holder"></label>
+<button id="pay">Pay now</button>
+<script>
+  document.getElementById('pay').addEventListener('click', () => {
+    parent.postMessage('Paid as ' + document.getElementById('holder').value, '*');
+  });
+</script>
+</body></html>

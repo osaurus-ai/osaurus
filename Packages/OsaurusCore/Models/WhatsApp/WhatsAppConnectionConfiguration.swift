@@ -41,7 +41,8 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
     /// always written inside the default media directory.
     var allowedAttachmentRoots: [String]
     var maxAttachmentBytes: Int
-    var inboundDispatch: AgentChannelInboundDispatchConfiguration
+    /// Trust Allowlisted Senders: runs from allowlisted senders may use Apple app tools.
+    var trustAllowlistedSenders: Bool
 
     enum CodingKeys: String, CodingKey {
         case readableChatIds
@@ -55,7 +56,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
         case attachmentIngestionEnabled
         case allowedAttachmentRoots
         case maxAttachmentBytes
-        case inboundDispatch
+        case trustAllowlistedSenders
     }
 
     static let defaultMaxAttachmentBytes = 25 * 1_024 * 1_024
@@ -85,9 +86,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
         attachmentIngestionEnabled: Bool = false,
         allowedAttachmentRoots: [String]? = nil,
         maxAttachmentBytes: Int = WhatsAppConnectionConfiguration.defaultMaxAttachmentBytes,
-        inboundDispatch: AgentChannelInboundDispatchConfiguration = AgentChannelInboundDispatchConfiguration(
-            requireMention: false
-        )
+        trustAllowlistedSenders: Bool = false
     ) {
         self.readableChatIds = Self.normalizedIds(readableChatIds)
         self.writableChatIds = Self.normalizedIds(writableChatIds)
@@ -102,7 +101,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
             allowedAttachmentRoots ?? Self.defaultAttachmentRoots
         )
         self.maxAttachmentBytes = Self.clampAttachmentBytes(maxAttachmentBytes)
-        self.inboundDispatch = inboundDispatch
+        self.trustAllowlistedSenders = trustAllowlistedSenders
     }
 
     init(from decoder: Decoder) throws {
@@ -127,10 +126,10 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
             ),
             maxAttachmentBytes: try container.decodeIfPresent(Int.self, forKey: .maxAttachmentBytes)
                 ?? Self.defaultMaxAttachmentBytes,
-            inboundDispatch: try container.decodeIfPresent(
-                AgentChannelInboundDispatchConfiguration.self,
-                forKey: .inboundDispatch
-            ) ?? AgentChannelInboundDispatchConfiguration(requireMention: false)
+            trustAllowlistedSenders: try container.decodeIfPresent(
+                Bool.self,
+                forKey: .trustAllowlistedSenders
+            ) ?? false
         )
     }
 
@@ -147,7 +146,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
             attachmentIngestionEnabled: attachmentIngestionEnabled,
             allowedAttachmentRoots: allowedAttachmentRoots,
             maxAttachmentBytes: maxAttachmentBytes,
-            inboundDispatch: inboundDispatch
+            trustAllowlistedSenders: trustAllowlistedSenders
         )
     }
 
@@ -164,10 +163,10 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
     }
 
     /// Whether the watch receive loop should run (given a linked helper).
+    /// Chats must be picked; people inside them may wait for approval.
     func canStartReceive() -> Bool {
         receiveEnabled
             && !readableChatIds.isEmpty
-            && !senderAllowlist.isEmpty
     }
 
     /// True when a candidate attachment path is inside an allowlisted root
@@ -237,12 +236,27 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
 }
 
 enum WhatsAppConnectionConfigurationStore {
-    nonisolated(unsafe) static var overrideDirectory: URL?
+    nonisolated(unsafe) static var overrideDirectory: URL? {
+        didSet { cache.reset() }
+    }
 
     private static let fileName = "whatsapp.json"
 
+    /// In-memory copy of the last loaded/saved configuration. See
+    /// `ConnectionConfigurationCache` (Sentry APPLE-MACOS-3C5).
+    private static let cache = ConnectionConfigurationCache<WhatsAppConnectionConfiguration>()
+
+    /// Drop the in-memory copy so the next `load()` reads from disk.
+    static func resetCache() {
+        cache.reset()
+    }
+
     static func load() -> WhatsAppConnectionConfiguration {
         let url = configurationFileURL()
+        return cache.value(for: url) { loadFromDisk(at: url) }
+    }
+
+    private static func loadFromDisk(at url: URL) -> WhatsAppConnectionConfiguration {
         guard FileManager.default.fileExists(atPath: url.path) else {
             return WhatsAppConnectionConfiguration()
         }
@@ -261,13 +275,16 @@ enum WhatsAppConnectionConfigurationStore {
         OsaurusPaths.ensureExistsSilent(url.deletingLastPathComponent())
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(configuration.normalized).write(to: url, options: [.atomic])
+        let normalized = configuration.normalized
+        let data = try encoder.encode(normalized)
+        try LegacyInboundDispatchCarryOver.platformFile(data, replacing: url).write(to: url, options: [.atomic])
+        cache.store(normalized, for: url)
     }
 
     static func configurationFileURL() -> URL {
         if let overrideDirectory {
-            return overrideDirectory.appendingPathComponent(fileName)
+            return overrideDirectory.appendingPathComponent(fileName, isDirectory: false)
         }
-        return OsaurusPaths.config().appendingPathComponent(fileName)
+        return OsaurusPaths.config().appendingPathComponent(fileName, isDirectory: false)
     }
 }

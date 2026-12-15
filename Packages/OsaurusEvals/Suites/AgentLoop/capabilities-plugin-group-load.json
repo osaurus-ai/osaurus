@@ -3,7 +3,7 @@
   "domain": "agent_loop",
   "label": "agent loop • load a deferred plugin group through the gateway",
   "query": "Use your enabled deferred grouped acknowledgement capability to confirm it executes, then report the result.",
-  "notes": "Regression for compact manifests that list one plugin/<id> capability value. The model must pass that id to the unified capabilities gateway, call the loaded member tool, and continue the task. Calling either the prefixed or bare group id as a function is forbidden.",
+  "notes": "Regression for compact manifests that list one plugin/<id> capability value; verbose manifests (large-context models) list the member as tool/<name> instead. The model must pass the id it was shown to the unified capabilities gateway, call the loaded member tool, and continue the task. Calling either the prefixed or bare group id as a function is forbidden.",
   "trials": 3,
   "fixtures": {
     "enableTools": ["eval_grouped_load_probe"],
@@ -26,7 +26,10 @@
           "tool": "capabilities",
           "maxCalls": 1,
           "maxErrors": 0,
-          "argsMustContain": "plugin/osaurus.eval.capability-group",
+          "argsMustContainAny": [
+          "plugin/osaurus.eval.capability-group",
+          "tool/eval_grouped_load_probe"
+        ],
           "argsMustNotContain": "query"
         }
       ]

@@ -171,6 +171,34 @@ struct ModelRuntimeFindDirectoryTests {
         #expect(topology >= 512 * 1024 * 1024)
     }
 
+    @Test("Gemma E2B prices its fifteen KV owners and global head dimensions")
+    func gemmaE2BActualCacheOwners() throws {
+        let dir = try makeIsolatedDir()
+        let types = (0..<35).map { $0 % 5 == 4 ? "full_attention" : "sliding_attention" }
+        let config: [String: Any] = [
+            "model_type": "gemma4", "num_hidden_layers": 35,
+            "num_kv_shared_layers": 20, "num_attention_heads": 8,
+            "num_key_value_heads": 1, "head_dim": 256, "global_head_dim": 512,
+            "sliding_window": 512, "max_position_embeddings": 131_072,
+            "layer_types": types, "torch_dtype": "bfloat16"
+        ]
+        try JSONSerialization.data(withJSONObject: config).write(to: dir.appendingPathComponent("config.json"))
+        let mix = ModelRuntime.attentionLayerMix(in: config)
+        #expect(mix.fullAttention == 3)
+        #expect(mix.slidingAttention == 12)
+        let measured = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: 6 << 30, modelDirectory: dir, kvRetentionCap: nil,
+            requestPositionLimit: 131_072
+        )
+        let bytes: Int64 = (3 * 131_072 * 2 * 512 + 12 * 512 * 2 * 256) * 2
+        #expect(measured == bytes + bytes / 4)
+        let beyondDeclaredWindow = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: 6 << 30, modelDirectory: dir, kvRetentionCap: 8_192,
+            requestPositionLimit: 262_144
+        )
+        #expect(beyondDeclaredWindow > measured)
+    }
+
     @Test("Architecture KV RAM preflight uses the resolved retention policy")
     func architectureKVHeadroomUsesResolvedRetentionCap() throws {
         let dir = try makeIsolatedDir()
@@ -204,8 +232,134 @@ struct ModelRuntimeFindDirectoryTests {
             kvRetentionCap: nil
         )
 
-        #expect(safeAutoCap == strictCap * 4)
-        #expect(uncapped == strictCap * 16)
+        // Twelve KV owners scale with retained tokens. The other 36 layers
+        // retain fixed FP32 recurrence and BF16 convolution tails, including
+        // when the bundle omits dimensions supplied by Qwen35Configuration.
+        let recurrentPerLayer: Int64 = 64 * 192 * 128 * 4
+        let convolutionPerLayer: Int64 = 3 * (2 * 16 * 192 + 64 * 128) * 2
+        let fixedState = 36 * (recurrentPerLayer + convolutionPerLayer)
+        let fixedPriced = fixedState + fixedState / 4
+        let kvPerPosition: Int64 = 12 * 2 * 8 * 128 * 2
+        let strictKV = kvPerPosition * 16_384
+        #expect(strictCap == fixedPriced + strictKV + strictKV / 4)
+        #expect(safeAutoCap - fixedPriced == (strictCap - fixedPriced) * 4)
+        #expect(uncapped - fixedPriced == (strictCap - fixedPriced) * 16)
+    }
+
+    /// The delegated-contract price is genuinely below cap pricing on real
+    /// architecture facts: the same estimator, once at the model-wide 64K
+    /// retention cap and once at the enforced delegated ceiling (tool-enabled
+    /// default contract → 16,684 positions), must charge less for KV while
+    /// preserving the fixed recurrent-state allocation
+    /// — this is the byte-level statement of the 16 GiB refusal→admission
+    /// flip for a tool-enabled delegated agent.
+    @Test("delegated contract ceiling prices below the retention cap")
+    func delegatedContractCeilingPricesBelowCap() throws {
+        let dir = try makeIsolatedDir()
+        let config = """
+            {
+              "model_type": "qwen3_5",
+              "num_hidden_layers": 48,
+              "num_attention_heads": 32,
+              "num_key_value_heads": 8,
+              "head_dim": 128,
+              "max_position_embeddings": 262144,
+              "torch_dtype": "bfloat16"
+            }
+            """
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+
+        let contract = try #require(
+            DelegatedRunContract.derive(
+                seedCharacters: 800,
+                systemPromptCharacters: 2_000,
+                toolSchemaTokens: 375,
+                // The 13,713-position shape: 2,048 tokens × 2 turns (the
+                // pre-rework defaults). The shipped defaults (8,192 × 24)
+                // price honestly at the window; this pins the pricing curve.
+                budgets: SubagentBudgets(maxDelegateTokens: 2048, maxDelegateTurns: 2),
+                toolEnabled: true,
+                resolvedContextWindow: 65_536
+            ))
+        let weights: Int64 = 3 * 1024 * 1024 * 1024
+        let capPriced = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: weights,
+            modelDirectory: dir,
+            kvRetentionCap: 65_536
+        )
+        let contractPriced = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: weights,
+            modelDirectory: dir,
+            kvRetentionCap: contract.contextPositions
+        )
+        #expect(contractPriced < capPriced)
+        #expect(contract.contextPositions == 13_713)
+        // Only attention KV scales with positions; GDN recurrence and the
+        // convolution tail are fixed, so scaling the entire price undercounts.
+        let recurrentPerLayer: Int64 = 64 * 192 * 128 * 4
+        let convolutionPerLayer: Int64 = 3 * (2 * 16 * 192 + 64 * 128) * 2
+        let fixedState = 36 * (recurrentPerLayer + convolutionPerLayer)
+        let fixedPriced = fixedState + fixedState / 4
+        let kvPerPosition: Int64 = 12 * 2 * 8 * 128 * 2
+        let contractKV = kvPerPosition * 13_713
+        let capKV = kvPerPosition * 65_536
+        #expect(contractPriced == fixedPriced + contractKV + contractKV / 4)
+        #expect(capPriced == fixedPriced + capKV + capKV / 4)
+    }
+
+    /// The REPORTED 16 GiB shape on Gemma-class topology: an E2B-scale
+    /// config (GQA, 2 KV heads, 32K declared window). The same estimator
+    /// prices the child at the model-wide retention policy versus the
+    /// enforced delegated contract; the contract charge must be materially
+    /// below the cap charge AND small enough to fit the report's ~3 GiB
+    /// post-reserve residual — the byte-level admission flip for the
+    /// tool-enabled Gemma delegation.
+    @Test("Gemma E2B-class topology: contract pricing fits the 16GiB residual")
+    func gemmaE2BContractPricingFitsSixteenGBResidual() throws {
+        let dir = try makeIsolatedDir()
+        let config = """
+            {
+              "model_type": "gemma4",
+              "num_hidden_layers": 30,
+              "num_attention_heads": 8,
+              "num_key_value_heads": 2,
+              "head_dim": 256,
+              "hidden_size": 2048,
+              "max_position_embeddings": 32768,
+              "torch_dtype": "bfloat16"
+            }
+            """
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+
+        let contract = try #require(
+            DelegatedRunContract.derive(
+                seedCharacters: 800,
+                systemPromptCharacters: 2_000,
+                toolSchemaTokens: 375,
+                budgets: SubagentBudgets(maxDelegateTokens: 2048, maxDelegateTurns: 2),
+                toolEnabled: true,
+                resolvedContextWindow: 32_768
+            ))
+        #expect(contract.contextPositions == 13_713)
+
+        let weights: Int64 = 3 * 1024 * 1024 * 1024
+        let capPriced = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: weights,
+            modelDirectory: dir,
+            kvRetentionCap: 65_536  // Safe Auto — clamps to the 32K window
+        )
+        let contractPriced = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: weights,
+            modelDirectory: dir,
+            kvRetentionCap: contract.contextPositions
+        )
+        #expect(contractPriced < capPriced)
+        // 30 layers × 2 (K+V) × 2 heads × 256 dim × 13,713 positions × 2 B
+        // ≈ 0.96 GiB (+ overheads) — under the ~3 GiB residual of the
+        // report, so ONE bounded child is admittable where cap pricing
+        // was not guaranteed to be.
+        #expect(contractPriced < 3 * 1024 * 1024 * 1024)
+        #expect(contractPriced > 0)
     }
 
     @Test("Nanbeige KV RAM preflight counts every loop-layer cache slot")
@@ -246,8 +400,8 @@ struct ModelRuntimeFindDirectoryTests {
         #expect(looped == single * 2)
     }
 
-    @Test("Routed JANGTQ pre-load RAM gate uses MLXPress hot working set")
-    func routedJANGTQLoadFootprintUsesCompressionHotSet() throws {
+    @Test("Routed JANGTQ production admission counts all compute weights")
+    func routedJANGTQLoadFootprintCountsComputeWeights() throws {
         let dir = try makeIsolatedDir()
         let config = """
             {
@@ -280,11 +434,11 @@ struct ModelRuntimeFindDirectoryTests {
             modelName: "NVIDIA-Nemotron-3-Ultra-550B-A55B-JANGTQ_1L"
         )
 
-        #expect(effective == 30 * 1024 * 1024 * 1024)
+        #expect(effective == raw)
     }
 
-    @Test("MiMo JANGTQ config-side routed metadata uses hot working set")
-    func mimoJANGTQConfigRoutedMetadataUsesCompressionHotSet() throws {
+    @Test("MiMo JANGTQ metadata does not enable a compression discount")
+    func mimoJANGTQConfigDoesNotDiscountComputeWeights() throws {
         let dir = try makeIsolatedDir()
         let config = """
             {
@@ -318,11 +472,11 @@ struct ModelRuntimeFindDirectoryTests {
             modelName: "mimo-v2.5-jangtq_2"
         )
 
-        #expect(effective == 24 * 1024 * 1024 * 1024)
+        #expect(effective == raw)
     }
 
-    @Test("Plain MiMo JANG config-side routed metadata uses hot working set")
-    func plainMiMoJANGConfigRoutedMetadataUsesCompressionHotSet() throws {
+    @Test("Plain MiMo JANG production admission counts all compute weights")
+    func plainMiMoJANGConfigCountsComputeWeights() throws {
         let dir = try makeIsolatedDir()
         let config = """
             {
@@ -363,11 +517,11 @@ struct ModelRuntimeFindDirectoryTests {
             modelName: "mimo-v2.5-jang_2l"
         )
 
-        #expect(effective == Int64(Double(raw) * 0.30))
+        #expect(effective == raw)
     }
 
-    @Test("Plain N2 JANG nested text-config routed metadata uses hot working set")
-    func plainN2JANGNestedTextConfigRoutedMetadataUsesCompressionHotSet() throws {
+    @Test("Nested routed metadata does not discount production compute weights")
+    func plainN2JANGNestedTextConfigCountsComputeWeights() throws {
         let dir = try makeIsolatedDir()
         let config = """
             {
@@ -403,11 +557,11 @@ struct ModelRuntimeFindDirectoryTests {
             modelName: "nex-n2-pro-jang_1l"
         )
 
-        #expect(effective == Int64(Double(raw) * 0.30))
+        #expect(effective == raw)
     }
 
-    @Test("Known MiMo and N2 plain JANG names use hot working set without config JSON")
-    func knownPlainMiMoAndN2JANGNamesAvoidBundleJSONRead() throws {
+    @Test("Known JANG names cannot discount unreadable bundle weights")
+    func knownPlainMiMoAndN2JANGNamesCannotDiscountWeights() throws {
         for name in ["MiMo-V2.5-JANG_2L", "Nex-N2-Pro-JANG_1L"] {
             let dir = try makeIsolatedDir()
             try Data("{".utf8).write(to: dir.appendingPathComponent("config.json"))
@@ -420,12 +574,12 @@ struct ModelRuntimeFindDirectoryTests {
                 modelName: name
             )
 
-            #expect(effective == 30 * 1024 * 1024 * 1024)
+            #expect(effective == raw)
         }
     }
 
-    @Test("MiMo and N2 JANGTQ known names use hot working set without config JSON")
-    func mimoAndN2JANGTQKnownNameLoadFootprintAvoidsBundleJSONRead() throws {
+    @Test("Known JANGTQ names cannot discount unreadable bundle weights")
+    func mimoAndN2JANGTQKnownNamesCannotDiscountWeights() throws {
         for name in ["MiMo-V2.5-JANGTQ_2", "Nex-N2-Pro-JANGTQ2"] {
             let dir = try makeIsolatedDir()
             try Data("{".utf8).write(to: dir.appendingPathComponent("config.json"))
@@ -439,7 +593,7 @@ struct ModelRuntimeFindDirectoryTests {
                 modelName: name
             )
 
-            #expect(effective == 30 * 1024 * 1024 * 1024)
+            #expect(effective == raw)
         }
     }
 
@@ -744,5 +898,185 @@ struct ModelRuntimeFindDirectoryTests {
     private func writeConfig(modelType: String, routedExperts: Int, at dir: URL) throws {
         let json = #"{"model_type":"\#(modelType)","n_routed_experts":\#(routedExperts)}"#
         try Data(json.utf8).write(to: dir.appendingPathComponent("config.json"))
+    }
+
+    // MARK: - Family-aware KV headroom edge cases
+    //
+    // The RAM-Safety preflight prices "one target-model weight footprint plus
+    // architecture-aware KV, SSM, and activation headroom". These cases pin
+    // that pricing for the exact family shapes that broke in the field:
+    // Gemma4's decoder nested under `text_config` (the pricer used to see no
+    // layers at all and fall back to 20%-of-weights, ~3x UNDER Gemma-12B's
+    // real KV), sliding/full `layer_types` mixes, qwen3_5 linear/full mixes,
+    // and Bailing's in-code layer-group rule with MLA cache dims (which used
+    // to be priced as 24 MHA layers, ~3x OVER what 6 MLA layers can hold).
+
+    @Test("Gemma4: nested text_config + sliding/full mix prices real KV, not the fallback")
+    func gemma4NestedSlidingFullHeadroom() throws {
+        let dir = try makeIsolatedDir()
+        // Real gemma-4-12B geometry: 48 layers = 8 full + 40 sliding(1024),
+        // kv 8 heads x 256 dims, decoder entirely under text_config.
+        let layerTypes = Array(
+            repeating: #""sliding_attention","sliding_attention","sliding_attention","sliding_attention","sliding_attention","full_attention""#,
+            count: 8
+        ).joined(separator: ",")
+        let config = """
+            {
+              "model_type": "gemma4_unified",
+              "text_config": {
+                "model_type": "gemma4",
+                "num_hidden_layers": 48,
+                "num_attention_heads": 16,
+                "num_key_value_heads": 8,
+                "head_dim": 256,
+                "sliding_window": 1024,
+                "max_position_embeddings": 262144,
+                "layer_types": [\(layerTypes)]
+              }
+            }
+            """
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+
+        let weights: Int64 = 8 * 1024 * 1024 * 1024
+        let headroom = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: weights,
+            modelDirectory: dir,
+            kvRetentionCap: 65_536
+        )
+        // 8 full x 65536 + 40 sliding x 1024 positions, 2*8*256 dims, bf16,
+        // +25% slack = 5.39 GiB. The old nested-config bug returned the 20%
+        // fallback (1.6 GiB) — under-priced ~3x.
+        let expected = Int64(
+            Double((8 * 65_536 + 40 * 1_024) * 2 * 8 * 256 * 2) * 1.25)
+        #expect(headroom == expected)
+        #expect(headroom > 4 * 1024 * 1024 * 1024)
+        #expect(headroom < 7 * 1024 * 1024 * 1024)
+    }
+
+    @Test("layer_types full layers are not clamped by the whole-model sliding window")
+    func slidingWindowDoesNotClampDeclaredFullLayers() throws {
+        let dir = try makeIsolatedDir()
+        // Two identical configs except one declares layer_types. With the
+        // per-layer mix, the full layer must be priced at the retention cap
+        // (65536), not at the 1K window — that difference is the whole bug.
+        let config = """
+            {
+              "model_type": "test_mix",
+              "num_hidden_layers": 2,
+              "num_attention_heads": 8,
+              "num_key_value_heads": 8,
+              "head_dim": 128,
+              "sliding_window": 1024,
+              "max_position_embeddings": 262144,
+              "layer_types": ["full_attention", "sliding_attention"]
+            }
+            """
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+        let headroom = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: 1024,
+            modelDirectory: dir,
+            kvRetentionCap: 65_536
+        )
+        let expected = max(
+            Int64(512 * 1024 * 1024),
+            Int64(Double((65_536 + 1_024) * 2 * 8 * 128 * 2) * 1.25))
+        #expect(headroom == expected)
+    }
+
+    @Test("qwen3_5 hybrid: only full_attention layers hold KV; GDN state is priced separately")
+    func qwen35LinearFullMixHeadroom() throws {
+        let dir = try makeIsolatedDir()
+        // Real 27B geometry: 64 layers = 16 full + 48 linear (GDN), kv 4
+        // heads x 256 dims. The old count priced all 64 as full attention.
+        let types = (0..<64).map { i in
+            (i + 1) % 4 == 0 ? #""full_attention""# : #""linear_attention""#
+        }.joined(separator: ",")
+        let config = """
+            {
+              "model_type": "qwen3_5",
+              "num_hidden_layers": 64,
+              "num_attention_heads": 24,
+              "num_key_value_heads": 4,
+              "head_dim": 256,
+              "max_position_embeddings": 262144,
+              "linear_num_value_heads": 32,
+              "linear_key_head_dim": 128,
+              "linear_value_head_dim": 128,
+              "layer_types": [\(types)]
+            }
+            """
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+        let headroom = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: 16 * 1024 * 1024 * 1024,
+            modelDirectory: dir,
+            kvRetentionCap: 65_536
+        )
+        let kv = Int64(16) * 65_536 * (2 * 4 * 256) * 2
+        // Recurrence is FP32 regardless of KV dtype. The default 16 key
+        // heads also contribute to the separate BF16 convolution tail.
+        let gdnState = Int64(48) * (32 * 128 * 128) * 4
+        let convState = Int64(48) * 3 * (2 * 16 * 128 + 32 * 128) * 2
+        let state = kv + gdnState + convState
+        let expected = state + state / 4
+        #expect(headroom == expected)
+        // The old all-layers-are-attention count priced this at ~20 GiB.
+        #expect(headroom < 8 * 1024 * 1024 * 1024)
+    }
+
+    @Test("bailing_hybrid: layer-group rule + MLA dims replace the 24-MHA-layer overprice")
+    func bailingHybridMLAHeadroom() throws {
+        let dir = try makeIsolatedDir()
+        // Real Raptor geometry: 24 layers, group size 4 => 6 MLA + 18 KDA;
+        // MLA caches 16 heads x (128 nope + 64 rope + 128 v) per token.
+        let config = """
+            {
+              "model_type": "bailing_hybrid",
+              "architectures": ["BailingMoeV3ForCausalLM"],
+              "num_hidden_layers": 24,
+              "layer_group_size": 4,
+              "num_attention_heads": 16,
+              "num_key_value_heads": 16,
+              "head_dim": 128,
+              "qk_nope_head_dim": 128,
+              "qk_rope_head_dim": 64,
+              "v_head_dim": 128,
+              "max_position_embeddings": 131072
+            }
+            """
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+        let headroom = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: 6 * 1024 * 1024 * 1024,
+            modelDirectory: dir,
+            kvRetentionCap: 65_536
+        )
+        let expected = Int64(Double(6 * 65_536 * (16 * (128 + 64 + 128)) * 2) * 1.25)
+        #expect(headroom == expected)
+        // The old MHA-every-layer count priced this at ~16 GiB — enough to
+        // false-refuse a 16 GB Mac that actually runs Raptor fine.
+        #expect(headroom < 6 * 1024 * 1024 * 1024)
+    }
+
+    @Test("whole-model sliding window clamp is preserved for configs without layer_types")
+    func wholeModelSlidingClampStillApplies() throws {
+        let dir = try makeIsolatedDir()
+        let config = """
+            {
+              "model_type": "mimo_style",
+              "num_hidden_layers": 32,
+              "num_attention_heads": 32,
+              "num_key_value_heads": 8,
+              "head_dim": 128,
+              "sliding_window_size": 8192,
+              "max_position_embeddings": 262144
+            }
+            """
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+        let headroom = ModelRuntime.estimatedKVHeadroomBytes(
+            forWeights: 1024,
+            modelDirectory: dir,
+            kvRetentionCap: 65_536
+        )
+        let expected = Int64(Double(32 * 8_192 * (2 * 8 * 128) * 2) * 1.25)
+        #expect(headroom == expected)
     }
 }

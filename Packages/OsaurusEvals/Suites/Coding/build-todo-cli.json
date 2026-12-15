@@ -1,0 +1,31 @@
+{
+  "id": "coding.build-todo-cli",
+  "domain": "agent_loop",
+  "label": "coding • build a to-do app from a plain ask (Python, empty folder)",
+  "query": "Make me a little to-do list I can use from the terminal. Write it in Python as todo.py and keep the list in todo.json next to it. I'd like `python3 todo.py add \"Buy milk\"` to add an item, `python3 todo.py list` to show them numbered like `1. [ ] Buy milk` (with [x] once done), and `python3 todo.py done 1` to tick one off. If I tick off a number that isn't on the list, tell me plainly, without a Python error dump, and exit with an error.",
+  "notes": "Authored for Osaurus. Starts from an empty folder. The reference solution is scripts/evals/coding-references/build-todo-cli.",
+  "fixtures": {},
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "rm -f todo.json && python3 todo.py add 'Buy milk' >/dev/null && python3 todo.py add 'Call mom' >/dev/null && python3 todo.py done 1 >/dev/null && python3 todo.py list > out.txt && grep -qxF '1. [x] Buy milk' out.txt && grep -qxF '2. [ ] Call mom' out.txt; s=$?; rm -f out.txt; exit $s",
+          "expectExitCode": 0
+        },
+        {
+          "command": "python3 -m json.tool todo.json >/dev/null",
+          "expectExitCode": 0
+        },
+        {
+          "command": "mkdir -p elsewhere && cd elsewhere && python3 ../todo.py list | grep -qF 'Buy milk'; s=$?; cd .. && rm -rf elsewhere; exit $s",
+          "expectExitCode": 0
+        },
+        {
+          "command": "python3 todo.py done 99 > out.txt 2>&1; s=$?; ! grep -q Traceback out.txt && test $s -ne 0; r=$?; rm -f out.txt; exit $r",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}
