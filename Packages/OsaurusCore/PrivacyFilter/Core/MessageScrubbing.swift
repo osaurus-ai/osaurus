@@ -292,11 +292,16 @@ extension ChatMessage {
         let alternation = present.sorted { $0.count > $1.count }
             .map { NSRegularExpression.escapedPattern(for: $0) }
             .joined(separator: "|")
-        let standalone = #"(?<![^\s"`(\[,;])(?:"# + alternation + #")(?![`"]@)(?=[\s"`)\],;]|[.:!?](?![^\s"`])|$)"#
+        let standalone = #"(?<![^\s"`(\[,;])(?:"# + alternation + #")(?=[\s"`)\],;]|[.:!?](?![^\s"`])|$)"#
         let reference = #"(?<=\{\{nodes\.|\{\{ nodes\.)(?:"# + alternation + #")(?=[.}\s])"#
-        guard let regex = try? NSRegularExpression(pattern: standalone + "|" + reference) else { return text }
+        guard let regex = try? NSRegularExpression(pattern: standalone + "|" + reference),
+            let quotedLocalPart = try? NSRegularExpression(pattern: #"(["`])[^"`\n]{0,64}\1@"#)
+        else { return text }
         let ns = NSMutableString(string: text)
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+        let whole = NSRange(location: 0, length: ns.length)
+        let addresses = quotedLocalPart.matches(in: text, range: whole).map(\.range)
+        for match in regex.matches(in: text, range: whole).reversed()
+        where !addresses.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) {
             ns.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))
         }
         return ns as String

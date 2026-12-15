@@ -331,7 +331,7 @@ struct WorkflowAgentStepPrivacyTests {
     }
 
     @Test(arguments: [
-        "jane@acme.com", "bob@jane.acme.com", #""jane"@acme.com"#, "`jane`@acme.com", "o'brien@acme.com", "jane+tag@x.io", "jane%40acme.com", "{jane}@x.com",
+        "jane@acme.com", "bob@jane.acme.com", #""jane"@acme.com"#, #""jane smith"@acme.com"#, #""jane."@acme.com"#, "`jane`@acme.com", "o'brien@acme.com", "jane+tag@x.io", "jane%40acme.com", "{jane}@x.com",
         "mail.jane", "acme.com/fetch", "fetch.example.com", "bob@café.jane", "janeé@acme.com",
         #"{"path":"\/Users\/jane\/Documents\/tax.pdf"}"#, #""https:\/\/acme.com\/fetch""#, #"C:\Users\jane\notes.txt"#,
         "?q=jane&x=1", "/#jane", "/~jane", "http://jane/", "smb://jane", "mailto:jane", "~/jane",
