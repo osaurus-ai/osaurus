@@ -3046,6 +3046,14 @@ extension AppDelegate {
     }
 }
 
+// MARK: - Updates
+extension AppDelegate {
+    /// Osaurus ▸ Check for Updates…
+    @MainActor public func checkForUpdates() {
+        updater.checkForUpdates()
+    }
+}
+
 // MARK: - Keyboard Shortcuts Window
 extension AppDelegate {
     private static var keyboardShortcutsWindow: NSWindow?

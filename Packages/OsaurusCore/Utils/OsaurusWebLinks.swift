@@ -36,6 +36,24 @@ public enum OsaurusWebLinks {
     /// Public bug tracker, for reports the user wants others to see.
     public static let githubIssues = URL(string: "https://github.com/osaurus-ai/osaurus/issues")!
 
+    // MARK: - Help menu
+
+    public static let website = URL(string: "https://osaurus.ai")!
+    public static let community = URL(string: "https://osaurus.ai/community")!
+    public static let changelog = URL(string: "https://osaurus.ai/changelog")!
+    public static let models = URL(string: "https://osaurus.ai/models")!
+    /// Which models suit this Mac.
+    public static let modelHelper = URL(string: "https://osaurus.ai/which-model")!
+    public static let iOS = URL(string: "https://osaurus.ai/ios")!
+    /// Community forum categories for ideas and general feedback.
+    public static let featureRequests = URL(string: "https://community.osaurus.ai/c/feature-requests/8")!
+    public static let supportForum = URL(string: "https://community.osaurus.ai/c/support/7")!
+
+    /// Every destination the Help menu links to on the web.
+    public static let helpMenuLinks: [URL] = [
+        website, docs, community, changelog, models, modelHelper, iOS, featureRequests, supportForum,
+    ]
+
     // MARK: - Localized link copy
 
     /// "By continuing, you agree to the Terms and Privacy Policy." with both
