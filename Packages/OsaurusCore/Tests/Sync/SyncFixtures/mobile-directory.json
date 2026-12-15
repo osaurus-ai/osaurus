@@ -69,7 +69,8 @@
           "workflow_test_file_inputs",
           "workflow_cancel",
           "workflow_publish",
-          "privacy_settings"
+          "privacy_settings",
+          "router_link"
         ],
         "build": "0.25.31 (1234)",
         "presence": {

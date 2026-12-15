@@ -628,6 +628,8 @@ final class SyncStatusModel: ObservableObject {
         FeatureTelemetry.syncDeviceRemoved(rotatedKeys: false)
         dismissPairingResult()
         refresh()
+        // The router refuses a removed device once its list no longer has it.
+        SyncRouterLink.shared.refresh()
     }
 
     /// Revokes `device` and replaces this account's keys. Returns the new
@@ -645,6 +647,7 @@ final class SyncStatusModel: ObservableObject {
         SyncWalletLink.clear()
         dismissPairingResult()
         refresh()
+        SyncRouterLink.shared.refresh()
         return try await Task.detached(priority: .userInitiated) { try core.recoveryPhrase() }.value
     }
 
@@ -677,6 +680,8 @@ final class SyncStatusModel: ObservableObject {
         FeatureTelemetry.syncDeviceRemoved(rotatedKeys: false)
         dismissPairingResult()
         refresh()
+        // The router refuses a removed device once its list no longer has it.
+        SyncRouterLink.shared.refresh()
     }
 
     /// Removing a device shows only "That Didn't Work" and a short message; the full error goes to

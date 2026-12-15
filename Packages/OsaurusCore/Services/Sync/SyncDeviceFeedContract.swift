@@ -80,6 +80,7 @@ enum SyncDeviceFeedContract {
         "workflow_cancel",
         "workflow_publish",
         "privacy_settings",
+        "router_link",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -262,7 +263,17 @@ enum SyncDeviceFeedContract {
         var drafts: [ManagedDraft]?
         /// The Privacy Filter page's switches (`privacy_settings`).
         var privacy: PrivacySettings?
+        /// The Osaurus ID this account's devices act as on the Osaurus Router (`router_link`); absent until this
+        /// Mac linked the account as it is now.
+        var routerLink: RouterLink?
         var updatedMs: Int64
+    }
+
+    /// This Mac's Osaurus ID, linked on the Osaurus Router for the account `root` (`router_link`): the account's
+    /// iPhones sign Help and push registration with their device keys and act as `address`.
+    struct RouterLink: Codable, Equatable, Sendable {
+        var address: String
+        var root: String
     }
 
     /// The Privacy Filter page's switches (`privacy_settings`): Scrub Personal Data, Skip Code Blocks, and
