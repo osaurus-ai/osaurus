@@ -98,6 +98,7 @@ final class FakeMailService: MailServicing, @unchecked Sendable {
     private let lock = NSLock()
     var rows: [MailMessageSummary] = []
     var reads: [String] = []
+    var readBody: String?
     var queries: [MailQuery] = []
     var failure: (any Error)?
     /// `reply` calls: message id, mailbox path, body, sent (false = a draft).
@@ -131,7 +132,7 @@ final class FakeMailService: MailServicing, @unchecked Sendable {
         return MailMessageContent(
             id: id, subject: "s", sender: "Ann <ann@example.com>", to: ["Me <me@x.com>"], cc: [], replyTo: nil,
             dateReceived: nil, dateSent: nil, isRead: false, isFlagged: false, isJunk: false, mailboxPath: "Work/INBOX",
-            content: "Body of \(id)", attachments: [MailAttachmentInfo(name: "a.pdf", sizeBytes: 10, mimeType: nil)])
+            content: readBody ?? "Body of \(id)", attachments: [MailAttachmentInfo(name: "a.pdf", sizeBytes: 10, mimeType: nil)])
     }
 
     func search(_ query: MailSearchQuery) async throws -> MailListing { MailListing() }

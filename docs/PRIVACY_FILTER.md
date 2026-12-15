@@ -98,7 +98,7 @@ Two side channels run alongside the main path:
 
 ## Detection
 
-Detection runs as a **regex layer** (always) plus an **optional AI classifier**, and unions the results. The merge is by `(category, range)` — overlapping detections from different sources collapse to one entity in the review sheet. The regex layer (sections 1–3 below) needs no model and is the default; the classifier (section 4) only participates when `aiDetectionEnabled` is on and the bundle is loaded (`detect(useModel:)` gates this).
+Detection combines the **regex layer** (sections 1–3, no model required) with the **optional AI classifier** (section 4, when `aiDetectionEnabled` is on and the bundle is loaded). Overlapping detections normally collapse to one review row. An email, phone or account number found by regex inside a larger match gets its own decision. For example, skipping an unsubscribe URL does not also skip the email in its query string. If both are approved for redaction, the whole URL is replaced once.
 
 ### 1. Built-in regex (`RegexEntityDetector`)
 
@@ -398,7 +398,7 @@ With **Encrypt Chats With Attested Models** on, a turn to an `e2ee` model goes t
 - **No cross-conversation memory of redactions.** Each session has its own `RedactionMap` keyed by `sessionId`; the same email in two different chats gets `[EMAIL_1]` in both, indexed independently. Replies referring to entities from another conversation arrive as raw `[EMAIL_1]` tokens the local map doesn't know how to resolve — the unscrubber logs and leaves them in place.
 - **Local inference paths bypass the filter** by design — Apple Foundation Models route through `FoundationModelService`, local MLX models route through `MLXService`, and neither leaves your Mac. The pipeline only attaches to `RemoteProviderService`, so anything that doesn't go to a remote provider is never scrubbed (and doesn't need to be).
 - **Multimodal / image content is NOT scanned.** `MessageScrubbing.appendScrubbableTexts` walks `content`, the text-typed entries of `contentParts`, every tool-call's argument JSON, and `reasoning_content`. Image URLs, inline base64 image data, and audio attachments are passed through untouched. PII captured in a screenshot or scan that the cloud model can OCR is therefore visible to the provider. Disable the filter or strip the attachment before sending if this matters.
-- **Huge segments are split at `8 000` characters.** A pasted contract or transcript that exceeds this length is chunked before the classifier sees it. The detector still runs on every chunk, but each chunk is scored independently — long entities (e.g. a multi-line postal address) split across the chunk boundary may register as two partial matches instead of one. The cap exists to keep classifier latency and VRAM bounded.
+- **Only AI input is split into windows of up to 8,000 characters.** The classifier scores each window independently to bound latency and VRAM. A multi-line postal address spanning two windows may register as two partial matches. Regex detection and the post-scrub leak check both read each text field whole.
 
 ---
 
