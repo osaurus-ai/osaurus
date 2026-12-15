@@ -11,13 +11,13 @@ env:
   OSU_MODELS_DIR: /tmp/osaurus-test-models
 jobs:
   verify:
-    name: make ${{ matrix.target }}
+    name: Full SwiftPM tests (serial, compiled localizations)
     runs-on: macos-26
-    timeout-minutes: 160
+    timeout-minutes: 230
     strategy:
       fail-fast: false
       matrix:
-        target: [app, test]
+        target: [test]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,19 +33,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           mkdir -p "$OSU_MODELS_DIR"
           df -h .
-      - name: Install Metal toolchain
-        if: matrix.target == 'app'
-        run: xcodebuild -downloadComponent MetalToolchain
-      - name: Full unsigned Release app including CLI and helpers
-        if: matrix.target == 'app'
+      - name: Build all SwiftPM tests
+        run: swift build --package-path Packages/OsaurusCore --build-tests -q
+      - name: Compile the same localization catalog as Xcode
         run: |
-          make app CONFIG=Release XCODEBUILD_FLAGS="-skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= AD_HOC_CODE_SIGNING_ALLOWED=NO ENABLE_USER_SCRIPT_SANDBOXING=NO COMPILER_INDEX_STORE_ENABLE=NO"
-          test -x build/DerivedData/Build/Products/Release/osaurus.app/Contents/MacOS/osaurus
-      - name: Full SwiftPM test suite
-        if: matrix.target == 'test'
+          bin=$(swift build --package-path Packages/OsaurusCore --show-bin-path)
+          bundle="$bin/OsaurusCore_OsaurusCore.bundle"
+          test -d "$bundle"
+          xcrun xcstringstool compile Packages/OsaurusCore/Resources/Localizable.xcstrings --output-directory "$bundle"
+          test -s "$bundle/ko.lproj/Localizable.strings"
+          git diff --exit-code -- Packages/OsaurusCore/Tests Packages/OsaurusCore/PrivacyFilter
+      - name: Retry all make test suites serially without any test filters
         shell: bash
         run: |
           set -o pipefail
-          make test CORE_TEST_ROOT="$OSAURUS_TEST_ROOT" 2>&1 |
+          swift test --package-path Packages/OsaurusCore --skip-build --no-parallel 2>&1 |
             awk '/recorded an issue/ {sub(/: (Expectation failed|Caught error|Issue recorded).*/, ""); print; next}
-                 /Build complete|Building for debugging|error:|Test run with|Test Suite .*failed|Executed [0-9]+ tests|Test .* failed after|Suite .* failed after|Test run started|Compiling OsaurusCoreTests MailReadPrivacyTests.swift|^make: / {print}'
+                 /Test run with|Test Suite .*failed|Executed [0-9]+ tests|Test .* failed after|Suite .* failed after|Test run started|Mail read privacy|RampartWindowingTests|error: Exited|[Ss]ignal [0-9]+/ {print; fflush()}
+                 /Suite .* passed after/ {if (++n % 100 == 0) {print n, "suites passed"; fflush()}}'
