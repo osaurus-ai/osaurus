@@ -2,10 +2,13 @@
 //  AppMenuSymbol.swift
 //  osaurus
 //
-//  SF Symbols for the menu bar's own items. macOS 26 and later draws them
-//  beside the titles; macOS 15 shows the titles alone. Items the system
-//  provides (Undo, Close, Minimize, Hide, Quit…) bring their own icons.
+//  SF Symbols for the menu bar's and Dock menu's own items. macOS 26 and
+//  later draws them beside the titles; macOS 15 shows the titles alone.
+//  Items the system provides (Undo, Close, Minimize, Hide, Quit…) bring
+//  their own icons.
 //
+
+import SwiftUI
 
 public enum AppMenuSymbol {
     // App menu
@@ -14,6 +17,23 @@ public enum AppMenuSymbol {
     public static let settings = "gearshape"
     public static let agents = "person.2"
     public static let workflows = "point.3.connected.trianglepath.dotted"
+
+    // App menu ▸ Instance
+    public static let instance = "square.stack"
+    public static let newInstance = "plus"
+    public static let renameInstance = "pencil"
+    public static let resetInstance = "arrow.counterclockwise"
+    public static let deleteInstance = "trash"
+    public static let showInFinder = "folder"
+
+    // App menu ▸ Developer
+    public static let developer = "hammer"
+    public static let resetOnboarding = "arrow.counterclockwise"
+    public static let replayOnboarding = "play.circle"
+    public static let onboardingPace = "speedometer"
+    public static let onboardingScene = "sun.horizon"
+    public static let announcements = "megaphone"
+    public static let importHistory = "square.and.arrow.down"
 
     // File
     public static let newChat = "square.and.pencil"
@@ -79,6 +99,8 @@ public enum AppMenuSymbol {
     /// Every symbol above, for the test that checks each one exists.
     public static let all: [String] = [
         about, checkForUpdates, settings, agents, workflows,
+        instance, newInstance, renameInstance, resetInstance, deleteInstance, showInFinder,
+        developer, resetOnboarding, replayOnboarding, onboardingPace, onboardingScene, announcements, importHistory,
         newChat, newTab, newWindow, newWindowWithAgent, agent, reopenClosedTab, automations, manage,
         find, findNext, findPrevious, searchChats,
         toggleSidebar, toggleContextPanel, back, appearance, appearanceSystem, appearanceLight, appearanceDark,
@@ -88,4 +110,26 @@ public enum AppMenuSymbol {
         help, website, documentation, community, changelog, modelLibrary, modelHelper, iOS,
         reportBug, requestFeature, sendFeedback, keyboardShortcuts, acknowledgements,
     ]
+}
+
+/// A menu item's title with its SF Symbol. macOS 26 and later draws the
+/// symbol; earlier versions show the title alone. macOS 27 hides menu
+/// symbols unless the label style asks for the icon.
+public struct MenuLabel: View {
+    let title: String
+    let symbol: String
+
+    public init(_ title: String, _ symbol: String) {
+        self.title = title
+        self.symbol = symbol
+    }
+
+    public var body: some View {
+        Label {
+            Text(verbatim: title)
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .labelStyle(.titleAndIcon)
+    }
 }

@@ -3,8 +3,9 @@
 //  osaurus
 //
 //  The menu bar: every item Osaurus adds carries an SF Symbol that exists,
-//  the Help menu's web links point where they should, and Report a Bug…
-//  starts the Help form on the right kind.
+//  the Help menu's web links point where they should, Report a Bug…
+//  starts the Help form on the right kind, and the Developer menu's
+//  conditions match docs/DEVELOPER_MENU.md.
 //
 
 import AppKit
@@ -15,13 +16,22 @@ import Testing
 
 @Suite("App menu")
 struct AppMenuTests {
-    private static let appFile = URL(fileURLWithPath: #filePath)
+    private static let repoRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
-        .appendingPathComponent("App/osaurus/osaurusApp.swift")
+    private static let appFile = repoRoot.appendingPathComponent("App/osaurus/osaurusApp.swift")
+    private static let symbolFile = repoRoot.appendingPathComponent(
+        "Packages/OsaurusCore/Views/Common/AppMenuSymbol.swift")
+    private static let developerDoc = repoRoot.appendingPathComponent("docs/DEVELOPER_MENU.md")
+
+    private static func trimmedLines(_ url: URL) throws -> [String] {
+        try String(contentsOf: url, encoding: .utf8)
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
 
     @Test func everySymbolExists() {
         let missing = AppMenuSymbol.all.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
@@ -31,9 +41,7 @@ struct AppMenuTests {
     /// Each `label:` in the menu bar source opens with `MenuLabel(`, apart
     /// from theme rows, which show a checkmark instead.
     @Test func everyMenuItemHasAnIcon() throws {
-        let lines = try String(contentsOf: Self.appFile, encoding: .utf8)
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+        let lines = try Self.trimmedLines(Self.appFile)
         var bare: [String] = []
         for (index, line) in lines.enumerated() where line.hasSuffix("label: {") {
             let next = lines[(index + 1)...].first { !$0.isEmpty } ?? ""
@@ -41,7 +49,10 @@ struct AppMenuTests {
         }
         #expect(bare.isEmpty, "Menu items without an icon: \(bare)")
         #expect(!lines.contains { $0.hasPrefix("Button(\"") || $0.hasPrefix("Button(L") })
-        #expect(lines.contains(".labelStyle(.titleAndIcon)"), "macOS 27 hides menu symbols without it")
+        #expect(
+            try Self.trimmedLines(Self.symbolFile).contains(".labelStyle(.titleAndIcon)"),
+            "macOS 27 hides menu symbols without it"
+        )
     }
 
     @Test func helpLinksAreHTTPSOnOsaurusHosts() {
@@ -68,5 +79,20 @@ struct AppMenuTests {
         #expect(support.draft.category == .bug)
         #expect(support.draft.description == "It froze")
         #expect(support.pendingCategory == .bug)
+    }
+
+    @Test func everyDeveloperConditionIsDocumented() throws {
+        let doc = try String(contentsOf: Self.developerDoc, encoding: .utf8)
+        for condition in DeveloperCondition.allCases {
+            #expect(doc.contains("`.\(condition)`"), "docs/DEVELOPER_MENU.md is missing .\(condition)")
+        }
+    }
+
+    @Test func developmentBuildConditionMatchesTheTestBuild() {
+        #if DEBUG
+            #expect(DeveloperCondition.developmentBuild.isMet)
+        #else
+            #expect(!DeveloperCondition.developmentBuild.isMet)
+        #endif
     }
 }

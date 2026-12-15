@@ -66,12 +66,10 @@ public final class ImportHistoryPromptGate {
         defaults.set(true, forKey: Self.seenDefaultsKey)
     }
 
-    #if DEBUG
-        /// Testing hook: clear the seen flag so the normal
-        /// eligibility/presentation path can run again.
-        func resetForDebugTesting() {
-            defaults.removeObject(forKey: Self.seenDefaultsKey)
-            isPresenting = false
-        }
-    #endif
+    /// Osaurus ▸ Developer hook: clear the seen flag so the normal
+    /// eligibility/presentation path can run again.
+    func resetForDebugTesting() {
+        defaults.removeObject(forKey: Self.seenDefaultsKey)
+        isPresenting = false
+    }
 }

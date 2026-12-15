@@ -69,6 +69,12 @@ or change the on-screen label of a user-facing setting:
 A control that is not in the catalog is not shipped. A guide path that
 disagrees with the catalog is a bug.
 
+## Developer-only features
+
+Testing tools and anything shown only in some builds (development, nightly,
+beta channel, design inspector) go in Osaurus ▸ Developer, gated through
+`DeveloperCondition`. Read `docs/DEVELOPER_MENU.md` before adding one.
+
 ## Branches and releases
 
 Two products ship from this repository. Read `docs/RELEASING.md` before

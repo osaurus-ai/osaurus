@@ -219,6 +219,9 @@ private extension osaurusApp {
             } label: {
                 MenuLabel(LCached("Workflows…"), AppMenuSymbol.workflows)
             }
+
+            InstanceMenu()
+            DeveloperMenu()
         }
     }
 
@@ -277,15 +280,6 @@ private extension osaurusApp {
             Divider()
 
             AppearanceMenuItems()
-            if DevelopmentDesignInspector.isAvailable {
-                Divider()
-                Button {
-                    Task { @MainActor in DevelopmentDesignInspector.show() }
-                } label: {
-                    MenuLabel("Live Design Inspector", AppMenuSymbol.designInspector)
-                }
-                .keyboardShortcut("d", modifiers: [.command, .option, .control])
-            }
         }
     }
 
@@ -638,30 +632,6 @@ private struct AppearanceMenuItems: View {
         ) {
             MenuLabel(title, symbol)
         }
-    }
-}
-
-// MARK: - Menu Label
-
-/// A menu item's title with its SF Symbol. macOS 26 and later draws the
-/// symbol; earlier versions show the title alone. macOS 27 hides menu
-/// symbols unless the label style asks for the icon.
-private struct MenuLabel: View {
-    let title: String
-    let symbol: String
-
-    init(_ title: String, _ symbol: String) {
-        self.title = title
-        self.symbol = symbol
-    }
-
-    var body: some View {
-        Label {
-            Text(verbatim: title)
-        } icon: {
-            Image(systemName: symbol)
-        }
-        .labelStyle(.titleAndIcon)
     }
 }
 
