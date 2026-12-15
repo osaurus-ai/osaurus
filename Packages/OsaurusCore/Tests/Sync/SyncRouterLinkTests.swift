@@ -498,8 +498,12 @@ struct SyncRouterLinkTests {
         #expect(delay(linked, target, after: 3600) == Self.day - 3600)
         #expect(delay(linked, target, after: Self.day + 3600) == SyncRouterLink.minRelinkWait)
         #expect(delay(linked, target, after: Self.day + 3600, pausedFor: Self.day) == Self.day)
-        #expect(delay(linked, nil, after: 0) == nil, "version 1, no Osaurus ID, or not an admin")
+        #expect(
+            delay(linked, nil, after: 0) == SyncRouterLink.relinkRecheck,
+            "Sync closed, or no Osaurus ID or device list read: checked again, not dropped"
+        )
         #expect(delay(nil, target, after: 0) == nil, "not linked")
+        #expect(delay(nil, nil, after: 0) == nil, "version 1, or signed out")
         #expect(delay(linked, .init(root: "r", devices: ["mac", "phone"]), after: 0) == nil, "a link is due anyway")
     }
 
@@ -528,6 +532,22 @@ struct SyncRouterLinkTests {
         #expect(router.calls.count == 3)
         #expect(await relaunched.drain() == false)
         #expect(router.calls.count == 3)
+    }
+
+    @Test
+    func aFailedRelinkRetriesNoSoonerThanHourly() async {
+        #expect(SyncRouterLink.retryDelay(failures: 0, relink: false) == .seconds(30))
+        #expect(SyncRouterLink.retryDelay(failures: 0, relink: true) == .seconds(3600))
+        #expect(SyncRouterLink.retryDelay(failures: 9, relink: true) == .seconds(3600))
+
+        let router = Router()
+        let account = Account()
+        let link = link(router, account, defaults: freshDefaults())
+        #expect(await link.drain() == false)
+        account.now += Self.day
+        router.failing = true
+        #expect(await link.drain() == true, "a network failure is retried")
+        #expect(link.published != nil, "what landed stays")
     }
 
     @Test

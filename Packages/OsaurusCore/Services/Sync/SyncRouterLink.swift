@@ -130,6 +130,9 @@ final class SyncRouterLink {
     nonisolated static let relinkAfter: TimeInterval = 24 * 60 * 60
     /// The shortest wait before a timed re-link.
     nonisolated static let minRelinkWait: TimeInterval = 60
+    /// How often a link is checked while a pass can't tell what to link
+    /// (Sync closed, no Osaurus ID or device list read): local reads only.
+    nonisolated static let relinkRecheck: TimeInterval = 60 * 60
 
     private static let log = Logger(subsystem: "ai.osaurus", category: "sync.router-link")
 
@@ -159,6 +162,8 @@ final class SyncRouterLink {
     private var lastTarget: Target?
     /// Timed re-links wait until then: the last one couldn't read the wallet key.
     private var relinksPausedUntil: Date?
+    /// Whether the request that last failed was a re-link.
+    private var failedRelink = false
 
     init(
         defaults: UserDefaults = .standard,
@@ -227,19 +232,29 @@ final class SyncRouterLink {
     }
 
     /// How long until `linked` is sent again, when it is what should be
-    /// linked (`target`); nil when it isn't, or nothing landed.
+    /// linked (`target`); with no target read, until it is checked again;
+    /// nil when nothing landed, or a link is due anyway.
     nonisolated static func relinkDelay(
         linked: Linked?,
         target: Target?,
         pausedUntil: Date?,
         now: Date
     ) -> TimeInterval? {
-        guard let linked, let target, linked.root == target.root, linked.devices == target.devices else {
-            return nil
-        }
+        guard let linked else { return nil }
+        guard let target else { return relinkRecheck }
+        guard linked.root == target.root, linked.devices == target.devices else { return nil }
         var due = isFresh(linked, now: now) ? (linked.at ?? now).addingTimeInterval(relinkAfter) : now
         if let pausedUntil, pausedUntil > due { due = pausedUntil }
         return max(due.timeIntervalSince(now), minRelinkWait)
+    }
+
+    /// The wait before retrying a failed request, the `failures` before it.
+    /// A re-link waits at least the longest: nothing changed, and each
+    /// attempt reads the wallet key.
+    nonisolated static func retryDelay(failures: Int, relink: Bool) -> Duration {
+        let delay = retryDelays[min(failures, retryDelays.count - 1)]
+        guard relink, let longest = retryDelays.last else { return delay }
+        return max(delay, longest)
     }
 
     /// Whether `step` sends again what already landed.
@@ -424,8 +439,10 @@ final class SyncRouterLink {
                     // The wallet key couldn't be read for a re-link nothing else asked for. Retrying on a
                     // timer could bring up the keychain's access dialog each time: wait a day, or a relaunch.
                     relinksPausedUntil = now.addingTimeInterval(Self.relinkAfter)
+                    failures = 0
                     return false
                 }
+                failedRelink = relinking
                 return true
             }
         }
@@ -487,7 +504,7 @@ final class SyncRouterLink {
     }
 
     private func scheduleRetry() {
-        let delay = Self.retryDelays[min(failures, Self.retryDelays.count - 1)]
+        let delay = Self.retryDelay(failures: failures, relink: failedRelink)
         failures += 1
         retry = Task { @MainActor [weak self] in
             try? await Task.sleep(for: delay)
