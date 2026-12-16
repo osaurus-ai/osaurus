@@ -3646,39 +3646,40 @@ public enum SettingsSearchIndex {
             keywords: [
                 "hugging face", "hf cache", "lm studio", "external", "import models", "external models",
                 "models on this mac", "other apps", "model sources", "rescan",
-                "hugging face downloads and model folders", "model folders",
+                "hugging face downloads and model folders", "model folders", "folder to use", "hf_home",
             ]
         ),
         .init(
             id: "models.sharing.share",
             tab: .models,
-            section: "Nearby Macs",
+            section: "Share With Nearby Macs",
             title: "Share Models on This Network",
             keywords: [
                 "share models", "lan", "local network", "nearby macs", "model sharing", "copy models to another mac",
-                "serve models", "wifi", "ethernet", "share with other macs",
+                "serve models", "wifi", "ethernet", "share with other macs", "share with nearby macs",
+                "stop sharing all models", "emergency stop sharing",
             ],
-            disambiguation: "Models → Local Models → Sources → Nearby Macs. Lets other Osaurus Macs on this local network copy the models picked under Shared Models; nothing is shared until a model is picked. Model files only, no chats or agents. Not Developer Tools ▸ Sync ▸ Sync Chats or Run Agents for My Other Devices, and not Remote Access."
+            disambiguation: "Models → Local Models → Sources → Share With Nearby Macs. Lets other Osaurus Macs on this local network copy the models turned on under Shared Models; nothing is shared until a model is turned on. Share on This Network in a model's ⋯ menu also turns this on, after asking. Stop Sharing All Models in a shared model's ⋯ menu turns it off and keeps the chosen models for next time. Model files only, no chats or agents. Not Share My Models for Inference (Access), which lets peers run models through this Mac; not Developer Tools ▸ Sync ▸ Sync Chats or Run Agents for My Other Devices, and not Remote Access."
         ),
         .init(
             id: "models.sharing.sharedModels",
             tab: .models,
-            section: "Nearby Macs",
+            section: "Shared Models",
             title: "Shared Models",
             keywords: [
                 "which models to share", "share this model", "stop sharing", "share on this network", "preparing",
-                "shared model list",
+                "shared model list", "turn all on", "share all models",
             ],
-            disambiguation: "The per-model list under Share Models on This Network, grouped by kind. A model reads Preparing while its files are checksummed; it is offered once that finishes. Share on This Network / Stop Sharing on a model's row in Local Models changes the same list."
+            disambiguation: "The per-model switches shown while Share Models on This Network is on. Turn All On / Turn All Off changes every model at once. A model reads Preparing while its files are checksummed; it is offered once that finishes. Share on This Network / Stop Sharing in a model's ⋯ menu in Local Models changes the same list."
         ),
         .init(
             id: "models.sharing.nearby",
             tab: .models,
-            section: "Nearby Macs",
+            section: "Download From Nearby Macs",
             title: "Find Models on Nearby Macs",
             keywords: [
                 "nearby", "download from another mac", "copy from mac", "models from my other mac", "offline download",
-                "skip hugging face", "lan download", "nearby models",
+                "skip hugging face", "lan download", "nearby models", "download from nearby macs",
             ],
             disambiguation: "On (default): Local Models lists models other Osaurus Macs on this network share, with a Nearby chip and an On <Mac> badge, and downloads use a nearby Mac's copy when its files match Hugging Face. Off: downloads always come from the internet. Not Developer Tools ▸ Sync ▸ Find Devices, which is for chat sync."
         ),

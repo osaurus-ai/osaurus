@@ -404428,6 +404428,57 @@
     },
     "%@ wants to turn off the Privacy Filter" : {
 
+    },
+    "This turns on network sharing, so other Osaurus Macs on your Wi-Fi or Ethernet can copy this model. You can stop sharing from this menu at any time." : {
+
+    },
+    "1 other model you chose before will be shared again." : {
+
+    },
+    "%lld other models you chose before will be shared again." : {
+
+    },
+    "Share %@ on this network?" : {
+
+    },
+    "%@ · %@ · Preparing…" : {
+
+    },
+    "%lld of %lld shared" : {
+
+    },
+    "Download From Nearby Macs" : {
+
+    },
+    "Folder to Use" : {
+
+    },
+    "Let other Osaurus Macs on this network copy models from this Mac instead of downloading them again. Files are checked before use." : {
+
+    },
+    "Look for nearby Macs again" : {
+
+    },
+    "Models you download to this Mac appear here." : {
+
+    },
+    "Nearby Macs Aren't Available" : {
+
+    },
+    "No Models to Share Yet" : {
+
+    },
+    "Only the models you turn on are shared. You can also share a model from its ⋯ menu in Local Models." : {
+
+    },
+    "Rescan for models" : {
+
+    },
+    "Share With Nearby Macs" : {
+
+    },
+    "Stop Sharing All Models" : {
+
     }
   },
   "version" : "1.1"

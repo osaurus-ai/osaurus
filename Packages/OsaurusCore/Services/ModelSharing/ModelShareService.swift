@@ -54,7 +54,7 @@ final class ModelShareService: ObservableObject {
     @Published private(set) var status: Status = .off
     /// Nearby Macs whose catalogs have been read, sorted by name.
     @Published private(set) var hosts: [NearbyHost] = []
-    /// Every model this Mac could share, while sharing is on.
+    /// Every model this Mac could share.
     @Published private(set) var shareable: [ShareableModel] = []
     /// Shared models still being hashed before they're published.
     @Published private(set) var preparingIds: Set<String> = []
@@ -149,6 +149,12 @@ final class ModelShareService: ObservableObject {
         }
     }
 
+    /// Shares or stops sharing every model this Mac can share.
+    func setAllShared(_ shared: Bool) {
+        let ids = shareable.map(\.id)
+        update { $0.setShared(ids, shared) }
+    }
+
     /// True when nearby Macs can see `id` or will once it's prepared.
     func isShared(_ id: String) -> Bool {
         configuration.shareOnLocalNetwork && configuration.isShared(id)
@@ -200,12 +206,9 @@ final class ModelShareService: ObservableObject {
     private func apply() {
         let share = configuration.shareOnLocalNetwork
         let browse = configuration.useNearbyMacs
-        if share {
-            scheduleRescan()
-        } else {
-            scanTask?.cancel()
+        scheduleRescan()
+        if !share {
             publishTask?.cancel()
-            shareable = []
             preparingIds = []
             publishedIds = []
         }
@@ -259,8 +262,9 @@ final class ModelShareService: ObservableObject {
 
     // MARK: - Publishing
 
+    /// Lists shareable models whether or not sharing is on, so a model's menu
+    /// can offer Share on This Network before sharing is turned on.
     private func scheduleRescan() {
-        guard configuration.shareOnLocalNetwork else { return }
         scanTask?.cancel()
         scanTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
