@@ -485,6 +485,25 @@ enum FolderToolHelpers {
 
     static let noActiveFolderMessage = "No working folder is selected for this chat — folder tools are unavailable."
 
+    /// A folder tool ran with no root while its chat has a folder: the call
+    /// executed outside the run's `ChatFolderBinding`, or the folder was
+    /// taken away from the run.
+    static func traceUnboundFolderTool(_ tool: String) {
+        guard let box = ChatExecutionContext.currentChatSessionBox else { return }
+        #if DEBUG
+            let stack = " stack=" + Thread.callStackSymbols.prefix(12).joined(separator: " | ")
+        #else
+            let stack = ""
+        #endif
+        Task { @MainActor in
+            guard let session = box.session, session.folderState.hasSelection else { return }
+            folderTrace(
+                "tool \(tool) ran without a folder root while the chat has "
+                    + "\(session.folderState.displayName) inRun=\(session.folderState.isInUseByRun)" + stack
+            )
+        }
+    }
+
     /// Typed failure returned when a folder tool executes with no working
     /// folder in scope (e.g. the model guessed a tool name outside a folder
     /// session, or the folder was cleared mid-run).
@@ -492,6 +511,7 @@ enum FolderToolHelpers {
         if let issue = ChatExecutionContext.folderAccessIssue {
             return ToolEnvelope.failure(kind: .unavailable, message: issue.message, tool: tool, retryable: true)
         }
+        traceUnboundFolderTool(tool)
         return ToolEnvelope.failure(
             kind: .unavailable,
             message: noActiveFolderMessage + " " + PromptWorkingFolderTool.attachFolderSteer,

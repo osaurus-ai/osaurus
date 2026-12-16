@@ -1983,7 +1983,7 @@ final class ChatWindowState: ObservableObject {
     private func stampHostedAgent(device: String, agentId hostedAgentId: UUID, on target: ChatSession) {
         target.workspaceContext = nil
         target.servedBy = nil
-        target.folderState.clearFolder()
+        target.folderState.clearFolder(reason: .sessionReset)
         target.agentId = hostedAgentId
         target.hostDevice = device
     }
@@ -2349,7 +2349,7 @@ final class ChatWindowState: ObservableObject {
                 // Fail closed, same as the composer chip: never show a folder
                 // as active while the VM boundary is still authoritative.
                 guard folderState.generation == adoption else { return }
-                folderState.clearFolder()
+                folderState.clearFolder(reason: .pickRollback)
                 target.folderFromAgentDefault = false
                 debugLog(
                     "[Workspace] Could not disable sandbox after applying \(origin): "

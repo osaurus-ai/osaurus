@@ -1691,6 +1691,7 @@ public final class ToolRegistry: ObservableObject {
                         tool: name, retryable: false
                     )
                 }
+                FolderToolHelpers.traceUnboundFolderTool(name)
                 return ToolErrorEnvelope(
                     kind: .toolNotFound,
                     reason:

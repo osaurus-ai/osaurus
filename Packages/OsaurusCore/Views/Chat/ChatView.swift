@@ -3762,7 +3762,7 @@ final class ChatSession: ObservableObject {
         // persisted on its own row and does not leak into the fresh one.
         // (`ChatWindowState` re-seeds the agent's sticky working folder
         // right after, when the agent has one.)
-        folderState.clearFolder()
+        folderState.clearFolder(reason: .sessionReset)
         folderFromAgentDefault = false
 
         // Reset agent-loop UI state.
@@ -4441,7 +4441,7 @@ final class ChatSession: ObservableObject {
         // Restore THIS session's persisted folder (fire-and-forget: the
         // bookmark resolve + context build happen off the main actor and
         // apply when done). Sessions without a folder simply clear it.
-        folderState.restore(bookmark: data.folderBookmark, path: data.folderPath)
+        folderState.restore(bookmark: data.folderBookmark, path: data.folderPath, reason: .sessionLoad)
 
         // Restore the persisted model when it's still valid; otherwise
         // fall back to the agent's preferred model. `isLoadingModel`
@@ -8010,9 +8010,9 @@ final class ChatSession: ObservableObject {
             {
                 self.activeModelOptions = recovered
             }
-            guard let folder = await self.prepareTurnFolder(agentId: turnAgentId, runId: runId),
-                self.isRunActive(runId)
-            else { return }
+            guard let folder = await self.prepareTurnFolder(agentId: turnAgentId, runId: runId) else { return }
+            defer { folder.release() }
+            guard self.isRunActive(runId) else { return }
             // The turn body is a local function rather than the innermost
             // closure literal: the eight nested `withValue` calls form ONE
             // expression, and Swift 6.3 folds every closure body into that
@@ -8788,6 +8788,15 @@ final class ChatSession: ObservableObject {
                         resultText rawResult: String
                     ) async -> AgentLoopToolExecution {
                         var resultText = rawResult
+                        if ToolRegistry.coreWorkspaceToolNames.contains(inv.toolName)
+                            || ToolRegistry.hostFolderExtraToolNames.contains(inv.toolName),
+                            ToolEnvelope.isError(rawResult)
+                        {
+                            folderTrace(
+                                "tool \(inv.toolName) failed root=\(ChatExecutionContext.currentFolderRoot?.lastPathComponent ?? "nil") "
+                                    + "result=\(rawResult.prefix(300))"
+                            )
+                        }
                         if !self.isRunActive(runId) {
                             // Cancelled mid-execution — the driver's
                             // post-call probe ends the run before this

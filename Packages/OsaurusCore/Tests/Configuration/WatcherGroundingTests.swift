@@ -102,7 +102,7 @@ struct PathOnlyFolderRestoreTests {
         // files. The readability check must fail the restore honestly.
         let state = ChatFolderState()
         let missing = "/tmp/osaurus-missing-\(UUID().uuidString)"
-        let restored = await state.restoreAndWait(bookmark: nil, path: missing)
+        let restored = await state.restoreAndWait(bookmark: nil, path: missing, reason: .sessionLoad)
         #expect(restored == nil)
     }
 
@@ -116,7 +116,7 @@ struct PathOnlyFolderRestoreTests {
             to: dir.appendingPathComponent("probe.txt"), atomically: true, encoding: .utf8)
 
         let state = ChatFolderState()
-        let restored = await state.restoreAndWait(bookmark: nil, path: dir.path)
+        let restored = await state.restoreAndWait(bookmark: nil, path: dir.path, reason: .sessionLoad)
         #expect(restored != nil)
     }
 }

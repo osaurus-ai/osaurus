@@ -15,6 +15,48 @@ import os.log
 
 private let folderLog = Logger(subsystem: "ai.osaurus", category: "FolderState")
 
+/// One line per folder mutation and grant release, in the unified log
+/// (`log stream --predicate 'subsystem == "ai.osaurus" AND category == "FolderState"'`)
+/// and the debug log, so a lost folder can be traced to its caller.
+func folderTrace(_ message: String) {
+    folderLog.notice("\(message, privacy: .public)")
+    debugLog("[FolderState] " + message)
+}
+
+/// Why a chat's folder selection changed. Logged with every mutation.
+public enum FolderMutationReason: String, Sendable {
+    /// Folder chip or Recent Folders pick.
+    case userPick
+    /// Folder chip Clear.
+    case chipClear
+    /// `prompt_working_folder` pick.
+    case toolPick
+    /// A pick whose sandbox handoff failed is rolled back.
+    case pickRollback
+    /// A failed replacement restores the previous selection.
+    case replacementFailed
+    /// `ChatSession.load` restoring the persisted folder.
+    case sessionLoad
+    /// New chat / reset / hosted-agent stamp starts folder-less.
+    case sessionReset
+    /// A background dispatch binds (or drops) its folder.
+    case dispatch
+    /// A project or agent default folder adopted by a fresh chat.
+    case defaultAdoption
+    /// One-time migration of the pre-per-chat global bookmark.
+    case legacyAdoption
+    /// The agent's sandbox is on, so a host folder can't be used.
+    case sandboxEnabled
+    /// Retrying an unavailable folder.
+    case accessRetry
+    /// Rebuild the context of the current folder.
+    case contextRefresh
+    // Step 0 only: the composer's lifecycle clears.
+    case viewAppear
+    case viewSandboxChange
+    case sandboxToggle
+}
+
 /// The session, an in-flight scan and a bound run may all outlive one
 /// another. Balance the scope only when its last user has finished.
 final class FolderAccess: Sendable {
@@ -27,6 +69,7 @@ final class FolderAccess: Sendable {
     }
 
     deinit {
+        folderTrace("release grant folder=\(url.lastPathComponent) scoped=\(scoped)")
         if scoped { url.stopAccessingSecurityScopedResource() }
     }
 }
@@ -131,6 +174,60 @@ public final class ChatFolderState: ObservableObject {
     /// Root of the active folder, nil when none is selected.
     public var rootPath: URL? { context?.rootPath }
 
+    // MARK: - Run lease
+
+    /// Runs whose `ChatFolderBinding` holds this folder.
+    private(set) var runLeases = 0
+
+    /// True while a run is working in this folder. Observers and lifecycle
+    /// events must not take it away; only an explicit user action may.
+    var isInUseByRun: Bool { runLeases > 0 }
+
+    /// A sandbox-on clear that arrived while a run held the folder. The
+    /// owning session re-checks the setting once the run ends.
+    private(set) var hasPendingSandboxClear = false
+
+    func beginRunLease() {
+        runLeases += 1
+    }
+
+    func endRunLease() {
+        runLeases = max(0, runLeases - 1)
+    }
+
+    /// Apply the "sandbox on ⇒ no host folder" rule, deferred while a run
+    /// holds the folder. Returns true when the folder was cleared now.
+    @discardableResult
+    func clearForSandbox(file: StaticString = #fileID, line: UInt = #line) -> Bool {
+        guard hasSelection || bookmark != nil || lastKnownPath != nil else {
+            hasPendingSandboxClear = false
+            return false
+        }
+        if isInUseByRun {
+            hasPendingSandboxClear = true
+            trace("defer clear", .sandboxEnabled, file: file, line: line)
+            return false
+        }
+        clearFolder(reason: .sandboxEnabled, file: file, line: line)
+        return true
+    }
+
+    /// Drop a deferred sandbox clear whose setting has since turned off.
+    func cancelPendingSandboxClear(file: StaticString = #fileID, line: UInt = #line) {
+        guard hasPendingSandboxClear else { return }
+        hasPendingSandboxClear = false
+        trace("cancel deferred clear", .sandboxEnabled, file: file, line: line)
+    }
+
+    private func trace(_ action: String, _ reason: FolderMutationReason, file: StaticString, line: UInt) {
+        let issueText = issue.map { "\($0)" } ?? "none"
+        folderTrace(
+            "\(action) reason=\(reason.rawValue) caller=\(file):\(line) gen=\(generation) "
+                + "folder=\(lastKnownPath.map { ($0 as NSString).lastPathComponent } ?? "none") "
+                + "active=\(context != nil) issue=\(issueText) inRun=\(isInUseByRun)"
+        )
+    }
+
     // MARK: - Selection
 
     /// Open the system folder picker and set the chosen folder on this chat.
@@ -143,7 +240,13 @@ public final class ChatFolderState: ObservableObject {
     /// `prompt_working_folder` tool passes the model's reason so the user
     /// sees WHY the agent is asking for a folder.
     @discardableResult
-    public func selectFolder(from window: NSWindow? = nil, message: String? = nil) async -> FolderContext? {
+    public func selectFolder(
+        from window: NSWindow? = nil,
+        message: String? = nil,
+        reason: FolderMutationReason,
+        file: StaticString = #fileID,
+        line: UInt = #line
+    ) async -> FolderContext? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -162,7 +265,7 @@ public final class ChatFolderState: ObservableObject {
         guard response == .OK, let url = panel.url else {
             return nil
         }
-        let selected = await setFolder(url)
+        let selected = await setFolder(url, reason: reason, file: file, line: line)
         if selected == nil {
             ToastManager.shared.error(L("Could not open folder"),
                 message: L("Folder access could not be granted. Try selecting the folder again."))
@@ -174,10 +277,17 @@ public final class ChatFolderState: ObservableObject {
     /// access, and return the first usable context. Indexing continues in
     /// the background, so the picker can finish the sandbox handoff now.
     @discardableResult
-    public func setFolder(_ url: URL) async -> FolderContext? {
+    public func setFolder(
+        _ url: URL,
+        reason: FolderMutationReason,
+        file: StaticString = #fileID,
+        line: UInt = #line
+    ) async -> FolderContext? {
+        trace("set \(url.lastPathComponent)", reason, file: file, line: line)
         generation += 1
         let myGeneration = generation
         pendingRestore = nil
+        hasPendingSandboxClear = false
         let priorIssue = issue
         issue = .loading
         defer {
@@ -185,7 +295,7 @@ public final class ChatFolderState: ObservableObject {
                 // A failed replacement must not strand a previous selection
                 // whose pending restore or scan we superseded.
                 if priorIssue == .loading || context?.isIndexing == true {
-                    restore(bookmark: bookmark, path: lastKnownPath)
+                    restore(bookmark: bookmark, path: lastKnownPath, reason: .replacementFailed)
                 } else {
                     issue = priorIssue
                     resumeWaiters()
@@ -242,8 +352,12 @@ public final class ChatFolderState: ObservableObject {
     }
 
     /// Clear this chat's folder and release security-scoped access.
-    public func clearFolder() {
+    public func clearFolder(reason: FolderMutationReason, file: StaticString = #fileID, line: UInt = #line) {
+        if hasSelection || bookmark != nil || lastKnownPath != nil {
+            trace("clear", reason, file: file, line: line)
+        }
         generation += 1
+        hasPendingSandboxClear = false
         access = nil
         let hadFolder = bookmark != nil || context != nil || lastKnownPath != nil
         bookmark = nil
@@ -264,7 +378,10 @@ public final class ChatFolderState: ObservableObject {
     }
 
     /// Rebuild the context (tree, git status, …) for the current folder.
-    public func refreshContext() async {
+    public func refreshContext(
+        reason: FolderMutationReason, file: StaticString = #fileID, line: UInt = #line
+    ) async {
+        trace("refresh", reason, file: file, line: line)
         if case .unavailable = issue, bookmark != nil || lastKnownPath != nil {
             // A retry is the same selection, not a new grant. A send that
             // reported the failure can pick it up on its next tool call.
@@ -303,8 +420,19 @@ public final class ChatFolderState: ObservableObject {
     /// synchronously HERE — not when the spawned task gets scheduled — so a
     /// later `restoreAndWait` (e.g. an explicit dispatch bookmark) always
     /// supersedes this restore even if this task hasn't started yet.
-    public func restore(bookmark: Data?, path: String?) {
+    public func restore(
+        bookmark: Data?,
+        path: String?,
+        reason: FolderMutationReason,
+        file: StaticString = #fileID,
+        line: UInt = #line
+    ) {
+        if hasSelection || bookmark != nil || path?.isEmpty == false {
+            let target = path.map { ($0 as NSString).lastPathComponent } ?? (bookmark != nil ? "bookmark" : "none")
+            trace("restore \(target)", reason, file: file, line: line)
+        }
         generation += 1
+        hasPendingSandboxClear = false
         let myGeneration = generation
         // Claim the selection before scheduling any work. In particular a
         // send in the same actor turn must not see a previous chat's root.
@@ -322,8 +450,10 @@ public final class ChatFolderState: ObservableObject {
     /// `restore` for a default folder that will replace the agent's sandbox.
     /// Returns a token for `endHostFolderAdoption` once the sandbox decision
     /// is made.
-    public func beginHostFolderAdoption(bookmark: Data?, path: String?) -> Int {
-        restore(bookmark: bookmark, path: path)
+    public func beginHostFolderAdoption(
+        bookmark: Data?, path: String?, file: StaticString = #fileID, line: UInt = #line
+    ) -> Int {
+        restore(bookmark: bookmark, path: path, reason: .defaultAdoption, file: file, line: line)
         return beginSandboxHandoff()
     }
 
@@ -343,8 +473,14 @@ public final class ChatFolderState: ObservableObject {
     /// restored context, or nil when there is no bookmark, the bookmark is
     /// stale, or access could not be started.
     @discardableResult
-    public func restoreAndWait(bookmark bookmarkData: Data?, path: String?) async -> FolderContext? {
-        restore(bookmark: bookmarkData, path: path)
+    public func restoreAndWait(
+        bookmark bookmarkData: Data?,
+        path: String?,
+        reason: FolderMutationReason,
+        file: StaticString = #fileID,
+        line: UInt = #line
+    ) async -> FolderContext? {
+        restore(bookmark: bookmarkData, path: path, reason: reason, file: file, line: line)
         return await pendingRestore?.value
     }
 
@@ -406,6 +542,7 @@ public final class ChatFolderState: ObservableObject {
             grant = FolderAccess(URL(fileURLWithPath: path, isDirectory: true), scoped: false)
         } else {
             issue = .unavailable(L("The folder bookmark could not be resolved."))
+            folderTrace("restore unavailable gen=\(myGeneration): bookmark could not be resolved")
             resumeWaiters()
             return nil
         }
@@ -415,7 +552,7 @@ public final class ChatFolderState: ObservableObject {
         } catch {
             guard generation == myGeneration else { return nil }
             issue = .unavailable(error.localizedDescription)
-            folderLog.error("Folder restore failed: \(error.localizedDescription, privacy: .public)")
+            folderTrace("restore unavailable gen=\(myGeneration): \(error.localizedDescription)")
             resumeWaiters()
             return nil
         }
@@ -459,7 +596,7 @@ public final class ChatFolderState: ObservableObject {
         Self.legacyAdoptionResolved = true
         guard let data = UserDefaults.standard.data(forKey: Self.legacyBookmarkKey) else { return }
         UserDefaults.standard.removeObject(forKey: Self.legacyBookmarkKey)
-        restore(bookmark: data, path: nil)
+        restore(bookmark: data, path: nil, reason: .legacyAdoption)
     }
 
     /// Test seam: reset the once-per-process legacy adoption latch.

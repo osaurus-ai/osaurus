@@ -11,6 +11,7 @@ final class ChatFolderBinding {
     private var grant: FolderAccess?
     private(set) var context: FolderContext?
     private(set) var issue: FolderAccessIssue?
+    private var holdsLease = false
 
     init(state: ChatFolderState, sandboxEnabled: Bool, fromDispatch: Bool) {
         self.state = state
@@ -23,6 +24,26 @@ final class ChatFolderBinding {
             context = state.context
             grant = state.access
         }
+        if state.hasSelection {
+            state.beginRunLease()
+            holdsLease = true
+            folderTrace(
+                "bind run gen=\(generation) folder=\(context?.rootPath.lastPathComponent ?? state.displayName) "
+                    + "dispatch=\(fromDispatch) issue=\(issue.map { "\($0)" } ?? "none")"
+            )
+        }
+    }
+
+    isolated deinit {
+        release()
+    }
+
+    /// The run is over: observers may apply deferred folder changes.
+    func release() {
+        guard holdsLease else { return }
+        holdsLease = false
+        state.endRunLease()
+        folderTrace("unbind run gen=\(generation)")
     }
 
     var root: URL? {

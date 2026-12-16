@@ -112,7 +112,7 @@ struct DelegatedWorkingFolderTests {
             let failure = await context.activateFolderContextIfNeeded()
             #expect(failure == nil, "a readable agent folder must mount without a preamble")
             let session = context.chatSession
-            defer { session.folderState.clearFolder() }
+            defer { session.folderState.clearFolder(reason: .sessionReset) }
             #expect(sameFolder(session.folderState.rootPath, dir))
             #expect(session.folderContextFromDispatchBookmark)
 
@@ -290,7 +290,7 @@ struct DelegatedWorkingFolderTests {
         let root = try makeFolder("parent")
         defer { try? FileManager.default.removeItem(at: root) }
         let state = ChatFolderState()
-        state.restore(bookmark: nil, path: root.path)
+        state.restore(bookmark: nil, path: root.path, reason: .sessionLoad)
         let sandbox = ChatFolderBinding(state: state, sandboxEnabled: true, fromDispatch: false)
         await state.waitForAccess()
         let parent = ChatFolderBinding(state: state, sandboxEnabled: false, fromDispatch: false)
@@ -308,7 +308,7 @@ struct DelegatedWorkingFolderTests {
                 #expect(ChatExecutionContext.hostFolderIsDispatchTarget)
                 #expect(sameFolder(ChatExecutionContext.currentFolderRoot, root))
             }
-            state.clearFolder()
+            state.clearFolder(reason: .sessionReset)
             await Task.yield()
             #expect(sameFolder(ChatExecutionContext.currentFolderRoot, root))
             #expect(!ChatExecutionContext.hostFolderIsDispatchTarget)
@@ -441,7 +441,7 @@ struct DelegatedWorkingFolderTests {
             )
             let context = BackgroundTaskManager.shared.makeContextForTesting(request)
             await context.prepare()
-            defer { context.chatSession.folderState.clearFolder() }
+            defer { context.chatSession.folderState.clearFolder(reason: .sessionReset) }
 
             #expect(context.chatSession.delegationWorkspaceMode == .code)
             let sessionId = try #require(context.chatSession.sessionId)
@@ -466,7 +466,7 @@ struct DelegatedWorkingFolderTests {
                 delegationWorkspaceMode: nil
             )
             await reattached.prepare()
-            defer { reattached.chatSession.folderState.clearFolder() }
+            defer { reattached.chatSession.folderState.clearFolder(reason: .sessionReset) }
             #expect(
                 reattached.chatSession.delegationWorkspaceMode == .code,
                 "continue: must preserve turn-1 delegationWorkspaceMode so the tool schema prefix stays byte-stable")
@@ -526,7 +526,7 @@ struct DelegatedWorkingFolderTests {
             let coded = persisted(.code)
             let resumed = ExecutionContext(reattaching: coded, folderPath: dir.path, delegationWorkspaceMode: nil)
             await resumed.prepare()
-            defer { resumed.chatSession.folderState.clearFolder() }
+            defer { resumed.chatSession.folderState.clearFolder(reason: .sessionReset) }
             #expect(resumed.chatSession.delegationWorkspaceMode == .code)
             #expect(await SessionToolStateStore.shared.delegationWorkspaceMode(for: coded.id.uuidString) == .code)
             #expect(resumed.chatSession.toSessionData().delegationWorkspaceMode == .code)
@@ -535,7 +535,7 @@ struct DelegatedWorkingFolderTests {
             let auto = persisted(nil)
             let switched = ExecutionContext(reattaching: auto, folderPath: dir.path, delegationWorkspaceMode: .code)
             await switched.prepare()
-            defer { switched.chatSession.folderState.clearFolder() }
+            defer { switched.chatSession.folderState.clearFolder(reason: .sessionReset) }
             #expect(switched.chatSession.delegationWorkspaceMode == nil)
             #expect(await SessionToolStateStore.shared.delegationWorkspaceMode(for: auto.id.uuidString) == nil)
         }
@@ -609,7 +609,7 @@ struct DelegatedWorkingFolderTests {
             let failure = await context.activateFolderContextIfNeeded()
             #expect(failure == nil)
             let session = context.chatSession
-            defer { session.folderState.clearFolder() }
+            defer { session.folderState.clearFolder(reason: .sessionReset) }
             #expect(sameFolder(session.folderState.rootPath, dir))
 
             let mode = session.resolveExecutionModeForSend(agentId: agent.id, autonomousEnabled: true)

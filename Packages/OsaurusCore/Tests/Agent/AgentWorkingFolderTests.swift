@@ -284,7 +284,7 @@ struct AgentWorkingFolderTests {
             let failure = await context.activateFolderContextIfNeeded()
             #expect(failure == nil)
             let session = context.chatSession
-            defer { session.folderState.clearFolder() }
+            defer { session.folderState.clearFolder(reason: .sessionReset) }
             #expect(
                 session.folderState.rootPath?.standardizedFileURL.resolvingSymlinksInPath().path
                     == dir.standardizedFileURL.resolvingSymlinksInPath().path)
