@@ -83,6 +83,9 @@ extension OsaurusInstanceRegistryDocument {
 @MainActor
 enum InstanceActions {
     nonisolated static var defaultInstanceName: String { L("Default Instance") }
+    /// Posted after an edit that doesn't restart Osaurus (rename, deleting
+    /// another Instance), so the menu bar's Instance submenu reloads.
+    nonisolated static let changed = Notification.Name("osaurusInstancesChanged")
 
     static var bundleId: String { InstanceRegistry.currentBundleId }
     static var currentInstanceId: String { InstanceRegistry.activeInstanceId() }
@@ -137,6 +140,7 @@ enum InstanceActions {
         do {
             try document.renameInstance(id, to: name)
             try InstanceRegistry.save(document)
+            NotificationCenter.default.post(name: changed, object: nil)
         } catch {
             showError(error)
         }
@@ -207,7 +211,7 @@ enum InstanceActions {
             }
             try InstanceRegistry.save(document)
             FeatureTelemetry.instanceDeleted(mode: mode == .immediate ? "immediate" : "after_relaunch")
-            if mode == .afterRelaunch { relaunch() }
+            if mode == .afterRelaunch { relaunch() } else { NotificationCenter.default.post(name: changed, object: nil) }
         } catch {
             showError(error)
         }

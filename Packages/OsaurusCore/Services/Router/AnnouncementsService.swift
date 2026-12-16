@@ -252,7 +252,7 @@ final class AnnouncementsService: ObservableObject {
     }
 
     #if DEBUG
-        /// Dock-menu "Reset Announcements & Fetch": forget every seen flag for
+        /// Developer-menu "Reset Announcements & Fetch": forget every seen flag for
         /// the currently cached slugs and allow an immediate refetch, so the
         /// normal eligibility/presentation path can run on demand.
         func resetForDebugTesting() {
