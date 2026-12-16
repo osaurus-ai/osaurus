@@ -923,6 +923,7 @@ struct SettingsSearchSelfFindProbe {
             ("devices button", "devices.rail"),
             ("Recovery Phrase", "settings.sync.recoveryPhrase"),
             ("Restore From Phrase", "settings.sync.restorePhrase"),
+            ("Copy Earlier Chats Again", "settings.sync.reimportEarlierChats"),
             ("Use My Osaurus Recovery Phrase", "settings.sync.useWalletPhrase"),
             ("This Mac Only", "settings.sync.storage"),
             ("Support Report", "settings.sync.supportReport"),

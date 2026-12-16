@@ -148,6 +148,7 @@ struct ChatSessionSidebar: View {
             navigatorSearchRow
             ScrollView {
                 VStack(spacing: theme.space.s2) {
+                    SyncChatsUnavailableNotice()
                     if let onShowAllChats {
                         NavigatorLinkRow(
                             icon: "clock",
