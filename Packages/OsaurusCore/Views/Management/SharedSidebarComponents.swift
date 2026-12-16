@@ -48,6 +48,48 @@ private struct NavigatorRows: PreferenceKey {
 
 extension EnvironmentValues {
     @Entry var navigatorFocus: FocusState<UUID?>.Binding? = nil
+    /// A keyboard row's focus, handed to row chrome drawn inside it.
+    @Entry var navigatorRowFocused = false
+    /// Set inside row chrome, which then owns the focus ring of any
+    /// keyboard row it wraps.
+    @Entry var insideSidebarRowChrome = false
+}
+
+/// A keyboard row's focus, reported up to the row chrome around it.
+private struct NavigatorRowFocusKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Row chrome inside a keyboard row, reported up so the row leaves the
+/// ring to the chrome.
+private struct SidebarRowChromeKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// The themed focus ring for navigator rows, drawn inside the row's own
+/// shape (an outset ring is clipped by the sidebar's scroll view) and
+/// only while the person is moving through the list with the keyboard.
+private struct NavigatorFocusRing: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.appearsActive) private var appearsActive
+    let focused: Bool
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let visible = focused && appearsActive && DesignKeyboardFocus.shared.isVisible
+        content.overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(
+                    theme.assignedColor("component.focus.color", fallback: theme.border.focus),
+                    lineWidth: theme.assignedMetric("component.focus.width", fallback: theme.stroke.focus)
+                )
+                .opacity(visible ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 /// Each list owns its focus and uses its actual rendered order (including
@@ -93,7 +135,10 @@ private struct NavigatorKeyboardRow: ViewModifier {
     @Environment(\.navigatorFocus) private var focus
     @Environment(\.isEnabled) private var enabled
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.insideSidebarRowChrome) private var insideChrome
+    @Environment(\.theme) private var theme
     @State private var instance = UUID()
+    @State private var wrapsChrome = false
     let id: UUID?
     let expanded: Bool?
     let toggle: (() -> Void)?
@@ -103,12 +148,18 @@ private struct NavigatorKeyboardRow: ViewModifier {
     func body(content: Content) -> some View {
         if let focus, enabled {
             let row = id ?? instance
+            let focused = focus.wrappedValue == row
             content
+                .environment(\.navigatorRowFocused, focused)
+                .onPreferenceChange(SidebarRowChromeKey.self) { wrapsChrome = $0 }
+                .modifier(NavigatorFocusRing(focused: focused && !insideChrome && !wrapsChrome, radius: theme.radius.medium))
                 .focusable()
+                .focusEffectDisabled()
                 .focused(focus, equals: row)
                 .id(row)
                 .preference(key: NavigatorRows.self, value: [row])
-                .preference(key: AssignedDescendantFocusKey.self, value: focus.wrappedValue == row)
+                .preference(key: NavigatorRowFocusKey.self, value: focused)
+                .preference(key: AssignedDescendantFocusKey.self, value: focused)
                 .onKeyPress(keys: [.return, .space, .leftArrow, .rightArrow]) { press in
                     guard focus.wrappedValue == row, press.isUnmodified else { return .ignored }
                     if press.key == .return || press.key == .space {
@@ -1033,9 +1084,13 @@ struct SidebarRowBackground: View {
 /// Paints `SidebarRowBackground` behind a row and clips + hit-tests the row
 /// to `radius.medium`. No gesture of its own: a press-tracking gesture here
 /// swallows the clicks of the row's tap handler and of buttons inside it.
+/// Also rings the whole row while its keyboard row, inside or around the
+/// chrome, holds focus.
 private struct SidebarRowChromeModifier: ViewModifier {
     @Environment(\.theme) private var environmentTheme
     @Environment(\.isEnabled) private var componentEnabled
+    @Environment(\.navigatorRowFocused) private var rowFocused
+    @State private var descendantRowFocused = false
     private var theme: any ThemeProtocol { environmentTheme.catalogFamily(family, enabled: componentEnabled) }
     let isSelected: Bool
     let isHovered: Bool
@@ -1045,9 +1100,13 @@ private struct SidebarRowChromeModifier: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
         content
+            .environment(\.insideSidebarRowChrome, true)
+            .onPreferenceChange(NavigatorRowFocusKey.self) { descendantRowFocused = $0 }
             .background(SidebarRowBackground(isSelected: isSelected, isHovered: isHovered, family: family, compactChatStyle: compactChatStyle))
+            .modifier(NavigatorFocusRing(focused: rowFocused || descendantRowFocused, radius: theme.radius.medium))
             .clipShape(shape)
             .contentShape(shape)
+            .preference(key: SidebarRowChromeKey.self, value: true)
     }
 }
 
