@@ -11111,7 +11111,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "私密聊天"
+            "value" : "端到端加密"
           }
         },
         "zh-Hant" : {
@@ -12184,7 +12184,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "无法使用沙盒子网 %1$@：%2$@ 请在开发者工具 → 沙盒 → 设置中更改子网，或将其清空，让沙盒自动选择范围。"
+            "value" : "无法使用沙盒子网 %1$@：%2$@ 请在“开发者工具 → 沙盒 → 行为”中更改子网，或将其留空以让沙盒自动选择网段。"
           }
         },
         "zh-Hant" : {
@@ -13445,7 +13445,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的消息会在这台 Mac 上加密锁定，只有运行此模型的密封计算机内部才能打开。Osaurus 和云服务提供商都无法读取。每次回复后，Osaurus 都会核验它确实来自那台密封计算机。"
+            "value" : "你的消息会在这台 Mac 上加密，并由该模型安全处理。Osaurus 和模型提供商都无法读取其中的内容。"
           }
         },
         "zh-Hant" : {
@@ -20529,7 +20529,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 Mac 上的一个终端命令（%@）请求使用 Osaurus。如果允许，在开启 Expose to Network 或 Require Access Key for Local Admin Routes 时，osaurus 命令也能访问此服务器、启动你的工作流，并回应它们启动的代理运行中的工具审批。你可以在设置 → Server → 概览 → Command-Line Tool Access 中撤销。"
+            "value" : "这台 Mac 上的终端命令（%@）正在请求使用 Osaurus。允许后，即使开启了“暴露到网络”或“本地管理路由需要访问密钥”，osaurus 命令仍可访问此服务端、启动你的工作流，并响应其发起的智能体运行中的工具审批。你可以随时在“设置 → 服务端 → 概览 → 命令行工具访问”中撤销。"
           }
         },
         "zh-Hant" : {
@@ -22091,7 +22091,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "osaurus 命令不需要密钥：它第一次调用这些路由时，Osaurus 会请求你允许。可在 Server → 概览 → Command-Line Tool Access 中撤销。"
+            "value" : "osaurus 命令无需密钥：首次调用这些路由时，Osaurus 会先征求你的允许。你可在“服务端 → 概览 → 命令行工具访问”中撤销。"
           }
         },
         "zh-Hant" : {
@@ -36703,7 +36703,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 峰值约需 %2$@，但“服务器 → 内存安全”（`%3$@`）只允许 %4$@。请减少图像数量或尺寸，或更改内存安全设置。"
+            "value" : "%1$@ 峰值约需 %2$@，但“服务端 → 内存安全”（`%3$@`）仅允许 %4$@。请减少图片数量或降低尺寸，或调整内存安全设置。"
           }
         },
         "zh-Hant" : {
@@ -36738,7 +36738,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 峰值约需 %2$@，“服务器 → 内存安全”不允许（`%3$@`）：%4$@ 请减少图像数量或尺寸，或更改内存安全设置。"
+            "value" : "%1$@ 峰值约需 %2$@，“服务端 → 内存安全”不允许此操作（`%3$@`）：%4$@ 请减少图片数量或降低尺寸，或调整内存安全设置。"
           }
         },
         "zh-Hant" : {
@@ -45112,7 +45112,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld 个插件 %2$@ 需要系统权限"
+            "value" : "%1$lld 个插件需要系统权限"
           }
         },
         "zh-Hant" : {
@@ -92264,7 +92264,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更改自动保存，接收轮询在连接和访问完成后开始。第一次轮询仅激活游标 — 不会回放旧消息。在可读频道中发送一条提及机器人的新消息，然后在此处观察每个阶段出现。"
+            "value" : "更改会自动保存，完成“连接”和“接收”设置后即开始轮询接收。首次轮询仅记录起始位置，不会重放历史消息。请在可读频道中发送一条提及机器人的新消息，并在此查看各阶段进展。"
           }
         },
         "zh-Hant" : {
@@ -92373,7 +92373,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更改会自动保存，连接和访问完成后即开始接收。以授权发送者身份，在可读聊天中向机器人发送任意消息，然后在此处观察每个阶段出现。"
+            "value" : "更改会自动保存，完成“连接”和“接收”设置后即开始接收。请用已授权的发送者在可读聊天中向机器人发送任意消息，并在此查看各阶段进展。"
           }
         },
         "zh-Hant" : {
@@ -92409,7 +92409,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更改会自动保存，连接和访问完成后 Socket Mode 即开始接收。以授权发送者身份，在允许列表内的频道中发送下面的测试消息，然后在此处观察每个阶段出现。"
+            "value" : "更改会自动保存，完成“连接”和“接收”设置后即启动 Socket Mode 接收。请用已授权的发送者在允许列表内的频道中发送下方测试消息，并在此查看各阶段进展。"
           }
         },
         "zh-Hant" : {
@@ -154786,7 +154786,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "修复 %1$@ 的所有权或权限，然后重新运行预检。对于用户拥有的路径，通常 chmod u+rwX “%2$@”就足够了。"
+            "value" : "修复 %1$@ 的所有权或权限，然后重新运行预检。对于用户拥有的路径，通常执行 chmod u+rwX \"%2$@\" 即可。"
           }
         },
         "zh-Hant" : {
@@ -167109,7 +167109,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "主机为此插件发出了 %d 条一次性警告 %@。"
+            "value" : "宿主为此插件发出了 %1$d 条一次性警告。"
           }
         },
         "zh-Hant" : {
@@ -252111,7 +252111,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点击“Get started”，我会帮你选择 Osaurus 用什么来思考。"
+            "value" : "点击“开始使用”，我会帮你选好 Osaurus 所用的模型。"
           }
         },
         "zh-Hant" : {
@@ -266222,7 +266222,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Qwen-Image-2.1 至少使用 2 个步骤。"
+            "value" : "Qwen-Image-2.1 至少需要 2 步。"
           }
         },
         "zh-Hant" : {
@@ -287064,7 +287064,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Finder 中显示审计日志文件（JSON Lines）"
+            "value" : "在访达中显示审计日志文件（JSON Lines）"
           }
         },
         "zh-Hant" : {
@@ -287132,7 +287132,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已在 Finder 中显示 %@。"
+            "value" : "已在访达中显示 %@。"
           }
         },
         "zh-Hant" : {
@@ -380877,7 +380877,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你已回复和已超时的内容，见 Insights → 交互"
+            "value" : "在“洞察 → 交互”中查看你已回复和已超时的请求"
           }
         },
         "zh-Hant" : {
@@ -392330,7 +392330,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的数据库在 macOS 钥匙串中使用 256 位密钥进行加密。"
+            "value" : "你的数据库使用保存在 macOS 钥匙串中的 256 位密钥加密。"
           }
         },
         "zh-Hant" : {

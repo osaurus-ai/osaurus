@@ -116,7 +116,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 插件可能会使用自动化代表你控制其他应用。"
+            "value" : "Osaurus 会使用自动化功能代你控制其他应用，包括你为智能体启用的内置“备忘录”“邮件”“信息”和“音乐”工具，以及使用自动化的插件。"
           }
         },
         "zh-Hant" : {
@@ -158,7 +158,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 插件可能会访问你的日历，以读取和创建日程。"
+            "value" : "Osaurus 仅会为你已授予日历访问权限的智能体读取、创建和更新“日历”日程。"
           }
         },
         "zh-Hant" : {
@@ -200,7 +200,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 插件可能会访问你的日历，以读取和创建日程。"
+            "value" : "Osaurus 仅会为你已授予日历访问权限的智能体读取、创建和更新“日历”日程。"
           }
         },
         "zh-Hant" : {
@@ -242,7 +242,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 插件可能会访问你的联系人，以搜索和读取联系人信息。"
+            "value" : "Osaurus 仅会为你已授予通讯录访问权限的智能体查找、创建和更新联系人。"
           }
         },
         "zh-Hant" : {
@@ -338,7 +338,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 插件可能会访问你的位置，以提供基于位置的服务。"
+            "value" : "Osaurus 仅会为你已授予“地图与位置”访问权限的智能体使用你的位置，以查找附近地点和路线。"
           }
         },
         "zh-Hant" : {
@@ -380,7 +380,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 插件可能会访问你的位置，以提供基于位置的服务。"
+            "value" : "Osaurus 仅会为你已授予“地图与位置”访问权限的智能体使用你的位置，以查找附近地点和路线。"
           }
         },
         "zh-Hant" : {
@@ -437,10 +437,40 @@
       "comment" : "Privacy - Reminders Full Access Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus liest, erstellt und erledigt Erinnerungen nur für Agenten, denen du Zugriff auf Erinnerungen erteilt hast."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Osaurus reads, creates, and completes reminders only for agents you have given Reminders access to."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus는 미리 알림 접근 권한을 부여한 에이전트에 대해서만 미리 알림을 읽고, 생성하고, 완료합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus читает, создаёт и завершает напоминания только для агентов, которым вы предоставили доступ к Напоминаниям."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 仅会为你已授予提醒事项访问权限的智能体读取、创建和完成提醒事项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 僅會為你已授予「提醒事項」存取權限的代理讀取、建立和完成提醒事項。"
           }
         }
       }
@@ -476,7 +506,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 插件可能会访问你的提醒事项，以读取和创建任务。"
+            "value" : "Osaurus 仅会为你已授予提醒事项访问权限的智能体读取、创建和完成提醒事项。"
           }
         },
         "zh-Hant" : {
