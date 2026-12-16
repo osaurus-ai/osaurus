@@ -338,6 +338,10 @@ final class SyncWorkflowActivities {
         case end
     }
 
+    /// How long a finished run's activity stays on the Lock Screen; `WorkflowRunActivity` on the
+    /// iPhone matches it.
+    nonisolated static let endedShownSeconds: Int64 = 15 * 60
+
     /// The APNs payload: `content-state` matching `WorkflowRunAttributes.ContentState`, the card
     /// sealed inside it.
     nonisolated static func payload(_ state: State, event: Event, key: Data, nowMs: Int64) throws -> Data {
@@ -355,10 +359,16 @@ final class SyncWorkflowActivities {
             aps["attributes"] = ["device": mac, "runId": runId, "startedMs": startedMs]
             // iOS wants an alert to start an activity. KEEP generic: Apple reads it.
             aps["alert"] = ["title": "Workflow running", "body": "Its steps are on your Lock Screen."]
+            // KEEP: without it iOS doesn't wake a suspended or closed app for the activity's own push
+            // token, so this Mac never gets the grant and the activity stays on its first state until
+            // the app is opened (2026-12-16: "Running, Step 1 of 7" long after the run finished).
+            aps["input-push-token"] = 1
         case .update:
             aps["event"] = "update"
         case .end:
             aps["event"] = "end"
+            // The finished state shows a while, then goes; without it iOS keeps it up to 4 hours.
+            aps["dismissal-date"] = nowMs / 1000 + Self.endedShownSeconds
         }
         return try JSONSerialization.data(withJSONObject: ["aps": aps], options: [.sortedKeys])
     }
