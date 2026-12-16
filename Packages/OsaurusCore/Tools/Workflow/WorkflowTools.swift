@@ -235,6 +235,9 @@ enum WorkflowToolCall {
                         retryable: false)
                 )
             }
+            if worker == .files || worker == .code, ChatExecutionContext.folderAccessIssue != nil {
+                return ("agent_unavailable", FolderToolHelpers.noActiveFolderEnvelope(tool: tool))
+            }
             if worker == .files, !hasFolder(caller) {
                 return (
                     "needs_setup",

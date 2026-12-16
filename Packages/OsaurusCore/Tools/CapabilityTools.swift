@@ -1445,6 +1445,9 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
         // model's say-so); it just names the one real next step, which is
         // user-facing.
         if isWorkspaceTool {
+            if let issue = ChatExecutionContext.folderAccessIssue, ChatExecutionContext.currentFolderRoot == nil {
+                return .failure(LoadFailure(kind: .unavailable, message: issue.message))
+            }
             // The session store can still list workspace tools from a turn
             // whose folder was since cleared, so it is not consulted here.
             let exposedToThisRequest =

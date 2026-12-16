@@ -368,7 +368,7 @@ final class ChatSession: ObservableObject {
     /// persistable bookmark). Owned per session so picking/refreshing/
     /// clearing a folder affects ONLY this chat — never other windows or
     /// concurrent headless runs. Persisted through `ChatSessionData`.
-    let folderState = ChatFolderState()
+    let folderState: ChatFolderState
 
     /// Bridges `ChatFolderState.objectWillChange` up to the session so the
     /// folder chip / previews re-render when this chat's folder changes.
@@ -658,11 +658,15 @@ final class ChatSession: ObservableObject {
             )
         }
     }
-    /// Composer-facing activity includes the outer warm-up handshake, before
-    /// `isStreaming` flips. This keeps Stop/queue behavior available during a
-    /// long model switch instead of presenting a second ordinary Send button.
+    @Published private(set) var waitingForFolder = false {
+        didSet {
+            if oldValue != waitingForFolder { WindowShortcutAvailability.shared.update() }
+        }
+    }
+
+    /// Keep Stop and queue available during setup, before streaming starts.
     var isSendActiveForComposer: Bool {
-        isStreaming || awaitingPreSendHandshake
+        isStreaming || awaitingPreSendHandshake || waitingForFolder
     }
 
     /// Grouped background dispatch must not take over a live turn, a paused
@@ -1113,7 +1117,8 @@ final class ChatSession: ObservableObject {
         }
     #endif
 
-    init() {
+    init(folderState: ChatFolderState = ChatFolderState()) {
+        self.folderState = folderState
         // Warm the agent-secret account memo off the main thread before the
         // first preview compose reads it synchronously — the Keychain
         // enumeration it performs has otherwise hung the UI on chat open.
@@ -3117,7 +3122,7 @@ final class ChatSession: ObservableObject {
         // into its queue/Stop state. Preserve that draft in the existing
         // single-slot queue instead of clearing it and dropping it behind the
         // retained handshake task.
-        if preSendHandshakeTask != nil {
+        if preSendHandshakeTask != nil || waitingForFolder {
             enqueueSend(input, attachments: pendingAttachments)
             return
         }
@@ -5429,6 +5434,7 @@ final class ChatSession: ObservableObject {
         // `stop()` also lands here when idle (every session switch / reset).
         let hadLiveRun = isStreaming || currentTask != nil
         currentTask = nil
+        if waitingForFolder { waitingForFolder = false }
         isStreaming = false
         InFlightRunMarker.shared.end(inFlightMarkerId)
         inFlightMarkerId = nil
@@ -6206,12 +6212,13 @@ final class ChatSession: ObservableObject {
     /// state before `resolveExecutionMode` reads it. The single resolver on
     /// `ToolRegistry` then applies the priority rule (sandbox > folder >
     /// none) and decides whether sandbox tools actually came online.
-    func prepareChatExecutionMode(agentId: UUID) async -> ExecutionMode {
-        let config = AgentManager.shared.effectiveAutonomousExec(for: agentId)
-        let autonomous = config?.enabled == true
+    func prepareChatExecutionMode(agentId: UUID, folder: ChatFolderBinding? = nil) async -> ExecutionMode {
+        let autonomous = folder?.sandboxEnabled
+            ?? (AgentManager.shared.effectiveAutonomousExec(for: agentId)?.enabled == true)
         if autonomous {
             await SandboxToolRegistrar.shared.registerTools(for: agentId)
         }
+        if let folder { return folder.executionMode }
         return resolveExecutionModeForSend(
             agentId: agentId,
             autonomousEnabled: autonomous
@@ -6236,10 +6243,19 @@ final class ChatSession: ObservableObject {
         )
     }
 
-    /// How long a send waits for an in-flight folder restore before it
-    /// composes without the folder. A large local tree (a whole `~/dev`)
-    /// takes about 10 s to scan, so the bound only catches stuck volumes.
-    static let folderRestoreSendTimeout: Duration = .seconds(30)
+    /// Keep Stop available before streaming starts. A cancelled task may
+    /// resume after another send; it must not clear that send's indicator.
+    private func prepareTurnFolder(agentId: UUID, runId: UUID) async -> ChatFolderBinding? {
+        let dispatched = folderContextFromDispatchBookmark
+        if waitingForFolder || folderState.isLoading {
+            waitingForFolder = true
+            await folderState.waitForAccess()
+            guard isRunActive(runId) else { return nil }
+            waitingForFolder = false
+        }
+        let sandbox = AgentManager.shared.effectiveAutonomousExec(for: agentId)?.enabled == true
+        return ChatFolderBinding(state: folderState, sandboxEnabled: sandbox, fromDispatch: dispatched)
+    }
 
     /// The folder root bound as `ChatExecutionContext.currentFolderRoot` for
     /// one turn. A selected folder is suspended while VM execution is
@@ -7946,6 +7962,7 @@ final class ChatSession: ObservableObject {
         let turnModelOptions = generationControls.modelOptions ?? [:]
         let storedTurnModelOptions = storedTurnOptions
 
+        if folderState.isLoading { waitingForFolder = true }
         currentTask = Task { @MainActor [weak self] in
             let turnHold: ConversationResidencyHold?
             if let turnModelId {
@@ -7993,51 +8010,9 @@ final class ChatSession: ObservableObject {
             {
                 self.activeModelOptions = recovered
             }
-            // A send issued right after a session switch / app launch can
-            // race the fire-and-forget bookmark restore; wait for it so this
-            // turn composes WITH the folder (and binds `currentFolderRoot` for
-            // Orchestrator delegations) instead of silently folder-less.
-            // Instant when no restore is pending; bounded so a folder on an
-            // unreachable volume can't stall the send.
-            let restoreWait = await self.folderState.contextWaitingForRestore(
-                timeout: Self.folderRestoreSendTimeout)
-            guard self.isRunActive(runId) else { return }
-            if restoreWait.timedOut {
-                let folderName = self.folderState.persistedPath
-                    .map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
-                debugLog("[Folder] restore of '\(folderName)' still running at send; composing without it")
-                _ = ToastManager.shared.info(
-                    L("Working folder is still loading"),
-                    message: L("This message was sent without it. The folder is used once it finishes loading.")
-                )
-            }
-            // Bind THIS session's trusted root for the whole turn. A selected
-            // folder is intentionally suspended while VM execution is enabled,
-            // so sandbox tools cannot inherit a host path even if the user
-            // switches modes in another window midway through the run.
-            let sandboxEnabled =
-                AgentManager.shared.effectiveAutonomousExec(for: turnAgentId)?.enabled == true
-            // A folder that a background dispatch supplied (Watcher / schedule
-            // / plugin) wins over the sandbox suspension here, exactly as it
-            // does in `prepareChatExecutionMode` (`preferHostFolder`). Without
-            // this the two disagree: the execution mode exposes the host file
-            // tools, but this root binding stays nil, so every folder tool
-            // returns "no working folder is selected" (the Voice Memo Watcher
-            // failure after the user turns sandbox off). Interactive sessions
-            // keep the suspension — the user toggles sandbox off to use a
-            // folder there.
-            let turnFolderRoot = Self.turnFolderRoot(
-                sandboxEnabled: sandboxEnabled,
-                folderFromDispatch: self.folderContextFromDispatchBookmark,
-                folderRoot: self.activeFolderContext(for: turnAgentId)?.rootPath
-            )
-            // A dispatched folder is the run's ONLY filesystem: mark it so the
-            // file tools never answer a `/workspace/...` path from the VM
-            // (the autonomous agent's sandbox stays registered process-wide,
-            // so the bridge would otherwise still be bound in host-folder
-            // mode). Interactive chats never set this.
-            let folderIsDispatchTarget =
-                self.folderContextFromDispatchBookmark && turnFolderRoot != nil
+            guard let folder = await self.prepareTurnFolder(agentId: turnAgentId, runId: runId),
+                self.isRunActive(runId)
+            else { return }
             // The turn body is a local function rather than the innermost
             // closure literal: the eight nested `withValue` calls form ONE
             // expression, and Swift 6.3 folds every closure body into that
@@ -8070,6 +8045,17 @@ final class ChatSession: ObservableObject {
                     )
                 }
 
+                if case .unavailable(let reason) = folder.issue, !isRemoteAgentTarget {
+                    // Persist the notice separately: streaming replaces the
+                    // assistant buffer and this isn't model-authored history.
+                    let notice = ChatTurn(
+                        role: .assistant,
+                        content: L("Working folder unavailable") + " — " + self.folderState.displayName + ": " + reason
+                    )
+                    notice.modelContextExcluded = true
+                    turns.append(notice)
+                    isDirty = true
+                }
                 var assistantTurn = ChatTurn(role: .assistant, content: "")
                 // The footer's total response time runs from the keypress, so
                 // it covers the pre-send warm-up (model load) and setup above.
@@ -8087,7 +8073,7 @@ final class ChatSession: ObservableObject {
                         prompt: imageInput.prompt,
                         attachments: imageInput.attachments,
                         agentId: turnAgentId,
-                        folderRoot: self.folderState.context?.rootPath,
+                        folderRoot: self.folderState.rootPath,
                         into: assistantTurn,
                         runId: runId
                     )
@@ -8166,7 +8152,7 @@ final class ChatSession: ObservableObject {
                     let screenContextEnabled = AgentManager.shared
                         .effectiveCapabilities(for: effectiveAgentId).screenContextEnabled
                     ttftTrace?.mark("prepare_exec_mode_start")
-                    let executionMode = await prepareChatExecutionMode(agentId: effectiveAgentId)
+                    let executionMode = await prepareChatExecutionMode(agentId: effectiveAgentId, folder: folder)
                     ttftTrace?.mark("prepare_exec_mode_done")
                     guard isRunActive(runId) else { return }
 
@@ -8202,7 +8188,7 @@ final class ChatSession: ObservableObject {
                             ? SessionToolState.orchestratorConfigComponent() : nil,
                         forceCodeOnly: self.delegationWorkspaceMode == .code
                             || AgentManager.shared.effectiveCodeMode(for: effectiveAgentId)
-                    )
+                    ) + (folder.issue != nil ? "/folder-unavailable" : "")
                     let cachedSession: SessionToolState?
                     if let sid = sessionId {
                         let key = sessionStateKey(sid)
@@ -8438,6 +8424,13 @@ final class ChatSession: ObservableObject {
                     // `toolSpecs` stays frozen, so an immutable snapshot would kill that feature.
                     let toolScope = ToolExecutionScope(
                         exposed: toolSpecs, codeOnlyWorkspace: !isRemoteAgentTarget && context.codeOnlyWorkspace)
+                    @MainActor func refreshFolderAccess() {
+                        guard !self.isRemoteAgentTarget, folder.issue != nil else { return }
+                        folder.refresh(
+                            scope: toolScope, agentId: effectiveAgentId, toolsDisabled: requestToolsDisabled,
+                            forceCodeOnly: (self.delegationWorkspaceMode ?? cachedSession?.delegationWorkspaceMode) == .code
+                        )
+                    }
                     if !isRemoteAgentTarget {
                         Self.logOrchestratorScopeDisagreement(agentId: effectiveAgentId, scope: toolScope)
                     }
@@ -8644,7 +8637,19 @@ final class ChatSession: ObservableObject {
                     @MainActor
                     func buildMessages() -> [ChatMessage] {
                         var msgs: [ChatMessage] = []
-                        if !sys.isEmpty { msgs.append(ChatMessage(role: "system", content: sys)) }
+                        if !self.isRemoteAgentTarget {
+                            var prompt = sys
+                            if let issue = folder.issue {
+                                prompt += "\n\n" + issue.message
+                            } else if !executionMode.usesHostFolderTools, let restored = folder.context {
+                                prompt += "\n\nWorking folder access has been restored."
+                                if toolScope.permits("file_read") {
+                                    prompt += "\n" + SystemPromptTemplates.leanFolderContext(
+                                        from: restored, toolNames: toolScope.authorizedNames)
+                                }
+                            }
+                            if !prompt.isEmpty { msgs.append(ChatMessage(role: "system", content: prompt)) }
+                        }
 
                         // Non-destructive LLM compaction: turns covered by the
                         // session's ConversationSummary are replaced by ONE
@@ -9112,6 +9117,15 @@ final class ChatSession: ObservableObject {
                         _ inv: ServiceToolInvocation,
                         callId: String
                     ) async -> AgentLoopToolExecution {
+                        refreshFolderAccess()
+                        return await folder.withScope { await executeBoundTool(inv, callId: callId) }
+                    }
+
+                    @MainActor
+                    func executeBoundTool(
+                        _ inv: ServiceToolInvocation,
+                        callId: String
+                    ) async -> AgentLoopToolExecution {
                         if let violation = forcedToolGate.violationEnvelope(calledTool: inv.toolName) {
                             return AgentLoopToolExecution(result: violation)
                         }
@@ -9254,7 +9268,7 @@ final class ChatSession: ObservableObject {
                         // Keep the batch framing, but execute every call in the
                         // batch serially when it contains Todo; onBatchComplete
                         // still persists all result turns in slot order.
-                        if calls.contains(where: {
+                        if folder.issue != nil || calls.contains(where: {
                             $0.invocation.toolName == "todo"
                         }),
                             !AgentToolLoop.containsIntercept(calls)
@@ -9449,6 +9463,7 @@ final class ChatSession: ObservableObject {
                     var loopHooks = AgentLoopHooks(
                         isCancelled: { !self.isRunActive(runId) },
                         buildMessages: { notices in
+                            refreshFolderAccess()
                             // Mid-run steering: a text-only message queued
                             // during the run joins the conversation at this
                             // iteration boundary instead of waiting for the
@@ -9921,7 +9936,8 @@ final class ChatSession: ObservableObject {
                             // Approval-aware parallel batches: approvals
                             // serial in model order, execution concurrent,
                             // post-processing back in model order.
-                            var results = await executeToolBatch(calls)
+                            refreshFolderAccess()
+                            var results = await folder.withScope { await executeToolBatch(calls) }
                             for (index, call) in calls.enumerated()
                             where call.callId == routedCallId && index < results.count {
                                 results[index].isError = false
@@ -10449,8 +10465,7 @@ final class ChatSession: ObservableObject {
                 }
             }
 
-            await ChatExecutionContext.$currentFolderRoot.withValue(turnFolderRoot) { [self] () async -> Void in
-            await ChatExecutionContext.$hostFolderIsDispatchTarget.withValue(folderIsDispatchTarget) { [self] () async -> Void in
+            await folder.withScope { [self] () async -> Void in
             // Typed run provenance for the whole turn. The session's own
             // persisted `source` is authoritative here (a dispatched
             // schedule/watcher/self-schedule run re-binds the same value the
@@ -10503,8 +10518,7 @@ final class ChatSession: ObservableObject {
             }  // ChatExecutionContext.$privacyScopeId.withValue
             }  // ChatExecutionContext.$currentChatSessionBox.withValue
             }  // ChatExecutionContext.$currentSessionSource.withValue
-            }  // ChatExecutionContext.$hostFolderIsDispatchTarget.withValue
-            }  // ChatExecutionContext.$currentFolderRoot.withValue
+            }  // folder.withScope
         }
     }
 
@@ -11285,7 +11299,13 @@ struct ChatView: View {
     /// is a silent hang. Loading-phase UI hides only `.slow`.
     @ViewBuilder
     private var runProgressNotice: some View {
-        if observedSession.isStreaming {
+        if observedSession.waitingForFolder {
+            remoteAgentNoticeRow(tone: theme.status.info) {
+                SettingsSpinner()
+                Text(L("Loading working folder…"))
+                    .textStyle(.caption, weight: 500)
+            }
+        } else if observedSession.isStreaming {
             switch observedSession.runProgress.state {
             case .active:
                 EmptyView()
@@ -13861,7 +13881,7 @@ extension ChatView {
 
     /// Stop any active generation and remove the turn (plus all subsequent turns)
     private func deleteTurn(turnId: UUID) {
-        if session.isStreaming { session.stop() }
+        if session.isSendActiveForComposer { session.stop() }
         session.deleteTurn(id: turnId)
         discardSessionIfEmptied()
     }
@@ -13914,7 +13934,7 @@ extension ChatView {
     private func performDeleteAssistantMessage() {
         guard let turnId = pendingDeleteAssistantTurnId else { return }
         pendingDeleteAssistantTurnId = nil
-        if session.isStreaming { session.stop() }
+        if session.isSendActiveForComposer { session.stop() }
         if deleteMessageOptions.alsoDeleteUserMessage {
             session.removeExchange(anchoredAt: turnId)
         } else {

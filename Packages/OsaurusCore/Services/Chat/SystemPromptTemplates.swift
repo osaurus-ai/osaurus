@@ -1768,6 +1768,7 @@ public enum SystemPromptTemplates {
 
         var lines: [String] = ["## Working directory"]
         lines.append("**Path:** \(folder.rootPath.path)")
+        if folder.isIndexing { lines.append(folderIndexingLine) }
         if folder.projectType != .unknown {
             lines.append("**Project Type:** \(folder.projectType.displayName)")
         }
@@ -1847,6 +1848,7 @@ public enum SystemPromptTemplates {
             "## Working directory",
             "**Path:** \(folder.rootPath.path)",
         ]
+        if folder.isIndexing { lines.append(folderIndexingLine) }
         if let truncation = treeTruncationLine(for: folder) { lines.append(truncation) }
         let canChange = !toolNames.isDisjoint(with: ["file_write", "file_edit", "shell_run"])
         lines += [
@@ -1876,6 +1878,9 @@ public enum SystemPromptTemplates {
         }
         return section
     }
+
+    private static let folderIndexingLine =
+        "The folder is accessible. Its directory summary is still loading; use file tools to inspect it."
 
     // MARK: - Folder Building Blocks
 

@@ -293,6 +293,34 @@
     "Includes code" : {
 
     },
+    "Indexing working folder…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsordner wird indiziert…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 폴더 인덱싱 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Индексация рабочей папки…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在为工作文件夹编制索引…"
+          }
+        }
+      }
+    },
     "Instructions only" : {
 
     },
@@ -592,6 +620,34 @@
     },
     "Source, license, and files" : {
 
+    },
+    "The folder bookmark could not be resolved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Lesezeichen für den Ordner konnte nicht aufgelöst werden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폴더 책갈피를 확인할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось определить путь к папке по закладке."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法解析文件夹书签。"
+          }
+        }
+      }
     },
     "The instructions could not be loaded." : {
 
@@ -2811,6 +2867,34 @@
         }
       }
     },
+    "Working folder unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsordner nicht verfügbar"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 폴더를 사용할 수 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рабочая папка недоступна"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作文件夹不可用"
+          }
+        }
+      }
+    },
     "Wrong code. The new device can type it again." : {
       "localizations" : {
         "de" : {
@@ -4993,6 +5077,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "留空則只從伺服器讀取"
+          }
+        }
+      }
+    },
+    "Loading working folder…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsordner wird geladen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 폴더 불러오는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка рабочей папки…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在加载工作文件夹…"
           }
         }
       }
@@ -351983,9 +352095,6 @@
         }
       }
     },
-    "This message was sent without it. The folder is used once it finishes loading." : {
-
-    },
     "This message was flagged as suspicious." : {
       "localizations" : {
         "de" : {
@@ -385719,9 +385828,6 @@
       }
     },
     "Working folder changed to %@. Restarted %@." : {
-
-    },
-    "Working folder is still loading" : {
 
     },
     "Working Together" : {

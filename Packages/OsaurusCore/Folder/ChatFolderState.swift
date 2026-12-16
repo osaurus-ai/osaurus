@@ -15,6 +15,36 @@ import os.log
 
 private let folderLog = Logger(subsystem: "ai.osaurus", category: "FolderState")
 
+/// The session, an in-flight scan and a bound run may all outlive one
+/// another. Balance the scope only when its last user has finished.
+final class FolderAccess: Sendable {
+    let url: URL
+    private let scoped: Bool
+
+    init(_ url: URL, scoped: Bool) {
+        self.url = url
+        self.scoped = scoped
+    }
+
+    deinit {
+        if scoped { url.stopAccessingSecurityScopedResource() }
+    }
+}
+
+enum FolderAccessIssue: Equatable, Sendable {
+    case loading
+    case unavailable(String)
+
+    var message: String {
+        let state = switch self {
+        case .loading: "still loading"
+        case .unavailable(let reason): "unavailable: \(reason)"
+        }
+        return "The selected working folder is \(state). Wait and retry when access is available. "
+            + "If it remains unavailable, report the problem."
+    }
+}
+
 /// Session-scoped working-folder state. Replaces the old process-wide
 /// `FolderContextService.currentContext` singleton state so concurrent chats
 /// can each work against their own folder.
@@ -36,13 +66,20 @@ public final class ChatFolderState: ObservableObject {
     /// the UI/persistence can still show where the folder used to live.
     public private(set) var lastKnownPath: String?
 
-    /// URL currently holding security-scoped access. Every successful
-    /// `startAccessingSecurityScopedResource()` is balanced on clear,
-    /// replacement, or deinit.
-    private var securityScopedURL: URL?
+    private(set) var access: FolderAccess?
+    @Published private(set) var issue: FolderAccessIssue?
+    var hasSelection: Bool { context != nil || issue != nil }
+    var isLoading: Bool { issue == .loading || isAdoptingHostFolder }
+    var displayName: String {
+        if let path = lastKnownPath { return (path as NSString).lastPathComponent }
+        return context?.rootPath.lastPathComponent ?? L("Folder")
+    }
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+    private let prepare: @MainActor (URL) async throws -> FolderContext
+    private let index: @MainActor (FolderContext) async -> FolderContext
 
     /// Monotonic guard so a slow restore/set can't clobber a newer one.
-    private var generation = 0
+    private(set) var generation = 0
 
     /// Generation of the in-flight default-folder adoption, if any. Any
     /// later set/clear/restore supersedes it.
@@ -55,10 +92,29 @@ public final class ChatFolderState: ObservableObject {
     /// and is lost on a crash or force-quit.
     public var onFolderMutated: (() -> Void)?
 
-    public init() {}
+    public convenience init() {
+        self.init(
+            prepare: { url in
+                let service = FolderContextService.shared
+                return try await Task.detached(priority: .userInitiated) {
+                    try service.initialContext(from: url)
+                }.value
+            },
+            index: { initial in
+                await FolderContextService.shared.buildContext(from: initial.rootPath, initial: initial)
+            }
+        )
+    }
+
+    init(
+        prepare: @escaping @MainActor (URL) async throws -> FolderContext,
+        index: @escaping @MainActor (FolderContext) async -> FolderContext
+    ) {
+        self.prepare = prepare
+        self.index = index
+    }
 
     deinit {
-        securityScopedURL?.stopAccessingSecurityScopedResource()
         Self.updateLiveRoot(for: ObjectIdentifier(self), path: nil)
     }
 
@@ -115,12 +171,27 @@ public final class ChatFolderState: ObservableObject {
     }
 
     /// Set a folder programmatically: mint a security-scoped bookmark, start
-    /// access, and build the context. Replaces any previous folder on this
-    /// chat only.
+    /// access, and return the first usable context. Indexing continues in
+    /// the background, so the picker can finish the sandbox handoff now.
     @discardableResult
     public func setFolder(_ url: URL) async -> FolderContext? {
         generation += 1
         let myGeneration = generation
+        pendingRestore = nil
+        let priorIssue = issue
+        issue = .loading
+        defer {
+            if generation == myGeneration, issue == .loading {
+                // A failed replacement must not strand a previous selection
+                // whose pending restore or scan we superseded.
+                if priorIssue == .loading || context?.isIndexing == true {
+                    restore(bookmark: bookmark, path: lastKnownPath)
+                } else {
+                    issue = priorIssue
+                    resumeWaiters()
+                }
+            }
+        }
 
         // Creating a security-scoped bookmark does synchronous IPC and can
         // stall for seconds; keep it off the main actor so it doesn't trip
@@ -158,38 +229,33 @@ public final class ChatFolderState: ObservableObject {
             accessURL = resolved
         }
 
-        let built = await FolderContextService.shared.buildContext(from: accessURL)
-        guard generation == myGeneration else {
-            accessURL.stopAccessingSecurityScopedResource()
-            return nil
-        }
-
-        releaseCurrentScope()
-        securityScopedURL = accessURL
+        let grant = FolderAccess(accessURL, scoped: true)
+        guard let initial = try? await prepare(accessURL), generation == myGeneration else { return nil }
         bookmark = bookmarkData
-        lastKnownPath = url.standardizedFileURL.path
+        publish(initial, grant: grant)
         RecentFoldersStore.shared.record(path: url.standardizedFileURL.path, bookmark: bookmarkData)
-        // Folder tools register lazily on first mount anywhere in the
-        // process; their bodies resolve the root per execution scope.
-        FolderToolManager.shared.ensureFolderToolsRegistered()
-        context = built
+        pendingRestore = Task {
+            await self.finishIndexing(initial, grant: grant, generation: myGeneration)
+        }
         onFolderMutated?()
-        return built
+        return initial
     }
 
     /// Clear this chat's folder and release security-scoped access.
     public func clearFolder() {
         generation += 1
-        releaseCurrentScope()
+        access = nil
         let hadFolder = bookmark != nil || context != nil || lastKnownPath != nil
         bookmark = nil
         lastKnownPath = nil
         context = nil
+        issue = nil
         // The clear supersedes any in-flight restore (its generation is now
         // stale, so it can't apply). Drop the handle too, so "is a restore
         // pending?" checks (`ChatWindowState.adoptAgentWorkingFolder`) see a
         // genuinely empty state after `reset()` reuses this session.
         pendingRestore = nil
+        resumeWaiters()
         // Only a real clear counts as a mutation — `reset()` and restores
         // call this on already-empty state and must not dirty the session.
         if hadFolder {
@@ -199,9 +265,22 @@ public final class ChatFolderState: ObservableObject {
 
     /// Rebuild the context (tree, git status, …) for the current folder.
     public func refreshContext() async {
-        guard let url = securityScopedURL else { return }
+        if case .unavailable = issue, bookmark != nil || lastKnownPath != nil {
+            // A retry is the same selection, not a new grant. A send that
+            // reported the failure can pick it up on its next tool call.
+            issue = .loading
+            let token = generation
+            let data = bookmark
+            let path = lastKnownPath
+            pendingRestore = Task {
+                await self.performRestore(bookmark: data, path: path, generation: token)
+            }
+            await waitForAccess()
+            return
+        }
+        guard let access, context?.isIndexing == false else { return }
         let myGeneration = generation
-        let built = await FolderContextService.shared.buildContext(from: url)
+        let built = await FolderContextService.shared.buildContext(from: access.url)
         guard generation == myGeneration else { return }
         context = built
     }
@@ -227,6 +306,14 @@ public final class ChatFolderState: ObservableObject {
     public func restore(bookmark: Data?, path: String?) {
         generation += 1
         let myGeneration = generation
+        // Claim the selection before scheduling any work. In particular a
+        // send in the same actor turn must not see a previous chat's root.
+        access = nil
+        context = nil
+        self.bookmark = bookmark
+        lastKnownPath = path
+        issue = bookmark != nil || path?.isEmpty == false ? .loading : nil
+        resumeWaiters()
         pendingRestore = Task {
             await self.performRestore(bookmark: bookmark, path: path, generation: myGeneration)
         }
@@ -237,12 +324,19 @@ public final class ChatFolderState: ObservableObject {
     /// is made.
     public func beginHostFolderAdoption(bookmark: Data?, path: String?) -> Int {
         restore(bookmark: bookmark, path: path)
+        return beginSandboxHandoff()
+    }
+
+    func beginSandboxHandoff() -> Int {
         hostAdoptionGeneration = generation
         return generation
     }
 
     public func endHostFolderAdoption(_ token: Int) {
-        if hostAdoptionGeneration == token { hostAdoptionGeneration = nil }
+        if hostAdoptionGeneration == token {
+            hostAdoptionGeneration = nil
+            resumeWaiters()
+        }
     }
 
     /// Restore folder state and wait for the context build. Returns the
@@ -250,50 +344,39 @@ public final class ChatFolderState: ObservableObject {
     /// stale, or access could not be started.
     @discardableResult
     public func restoreAndWait(bookmark bookmarkData: Data?, path: String?) async -> FolderContext? {
-        generation += 1
-        let myGeneration = generation
-        let task = Task {
-            await self.performRestore(bookmark: bookmarkData, path: path, generation: myGeneration)
-        }
-        pendingRestore = task
-        return await task.value
+        restore(bookmark: bookmarkData, path: path)
+        return await pendingRestore?.value
     }
 
     /// The folder context this chat should compose with, waiting for an
     /// in-flight restore first. Returns immediately when a context is
     /// already built or no restore is pending.
     public func contextWaitingForRestore() async -> FolderContext? {
-        if let context { return context }
-        if let pendingRestore { return await pendingRestore.value }
-        return nil
+        if let pendingRestore, issue == .loading || context?.isIndexing == true {
+            return await pendingRestore.value
+        }
+        return context
     }
 
-    /// `contextWaitingForRestore()` with a deadline, for the send path: a
-    /// folder on an unreachable volume can block bookmark resolution or the
-    /// tree scan for minutes. `timedOut` is true when the restore was still
-    /// running at the deadline; it keeps running and applies when done, so
-    /// only the waiting send goes without the folder.
-    public func contextWaitingForRestore(timeout: Duration) async -> (context: FolderContext?, timedOut: Bool) {
-        if let context { return (context, false) }
-        guard let restore = pendingRestore else { return (nil, false) }
-        return await Self.waitForRestore(restore, timeout: timeout)
-    }
-
-    static func waitForRestore(
-        _ restore: Task<FolderContext?, Never>, timeout: Duration
-    ) async -> (context: FolderContext?, timedOut: Bool) {
-        await withCheckedContinuation { continuation in
-            let once = ResumeOnce(continuation)
-            let timer = Task { @MainActor in
-                try? await Task.sleep(for: timeout)
-                if !Task.isCancelled { once.resume((nil, true)) }
-            }
-            Task { @MainActor in
-                let restored = await restore.value
-                timer.cancel()
-                once.resume((restored, false))
+    /// Waiting on an unstructured task's value cannot be cancelled. Give
+    /// each send its own waiter so Stop never needs to cancel shared I/O.
+    func waitForAccess(includingAdoption: Bool = true) async {
+        while !Task.isCancelled && (issue == .loading || (includingAdoption && isAdoptingHostFolder)) {
+            let id = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { waiters[id] = $0 }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.waiters.removeValue(forKey: id)?.resume()
+                }
             }
         }
+    }
+
+    private func resumeWaiters() {
+        let pending = waiters.values
+        waiters.removeAll()
+        for waiter in pending { waiter.resume() }
     }
 
     /// Shared restore body. `generation` was claimed by the caller at
@@ -305,101 +388,60 @@ public final class ChatFolderState: ObservableObject {
         generation myGeneration: Int
     ) async -> FolderContext? {
         guard generation == myGeneration else { return nil }
-        releaseCurrentScope()
-        context = nil
-        bookmark = bookmarkData
-        lastKnownPath = path
-
-        guard let bookmarkData else {
-            // Path-only restore: a dispatch (e.g. an orchestrator-created
-            // Watcher) can carry a plain folder path with no picker bookmark.
-            return await restorePathOnly(path, generation: myGeneration)
-        }
+        guard issue == .loading else { return nil }
 
         // Resolving a security-scoped bookmark does synchronous IPC to the
         // scoped-bookmarks agent; keep it off the main actor.
         let resolved: URL? = await Task.detached(priority: .userInitiated) {
-            FolderContextService.resolveSecurityScopedURL(from: bookmarkData)
+            bookmarkData.flatMap { FolderContextService.resolveSecurityScopedURL(from: $0) }
         }.value
 
         guard generation == myGeneration else { return nil }
-        guard let url = resolved else {
-            // Stale bookmark (folder moved/deleted): drop it, keep the
-            // display path so persistence/UI can still say what it was —
-            // and try the plain path before giving up. The app is not
-            // App-Sandboxed, so a readable path works without a scope; the
-            // Watcher engine itself already falls back to the plain
-            // `watchPath` on a stale bookmark (`resolveWatchPath`), so
-            // without this fallback a Watcher could detect changes in a
-            // folder its own dispatch then failed to open.
-            bookmark = nil
-            folderLog.error(
-                "bookmark restore: bookmark is stale or unresolvable — falling back to the plain path '\(path ?? "nil", privacy: .public)'"
-            )
-            return await restorePathOnly(path, generation: myGeneration)
-        }
-        guard url.startAccessingSecurityScopedResource() else {
-            folderLog.error(
-                "bookmark restore: security scope could not be started for '\(url.path, privacy: .public)' — falling back to the plain path"
-            )
-            return await restorePathOnly(path ?? url.path, generation: myGeneration)
-        }
-
-        let built = await FolderContextService.shared.buildContext(from: url)
-        guard generation == myGeneration else {
-            url.stopAccessingSecurityScopedResource()
+        if resolved == nil { bookmark = nil }
+        let grant: FolderAccess
+        if let resolved, resolved.startAccessingSecurityScopedResource() {
+            grant = FolderAccess(resolved, scoped: true)
+        } else if let path = path ?? resolved?.path, !path.isEmpty {
+            // Watchers and stale bookmarks may still have a readable plain path.
+            grant = FolderAccess(URL(fileURLWithPath: path, isDirectory: true), scoped: false)
+        } else {
+            issue = .unavailable(L("The folder bookmark could not be resolved."))
+            resumeWaiters()
             return nil
         }
-        securityScopedURL = url
-        lastKnownPath = url.standardizedFileURL.path
-        FolderToolManager.shared.ensureFolderToolsRegistered()
-        context = built
-        return built
-    }
-
-    /// Plain-path restore body, shared by the path-only dispatch case and
-    /// the bookmark fallback. No security scope to start/stop for a plain
-    /// path, so `securityScopedURL` stays nil. The caller has already
-    /// claimed `myGeneration` and reset `context`/`bookmark`/`lastKnownPath`.
-    ///
-    /// Readability is checked HERE because `buildContext` cannot fail:
-    /// (Scope note: `isReadableFile` is access(2)/POSIX bits; a
-    /// TCC-managed folder can still pass it and fail only at
-    /// open/readdir, so this catches missing/deleted/POSIX-unreadable
-    /// dirs — the TCC costume may need a deeper probe if observed.)
-    /// an unreadable, TCC-denied, or deleted directory yields a
-    /// plausible context with an EMPTY tree, and the run then reports
-    /// "the monitored folder is empty" over a folder that has files —
-    /// the live Watcher failure, recurring in a new costume for every
-    /// protected location. (An earlier comment claimed buildContext
-    /// fails and we fall through to nil; that fallback was
-    /// unreachable.) Returning nil is honest: the caller can then say
-    /// the folder could not be read instead of running over a lie.
-    private func restorePathOnly(_ path: String?, generation myGeneration: Int) async -> FolderContext? {
-        guard let path, !path.isEmpty else { return nil }
-        let url = URL(fileURLWithPath: path, isDirectory: true)
-        var isDirectory: ObjCBool = false
-        let exists = FileManager.default.fileExists(
-            atPath: url.path, isDirectory: &isDirectory)
-        guard exists, isDirectory.boolValue,
-            FileManager.default.isReadableFile(atPath: url.path)
-        else {
-            folderLog.error(
-                "path-only restore: '\(url.path, privacy: .public)' is missing, not a directory, or unreadable (TCC?) — returning nil instead of an empty-tree context"
-            )
+        let initial: FolderContext
+        do {
+            initial = try await prepare(grant.url)
+        } catch {
+            guard generation == myGeneration else { return nil }
+            issue = .unavailable(error.localizedDescription)
+            folderLog.error("Folder restore failed: \(error.localizedDescription, privacy: .public)")
+            resumeWaiters()
             return nil
         }
-        let built = await FolderContextService.shared.buildContext(from: url)
         guard generation == myGeneration else { return nil }
-        lastKnownPath = url.standardizedFileURL.path
-        FolderToolManager.shared.ensureFolderToolsRegistered()
-        context = built
-        return built
+        publish(initial, grant: grant)
+        return await finishIndexing(initial, grant: grant, generation: myGeneration)
     }
 
-    private func releaseCurrentScope() {
-        securityScopedURL?.stopAccessingSecurityScopedResource()
-        securityScopedURL = nil
+    private func publish(_ initial: FolderContext, grant: FolderAccess) {
+        access = grant
+        lastKnownPath = grant.url.standardizedFileURL.path
+        FolderToolManager.shared.ensureFolderToolsRegistered()
+        context = initial
+        issue = nil
+        resumeWaiters()
+    }
+
+    private func finishIndexing(
+        _ initial: FolderContext, grant: FolderAccess, generation myGeneration: Int
+    ) async -> FolderContext? {
+        guard generation == myGeneration else { return nil }
+        defer { withExtendedLifetime(grant) {} }
+        let built = await index(initial)
+        guard generation == myGeneration else { return nil }
+        context = built
+        return built
     }
 
     // MARK: - Legacy global-bookmark migration
@@ -449,21 +491,6 @@ public final class ChatFolderState: ObservableObject {
         } else {
             liveRoots.removeValue(forKey: key)
         }
-    }
-}
-
-/// Resumes a continuation with whichever result arrives first.
-@MainActor
-private final class ResumeOnce<Value: Sendable> {
-    private var continuation: CheckedContinuation<Value, Never>?
-
-    init(_ continuation: CheckedContinuation<Value, Never>) {
-        self.continuation = continuation
-    }
-
-    func resume(_ value: Value) {
-        continuation?.resume(returning: value)
-        continuation = nil
     }
 }
 
