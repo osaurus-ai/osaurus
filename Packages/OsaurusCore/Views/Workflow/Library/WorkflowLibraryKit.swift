@@ -394,6 +394,43 @@ private struct WorkflowPageTabButton: View {
 
 // MARK: - Page header
 
+/// The page a `WorkflowPageHeader` belongs to, as a link above its title: a
+/// run's workflow. No chevron: beside the title bar's Back, one would read
+/// as a way forward.
+struct WorkflowPageParent {
+    /// Verbatim.
+    let title: String
+    var icon = "flowchart"
+    var help: String?
+    var anchorId: String?
+    let action: () -> Void
+}
+
+/// The parent's name drawn like the flow viewer's breadcrumbs: link-colored
+/// label text with the parent's icon.
+private struct WorkflowPageParentLink: View {
+    @Environment(\.theme) private var theme
+    let parent: WorkflowPageParent
+
+    var body: some View {
+        Button(action: parent.action) {
+            HStack(spacing: theme.space.s4) {
+                Image(systemName: parent.icon)
+                    .glyphSize(.caption, weight: .semibold)
+                    .accessibilityHidden(true)
+                Text(verbatim: parent.title)
+                    .textStyle(.label)
+                    .lineLimit(1)
+            }
+            .foregroundColor(theme.text.link)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointingHandCursor()
+        .help(parent.help.map { Text(LocalizedStringKey($0), bundle: .module) } ?? Text(verbatim: parent.title))
+    }
+}
+
 /// A workflow's page and its runs' pages: the name as large as Home's
 /// title with the page's actions beside it, one line about it, any chips,
 /// then how it stands now. Everything shares the sections' left edge.
@@ -402,12 +439,17 @@ struct WorkflowPageHeader<Chips: View, Actions: View, Status: View>: View {
     /// Verbatim.
     let title: String
     var subtitle: String?
+    var parent: WorkflowPageParent?
     @ViewBuilder var chips: () -> Chips
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var status: () -> Status
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s6) {
+            if let parent {
+                WorkflowPageParentLink(parent: parent)
+                    .settingsLandingAnchor(parent.anchorId)
+            }
             HStack(alignment: .center, spacing: theme.space.s12) {
                 Text(verbatim: title)
                     .textStyle(.title)

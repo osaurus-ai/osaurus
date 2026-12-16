@@ -338,6 +338,30 @@ struct WorkflowsWindowPresentationTests {
         }
     }
 
+    /// Back follows where the person came from; the workflow's name above a
+    /// run's title follows where the run belongs. When that page is under
+    /// the run, the name steps back to it rather than stacking a copy.
+    @Test
+    func aRunsWorkflowLink_goesBackOnlyWhenTheWorkflowIsUnderIt() {
+        let id = UUID()
+        let run = ChatWindowState.WorkflowsPage.run(workflowID: id, runID: UUID(), agentId: Agent.defaultId)
+        #expect(WorkflowRunPage.workflowIsUnder(path: [.workflow(id), run], workflowID: id))
+        #expect(WorkflowRunPage.workflowIsUnder(path: [.activity, .workflow(id), run], workflowID: id))
+        #expect(!WorkflowRunPage.workflowIsUnder(path: [.activity, run], workflowID: id), "Back reads Activity")
+        #expect(!WorkflowRunPage.workflowIsUnder(path: [run], workflowID: id))
+        #expect(!WorkflowRunPage.workflowIsUnder(path: [.workflow(UUID()), run], workflowID: id))
+        #expect(!WorkflowRunPage.workflowIsUnder(path: [], workflowID: id), "a chat tab's run page has no Back")
+
+        let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+        defer { window.cleanup() }
+        window.selectWorkflowsPage(.activity)
+        window.showWorkflowRun(workflowID: id, runID: UUID(), agentId: Agent.defaultId)
+        #expect(!WorkflowRunPage.workflowIsUnder(path: window.workflowsPath, workflowID: id))
+        window.selectWorkflowsPage(.workflow(id))
+        window.showWorkflowRun(workflowID: id, runID: UUID(), agentId: Agent.defaultId)
+        #expect(WorkflowRunPage.workflowIsUnder(path: window.workflowsPath, workflowID: id))
+    }
+
     @Test
     func startingADraft_fromNewWorkflow_backSkipsItsEmptiedPage() {
         let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)

@@ -274,16 +274,16 @@ struct WorkflowsSidebar: View {
                 ArchitectLauncher.resume(stored, in: windowState)
             }
         }
-        return destinationRow(draft.name, icon: "pencil.and.outline", isSelected: false, action: resume)
-            .assignedContextMenu {
-                Button(action: resume) { Label(L("Continue Editing"), systemImage: "pencil.and.outline") }
-                Divider()
-                Button(role: .destructive) {
-                    if let stored = drafts.libraryDrafts.first(where: { $0.id == draft.id }) { onDeleteDraft(stored) }
-                } label: {
-                    Label(L("Delete Draft…"), systemImage: "trash")
-                }
+        let delete = {
+            if let stored = drafts.libraryDrafts.first(where: { $0.id == draft.id }) { onDeleteDraft(stored) }
+        }
+        return WorkflowsSidebarDraftRow(name: draft.name, onOpen: resume, onDelete: delete) {
+            Button(action: resume) { Label(L("Continue Editing"), systemImage: "pencil.and.outline") }
+            Divider()
+            Button(role: .destructive, action: delete) {
+                Label(L("Delete Draft…"), systemImage: "trash")
             }
+        }
     }
 
     // MARK: Sort and reorder
@@ -575,6 +575,66 @@ struct WorkflowsSidebarWorkflowRow: View {
         .clipShape(RoundedRectangle(cornerRadius: cardTheme.radius.xlarge, style: .continuous))
         .settingsChrome(.overlay)
         .environment(\.theme, cardTheme)
+    }
+}
+
+/// A draft: click to keep editing it. On hover, the chat rows' ⋯ opens
+/// the same menu as a right-click. Not a `NavigatorLinkRow`: a menu
+/// inside that row's button would not get its own click.
+private struct WorkflowsSidebarDraftRow<Menu: View>: View {
+    @Environment(\.theme) private var theme
+    let name: String
+    let onOpen: () -> Void
+    let onDelete: () -> Void
+    @ViewBuilder let menu: () -> Menu
+    @State private var isHovered = false
+    @State private var containsFocus = false
+
+    private var showsMenu: Bool { isHovered || containsFocus }
+
+    var body: some View {
+        let control = theme.assignedMetric(SettingsButtonSize.extraSmall.assignment("height"), fallback: theme.space.s24)
+        return HStack(spacing: theme.space.s0) {
+            HStack(spacing: theme.space.s0) {
+                Image(systemName: "pencil.and.outline")
+                    .glyphSize(.footnote)
+                    .foregroundStyle(theme.text.secondary)
+                    .frame(width: NavigatorRowMetrics.iconColumn)
+                    .padding(.leading, NavigatorRowMetrics.leadingInset)
+                    .padding(.trailing, NavigatorRowMetrics.iconGap)
+                Text(verbatim: name)
+                    .textStyle(.label)
+                    .foregroundStyle(theme.text.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .help(Text(verbatim: name))
+            .navigatorKeyboardRow(activate: onOpen)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onOpen() }
+            .accessibilityAction(named: Text("Delete Draft", bundle: .module)) { onDelete() }
+            AssignedActionMenu(accessibilityLabel: L("More actions")) {
+                menu()
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .buttonStyle(SettingsIconButtonStyle(size: .extraSmall, role: .tertiary))
+            .frame(width: control, height: control)
+            .opacity(showsMenu ? 1 : 0)
+            .allowsHitTesting(showsMenu)
+            .padding(.leading, theme.space.s4)
+            .padding(.trailing, NavigatorRowMetrics.trailingInset)
+        }
+        .frame(height: NavigatorRowMetrics.rowHeight)
+        .sidebarRowChrome(isSelected: false, isHovered: isHovered, compactChatStyle: true)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
+        .onHover { isHovered = $0 }
+        .assignedContextMenu(chatMenu: true, menuItems: menu)
+        .environment(\.assignedMenuAppearance, .chatContext)
     }
 }
 

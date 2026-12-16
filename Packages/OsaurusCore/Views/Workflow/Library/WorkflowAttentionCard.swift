@@ -73,6 +73,10 @@ struct WorkflowAttentionActions {
         case .fix(let fix): fix.perform(over: NSApp.keyWindow) { runAgain(attention) }
         case .signInAgain, .setUp:
             if let workflow = installed.workflow(id: attention.workflowID) { setUp(workflow) }
+        case .replaceKey:
+            if let workflow = installed.workflow(id: attention.workflowID) {
+                WorkflowRunLauncher.openSetup(workflow, focus: .secrets, in: windowState)
+            }
         case .addKeys:
             WorkflowRunLauncher.openKeys(
                 agentId: WorkflowRunLauncher.runAgent(for: attention.workflowID, windowAgent: windowState.agentId))

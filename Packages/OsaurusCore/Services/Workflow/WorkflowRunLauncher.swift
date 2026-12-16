@@ -93,9 +93,27 @@ enum WorkflowRunLauncher {
         stagedPrefill.removeValue(forKey: workflowID)
     }
 
-    /// The setup wizard in Main window ▸ Workflows.
-    static func openSetup(_ workflow: InstalledWorkflow) {
-        ManagementStateManager.shared.pendingSetupSubject = .workflow(.setup(workflow))
+    /// The setup wizard in Main window ▸ Workflows, open on `focus` when it
+    /// has that step.
+    static func openSetup(_ workflow: InstalledWorkflow, focus: WorkflowSetupWizardView.Step? = nil) {
+        ManagementStateManager.shared.pendingSetupSubject = .workflow(setupSubject(workflow, focus: focus))
         AppDelegate.shared?.showManagementWindow(initialTab: .workflows)
+    }
+
+    /// The setup wizard over `windowState`'s Workflows, which picks it up
+    /// where it is; another surface switches to Workflows first.
+    static func openSetup(
+        _ workflow: InstalledWorkflow, focus: WorkflowSetupWizardView.Step?, in windowState: ChatWindowState
+    ) {
+        ManagementStateManager.shared.pendingSetupSubject = .workflow(setupSubject(workflow, focus: focus))
+        if windowState.mainSurface != .workflows || !windowState.showsWorkflowLibrary {
+            windowState.showWorkflowsHome()
+        }
+    }
+
+    static func setupSubject(_ workflow: InstalledWorkflow, focus: WorkflowSetupWizardView.Step?) -> WorkflowSetupSubject {
+        var subject = WorkflowSetupSubject.setup(workflow)
+        subject.focus = focus
+        return subject
     }
 }
