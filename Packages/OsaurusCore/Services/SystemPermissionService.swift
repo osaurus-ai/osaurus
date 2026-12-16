@@ -164,6 +164,8 @@ final class SystemPermissionService: NSObject, ObservableObject, CLLocationManag
     @Published private(set) var permissionStates: [SystemPermission: Bool] = [:]
 
     private var refreshTimer: Timer?
+    private var periodicRefreshClients = 0
+    private var appActivationObserver: NSObjectProtocol?
     private let kPermissionStatesKey = "SystemPermissionStates"
 
     override private init() {
@@ -331,15 +333,43 @@ final class SystemPermissionService: NSObject, ObservableObject, CLLocationManag
         }
     }
 
-    /// Start periodic refresh of permission states (useful when settings pane is open)
+    /// Re-read one permission's live state off the main actor and publish it.
+    /// Location and Automation keep their cached state: their live reads block
+    /// on locationd or run AppleScript.
+    func recheckPermission(_ permission: SystemPermission) async {
+        let granted = await Task.detached(priority: .userInitiated) {
+            Self.isGrantedOffMain(permission)
+        }.value
+        if let granted { setPermission(permission, isGranted: granted) }
+    }
+
+    /// Start periodic refresh of permission states (useful when settings pane is open).
+    ///
+    /// Reference-counted: every call must be balanced by `stopPeriodicRefresh()`.
+    /// Pages call these from `onAppear` / `onDisappear`, and on a page switch the
+    /// incoming page's `onAppear` can run before the outgoing page's
+    /// `onDisappear`.
     func startPeriodicRefresh(interval: TimeInterval = 2.0) {
-        stopPeriodicRefresh()
+        periodicRefreshClients += 1
+        refreshTimer?.invalidate()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             // Use DispatchQueue.main.async to avoid "Publishing changes from within view updates" warning
             DispatchQueue.main.async {
                 self?.refreshNonDisruptivePermissions()
             }
         }
+        if appActivationObserver == nil {
+            // Grants happen in System Settings; re-check the moment the user
+            // comes back instead of waiting for the next tick.
+            appActivationObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshNonDisruptivePermissions() }
+            }
+        }
+        refreshNonDisruptivePermissions()
     }
 
     /// Refresh only permissions that don't require launching apps or disrupting user flow
@@ -377,11 +407,20 @@ final class SystemPermissionService: NSObject, ObservableObject, CLLocationManag
         setPermission(permission, isGranted: isGranted)
     }
 
-    /// Stop periodic refresh
+    /// Stop periodic refresh. The timer keeps running while another caller
+    /// still holds a `startPeriodicRefresh()`.
     func stopPeriodicRefresh() {
+        periodicRefreshClients = max(0, periodicRefreshClients - 1)
+        guard periodicRefreshClients == 0 else { return }
         refreshTimer?.invalidate()
         refreshTimer = nil
+        if let appActivationObserver {
+            NotificationCenter.default.removeObserver(appActivationObserver)
+            self.appActivationObserver = nil
+        }
     }
+
+    var isPeriodicRefreshActive: Bool { refreshTimer != nil }
 
     // MARK: - Permission Requests
 
@@ -462,10 +501,17 @@ final class SystemPermissionService: NSObject, ObservableObject, CLLocationManag
     }
 
     private func requestAccessibilityPermission() {
-        // This will prompt the user if not already granted
+        // The prompt option adds Osaurus to the Accessibility list, but macOS
+        // only shows its alert while the app has no TCC entry yet. Once the
+        // entry exists (an earlier prompt, a toggle switched off, a previous
+        // build) the call is silent, so open the pane as well.
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         let options: NSDictionary = [promptKey: true]
-        _ = AXIsProcessTrustedWithOptions(options)
+        if AXIsProcessTrustedWithOptions(options) {
+            setPermission(.accessibility, isGranted: true)
+            return
+        }
+        openSystemSettings(for: .accessibility)
     }
 
     // MARK: - Contacts Permission
