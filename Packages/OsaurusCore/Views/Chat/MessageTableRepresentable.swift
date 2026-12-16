@@ -45,12 +45,17 @@ final class CenteredMessageScrollView: NSScrollView {
 
     private var workflowScrollbarEnabled: Bool?
 
+    /// The workflow scroller look is this view's own; the theme's Scroll Bars
+    /// choice applies otherwise.
+    var managesOwnScroller: Bool { workflowScrollbarEnabled == true }
+
     func configureWorkflowScrollbar(_ enabled: Bool) {
         guard workflowScrollbarEnabled != enabled else { return }
         workflowScrollbarEnabled = enabled
         scrollerStyle = enabled ? .overlay : NSScroller.preferredScrollerStyle
         verticalScroller?.controlSize = enabled ? .small : .regular
-        verticalScroller?.alphaValue = enabled ? 0.55 : 1
+        verticalScroller?.alphaValue = enabled ? ScrollBarStyleController.minimalAlpha : 1
+        if !enabled { ScrollBarStyleController.shared.style(self) }
     }
 
     /// Column width the thread renders at inside `availableWidth`.
@@ -225,6 +230,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
     let onDelete: ((UUID) -> Void)?
     let onSpeak: ((UUID) -> Void)?
     var onFollowUpTap: ((String) -> Void)? = nil
+    var suggestionTarget: SuggestionDraftTarget? = nil
     let onDeleteMessage: ((UUID) -> Void)?
 
     // Inline editing state
@@ -433,6 +439,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             onUserImagePreview: onUserImagePreview,
             onImagePreviewImage: onImagePreviewImage,
@@ -501,6 +508,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             onUserImagePreview: onUserImagePreview,
             onImagePreviewImage: onImagePreviewImage,

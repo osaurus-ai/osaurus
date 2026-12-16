@@ -119,7 +119,7 @@ struct SettingsSheetHeader: View {
                 if let accessory { accessory }
 
                 SettingsIconButton("xmark", help: "Close", size: .compact, action: onClose)
-                    .keyboardShortcut(.escape, modifiers: [])
+                    .keyboardShortcut(.cancelAction)
             }.catalogLayoutTarget("component.library.17.elements.layout.settingsSheetHeader.body.horizontalGap")
             .padding(.horizontal, theme.catalogLayoutMetric("component.library.17.elements.layout.settingsSheetHeader.body.paddingX", inheriting: theme.catalogMetric("padding", fallback: theme.settingsSheetInset))).catalogLayoutTarget("component.library.17.elements.layout.settingsSheetHeader.body.paddingX")
             .padding(.vertical, theme.catalogLayoutMetric("component.library.17.elements.layout.settingsSheetHeader.body.paddingY", inheriting: theme.catalogMetric("padding", fallback: theme.space.s12))).catalogLayoutTarget("component.library.17.elements.layout.settingsSheetHeader.body.paddingY")
@@ -179,6 +179,9 @@ struct SettingsSheetFooter: View {
     /// Inside a themed alert's card, which supplies the inset and surface;
     /// Return commits, as in every alert.
     var embedded = false
+    /// Standalone footers can own Cancel. In a SettingsSheet the header
+    /// owns Escape; secondary may be an unrelated action such as Reset.
+    var handlesEscape = true
 
     init(
         primary: Action? = nil,
@@ -242,7 +245,7 @@ struct SettingsSheetFooter: View {
                     }
                     .assignedSettingsButtonStyle(.secondary)
                     .disabled(!secondary.isEnabled || secondary.isLoading)
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(handlesEscape && !secondary.isDestructive ? .cancelAction : nil)
                 }
 
                 if let primary {
@@ -257,11 +260,12 @@ struct SettingsSheetFooter: View {
                         }.catalogLayoutTarget("component.library.17.elements.layout.settingsSheetFooter.body.horizontalGap4")
                     }
                     .disabled(!primary.isEnabled || primary.isLoading)
-                    .keyboardShortcut(.return, modifiers: embedded ? [] : .command)
+                    .allowsWindowActivationEvents(false)
                     if primary.isDestructive {
                         button.assignedSettingsButtonStyle(.destructive)
                     } else {
                         button.assignedSettingsButtonStyle(.primary)
+                            .keyboardShortcut(.return, modifiers: embedded ? [] : .command)
                     }
                 }
             }.catalogLayoutTarget("component.library.17.elements.layout.settingsSheetFooter.body.horizontalGap")
@@ -270,7 +274,7 @@ struct SettingsSheetFooter: View {
             .padding(.bottom, embedded ? theme.space.s0 : theme.catalogLayoutMetric("component.library.17.elements.layout.settingsSheetFooter.body.paddingY2", inheriting: theme.catalogMetric("padding", fallback: theme.space.s16)))
             .background(embedded ? Color.clear : theme.surface.subtle)
         }
-        .background(InspectorAssignedSheetCommit(action: primary?.handler,
+        .background(InspectorAssignedSheetCommit(action: primary?.isDestructive == true ? nil : primary?.handler,
             isEnabled: baseComponentEnabled && primary?.isEnabled == true && primary?.isLoading == false))
     }
 }
@@ -356,6 +360,12 @@ struct SettingsSheet<Content: View>: View {
         return header
     }
 
+    private var footer: SettingsSheetFooter {
+        var footer = SettingsSheetFooter(primary: primary, secondary: secondary, hint: hint, warning: warning)
+        footer.handlesEscape = false
+        return footer
+    }
+
     @State private var presenter = SheetPresenter()
     @State private var headerHeight: CGFloat = 0
     @State private var footerHeight: CGFloat = 0
@@ -387,7 +397,7 @@ struct SettingsSheet<Content: View>: View {
             .fixedSize(horizontal: false, vertical: maxBodyHeight == nil)
 
             if primary != nil || secondary != nil {
-                SettingsSheetFooter(primary: primary, secondary: secondary, hint: hint, warning: warning)
+                footer
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
             }
         }

@@ -101,6 +101,19 @@ struct ManagementBadgeStoreTests {
         #expect(RemoteProviderManager.isUserFacing(providerType: .anthropic, discoveredModels: []))
     }
 
+    @Test("Skills badge counts the Installed tab's items: a pack is one item")
+    func skillsBadgeCountsPacksOnce() {
+        let pack = "github:anthropics/claude-plugins-official/coderabbit"
+        let commandsOnlyPack = "github:anthropics/claude-plugins-official/commit-commands"
+        #expect(
+            ManagementBadgeStore.skillsBadgeCount(
+                skillPluginIds: [nil, nil, "osaurus.native-plugin", pack, pack, pack],
+                otherPackPluginIds: [pack, commandsOnlyPack, nil]
+            ) == 5
+        )
+        #expect(ManagementBadgeStore.skillsBadgeCount(skillPluginIds: [], otherPackPluginIds: []) == 0)
+    }
+
     @Test("background-resolved tabs are the ones carried between recomputes")
     func backgroundResolvedTabs() {
         #expect(

@@ -92,6 +92,32 @@ struct OsaurusRouterProviderTests {
         )
     }
 
+    /// The router's `display_name` is the picker name; a blank one falls back
+    /// to the id like a router that predates the field.
+    @Test func routerModelDisplayName_prefersRouterName() throws {
+        let data = Data(
+            """
+            {"data":[
+              {"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","provider":"anthropic","context_length":1000000,"input_micro_per_mtok":"4600000","output_micro_per_mtok":"23000000","input_display":"$4.60/M","output_display":"$23.00/M","stale":false},
+              {"id":"bare-model","display_name":"  ","provider":"venice","context_length":8192,"input_micro_per_mtok":"1","output_micro_per_mtok":"1","input_display":"","output_display":"","stale":false}
+            ]}
+            """.utf8
+        )
+        let discovery = try RemoteProviderService.decodeOsaurusRouterModelsDiscovery(data: data)
+        let item = { (id: String) in
+            ModelPickerItem.fromOsaurusRouterModel(
+                prefixedId: "osaurus/\(id)",
+                providerName: "Osaurus",
+                providerId: UUID(),
+                metadata: discovery.catalog[id]!
+            )
+        }
+        #expect(discovery.catalog["claude-opus-5-5"]?.displayName == "Claude Opus 5.5")
+        #expect(item("claude-opus-5-5").displayName == "Claude Opus 5.5")
+        #expect(item("claude-opus-5-5").id == "osaurus/claude-opus-5-5")
+        #expect(item("bare-model").displayName == "bare-model")
+    }
+
     @Test func routerModelContextLength_formatsCompactly() {
         #expect(OsaurusRouterModel.formatContextLength(131072) == "131K")
         #expect(OsaurusRouterModel.formatContextLength(8000) == "8K")

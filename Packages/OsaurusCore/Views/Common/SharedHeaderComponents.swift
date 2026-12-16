@@ -186,6 +186,7 @@ final class AgentPickerKeyboardController: ObservableObject {
     @Published var highlightedIndex: Int?
 
     private var monitor: Any?
+    private weak var owner: NSWindow?
     private var itemCount: Int = 0
     private var onActivate: ((Int) -> Void)?
     private var onDismiss: (() -> Void)?
@@ -199,11 +200,13 @@ final class AgentPickerKeyboardController: ObservableObject {
     /// Begin monitoring keys for an open popover. Safe to call repeatedly; the
     /// monitor is installed once and the callbacks/count are refreshed.
     func start(
+        in window: NSWindow,
         itemCount: Int,
         initialIndex: Int?,
         onActivate: @escaping (Int) -> Void,
         onDismiss: @escaping () -> Void
     ) {
+        owner = window
         self.itemCount = itemCount
         // Start with nothing highlighted so the selected row isn't bordered on
         // open; remember where to resume arrow-key navigation from.
@@ -214,7 +217,7 @@ final class AgentPickerKeyboardController: ObservableObject {
 
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self else { return event }
+            guard let self, event.belongsToPicker(in: self.owner) else { return event }
             switch event.keyCode {
             case 125:  // down arrow
                 self.move(by: 1)
@@ -223,6 +226,7 @@ final class AgentPickerKeyboardController: ObservableObject {
                 self.move(by: -1)
                 return nil
             case 36, 76:  // return / numpad enter
+                if event.isARepeat { return nil }
                 // Activate the highlighted row, or — if the user hasn't arrowed
                 // yet — the current selection (so open + Enter confirms it).
                 if let index = self.highlightedIndex ?? self.pendingStartIndex {
@@ -231,7 +235,7 @@ final class AgentPickerKeyboardController: ObservableObject {
                 }
                 return event
             case 53:  // escape
-                self.onDismiss?()
+                if !event.isARepeat { self.onDismiss?() }
                 return nil
             default:
                 return event

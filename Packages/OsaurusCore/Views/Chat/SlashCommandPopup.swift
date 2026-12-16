@@ -185,14 +185,19 @@ struct WorkflowCommandPicker: View {
             .onChange(of: commands.map(\.id)) { _, _ in
                 selectedIndex = min(selectedIndex, max(0, commands.count - 1))
             }
-            .onMoveCommand { direction in
-                guard !commands.isEmpty else { return }
-                if direction == .down { selectedIndex = (selectedIndex + 1) % commands.count }
-                else if direction == .up { selectedIndex = (selectedIndex - 1 + commands.count) % commands.count }
+            .onKeyPress(keys: [.upArrow, .downArrow, .home, .end]) { press in
+                guard focused, press.isUnmodified, !commands.isEmpty else { return .ignored }
+                switch press.key {
+                case .home: selectedIndex = 0
+                case .end: selectedIndex = commands.count - 1
+                case .downArrow: selectedIndex = (selectedIndex + 1) % commands.count
+                default: selectedIndex = (selectedIndex - 1 + commands.count) % commands.count
+                }
+                return .handled
             }
-            .onKeyPress(.return) {
-                guard commands.indices.contains(selectedIndex) else { return .ignored }
-                onSelect(commands[selectedIndex].id)
+            .onKeyPress(keys: [.return, .space]) { press in
+                guard focused, press.isUnmodified, commands.indices.contains(selectedIndex) else { return .ignored }
+                if press.phase == .down { onSelect(commands[selectedIndex].id) }
                 return .handled
             }
     }

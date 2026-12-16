@@ -81,7 +81,7 @@ struct ClaudePluginDetailView: View {
 
             externalLinksSection
         }
-        .settingsBackDestination("Plugins") { onBack() }
+        .settingsBackDestination("Skills") { onBack() }
         .onAppear { loadChangelogIfNeeded() }
         .themedAlert(
             L("Error"),
@@ -90,11 +90,11 @@ struct ClaudePluginDetailView: View {
             primaryButton: .primary("OK") {}
         )
         .themedAlert(
-            L("Uninstall Plugin"),
+            L("Remove Pack"),
             isPresented: $showDeleteConfirm,
             message:
-                L("Are you sure you want to uninstall \"\(plugin.displayName)\"? This action cannot be undone."),
-            primaryButton: .destructive(L("Uninstall")) {
+                L("Remove \"\(plugin.displayName)\"? Every skill, command, and connection it added is removed too."),
+            primaryButton: .destructive(L("Remove")) {
                 guard let onUninstall else { return }
                 Task {
                     do {
@@ -119,7 +119,7 @@ struct ClaudePluginDetailView: View {
                 Button(role: .destructive) {
                     showDeleteConfirm = true
                 } label: {
-                    Text("Uninstall", bundle: .module)
+                    Text("Remove", bundle: .module)
                 }
             }
         } else {
@@ -178,8 +178,8 @@ struct ClaudePluginDetailView: View {
                 heroStatBadge(
                     icon: "shippingbox.fill",
                     text: plugin.totalCount == 1
-                        ? L("1 artifact")
-                        : L("\(plugin.totalCount) artifacts"),
+                        ? L("1 item")
+                        : L("\(plugin.totalCount) items"),
                     color: theme.action.primary.default.background
                 )
             }
@@ -211,8 +211,8 @@ struct ClaudePluginDetailView: View {
                 let fieldCount = snapshot?.userConfigSpec.count ?? 0
                 Text(
                     fieldCount == 1
-                        ? L("This plugin declared an option you can configure (1 field).")
-                        : L("This plugin declared options you can configure (\(fieldCount) fields).")
+                        ? L("This pack has 1 setting to fill in.")
+                        : L("This pack has \(fieldCount) settings to fill in.")
                 )
                 .textStyle(.caption)
                 .foregroundColor(theme.text.secondary)
@@ -320,7 +320,7 @@ struct ClaudePluginDetailView: View {
         }
 
         return messages.isEmpty
-            ? ["Declared components differ from imported artifacts."]
+            ? ["Some of what this pack lists was not added."]
             : messages
     }
 
@@ -353,7 +353,7 @@ struct ClaudePluginDetailView: View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
             sectionHeader(title: "Components")
             if plugin.totalCount == 0 {
-                Text("No artifacts installed for this plugin.", bundle: .module)
+                Text("Nothing from this pack is installed.", bundle: .module)
                     .font(SettingsFont.caption)
                     .foregroundColor(theme.text.secondary)
             } else {
@@ -429,7 +429,12 @@ struct ClaudePluginDetailView: View {
     @ViewBuilder
     private func groupEmptyPlaceholder(kind: ClaudePluginArtifactKind) -> some View {
         let message: String = {
-            let declared = plugin.declaredCount(for: kind)
+            let declared = plugin.missingDeclaredCounts[kind]
+            if kind == .schedule, declared == 0, plugin.agentCount > 0 {
+                return plugin.agentCount == 1
+                    ? L("No scheduled tasks. Its agent is on the Agents page.")
+                    : L("No scheduled tasks. Its \(plugin.agentCount) agents are on the Agents page.")
+            }
             if declared > 0 {
                 switch kind {
                 case .skill:
@@ -443,10 +448,10 @@ struct ClaudePluginDetailView: View {
                 }
             } else {
                 switch kind {
-                case .skill: return L("No skills shipped with this plugin.")
-                case .schedule: return L("No schedules shipped with this plugin.")
-                case .command: return L("No slash commands shipped with this plugin.")
-                case .mcp: return L("No MCP providers shipped with this plugin.")
+                case .skill: return L("This pack has no skills.")
+                case .schedule: return L("This pack has no scheduled tasks.")
+                case .command: return L("This pack has no chat commands.")
+                case .mcp: return L("This pack has no connections.")
                 }
             }
         }()
@@ -566,7 +571,7 @@ struct ClaudePluginDetailView: View {
                 Text("Some components are not honored yet", bundle: .module)
             } description: {
                 Text(
-                    "This plugin declared: \(parts.joined(separator: ", ")). Osaurus stores the metadata but does not yet execute these surfaces.",
+                    "This pack also lists \(parts.joined(separator: ", ")), which Osaurus does not run.",
                     bundle: .module
                 )
                 .foregroundColor(theme.text.secondary)

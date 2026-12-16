@@ -431,6 +431,9 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
         .init(key: "clarify_enabled", summary: "Ask the user a clarifying question when a request is ambiguous."),
         .init(key: "artifacts_enabled", summary: "Share files and documents it makes with the user."),
         .init(key: "redaction_tools_enabled", summary: "Detect and redact personal information (PII) in files."),
+        .init(
+            key: "skills_enabled",
+            summary: "Keep its most-used skills (know-how for documents, spreadsheets, slides, and more) listed up front, and suggest new ones from the skill catalog."),
     ]
 
     static var capabilityKeys: [String] { capabilities.map(\.key) + ["apple_apps"] }

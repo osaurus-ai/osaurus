@@ -15,6 +15,7 @@
 //                      `~/.osaurus/quarantine/`, never deleted) and recreate an
 //                      empty store so the feature works again. Memory also
 //                      rebuilds its Vectura index from the fresh (empty) DB.
+//                      Never sync (`Store.offersReset`).
 //
 
 import Foundation
@@ -81,6 +82,11 @@ public actor StorageRecoveryService {
             }
         }
 
+        /// Sync is never reset from here: its open errors are a lost or replaced
+        /// key, a newer build's data or a move to a new key, and a reset deletes
+        /// its Keychain items and every database waiting for its recovery phrase.
+        public var offersReset: Bool { self != .sync }
+
         /// Map an on-disk database path back to its canonical store, if it is
         /// one of the core stores (plugin/agent DBs return nil).
         public static func store(forPath path: String) -> Store? {
@@ -131,11 +137,15 @@ public actor StorageRecoveryService {
             log.info("recovery: \(store.rawValue, privacy: .public) reopened")
             return true
         } catch {
-            PersistenceHealth.shared.recordDatabaseOpenFailure(
-                subsystem: store.rawValue,
-                error: error,
-                path: store.path
-            )
+            // SyncService.open records its own issue, which keeps Reset away from
+            // a database a newer build opened; recording this one over it wouldn't.
+            if store != .sync {
+                PersistenceHealth.shared.recordDatabaseOpenFailure(
+                    subsystem: store.rawValue,
+                    error: error,
+                    path: store.path
+                )
+            }
             log.error(
                 "recovery: \(store.rawValue, privacy: .public) retry failed: \(error.localizedDescription, privacy: .public)"
             )
@@ -150,7 +160,10 @@ public actor StorageRecoveryService {
     /// `~/.osaurus/quarantine/`. Returns the quarantine destination, if any.
     @discardableResult
     public func resetStore(_ store: Store) async -> URL? {
-        if store == .sync { return await resetSync() }
+        guard store.offersReset else {
+            log.error("recovery: \(store.rawValue, privacy: .public) is never reset")
+            return nil
+        }
         let path = store.path
 
         // Park concurrent opens and close every live handle before we move
@@ -185,25 +198,5 @@ public actor StorageRecoveryService {
 
         log.info("recovery: \(store.rawValue, privacy: .public) reset (quarantined)")
         return destination
-    }
-
-    /// Sync keeps a data directory and Keychain items, not one database file,
-    /// so its reset goes through `SyncService`.
-    private func resetSync() async -> URL? {
-        do {
-            let destination = try await SyncService.shared.resetLocalData()
-            PersistenceHealth.shared.clearStoreIssue(store: Store.sync.rawValue)
-            log.info("recovery: sync reset")
-            return destination
-        } catch {
-            PersistenceHealth.shared.recordStoreIssue(
-                store: Store.sync.rawValue,
-                kind: (error as? SyncError)?.storageIssueKind ?? StorageOpenIssueKind.classify(error),
-                message: error.syncUserMessage,
-                path: Store.sync.path
-            )
-            log.error("recovery: sync reset failed: \(error.syncLogDetail, privacy: .public)")
-            return nil
-        }
     }
 }

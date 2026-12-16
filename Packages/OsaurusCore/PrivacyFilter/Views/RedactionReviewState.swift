@@ -46,6 +46,7 @@ final class RedactionReviewState: ObservableObject, Identifiable {
     /// fire both a button action and a sheet dismissal in quick
     /// succession.
     var onResolve: ((PrivacyReviewOutcome) -> Void)?
+    /// Published so a review cancelled elsewhere (Stop, run ending, phone answer) closes this sheet.
     @Published private(set) var resolved = false
 
     init(detections: [DetectedEntity], sessionId: String, providerName: String? = nil) {

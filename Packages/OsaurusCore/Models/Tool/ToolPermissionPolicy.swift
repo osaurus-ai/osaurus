@@ -322,6 +322,14 @@ protocol ArgumentAwarePerCallApprovalTool {
     func requiresApprovalEveryCall(argumentsJSON: String) -> Bool
 }
 
+/// A tool whose approval card shows facts it looks up from the arguments
+/// (as a JSON object) instead of the arguments the model wrote, so the person
+/// approves what will actually happen. Must be side-effect free: it runs
+/// before approval. Nil falls back to the arguments.
+protocol ApprovalFactsTool {
+    func approvalFacts(argumentsJSON: String) async -> String?
+}
+
 /// Covered by a grant given to this tool by name (task lease, Always Allow,
 /// an agent's own policy), never by a blanket switch (Auto-Allow All Tool
 /// Calls, an agent's Never Ask).

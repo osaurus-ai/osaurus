@@ -474,10 +474,16 @@ enum ConfigPlanner {
                 section.contextLengthCap, 2_048...4_194_304, "chat.context_length_cap", &issues)
         }
         if let section = document.app, case .value(let text) = section.hotkey,
-            case .failure(let error) = HotkeyText.parse(text),
             text != ConfigExporter.currentHotkeyText()
         {
-            issues.append("app.hotkey: \(error.message)")
+            switch HotkeyText.parse(text) {
+            case .failure(let error):
+                issues.append("app.hotkey: \(error.message)")
+            case .success(let key):
+                if !key.canAssign(alongside: TranscriptionConfigurationStore.load().hotkey) {
+                    issues.append("app.hotkey: reserved shortcut or already assigned to dictation")
+                }
+            }
         }
 
         if let agents = document.agents {
@@ -1380,8 +1386,8 @@ enum ConfigPlanner {
         case .null:
             if agent.skillNames != nil { changes.append("skills: every installed skill") }
         case .value(let names):
-            let desired = Set(names.map { Skill.agentSkillsSlug(for: $0) })
-            let current = agent.skillNames.map { Set($0.map { Skill.agentSkillsSlug(for: $0) }) }
+            let desired = Set(names.map { SkillScope.allowListKey(for: $0) })
+            let current = agent.skillNames.map { Set($0.map { SkillScope.allowListKey(for: $0) }) }
             if current != desired {
                 changes.append("skills: \(names.isEmpty ? "none" : names.joined(separator: ", "))")
             }
@@ -1716,6 +1722,9 @@ enum ConfigPlanner {
         diff(
             "artifacts_enabled", desired: caps.artifactsEnabled,
             current: agent.settings.artifactsEnabled, into: &changes)
+        diff(
+            "skills_enabled", desired: caps.skillsEnabled,
+            current: agent.settings.skillsEnabled, into: &changes)
         diff(
             "code_mode_enabled", desired: caps.codeModeEnabled,
             current: agent.codeModeOn, into: &changes)

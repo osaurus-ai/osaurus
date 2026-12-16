@@ -10,7 +10,7 @@ versions listed.
 
 ## Licenses used
 
-- Apache License 2.0: 303 components
+- Apache License 2.0: 304 components
 - MIT License: 86 components
 - ISC License: 23 components
 - Unicode License v3: 20 components
@@ -4602,7 +4602,7 @@ limitations under the License.
 
 Used by:
 
-- [ecdsa 0.17.0](https://github.com/RustCrypto/signatures)
+- [ecdsa 0.17.1](https://github.com/RustCrypto/signatures)
 - [ed25519 3.0.0](https://github.com/RustCrypto/signatures)
 - [rfc6979 0.6.0](https://github.com/RustCrypto/signatures)
 
@@ -7250,7 +7250,7 @@ Used by:
 - [ctr 0.9.2](https://github.com/RustCrypto/block-modes)
 - [der 0.8.2](https://github.com/RustCrypto/formats)
 - [digest 0.11.3](https://github.com/RustCrypto/traits)
-- [elliptic-curve 0.14.1](https://github.com/RustCrypto/traits)
+- [elliptic-curve 0.14.3](https://github.com/RustCrypto/traits)
 - [ghash 0.5.1](https://github.com/RustCrypto/universal-hashes)
 - [hmac 0.13.0](https://github.com/RustCrypto/MACs)
 - [hybrid-array 0.4.15](https://github.com/RustCrypto/hybrid-array)
@@ -7269,6 +7269,7 @@ Used by:
 - [sha2 0.11.1](https://github.com/RustCrypto/hashes)
 - [sha3 0.11.0](https://github.com/RustCrypto/hashes)
 - [signature 3.0.0](https://github.com/RustCrypto/traits)
+- [spake2 0.5.0-pre.0](https://github.com/RustCrypto/PAKEs)
 - [spki 0.8.1](https://github.com/RustCrypto/formats)
 - [universal-hash 0.5.1](https://github.com/RustCrypto/traits)
 - [universal-hash 0.6.1](https://github.com/RustCrypto/traits)

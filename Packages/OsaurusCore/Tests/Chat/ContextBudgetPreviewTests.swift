@@ -42,6 +42,7 @@ struct ContextBudgetPreviewTests {
         manualToolNames: [String]? = nil,
         autonomous: Bool = false,
         computerUseEnabled: Bool = false,
+        skillsEnabled: Bool = false,
         body: @MainActor @Sendable (UUID) async -> Void
     ) async {
         await SandboxTestLock.runWithStoragePaths {
@@ -82,6 +83,7 @@ struct ContextBudgetPreviewTests {
 
             var settings = AgentSettings.defaultDisabled
             settings.computerUseEnabled = computerUseEnabled
+            settings.skillsEnabled = skillsEnabled
             let agent = Agent(
                 name: "PreviewTestAgent-\(UUID().uuidString.prefix(6))",
                 systemPrompt: "Test identity",
@@ -142,9 +144,27 @@ struct ContextBudgetPreviewTests {
 
     /// Auto mode keeps the identity prompt lean while exposing the complete
     /// lifecycle schema needed for a multi-step turn.
+    /// Skills off keeps the prompt as it was before the switch: no skill list
+    /// for an agent without dynamic tools.
+    @Test("preview: tools on (auto) with Skills off lists no skills")
+    func toolsOn_auto_skillsOff_listsNoSkills() async {
+        await withAgent(toolSelectionMode: .auto) { agentId in
+            await SkillManager.shared.refresh()
+            let preview = SystemPromptComposer.composePreviewContext(
+                agentId: agentId,
+                executionMode: .none
+            )
+            #expect(sectionIds(preview) == ["platform", "persona"])
+            #expect(preview.tools.contains { $0.function.name == SkillAddTool.toolName } == false)
+        }
+    }
+
     @Test("preview: tools on (auto) keeps lean identity and complete lifecycle schema")
     func toolsOn_auto_keepsLeanIdentityAndCompactGateway() async {
-        await withAgent(toolSelectionMode: .auto) { agentId in
+        await withAgent(toolSelectionMode: .auto, skillsEnabled: true) { agentId in
+            // Other suites leave `SkillManager.shared` loaded from their own
+            // roots; load this root's skills (the bundled built-ins).
+            await SkillManager.shared.refresh()
             let preview = SystemPromptComposer.composePreviewContext(
                 agentId: agentId,
                 executionMode: .none
@@ -152,7 +172,14 @@ struct ContextBudgetPreviewTests {
             let ids = sectionIds(preview)
             #expect(ids.contains("platform"))
             #expect(ids.contains("persona"))
-            #expect(ids == ["platform", "persona"])
+            // With Skills on, an agent with no dynamic tools still lists its
+            // skills, briefly.
+            #expect(ids == ["platform", "persona", "enabledManifest"])
+            let manifest = preview.manifest.sections.first { $0.id == "enabledManifest" }?.content ?? ""
+            let skillLines = manifest.split(separator: "\n").filter { $0.hasPrefix("  skill/") }
+            #expect(!skillLines.isEmpty)
+            #expect(skillLines.count <= SystemPromptTemplates.leanManifestSkillCap)
+            #expect(!manifest.contains("tool/"))
             // No model-family hint without a model id, no skills configured.
             #expect(ids.contains("modelFamilyGuidance") == false)
             #expect(ids.contains("skills") == false)

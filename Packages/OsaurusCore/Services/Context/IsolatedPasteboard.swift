@@ -43,6 +43,8 @@ protocol PasteboardReading {
     func string(forType type: NSPasteboard.PasteboardType) -> String?
     /// Raw bytes for `type` from the first item that carries it.
     func data(forType type: NSPasteboard.PasteboardType) -> Data?
+    /// File URLs from every pasteboard item, in item order.
+    func fileURLs() -> [URL]
 }
 
 /// One private connection to a named pasteboard. NOT thread-safe itself:
@@ -106,5 +108,41 @@ final class IsolatedPasteboard: PasteboardReading, @unchecked Sendable {
             return data as Data
         }
         return nil
+    }
+
+    func fileURLs() -> [URL] {
+        var count = 0
+        guard PasteboardGetItemCount(ref, &count) == noErr, count > 0 else { return [] }
+
+        let fileURLFlavor = NSPasteboard.PasteboardType.fileURL.rawValue
+        var result: [URL] = []
+        var seen = Set<URL>()
+
+        // Finder writes one item per selected file. Enumerate the Pasteboard
+        // Manager items directly; never ask AppKit to convert pasteboard
+        // objects, which is the path that previously raced in production.
+        for index in 1 ... count {
+            var item: PasteboardItemID?
+            guard PasteboardGetItemIdentifier(ref, index, &item) == noErr, let item else { continue }
+            var flavors: CFArray?
+            guard PasteboardCopyItemFlavors(ref, item, &flavors) == noErr, let flavors else { continue }
+
+            for flavorIndex in 0 ..< CFArrayGetCount(flavors) {
+                guard let value = CFArrayGetValueAtIndex(flavors, flavorIndex) else { continue }
+                let flavor = Unmanaged<CFString>.fromOpaque(value).takeUnretainedValue() as String
+                guard flavor == fileURLFlavor else { continue }
+
+                var data: CFData?
+                guard PasteboardCopyItemFlavorData(ref, item, flavor as CFString, &data) == noErr,
+                    let data,
+                    let url = URL(dataRepresentation: data as Data, relativeTo: nil) ??
+                        (String(data: data as Data, encoding: .utf8).flatMap(URL.init(string:))),
+                    url.isFileURL
+                else { continue }
+                if seen.insert(url).inserted { result.append(url) }
+                break
+            }
+        }
+        return result
     }
 }

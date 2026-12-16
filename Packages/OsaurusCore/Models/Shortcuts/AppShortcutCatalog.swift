@@ -291,11 +291,13 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
 public struct KeyboardShortcutReference: Identifiable, Sendable {
     public enum Section: String, CaseIterable, Sendable {
         case messageField
+        case navigation
         case tabs
 
         public var title: String {
             switch self {
             case .messageField: LCached("Message Field")
+            case .navigation: LCached("Keyboard Navigation")
             case .tabs: AppShortcut.Category.tabs.title
             }
         }
@@ -317,7 +319,12 @@ public struct KeyboardShortcutReference: Identifiable, Sendable {
             .init(id: "files", section: .messageField, title: LCached("Mention a File"), keys: "@"),
             .init(
                 id: "escape", section: .messageField,
-                title: LCached("Close a Menu, Prompt or Panel, Then the Window"), keys: "⎋"),
+                title: LCached("Dismiss the Current Interaction or Stop the Run"), keys: "⎋"),
+            .init(id: "focus", section: .navigation, title: LCached("Move Between Controls"), keys: "⇥ / ⇧⇥"),
+            .init(id: "rows", section: .navigation, title: LCached("Move Between Sidebar Rows"), keys: "↑ ↓"),
+            .init(id: "groups", section: .navigation, title: LCached("Collapse or Expand a Group"), keys: "← →"),
+            .init(id: "open", section: .navigation, title: LCached("Open the Focused Row"), keys: "↩"),
+            .init(id: "select", section: .navigation, title: LCached("Toggle Chat Selection"), keys: "␣"),
             .init(id: "closeTab", section: .tabs, title: LCached("Close Tab"), keys: "⌘W"),
         ]
     }

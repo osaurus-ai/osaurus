@@ -282,7 +282,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound])
+        // This delegate runs for foreground delivery. The app may have
+        // activated between submitting a tool notification and delivery.
+        let category = notification.request.content.categoryIdentifier
+        switch DesktopNotificationChannel.Category(rawValue: category) {
+        case .tool, .toolForConversation: completionHandler([])
+        default: completionHandler([.banner, .sound])
+        }
     }
 
     nonisolated func userNotificationCenter(

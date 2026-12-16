@@ -21,8 +21,8 @@ Canonical reference for all Osaurus features, their status, and documentation.
 | MCP Server                       | Stable    | Guide: guide-mcp.md           | Networking/OsaurusServer.swift, Services/MCP/ExternalMCPToolPolicy.swift, CLI MCPCommand.swift |
 | Structured Document IO           | Foundation | -                            | Services/Documents/, Models/Documents/, Managers/Documents/DocumentAdaptersBootstrap.swift |
 | Tools & Plugins                  | Deprecated | -                            | Tools/, Managers/Plugin/PluginManager.swift, Services/Plugin/PluginHostAPI.swift, Storage/PluginDatabase.swift, Models/Plugin/PluginHTTP.swift, Views/Plugin/PluginConfigView.swift |
-| Skills                           | Stable    | SKILLS.md                     | Managers/SkillManager.swift, Views/Skill/SkillsView.swift, Services/Skill/SkillSearchService.swift |
-| Claude Plugin Import             | Stable    | CLAUDE_PLUGINS.md             | Services/GitHubSkillService.swift, Services/Skill/ClaudePluginInstaller.swift, Services/Skill/ClaudePluginManifestStore.swift, Services/Skill/ClaudePluginVariableExpander.swift, Services/Plugin/InstalledClaudePluginsAggregator.swift, Views/Plugin/GitHubImportSheet.swift, Views/Plugin/ClaudePluginCard.swift, Views/Plugin/ClaudePluginDetailView.swift, Views/Plugin/ClaudePluginUserConfigSheet.swift |
+| Skills                           | Stable    | SKILLS.md                     | Managers/SkillManager.swift, Views/Skill/SkillsView.swift, Services/Skill/SkillSearchService.swift, Services/Skill/SkillCatalogService.swift, Models/Agent/SkillAllowList.swift, Tools/SkillAddTool.swift, BuiltInSkills/ |
+| Claude Plugin Import             | Stable    | CLAUDE_PLUGINS.md             | Services/GitHubSkillService.swift, Services/Skill/ClaudePluginInstaller.swift, Services/Skill/ClaudePluginManifestStore.swift, Services/Skill/ClaudePluginVariableExpander.swift, Services/Plugin/InstalledClaudePluginsAggregator.swift, Views/Plugin/ClaudePluginDetailView.swift, Views/Plugin/ClaudePluginUserConfigSheet.swift |
 | Methods                          | Stable    | SKILLS.md                     | Models/Method/Method.swift, Services/Method/MethodService.swift, Services/Method/MethodSearchService.swift, Storage/MethodDatabase.swift |
 | Context Management               | Stable    | SKILLS.md                     | Services/Context/CapabilitySearch.swift, Tools/CapabilityTools.swift, Services/Tool/ToolSearchService.swift, Services/Tool/ToolIndexService.swift |
 | Memory                           | Stable    | MEMORY.md                     | Services/Memory/MemoryService.swift, Services/Memory/MemorySearchService.swift, Services/Memory/MemoryContextAssembler.swift |
@@ -121,6 +121,7 @@ Canonical reference for all Osaurus features, their status, and documentation.
 │  ├── Skills                                                              │
 │  │   ├── SkillManager (Skill CRUD and loading)                           │
 │  │   ├── SkillSearchService (RAG-based skill search)                     │
+│  │   ├── SkillCatalogService (GitHub catalog, add/update by commit)      │
 │  │   ├── GitHubSkillService (Plugin discovery + marketplace parsing)     │
 │  │   └── ClaudePluginInstaller (Full Claude plugin install/uninstall)    │
 │  ├── Methods                                                             │
@@ -875,6 +876,15 @@ Write plugin scripts beside `plugin.json` before registration; the registrar pac
 - **Source filter rail** — chip-style filter above the list, auto-hidden when a single source is present
 - **Conversation grouping** — plugins that pass `session_id` (e.g. Telegram chat id) reattach to the same session on subsequent dispatches instead of creating a new row each time
 
+**Keyboard navigation and cancellation**
+
+- **Escape** cancels one interaction in the active window. For example, if Find is open while a reply streams, the first press dismisses Find and the next stops the reply. With nothing to cancel, the chat stays open and the draft stays intact.
+- **⌘.** (Command-period) stops the visible chat or workflow run. **⌘[** goes back and **⌘W** closes a tab or window. Closing does not guarantee that work stops.
+- **⌘L** focuses the message field. **Shift-Tab** moves to the last visible follow-up suggestion. Use **↑/↓** to choose a question and **Return** or **Space** to append it to the draft. Clicking a suggestion also inserts it without sending. **⌘Z** undoes the insertion; a separate **Return** in the message field sends it.
+- **Tab** and **Shift-Tab** move between controls. In sidebars, **↑/↓** move focus, **Home/End** jump to the first or last row, and **Return** opens the focused row. **←/→** collapse or expand groups. In the tab strip, **←/→** move focus between tabs.
+
+Open **Help → Keyboard Shortcuts** (⌘/) for the shortcut list, or see the [Chat guide](../Packages/OsaurusCore/Resources/Guide/guide-chat.md#keyboard-shortcuts).
+
 ---
 
 ### Tools & Plugins
@@ -918,27 +928,35 @@ Native plugins are no longer supported for new development; the `osaurus tools` 
 
 ### Skills
 
-**Purpose:** Import and manage reusable AI capabilities following the Agent Skills specification.
+**Purpose:** Find, add, and manage reusable AI capabilities following the Agent Skills specification, and give agents precise, scoped access to them.
 
 **Components:**
 
-- `Managers/SkillManager.swift` — Skill CRUD, persistence, and loading
+- `Managers/SkillManager.swift` — Skill CRUD, persistence, loading, full-instruction assembly with `file/` ids
+- `Models/Agent/Skill.swift`, `Models/Agent/SkillStore.swift` — Skill model (lossless frontmatter) and on-disk packages
+- `Models/Agent/SkillAllowList.swift` — `SkillScope`: one rule for listing, search, load, files and slash commands; qualified names; `pack:` / `collection:` groups; chooser edits
+- `Models/Agent/SkillUsageStore.swift` — Per-agent recent use that orders each agent's skills list
+- `Services/Skill/SkillCatalog.swift`, `Services/Skill/SkillCatalogService.swift` — GitHub collection indexes cached by commit, on-device search, add/update/remove pinned to a commit
 - `Services/Skill/SkillSearchService.swift` — RAG-based skill search
-- `Services/GitHubSkillService.swift` — GitHub repository import
-- `Models/Agent/Skill.swift` — Skill data model
-- `Views/Skill/SkillsView.swift` — Skill management UI
+- `Tools/CapabilityTools.swift` — Scoped search with source/file info and catalog suggestions; skill and `file/` loads with a needs note
+- `Tools/SkillAddTool.swift` — `add_skill`, always asks, person-present chats only
+- `BuiltInSkills/<slug>/SKILL.md` — Bundled built-in packages with declared tools
+- `Views/Skill/SkillsView.swift`, `Views/Skill/SkillCatalogViews.swift`, `Views/Skill/SkillCatalogSheets.swift` — Skills page (Installed, Browse, Catalog Settings, Add from Link)
 - `Views/Skill/SkillEditorSheet.swift` — Skill editor
+- `Views/Agent/AgentSkillAllowListCard.swift` — Per-agent Limit to selected skills with grouped chooser
 
 **Features:**
 
-- **GitHub Import** — Import from repositories with `.claude-plugin/marketplace.json`
+- **One page** — Installed and Browse tabs, one search, packs as single rows, Update / Update All
+- **Catalog** — GitHub collections (plain `SKILL.md` repositories and Claude plugin marketplaces) indexed and searched on device; Add from Link with Keep this collection in Browse
 - **File Import** — Load `.md` (Agent Skills), `.json`, or `.zip` packages
-- **Built-in Skills** — 9 pre-installed tool-grounded skills for common use cases
-- **Reference Files** — Attach text files loaded into skill context
-- **Asset Files** — Support files for skills
-- **Categories** — Organize skills by type
-- **Universal Availability** — Every installed skill is automatically available to custom agents; there are no enable toggles or per-agent assignment
-- **Automated Discovery** — Skills are listed in the capabilities manifest and loaded on demand via `capabilities_discover` / `capabilities_load`; `/skill-name` forces one for a single message
+- **Built-in Skills** — 9 bundled tool-grounded `SKILL.md` packages
+- **Whole packages** — Every file in a skill folder is kept; unknown frontmatter, `license`, `compatibility` and `allowed-tools` survive edits
+- **Distinct names** — Same-named skills coexist and resolve exactly by `<origin>/<folder>`
+- **Agent listing** — Each custom agent's prompt lists a short set of its skills ordered by its own recent use (12 on the lean path) with a search-for-more line
+- **Progressive load** — Instructions plus small references inline; other files as `file/<skill>/<path>` ids; a needs note for tools or script runners the agent lacks
+- **Scoped access** — Limit to selected skills with search and one tick per pack or collection; declarative `agents[].skills`
+- **Agents suggest skills** — Up to two not-installed catalog matches when installed ones are weak; `add_skill` asks every time, adds at the recorded commit, and returns the skill loaded; never offered to background, scheduled or delegated runs, the Orchestrator or the Configurator
 
 **Skill Properties:**
 
@@ -959,7 +977,7 @@ Native plugins are no longer supported for new development; the `osaurus tools` 
 
 ### Claude Plugin Import
 
-**Purpose:** Import full Claude plugins from GitHub — skills, scheduled agents, slash commands, MCP providers, and shared `CLAUDE.md` context — as a single managed bundle, surfaced as cards in the **Plugins** tab alongside native Osaurus plugins.
+**Purpose:** Add full Claude plugins from GitHub — skills, scheduled agents, slash commands, MCP providers, and shared `CLAUDE.md` context — as a single managed bundle, shown as a **pack** on the Skills page.
 
 **Components:**
 
@@ -968,18 +986,18 @@ Native plugins are no longer supported for new development; the `osaurus tools` 
 - `Services/Skill/ClaudePluginManifestStore.swift` — Per-plugin manifest + userConfig persistence under `~/.osaurus/claude-plugins/`; per-plugin data dir lifecycle
 - `Services/Skill/ClaudePluginVariableExpander.swift` — `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_DATA}` / `${user_config.KEY}` / allow-listed `${ENV}` substitution; `CLAUDE_PLUGIN_OPTION_*` subprocess env overlay
 - `Services/Plugin/InstalledClaudePluginsAggregator.swift` — Card-friendly aggregator that joins manifest snapshots with live manager counts and runs the update probe
-- `Views/Plugin/PluginsView.swift` — Plugins tab hosting both native and Claude plugin cards in a single Installed grid
-- `Views/Plugin/GitHubImportSheet.swift` — Import UI with concurrent fetch progress and deep-linkable install summary
-- `Views/Plugin/ClaudePluginCard.swift`, `Views/Plugin/ClaudePluginDetailView.swift`, `Views/Plugin/ClaudePluginUserConfigSheet.swift` — Claude-specific UI surfaces (Imported badge, Update affordance, Configure sheet, CHANGELOG section)
+- `Services/Skill/SkillCatalogService.swift` — Pack collections in the skill catalog; add and update pinned to a commit
+- `Views/Skill/SkillsView.swift` — Packs as single rows on the Installed tab, Browse entries, one-time add report
+- `Views/Plugin/ClaudePluginDetailView.swift`, `Views/Plugin/ClaudePluginUserConfigSheet.swift` — Pack detail page (Remove Pack, settings banner) and Set Up Pack sheet
 - `Managers/ManagementStateManager.swift` — Deep-link state for opening a schedule editor from the install summary
 
 **Features:**
 
-- **Unified Plugins tab** — Claude plugins render as cards mixed into the same `Installed` grid as native `PluginCard`s, distinguished by an `Imported` badge; **Skills** tab is now only for user-authored and built-in skills
+- **Packs on the Skills page** — Claude plugins are packs: found on Browse or added from a link, one row on Installed; Tools & MCP → Plugins is native plugins only, with a Skill Packs row pointing to Skills
 - **Marketplace + per-plugin manifest** — Reads both `.claude-plugin/marketplace.json` (legacy flat skill arrays, directory-based, external `url` / `git-subdir` shapes) and `<source>/.claude-plugin/plugin.json` (displayName, version, author, homepage, repository, license, keywords, userConfig)
 - **Five artifact families** — `SKILL.md`, `agents/*.md`, `commands/*.md`, `CLAUDE.md`, `.mcp.json` (HTTP/SSE and sandbox stdio)
 - **Plugin id grouping** — Every artifact tagged `github:<owner>/<repo>/<plugin>` so the bundle reinstalls / uninstalls atomically; manifest snapshot persisted at `~/.osaurus/claude-plugins/manifests/<safe-id>.json`
-- **Idempotent re-install + Update flow** — Card and detail view both show an Update capsule when the source's `plugin.json.version` (or marketplace / source SHA) is newer than what's installed; clicking Update calls `ClaudePluginInstaller.install(replaceExisting: true)` to re-fetch and replace the artifact set
+- **Idempotent re-install + Update flow** — The pack's row and detail page show Update when the source's `plugin.json.version` (or marketplace / source SHA) is newer than what's installed; clicking Update calls `ClaudePluginInstaller.install(replaceExisting: true)` to re-fetch and replace the artifact set
 - **`userConfig` prompt sheet** — When `plugin.json` declares `userConfig`, an in-app sheet collects values at install. Non-sensitive values land in `~/.osaurus/claude-plugins/userconfig/<safe-id>.json`; sensitive values go to the macOS Keychain (skipped under `OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1`)
 - **Variable substitution** — `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_DATA}` / `${user_config.KEY}` / allow-listed `${ENV}` resolve in MCP command/args/cwd/env and in skill bodies (sensitive values are env-only per spec)
 - **Persistent data dir** — `~/.osaurus/claude-plugins/data/<safe-id>/` is created lazily on first `${CLAUDE_PLUGIN_DATA}` reference and removed on uninstall
@@ -1193,15 +1211,15 @@ voice input after activation is the voice input setting above
 - `Managers/TranscriptionHotKeyManager.swift` — Global hotkey registration
 - `Models/Voice/TranscriptionConfiguration.swift` — Configuration and persistence
 - `Views/Voice/TranscriptionOverlayView.swift` — Minimal floating UI
-- `Views/Voice/TranscriptionModeSettingsTab.swift` — Settings UI in Voice tab
+- `Views/Voice/TranscriptionSettingsTab.swift` — Settings UI in Voice tab
 
 **Features:**
 
 - **Global Hotkey** — Configurable hotkey to trigger transcription from anywhere
-- **Live Typing** — Transcribed text is typed directly into the focused text field
+- **Text insertion** — Finished dictation goes into the focused text field
 - **Accessibility Integration** — Uses macOS accessibility APIs (requires permission)
 - **Minimal Overlay** — Sleek floating UI shows recording status with waveform
-- **Esc to Cancel** — Press Escape or click Done to stop transcription
+- **Escape to cancel** — Discard the current dictation without inserting text, whether Osaurus or another app has focus
 - **Real-time Feedback** — Audio level visualization during recording
 
 **Configuration:**
@@ -1222,9 +1240,8 @@ voice input after activation is the voice input setting above
 1. User presses the configured hotkey
 2. Overlay appears showing recording status
 3. FluidAudio transcribes speech in real-time
-4. Text is typed into the currently focused text field via accessibility APIs
-5. User presses Esc or clicks Done to stop
-6. Overlay disappears and transcription ends
+4. Choose **Stop and insert** to finish early, or press **Escape** while recording to discard the dictation
+5. Only a completed dictation is inserted into the focused field
 
 ---
 

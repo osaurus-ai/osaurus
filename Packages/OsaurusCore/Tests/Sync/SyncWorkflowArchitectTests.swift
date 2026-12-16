@@ -222,61 +222,74 @@ struct SyncWorkflowArchitectTests {
                 == .badRequest("Expected workflowId and sessionId"))
     }
 
-    // MARK: Mac paths
+    // MARK: Files with a test
 
-    @Test("only the home folder, nothing hidden and nothing in Library, is listed")
-    func allowedPaths() {
-        let home = URL(fileURLWithPath: "/Users/someone")
-        #expect(SyncMacFolders.allowed("/Users/someone/Documents/Reports", home: home) != nil)
-        #expect(SyncMacFolders.allowed("/Users/someone", home: home) != nil)
-        #expect(SyncMacFolders.allowed("/Users/someone/Documents/../..", home: home) == nil)
-        #expect(SyncMacFolders.allowed("/Users/someoneelse/Documents", home: home) == nil)
-        #expect(SyncMacFolders.allowed("/etc", home: home) == nil)
-        #expect(SyncMacFolders.allowed("/Users/someone/.ssh", home: home) == nil)
-        #expect(SyncMacFolders.allowed("/Users/someone/Documents/.hidden/x", home: home) == nil)
-        #expect(SyncMacFolders.allowed("/Users/someone/Library/Keychains", home: home) == nil)
+    /// A draft in `session` whose form takes a photo (a file) and a note.
+    private static func draftTakingAPhoto(session: UUID) -> WorkflowDraft {
+        let store = WorkflowDraftStore.shared
+        let draft = store.create(sessionID: session.uuidString)
+        let photo: JSONValue = .object(["type": .string("string"), "format": .string("file")])
+        store.applyUserEdit(draft.id) {
+            $0.definition.inputSchema = WF.object(["photo": photo, "note": WF.string], required: ["photo"])
+        }
+        return store.draft(id: draft.id) ?? draft
     }
 
-    @Test("a form takes a path back only when this Mac listed it")
-    func listedPathsOnly() throws {
-        SyncMacFolders._resetForTesting()
-        defer { SyncMacFolders._resetForTesting() }
-        let home = SyncMacFolders.home.path
-        let fields = [DialogField(key: "dir", label: "Folder", type: .folder)]
-        let typed = WorkflowDialogAttention.phoneValues(["dir": .string(home)], fields: fields, prefill: [:])
-        #expect(typed["dir"] == nil)
+    @Test("a test's files are taken only for its file fields, and only from a device")
+    func testFilesForFileFieldsOnly() async {
+        let session = UUID()
+        let draft = Self.draftTakingAPhoto(session: session)
+        defer { WorkflowDraftStore.shared.delete(draft.id) }
+        let fields = WorkflowFormFields.fields(fromInputSchema: draft.definition.inputSchema)
+        let ref = SyncWorkflowInputs.FileRef(message: "m", blob: "h1")
 
-        let places = try SyncMacFolders.list(path: nil).get()
-        #expect(places.entries.first?.path == home)
-        let picked = WorkflowDialogAttention.phoneValues(["dir": .string(home)], fields: fields, prefill: [:])
-        #expect(picked["dir"] == .string(home))
+        let none = await SyncWorkflowInputs.attached(nil, fields: fields, draftId: draft.id, device: "aa11")
+        #expect(none == .success([:]))
+        let onNote = await SyncWorkflowInputs.attached(["note": ref], fields: fields, draftId: draft.id, device: "aa11")
+        #expect(onNote == .failure(.invalidInput("A file was sent for a field that doesn't take one.")))
+        let noDevice = await SyncWorkflowInputs.attached(["photo": ref], fields: fields, draftId: draft.id, device: nil)
+        #expect(noDevice == .failure(.invalidInput("A file can only come from a device of yours.")))
 
-        // Long after it was listed, it isn't taken.
-        #expect(!SyncMacFolders.wasListed(home, now: Date().addingTimeInterval(SyncMacFolders.listedFor + 60)))
+        var request = SyncDeviceFeedContract.ManageRequest(id: "r1", op: .tryWorkflowDraft, requestedMs: 1)
+        request.sessionId = session.uuidString
+        request.draftId = draft.id.uuidString
+        request.files = ["note": ref]
+        #expect(await SyncManageFeed.perform(request, device: "aa11").error == "invalid_input")
+        request.draftId = UUID().uuidString
+        request.files = ["photo": ref]
+        #expect(await SyncManageFeed.perform(request, device: "aa11").error == "draft_not_found")
+        #expect(WorkflowDraftStore.shared.draft(id: draft.id)?.testRunIDs.isEmpty == true)
     }
 
-    @Test("a path listed to one phone is an answer only that phone can give")
-    func listedPerDevice() throws {
-        SyncMacFolders._resetForTesting()
-        defer { SyncMacFolders._resetForTesting() }
-        let home = SyncMacFolders.home.path
-        _ = try SyncMacFolders.list(path: nil, device: "phone-a").get()
-        #expect(SyncMacFolders.wasListed(home, device: "phone-a"))
-        #expect(!SyncMacFolders.wasListed(home, device: "phone-b"))
-        #expect(!SyncMacFolders.wasListed(home))
+    @Test("a file saved for a test's file field fills it, past the form's own check")
+    func savedFileFillsTheField() {
+        let session = UUID()
+        let draft = Self.draftTakingAPhoto(session: session)
+        defer { WorkflowDraftStore.shared.delete(draft.id) }
+        let ids = (session.uuidString, draft.id.uuidString)
 
-        let fields = [DialogField(key: "dir", label: "Folder", type: .folder)]
-        let fromB = WorkflowDialogAttention.phoneValues(
-            ["dir": .string(home)], fields: fields, prefill: [:], device: "phone-b")
-        #expect(fromB["dir"] == nil)
-        let fromA = WorkflowDialogAttention.phoneValues(
-            ["dir": .string(home)], fields: fields, prefill: [:], device: "phone-a")
-        #expect(fromA["dir"] == .string(home))
-    }
+        // Without the photo the form's own check refuses it.
+        guard
+            case .failure(.invalidInput(let missing)) = SyncWorkflowDrafts.tryDraft(
+                sessionId: ids.0,
+                draftId: ids.1,
+                input: .object(["note": .string("hi")])
+            )
+        else {
+            Issue.record("tried without its photo")
+            return
+        }
+        #expect(missing == "is required")
 
-    @Test("asking for a folder outside the home folder is refused")
-    func listOutsideHome() {
-        #expect(SyncMacFolders.list(path: "/etc") == .failure(.notAllowed))
-        #expect(SyncMacFolders.list(path: "~/Library") == .failure(.notAllowed))
+        // With it, the form passes and the draft's own state decides (here: no steps yet, refused by the validator).
+        let saved = FileManager.default.temporaryDirectory.appendingPathComponent("me.jpg").path
+        let result = SyncWorkflowDrafts.tryDraft(
+            sessionId: ids.0,
+            draftId: ids.1,
+            input: .object(["note": .string("hi")]),
+            paths: ["photo": saved]
+        )
+        if case .failure(.invalidInput(let reason)) = result { #expect(reason != "is required") }
+        #expect(WorkflowDraftStore.shared.draft(id: draft.id)?.testRunIDs.isEmpty == true)
     }
 }

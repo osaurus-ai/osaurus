@@ -10,6 +10,7 @@
 import AppKit
 import Foundation
 import Network
+import OsaurusRepository
 import OsaurusSync
 import os
 
@@ -41,6 +42,7 @@ final class SyncService: @unchecked Sendable {
     private var _openDirectory: String?
     private var _openWithMetrics = false
     private var _lastOpenError: Error?
+    private var _lastOpenAfterNewerBuild = false
     private var _opening = false
     private var lifecycle: Lifecycle?
     private var _devices: [Device] = []
@@ -87,6 +89,13 @@ final class SyncService: @unchecked Sendable {
         return _lastOpenError
     }
 
+    /// Copy for `lastOpenError` (`SyncError.openUserMessage`).
+    var lastOpenErrorMessage: String? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _lastOpenError?.syncOpenUserMessage(afterNewerBuild: _lastOpenAfterNewerBuild)
+    }
+
     // MARK: - Open and close
 
     /// Opens the core for the current `OsaurusPaths` root, or returns the one
@@ -101,6 +110,7 @@ final class SyncService: @unchecked Sendable {
 
     private func openLocked() throws -> SyncCore {
         let directory = OsaurusPaths.sync()
+        try TestProcessIsolation.refuseRealData(directory)
         stateLock.lock()
         let existing = _core
         let existingDirectory = _openDirectory
@@ -110,6 +120,8 @@ final class SyncService: @unchecked Sendable {
 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // Before the open: it migrates and can rekey, and may not finish.
+            SyncBuildHistory.recordOpen()
             var network = Self.networkConfig(for: SyncConfigurationStore.load())
             let core: SyncCore
             do {
@@ -136,6 +148,7 @@ final class SyncService: @unchecked Sendable {
             _openDirectory = directory.path
             _openWithMetrics = network.irohServicesApiKey != nil
             _lastOpenError = nil
+            _lastOpenAfterNewerBuild = false
             stateLock.unlock()
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
             core.setListener { [weak self] event in self?.handle(event) }
@@ -146,17 +159,23 @@ final class SyncService: @unchecked Sendable {
             postOnMain(Self.didOpenNotification)
             return core
         } catch {
+            let afterNewerBuild = SyncBuildHistory.newerBuildOpened()
             stateLock.lock()
             _lastOpenError = error
+            _lastOpenAfterNewerBuild = afterNewerBuild
             stateLock.unlock()
             let detail = (error as? SyncError)?.logDetail ?? "\(error)"
-            Self.log.error("sync core failed to open: \(detail, privacy: .public)")
+            Self.log.error(
+                "sync core failed to open: \(detail, privacy: .public); a newer build opened it before: \(afterNewerBuild, privacy: .public)"
+            )
             PersistenceHealth.shared.recordStoreIssue(
                 store: StorageRecoveryService.Store.sync.rawValue,
-                kind: (error as? SyncError)?.storageIssueKind ?? StorageOpenIssueKind.classify(error),
-                message: error.syncUserMessage,
+                kind: error.syncOpenIssueKind(afterNewerBuild: afterNewerBuild),
+                message: error.syncOpenUserMessage(afterNewerBuild: afterNewerBuild),
                 path: directory.path
             )
+            CrashReportingService.recordSyncStoreProblem(
+                .openFailed(code: (error as? SyncError)?.code, afterNewerBuild: afterNewerBuild))
             postOnMain(Self.didOpenNotification)
             throw error
         }
@@ -350,33 +369,22 @@ final class SyncService: @unchecked Sendable {
         _ = try openLocked()
     }
 
-    /// The key store items the core's own reset deletes.
-    static let keyStoreItems = ["device-key", "user-secret", "user-secret-next", "view-key"]
-
-    /// Storage recovery: starts this Mac over with an empty sync identity.
-    /// An open core resets itself. One that can't open (a damaged database)
-    /// has its data directory moved to quarantine and its keys deleted.
-    /// Returns the quarantined directory, if one was moved.
-    @discardableResult
-    func resetLocalData() async throws -> URL? {
-        try await Task.detached(priority: .userInitiated) { [self] () throws -> URL? in
-            try openLock.withLock { () throws -> URL? in
-                if core != nil {
-                    try signOutLocked(keepConversations: false)
-                    return nil
-                }
+    /// Account version 2: an admin removed this Mac, and the core erased the account's data and
+    /// made a new device key, but runs under the old key until it opens again. Reopens it the way
+    /// sign-out does, off the listener's thread (closing from inside a callback would wait on
+    /// itself). Chats that were only on this Mac stay.
+    private func reopenAfterWipe() {
+        Task.detached(priority: .userInitiated) { [self] in
+            openLock.withLock {
                 closeLocked()
-                let directory = OsaurusPaths.sync()
-                let quarantined = StorageFile.quarantine(path: directory.path, reason: "reset sync")
-                let keyStore = SyncKeyStores.make(dataDirectory: directory)
-                for name in Self.keyStoreItems {
-                    try keyStore.delete(name: name)
-                }
                 postOnMain(Self.didReplaceIdentityNotification)
-                _ = try openLocked()
-                return quarantined
+                do {
+                    _ = try openLocked()
+                } catch {
+                    Self.log.error("reopen after wipe failed: \(error.syncLogDetail, privacy: .public)")
+                }
             }
-        }.value
+        }
     }
 
     // MARK: - Events
@@ -389,6 +397,10 @@ final class SyncService: @unchecked Sendable {
             Self.log.notice("peer runs incompatible protocol version \(version)")
         case .selfRevoked:
             Self.log.notice("this device was revoked")
+        case .wiped:
+            Self.log.notice("this device was removed and erased the account's data")
+            SyncRemovedNotice.record()
+            reopenAfterWipe()
         default:
             break
         }

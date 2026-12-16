@@ -93,20 +93,27 @@ struct LocalModelsCatalogPage: View {
             LiveSystemStatusBar()
                 .opacity(hasAppeared ? 1 : 0)
             HStack(spacing: theme.space.s0) {
-                ScrollView {
-                    SettingsPageContent {
-                        if let banner = source.banner(scope: currentScope) {
-                            banner
-                        }
-                        content(rows: rows)
-                        if let footnote = source.footnote {
-                            Text(LocalizedStringKey(footnote), bundle: .module)
-                                .font(SettingsFont.caption)
-                                .foregroundColor(theme.text.tertiary)
-                                .fixedSize(horizontal: false, vertical: true)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        SettingsPageContent {
+                            if let banner = source.banner(scope: currentScope) {
+                                banner
+                            }
+                            content(rows: rows)
+                            if let footnote = source.footnote {
+                                Text(LocalizedStringKey(footnote), bundle: .module)
+                                    .font(SettingsFont.caption)
+                                    .foregroundColor(theme.text.tertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
+                    .onChange(of: selection) { _, id in
+                        if let id { proxy.scrollTo(id) }
+                    }
                 }
+                .disabled(inspectorCovers && selectedItem != nil)
+                .accessibilityHidden(inspectorCovers && selectedItem != nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let selectedItem, !inspectorCovers {

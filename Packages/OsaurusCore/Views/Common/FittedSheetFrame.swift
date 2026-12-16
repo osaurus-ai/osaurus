@@ -84,14 +84,22 @@ final class SheetPresenter {
         screenSize = (window?.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size
     }
 
+    /// The room a sheet has in the window: below its title bar and toolbar,
+    /// which the sheet drops from and is cut off by.
+    var windowSize: CGSize? { window?.sheetRoom }
+
     /// The tallest a sheet can be here; nil when nothing presents it.
     var maxSheetHeight: CGFloat? {
         guard let screenSize else { return nil }
         return SheetFitting.fittedSize(
             desired: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude), visibleSize: screenSize,
-            windowSize: window?.frame.size
+            windowSize: windowSize
         ).height
     }
+}
+
+private extension NSWindow {
+    var sheetRoom: CGSize { contentLayoutRect.size }
 }
 
 private struct FittedSheetFrame: ViewModifier {
@@ -103,13 +111,13 @@ private struct FittedSheetFrame: ViewModifier {
         let size = SheetFitting.fittedSize(
             desired: desired,
             visibleSize: presenter.screenSize ?? desired,
-            windowSize: windowSize ?? presenter.window?.frame.size
+            windowSize: windowSize ?? presenter.windowSize
         )
         content
             .frame(width: size.width, height: size.height)
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { note in
                 guard let window = note.object as? NSWindow, window === presenter.window else { return }
-                windowSize = window.frame.size
+                windowSize = window.sheetRoom
             }
     }
 }

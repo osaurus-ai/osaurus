@@ -368,6 +368,7 @@ struct WorkflowRunFormCard: View {
                             run()
                         }
                         .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
+                        .allowsWindowActivationEvents(false)
                         .help(Text(verbatim: AppShortcut.runWorkflow.help(L("Run"))))
                     }
                 }
@@ -578,8 +579,8 @@ struct WorkflowRunPage: View {
     private func action(_ run: WorkflowRun, workflow: InstalledWorkflow) -> some View {
         switch run.status {
         case .running:
-            SettingsButton(.secondary, "Stop", icon: "stop.fill", help: "Stop this run") {
-                WorkflowRunService.shared.cancel(run.id)
+            SettingsButton(.secondary, "Stop", icon: "stop.fill", help: "Stop (Esc or ⌘.)") {
+                windowState.stopActiveRun()
             }
         case .awaitingUser:
             EmptyView()
@@ -590,6 +591,7 @@ struct WorkflowRunPage: View {
                 tryAgain(run, workflow: workflow)
             }
             .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
+            .allowsWindowActivationEvents(false)
         case .completed, .cancelled:
             SettingsButton(
                 .primary, "Run Again", icon: "arrow.clockwise", help: AppShortcut.runWorkflow.help(L("Run again"))
@@ -597,6 +599,7 @@ struct WorkflowRunPage: View {
                 runAgain(run, workflow: workflow)
             }
             .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
+            .allowsWindowActivationEvents(false)
         }
     }
 

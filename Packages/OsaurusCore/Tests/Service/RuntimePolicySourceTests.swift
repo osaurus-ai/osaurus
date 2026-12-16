@@ -859,7 +859,7 @@ struct RuntimePolicySourceTests {
         // and both xcworkspace Package.resolved files. Miss one and a release
         // surface resolves a revision nobody proved. OsaurusEvals resolves
         // this manifest transitively and its local Package.resolved is ignored.
-        let expectedRuntimeHardenedRevision = "a996ba914e961ba552843905776cf118cfffbe6f"
+        let expectedRuntimeHardenedRevision = "66efd57c4f494564812ab6c2b997e4dfdbb76c88"
         let manifestRevision = try Self.vmlxPinRevision(in: manifest)
         let coreResolvedRevision = try Self.vmlxPinRevision(in: coreResolved)
         let workspaceRevision = try Self.vmlxPinRevision(in: workspaceResolved)
@@ -3545,12 +3545,16 @@ struct RuntimePolicySourceTests {
         let streamRequest = try #require(chatView.range(of: "var req = ResponsesInferenceRequest("))
         let implicitSampling = try #require(chatView.range(of: "req.context.samplingParametersAreImplicit = true"))
 
+        let builder = chatView[buildMessages.upperBound...]
+        let history = try #require(builder.range(of: "for (index, t) in turns.enumerated()"))
+        // Folder availability can change between iterations. Each request still
+        // starts with the composed system prefix, before accumulated history.
+        let prefix = builder[..<history.lowerBound]
+        let composed = try #require(prefix.range(of: "var prompt = sys"))
         #expect(
-            chatView.contains("for (index, t) in turns.enumerated()"),
-            "Chat UI must build requests from accumulated turns, not just the newest user text."
-        )
-        #expect(
-            chatView.contains("if !sys.isEmpty { msgs.append(ChatMessage(role: \"system\", content: sys)) }"),
+            prefix[composed.upperBound...].contains(
+                #"if !prompt.isEmpty { msgs.append(ChatMessage(role: "system", content: prompt)) }"#
+            ),
             "Chat UI request history must retain the composed system/context prefix."
         )
         // Indentation-tolerant regex: the loop body must (a) gate the

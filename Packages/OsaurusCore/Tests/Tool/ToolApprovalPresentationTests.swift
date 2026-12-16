@@ -67,6 +67,26 @@ struct ToolApprovalPresentationTests {
         #expect(uncurated.title == "Linear create issue")
     }
 
+    @Test
+    func skillAdd_readsTheCatalogFactsNotTheToolDescription() {
+        let facts = #"""
+            {"skill":"Git Workflow","publisher":"Addy Osmani","description":"Structures git practices. Use when committing.",
+             "details":"https://github.com/a/b","reason":"Messy commits","runs_code":"Yes, inside the agent's sandbox"}
+            """#
+        let card = make(SkillAddTool.toolName, facts, surface: .nativeHost, sandbox: nil)
+        #expect(card.title == "Add the skill “Git Workflow”")
+        #expect(card.summary == "By Addy Osmani. Structures git practices.")
+        #expect(card.reason == "Messy commits")
+        #expect(card.guarantees.first?.title == "Includes code")
+        #expect(card.subtitle == "The agent is waiting for your approval.")
+
+        let plain = make(SkillAddTool.toolName, #"{"skill":"Pdf","publisher":"Anthropic"}"#, surface: .nativeHost, sandbox: nil)
+        #expect(plain.summary == "By Anthropic.")
+        #expect(plain.reason == nil)
+        #expect(!plain.guarantees.contains { $0.title == "Includes code" })
+        #expect(make(SkillAddTool.toolName, #"{"skill":"x/y"}"#).title == "Add the skill “x/y”")
+    }
+
     // MARK: - Summary
 
     @Test

@@ -728,6 +728,52 @@ actor OsaurusRouterAPIClient {
             timeout: 30)
     }
 
+    // MARK: - Sync account link
+
+    static let syncLinkPath = "/sync/link"
+
+    /// `PUT /sync/link`: links this Mac's Sync account `root` to the Osaurus
+    /// ID and lists its `devices`, so they use Help and push notifications
+    /// as it. Signed by the wallet and, over the same bytes, by this Mac's
+    /// admin device key (`device`). Returns the wallet address it linked.
+    func linkSyncAccount(
+        root: String,
+        devices: [String],
+        device: SyncRouterLink.DeviceSigner
+    ) async throws -> String {
+        let wallet = try await signer.currentAddress()
+        let body = OsaurusRouterSyncLinkBody(root: root, wallet: wallet, devices: devices)
+        let bodyData = try JSONEncoder.osaurusCanonical(prettyPrinted: false).encode(body)
+        var request = try await signedJSONRequest(method: "PUT", path: Self.syncLinkPath, body: bodyData)
+        request.setValue(
+            try device("PUT", Self.syncLinkPath, bodyData), forHTTPHeaderField: SyncRouterDeviceAuth.header)
+        let (data, response) = try await perform(request)
+        try ensureOK(data: data, response: response)
+        return wallet
+    }
+
+    /// `DELETE /sync/link`: unlinks the Sync account `root`, signed by the
+    /// wallet, or with `device` by this Mac's admin device key alone (after
+    /// signing out of Osaurus ID, when there is no wallet left).
+    func unlinkSyncAccount(root: String, device: SyncRouterLink.DeviceSigner?) async throws {
+        let bodyData = try JSONEncoder.osaurusCanonical(prettyPrinted: false).encode(["root": root])
+        let request: URLRequest
+        if let device {
+            var unsigned = URLRequest(url: try url(path: Self.syncLinkPath))
+            unsigned.httpMethod = "DELETE"
+            unsigned.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            unsigned.setValue("application/json", forHTTPHeaderField: "Accept")
+            unsigned.httpBody = bodyData
+            unsigned.setValue(
+                try device("DELETE", Self.syncLinkPath, bodyData), forHTTPHeaderField: SyncRouterDeviceAuth.header)
+            request = unsigned
+        } else {
+            request = try await signedJSONRequest(method: "DELETE", path: Self.syncLinkPath, body: bodyData)
+        }
+        let (data, response) = try await perform(request)
+        try ensureOK(data: data, response: response)
+    }
+
     func signedJSONRequest(method: String, path: String, body: Data? = nil) async throws -> URLRequest {
         let url = try url(path: path)
         return try await signedJSONRequest(method: method, url: url, body: body)

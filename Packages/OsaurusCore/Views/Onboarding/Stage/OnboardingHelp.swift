@@ -93,7 +93,7 @@ enum OnboardingHelp {
         case .pairPhone:
             return [
                 L("Osaurus has an iPhone app. Your agents keep running here, on this Mac, and your iPhone chats with them from anywhere."),
-                L("Press Show Code, then point your iPhone's camera at it. If the app isn't on your iPhone yet, the same code takes you to it."),
+                L("Press Show Code, then scan it with the Osaurus app on your iPhone. If the app isn't on your iPhone yet, Get the iPhone App sends you to it."),
                 L("Your iPhone and this Mac then show the same number. Check they match, so only your own iPhone gets in. Everything between them is end-to-end encrypted."),
                 L("No iPhone with you? Press Not now. Devices, in the bar on the left of the main window, adds it any time."),
             ]

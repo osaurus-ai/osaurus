@@ -19,10 +19,48 @@ import SwiftUI
 final class TextViewFocusController: ObservableObject {
     /// Wired by `EditableTextView.makeNSView`. Tests use `attach(_:)`.
     fileprivate(set) weak var textView: CustomNSTextView?
+    /// NSTableView doesn't put controls inside hosted cells in the window's
+    /// key loop. Only traverse to the live card for this editor.
+    weak var suggestionEntry: SuggestionKeyboardEntry.View?
+
+    func focusVisibleSuggestions() -> Bool {
+        guard let editor = textView, let window = editor.window,
+            window.firstResponder === editor, editor.isEditable, !editor.hasMarkedText(),
+            let entry = suggestionEntry, entry.window === window,
+            !entry.isHiddenOrHasHiddenAncestor, !entry.visibleRect.isEmpty
+        else { return false }
+        return entry.focusLast()
+    }
 
     /// Test-only injection point.
     func attach(_ textView: CustomNSTextView) {
         self.textView = textView
+    }
+
+    /// Append to the actual editor, not the session's last published input:
+    /// the composer intentionally keeps keystrokes local until submission.
+    func appendSuggestion(_ suggestion: String) {
+        let text = suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let tv = textView, tv.isEditable, !tv.hasMarkedText(),
+            let window = tv.window, window.makeFirstResponder(tv)
+        else { return }
+        let separator = tv.string.isEmpty || tv.string.hasSuffix("\n") ? "" : "\n"
+        tv.breakUndoCoalescing()
+        // Accessibility edits can leave the editor's event group open until
+        // the next input event. A typing break alone doesn't split that group.
+        if let undo = tv.undoManager, undo.groupsByEvent, undo.groupingLevel == 1,
+            !undo.isUndoing, !undo.isRedoing {
+            // Keep the same nesting level: AppKit still owns the matching
+            // end-of-event close and expects a group when insertText runs.
+            undo.endUndoGrouping()
+            undo.beginUndoGrouping()
+        }
+        tv.insertText(separator + text, replacementRange: NSRange(location: tv.string.utf16.count, length: 0))
+        tv.breakUndoCoalescing()
+        // insertText with an explicit replacement range can leave the
+        // previous selection intact when the insertion follows it.
+        tv.setSelectedRange(NSRange(location: tv.string.utf16.count, length: 0))
+        tv.scrollRangeToVisible(tv.selectedRange())
     }
 
     /// Arm the resignation-refusal window. Also re-claims first
@@ -109,8 +147,8 @@ struct EditableTextView: NSViewRepresentable {
         textView.maxHeight = maxHeight
 
         textView.isRichText = false
-        textView.isEditable = isEditable
-        textView.isSelectable = true
+        textView.isEditable = isEditable && context.environment.isEnabled
+        textView.isSelectable = context.environment.isEnabled
         textView.allowsUndo = true
         textView.drawsBackground = false
         textView.backgroundColor = .clear
@@ -146,11 +184,14 @@ struct EditableTextView: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? CustomNSTextView else { return }
+        textView.handlesEscapeLocally = onEscape != nil
         let coord = context.coordinator
 
         syncMaxHeight(textView, scrollView: scrollView)
         syncText(textView, scrollView: scrollView)
-        if textView.isEditable != isEditable { textView.isEditable = isEditable }
+        let enabled = context.environment.isEnabled
+        if textView.isEditable != (enabled && isEditable) { textView.isEditable = enabled && isEditable }
+        if textView.isSelectable != enabled { textView.isSelectable = enabled }
         syncStyling(textView, coord: coord)
         syncSpellCheck(textView)
         syncFocus(textView)
@@ -243,9 +284,9 @@ struct EditableTextView: NSViewRepresentable {
         DispatchQueue.main.async { [weak textView] in
             guard let textView, let window = textView.window else { return }
             let isFirstResponder = window.firstResponder == textView
-            if wantsFocus, !isFirstResponder {
+            if wantsFocus, textView.isSelectable, !isFirstResponder {
                 window.makeFirstResponder(textView)
-            } else if !wantsFocus, isFirstResponder {
+            } else if (!wantsFocus || !textView.isSelectable), isFirstResponder {
                 window.makeFirstResponder(nil)
             }
         }
@@ -320,11 +361,25 @@ struct EditableTextView: NSViewRepresentable {
 
         @MainActor
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
             switch commandSelector {
             case #selector(NSResponder.moveUp(_:)):
+                guard NSApp.currentEvent?.hasShortcutModifiers != true else { return false }
                 return parent.onArrowUp?() ?? false
             case #selector(NSResponder.moveDown(_:)):
+                guard NSApp.currentEvent?.hasShortcutModifiers != true else { return false }
                 return parent.onArrowDown?() ?? false
+            case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+                guard let window = textView.window,
+                    NSApp.currentEvent?.modifierFlags.intersection([.option, .command, .control]).isEmpty != false
+                else { return false }
+                if commandSelector == #selector(NSResponder.insertBacktab(_:)) {
+                    if parent.focusController?.focusVisibleSuggestions() == true { return true }
+                    window.selectPreviousKeyView(textView)
+                } else {
+                    window.selectNextKeyView(textView)
+                }
+                return true
             case #selector(NSResponder.cancelOperation(_:)):
                 return parent.onEscape?() ?? false
             case #selector(NSResponder.insertNewline(_:)):
@@ -336,15 +391,19 @@ struct EditableTextView: NSViewRepresentable {
 
         @MainActor
         private func handleNewline() -> Bool {
-            let isShift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
-            if isShift {
+            let flags = NSApp.currentEvent?.modifierFlags ?? []
+            guard flags.intersection([.control, .option]).isEmpty else { return false }
+            if flags.contains(.shift) {
                 guard let shiftCommit = parent.onShiftCommit else {
                     return false  // No shift handler — let NSTextView insert a newline.
                 }
                 shiftCommit()
                 return true
             }
-            parent.onCommit?()
+            // Holding Return to choose a completion must not then send it.
+            if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return true }
+            guard let commit = parent.onCommit else { return false }
+            commit()
             return true
         }
     }
@@ -391,10 +450,27 @@ final class CustomNSTextView: NSTextView {
     /// When true, ChatView's window-level Esc monitor passes the Esc
     /// key event through instead of swallowing it, so this text view's
     /// normal `cancelOperation(_:)` → delegate `doCommandBy` path can
-    /// handle it (e.g. the inline message editor cancels the edit
-    /// rather than the whole window closing). Defaults to false — the
-    /// main composer keeps the window-level Esc cascade.
+    /// handle it (inline edit or this composer's completion menu).
     var handlesEscapeLocally: Bool = false
+
+    /// History must not take an arrow that could move the insertion point to
+    /// another rendered line. A soft wrap has no newline in the backing text.
+    func isAtHistoryBoundary(up: Bool) -> Bool {
+        let caret = selectedRange()
+        guard !hasMarkedText(), selectedRanges.count == 1, caret.length == 0,
+            let layoutManager, let textContainer else { return false }
+        let length = string.utf16.count
+        guard length > 0 else { return true }
+        guard caret.location <= length else { return false }
+        layoutManager.ensureLayout(for: textContainer)
+        let endsWithBreak = string.last?.isNewline == true
+        if endsWithBreak && caret.location == length { return !up }
+        let glyph = layoutManager.glyphIndexForCharacter(at: min(caret.location, length - 1))
+        guard glyph < layoutManager.numberOfGlyphs else { return false }
+        var line = NSRange()
+        _ = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line)
+        return up ? line.location == 0 : !endsWithBreak && NSMaxRange(line) == layoutManager.numberOfGlyphs
+    }
 
     /// True while handling a `keyDown` that began with active IME marked text.
     /// Prevents a `cancelOperation(_:)` emitted during the same Esc keystroke

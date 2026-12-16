@@ -489,7 +489,10 @@ enum FolderToolHelpers {
     /// folder in scope (e.g. the model guessed a tool name outside a folder
     /// session, or the folder was cleared mid-run).
     static func noActiveFolderEnvelope(tool: String) -> String {
-        ToolEnvelope.failure(
+        if let issue = ChatExecutionContext.folderAccessIssue {
+            return ToolEnvelope.failure(kind: .unavailable, message: issue.message, tool: tool, retryable: true)
+        }
+        return ToolEnvelope.failure(
             kind: .unavailable,
             message: noActiveFolderMessage + " " + PromptWorkingFolderTool.attachFolderSteer,
             tool: tool,

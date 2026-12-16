@@ -148,6 +148,7 @@ struct ChatSessionSidebar: View {
             navigatorSearchRow
             ScrollView {
                 VStack(spacing: theme.space.s2) {
+                    SyncChatsUnavailableNotice()
                     if let onShowAllChats {
                         NavigatorLinkRow(
                             icon: "clock",
@@ -274,6 +275,7 @@ struct ChatSessionSidebar: View {
                             unshare(SharedAgentIdentity.resolve(address: address, workspaceId: workspace.id), from: workspace)
                         },
                         isNew: newAgentHighlight.isNew(localAgentId: agent.id),
+                        onToggleExpansion: { agentExpansion[agent.id] = !isAgentExpanded(agent) },
                         onSelect: {
                             newAgentHighlight.markSeen(localAgentId: agent.id)
                             switch Self.agentRowClick(isOpen: isAgentExpanded(agent)) {
@@ -2085,6 +2087,7 @@ struct NavigatorLinkRow<Trailing: View>: View {
         }
         .buttonStyle(.plain)
         .sidebarRowChrome(isSelected: isSelected, isHovered: isHovered, compactChatStyle: true)
+        .navigatorKeyboardRow(activate: action)
         .onHover { isHovered = $0 }
         .help(Text(verbatim: title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -2112,6 +2115,7 @@ struct NavigatorGroupHeader<Trailing: View>: View {
     /// Trailing actions, told whether the header is hovered so hover-only
     /// ones can reveal themselves.
     @ViewBuilder var trailing: (Bool) -> Trailing
+    @State private var containsFocus = false
 
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2156,12 +2160,14 @@ struct NavigatorGroupHeader<Trailing: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .navigatorKeyboardRow(expanded: !isCollapsed, activate: onToggle)
             .disabled(!isToggleEnabled)
             .help(help)
             .accessibilityValue(isCollapsed ? Text("Collapsed", bundle: .module) : Text("Expanded", bundle: .module))
-            HStack(spacing: theme.space.s4) { trailing(isHovered) }
+            HStack(spacing: theme.space.s4) { trailing(isHovered || containsFocus) }
                 .padding(.trailing, max(0, NavigatorRowMetrics.trailingInset - trailingGlyphInset))
         }
+        .onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         .onHover { isHovered = $0 }
     }
 
@@ -2201,6 +2207,8 @@ private struct AgentSidebarRow: View {
     var onUnshareFromWorkspace: ((OsaurusRouterWorkspaceSummary) -> Void)?
     /// Appeared during this app run and not opened yet: accent ring + pill.
     var isNew: Bool = false
+    var onToggleExpansion: (() -> Void)?
+    @State private var containsFocus = false
     let onSelect: () -> Void
     /// Start a fresh chat with this agent. Shown as a hover "+" so the user
     /// can open a new chat without first selecting the agent and then
@@ -2314,6 +2322,9 @@ private struct AgentSidebarRow: View {
                             .componentInspectionText(41, role: .label, fallback: .caption, weight: 500, theme: theme)
                             .foregroundColor(theme.text.primary)
                             .lineLimit(1)
+                            .navigatorKeyboardRow(expanded: isExpanded, toggle: onToggleExpansion, activate: onSelect)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { onSelect() }
                     }
                     if agent.id == Agent.defaultId {
                         Image(systemName: "star.circle")
@@ -2346,17 +2357,18 @@ private struct AgentSidebarRow: View {
                 HStack(spacing: theme.space.s0) {
                     Rectangle()
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: isHovered ? theme.space.s12 : 0)
-                    Color.clear.frame(width: isHovered ? hoverControlsWidth : 0)
+                        .frame(width: isHovered || containsFocus ? theme.space.s12 : 0)
+                    Color.clear.frame(width: isHovered || containsFocus ? hoverControlsWidth : 0)
                 }
             }
         }
         .overlay(alignment: .trailing) {
             hoverControls
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { hoverControlsWidth = $0 }
-                .opacity(isHovered && !isRenaming ? 1 : 0)
-                .allowsHitTesting(isHovered && !isRenaming)
+                .opacity((isHovered || containsFocus) && !isRenaming ? 1 : 0)
+                .allowsHitTesting((isHovered || containsFocus) && !isRenaming)
         }
+        .onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         .padding(.leading, NavigatorRowMetrics.leadingInset)
         .padding(.trailing, NavigatorRowMetrics.trailingInset)
         .frame(height: NavigatorRowMetrics.rowHeight)
@@ -2370,7 +2382,7 @@ private struct AgentSidebarRow: View {
         .offset(y: dragOffset)
         .zIndex(isDragging ? 1 : 0)
         .onTapGesture { if !isRenaming { onSelect() } }
-        .accessibilityAction(named: Text(isExpanded ? "Collapse chats" : "Expand chats"), onSelect)
+        .accessibilityAction(named: Text(isExpanded ? "Collapse chats" : "Expand chats"), onToggleExpansion ?? onSelect)
         .assignedContextMenu { agentContextMenu }
         // Same threshold as the tab strip: a short travel keeps clicks as
         // taps; beyond it the press becomes a reorder drag.
@@ -2627,6 +2639,10 @@ private struct WorkspaceAgentSidebarRow: View {
             }.catalogLayoutTarget("component.library.41.elements.layout.workspaceAgentSidebarRow.body.verticalGap")
             .frame(maxWidth: .infinity, alignment: .leading)
             .opacity(isOffline ? 0.6 : 1)
+            .navigatorKeyboardRow(expanded: isExpanded, activate: onSelect)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onSelect() }
 
             // Hover-only gear: own agent → its Agents detail; teammate agent →
             // Settings ▸ Workspaces on this workspace (the roster owns
@@ -2937,6 +2953,10 @@ private struct RemoteAgentSidebarRow: View {
                 }
             }.catalogLayoutTarget("component.library.41.elements.layout.remoteAgentSidebarRow.body.verticalGap")
             .frame(maxWidth: .infinity, alignment: .leading)
+            .navigatorKeyboardRow(activate: onSelect)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onSelect() }
 
             // Hover-only gear → where the pairing is managed: Settings ▸
             // Agents (direct share) or Settings ▸ Workspaces (workspace).
@@ -3063,6 +3083,10 @@ private struct HostedAgentSidebarRow: View {
                 }
             }.catalogLayoutTarget("component.library.41.elements.layout.discoveredAgentSidebarRow.body.verticalGap")
             .frame(maxWidth: .infinity, alignment: .leading)
+            .navigatorKeyboardRow(activate: onSelect)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onSelect() }
         }.catalogLayoutTarget("component.library.41.elements.layout.discoveredAgentSidebarRow.body.horizontalGap")
         .padding(.horizontal, theme.catalogLayoutMetric("component.library.41.elements.layout.discoveredAgentSidebarRow.body.paddingX", inheriting: NativeComponentInspectionStyle.metric(41, "padding", theme.space.s10, theme))).catalogLayoutTarget("component.library.41.elements.layout.discoveredAgentSidebarRow.body.paddingX")
         .padding(.vertical, theme.catalogLayoutMetric("component.library.41.elements.layout.discoveredAgentSidebarRow.body.paddingY", inheriting: NativeComponentInspectionStyle.metric(41, "padding", theme.space.s8, theme))).catalogLayoutTarget("component.library.41.elements.layout.discoveredAgentSidebarRow.body.paddingY")
@@ -3261,6 +3285,7 @@ private struct SessionRow: View {
     /// from the focused row.
     @State private var editBuffer: String = ""
     @FocusState private var isTextFieldFocused: Bool
+    @State private var containsFocus = false
 
     var body: some View {
         if isEditing {
@@ -3270,9 +3295,9 @@ private struct SessionRow: View {
                 .frame(minHeight: NativeComponentInspectionStyle.metric(41, "height", 0, theme))
             .sidebarRowChrome(isSelected: isSelected, isHovered: isHovered)
         } else if navigatorStyle {
-            navigatorRow
+            navigatorRow.onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         } else {
-            pageRow
+            pageRow.onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         }
     }
 
@@ -3327,6 +3352,9 @@ private struct SessionRow: View {
                         .foregroundStyle(session.archived ? theme.text.secondary : theme.text.primary)
                         .lineLimit(1)
                         .help(Text(verbatim: title))
+                        .navigatorKeyboardRow(id: session.id, space: selection?.onToggle, activate: onSelect)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { onSelect() }
                     if session.pinned {
                         Image(systemName: "pin.fill")
                             .glyphSize(.tiny, weight: .semibold)
@@ -3421,7 +3449,7 @@ private struct SessionRow: View {
     }
 
     private var showsHoverActions: Bool {
-        isHovered && !(selection?.isModeActive ?? false)
+        (isHovered || containsFocus) && !(selection?.isModeActive ?? false)
     }
 
     /// A plain click always opens the chat; Command toggles it, Shift
@@ -3534,6 +3562,7 @@ private struct SessionRow: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
+            .navigatorKeyboardRow(space: selection?.onToggle, activate: onSelect)
             .help(navigatorActivityLine ?? session.title)
             .accessibilityValue(Text(verbatim: [navigatorActivityLine, formatRelativeDate(session.updatedAt)]
                 .compactMap { $0 }.joined(separator: ", ")))
@@ -4127,8 +4156,11 @@ struct NavigatorActivityIndicator: View {
         ZStack {
             switch status {
             case .working:
+                // Accent over a neutral track: themes can't override status
+                // colors, and the arc needs a track it stands out from.
                 NavigatorActivityComet(
-                    color: theme.status.info.foreground,
+                    color: theme.assignedColor("component.library.41.elements.progress.accent", fallback: theme.border.focus),
+                    trackColor: theme.assignedColor("component.library.41.elements.progress.border", fallback: theme.border.subtle),
                     outline: outline,
                     lineWidth: Self.lineWidth,
                     isStill: reduceMotion
@@ -4158,11 +4190,10 @@ struct NavigatorActivityIndicator: View {
 /// rounded-square track stays put.
 private struct NavigatorActivityComet: View {
     let color: Color
+    let trackColor: Color
     let outline: RoundedRectangle
     let lineWidth: CGFloat
     let isStill: Bool
-
-    @Environment(\.theme) private var theme
 
     private static let period: TimeInterval = 1.2
     private static let arcFraction: Double = 0.25
@@ -4200,7 +4231,7 @@ private struct NavigatorActivityComet: View {
     }
 
     private var track: some View {
-        outline.stroke(theme.rule(around: color), lineWidth: lineWidth)
+        outline.stroke(trackColor, lineWidth: lineWidth)
     }
 }
 
@@ -4355,6 +4386,7 @@ struct AllChatsList: View {
             }
             .padding(.bottom, theme.space.s64)
         }
+        .navigatorKeyboardScope(order: order)
         .scrollIndicators(.automatic)
         .onChange(of: editingSessionId) { _, editing in
             guard case .chat(let windowId) = alertScope,

@@ -303,6 +303,7 @@ struct ChatTabStripView: View {
                     tabItem(tab, hasSiblings: shown.count + hiddenTabs.count > 1, width: tabWidth)
                 }
             }
+            .navigatorKeyboardScope(horizontal: true)
             // The track spans the strip even while a close streak pins
             // the tab width, so "+" stays put at the trailing end.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -673,12 +674,19 @@ private struct ChatTabItemView: View {
         session.sessionId.flatMap { activityMonitor.statuses[$0] }
     }
 
+    @FocusState private var closeFocused: Bool
+
     /// Safari's layout: the identity (avatar, glyphs, title) centred as a
     /// group, with the × pinned to the leading edge.
     private var chipContent: some View {
         ZStack {
             identity
                 .frame(maxWidth: .infinity)
+                .navigatorKeyboardRow(id: tabId, activate: onSelect)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: title))
+                .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { onSelect() }
                 .padding(.horizontal, isCompact ? 0 : theme.catalogLayoutMetric("component.library.43.elements.layout.chatTabChip.identityInset", inheriting: NativeComponentInspectionStyle.metric(43, "padding", Self.contentInset, theme))).catalogLayoutTarget("component.library.43.elements.layout.chatTabChip.identityInset")
 
             if canClose, !isCompact {
@@ -766,8 +774,9 @@ private struct ChatTabItemView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(TabCloseButtonStyle(theme: theme))
-        // Safari reveals the × only while the pointer is over the tab.
-        .opacity(isHovered ? 1 : 0)
+        .focused($closeFocused)
+        .opacity(isHovered || closeFocused ? 1 : 0)
+        .accessibilityLabel(Text("Close Tab", bundle: .module))
         .help(Text(LocalizedStringKey("Close Tab"), bundle: .module))
     }
 

@@ -244,6 +244,7 @@ struct FloatingInputCard: View {
         onSend: @escaping (String?) -> Void,
         onStop: @escaping () -> Void,
         focusTrigger: Int = 0,
+        focusController: TextViewFocusController? = nil,
         agentId: UUID? = nil,
         windowId: UUID? = nil,
         isCompact: Bool = false,
@@ -309,6 +310,7 @@ struct FloatingInputCard: View {
         self.onStop = onStop
         self.focusTrigger = focusTrigger
         self.agentId = agentId
+        _textViewFocusController = StateObject(wrappedValue: focusController ?? TextViewFocusController())
         self.windowId = windowId
         self.isCompact = isCompact
         self.isEmptyChat = isEmptyChat
@@ -405,6 +407,7 @@ struct FloatingInputCard: View {
 
     /// Highlighted row in the "@" file completion popup.
     @State private var atSelectedIndex: Int = 0
+    @State private var dismissedAtQuery: String?
     /// Filesystem entries for the current "@" query. Populated off the main
     /// actor by `atMenuTask` so directory enumeration never blocks the UI.
     @State private var atMenuItems: [AtFileItem] = []
@@ -479,7 +482,7 @@ struct FloatingInputCard: View {
     /// first results for a new query are loading (avoids an empty flash).
     /// Never shown at the same time as the slash popup.
     private var showAtPopup: Bool {
-        guard activeAtQuery != nil, !showSlashPopup else { return false }
+        guard let query = activeAtQuery, query != dismissedAtQuery, !showSlashPopup else { return false }
         if !atMenuItems.isEmpty { return true }
         switch atMenuStatus {
         case .denied: return true
@@ -522,7 +525,7 @@ struct FloatingInputCard: View {
     /// Keeps focus in the input through the send/queue state cascade.
     /// `syncAndSend` and `sendNowButton` arm `lockFocus(for:)` before
     /// the mutations that would otherwise let AppKit blur the field.
-    @StateObject private var textViewFocusController = TextViewFocusController()
+    @StateObject private var textViewFocusController: TextViewFocusController
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var componentEnabled
     private var composerTheme: any ThemeProtocol {
@@ -965,7 +968,7 @@ struct FloatingInputCard: View {
                 }
         }
         .anchoredCard(isPresented: Binding(get: { showSlashPopup }, set: { presented in
-            if !presented { dismissedSlashQuery = activeSlashQuery; syncPopupVisibility() }
+            if !presented { dismissedSlashQuery = activeSlashQuery }
         }), size: CGSize(width: 0, height: slashMenuHeight),
             alignment: .leading, constrainToWindow: true, takesFocus: false,
             shadowPadding: 18, gap: 4, accessibilityLabel: L("Commands")) {
@@ -1009,9 +1012,10 @@ struct FloatingInputCard: View {
             if dismissedSlashQuery != nil, activeSlashQuery != dismissedSlashQuery {
                 dismissedSlashQuery = nil
             }
+            if dismissedAtQuery != nil, activeAtQuery != dismissedAtQuery {
+                dismissedAtQuery = nil
+            }
             // Re-list the "@" menu off the main actor for the new query.
-            // (folds in the registry sync so it costs no extra body chain
-            // link — the whole chain is at the type-checker's limit.)
             refreshAtMenu()
         }
     }
@@ -1229,13 +1233,9 @@ struct FloatingInputCard: View {
             }
             .onChange(of: showSlashPopup) { _, _ in
                 if showSlashPopup { slashMenuHeight = 0 }
-                // Keep registry in sync so the global key monitor can suppress
-                // Escape from closing the window while either popup is open.
-                syncPopupVisibility()
             }
             .onDisappear {
                 atMenuTask?.cancel()
-                SlashCommandRegistry.shared.isPopupVisible = false
             }
             .onChange(of: focusTrigger) { _, _ in
                 isFocused = true
@@ -2035,7 +2035,8 @@ extension FloatingInputCard {
     // MARK: - Input History (terminal-style Up/Down recall)
 
     private func handleHistoryArrowUp() -> Bool {
-        guard let provider = inputHistoryProvider, caretIsOnFirstLine else { return false }
+        guard let provider = inputHistoryProvider,
+            textViewFocusController.textView?.isAtHistoryBoundary(up: true) == true else { return false }
         guard
             let result = ChatInputHistory.recall(
                 state: inputHistoryState,
@@ -2049,7 +2050,8 @@ extension FloatingInputCard {
     }
 
     private func handleHistoryArrowDown() -> Bool {
-        guard inputHistoryState.index != nil, caretIsOnLastLine else { return false }
+        guard inputHistoryState.index != nil,
+            textViewFocusController.textView?.isAtHistoryBoundary(up: false) == true else { return false }
         guard
             let result = ChatInputHistory.advance(
                 state: inputHistoryState,
@@ -2072,27 +2074,6 @@ extension FloatingInputCard {
             tv.setSelectedRange(NSRange(location: end, length: 0))
             tv.scrollRangeToVisible(NSRange(location: end, length: 0))
         }
-    }
-
-    /// True when the caret is a plain insertion point on the first line of
-    /// the composer. History recall only triggers there, so Up still moves
-    /// the caret inside a multi-line draft.
-    private var caretIsOnFirstLine: Bool {
-        guard let tv = textViewFocusController.textView else { return false }
-        let range = tv.selectedRange()
-        guard range.length == 0 else { return false }
-        let ns = tv.string as NSString
-        return !ns.substring(to: min(range.location, ns.length)).contains("\n")
-    }
-
-    /// True when the caret is a plain insertion point on the last line of
-    /// the composer. Walking history forward only triggers there.
-    private var caretIsOnLastLine: Bool {
-        guard let tv = textViewFocusController.textView else { return false }
-        let range = tv.selectedRange()
-        guard range.length == 0 else { return false }
-        let ns = tv.string as NSString
-        return !ns.substring(from: min(range.location, ns.length)).contains("\n")
     }
 
     // MARK: - Slash Commands
@@ -2166,7 +2147,6 @@ extension FloatingInputCard {
             atMenuItems = []
             atMenuStatus = .ok
             atMenuLoading = false
-            syncPopupVisibility()
             return
         }
         // Only treat this as a blocking "load" when we have nothing to show yet;
@@ -2184,7 +2164,6 @@ extension FloatingInputCard {
             atMenuStatus = result.status
             atMenuDirectory = result.directory
             atMenuLoading = false
-            syncPopupVisibility()
         }
     }
 
@@ -2211,14 +2190,6 @@ extension FloatingInputCard {
         }
     }
 
-    /// Mirror whether either completion popup is showing into the shared
-    /// registry so the global key monitor can suppress Escape (which would
-    /// otherwise close the window) while a popup is open. Folded into
-    /// `refreshAtMenu` and the slash `onChange` so it adds no body chain link.
-    private func syncPopupVisibility() {
-        SlashCommandRegistry.shared.isPopupVisible = showSlashPopup || showAtPopup
-    }
-
     // MARK: - Input Key Handling
 
     /// Return/Enter in the text field: apply the highlighted popup entry when a
@@ -2226,11 +2197,11 @@ extension FloatingInputCard {
     private func handleInputCommit() {
         if showSlashPopup {
             let cmds = slashFilteredCommands
-            if slashSelectedIndex < cmds.count {
+            if cmds.indices.contains(slashSelectedIndex) {
                 applySlashCommand(cmds[slashSelectedIndex])
             }
         } else if showAtPopup {
-            if atSelectedIndex < atMenuItems.count {
+            if atMenuItems.indices.contains(atSelectedIndex) {
                 applyAtItem(atMenuItems[atSelectedIndex])
             }
         } else {
@@ -2254,28 +2225,24 @@ extension FloatingInputCard {
     /// Down arrow: move the open popup's selection, else navigate input history.
     private func handleInputArrowDown() -> Bool {
         if showSlashPopup {
-            slashSelectedIndex = min(slashFilteredCommands.count - 1, slashSelectedIndex + 1)
+            slashSelectedIndex = max(0, min(slashFilteredCommands.count - 1, slashSelectedIndex + 1))
             return true
         }
         if showAtPopup {
-            atSelectedIndex = min(atMenuItems.count - 1, atSelectedIndex + 1)
+            atSelectedIndex = max(0, min(atMenuItems.count - 1, atSelectedIndex + 1))
             return true
         }
         return handleHistoryArrowDown()
     }
 
-    /// Escape while a popup is open: dismiss just the popup. The typed text
-    /// (including the slash/"@" token) is left intact; the "@" menu removes
-    /// only its token so surrounding text survives.
+    /// Dismiss completion without rewriting any part of the draft.
     private func handlePopupEscape() -> Bool {
         if showSlashPopup {
             dismissedSlashQuery = activeSlashQuery
             return true
         }
         if showAtPopup {
-            let newText = replacingAtToken(with: "")
-            localText = newText
-            text = newText
+            dismissedAtQuery = activeAtQuery
             return true
         }
         return false
@@ -2440,7 +2407,7 @@ extension FloatingInputCard {
     }
 
     private var inlinePendingAttachmentsPreview: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: AttachmentInspectionStyle.rowGap(theme)) {
                 ForEach(pendingAttachments) { attachment in
                     switch attachment.kind {
@@ -2453,9 +2420,7 @@ extension FloatingInputCard {
                                     pendingAttachments.removeAll { $0.id == attachment.id }
                                 }
                             },
-                            onTap: {
-                                imagePreview = PendingImagePreview(id: attachment.id, data: data)
-                            }
+                            onTap: { openImagePreview(attachment.id) }
                         )
                     case .imageRef:
                         // Pending attachments are pre-spillover; refs only
@@ -2471,9 +2436,7 @@ extension FloatingInputCard {
                                         pendingAttachments.removeAll { $0.id == attachment.id }
                                     }
                                 },
-                                onTap: {
-                                    imagePreview = PendingImagePreview(id: attachment.id, data: data)
-                                }
+                                onTap: { openImagePreview(attachment.id) }
                             )
                         }
                     case .document, .documentRef:
@@ -2517,6 +2480,7 @@ extension FloatingInputCard {
             .padding(.top, theme.space.s4)
             .padding(.trailing, theme.space.s4)
         }
+        .scrollIndicators(.never)
         .frame(height: pendingAttachmentRowHeight + theme.space.s4)
         .sheet(item: $pastedContentPreview) { attachment in
             PastedContentSheet(attachment: attachment) {
@@ -2536,10 +2500,17 @@ extension FloatingInputCard {
             )
         }
         .sheet(item: $imagePreview) { preview in
-            PendingImagePreviewSheet(imageData: preview.data, imageId: preview.id.uuidString) {
+            ImageGalleryFullScreenView(items: preview.items, index: preview.startIndex) {
                 imagePreview = nil
             }
+            .imageFullScreenSheetPresentation()
         }
+    }
+
+    private func openImagePreview(_ id: UUID) {
+        let items = ImageGalleryItem.items(from: pendingAttachments)
+        guard let start = items.firstIndex(where: { $0.id == id.uuidString }) else { return }
+        imagePreview = PendingImagePreview(id: id, items: items, startIndex: start)
     }
 
     private func inlinePastedContent(_ attachment: Attachment) {
@@ -2933,10 +2904,11 @@ extension FloatingInputCard {
                 // than probe layout candidates so the sidebar animation, which
                 // changes this width every frame, only triggers one cheap
                 // cluster build per frame instead of ViewThatFits's three.
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     toggleChipCluster(compact: chipsCompact)
                         .padding(.vertical, theme.space.s2)
                 }
+                .scrollIndicators(.never)
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.size.width
                 } action: { width in
@@ -2993,7 +2965,7 @@ extension FloatingInputCard {
         if isSandboxLeaseBlocked { count += 1 }
         if !isRemoteAgentRun, ToolApprovalResolver.chatSkipReason(agentId: effectiveAgentId) != nil { count += 1 }
         // Configuration chip, or the folder chip once a folder is active.
-        if !isRemoteAgentRun, folderState.hasActiveFolder { count += 1 }
+        if !isRemoteAgentRun, folderState.hasSelection { count += 1 }
         return count
     }
 
@@ -3025,7 +2997,7 @@ extension FloatingInputCard {
             // change/refresh/clear affordances). The Default (configuration)
             // agent keeps its quiet indicator. Hidden in Mode 2.
             if !isRemoteAgentRun {
-                if folderState.hasActiveFolder {
+                if folderState.hasSelection {
                     folderContextChip(compact: compact)
                 }
             }
@@ -4235,8 +4207,11 @@ extension FloatingInputCard {
         let usesSandbox = !isHarnessAgent
         Task {
             guard await folderState.selectFolder(from: window) != nil else { return }
+            let adoption = folderState.beginSandboxHandoff()
+            defer { folderState.endHostFolderAdoption(adoption) }
             do {
                 if usesSandbox { try await manager.disableSandboxForHostFolder(agentId: agentId) }
+                guard folderState.generation == adoption else { return }
                 // Sticky: the chip is the source of truth for the agent's
                 // working folder, so a successful pick is remembered on the
                 // agent and seeds every fresh chat / folder-less dispatch.
@@ -4245,6 +4220,7 @@ extension FloatingInputCard {
                 // Fail closed: do not leave a UI state that appears trusted
                 // while the VM boundary is still authoritative — and do not
                 // leave the agent remembering a folder its chats can't use.
+                guard folderState.generation == adoption else { return }
                 folderState.clearFolder()
                 forgetAgentWorkingFolder()
                 debugLog(
@@ -4298,10 +4274,14 @@ extension FloatingInputCard {
                 ToastManager.shared.error(L("Failed to grant folder access"))
                 return
             }
+            let adoption = folderState.beginSandboxHandoff()
+            defer { folderState.endHostFolderAdoption(adoption) }
             do {
                 if usesSandbox { try await manager.disableSandboxForHostFolder(agentId: agentId) }
+                guard folderState.generation == adoption else { return }
                 persistWorkingFolderToAgent()
             } catch {
+                guard folderState.generation == adoption else { return }
                 folderState.clearFolder()
                 forgetAgentWorkingFolder()
                 debugLog(
@@ -4383,6 +4363,9 @@ extension FloatingInputCard {
 
     /// Folder chip tooltip makes the active execution boundary explicit.
     private func folderChipHelp(hasFolder: Bool) -> Text {
+        if let status = folderChipStatus {
+            return Text(verbatim: [folderState.persistedPath, status].compactMap { $0 }.joined(separator: "\n"))
+        }
         // Lead with the full path when a folder is active — the chip label
         // middle-truncates long names, so the tooltip is where the complete
         // name stays readable.
@@ -5275,8 +5258,16 @@ extension FloatingInputCard {
 
     // MARK: - Folder Context Chip
 
+    private var folderChipStatus: String? {
+        switch folderState.issue {
+        case .loading: return L("Loading working folder…")
+        case .unavailable(let reason): return L("Working folder unavailable") + ": " + reason
+        case nil: return folderState.context?.isIndexing == true ? L("Indexing working folder…") : nil
+        }
+    }
+
     private func folderContextChip(compact: Bool) -> some View {
-        let hasFolder = folderState.hasActiveFolder
+        let hasFolder = folderState.hasSelection
 
         return HStack(spacing: theme.catalogLayoutMetric("component.library.23.elements.layout.floatingInputCard.folderContextChip.horizontalGap", inheriting: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4))) {
             Button(action: selectFolder) {
@@ -5297,7 +5288,7 @@ extension FloatingInputCard {
             // name readable through the value.
             .accessibilityLabel(Text("Folder", bundle: .module))
             .accessibilityValue(
-                Text(verbatim: hasFolder ? (folderState.rootPath?.lastPathComponent ?? "") : "")
+                Text(verbatim: [folderState.displayName, folderChipStatus].compactMap { $0 }.joined(separator: ", "))
             )
             .accessibilityIdentifier("composer.folderChip")
             .assignedContextMenu {
@@ -5311,13 +5302,17 @@ extension FloatingInputCard {
                             Image(systemName: "folder.badge.gear")
                         }
                     }
-                    Button {
-                        Task { await folderState.refreshContext() }
-                    } label: {
-                        Label {
-                            Text("Refresh Context", bundle: .module)
-                        } icon: {
-                            Image(systemName: "arrow.clockwise")
+                    if !folderState.isLoading, folderState.context?.isIndexing != true,
+                        folderState.persistedPath != nil || folderState.persistedBookmark != nil
+                    {
+                        Button {
+                            Task { await folderState.refreshContext() }
+                        } label: {
+                            Label {
+                                Text("Refresh Context", bundle: .module)
+                            } icon: {
+                                Image(systemName: "arrow.clockwise")
+                            }
                         }
                     }
                     Divider()
@@ -5356,15 +5351,23 @@ extension FloatingInputCard {
     @ViewBuilder
     private func folderChipContent(hasFolder: Bool, canEdit: Bool, compact: Bool = false) -> some View {
         SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4)) {
-            Image(systemName: hasFolder ? "folder.fill" : "folder.badge.plus")
-                .glyphSize(.micro)
-                .composerChipInk(hasFolder ? "foreground" : "secondary", fallback: hasFolder ? theme.text.primary : theme.text.tertiary)
-                .opacity(canEdit ? 1.0 : 0.7)
+            if case .unavailable = folderState.issue {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .glyphSize(.micro)
+                    .foregroundColor(theme.status.warning.foreground)
+            } else if folderChipStatus != nil {
+                SettingsSpinner()
+            } else {
+                Image(systemName: hasFolder ? "folder.fill" : "folder.badge.plus")
+                    .glyphSize(.micro)
+                    .composerChipInk(hasFolder ? "foreground" : "secondary", fallback: hasFolder ? theme.text.primary : theme.text.tertiary)
+                    .opacity(canEdit ? 1.0 : 0.7)
+            }
 
             // The selected folder name is live state, so keep it even when
             // compact; only the "Folder" placeholder collapses to the icon.
-            if let context = folderState.context {
-                Text(context.rootPath.lastPathComponent)
+            if hasFolder {
+                Text(verbatim: folderState.displayName)
                     .composerChipTextStyle(.caption, weight: 500)
                     .composerChipInk(canEdit ? "foreground" : "secondary", fallback: canEdit ? theme.text.secondary : theme.text.tertiary)
                     .lineLimit(1)
@@ -5386,7 +5389,7 @@ extension FloatingInputCard {
             // Drop the picker chevron in the compact placeholder state so the
             // chip shrinks to just the folder glyph; keep it whenever a name
             // is shown so the affordance to change folders stays visible.
-            if canEdit && (!compact || folderState.context != nil) {
+            if canEdit && (!compact || hasFolder) {
                 Image(systemName: "chevron.up.chevron.down")
                     .glyphSize(.tiny, weight: .semibold)
                     .composerChipInk("secondary", fallback: theme.text.tertiary)
@@ -5611,6 +5614,18 @@ extension FloatingInputCard {
         let ext = url.pathExtension.lowercased()
         let descriptor = mediaCapabilityDescriptor
         let cap = descriptor.capabilities
+
+        // A pasted or dropped folder is never attachable, whatever the
+        // model supports, so don't blame the model for it.
+        if let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+            values.isDirectory == true, values.isPackage != true
+        {
+            ToastManager.shared.error(
+                L("Cannot attach \(url.lastPathComponent)"),
+                message: L("Folders can't be attached. Attach the files inside instead.")
+            )
+            return
+        }
 
         // Image fast path — only for image-capable models.
         if DocumentParser.isImageFile(url: url) {
@@ -7094,6 +7109,9 @@ extension FloatingInputCard {
                         pendingAttachments.append(.image(imageData))
                     }
                 },
+                onFilePaste: { url in
+                    attachIfAllowed(url: url)
+                },
                 onUnsupportedImagePaste: {
                     // Same message the file picker / drop path shows; the
                     // paste used to vanish without a word.
@@ -7478,36 +7496,13 @@ private struct PendingHarnessSignIn: Identifiable {
     var id: String { option.id }
 }
 
-/// A pending image attachment selected for full-size preview. Carries the raw
-/// bytes (not a decoded `NSImage`) so it stays `Identifiable` and `Equatable`
-/// for `.sheet(item:)`; the sheet decodes lazily.
-private struct PendingImagePreview: Identifiable, Equatable {
+/// The composer's image attachments, opened full size on the tapped one
+/// (`id`). The gallery decodes each image off the main thread through
+/// `ChatImageCache` when it is shown.
+private struct PendingImagePreview: Identifiable {
     let id: UUID
-    let data: Data
-}
-
-/// Full-size preview for a composer image attachment, reusing the chat's
-/// zoom/pan/save viewer. Decoding runs off the main thread via `ChatImageCache`
-/// (a full-size image decode/rasterize on the main actor would stall the UI and
-/// trip app-hang reports), so the viewer fills in once the image is ready.
-private struct PendingImagePreviewSheet: View {
-    let imageData: Data
-    let imageId: String
-    let onDismiss: () -> Void
-
-    @State private var image: NSImage?
-
-    var body: some View {
-        ImageFullScreenView(image: image, altText: "", onDismiss: onDismiss)
-            .imageFullScreenSheetPresentation()
-            .task(id: imageId) {
-                if let cached = ChatImageCache.shared.cachedImage(for: imageId) {
-                    image = cached
-                } else {
-                    image = await ChatImageCache.shared.decode(imageData, id: imageId)
-                }
-            }
-    }
+    let items: [ImageGalleryItem]
+    let startIndex: Int
 }
 
 /// Adds the tap-to-preview gesture and pointing-hand cursor to an image
@@ -7534,6 +7529,7 @@ struct PasteboardImageMonitor: NSViewRepresentable {
     let pasteTarget: () -> NSView?
     let supportsImages: Bool
     let onImagePaste: (Data) -> Void
+    var onFilePaste: ((URL) -> Void)? = nil
     var onUnsupportedImagePaste: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSView {
@@ -7541,6 +7537,7 @@ struct PasteboardImageMonitor: NSViewRepresentable {
         view.pasteTarget = pasteTarget
         view.supportsImages = supportsImages
         view.onImagePaste = onImagePaste
+        view.onFilePaste = onFilePaste
         view.onUnsupportedImagePaste = onUnsupportedImagePaste
         return view
     }
@@ -7550,6 +7547,7 @@ struct PasteboardImageMonitor: NSViewRepresentable {
             view.pasteTarget = pasteTarget
             view.supportsImages = supportsImages
             view.onImagePaste = onImagePaste
+            view.onFilePaste = onFilePaste
             view.onUnsupportedImagePaste = onUnsupportedImagePaste
         }
     }
@@ -7585,6 +7583,7 @@ class PasteMonitorView: NSView {
 
     var supportsImages: Bool = false
     var onImagePaste: ((Data) -> Void)?
+    var onFilePaste: ((URL) -> Void)?
     var onUnsupportedImagePaste: (() -> Void)?
     private var monitor: Any?
 
@@ -7594,7 +7593,8 @@ class PasteMonitorView: NSView {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self = self, self.ownsPaste(in: event.window) else { return event }
                 // Check for Cmd+V
-                if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "v" {
+                if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+                    event.charactersIgnoringModifiers?.lowercased() == "v" {
                     if self.handlePasteIfImage() {
                         return nil  // Consume the event
                     }
@@ -7614,6 +7614,17 @@ class PasteMonitorView: NSView {
 
     private func handlePasteIfImage() -> Bool {
         let pasteboard = NSPasteboard.general
+
+        // Use the same isolated Pasteboard Manager connection as clipboard
+        // monitoring. Finder places each selected file in its own item; the
+        // AppKit string accessor only exposes one of them.
+        if let isolated = IsolatedPasteboard() {
+            let urls = isolated.fileURLs()
+            if !urls.isEmpty {
+                urls.forEach { onFilePaste?($0) }
+                return true
+            }
+        }
 
         guard supportsImages else {
             // Not consumed: any text on the pasteboard still pastes normally.
@@ -7927,7 +7938,7 @@ private struct ContextBreakdownPopover: View {
     var body: some View {
         // The card hugs its content up to `maxPopoverHeight`; a long
         // "System Prompt" drill-down scrolls past that.
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical) {
             contentStack
                 .padding(PickerCardMetrics.padding)
                 .fixedSize(horizontal: false, vertical: true)
@@ -7937,6 +7948,7 @@ private struct ContextBreakdownPopover: View {
                     onHeightChange(min(height, maxPopoverHeight))
                 }
         }
+        .scrollIndicators(.never)
         .scrollBounceBehavior(.basedOnSize)
         .frame(
             width: cardMetrics?.visibleSize.width ?? PickerCardMetrics.infoCardWidth,
@@ -9151,6 +9163,8 @@ struct SendButton: View {
             .assignedSettingsIconButtonStyle(size: .small, role: isStopping ? .primary : .brand)
             .disabled(!canSend)
             .accessibilityLabel(Text(isStopping ? "Stop" : "Send", bundle: .module))
+            .help(Text(isStopping ? "Stop (Esc or ⌘.)" : "Send (Return)", bundle: .module))
+            .allowsWindowActivationEvents(false)
     }
 }
 
@@ -9162,6 +9176,7 @@ struct StopButton: View {
 
     var body: some View {
         SettingsButton(.destructive, "Stop", icon: "stop.fill", size: .compact, action: action)
+            .help(Text("Stop (Esc or ⌘.)", bundle: .module))
             .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
 }
@@ -9187,6 +9202,7 @@ private struct SendQueueButton: View {
             .assignedSettingsIconButtonStyle(size: .small, role: .secondary)
             .disabled(!canSend)
             .localizedHelp("Queue message · sent when current run finishes")
+            .allowsWindowActivationEvents(false)
             .accessibilityLabel(Text("Queue message", bundle: .module))
             .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }
@@ -9208,6 +9224,7 @@ private struct SendNowButton: View {
         Button(action: action) { Image(systemName: "bolt.fill") }
             .assignedSettingsIconButtonStyle(size: .small, role: .brand)
             .localizedHelp("Send now · interrupts current run")
+            .allowsWindowActivationEvents(false)
             .accessibilityLabel(Text("Send now", bundle: .module))
             .transition(.opacity.combined(with: .scale(scale: 0.95)))
     }

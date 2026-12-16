@@ -41,6 +41,7 @@ public enum DefaultAgentSystemPromptBuilder {
         /// A working folder is attached to the chat (workers read and write
         /// it; the Orchestrator never does).
         public var folderBound: Bool
+        var folderUnavailable: Bool
         /// `run_workflow` is in the request schema; it also runs the agent
         /// wrappers and built-in workers.
         public var runWorkflowAvailable: Bool
@@ -51,6 +52,7 @@ public enum DefaultAgentSystemPromptBuilder {
 
         public init(folderBound: Bool, runWorkflowAvailable: Bool = true, ownFolderAgents: [String] = []) {
             self.folderBound = folderBound
+            self.folderUnavailable = !folderBound && ChatExecutionContext.folderAccessIssue != nil
             self.runWorkflowAvailable = runWorkflowAvailable
             self.ownFolderAgents = ownFolderAgents
         }
@@ -86,7 +88,7 @@ public enum DefaultAgentSystemPromptBuilder {
                 """
         }
         let key =
-            "\(compact)|\(exposure.folderBound)|\(exposure.runWorkflowAvailable)|"
+            "\(compact)|\(exposure.folderBound)|\(exposure.folderUnavailable)|\(exposure.runWorkflowAvailable)|"
             + exposure.ownFolderAgents.joined(separator: "\u{1F}")
         if let cached = cache[key] { return cached }
         let rendered = build(compact: compact, exposure: exposure)
@@ -144,12 +146,14 @@ public enum DefaultAgentSystemPromptBuilder {
         lines.append(
             "- What is running, waiting, or loaded right now → `status`."
         )
-        lines.append(
-            exposure.folderBound
-                ? "- A working folder is attached. Work on its files goes to an agent or helper; its result "
-                    + "names the files it wrote."
-                : noFolderLine(ownFolderAgents: exposure.runWorkflowAvailable ? exposure.ownFolderAgents : [])
-        )
+        if !exposure.folderUnavailable {
+            lines.append(
+                exposure.folderBound
+                    ? "- A working folder is attached. Work on its files goes to an agent or helper; its result "
+                        + "names the files it wrote."
+                    : noFolderLine(ownFolderAgents: exposure.runWorkflowAvailable ? exposure.ownFolderAgents : [])
+            )
+        }
         lines.append("")
         lines.append("Rules:")
         lines.append("1. No tool needed: answer. Any tool needed: route.")

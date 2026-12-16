@@ -125,7 +125,8 @@ public struct MTPLayoutAdvisory: Equatable, Sendable {
         guard let configData = try? Data(contentsOf: configURL),
             let config = (try? JSONSerialization.jsonObject(with: configData))
                 as? [String: Any],
-            (config["model_type"] as? String) == "qwen4_exp"
+            let modelType = config["model_type"] as? String,
+            modelType == "qwen4_exp" || modelType == "qwen4_moe"
         else { return false }
         let jangSidecar = bundleDirectory.appendingPathComponent("jang_config.json")
         return config["jang_config"] != nil

@@ -624,7 +624,12 @@ struct AgentCapabilityManagerView: View {
         if case .live(let agentId) = source, agentId != Agent.defaultId,
             let agent = agentManager.agent(for: agentId)
         {
-            parts.append(agent.skillNames.map { L("\($0.count) skills") } ?? L("All skills"))
+            if agent.skillNames == nil {
+                parts.append(L("All skills"))
+            } else {
+                let allowed = SkillManager.shared.skills.filter { agent.allowsSkill($0) }.count
+                parts.append(allowed == 1 ? L("1 skill") : L("\(allowed) skills"))
+            }
         }
         return parts.joined(separator: " · ")
     }

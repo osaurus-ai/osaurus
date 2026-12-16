@@ -730,17 +730,17 @@ public struct SystemPromptComposer: Sendable {
             trace?.set("enabledManifestSource", "frozen")
             return frozenManifest
         }
+        let skillsOn = snapshot.skillsEnabled
         let groups = deriveEnabledManifest(
             agentId: agentId,
-            includeAgentChannelTools: false
+            includeAgentChannelTools: false,
+            skillRecency: skillsOn ? SkillUsageStore.shared.lastUsed(by: agentId) : [:]
         )
-        // Standalone skills are universally discoverable, but restoring their
-        // whole catalog to every lean custom prompt would undo #2250's minimal
-        // surface. Emit the manifest only when this agent actually has at
-        // least one assigned, loadable dynamic tool (the plugin regression
-        // this section repairs); that manifest may then include related and
-        // standalone skills as before.
-        guard groups.contains(where: { !$0.tools.isEmpty }) else { return nil }
+        let hasTools = groups.contains { !$0.tools.isEmpty }
+        // Without the Skills ability the manifest exists only for an agent
+        // with an assigned dynamic tool (#2250's minimal surface); it may then
+        // list related and standalone skills.
+        guard skillsOn || hasTools else { return nil }
         // `prefersCompactPrompt` already folds the small/tiny-window cases
         // (existing behaviour) and the local-small-model case (large window,
         // ≤ param ceiling). Compact tiers the manifest to one `plugin/<id>`
@@ -748,10 +748,16 @@ public struct SystemPromptComposer: Sendable {
         // drops the worked example — so cold first-turn prefill stays bounded
         // as installed plugins grow, while every plugin stays visible.
         let compact = ContextSizeResolver.resolve(modelId: snapshot.model).prefersCompactPrompt
+        // With Skills on, an agent with no dynamic tools still gets its
+        // skills, but only a short list (#2250 keeps that prompt lean); the
+        // rest is one "search for more" line.
         let section = SystemPromptTemplates.enabledCapabilitiesManifest(
             groups: groups,
             compact: compact,
-            names: capabilityNames
+            names: capabilityNames,
+            skillCap: !skillsOn || (hasTools && !compact)
+                ? SystemPromptTemplates.enabledManifestSkillCap
+                : SystemPromptTemplates.leanManifestSkillCap
         )
         if section != nil {
             let toolCount = groups.reduce(0) { $0 + $1.tools.count }
@@ -1806,16 +1812,18 @@ public struct SystemPromptComposer: Sendable {
     ///   group — no embedding search, no query ranking.
     ///
     /// Order is deterministic for byte-stable rendering: plugin groups sorted
-    /// by stable group id, tools/skills alphabetical within a group, and the
-    /// standalone group always last. Usage-frequency ordering is a documented
-    /// future hook, intentionally not built here.
+    /// by stable group id, tools alphabetical within a group, skills by
+    /// `skillRecency` (last use by this agent) then name, and the standalone
+    /// group always last. The prompt passes the agent's usage once, when the
+    /// manifest freezes.
     @MainActor
     /// Internal (not private): `capabilities_discover`'s exact paginated
     /// `list: "enabled"` mode reuses this derivation so its listing and the
     /// prompt manifest can never disagree about what is enabled.
     static func deriveEnabledManifest(
         agentId: UUID,
-        includeAgentChannelTools: Bool = true
+        includeAgentChannelTools: Bool = true,
+        skillRecency: [UUID: Date] = [:]
     ) -> [SystemPromptTemplates.ManifestPluginGroup] {
         let allowedTools = AgentManager.shared.effectiveEnabledToolNames(for: agentId).map(Set.init)
 
@@ -1857,29 +1865,47 @@ public struct SystemPromptComposer: Sendable {
         // allow-list sees only the skills on it.
         var skillsByGroup: [String: [SystemPromptTemplates.ManifestCapability]] = [:]
         var standaloneCaps: [SystemPromptTemplates.ManifestCapability] = []
+        var skillLastUsed: [String: Date] = [:]
         let skillOwner = AgentManager.shared.agent(for: agentId)
-        for skill in SkillManager.shared.skills where skillOwner?.allowsSkill(skill) ?? true {
+        let scopedSkills = SkillManager.shared.skills.filter { skillOwner?.allowsSkill($0) ?? true }
+        // Same-named skills get exact qualified names so each advertised
+        // `skill/<name>` loads the skill it describes.
+        let skillNames = SkillScope.capabilityNames(for: scopedSkills)
+        for skill in scopedSkills {
             let cap = SystemPromptTemplates.ManifestCapability(
-                name: skill.name,
+                name: skillNames[skill.id] ?? skill.name,
                 description: skill.description
             )
+            if let date = skillRecency[skill.id] { skillLastUsed[cap.name] = date }
             if let pluginId = skill.pluginId, !pluginId.isEmpty {
                 skillsByGroup[pluginId, default: []].append(cap)
             } else {
                 standaloneCaps.append(cap)
             }
         }
+        // This agent's recently used skills first, so the capped list keeps
+        // them; the rest alphabetical.
+        func bySkillUse(
+            _ a: SystemPromptTemplates.ManifestCapability,
+            _ b: SystemPromptTemplates.ManifestCapability
+        ) -> Bool {
+            switch (skillLastUsed[a.name], skillLastUsed[b.name]) {
+            case let (x?, y?) where x != y: return x > y
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.name < b.name
+            }
+        }
 
-        // Deterministic order: group ids alphabetical, tools/skills
-        // alphabetical within a group — no relevance reordering (there is no
-        // per-turn loaded set to rank against under the static manifest).
+        // Deterministic order: group ids alphabetical, tools alphabetical
+        // within a group, skills by this agent's recent use then name.
         let allGroupIds = Set(toolsByGroup.keys).union(skillsByGroup.keys)
         let orderedIds = allGroupIds.sorted()
         var groups = orderedIds.map { groupId in
             SystemPromptTemplates.ManifestPluginGroup(
                 groupId: groupId,
                 pluginDisplay: pluginDisplayName(for: groupId),
-                skills: (skillsByGroup[groupId] ?? []).sorted { $0.name < $1.name },
+                skills: (skillsByGroup[groupId] ?? []).sorted(by: bySkillUse),
                 tools: (toolsByGroup[groupId] ?? []).sorted { $0.name < $1.name }
             )
         }
@@ -1900,7 +1926,7 @@ public struct SystemPromptComposer: Sendable {
             groups.append(
                 SystemPromptTemplates.ManifestPluginGroup(
                     pluginDisplay: "Skills (no plugin)",
-                    skills: standaloneCaps.sorted { $0.name < $1.name },
+                    skills: standaloneCaps.sorted(by: bySkillUse),
                     tools: []
                 )
             )
@@ -2735,6 +2761,7 @@ public struct SystemPromptComposer: Sendable {
         if !snapshot.taskChecklistEnabled { names.formUnion(["todo", "complete"]) }
         if !snapshot.clarifyEnabled { names.insert("clarify") }
         if !snapshot.artifactsEnabled { names.insert("share_artifact") }
+        if !snapshot.skillsEnabled { names.insert(SkillAddTool.toolName) }
         return names
     }
 
@@ -3027,7 +3054,7 @@ public struct SystemPromptComposer: Sendable {
         // `PromptWorkingFolderTool.shouldExpose`). Stripped in both modes —
         // a manual tick or session load cannot conjure a picker for a run
         // that has no window.
-        if !PromptWorkingFolderTool.shouldExpose(
+        if ChatExecutionContext.folderAccessIssue != nil || !PromptWorkingFolderTool.shouldExpose(
             executionMode: executionMode,
             source: ChatExecutionContext.currentSessionSource,
             sandboxEnabled: snapshot.autonomousEnabled

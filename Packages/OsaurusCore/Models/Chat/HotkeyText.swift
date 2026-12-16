@@ -9,8 +9,55 @@
 
 import Carbon.HIToolbox
 import Foundation
+import SwiftUI
+
+extension Hotkey {
+    func matches(_ other: Hotkey?) -> Bool {
+        keyCode == other?.keyCode && carbonModifiers == other?.carbonModifiers
+    }
+
+    func canAssign(alongside other: Hotkey?) -> Bool {
+        guard HotkeyText.hasTypingModifier(carbonModifiers), !matches(other) else { return false }
+        var flags: SwiftUI.EventModifiers = []
+        if carbonModifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
+        if carbonModifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
+        if carbonModifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
+        if carbonModifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
+        let key: KeyEquivalent
+        switch Int(keyCode) {
+        case kVK_Escape: return false
+        case kVK_Tab: key = .tab
+        case kVK_Return, kVK_ANSI_KeypadEnter: key = .return
+        case kVK_Space: key = .space
+        case kVK_UpArrow: key = .upArrow
+        case kVK_DownArrow: key = .downArrow
+        case kVK_LeftArrow: key = .leftArrow
+        case kVK_RightArrow: key = .rightArrow
+        default:
+            guard let name = HotkeyText.keys.first(where: { $0.code == Int(keyCode) })?.names.first,
+                name.count == 1, let character = name.first else { return true }
+            key = KeyEquivalent(character)
+        }
+        let shortcut = ShortcutKeys(key, flags)
+        return !HotkeyText.reserved.contains(shortcut)
+    }
+}
 
 public enum HotkeyText {
+    static func hasTypingModifier(_ mask: UInt32) -> Bool {
+        mask & UInt32(cmdKey | optionKey | controlKey) != 0
+    }
+
+    static let reserved: Set<ShortcutKeys> = {
+        var keys = Set(AppShortcut.allCases.flatMap { $0.boundKeys(cmdNStartsNewChat: true) })
+        for character in "acvhqmwsxz;` " { keys.insert(ShortcutKeys(KeyEquivalent(character))) }
+        for character in "vz345/" { keys.insert(ShortcutKeys(KeyEquivalent(character), [.command, .shift])) }
+        for character in "dh" { keys.insert(ShortcutKeys(KeyEquivalent(character), [.command, .option])) }
+        for character in "fq" { keys.insert(ShortcutKeys(KeyEquivalent(character), [.command, .control])) }
+        keys.insert(ShortcutKeys(.tab))
+        return keys
+    }()
+
     struct Key: Sendable {
         /// Accepted spellings; the first is the one exports write.
         let names: [String]
@@ -111,8 +158,7 @@ public enum HotkeyText {
                     "`\(keyName)` is not a supported key. Use a letter, digit, punctuation, "
                         + "space, return, tab, delete, an arrow, or f1…f12."))
         }
-        let typingModifiers = UInt32(cmdKey) | UInt32(optionKey) | UInt32(controlKey)
-        guard mask & typingModifiers != 0 else {
+        guard hasTypingModifier(mask) else {
             return .failure(
                 ParseError("`\(raw)` needs cmd, option, or ctrl, or it would capture normal typing."))
         }

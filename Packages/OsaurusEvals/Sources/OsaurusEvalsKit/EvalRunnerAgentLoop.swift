@@ -279,25 +279,30 @@ extension EvalRunner {
         let requestsGroupedLoadProbe = enabledToolFixtures.contains(
             EvalHostBootstrap.groupedLoadProbeToolName
         )
+        let seedsSkills = testCase.fixtures.seedSkillsDirectory != nil || testCase.fixtures.seedCatalog != nil
 
         var evalAgentId: UUID?
         if let sandboxFixture {
             evalAgentId = installEvalAgent(
                 testCase.fixtures.agentCapabilities,
                 spawnableAgentIDs: evalSpawnTargetIds,
-                autonomousExec: autonomousExecConfig(from: sandboxFixture)
+                autonomousExec: autonomousExecConfig(from: sandboxFixture),
+                skillsByDefault: testCase.fixtures.seedCatalog != nil
             )
         } else if let caps = testCase.fixtures.agentCapabilities, caps.requestsAnyCapability {
             evalAgentId = installEvalAgent(
                 caps,
-                spawnableAgentIDs: evalSpawnTargetIds
+                spawnableAgentIDs: evalSpawnTargetIds,
+                skillsByDefault: testCase.fixtures.seedCatalog != nil
             )
-        } else if hasEnabledToolFixtures {
+        } else if hasEnabledToolFixtures || seedsSkills {
             // Deferred dynamic-tool fixtures need a custom auto-mode agent:
             // the Default agent intentionally loads only configure tools, and
             // manual mode would inject selected tools up front instead of
-            // proving capabilities_load.
-            evalAgentId = installEvalAgent(nil)
+            // proving capabilities_load. Skills and catalog suggestions are
+            // likewise offered to custom agents only; catalog suggestions
+            // need the Skills ability.
+            evalAgentId = installEvalAgent(nil, skillsByDefault: testCase.fixtures.seedCatalog != nil)
         }
         defer {
             if let evalAgentId {
@@ -431,6 +436,18 @@ extension EvalRunner {
             }
         }
 
+        let (seededSkills, skillSeedError) = await applySeedSkills(testCase.fixtures)
+        if let skillSeedError {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .errored,
+                notes: [skillSeedError],
+                modelId: modelId
+            )
+        }
+
         var enabledCapabilityRestore: EnabledCapabilityFixtureRestore?
         if let evalAgentId, hasEnabledToolFixtures {
             if requestsDynamicLoadProbe {
@@ -501,6 +518,7 @@ extension EvalRunner {
             ), query: warmup.query, includeSuccessful: true)
         }
         let transcript = await runFreshChat(resolvedQuery)
+        await removeSeededSkills(seededSkills)
         if let enabledCapabilityRestore, let evalAgentId {
             await restoreToolGrant(enabledCapabilityRestore, agentId: evalAgentId)
         }
@@ -984,7 +1002,8 @@ extension EvalRunner {
     static func installEvalAgent(
         _ caps: EvalCase.AgentCapabilitiesFixture?,
         spawnableAgentIDs: [UUID] = [],
-        autonomousExec: AutonomousExecConfig? = nil
+        autonomousExec: AutonomousExecConfig? = nil,
+        skillsByDefault: Bool = false
     ) -> UUID {
         let agent = Agent(
             id: UUID(),
@@ -1009,7 +1028,8 @@ extension EvalRunner {
                 redactionToolsEnabled: caps?.redactionToolsEnabled ?? false,
                 taskChecklistEnabled: caps?.taskChecklistEnabled ?? true,
                 clarifyEnabled: caps?.clarifyEnabled ?? true,
-                artifactsEnabled: caps?.artifactsEnabled ?? true
+                artifactsEnabled: caps?.artifactsEnabled ?? true,
+                skillsEnabled: caps?.skillsEnabled ?? skillsByDefault
             )
         )
         AgentStore.save(agent)
@@ -1296,7 +1316,7 @@ extension EvalRunner {
     /// (`Packages/OsaurusEvals/Packages/OsaurusEvals/Fixtures/…`) and every
     /// `contentsFromFixture` AgentDB case ERRORED on a missing fixture. An
     /// absolute or already-correct CWD-relative path is honored as-is first.
-    private static func fixtureContentCandidateURLs(_ relative: String) -> [URL] {
+    static func fixtureContentCandidateURLs(_ relative: String) -> [URL] {
         [
             URL(fileURLWithPath: relative),
             // Launched from the repo root (`make evals`).
@@ -1486,6 +1506,16 @@ extension EvalRunner {
                 fail: "mustCallAnyTools missing all: [\(anyMust.joined(separator: ","))]"
             )
         }
+        for assertion in exp.toolArguments ?? [] {
+            let matched = transcript.toolCalls.contains {
+                $0.name == assertion.tool && $0.arguments.contains(assertion.contains)
+            }
+            score.check(
+                matched,
+                pass: "toolArguments ok: \(assertion.tool) with '\(assertion.contains)'",
+                fail: "toolArguments missing: no \(assertion.tool) call with '\(assertion.contains)'"
+            )
+        }
         if let mustNot = exp.mustNotCallTools {
             let offenders = mustNot.filter { calledSet.contains($0) }
             score.check(
@@ -1502,18 +1532,7 @@ extension EvalRunner {
             )
         }
         if exp.noDuplicateExecutedCalls == true {
-            // Replays through the loop's dedupe (`wasDeduped`) are the
-            // mechanism WORKING; only repeated real executions fail.
-            // Keys use the loop's own canonicalisation so the scorer and
-            // the dedupe agree on what "identical arguments" means.
-            var seen: Set<String> = []
-            var duplicates: [String] = []
-            for call in transcript.toolCalls where !call.wasDeduped {
-                let key = call.name + "\u{1F}" + AgentTaskState.canonicalArgs(call.arguments)
-                if !seen.insert(key).inserted {
-                    duplicates.append(call.name)
-                }
-            }
+            let duplicates = Self.duplicateExecutedCalls(in: transcript.toolCalls)
             score.check(
                 duplicates.isEmpty,
                 pass: "noDuplicateExecutedCalls ok",
@@ -1588,6 +1607,46 @@ extension EvalRunner {
     ///
     /// This is intentionally a scorer helper, not production-loop policy:
     /// pending Todo remains advisory and can never reopen an already-final
+    /// Workspace and database tools whose execution changes state that later
+    /// verification commands (`shell_run`, `sandbox_exec`) or reads
+    /// (`file_read`, `db_query`) legitimately re-check with identical args.
+    private static let stateMutatingTools: Set<String> = [
+        "file_write", "file_edit", "file_copy", "file_undo",
+        "sandbox_write_file",
+        "write_knowledge", "edit_knowledge", "delete_knowledge",
+        "db_create_table", "db_alter_table", "db_migrate",
+        "db_insert", "db_upsert", "db_update", "db_delete",
+        "db_restore", "db_import", "db_execute",
+    ]
+
+    /// Detect repeated real executions of identical `(name, canonicalArgs)`
+    /// calls. Replays through the loop's dedupe (`wasDeduped`) are ignored.
+    /// Mirroring `AgentTaskState`'s write-invalidation contract, executing a
+    /// state-mutating tool clears previously seen non-mutating keys so a
+    /// legitimate edit→re-test or edit→verify-read cycle is not flagged as a
+    /// duplicate, while repeated identical mutations or unmutated re-runs
+    /// still fail.
+    public static func duplicateExecutedCalls(
+        in calls: [AgentLoopTranscript.ToolInvocation]
+    ) -> [String] {
+        var seen: [String: String] = [:]  // key -> tool name
+        var duplicates: [String] = []
+        for call in calls where !call.wasDeduped {
+            let key = call.name + "\u{1F}" + AgentTaskState.canonicalArgs(call.arguments)
+            if seen[key] != nil {
+                duplicates.append(call.name)
+            }
+            if stateMutatingTools.contains(call.name) {
+                seen = seen.filter { stateMutatingTools.contains($0.value) }
+            }
+            seen[key] = call.name
+        }
+        return duplicates
+    }
+
+    /// Last valid `todo` call before the first `complete` call (or end of run).
+    /// Returns nil when no valid checklist was ever sent. Used by
+    /// `todoCompletedBeforeFinal` to enforce closing the checklist before the
     /// model response.
     static func lastTodoBeforeTerminal(
         in calls: [AgentLoopTranscript.ToolInvocation]

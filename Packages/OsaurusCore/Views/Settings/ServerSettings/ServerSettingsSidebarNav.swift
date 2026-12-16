@@ -33,7 +33,7 @@ struct ServerSettingsSidebarNav: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: .infinity)
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never)
     }
 
     private func groupBlock(_ group: ServerSettingsSectionGroup) -> some View {

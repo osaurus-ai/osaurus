@@ -200,7 +200,12 @@ public final class ManagementBadgeStore: ObservableObject {
         var counts = Self.mainActorCounts(
             providers: RemoteProviderManager.shared.userFacingProviders.count,
             tools: ToolRegistry.ifLoaded?.toolCount ?? snapshot.counts[.tools],
-            skills: SkillManager.shared.skills.count,
+            skills: Self.skillsBadgeCount(
+                skillPluginIds: SkillManager.shared.skills.map(\.pluginId),
+                otherPackPluginIds: SlashCommandRegistry.shared.customCommands.map(\.pluginId)
+                    + EventManager.shared.events.map { $0.parameters[OsaurusEvent.pluginIdParameterKey] }
+                    + MCPProviderManager.shared.configuration.providers.map(\.pluginId)
+            ),
             customCommands: SlashCommandRegistry.shared.customCommands.count,
             customAgents: AgentManager.shared.agents.filter { !$0.isBuiltIn }.count,
             remoteAgents: RemoteAgentManager.shared.remoteAgents.count,
@@ -299,6 +304,17 @@ public final class ManagementBadgeStore: ObservableObject {
     /// catalog suggestion.
     nonisolated static func modelsBadgeCount(inventoryCandidates: [MLXModel]) -> Int {
         ModelManager.installedModels(among: inventoryCandidates).count
+    }
+
+    /// The Skills badge: what the Installed tab lists. Each skill added on
+    /// its own is one item, and a pack is one item however many skills,
+    /// commands, schedules, or connections it brought.
+    nonisolated static func skillsBadgeCount(skillPluginIds: [String?], otherPackPluginIds: [String?]) -> Int {
+        let standalone = skillPluginIds.filter { id in
+            !(id.map(ClaudePluginInstalled.isClaudePluginId) ?? false)
+        }.count
+        let packs = Set((skillPluginIds + otherPackPluginIds).compactMap { $0 }.filter(ClaudePluginInstalled.isClaudePluginId))
+        return standalone + packs.count
     }
 
     /// The synchronous, main-actor part of the badge computation as a pure

@@ -755,7 +755,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         LocalModelsFolderWatcher.shared.start()
 
         // Setup global hotkey for Chat overlay (configured)
-        applyChatHotkey()
+        applyChatHotkey(ChatConfigurationStore.load().hotkey)
 
         // Speech loads on first mic use, except for always-listening VAD,
         // which needs it resident from launch. Tiered safe mode can skip auto
@@ -2685,9 +2685,9 @@ extension AppDelegate {
 
 // MARK: Deep Link Handling
 extension AppDelegate {
-    func applyChatHotkey() {
-        let cfg = ChatConfigurationStore.load()
-        HotKeyManager.shared.register(hotkey: cfg.hotkey) { [weak self] in
+    @discardableResult
+    func applyChatHotkey(_ hotkey: Hotkey?) -> Bool {
+        HotKeyManager.shared.register(hotkey: hotkey) { [weak self] in
             Task { @MainActor in
                 // if opening (about to be shown), and clipboard monitoring is enabled, trigger a selection grab before showing Osaurus
                 // to capture content from the currently active application.
@@ -3317,7 +3317,7 @@ extension AppDelegate {
         // Host in the user's landing window (same routing as the telemetry
         // consent prompt) so the dialog behaves like an app modal and recedes
         // when Osaurus deactivates. A chat window that exists but is hidden
-        // (Esc / hotkey toggle orders it out) must not host it — the alert
+        // (the hotkey toggle orders it out) must not host it — the alert
         // would sit invisibly until the user happened to reopen that window
         // — so fall through to the screen-level toast overlay instead.
         let scope: ThemedAlertScope

@@ -136,6 +136,7 @@ final class SyncApprovalPush {
             do {
                 let payload = try Self.payload(
                     notice, sessionId: sessionId, agentId: agentId, key: target.contentKey, macDevice: core.deviceKey())
+                let path = SyncWorkflowPush.sendPath(core)
                 let body: Data
                 switch notice {
                 case .waiting:
@@ -149,7 +150,7 @@ final class SyncApprovalPush {
                     body = try core.pushSendRequest(
                         grant: target.grant, kind: .background, collapseId: nil, payload: payload)
                 }
-                let outcome = await SyncWorkflowPush.post(body)
+                let outcome = await SyncWorkflowPush.post(body, path: path)
                 if outcome != .sent { Self.trace("approval notice to \(target.device.prefix(8)): \(outcome)") }
             } catch {
                 Self.log.error("approval notice not sent: \(error.syncLogDetail, privacy: .public)")

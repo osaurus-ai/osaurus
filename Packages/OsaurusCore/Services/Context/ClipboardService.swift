@@ -194,17 +194,8 @@ public final class ClipboardService: ObservableObject {
         // Reading explicit pasteboard types avoids that conversion path.
         // (`pb` is the poller's private connection, so even the typed reads
         // below cannot collide with AppKit's `NSPasteboard.general` cache.)
-        let fileURLTypes: [NSPasteboard.PasteboardType] = [
-            .fileURL,
-            NSPasteboard.PasteboardType("public.file-url"),
-        ]
-        for type in fileURLTypes {
-            guard let raw = pb.string(forType: type), let url = URL(string: raw) else {
-                continue
-            }
-            if url.isFileURL,
-                DocumentParser.canParse(url: url) || DocumentParser.isImageFile(url: url)
-            {
+        for url in pb.fileURLs() {
+            if DocumentParser.canParse(url: url) || DocumentParser.isImageFile(url: url) {
                 return .file(url)
             }
         }

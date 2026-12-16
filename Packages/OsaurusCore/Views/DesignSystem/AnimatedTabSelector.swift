@@ -20,6 +20,7 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
     @Environment(\.theme) private var baseTheme
     @Environment(\.isEnabled) private var baseComponentEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
     private var theme: any ThemeProtocol { baseTheme.catalogFamily(6, enabled: baseComponentEnabled) }
     @Binding var selection: Tab
     /// Tabs to render, in order. Defaults to every case; callers with a
@@ -66,8 +67,10 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
         .focusable(baseComponentEnabled && !tabs.isEmpty)
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(.leftArrow) { move(-1) }
-        .onKeyPress(.rightArrow) { move(1) }
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+            guard press.isUnmodified else { return .ignored }
+            return move((press.key == .rightArrow) == (direction == .leftToRight) ? 1 : -1)
+        }
         .accessibilityRepresentation {
             Picker("", selection: $selection) {
                 ForEach(tabs, id: \.self) { tab in
@@ -248,15 +251,13 @@ enum ToolsTab: String, CaseIterable, AnimatedTabItem {
 /// automatically available to custom agents, so the tabs slice by where a
 /// skill came from rather than by an enablement state.
 enum SkillsTab: String, CaseIterable, AnimatedTabItem {
-    case all = "All"
-    case custom = "Custom"
-    case claudePlugins = "Claude Plugins"
+    case installed = "Installed"
+    case browse = "Browse"
 
     var title: String {
         switch self {
-        case .all: return L("All")
-        case .custom: return L("Custom")
-        case .claudePlugins: return L("Claude Plugins")
+        case .installed: return L("Installed")
+        case .browse: return L("Browse")
         }
     }
 }
@@ -266,13 +267,11 @@ enum SkillsTab: String, CaseIterable, AnimatedTabItem {
 enum PluginsTab: String, CaseIterable, AnimatedTabItem {
     case installed = "Installed"
     case browse = "Browse"
-    case claude = "Claude Plugins"
 
     var title: String {
         switch self {
         case .installed: return L("Installed")
         case .browse: return L("Browse")
-        case .claude: return L("Claude Plugins")
         }
     }
 }

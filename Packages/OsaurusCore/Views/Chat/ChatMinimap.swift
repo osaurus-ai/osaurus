@@ -2,17 +2,16 @@
 //  ChatMinimap.swift
 //  osaurus
 //
-//  Thin vertical minimap showing one row per user message. Collapsed,
-//  each row is a short horizontal tick. On hover, the container grows
-//  and each tick morphs into a vertical handle paired with a number
-//  and single-line preview of the user message. Clicking a row scrolls
-//  the thread to that turn.
+//  Thin vertical minimap showing one tick per user message. Hovering it
+//  (after a short pause, so passing the cursor over the edge does nothing)
+//  fades a panel in over the rail: a handle and a single-line preview per
+//  message. Clicking a row scrolls the thread to that turn.
+//  The rail never changes shape; only the panel comes and goes.
 //
-//  Long conversations are height-capped in both states. The same rows are
-//  kept across the hover so the tick-to-row morph survives: collapsed, the
-//  ticks pack tighter to fit the cap; expanded, the list scrolls and opens
-//  on the active row. Only past the densest legible tick spacing does each
-//  collapsed tick stand for a group of messages (with a crossfade).
+//  Long conversations are height-capped in both states: the rail packs its
+//  ticks tighter to fit, and past the densest legible spacing each tick
+//  stands for a group of messages; the panel scrolls and opens on the
+//  active row. Themes can turn the whole minimap off.
 //
 
 import AppKit
@@ -36,13 +35,14 @@ struct ChatMinimap: View {
     @Environment(\.theme) private var inheritedTheme
     @Environment(\.isEnabled) private var enabled
     private var theme: any ThemeProtocol { inheritedTheme.catalogFamily(44, enabled: enabled) }
-    @State private var isExpanded: Bool = false
-
-    private var expandAnimation: Animation { theme.motion.springAnimation }
+    @ObservedObject private var themeManager = ThemeManager.shared
+    @State private var isExpanded = false
+    @State private var hoverTask: Task<Void, Never>?
 
     /// Collapsed rail width. Bare ticks, narrow enough to sit in the thread's
     /// side gutter instead of over the message column.
     static let collapsedWidth: CGFloat = 14
+    static let expandedWidth: CGFloat = 240
 
     /// Trailing inset that keeps the collapsed ticks off the vertical
     /// scroller, which sits at the thread's right edge. A wide gutter clears
@@ -78,20 +78,12 @@ struct ChatMinimap: View {
         /// Row height: 14 pt handle / 12 pt text line plus 4 pt vertical
         /// padding each side. Only decides whether the list must scroll.
         static let expandedRowHeight: CGFloat = 23
-    }
 
-    /// How the rows are hosted. Chosen from the marker count and space only
-    /// (never from `isExpanded`), so hovering keeps the same views and the
-    /// tick-to-row morph animates instead of swapping subtrees.
-    private enum Layout {
-        /// Everything fits expanded: the original plain stack.
-        case plain
-        /// Expanded overflows: one scroll view hosts the rows in both
-        /// states, ticks packed to fit the collapsed cap.
-        case scrolling(tickHeight: CGFloat, spacing: CGFloat)
-        /// Too many messages for one tick each: collapsed ticks stand for
-        /// groups, crossfading to the scrolling list on hover.
-        case grouped
+        /// Hover this long before the panel opens, so crossing the edge
+        /// on the way to the scroller or the window doesn't open it.
+        static let openDelay: Duration = .milliseconds(140)
+        /// Grace before closing, so grazing the panel's edge doesn't flicker it.
+        static let closeDelay: Duration = .milliseconds(220)
     }
 
     private var expandedInset: CGFloat { NativeComponentInspectionStyle.metric(44, "padding", Metrics.expandedPadding, theme) }
@@ -107,115 +99,84 @@ struct ChatMinimap: View {
     private var collapsedCap: CGFloat { min(Metrics.collapsedMaxHeight, heightBudget) }
     private var expandedCap: CGFloat { min(Metrics.expandedMaxHeight, heightBudget) }
 
-    private var layout: Layout {
+    private var panelFits: Bool {
+        let count = CGFloat(markers.count)
+        return count * expandedRowHeight + max(count - 1, 0) * expandedGap + expandedInset * 2 <= expandedCap
+    }
+
+    /// One tick per marker, packed to fit the collapsed cap; nil when even
+    /// the densest ticks don't fit and the rail shows groups instead.
+    private var railTicks: (height: CGFloat, spacing: CGFloat)? {
         let count = CGFloat(markers.count)
         let gaps = max(count - 1, 0)
-        let expandedHeight =
-            count * expandedRowHeight + gaps * expandedGap + expandedInset * 2
-        if expandedHeight <= expandedCap { return .plain }
-
         let usable = collapsedCap - Metrics.collapsedPadding * 2
         for tick in [Metrics.tickHeight, Metrics.denseTickHeight] {
             let spacing = gaps > 0 ? (usable - count * tick) / gaps : 0
             if spacing >= Metrics.denseMinSpacing {
-                return .scrolling(tickHeight: tick, spacing: min(spacing, Metrics.collapsedSpacing))
+                return (tick, min(spacing, Metrics.collapsedSpacing))
             }
         }
-        return .grouped
+        return nil
     }
 
     // MARK: - Body
 
     var body: some View {
-        content
-            .padding(.horizontal, isExpanded ? theme.space.s6 : theme.space.s2)
-            .frame(width: isExpanded ? 240 : Self.collapsedWidth, alignment: .trailing)
-            .background(containerBackground.opacity(isExpanded ? 1 : 0))
-            .animation(expandAnimation, value: isExpanded)
-            .onHover { hovering in
-                isExpanded = hovering
+        if themeManager.displayedTheme.preferences.chatMinimap {
+            ZStack(alignment: .trailing) {
+                rail
+                    .opacity(isExpanded ? 0 : 1)
+                if isExpanded {
+                    panel
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity
+                                    .combined(with: .offset(x: theme.space.s8))
+                                    .combined(with: .scale(scale: 0.98, anchor: .trailing)),
+                                removal: .opacity
+                            )
+                        )
+                }
             }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch layout {
-        case .plain:
-            plainList
-        case let .scrolling(tickHeight, spacing):
-            scrollingList(collapsedTickHeight: tickHeight, collapsedSpacing: spacing)
-        case .grouped:
-            groupedContent
+            .onHover(perform: hover)
+            .onDisappear { hoverTask?.cancel() }
         }
     }
 
-    /// Original layout: every marker as a row in a plain stack.
-    private var plainList: some View {
-        VStack(alignment: .leading, spacing: isExpanded ? expandedGap : Metrics.collapsedSpacing) {
-            ForEach(markers) { m in
-                row(for: m, collapsedTickHeight: Metrics.tickHeight)
-            }
+    private func hover(_ hovering: Bool) {
+        hoverTask?.cancel()
+        guard hovering != isExpanded else { return }
+        hoverTask = Task { @MainActor in
+            try? await Task.sleep(for: hovering ? Metrics.openDelay : Metrics.closeDelay)
+            guard !Task.isCancelled else { return }
+            withAnimation(theme.motion.standard) { isExpanded = hovering }
         }
-        .padding(.vertical, isExpanded ? expandedInset : Metrics.collapsedPadding)
     }
 
-    /// One scroll view for both states. Collapsed it shows every tick
-    /// (scrolling off); expanded the same rows grow into labelled rows, the
-    /// frame grows to the expanded cap, and the list centres on the active
-    /// row. Collapsing returns to the top so every tick is visible again.
-    private func scrollingList(collapsedTickHeight: CGFloat, collapsedSpacing: CGFloat) -> some View {
-        let count = CGFloat(markers.count)
-        let collapsedHeight =
-            count * collapsedTickHeight + max(count - 1, 0) * collapsedSpacing + Metrics.collapsedPadding * 2
-        return ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: isExpanded ? expandedGap : collapsedSpacing) {
+    // MARK: - Rail
+
+    /// Quiet neutral ticks; the current turn's is longer and darker rather
+    /// than accented, so the rail doesn't pull the eye while reading.
+    private var rail: some View {
+        Group {
+            if let ticks = railTicks {
+                VStack(alignment: .trailing, spacing: ticks.spacing) {
                     ForEach(markers) { m in
-                        row(for: m, collapsedTickHeight: collapsedTickHeight).id(m.id)
+                        tick(isActive: m.id == activeMarkerId, height: ticks.height)
                     }
                 }
-                .padding(.vertical, isExpanded ? expandedInset : Metrics.collapsedPadding)
-            }
-            .scrollIndicators(isExpanded ? .automatic : .hidden)
-            .scrollDisabled(!isExpanded)
-            .frame(height: isExpanded ? expandedCap : collapsedHeight)
-            .onChange(of: isExpanded) { _, expanded in
-                if expanded {
-                    if let activeMarkerId { proxy.scrollTo(activeMarkerId, anchor: .center) }
-                } else if let first = markers.first {
-                    proxy.scrollTo(first.id, anchor: .top)
-                }
+            } else {
+                groupedRail
             }
         }
+        .padding(.vertical, Metrics.collapsedPadding)
+        .padding(.horizontal, theme.space.s2)
+        .frame(width: Self.collapsedWidth, alignment: .trailing)
+        .contentShape(Rectangle())
     }
 
-    /// Very long conversations: collapsed ticks stand for contiguous groups
-    /// of messages (lit when the active one is in the group), crossfading
-    /// to the scrolling list on hover.
-    @ViewBuilder
-    private var groupedContent: some View {
-        if isExpanded {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: expandedGap) {
-                        ForEach(markers) { m in
-                            row(for: m, collapsedTickHeight: Metrics.denseTickHeight).id(m.id)
-                        }
-                    }
-                    .padding(.vertical, expandedInset)
-                }
-                .frame(height: expandedCap)
-                .onAppear {
-                    if let activeMarkerId { proxy.scrollTo(activeMarkerId, anchor: .center) }
-                }
-            }
-            .transition(.opacity)
-        } else {
-            groupedRail
-                .transition(.opacity)
-        }
-    }
-
+    /// Very long conversations: each tick stands for a contiguous group of
+    /// messages, lit when the active one is in the group.
     private var groupedRail: some View {
         let count = markers.count
         let usable = collapsedCap - Metrics.collapsedPadding * 2
@@ -226,17 +187,50 @@ struct ChatMinimap: View {
 
         return VStack(alignment: .trailing, spacing: Metrics.denseMinSpacing) {
             ForEach(0 ..< tickCount, id: \.self) { i in
-                handle(isActive: i == activeTick, collapsedHeight: Metrics.denseTickHeight)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                tick(isActive: i == activeTick, height: Metrics.denseTickHeight)
             }
         }
-        .padding(.vertical, Metrics.collapsedPadding)
     }
 
-    // MARK: - Background
+    private func tick(isActive: Bool, height: CGFloat) -> some View {
+        Capsule(style: .continuous)
+            .fill(isActive ? theme.text.secondary : theme.border.default)
+            .frame(width: isActive ? 10 : 7, height: height)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
 
-    private var containerBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: NativeComponentInspectionStyle.metric(44, "radius", isExpanded ? 10 : 8, theme), style: .continuous)
+    // MARK: - Panel
+
+    @ViewBuilder
+    private var panel: some View {
+        Group {
+            if panelFits {
+                VStack(alignment: .leading, spacing: expandedGap) {
+                    ForEach(markers) { row(for: $0) }
+                }
+                .padding(.vertical, expandedInset)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: expandedGap) {
+                            ForEach(markers) { row(for: $0).id($0.id) }
+                        }
+                        .padding(.vertical, expandedInset)
+                    }
+                    .frame(height: expandedCap)
+                    .onAppear {
+                        if let activeMarkerId { proxy.scrollTo(activeMarkerId, anchor: .center) }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, theme.space.s6)
+        .frame(width: Self.expandedWidth)
+        .background(panelBackground)
+    }
+
+    private var panelBackground: some View {
+        let shape = RoundedRectangle(cornerRadius: NativeComponentInspectionStyle.metric(44, "radius", 10, theme), style: .continuous)
         return
             shape
             .fill(theme.assignedColor("component.library.44.background", fallback: theme.surface.subtle))
@@ -246,54 +240,37 @@ struct ChatMinimap: View {
                     lineWidth: theme.stroke.default
                 )
             )
-            .themeElevation(isExpanded ? theme.elevation.overlay : theme.elevation.raised)
+            .themeElevation(theme.elevation.overlay)
     }
 
-    // MARK: - Row
-
-    private func row(for marker: Marker, collapsedTickHeight: CGFloat) -> some View {
+    private func row(for marker: Marker) -> some View {
         let isActive = marker.id == activeMarkerId
 
         return Button {
-            guard isExpanded else { return }
             onSelect(marker.id)
         } label: {
             HStack(spacing: theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.row.horizontalGap", inheriting: NativeComponentInspectionStyle.metric(44, "gap", theme.space.s10, theme))) {
-                handle(isActive: isActive, collapsedHeight: collapsedTickHeight)
+                Capsule(style: .continuous)
+                    .fill(isActive ? theme.assignedColor("component.library.44.accent", fallback: theme.text.primary) : theme.text.tertiary)
+                    .frame(width: 3, height: 14)
 
-                if isExpanded {
-                    Text(displayText(for: marker))
-                        .componentInspectionText(44, role: .caption, fallback: .caption, theme: theme)
-                        .foregroundColor(isActive ? theme.text.primary : theme.text.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                Text(displayText(for: marker))
+                    .componentInspectionText(44, role: .caption, fallback: .caption, theme: theme)
+                    .foregroundColor(isActive ? theme.text.primary : theme.text.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }.catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.row.horizontalGap")
-            .padding(.vertical, isExpanded ? theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.expandedRow.paddingY", inheriting: NativeComponentInspectionStyle.metric(44, "padding", theme.space.s4, theme)) : 0).catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.expandedRow.paddingY")
-            .padding(.horizontal, isExpanded ? theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.expandedRow.paddingX", inheriting: NativeComponentInspectionStyle.metric(44, "padding", theme.space.s6, theme)) : 0).catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.expandedRow.paddingX")
-            .frame(maxWidth: .infinity, alignment: isExpanded ? .leading : .trailing)
-            .frame(minHeight: isExpanded ? expandedRowHeight : 0)
+            .padding(.vertical, theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.expandedRow.paddingY", inheriting: NativeComponentInspectionStyle.metric(44, "padding", theme.space.s4, theme))).catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.expandedRow.paddingY")
+            .padding(.horizontal, theme.catalogLayoutMetric("component.library.44.elements.layout.chatMinimap.expandedRow.paddingX", inheriting: NativeComponentInspectionStyle.metric(44, "padding", theme.space.s6, theme))).catalogLayoutTarget("component.library.44.elements.layout.chatMinimap.expandedRow.paddingX")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: expandedRowHeight)
             .background {
-                if isExpanded { Color.clear.componentInspectionSurface(44, background: isActive ? theme.surface.selected : .clear, radius: theme.radius.small, selected: isActive) }
+                Color.clear.componentInspectionSurface(44, background: isActive ? theme.surface.selected : .clear, radius: theme.radius.small, selected: isActive)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func handle(isActive: Bool, collapsedHeight: CGFloat) -> some View {
-        let color: Color = isActive ? theme.assignedColor("component.library.44.accent", fallback: theme.text.primary) : theme.text.tertiary
-        let width: CGFloat = isExpanded ? 3 : (isActive ? 10 : 7)
-        let height: CGFloat = isExpanded ? 14 : collapsedHeight
-        return Capsule(style: .continuous)
-            .fill(color)
-            .frame(width: width, height: height)
-    }
-
-    private func rowBackground(isActive: Bool) -> some View {
-        RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-            .fill(isExpanded && isActive ? theme.surface.selected : Color.clear)
     }
 
     private func displayText(for marker: Marker) -> String {

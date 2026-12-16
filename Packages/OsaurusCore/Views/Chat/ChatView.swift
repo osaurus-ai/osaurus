@@ -368,7 +368,7 @@ final class ChatSession: ObservableObject {
     /// persistable bookmark). Owned per session so picking/refreshing/
     /// clearing a folder affects ONLY this chat — never other windows or
     /// concurrent headless runs. Persisted through `ChatSessionData`.
-    let folderState = ChatFolderState()
+    let folderState: ChatFolderState
 
     /// Bridges `ChatFolderState.objectWillChange` up to the session so the
     /// folder chip / previews re-render when this chat's folder changes.
@@ -650,6 +650,7 @@ final class ChatSession: ObservableObject {
     private var awaitingPreSendHandshake = false {
         didSet {
             guard awaitingPreSendHandshake != oldValue else { return }
+            WindowShortcutAvailability.shared.update()
             publishActivityState(
                 sessionId: sessionId,
                 working: isStreaming || awaitingPreSendHandshake,
@@ -657,11 +658,15 @@ final class ChatSession: ObservableObject {
             )
         }
     }
-    /// Composer-facing activity includes the outer warm-up handshake, before
-    /// `isStreaming` flips. This keeps Stop/queue behavior available during a
-    /// long model switch instead of presenting a second ordinary Send button.
+    @Published private(set) var waitingForFolder = false {
+        didSet {
+            if oldValue != waitingForFolder { WindowShortcutAvailability.shared.update() }
+        }
+    }
+
+    /// Keep Stop and queue available during setup, before streaming starts.
     var isSendActiveForComposer: Bool {
-        isStreaming || awaitingPreSendHandshake
+        isStreaming || awaitingPreSendHandshake || waitingForFolder
     }
 
     /// Grouped background dispatch must not take over a live turn, a paused
@@ -1112,7 +1117,8 @@ final class ChatSession: ObservableObject {
         }
     #endif
 
-    init() {
+    init(folderState: ChatFolderState = ChatFolderState()) {
+        self.folderState = folderState
         // Warm the agent-secret account memo off the main thread before the
         // first preview compose reads it synchronously — the Keychain
         // enumeration it performs has otherwise hung the UI on chat open.
@@ -3116,7 +3122,7 @@ final class ChatSession: ObservableObject {
         // into its queue/Stop state. Preserve that draft in the existing
         // single-slot queue instead of clearing it and dropping it behind the
         // retained handshake task.
-        if preSendHandshakeTask != nil {
+        if preSendHandshakeTask != nil || waitingForFolder {
             enqueueSend(input, attachments: pendingAttachments)
             return
         }
@@ -5130,7 +5136,7 @@ final class ChatSession: ObservableObject {
                 return SharedArtifact.processTrustedLocalFileResult(
                     fileURL: staged,
                     mimeType: mime,
-                    description: "Read by \(toolName): \(path)",
+                    description: "Read by \(toolName): \((path as NSString).lastPathComponent)",
                     contextId: contextId,
                     contextType: .chat
                 )
@@ -5428,6 +5434,7 @@ final class ChatSession: ObservableObject {
         // `stop()` also lands here when idle (every session switch / reset).
         let hadLiveRun = isStreaming || currentTask != nil
         currentTask = nil
+        if waitingForFolder { waitingForFolder = false }
         isStreaming = false
         InFlightRunMarker.shared.end(inFlightMarkerId)
         inFlightMarkerId = nil
@@ -5853,9 +5860,8 @@ final class ChatSession: ObservableObject {
         }
     }
 
-    /// Submit a tapped follow-up suggestion as the next user turn. Clears the
-    /// suggestion rows first (via `send`) so they don't linger under the older
-    /// message while the new response streams.
+    /// Explicit Continue and Architect Send actions only. Suggested questions
+    /// are edits to the live composer, never submissions.
     func sendFollowUp(_ suggestion: String) {
         let trimmed = suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming, activeRunId == nil else { return }
@@ -6206,12 +6212,13 @@ final class ChatSession: ObservableObject {
     /// state before `resolveExecutionMode` reads it. The single resolver on
     /// `ToolRegistry` then applies the priority rule (sandbox > folder >
     /// none) and decides whether sandbox tools actually came online.
-    func prepareChatExecutionMode(agentId: UUID) async -> ExecutionMode {
-        let config = AgentManager.shared.effectiveAutonomousExec(for: agentId)
-        let autonomous = config?.enabled == true
+    func prepareChatExecutionMode(agentId: UUID, folder: ChatFolderBinding? = nil) async -> ExecutionMode {
+        let autonomous = folder?.sandboxEnabled
+            ?? (AgentManager.shared.effectiveAutonomousExec(for: agentId)?.enabled == true)
         if autonomous {
             await SandboxToolRegistrar.shared.registerTools(for: agentId)
         }
+        if let folder { return folder.executionMode }
         return resolveExecutionModeForSend(
             agentId: agentId,
             autonomousEnabled: autonomous
@@ -6236,10 +6243,19 @@ final class ChatSession: ObservableObject {
         )
     }
 
-    /// How long a send waits for an in-flight folder restore before it
-    /// composes without the folder. A large local tree (a whole `~/dev`)
-    /// takes about 10 s to scan, so the bound only catches stuck volumes.
-    static let folderRestoreSendTimeout: Duration = .seconds(30)
+    /// Keep Stop available before streaming starts. A cancelled task may
+    /// resume after another send; it must not clear that send's indicator.
+    private func prepareTurnFolder(agentId: UUID, runId: UUID) async -> ChatFolderBinding? {
+        let dispatched = folderContextFromDispatchBookmark
+        if waitingForFolder || folderState.isLoading {
+            waitingForFolder = true
+            await folderState.waitForAccess()
+            guard isRunActive(runId) else { return nil }
+            waitingForFolder = false
+        }
+        let sandbox = AgentManager.shared.effectiveAutonomousExec(for: agentId)?.enabled == true
+        return ChatFolderBinding(state: folderState, sandboxEnabled: sandbox, fromDispatch: dispatched)
+    }
 
     /// The folder root bound as `ChatExecutionContext.currentFolderRoot` for
     /// one turn. A selected folder is suspended while VM execution is
@@ -7946,6 +7962,7 @@ final class ChatSession: ObservableObject {
         let turnModelOptions = generationControls.modelOptions ?? [:]
         let storedTurnModelOptions = storedTurnOptions
 
+        if folderState.isLoading { waitingForFolder = true }
         currentTask = Task { @MainActor [weak self] in
             let turnHold: ConversationResidencyHold?
             if let turnModelId {
@@ -7993,51 +8010,9 @@ final class ChatSession: ObservableObject {
             {
                 self.activeModelOptions = recovered
             }
-            // A send issued right after a session switch / app launch can
-            // race the fire-and-forget bookmark restore; wait for it so this
-            // turn composes WITH the folder (and binds `currentFolderRoot` for
-            // Orchestrator delegations) instead of silently folder-less.
-            // Instant when no restore is pending; bounded so a folder on an
-            // unreachable volume can't stall the send.
-            let restoreWait = await self.folderState.contextWaitingForRestore(
-                timeout: Self.folderRestoreSendTimeout)
-            guard self.isRunActive(runId) else { return }
-            if restoreWait.timedOut {
-                let folderName = self.folderState.persistedPath
-                    .map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
-                debugLog("[Folder] restore of '\(folderName)' still running at send; composing without it")
-                _ = ToastManager.shared.info(
-                    L("Working folder is still loading"),
-                    message: L("This message was sent without it. The folder is used once it finishes loading.")
-                )
-            }
-            // Bind THIS session's trusted root for the whole turn. A selected
-            // folder is intentionally suspended while VM execution is enabled,
-            // so sandbox tools cannot inherit a host path even if the user
-            // switches modes in another window midway through the run.
-            let sandboxEnabled =
-                AgentManager.shared.effectiveAutonomousExec(for: turnAgentId)?.enabled == true
-            // A folder that a background dispatch supplied (Watcher / schedule
-            // / plugin) wins over the sandbox suspension here, exactly as it
-            // does in `prepareChatExecutionMode` (`preferHostFolder`). Without
-            // this the two disagree: the execution mode exposes the host file
-            // tools, but this root binding stays nil, so every folder tool
-            // returns "no working folder is selected" (the Voice Memo Watcher
-            // failure after the user turns sandbox off). Interactive sessions
-            // keep the suspension — the user toggles sandbox off to use a
-            // folder there.
-            let turnFolderRoot = Self.turnFolderRoot(
-                sandboxEnabled: sandboxEnabled,
-                folderFromDispatch: self.folderContextFromDispatchBookmark,
-                folderRoot: self.activeFolderContext(for: turnAgentId)?.rootPath
-            )
-            // A dispatched folder is the run's ONLY filesystem: mark it so the
-            // file tools never answer a `/workspace/...` path from the VM
-            // (the autonomous agent's sandbox stays registered process-wide,
-            // so the bridge would otherwise still be bound in host-folder
-            // mode). Interactive chats never set this.
-            let folderIsDispatchTarget =
-                self.folderContextFromDispatchBookmark && turnFolderRoot != nil
+            guard let folder = await self.prepareTurnFolder(agentId: turnAgentId, runId: runId),
+                self.isRunActive(runId)
+            else { return }
             // The turn body is a local function rather than the innermost
             // closure literal: the eight nested `withValue` calls form ONE
             // expression, and Swift 6.3 folds every closure body into that
@@ -8070,6 +8045,17 @@ final class ChatSession: ObservableObject {
                     )
                 }
 
+                if case .unavailable(let reason) = folder.issue, !isRemoteAgentTarget {
+                    // Persist the notice separately: streaming replaces the
+                    // assistant buffer and this isn't model-authored history.
+                    let notice = ChatTurn(
+                        role: .assistant,
+                        content: L("Working folder unavailable") + " — " + self.folderState.displayName + ": " + reason
+                    )
+                    notice.modelContextExcluded = true
+                    turns.append(notice)
+                    isDirty = true
+                }
                 var assistantTurn = ChatTurn(role: .assistant, content: "")
                 // The footer's total response time runs from the keypress, so
                 // it covers the pre-send warm-up (model load) and setup above.
@@ -8087,7 +8073,7 @@ final class ChatSession: ObservableObject {
                         prompt: imageInput.prompt,
                         attachments: imageInput.attachments,
                         agentId: turnAgentId,
-                        folderRoot: self.folderState.context?.rootPath,
+                        folderRoot: self.folderState.rootPath,
                         into: assistantTurn,
                         runId: runId
                     )
@@ -8166,7 +8152,7 @@ final class ChatSession: ObservableObject {
                     let screenContextEnabled = AgentManager.shared
                         .effectiveCapabilities(for: effectiveAgentId).screenContextEnabled
                     ttftTrace?.mark("prepare_exec_mode_start")
-                    let executionMode = await prepareChatExecutionMode(agentId: effectiveAgentId)
+                    let executionMode = await prepareChatExecutionMode(agentId: effectiveAgentId, folder: folder)
                     ttftTrace?.mark("prepare_exec_mode_done")
                     guard isRunActive(runId) else { return }
 
@@ -8202,7 +8188,7 @@ final class ChatSession: ObservableObject {
                             ? SessionToolState.orchestratorConfigComponent() : nil,
                         forceCodeOnly: self.delegationWorkspaceMode == .code
                             || AgentManager.shared.effectiveCodeMode(for: effectiveAgentId)
-                    )
+                    ) + (folder.issue != nil ? "/folder-unavailable" : "")
                     let cachedSession: SessionToolState?
                     if let sid = sessionId {
                         let key = sessionStateKey(sid)
@@ -8268,6 +8254,8 @@ final class ChatSession: ObservableObject {
                     // either way, but never inject in Mode 2 (the request
                     // must stay bare).
                     var oneOffSkillSection: (name: String, body: String, editable: Bool)?
+                    var oneOffSkill: Skill?
+                    var oneOffSkillSandboxName: String?
                     var skillReferencedTools: LoadedTools = []
                     if let skillId = pendingOneOffSkillId {
                         pendingOneOffSkillId = nil
@@ -8279,8 +8267,16 @@ final class ChatSession: ObservableObject {
                             let body = await SkillManager.shared.buildFullInstructions(
                                 for: skill,
                                 sandboxAgentName: sandboxed
-                                    ? SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString) : nil)
+                                    ? SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString) : nil,
+                                fileIds: .init(
+                                    skillName: SkillManager.shared.skills(named: skill.name).count > 1
+                                        ? skill.qualifiedName : skill.name,
+                                    loader: "capabilities"))
+                            oneOffSkill = skill
+                            oneOffSkillSandboxName =
+                                sandboxed ? SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString) : nil
                             oneOffSkillSection = (skill.name, body, SkillManager.isEditable(skill))
+                            SkillUsageStore.shared.record(skillId: skill.id, agentId: effectiveAgentId)
                             let granted = AgentManager.shared
                                 .effectiveEnabledToolNames(for: effectiveAgentId)
                                 .map(Set.init)
@@ -8387,7 +8383,15 @@ final class ChatSession: ObservableObject {
                     // Inject the one-off skill the user selected via slash
                     // command (resolved above, before compose, so the tools it
                     // references made it into the schema).
-                    if let oneOff = oneOffSkillSection {
+                    if var oneOff = oneOffSkillSection {
+                        // `file/` ids load through `capabilities`; without it
+                        // in this request, list plain paths instead.
+                        if let skill = oneOffSkill,
+                            !context.tools.contains(where: { $0.function.name == "capabilities" })
+                        {
+                            oneOff.body = await SkillManager.shared.buildFullInstructions(
+                                for: skill, sandboxAgentName: oneOffSkillSandboxName)
+                        }
                         sys += "\n\n" + SkillManager.activeSkillPromptSection(
                             name: oneOff.name,
                             body: oneOff.body,
@@ -8420,6 +8424,13 @@ final class ChatSession: ObservableObject {
                     // `toolSpecs` stays frozen, so an immutable snapshot would kill that feature.
                     let toolScope = ToolExecutionScope(
                         exposed: toolSpecs, codeOnlyWorkspace: !isRemoteAgentTarget && context.codeOnlyWorkspace)
+                    @MainActor func refreshFolderAccess() {
+                        guard !self.isRemoteAgentTarget, folder.issue != nil else { return }
+                        folder.refresh(
+                            scope: toolScope, agentId: effectiveAgentId, toolsDisabled: requestToolsDisabled,
+                            forceCodeOnly: (self.delegationWorkspaceMode ?? cachedSession?.delegationWorkspaceMode) == .code
+                        )
+                    }
                     if !isRemoteAgentTarget {
                         Self.logOrchestratorScopeDisagreement(agentId: effectiveAgentId, scope: toolScope)
                     }
@@ -8626,7 +8637,19 @@ final class ChatSession: ObservableObject {
                     @MainActor
                     func buildMessages() -> [ChatMessage] {
                         var msgs: [ChatMessage] = []
-                        if !sys.isEmpty { msgs.append(ChatMessage(role: "system", content: sys)) }
+                        if !self.isRemoteAgentTarget {
+                            var prompt = sys
+                            if let issue = folder.issue {
+                                prompt += "\n\n" + issue.message
+                            } else if !executionMode.usesHostFolderTools, let restored = folder.context {
+                                prompt += "\n\nWorking folder access has been restored."
+                                if toolScope.permits("file_read") {
+                                    prompt += "\n" + SystemPromptTemplates.leanFolderContext(
+                                        from: restored, toolNames: toolScope.authorizedNames)
+                                }
+                            }
+                            if !prompt.isEmpty { msgs.append(ChatMessage(role: "system", content: prompt)) }
+                        }
 
                         // Non-destructive LLM compaction: turns covered by the
                         // session's ConversationSummary are replaced by ONE
@@ -9094,6 +9117,15 @@ final class ChatSession: ObservableObject {
                         _ inv: ServiceToolInvocation,
                         callId: String
                     ) async -> AgentLoopToolExecution {
+                        refreshFolderAccess()
+                        return await folder.withScope { await executeBoundTool(inv, callId: callId) }
+                    }
+
+                    @MainActor
+                    func executeBoundTool(
+                        _ inv: ServiceToolInvocation,
+                        callId: String
+                    ) async -> AgentLoopToolExecution {
                         if let violation = forcedToolGate.violationEnvelope(calledTool: inv.toolName) {
                             return AgentLoopToolExecution(result: violation)
                         }
@@ -9236,7 +9268,7 @@ final class ChatSession: ObservableObject {
                         // Keep the batch framing, but execute every call in the
                         // batch serially when it contains Todo; onBatchComplete
                         // still persists all result turns in slot order.
-                        if calls.contains(where: {
+                        if folder.issue != nil || calls.contains(where: {
                             $0.invocation.toolName == "todo"
                         }),
                             !AgentToolLoop.containsIntercept(calls)
@@ -9431,6 +9463,7 @@ final class ChatSession: ObservableObject {
                     var loopHooks = AgentLoopHooks(
                         isCancelled: { !self.isRunActive(runId) },
                         buildMessages: { notices in
+                            refreshFolderAccess()
                             // Mid-run steering: a text-only message queued
                             // during the run joins the conversation at this
                             // iteration boundary instead of waiting for the
@@ -9903,7 +9936,8 @@ final class ChatSession: ObservableObject {
                             // Approval-aware parallel batches: approvals
                             // serial in model order, execution concurrent,
                             // post-processing back in model order.
-                            var results = await executeToolBatch(calls)
+                            refreshFolderAccess()
+                            var results = await folder.withScope { await executeToolBatch(calls) }
                             for (index, call) in calls.enumerated()
                             where call.callId == routedCallId && index < results.count {
                                 results[index].isError = false
@@ -10431,8 +10465,7 @@ final class ChatSession: ObservableObject {
                 }
             }
 
-            await ChatExecutionContext.$currentFolderRoot.withValue(turnFolderRoot) { [self] () async -> Void in
-            await ChatExecutionContext.$hostFolderIsDispatchTarget.withValue(folderIsDispatchTarget) { [self] () async -> Void in
+            await folder.withScope { [self] () async -> Void in
             // Typed run provenance for the whole turn. The session's own
             // persisted `source` is authoritative here (a dispatched
             // schedule/watcher/self-schedule run re-binds the same value the
@@ -10485,8 +10518,7 @@ final class ChatSession: ObservableObject {
             }  // ChatExecutionContext.$privacyScopeId.withValue
             }  // ChatExecutionContext.$currentChatSessionBox.withValue
             }  // ChatExecutionContext.$currentSessionSource.withValue
-            }  // ChatExecutionContext.$hostFolderIsDispatchTarget.withValue
-            }  // ChatExecutionContext.$currentFolderRoot.withValue
+            }  // folder.withScope
         }
     }
 
@@ -10644,6 +10676,7 @@ struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var focusTrigger: Int = 0
+    @StateObject private var composerController = TextViewFocusController()
     /// Seasonal snow was shaken off (window shake). Stays off until the chat
     /// leaves the empty greeting, so the next empty chat snows again.
     @State private var snowShakenOff = false
@@ -10686,6 +10719,9 @@ struct ChatView: View {
     @State private var editingTurnId: UUID?
     @State private var editText: String = ""
     @State private var userImagePreview: NSImage?
+    /// The chat's image attachments, opened on the tapped one; takes
+    /// precedence over `userImagePreview` in the same sheet.
+    @State private var userImageGallery: (items: [ImageGalleryItem], startIndex: Int)?
     /// Pasted-content attachment whose read-only preview sheet is showing.
     /// Set when the user taps a pasted-content chip in a sent message;
     /// cleared on dismiss.
@@ -11263,7 +11299,13 @@ struct ChatView: View {
     /// is a silent hang. Loading-phase UI hides only `.slow`.
     @ViewBuilder
     private var runProgressNotice: some View {
-        if observedSession.isStreaming {
+        if observedSession.waitingForFolder {
+            remoteAgentNoticeRow(tone: theme.status.info) {
+                SettingsSpinner()
+                Text(L("Loading working folder…"))
+                    .textStyle(.caption, weight: 500)
+            }
+        } else if observedSession.isStreaming {
             switch observedSession.runProgress.state {
             case .active:
                 EmptyView()
@@ -11816,6 +11858,7 @@ struct ChatView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
         .allowsHitTesting(width > 0)
+        .disabled(width == 0)
         .accessibilityHidden(width == 0)
     }
 
@@ -12016,6 +12059,7 @@ struct ChatView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
                 .clipped()
                 .allowsHitTesting(sidebarDocked)
+                .disabled(!sidebarDocked)
                 .accessibilityHidden(!sidebarDocked)
                 .overlay(alignment: .trailing) {
                     if sidebarDocked {
@@ -12239,6 +12283,8 @@ struct ChatView: View {
                                     workspacePoolId: poolBillingWorkspaceId,
                                     imageComposerSettings: $observedSession.imageComposerSettings,
                                     onSend: { manualText in
+                                        guard windowState.showsConversation, !isPromptOverlayActive,
+                                            observedSession === windowState.session else { return }
                                         if let manualText = manualText {
                                             observedSession.input = manualText
                                         }
@@ -12252,13 +12298,10 @@ struct ChatView: View {
                                         }
                                     },
                                     onStop: {
-                                        if observedSession.isWaitingOnHost {
-                                            observedSession.stopHostedRun()
-                                        } else {
-                                            observedSession.stop()
-                                        }
+                                        windowState.stopActiveRun()
                                     },
                                     focusTrigger: focusTrigger,
+                                    focusController: composerController,
                                     agentId: windowState.agentId,
                                     windowId: windowState.windowId,
                                     isCompact: layout.usesCompactComposer || isCreationLayout,
@@ -12319,6 +12362,7 @@ struct ChatView: View {
                                 .frame(maxWidth: .infinity)
                                 .opacity(isPromptOverlayActive ? 0.55 : 1.0)
                                 .allowsHitTesting(!isPromptOverlayActive)
+                                .disabled(isPromptOverlayActive)
                                 .animation(theme.motion.springAnimation, value: isPromptOverlayActive)
                             }
                             if agentBlank {
@@ -12445,6 +12489,7 @@ struct ChatView: View {
                     .opacity(isChatContentCovered ? 0 : 1)
                     .animation(isChatContentCovered ? nil : theme.motion.quick, value: isChatContentCovered)
                     .allowsHitTesting(!isChatContentCovered)
+                    .disabled(isChatContentCovered)
                     .accessibilityHidden(isChatContentCovered)
                     .lessonCoachCovered(isChatContentCovered)
 
@@ -12750,6 +12795,9 @@ struct ChatView: View {
         }
         .onDisappear {
             cleanupKeyMonitor()
+        }
+        .onChange(of: windowState.availableWindowShortcuts, initial: true) { _, _ in
+            WindowShortcutAvailability.shared.update()
         }
         .onChange(of: observedSession.pickerItems) { _, _ in
             // Remote agent active: (re)apply the pinned model when the device's
@@ -13061,9 +13109,7 @@ struct ChatView: View {
     /// the content area; the live thread and composer stay mounted
     /// underneath, hidden.
     private var isChatContentCovered: Bool {
-        (windowState.mainSurface == .workflows && windowState.showsWorkflowLibrary)
-            || windowState.showsPageSurface
-            || (windowState.mainSurface == .chat && windowState.chatPage.isAllChats)
+        windowState.isChatContentCovered
     }
 
     /// The old page leaves at once; the new one fades in by itself
@@ -13344,6 +13390,9 @@ struct ChatView: View {
                 onDelete: deleteTurn,
                 onSpeak: speakTurnContent,
                 onFollowUpTap: { session.sendFollowUp($0) },
+                suggestionTarget: SuggestionDraftTarget(editor: composerController) {
+                    windowState.showsConversation && windowState.session === session
+                },
                 onDeleteMessage: confirmDeleteAssistantMessage,
                 editingTurnId: editingTurnId,
                 editText: $editText,
@@ -13477,11 +13526,19 @@ struct ChatView: View {
         }
         .sheet(
             isPresented: Binding(
-                get: { userImagePreview != nil },
-                set: { if !$0 { userImagePreview = nil } }
+                get: { userImageGallery != nil || userImagePreview != nil },
+                set: {
+                    if !$0 {
+                        userImageGallery = nil
+                        userImagePreview = nil
+                    }
+                }
             )
         ) {
-            if let img = userImagePreview {
+            if let gallery = userImageGallery {
+                ImageGalleryFullScreenView(items: gallery.items, index: gallery.startIndex)
+                    .imageFullScreenSheetPresentation()
+            } else if let img = userImagePreview {
                 ImageFullScreenView(image: img, altText: "")
                     .imageFullScreenSheetPresentation()
             }
@@ -13587,6 +13644,7 @@ private struct IsolatedThreadView: View {
     let onDelete: ((UUID) -> Void)?
     let onSpeak: ((UUID) -> Void)?
     let onFollowUpTap: ((String) -> Void)?
+    let suggestionTarget: SuggestionDraftTarget
     let onDeleteMessage: ((UUID) -> Void)?
     let editingTurnId: UUID?
     let editText: Binding<String>?
@@ -13639,6 +13697,7 @@ private struct IsolatedThreadView: View {
             onDelete: onDelete,
             onSpeak: onSpeak,
             onFollowUpTap: onFollowUpTap,
+            suggestionTarget: suggestionTarget,
             onDeleteMessage: onDeleteMessage,
             editingTurnId: editingTurnId,
             editText: editText,
@@ -13681,6 +13740,11 @@ extension ChatView {
     }
 
     private func openUserAttachmentPreview(attachmentId: String) {
+        let items = ImageGalleryItem.items(from: session.turns.flatMap(\.attachments))
+        if let start = items.firstIndex(where: { $0.id == attachmentId }) {
+            userImageGallery = (items, start)
+            return
+        }
         if let img = ChatImageCache.shared.cachedImage(for: attachmentId) {
             userImagePreview = img
             return
@@ -13817,7 +13881,7 @@ extension ChatView {
 
     /// Stop any active generation and remove the turn (plus all subsequent turns)
     private func deleteTurn(turnId: UUID) {
-        if session.isStreaming { session.stop() }
+        if session.isSendActiveForComposer { session.stop() }
         session.deleteTurn(id: turnId)
         discardSessionIfEmptied()
     }
@@ -13870,7 +13934,7 @@ extension ChatView {
     private func performDeleteAssistantMessage() {
         guard let turnId = pendingDeleteAssistantTurnId else { return }
         pendingDeleteAssistantTurnId = nil
-        if session.isStreaming { session.stop() }
+        if session.isSendActiveForComposer { session.stop() }
         if deleteMessageOptions.alsoDeleteUserMessage {
             session.removeExchange(anchoredAt: turnId)
         } else {
@@ -14032,21 +14096,15 @@ extension ChatView {
         scrollToTurnTrigger &+= 1
     }
 
-    // Key monitor for Esc. Esc is "back": it dismisses transient UI in
-    // priority order, then leaves a focused field, then steps back out of
-    // pushed pages, and only at the top of the window closes it. The
-    // monitor owns the key event before SwiftUI's
-    // `.keyboardShortcut(.cancelAction)` / `.onExitCommand` machinery, so
-    // every state that should win over "close window" must either be
-    // handled here or explicitly passed through to the responder chain.
+    // Local monitors precede SwiftUI cancel shortcuts. Let the innermost
+    // interaction consume Escape; only an unobstructed run gets Stop.
     private func setupKeyMonitor() {
         if keyMonitor != nil { return }
 
         let capturedWindowId = windowState.windowId
-        let session = windowState.session
         let windowState = self.windowState
 
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak session, weak windowState] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak windowState] event in
             // Cmd+C copies an active cross-block selection (a drag spanning
             // multiple message blocks, see ChatCrossSelection). Individual
             // NSTextViews only know their own slice, so the controller owns
@@ -14058,208 +14116,137 @@ extension ChatView {
                 return nil
             }
 
-            // Esc key code is 53
-            if event.keyCode == 53 {
-                // Only handle Esc if this event is for our specific window
-                // This prevents closed windows' monitors from handling events for other windows
-                guard let ourWindow = ChatWindowManager.shared.getNSWindow(id: capturedWindowId),
-                    event.window === ourWindow
-                else {
-                    return event
-                }
+            guard event.isPlainEscape, let windowState,
+                let window = ChatWindowManager.shared.getNSWindow(id: capturedWindowId), window.isKeyWindow
+            else { return event }
+            // Local monitor ordering is unspecified. While the dictation
+            // overlay owns Escape, leave the key for its discard monitor.
+            let dictation = TranscriptionModeService.shared.state
+            if dictation == .starting || dictation == .transcribing { return event }
+            return Self.routeEscape(event, in: window, state: windowState)
+        }
+    }
 
-                // Session deallocated means the window is gone — pass through
-                guard let session else { return event }
+    /// Return the event only when the native responder chain owns it.
+    static func routeEscape(_ event: NSEvent, in ourWindow: NSWindow, state windowState: ChatWindowState) -> NSEvent? {
+        guard event.isPlainEscape, event.window === ourWindow, ourWindow.attachedSheet == nil else { return event }
+        let session = windowState.session
 
-                // Active IME composition (e.g. Japanese kanji conversion) owns Esc:
-                // pass the event through to the responder chain so NSTextInputContext
-                // can revert or clear the marked text instead of dismissing overlays
-                // or closing the window (#3689).
-                if ourWindow.hasActiveIMEComposition {
-                    return event
-                }
+        if ourWindow.hasActiveIMEComposition { return event }
+        if event.isARepeat { return nil }
+        if ourWindow.hasNonactivatingCard { return event }
 
-                // Stage 0: Slash command popup is open — let the text view delegate handle it
-                if SlashCommandRegistry.shared.isPopupVisible {
-                    return event
-                }
-
-                // Stage 0.5: Find bar is open — close it before any other
-                // transient UI so Esc can't fall through to window close
-                // while the user is mid-search.
-                if let windowState, windowState.isFindBarVisible {
-                    windowState.isFindBarVisible = false
-                    return nil
-                }
-
-                // Stage 1: A transient popover (model picker, model
-                // options, context breakdown, agent picker…) is anchored
-                // to this window. The popover never becomes key here, so
-                // its Esc events land on the chat window and would fall
-                // through to window close. Popover windows attach as
-                // child windows, and the NSPopover sits in the content
-                // view controller's responder chain — performClose keeps
-                // SwiftUI's isPresented binding in sync via the delegate.
-                for child in ourWindow.childWindows ?? [] {
-                    if child.hasActiveIMEComposition {
-                        return event
-                    }
-                    if let popover = child.contentViewController?.nextResponder as? NSPopover {
-                        popover.performClose(nil)
-                        return nil
-                    }
-                }
-
-                // Stage 2: Themed alert is up (e.g. "Keep this chat
-                // running?"). Cancel it instead of re-entering the
-                // close path, which would just re-arm the same alert.
-                // Handled even when the alert has no cancel button so
-                // Esc can't close the window underneath a modal.
-                if ThemedAlertCenter.shared.cancelActive(scope: .chat(capturedWindowId)) {
-                    return nil
-                }
-
-                // Stage 2.5: Settings or Insights covers the chat. Esc
-                // belongs to the page on screen (its search field, an
-                // inspector); the hidden chat's prompts and the window
-                // itself are never its target. A focused field gets it
-                // first, then lets go of focus, as in Stage 4.25.
-                if let windowState, windowState.showsPageSurface {
-                    if let field = ourWindow.firstResponder as? NSTextView,
-                        field.isFieldEditor || field is IMETrackingTextView, !field.hasMarkedText()
-                    {
-                        ourWindow.sendEvent(event)
-                        if ourWindow.firstResponder === field {
-                            ourWindow.makeFirstResponder(nil)
-                        }
-                        return nil
-                    }
-                    return event
-                }
-
-                // Stage 3: Voice overlay is visible.
-                if session.showVoiceOverlay {
-                    if SpeechService.shared.isRecording {
-                        // Cancel voice input; the overlay hides via the
-                        // `isRecording` onChange in FloatingInputCard.
-                        print("[ChatView] Esc pressed: Cancelling voice input")
-                        Task {
-                            _ = await SpeechService.shared.stopStreamingTranscription()
-                            SpeechService.shared.clearTranscription()
-                        }
-                    }
-                    // Not recording means a transient overlay state
-                    // (e.g. `.sending` during cleanup) — swallow so Esc
-                    // can't close the window mid-handoff.
-                    return nil
-                }
-
-                // Stage 4: In-chat prompt overlay (clarify / secret).
-                // Cancel just the prompt, not the window. User-initiated
-                // so clarify keeps its question in the transcript.
-                if let currentPrompt = session.promptQueue.current {
-                    currentPrompt.cancelByUser()
-                    session.promptQueue.advance()
-                    return nil
-                }
-
-                // Stage 4.25: A single-line field has focus (sidebar or
-                // Workflows search, a title rename, a form field). The
-                // field gets this Esc first — search fields empty their
-                // query, a rename cancels — then focus leaves it and Esc
-                // stops here. Only Esc with no field focused goes on to
-                // back and close below. Mid-composition the input method
-                // owns Esc.
-                if let field = ourWindow.firstResponder as? NSTextView,
-                    field.isFieldEditor || field is IMETrackingTextView
-                {
-                    if field.hasMarkedText() { return event }
-                    ourWindow.sendEvent(event)
-                    if ourWindow.firstResponder === field {
-                        ourWindow.makeFirstResponder(nil)
-                    }
-                    return nil
-                }
-
-                // Stage 4.4: Selection mode. An inline rename still takes
-                // Esc first; then Esc clears the selection, before it can
-                // close the drawer the selection lives in.
-                if let windowState, windowState.chatSelection.isActive {
-                    if let cancelRename = windowState.cancelHistoryRename {
-                        cancelRename()
-                    } else {
-                        windowState.chatSelection.clear()
-                    }
-                    return nil
-                }
-
-                // Stage 4.5: A compact-window drawer or context overlay
-                // covers the conversation — Esc closes it like the scrim.
-                if let windowState, windowState.dismissShellOverlay() {
-                    return nil
-                }
-
-                // Stage 5: A text view that opted into local Esc
-                // handling (inline message editor) has focus — pass the
-                // event through so its `cancelOperation(_:)` cancels the
-                // edit instead of the window closing.
-                if let focused = ourWindow.firstResponder as? CustomNSTextView,
-                    focused.handlesEscapeLocally
-                {
-                    return event
-                }
-
-                // Stage 6: Inline edit is active but its text view lost
-                // focus (user clicked the thread background mid-edit) —
-                // cancel the edit via the imperative hook ChatView
-                // registers in `beginEditingTurn`.
-                if let cancelEdit = windowState?.cancelInlineEdit {
-                    cancelEdit()
-                    return nil
-                }
-
-                // A history title field uses SwiftUI's field editor, not CustomNSTextView.
-                // Cancel its draft before Escape can reach window close.
-                if let cancelRename = windowState?.cancelHistoryRename {
-                    cancelRename()
-                    return nil
-                }
-
-                // Stage 7: Completion banner — dismiss it; the next Esc
-                // closes the window.
-                if session.lastCompletionSummary != nil {
-                    session.lastCompletionSummary = nil
-                    session.lastCompletionWasBlocked = false
-                    return nil
-                }
-
-                // Stage 7.5: A link opened this surface, or a page is
-                // pushed (Workflows' editor, a workflow, a run, New
-                // Workflow) — go back one level, as the title bar's back
-                // button does.
-                if let windowState, windowState.goBack() {
-                    return nil
-                }
-
-                // Stage 8: Close chat window
-                print("[ChatView] Esc pressed: Closing chat window")
-
-                // Also ensure we cleanup any zombie recording if it exists (hidden but recording)
-                if SpeechService.shared.isRecording {
-                    print("[ChatView] Cleaning up zombie voice recording on window close")
-                    Task {
-                        _ = await SpeechService.shared.stopStreamingTranscription()
-                        SpeechService.shared.clearTranscription()
-                    }
-                }
-
-                Task { @MainActor in
-                    ChatWindowManager.shared.closeWindow(id: capturedWindowId)
-                }
-                return nil  // Swallow event
+        // Nonactivating popovers leave the parent key. performClose keeps
+        // the SwiftUI presentation binding in sync via the delegate.
+        for child in ourWindow.childWindows ?? [] {
+            if child.hasActiveIMEComposition {
+                return event
             }
+            if let popover = child.contentViewController?.nextResponder as? NSPopover {
+                popover.performClose(nil)
+                return nil
+            }
+        }
+
+        // Even a modal with no cancel button owns the key.
+        if ThemedAlertCenter.shared.cancelActive(scope: .chat(windowState.windowId)) {
+            return nil
+        }
+
+        // Inline edits and / or @ completion belong to this editor.
+        if let editor = ourWindow.firstResponder as? CustomNSTextView, editor.handlesEscapeLocally {
             return event
         }
+
+        if windowState.showsConversation, session.showVoiceOverlay {
+            if SpeechService.shared.isRecording {
+                // Cancel voice input; the overlay hides via the
+                // `isRecording` onChange in FloatingInputCard.
+                print("[ChatView] Esc pressed: Cancelling voice input")
+                Task {
+                    _ = await SpeechService.shared.stopStreamingTranscription()
+                    SpeechService.shared.clearTranscription()
+                }
+            }
+            return nil
+        }
+
+        // User cancellation keeps the clarify question in the transcript.
+        if windowState.showsConversation, let currentPrompt = session.promptQueue.current {
+            currentPrompt.cancelByUser()
+            session.promptQueue.advance()
+            return nil
+        }
+
+        if windowState.showsConversation, windowState.isFindBarVisible {
+            windowState.isFindBarVisible = false
+            windowState.focusComposer()
+            return nil
+        }
+
+        // A single-line field has focus (sidebar or
+        // Workflows search, a title rename, a form field). The
+        // field gets this Esc first — search fields empty their
+        // query, a rename cancels — then focus leaves it and Esc
+        // stops here.
+        if let field = ourWindow.firstResponder as? NSTextView,
+            field.isFieldEditor || field is IMETrackingTextView
+        {
+            if field.hasMarkedText() { return event }
+            ourWindow.sendEvent(event)
+            if ourWindow.firstResponder === field {
+                ourWindow.makeFirstResponder(nil)
+            }
+            return nil
+        }
+
+        // Selection mode. An inline rename still takes
+        // Esc first; then Esc clears the selection, before it can
+        // close the drawer the selection lives in.
+        if windowState.mainSurface == .chat, windowState.chatSelection.isActive {
+            if let cancelRename = windowState.cancelHistoryRename {
+                cancelRename()
+            } else {
+                windowState.chatSelection.clear()
+            }
+            return nil
+        }
+
+        // A compact-window drawer or context overlay
+        // covers the conversation — Esc closes it like the scrim.
+        if windowState.dismissShellOverlay() {
+            return nil
+        }
+
+        if !windowState.showsConversation {
+            return windowState.stopActiveRun() ? nil : event
+        }
+
+        // Inline edit is active but its text view lost
+        // focus (user clicked the thread background mid-edit) —
+        // cancel the edit via the imperative hook ChatView
+        // registers in `beginEditingTurn`.
+        if let cancelEdit = windowState.cancelInlineEdit {
+            cancelEdit()
+            return nil
+        }
+
+        // A history title field uses SwiftUI's field editor, not CustomNSTextView.
+        if let cancelRename = windowState.cancelHistoryRename {
+            cancelRename()
+            return nil
+        }
+
+        if windowState.stopActiveRun() { return nil }
+
+        // An idle Escape may clear feedback, never navigate or close.
+        if session.lastCompletionSummary != nil {
+            session.lastCompletionSummary = nil
+            session.lastCompletionWasBlocked = false
+            return nil
+        }
+
+        return nil
     }
 
     private func cleanupKeyMonitor() {

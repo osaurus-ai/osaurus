@@ -569,6 +569,7 @@ struct WorkflowStartedByLabel: View {
 /// A row with `expanded` content opens in place below a hairline.
 struct WorkflowHomepageRow<Leading: View, Meta: View, Accessory: View, Actions: View, Expanded: View>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.layoutDirection) private var direction
     let title: String
     let summary: String
     var isDraft = false
@@ -681,12 +682,19 @@ struct WorkflowHomepageRow<Leading: View, Meta: View, Accessory: View, Actions: 
             .assignedBaseKeyboardButton(
                 14, focusRequest: keyboard.focusRequest, onFocusRequestHandled: keyboard.onFocusHandled,
                 action: onOpen)
-            .onKeyPress(.return) {
-                onOpen()
+            .onKeyPress(keys: [.return, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+                guard press.isUnmodified else { return .ignored }
+                if press.key == .upArrow || press.key == .downArrow {
+                    return move(press.key == .upArrow ? -1 : 1)
+                }
+                if press.key != .return {
+                    guard isExpandable else { return .ignored }
+                    let expand = press.key == (direction == .rightToLeft ? .leftArrow : .rightArrow)
+                    if expand == isExpanded { return .handled }
+                }
+                if press.phase == .down { onOpen() }
                 return .handled
             }
-            .onKeyPress(.downArrow) { move(1) }
-            .onKeyPress(.upArrow) { move(-1) }
             .accessibilityLabel(Text(verbatim: summary.isEmpty ? title : "\(title), \(summary)"))
             .accessibilityValue(isExpandable ? Text(isExpanded ? "Expanded" : "Collapsed", bundle: .module) : Text(verbatim: ""))
             meta()

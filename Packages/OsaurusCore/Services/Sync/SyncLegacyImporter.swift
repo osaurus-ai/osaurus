@@ -26,6 +26,11 @@ final class SyncLegacyImporter: ObservableObject {
 
     @Published private(set) var state: State = .idle
 
+    var isImporting: Bool {
+        if case .importing = state { return true }
+        return false
+    }
+
     nonisolated private static let log = Logger(subsystem: "ai.osaurus", category: "sync.import")
     nonisolated private static let batchSize = 20
     nonisolated private static let openAttempts = 10
@@ -57,6 +62,21 @@ final class SyncLegacyImporter: ObservableObject {
                 importer.run()
             }
         }
+    }
+
+    /// The old database is on this Mac, so `reimport()` has something to copy.
+    static var hasOldHistory: Bool {
+        FileManager.default.fileExists(atPath: OsaurusPaths.chatHistoryDatabaseFile().path)
+    }
+
+    /// Copies the old chat history again, for chats that went missing from
+    /// the sync store after the first import. Chats already there are
+    /// skipped, and chats the user deleted stay deleted.
+    func reimport() {
+        guard task == nil else { return }
+        Ledger.reopen()
+        state = .idle
+        startIfNeeded()
     }
 
     private func run() {
@@ -300,6 +320,17 @@ final class SyncLegacyImporter: ObservableObject {
             done = true
             version = Self.currentVersion
             save()
+        }
+
+        /// Starts the import over, keeping the deleted chats. `save()` merges
+        /// `imported` with the file, so this writes the file directly.
+        static func reopen() {
+            fileLock.withLock {
+                var ledger = loadUnlocked()
+                ledger.done = false
+                ledger.imported = []
+                ledger.writeUnlocked()
+            }
         }
 
         /// Merges with the file, so an importer's copy loaded before a delete

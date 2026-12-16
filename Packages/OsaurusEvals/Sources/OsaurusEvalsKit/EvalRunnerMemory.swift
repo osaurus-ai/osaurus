@@ -77,7 +77,7 @@ extension EvalRunner {
             queries: queries,
             agentId: agentId,
             model: modelId,
-            maxTokens: exp.maxTokens ?? 512
+            maxTokens: exp.maxTokens ?? 1024
         )
         let elapsedMs = Date().timeIntervalSince(started) * 1000
         await MemoryRecallEvaluator.reset()

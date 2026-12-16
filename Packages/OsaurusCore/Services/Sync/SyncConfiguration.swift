@@ -27,19 +27,24 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
     public var walletLinked: Bool
     /// The user key the link adopted, to tell a later identity change apart.
     public var walletUserKey: String?
+    /// Developer Tools → Sync → Account Version 2: whether this Mac offers the
+    /// upgrade to device grants. Nil follows the build (`SyncVersion2.isOffered`).
+    public var offersAccountVersion2: Bool?
 
     public init(
         networkEnabled: Bool = true,
         networkMode: NetworkMode = .localNetworkOnly,
         hostAgentsForOtherDevices: Bool = true,
         walletLinked: Bool = false,
-        walletUserKey: String? = nil
+        walletUserKey: String? = nil,
+        offersAccountVersion2: Bool? = nil
     ) {
         self.networkEnabled = networkEnabled
         self.networkMode = networkMode
         self.hostAgentsForOtherDevices = hostAgentsForOtherDevices
         self.walletLinked = walletLinked
         self.walletUserKey = walletUserKey
+        self.offersAccountVersion2 = offersAccountVersion2
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,10 +56,12 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
             try container.decodeIfPresent(Bool.self, forKey: .hostAgentsForOtherDevices) ?? true
         walletLinked = try container.decodeIfPresent(Bool.self, forKey: .walletLinked) ?? false
         walletUserKey = try container.decodeIfPresent(String.self, forKey: .walletUserKey)
+        offersAccountVersion2 = try container.decodeIfPresent(Bool.self, forKey: .offersAccountVersion2)
     }
 
     private enum CodingKeys: String, CodingKey {
         case networkEnabled, networkMode, hostAgentsForOtherDevices, walletLinked, walletUserKey
+        case offersAccountVersion2
     }
 }
 

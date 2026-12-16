@@ -345,6 +345,9 @@ public enum ChatExecutionContext {
     /// has no working folder; folder tools return a typed `unavailable`
     /// envelope in that case.
     @TaskLocal public static var currentFolderRoot: URL?
+    /// A nil root can mean a selected folder is inaccessible. This is a
+    /// snapshot, never authority to read a path from the UI or another run.
+    @TaskLocal static var folderAccessIssue: FolderAccessIssue?
 
     /// Root of the read-only host workspace when the current execution
     /// is in combined sandbox + host-read mode
@@ -537,6 +540,14 @@ public enum ChatExecutionContext {
     /// Someone can answer this run's `.ask` tool cards: the paired phone, or
     /// the terminal that started it.
     static var hasInteractiveToolReviewer: Bool { hasRemoteReviewer || terminalReviewerSession != nil }
+
+    /// A person is chatting in the app right now and can answer a card: not
+    /// a background, scheduled, external, or delegated run.
+    static var hasPersonPresent: Bool {
+        guard !isExternalSurface, !isUnattendedDispatch, currentBackgroundId == nil, !SubagentSession.isActive
+        else { return false }
+        return currentSessionSource == .chat || currentSessionSource == .imported
+    }
 
     /// The person answering this run's reviews is on another of their
     /// devices: the paired phone, or the device a hosted run is for.

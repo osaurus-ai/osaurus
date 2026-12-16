@@ -29,6 +29,8 @@ SCOPE = [
     "Views/Shared/PresenceStatusChip.swift",
     "Views/Chat/HostedSecretCard.swift",
     "Views/Agent/ShareAgentSheet.swift",
+    "Views/Sync/SyncAddDeviceSheet.swift",
+    "Views/Sync/SyncAccountCards.swift",
 ]
 
 LABELED = re.compile(

@@ -67,6 +67,34 @@ public enum ComposerPasteCollapseSetting {
     public static let defaultValue = true
 }
 
+/// Menu items observe only changes in availability, not streaming tokens or
+/// all of the chat window manager's published state.
+@MainActor
+public final class WindowShortcutAvailability: ObservableObject {
+    public static let shared = WindowShortcutAvailability()
+    @Published public private(set) var enabled: Set<AppShortcut> = []
+    private var workflowObserver: AnyCancellable?
+    private weak var target: ChatWindowState?
+
+    func focus(_ state: ChatWindowState?) {
+        target = state
+        workflowObserver = nil
+        update()
+    }
+
+    func update() {
+        if target?.visibleWorkflowRunID == nil {
+            workflowObserver = nil
+        } else if workflowObserver == nil {
+            workflowObserver = WorkflowRunStore.shared.$live.dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.update() }
+        }
+        let shortcuts = target?.availableWindowShortcuts ?? []
+        if enabled != shortcuts { enabled = shortcuts }
+    }
+}
+
 /// Manages multiple chat windows in the application
 @MainActor
 public final class ChatWindowManager: NSObject, ObservableObject {
@@ -558,7 +586,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// ⌃⌘S (and ⌘B): hide/show the focused chat window's session sidebar, mirroring
     /// the toolbar's sidebar button.
     public func toggleSidebarInFocusedWindow() {
-        guard let state = shortcutTargetState else { return }
+        guard let state = keyChatWindowState else { return }
         if state.mainSurface == .settings {
             withAnimation(state.theme.motion.springAnimation) { state.isSettingsSidebarCollapsed.toggle() }
             return
@@ -575,7 +603,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// text and runs the person is looking at, so a sheet or another app
     /// window in front makes them no-ops.
     private var keyChatWindowState: ChatWindowState? {
-        guard let keyId = nsWindows.first(where: { $0.value.isKeyWindow })?.key else { return nil }
+        guard let keyId = nsWindows.first(where: { $0.value.isKeyWindow && $0.value.attachedSheet == nil })?.key else { return nil }
         return windowStates[keyId]
     }
 
@@ -608,12 +636,12 @@ public final class ChatWindowManager: NSObject, ObservableObject {
 
     /// File ▸ Reopen Closed Tab (⇧⌘T).
     public func reopenLastClosedTabInFocusedWindow() {
-        shortcutTargetState?.reopenLastClosedTab()
+        keyChatWindowState?.reopenLastClosedTab()
     }
 
     /// Window ▸ Show Next Tab (+1) / Show Previous Tab (-1).
     public func selectAdjacentTabInFocusedWindow(offset: Int) {
-        shortcutTargetState?.selectAdjacentTab(offset: offset)
+        keyChatWindowState?.selectAdjacentTab(offset: offset)
     }
 
     /// Edit ▸ Find ▸ Find… (⌘F).
@@ -628,19 +656,19 @@ public final class ChatWindowManager: NSObject, ObservableObject {
 
     /// Edit ▸ Find ▸ Search Chats (⌥⌘F).
     public func searchChatsInFocusedWindow() {
-        shortcutTargetState?.focusNavigatorSearch()
+        keyChatWindowState?.focusNavigatorSearch()
     }
 
     /// View ▸ Toggle Context Panel (⌃⌘I): the toolbar's context button,
     /// which only exists on a chat that has a context panel.
     public func toggleContextPanelInFocusedWindow() {
-        guard let state = shortcutTargetState, state.mainSurface == .chat, state.hasContextPanel else { return }
+        guard let state = keyChatWindowState, state.mainSurface == .chat, state.showsConversation, state.hasContextPanel else { return }
         withAnimation(state.theme.motion.quick) { state.toggleContextPanel() }
     }
 
     /// View ▸ Back (⌘[), when no back button on screen took the key.
     public func goBackInFocusedWindow() {
-        guard let state = shortcutTargetState else { return }
+        guard let state = keyChatWindowState else { return }
         withAnimation(state.theme.motion.quick) { state.goBackFromMenu() }
     }
 
@@ -660,7 +688,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// agent is selected (cycling covers local agents only, matching what
     /// `agentId` points at).
     public func cycleAgentInFocusedWindow(offset: Int = 1) {
-        guard let state = shortcutTargetState else { return }
+        guard let state = keyChatWindowState, state.showsConversation else { return }
         // Legacy (non-workspace) Mode 2 selections aren't part of the cycle;
         // team-agent tabs are, in sidebar order after the local agents.
         if state.workspaceAgentAddress == nil,
@@ -1696,6 +1724,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     // Called by delegate when window becomes key
     fileprivate func windowDidBecomeKey(id: UUID) {
         lastFocusedWindowId = id
+        WindowShortcutAvailability.shared.focus(windowStates[id])
         // Refresh the residency-backed dot. Focus never loads a model or
         // cancels its idle deadline; the next Send loads on demand.
         windowStates[id]?.session.notifySessionBecameActive()
@@ -1911,32 +1940,13 @@ final class ChatPanel: NSPanel {
     /// The window's state container, for browser-style tab shortcuts
     /// (⌘T / ⌘W / ⇧⌘[ / ⇧⌘]).
     weak var chatWindowState: ChatWindowState?
-    /// True while dispatching an Esc keyDown that began with active IME
-    /// composition, so a trailing `cancelOperation(_:)` cannot close the panel.
-    private var suppressCancelOperationDuringIMEKeyDown = false
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, event.keyCode == 53, hasActiveIMEComposition {
-            suppressCancelOperationDuringIMEKeyDown = true
-            defer { suppressCancelOperationDuringIMEKeyDown = false }
-            super.sendEvent(event)
-            return
-        }
-        super.sendEvent(event)
-    }
-
-    /// NSPanel closes on an Esc nothing else took. On Settings and Insights
-    /// the pages' own Esc shortcuts and fields have had it by now, and the
-    /// window must stay open. Never close while an IME composition is active
-    /// (or on the Esc keyDown that cancelled it).
-    override func cancelOperation(_ sender: Any?) {
-        if chatWindowState?.showsPageSurface == true { return }
-        if suppressCancelOperationDuringIMEKeyDown || hasActiveIMEComposition { return }
-        super.cancelOperation(sender)
-    }
+    /// The view routes Escape. An unhandled cancel (including one passed
+    /// through to an input method) must never invoke NSPanel's implicit close.
+    override func cancelOperation(_ sender: Any?) {}
 
     // MARK: Window controls
 
@@ -2056,10 +2066,8 @@ final class ChatPanel: NSPanel {
     }
 
     private func handleShortcutAfterViews(_ event: NSEvent, state: ChatWindowState) -> Bool {
-        if AppShortcut.matching(event, among: [.selectTabByNumber]) != nil {
-            if let index = AppShortcut.tabIndex(for: event, tabCount: state.scopedTabs.count) {
-                state.selectTab(atScopedIndex: index)
-            }
+        if let index = AppShortcut.tabIndex(for: event, tabCount: state.scopedTabs.count) {
+            state.selectTab(atScopedIndex: index)
             return true
         }
         switch AppShortcut.matchingAlias(event, among: [.toggleSidebar, .showNextTab, .showPreviousTab]) {
@@ -2474,6 +2482,10 @@ private final class ChatWindowDelegate: NSObject, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         manager?.windowDidBecomeKey(id: windowId)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        WindowShortcutAvailability.shared.focus(nil)
     }
 
     /// Dragged onto another display: re-clamp the minimum size to that

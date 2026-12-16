@@ -38,42 +38,11 @@ struct PluginsView: View {
 
     // Detail navigation
     @State private var selectedPlugin: PluginState?
-    /// Detail navigation for an imported Claude plugin. Mutually
-    /// exclusive with `selectedPlugin` — only one detail surface is
-    /// visible at a time.
-    @State private var selectedClaudePlugin: ClaudePluginInstalled?
 
     @ObservedObject private var managementState = ManagementStateManager.shared
-    @StateObject private var claudeAggregator = InstalledClaudePluginsAggregator()
-
-    // Live counts feeding the Claude aggregator's debounced refresh.
-    private let claudeSkillManager = SkillManager.shared
-    private let claudeEventManager = EventManager.shared
-    private let claudeSlashCommands = SlashCommandRegistry.shared
-    @ObservedObject private var claudeMCPManager = MCPProviderManager.shared
-
-    // Claude userConfig sheet.
-    @State private var showClaudeUserConfigSheet: Bool = false
-    @State private var claudeUserConfigTarget: ClaudePluginInstalled?
-    @State private var claudeRefreshDebounceTask: Task<Void, Never>?
-
-    // Search-filtered Claude plugins.
-    @State private var filteredClaudePlugins: [ClaudePluginInstalled] = []
-
-    // Claude marketplace (Browse tab discovery surface).
-    @ObservedObject private var claudeMarketplace = ClaudeMarketplaceService.shared
-    /// Selected category key for the marketplace chips. `nil` == "All".
-    @State private var selectedCategory: String?
-    /// Search + category filtered marketplace entries.
-    @State private var filteredMarketplaceEntries: [MarketplacePlugin] = []
-    /// Chip counts derived from the search-matched (but not category-filtered)
-    /// marketplace entries, so the "All" total and per-category counts track
-    /// the active query instead of always showing the full catalog. Nil until
-    /// the first filter pass; the chips fall back to the service's catalog
-    /// counts.
-    @State private var marketplaceChipCounts: (total: Int, byCategory: [String: Int])?
-    /// Detail navigation for a browsable (not-yet-installed) marketplace entry.
-    @State private var selectedMarketplaceEntry: MarketplacePlugin?
+    /// Skill packs live on the Skills page; this only decides whether the
+    /// Installed tab shows the row pointing there.
+    private let skillManager = SkillManager.shared
 
     // Success toast
     @State private var successMessage: String?
@@ -104,64 +73,6 @@ struct PluginsView: View {
     }
 
     @ViewBuilder
-    private var claudeDetailOverlay: some View {
-        if let claudePlugin = selectedClaudePlugin {
-            ClaudePluginDetailView(
-                plugin: claudePlugin,
-                onBack: {
-                    withAnimation(theme.motion.springAnimation) {
-                        selectedClaudePlugin = nil
-                    }
-                },
-                onUpdate: { try await updateClaudePlugin(claudePlugin) },
-                onUninstall: {
-                    await uninstallClaudePlugin(claudePlugin)
-                    withAnimation(theme.motion.springAnimation) {
-                        selectedClaudePlugin = nil
-                    }
-                },
-                onConfigure: {
-                    claudeUserConfigTarget = claudePlugin
-                    showClaudeUserConfigSheet = true
-                },
-                onChange: {
-                    claudeAggregator.refresh()
-                    Task { await updateFilteredLists() }
-                }
-            )
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
-        }
-    }
-
-    @ViewBuilder
-    private var marketplaceDetailOverlay: some View {
-        if let entry = selectedMarketplaceEntry {
-            ClaudeMarketplaceDetailView(
-                entry: entry,
-                onBack: {
-                    withAnimation(theme.motion.springAnimation) {
-                        selectedMarketplaceEntry = nil
-                    }
-                },
-                onInstall: {
-                    try await installMarketplaceEntry(entry)
-                    // `installMarketplaceEntry` refreshes the aggregator
-                    // synchronously, so the freshly installed plugin is now
-                    // available. Transition into the rich installed detail
-                    // (uninstall / previews / configure) for a continuous flow.
-                    if let installed = installedClaudePlugin(for: entry) {
-                        withAnimation(theme.motion.springAnimation) {
-                            selectedMarketplaceEntry = nil
-                            selectedClaudePlugin = installed
-                        }
-                    }
-                }
-            )
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
-        }
-    }
-
-    @ViewBuilder
     private var successToastOverlay: some View {
         if let message = successMessage {
             VStack {
@@ -175,40 +86,13 @@ struct PluginsView: View {
     }
 
     var body: some View {
-        marketplaceObservers
-            .onChange(of: claudeSkillManager.skills.count) { _, _ in scheduleClaudeRefresh() }
-            .onChange(of: claudeEventManager.events.count) { _, _ in scheduleClaudeRefresh() }
-            .onChange(of: claudeSlashCommands.customCommands.count) { _, _ in scheduleClaudeRefresh() }
-            .onChange(of: claudeMCPManager.configuration.providers.count) { _, _ in
-                scheduleClaudeRefresh()
-            }
-    }
-
-    private var marketplaceObservers: some View {
-        decoratedContent
-            .onReceive(claudeAggregator.$plugins) { _ in
-                Task { await updateFilteredLists() }
-            }
-            .onReceive(claudeMarketplace.$entries) { _ in
-                Task { await updateFilteredLists() }
-            }
-            .onChange(of: selectedCategory) { _, _ in
-                Task { await updateFilteredLists() }
-            }
-    }
-
-    private var decoratedContent: some View {
         ZStack {
-            if selectedPlugin == nil && selectedClaudePlugin == nil
-                && selectedMarketplaceEntry == nil
-            {
+            if selectedPlugin == nil {
                 gridContent
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
 
             pluginDetailOverlay
-            claudeDetailOverlay
-            marketplaceDetailOverlay
             successToastOverlay
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -223,13 +107,6 @@ struct PluginsView: View {
                     applyPendingPluginDetailRequest()
                 }
             }
-            // Kick off a Claude-plugin update check in the background so
-            // the badge / Update button reflect the latest state on tab
-            // entry without blocking initial render.
-            Task { await claudeAggregator.checkForUpdates() }
-            // Load the official Claude marketplace catalog once so the
-            // Browse tab's discovery grid is ready when the user switches.
-            claudeMarketplace.loadIfNeeded()
             withAnimation(theme.motion.standard.delay(0.1)) {
                 hasAppeared = true
             }
@@ -276,96 +153,27 @@ struct PluginsView: View {
                 )
             }
         }
-        .sheet(isPresented: $showClaudeUserConfigSheet) {
-            if let target = claudeUserConfigTarget,
-                let snap = target.snapshot
-            {
-                ClaudePluginUserConfigSheet(
-                    pluginId: target.pluginId,
-                    pluginName: target.displayName,
-                    pluginVersion: target.version,
-                    fields: snap.userConfigSpec,
-                    onSave: {
-                        showClaudeUserConfigSheet = false
-                        claudeAggregator.refresh()
-                    }
-                )
-            }
-        }
     }
 
-    /// Debounce aggregator refreshes so a burst of changes during an
-    /// import doesn't cause repeated re-aggregations.
-    private func scheduleClaudeRefresh() {
-        claudeRefreshDebounceTask?.cancel()
-        claudeRefreshDebounceTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
-            claudeAggregator.refresh()
-        }
-    }
+    private var totalUpdatesAvailable: Int { updatesAvailableCount }
 
-    /// Re-fetch the source repo's marketplace and re-install the plugin
-    /// in `replaceExisting` mode so any newly added artifacts come in
-    /// alongside the version bump. Throws so the detail view's error
-    /// surface can show the failure.
-    private func updateClaudePlugin(_ plugin: ClaudePluginInstalled) async throws {
-        guard let snap = plugin.snapshot else { return }
-        let repo = GitHubRepo(
-            owner: snap.sourceOwner,
-            name: snap.sourceRepo,
-            branch: snap.sourceBranch ?? "main"
-        )
-        let url = "https://github.com/\(snap.sourceOwner)/\(snap.sourceRepo)"
-        let result = try await GitHubSkillService.shared.fetchPlugins(from: url)
-        guard let manifest = result.plugins.first(where: { $0.name == snap.name }) else {
-            throw GitHubSkillError.noSkillsFound
-        }
-        let selection = ClaudePluginSelection(manifest: manifest)
-        _ = await ClaudePluginInstaller.shared.install(
-            selections: [selection],
-            from: repo,
-            replaceExisting: true
-        )
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredLists()
-    }
-
-    /// The combined number of installed plugins (repo + Claude) that have an
-    /// update available. Drives both the badge and the "Update all" button's
-    /// visibility.
-    private var totalUpdatesAvailable: Int {
-        updatesAvailableCount + claudeAggregator.plugins.filter { $0.hasUpdate }.count
-    }
-
-    /// Upgrade every installed plugin that has an update available, across both
-    /// the repository plugins and the imported Claude plugins. Updates run
-    /// serially so we don't hammer GitHub or race on the shared skill / plugin
-    /// managers; a single failure is skipped rather than aborting the rest.
-    /// Surfaces a summary toast when finished.
+    /// Upgrade every installed plugin that has an update available. Updates
+    /// run serially so we don't race on the shared plugin manager; a single
+    /// failure is skipped rather than aborting the rest. Surfaces a summary
+    /// toast when finished.
     private func updateAllPlugins() async {
         guard !isUpdatingAll else { return }
         isUpdatingAll = true
         defer { isUpdatingAll = false }
 
         let outdatedRepo = repoService.plugins.filter { $0.hasUpdate }
-        let outdatedClaude = claudeAggregator.plugins.filter { $0.hasUpdate }
-        let total = outdatedRepo.count + outdatedClaude.count
+        let total = outdatedRepo.count
         guard total > 0 else { return }
 
         var succeeded = 0
         for plugin in outdatedRepo {
             do {
                 try await repoService.upgrade(pluginId: plugin.pluginId)
-                succeeded += 1
-            } catch {
-                // Skip this plugin and continue with the rest.
-            }
-        }
-        for plugin in outdatedClaude {
-            do {
-                try await updateClaudePlugin(plugin)
                 succeeded += 1
             } catch {
                 // Skip this plugin and continue with the rest.
@@ -380,34 +188,21 @@ struct PluginsView: View {
         }
     }
 
-    private func uninstallClaudePlugin(_ plugin: ClaudePluginInstalled) async {
-        _ = await ClaudePluginInstaller.shared.uninstall(pluginId: plugin.pluginId)
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredLists()
+    /// Skill packs moved to the Skills page; one row here says so.
+    private var hasSkillPacks: Bool {
+        skillManager.skills.contains { $0.pluginId.map(ClaudePluginInstalled.isClaudePluginId) ?? false }
+            || !ClaudePluginManifestStore.all().isEmpty
     }
 
-    /// Resolve + install a single marketplace entry, then refresh the
-    /// installed-plugin surfaces and show a success toast. Throws so the
-    /// calling card / detail view can surface the failure.
-    private func installMarketplaceEntry(_ entry: MarketplacePlugin) async throws {
-        let report = try await claudeMarketplace.install(entry: entry)
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredLists()
-        if let report {
-            let total =
-                report.totalImportedSkills + report.totalImportedAgents
-                + report.totalImportedCommands + report.totalImportedMCPProviders
-            let baseMessage =
-                total > 0
-                ? L("Installed \(total) items from \(entry.name)")
-                : L("Installed \(entry.name)")
-            let message =
-                report.requiresAttention
-                ? "\(baseMessage); \(report.totalAttentionItems) need review"
-                : baseMessage
-            showSuccess(message)
+    private var skillPacksRow: some View {
+        SettingsLinkRow(
+            title: "Skill Packs",
+            description: "Skill packs are on the Skills page.",
+            icon: "arrow.right",
+            actionTitle: "Open Skills",
+            anchorId: "plugins.skillPacks"
+        ) {
+            AppDelegate.shared?.showManagementWindow(initialTab: .skills)
         }
     }
 
@@ -472,8 +267,6 @@ struct PluginsView: View {
                     installedTabContent
                 case .browse:
                     browseTabContent
-                case .claude:
-                    claudePluginsTabContent
                 }
             }
             .opacity(hasAppeared ? 1 : 0)
@@ -491,7 +284,6 @@ struct PluginsView: View {
                     isRefreshButtonLoading = true
                     await repoService.refresh()
                     await PluginManager.shared.loadAll()
-                    await claudeAggregator.checkForUpdates()
                     reload()
                     isRefreshButtonLoading = false
                 }
@@ -499,18 +291,13 @@ struct PluginsView: View {
             refreshHelp: "Refresh repository",
             isRefreshing: isRefreshButtonLoading,
             toolbar: {
-                let claudeCount = filteredClaudePlugins.count
-                let claudeUpdateCount = claudeAggregator.plugins.filter { $0.hasUpdate }.count
                 SettingsTabsRow(
                     selection: $selectedTab,
                     counts: [
-                        .installed: installedPlugins.count + claudeCount,
+                        .installed: installedPlugins.count,
                         .browse: filteredPlugins.count,
-                        .claude: filteredMarketplaceEntries.count,
                     ],
-                    badges: (updatesAvailableCount + claudeUpdateCount) > 0
-                        ? [.installed: updatesAvailableCount + claudeUpdateCount]
-                        : nil,
+                    badges: updatesAvailableCount > 0 ? [.installed: updatesAvailableCount] : nil,
                     searchText: $searchText,
                     searchPlaceholder: "Search plugins"
                 )
@@ -522,19 +309,26 @@ struct PluginsView: View {
 
     private var installedTabContent: some View {
         Group {
-            if installedPlugins.isEmpty && filteredClaudePlugins.isEmpty {
-                SettingsEmptyState(
-                    inline: "puzzlepiece.extension",
-                    title: "No plugins installed",
-                    hint: searchText.isEmpty
-                        ? "Browse the repository or import a Claude plugin"
-                        : "Try a different search term"
-                )
-                .frame(maxHeight: .infinity)
+            if installedPlugins.isEmpty {
+                VStack(spacing: theme.settingsSectionGap) {
+                    if hasSkillPacks {
+                        skillPacksRow
+                            .padding(.top, theme.settingsPageTop)
+                            .settingsPageColumn()
+                    }
+                    SettingsEmptyState(
+                        inline: "puzzlepiece.extension",
+                        title: "No plugins installed",
+                        hint: searchText.isEmpty ? "Browse the repository" : "Try a different search term"
+                    )
+                    .frame(maxHeight: .infinity)
+                }
             } else {
                 ScrollView {
                     SettingsPageContent {
-                        GitHubTokenCard()
+                        if hasSkillPacks {
+                            skillPacksRow
+                        }
                         if totalUpdatesAvailable > 0 {
                             UpdateAllPluginsBanner(
                                 count: totalUpdatesAvailable,
@@ -566,37 +360,6 @@ struct PluginsView: View {
                                     onChange: { reload() }
                                 )
                             }
-
-                            let nativeOffset = installedPlugins.count
-                            ForEach(
-                                Array(filteredClaudePlugins.enumerated()),
-                                id: \.element.id
-                            ) { index, claudePlugin in
-                                ClaudePluginCard(
-                                    plugin: claudePlugin,
-                                    animationDelay: Double(index + nativeOffset) * 0.05,
-                                    hasAppeared: hasAppeared,
-                                    onSelect: {
-                                        withAnimation(theme.motion.springAnimation) {
-                                            selectedClaudePlugin = claudePlugin
-                                        }
-                                    },
-                                    onUpdate: {
-                                        try await updateClaudePlugin(claudePlugin)
-                                    },
-                                    onUninstall: {
-                                        await uninstallClaudePlugin(claudePlugin)
-                                    },
-                                    onConfigure: {
-                                        claudeUserConfigTarget = claudePlugin
-                                        showClaudeUserConfigSheet = true
-                                    },
-                                    onChange: {
-                                        claudeAggregator.refresh()
-                                        Task { await updateFilteredLists() }
-                                    }
-                                )
-                            }
                         }
                     }
                 }
@@ -612,28 +375,6 @@ struct PluginsView: View {
         [
             GridItem(.adaptive(minimum: 340), spacing: theme.libraryGridGap, alignment: .top)
         ]
-    }
-
-    /// The installed Claude plugin that corresponds to a marketplace entry,
-    /// if any. Used to route already-installed entries straight to the rich
-    /// installed-plugin detail (uninstall / previews / configure) instead of
-    /// the discovery surface.
-    private func installedClaudePlugin(for entry: MarketplacePlugin) -> ClaudePluginInstalled? {
-        guard let id = claudeMarketplace.pluginId(for: entry) else { return nil }
-        return claudeAggregator.plugins.first { $0.pluginId == id }
-    }
-
-    /// Open the best detail surface for a marketplace entry: the rich
-    /// installed detail when it's already installed, otherwise the discovery
-    /// detail with an Install call-to-action.
-    private func openMarketplaceEntry(_ entry: MarketplacePlugin) {
-        withAnimation(theme.motion.springAnimation) {
-            if let installed = installedClaudePlugin(for: entry) {
-                selectedClaudePlugin = installed
-            } else {
-                selectedMarketplaceEntry = entry
-            }
-        }
     }
 
     private var browseTabContent: some View {
@@ -699,84 +440,6 @@ struct PluginsView: View {
                 }
             }
         }
-    }
-
-    // MARK: - Claude Plugins Tab (marketplace discovery)
-
-    private var claudePluginsTabContent: some View {
-        ScrollView {
-            SettingsPageContent {
-                if !claudeMarketplace.categories.isEmpty {
-                    MarketplaceCategoryChips(
-                        categories: claudeMarketplace.categories.map { category in
-                            ClaudeMarketplaceCategory(
-                                id: category.id,
-                                count: marketplaceChipCounts?.byCategory[category.id] ?? category.count
-                            )
-                        },
-                        totalCount: marketplaceChipCounts?.total ?? claudeMarketplace.entries.count,
-                        selected: $selectedCategory
-                    )
-                }
-                marketplaceSection
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var marketplaceSection: some View {
-        if claudeMarketplace.isLoading && claudeMarketplace.entries.isEmpty {
-            marketplaceLoadingGrid
-        } else if let error = claudeMarketplace.lastError, claudeMarketplace.entries.isEmpty {
-            marketplaceErrorView(error)
-        } else if filteredMarketplaceEntries.isEmpty {
-            marketplaceEmptyView
-        } else {
-            // Installed plugins are excluded upstream (they live in the
-            // Installed tab), so this grid is purely available discovery.
-            LazyVGrid(columns: responsiveGrid, spacing: theme.libraryGridGap) {
-                ForEach(Array(filteredMarketplaceEntries.enumerated()), id: \.element.name) {
-                    index,
-                    entry in
-                    ClaudeMarketplaceCard(
-                        entry: entry,
-                        animationDelay: Double(min(index, 12)) * 0.04,
-                        hasAppeared: hasAppeared,
-                        onSelect: { openMarketplaceEntry(entry) },
-                        onInstall: { try await installMarketplaceEntry(entry) }
-                    )
-                }
-            }
-        }
-    }
-
-    private var marketplaceLoadingGrid: some View {
-        LazyVGrid(columns: responsiveGrid, spacing: theme.libraryGridGap) {
-            ForEach(0 ..< 6, id: \.self) { _ in
-                MarketplaceSkeletonCard()
-            }
-        }
-    }
-
-    private func marketplaceErrorView(_ message: String) -> some View {
-        VStack(spacing: theme.space.s12) {
-            offlineBanner(message: message)
-            Button(action: { Task { await claudeMarketplace.refresh() } }) {
-                Text("Retry", bundle: .module)
-                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
-                    .foregroundColor(theme.text.link)
-            }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(claudeMarketplace.isLoading)
-        }
-    }
-
-    private var marketplaceEmptyView: some View {
-        SettingsEmptyState(
-            inline: "sparkle.magnifyingglass",
-            title: searchText.isEmpty ? "No plugins in this category yet" : "No plugins match your search"
-        )
-        .padding(.vertical, theme.settingsSectionGap)
     }
 
     // MARK: - Empty / Loading States
@@ -849,55 +512,11 @@ struct PluginsView: View {
             || SearchService.matches(prepared, in: plugin.pluginDescription ?? "", allowFuzzy: false)
     }
 
-    nonisolated private static func claudePluginMatchesQuery(
-        _ plugin: ClaudePluginInstalled,
-        query: String
-    ) -> Bool {
-        guard !query.isEmpty else { return true }
-        let prepared = SearchService.PreparedQuery(query)
-        if SearchService.matches(prepared, in: plugin.displayName)
-            || SearchService.matches(prepared, in: plugin.pluginId)
-            || SearchService.matches(prepared, in: plugin.sourceLabel, allowFuzzy: false)
-        {
-            return true
-        }
-        guard let snap = plugin.snapshot else { return false }
-        var proseCandidates: [String] = snap.keywords
-        if let description = snap.description { proseCandidates.append(description) }
-        if let authorName = snap.authorName { proseCandidates.append(authorName) }
-        return proseCandidates.contains {
-            SearchService.matches(prepared, in: $0, allowFuzzy: false)
-        }
-    }
-
-    nonisolated static func marketplaceEntryMatchesQuery(
-        _ entry: MarketplacePlugin,
-        query: String
-    ) -> Bool {
-        guard !query.isEmpty else { return true }
-        let prepared = SearchService.PreparedQuery(query)
-        if SearchService.matches(prepared, in: entry.name) { return true }
-        var proseCandidates: [String] = entry.keywords ?? []
-        if let description = entry.description { proseCandidates.append(description) }
-        if let author = entry.author?.name { proseCandidates.append(author) }
-        if let category = entry.category { proseCandidates.append(category) }
-        return proseCandidates.contains {
-            SearchService.matches(prepared, in: $0, allowFuzzy: false)
-        }
-    }
-
     private func updateFilteredLists() async {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let currentPlugins = repoService.plugins
-        let currentClaudePlugins = claudeAggregator.plugins
-        let currentMarketplace = claudeMarketplace.entries
-        let category = selectedCategory
-        // Installed Claude plugins live in the Installed tab. Exclude them from
-        // the marketplace discovery grid so they aren't duplicated across tabs.
-        let installedPluginIds = Set(currentClaudePlugins.map { $0.pluginId })
-        let marketplaceRepo = claudeMarketplace.repo
 
-        let (browseResult, installedResult, claudeResult, marketplaceResult, chipCounts) =
+        let (browseResult, installedResult) =
             await Task.detached(priority: .userInitiated) {
                 // Superseded plugins (native search replaced osaurus.search)
                 // are hidden from Browse unless already installed — new users
@@ -917,46 +536,13 @@ struct PluginsView: View {
                     currentPlugins
                     .filter { $0.isInstalled && Self.pluginMatchesQuery($0, query: query) }
                     .sorted { $0.displayName < $1.displayName }
-                let claude =
-                    currentClaudePlugins
-                    .filter { Self.claudePluginMatchesQuery($0, query: query) }
-                    .sorted { $0.displayName.lowercased() < $1.displayName.lowercased() }
-                // Search-matched marketplace entries BEFORE the category
-                // filter: the grid applies the selected category on top, while
-                // the chips derive their counts from this set so every
-                // category count (and the "All" total) tracks the query.
-                let searchMatched = currentMarketplace.filter { entry in
-                    let isInstalled: Bool = {
-                        guard let marketplaceRepo else { return false }
-                        let id = ClaudePluginInstaller.pluginId(
-                            repo: marketplaceRepo,
-                            pluginName: entry.name
-                        )
-                        return installedPluginIds.contains(id)
-                    }()
-                    return !isInstalled && Self.marketplaceEntryMatchesQuery(entry, query: query)
-                }
-                let marketplace =
-                    searchMatched
-                    .filter { entry in
-                        category == nil
-                            || ClaudeMarketplaceService.categoryKey(for: entry) == category
-                    }
-                    .sorted { $0.name.lowercased() < $1.name.lowercased() }
-                var byCategory: [String: Int] = [:]
-                for entry in searchMatched {
-                    byCategory[ClaudeMarketplaceService.categoryKey(for: entry), default: 0] += 1
-                }
-                return (browse, installed, claude, marketplace, (searchMatched.count, byCategory))
+                return (browse, installed)
             }.value
 
         guard !Task.isCancelled else { return }
 
         filteredPlugins = browseResult
         installedPlugins = installedResult
-        filteredClaudePlugins = claudeResult
-        filteredMarketplaceEntries = marketplaceResult
-        marketplaceChipCounts = chipCounts
 
         var permissionCount = 0
         var missingPerms: [String: [SystemPermission]] = [:]
@@ -2047,38 +1633,11 @@ private struct PluginRoutesSummary: View {
     }
 }
 
-// MARK: - Marketplace Category Chips
-
-/// Claude marketplace categories: "All" clears the filter; each chip shows
-/// its plugin count and selects in the shared category palette color.
-private struct MarketplaceCategoryChips: View {
-    @Environment(\.theme) private var inheritedTheme
-    @Environment(\.isEnabled) private var inspectionEnabled
-    private var theme: any ThemeProtocol { inheritedTheme }
-
-    let categories: [ClaudeMarketplaceCategory]
-    let totalCount: Int
-    @Binding var selected: String?
-
-    var body: some View {
-        let byId = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        FilterChipRow(
-            categories.map(\.id),
-            selection: $selected,
-            allCount: totalCount,
-            allowsDeselect: false,
-            title: { byId[$0]?.displayName ?? $0 },
-            count: { byId[$0]?.count },
-            tint: { ClaudeMarketplacePalette.color(for: $0, theme: theme) }
-        )
-    }
-}
-
 // MARK: - Marketplace Skeleton Card
 
 /// Subtle shimmering placeholder shown while the marketplace catalog loads,
 /// so the Browse tab feels alive instead of blank.
-private struct MarketplaceSkeletonCard: View {
+struct MarketplaceSkeletonCard: View {
     @Environment(\.theme) private var inheritedTheme
     @Environment(\.isEnabled) private var inspectionEnabled
     private var theme: any ThemeProtocol { inheritedTheme }
@@ -2307,360 +1866,5 @@ struct NativePluginsBrowseView: View {
     private var emptyState: some View {
         SettingsEmptyState(inline: "puzzlepiece.extension", title: "No plugins available")
             .frame(maxHeight: .infinity)
-    }
-}
-
-// MARK: - Claude Plugins Marketplace (shared with the Skills manager)
-
-/// The Claude-plugin marketplace discovery surface (category chips, install
-/// cards, and detail overlays), extracted so the Skills manager can present
-/// the same "Claude Plugins" tab as the Plugins section. Owns its own
-/// marketplace filtering, install flow, and detail navigation; the parent
-/// supplies only the shared header search query.
-struct ClaudePluginsMarketplaceView: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
-    @ObservedObject private var claudeMarketplace = ClaudeMarketplaceService.shared
-    @StateObject private var claudeAggregator = InstalledClaudePluginsAggregator()
-
-    private let claudeSkillManager = SkillManager.shared
-
-    private var theme: any ThemeProtocol { themeManager.currentTheme }
-
-    /// Shared header search query from the hosting view.
-    let searchText: String
-
-    /// Incremented by the host after an out-of-band install (e.g. the GitHub
-    /// import sheet) so installed state is re-read.
-    var installGeneration: Int = 0
-
-    @State private var hasAppeared = false
-    @State private var selectedCategory: String?
-    @State private var filteredMarketplaceEntries: [MarketplacePlugin] = []
-    @State private var marketplaceChipCounts: (total: Int, byCategory: [String: Int])?
-    @State private var selectedMarketplaceEntry: MarketplacePlugin?
-    @State private var selectedClaudePlugin: ClaudePluginInstalled?
-    @State private var userConfigTarget: ClaudePluginInstalled?
-    @State private var showUserConfigSheet = false
-    @State private var successMessage: String?
-
-    private var responsiveGrid: [GridItem] {
-        [GridItem(.adaptive(minimum: 340), spacing: theme.libraryGridGap, alignment: .top)]
-    }
-
-    var body: some View {
-        ZStack {
-            if selectedMarketplaceEntry == nil && selectedClaudePlugin == nil {
-                marketplaceContent
-                    .transition(.opacity.combined(with: .move(edge: .leading)))
-            }
-            marketplaceDetailOverlay
-            claudeDetailOverlay
-            successToastOverlay
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.surface.canvas)
-        .environment(\.theme, theme)
-        .onAppear {
-            claudeMarketplace.loadIfNeeded()
-            Task { await claudeAggregator.checkForUpdates() }
-            withAnimation(theme.motion.standard.delay(0.1)) { hasAppeared = true }
-            Task { await updateFilteredEntries() }
-        }
-        .task(id: searchText) {
-            try? await Task.sleep(nanoseconds: 150_000_000)
-            guard !Task.isCancelled else { return }
-            await updateFilteredEntries()
-        }
-        .onChange(of: selectedCategory) { _, _ in Task { await updateFilteredEntries() } }
-        .onChange(of: installGeneration) { _, _ in
-            claudeAggregator.refresh()
-            Task { await claudeAggregator.checkForUpdates() }
-        }
-        .onReceive(claudeMarketplace.$entries) { _ in Task { await updateFilteredEntries() } }
-        .onReceive(claudeAggregator.$plugins) { _ in Task { await updateFilteredEntries() } }
-        .sheet(isPresented: $showUserConfigSheet) {
-            if let target = userConfigTarget, let snap = target.snapshot {
-                ClaudePluginUserConfigSheet(
-                    pluginId: target.pluginId,
-                    pluginName: target.displayName,
-                    pluginVersion: target.version,
-                    fields: snap.userConfigSpec,
-                    onSave: {
-                        showUserConfigSheet = false
-                        claudeAggregator.refresh()
-                    }
-                )
-            }
-        }
-    }
-
-    // MARK: Content
-
-    private var marketplaceContent: some View {
-        ScrollView {
-            SettingsPageContent {
-                // Claude plugin installs and update checks go through the
-                // GitHub API, so surface token status here as well.
-                GitHubTokenCard()
-                if !claudeMarketplace.categories.isEmpty {
-                    MarketplaceCategoryChips(
-                        categories: claudeMarketplace.categories.map { category in
-                            ClaudeMarketplaceCategory(
-                                id: category.id,
-                                count: marketplaceChipCounts?.byCategory[category.id] ?? category.count
-                            )
-                        },
-                        totalCount: marketplaceChipCounts?.total ?? claudeMarketplace.entries.count,
-                        selected: $selectedCategory
-                    )
-                }
-                marketplaceSection
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var marketplaceSection: some View {
-        if claudeMarketplace.isLoading && claudeMarketplace.entries.isEmpty {
-            LazyVGrid(columns: responsiveGrid, spacing: theme.libraryGridGap) {
-                ForEach(0 ..< 6, id: \.self) { _ in MarketplaceSkeletonCard() }
-            }
-        } else if let error = claudeMarketplace.lastError, claudeMarketplace.entries.isEmpty {
-            marketplaceErrorView(error)
-        } else if filteredMarketplaceEntries.isEmpty {
-            marketplaceEmptyView
-        } else {
-            LazyVGrid(columns: responsiveGrid, spacing: theme.libraryGridGap) {
-                ForEach(Array(filteredMarketplaceEntries.enumerated()), id: \.element.name) { index, entry in
-                    ClaudeMarketplaceCard(
-                        entry: entry,
-                        animationDelay: Double(min(index, 12)) * 0.04,
-                        hasAppeared: hasAppeared,
-                        onSelect: { openMarketplaceEntry(entry) },
-                        onInstall: { try await installMarketplaceEntry(entry) }
-                    )
-                }
-            }
-        }
-    }
-
-    private func marketplaceErrorView(_ message: String) -> some View {
-        VStack(spacing: theme.space.s12) {
-            HStack(spacing: theme.space.s8) {
-                Image(systemName: "wifi.slash")
-                    .glyphSize(.body)
-                    .foregroundColor(theme.status.warning.foreground)
-                Text(message)
-                    .catalogTypography(.body, theme: theme, fallback: SettingsFont.body)
-                    .foregroundColor(theme.text.secondary)
-                Spacer()
-            }
-            .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s12)
-            .settingsChrome(.status(.warning))
-            Button(action: { Task { await claudeMarketplace.refresh() } }) {
-                Text("Retry", bundle: .module)
-                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
-                    .foregroundColor(theme.text.link)
-            }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(claudeMarketplace.isLoading)
-        }
-    }
-
-    private var marketplaceEmptyView: some View {
-        SettingsEmptyState(
-            inline: "sparkle.magnifyingglass",
-            title: searchText.isEmpty ? "No plugins in this category yet" : "No plugins match your search"
-        )
-        .padding(.vertical, theme.settingsSectionGap)
-    }
-
-    // MARK: Detail overlays
-
-    @ViewBuilder
-    private var marketplaceDetailOverlay: some View {
-        if let entry = selectedMarketplaceEntry {
-            ClaudeMarketplaceDetailView(
-                entry: entry,
-                onBack: {
-                    withAnimation(theme.motion.springAnimation) {
-                        selectedMarketplaceEntry = nil
-                    }
-                },
-                onInstall: {
-                    try await installMarketplaceEntry(entry)
-                    if let installed = installedClaudePlugin(for: entry) {
-                        withAnimation(theme.motion.springAnimation) {
-                            selectedMarketplaceEntry = nil
-                            selectedClaudePlugin = installed
-                        }
-                    }
-                }
-            )
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
-        }
-    }
-
-    @ViewBuilder
-    private var claudeDetailOverlay: some View {
-        if let claudePlugin = selectedClaudePlugin {
-            ClaudePluginDetailView(
-                plugin: claudePlugin,
-                onBack: {
-                    withAnimation(theme.motion.springAnimation) {
-                        selectedClaudePlugin = nil
-                    }
-                },
-                onUpdate: { try await updateClaudePlugin(claudePlugin) },
-                onUninstall: {
-                    await uninstallClaudePlugin(claudePlugin)
-                    withAnimation(theme.motion.springAnimation) {
-                        selectedClaudePlugin = nil
-                    }
-                },
-                onConfigure: {
-                    userConfigTarget = claudePlugin
-                    showUserConfigSheet = true
-                },
-                onChange: {
-                    claudeAggregator.refresh()
-                    Task { await updateFilteredEntries() }
-                }
-            )
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
-        }
-    }
-
-    @ViewBuilder
-    private var successToastOverlay: some View {
-        if let message = successMessage {
-            VStack {
-                Spacer()
-                ThemedToastView(message, type: .success)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .padding(.bottom, theme.space.s16)
-            }
-            .zIndex(100)
-        }
-    }
-
-    // MARK: Helpers
-
-    private func installedClaudePlugin(for entry: MarketplacePlugin) -> ClaudePluginInstalled? {
-        guard let id = claudeMarketplace.pluginId(for: entry) else { return nil }
-        return claudeAggregator.plugins.first { $0.pluginId == id }
-    }
-
-    private func openMarketplaceEntry(_ entry: MarketplacePlugin) {
-        withAnimation(theme.motion.springAnimation) {
-            if let installed = installedClaudePlugin(for: entry) {
-                selectedClaudePlugin = installed
-            } else {
-                selectedMarketplaceEntry = entry
-            }
-        }
-    }
-
-    private func installMarketplaceEntry(_ entry: MarketplacePlugin) async throws {
-        let report = try await claudeMarketplace.install(entry: entry)
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredEntries()
-        if let report {
-            let total =
-                report.totalImportedSkills + report.totalImportedAgents
-                + report.totalImportedCommands + report.totalImportedMCPProviders
-            let baseMessage =
-                total > 0
-                ? L("Installed \(total) items from \(entry.name)")
-                : L("Installed \(entry.name)")
-            let message =
-                report.requiresAttention
-                ? "\(baseMessage); \(report.totalAttentionItems) need review"
-                : baseMessage
-            showSuccess(message)
-        }
-    }
-
-    private func updateClaudePlugin(_ plugin: ClaudePluginInstalled) async throws {
-        guard let snap = plugin.snapshot else { return }
-        let repo = GitHubRepo(
-            owner: snap.sourceOwner,
-            name: snap.sourceRepo,
-            branch: snap.sourceBranch ?? "main"
-        )
-        let url = "https://github.com/\(snap.sourceOwner)/\(snap.sourceRepo)"
-        let result = try await GitHubSkillService.shared.fetchPlugins(from: url)
-        guard let manifest = result.plugins.first(where: { $0.name == snap.name }) else {
-            throw GitHubSkillError.noSkillsFound
-        }
-        let selection = ClaudePluginSelection(manifest: manifest)
-        _ = await ClaudePluginInstaller.shared.install(
-            selections: [selection],
-            from: repo,
-            replaceExisting: true
-        )
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredEntries()
-    }
-
-    private func uninstallClaudePlugin(_ plugin: ClaudePluginInstalled) async {
-        _ = await ClaudePluginInstaller.shared.uninstall(pluginId: plugin.pluginId)
-        await claudeSkillManager.refresh()
-        claudeAggregator.refresh()
-        await updateFilteredEntries()
-    }
-
-    /// Search + category filter over the marketplace entries. Mirrors the
-    /// marketplace slice of `PluginsView.updateFilteredLists`, excluding
-    /// already-installed entries (they open the installed detail on tap).
-    private func updateFilteredEntries() async {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let currentClaudePlugins = claudeAggregator.plugins
-        let currentMarketplace = claudeMarketplace.entries
-        let category = selectedCategory
-        let installedPluginIds = Set(currentClaudePlugins.map { $0.pluginId })
-        let marketplaceRepo = claudeMarketplace.repo
-
-        let (entries, counts) = await Task.detached(priority: .userInitiated) {
-            let searchMatched = currentMarketplace.filter { entry in
-                let isInstalled: Bool = {
-                    guard let marketplaceRepo else { return false }
-                    let id = ClaudePluginInstaller.pluginId(
-                        repo: marketplaceRepo,
-                        pluginName: entry.name
-                    )
-                    return installedPluginIds.contains(id)
-                }()
-                return !isInstalled && PluginsView.marketplaceEntryMatchesQuery(entry, query: query)
-            }
-            let filtered =
-                searchMatched
-                .filter {
-                    category == nil || ClaudeMarketplaceService.categoryKey(for: $0) == category
-                }
-                .sorted { $0.name.lowercased() < $1.name.lowercased() }
-            var byCategory: [String: Int] = [:]
-            for entry in searchMatched {
-                byCategory[ClaudeMarketplaceService.categoryKey(for: entry), default: 0] += 1
-            }
-            return (filtered, (total: searchMatched.count, byCategory: byCategory))
-        }.value
-
-        guard !Task.isCancelled else { return }
-        filteredMarketplaceEntries = entries
-        marketplaceChipCounts = counts
-    }
-
-    private func showSuccess(_ message: String) {
-        withAnimation(theme.motion.springAnimation) {
-            successMessage = message
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            withAnimation(theme.motion.quick) {
-                successMessage = nil
-            }
-        }
     }
 }

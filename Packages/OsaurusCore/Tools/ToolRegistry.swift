@@ -379,6 +379,9 @@ public final class ToolRegistry: ObservableObject {
             // are read-only text in the prompt and "update my skill" gets a
             // fabricated "Done" with nothing saved.
             SkillUpdateTool(),
+            // Adds a catalog skill a `capabilities` search suggested, after the
+            // person approves; never offered to runs nobody is watching.
+            SkillAddTool(),
             // Knowledge curation loop: staleness tickets (annotation only,
             // same gate as the retrieval tools). Tickets remain the right
             // shape for drift the agent NOTICES but is not being asked to fix
@@ -731,6 +734,7 @@ public final class ToolRegistry: ObservableObject {
         // Same class: mutates the user's skills on disk, and its only gate is
         // the interactive approval modal.
         "update_skill",
+        SkillAddTool.toolName,
         // Writes long-term memory that every later chat is primed with; an
         // unauthenticated loopback caller must not be able to plant facts.
         "remember",
@@ -1135,9 +1139,10 @@ public final class ToolRegistry: ObservableObject {
         name: String,
         argumentsJSON: String
     ) async throws -> ToolApprovalSkipReason? {
+        let approvalFacts = await (tool as? ApprovalFactsTool)?.approvalFacts(argumentsJSON: argumentsJSON)
         let approvalArgumentsJSON = SecretArgumentScrubber.recordedArguments(
             toolName: name,
-            argumentsJSON: argumentsJSON
+            argumentsJSON: approvalFacts ?? argumentsJSON
         )
         let agentScope = ToolApprovalResolver.currentScope
         var skipReason: ToolApprovalSkipReason?
@@ -1534,6 +1539,15 @@ public final class ToolRegistry: ObservableObject {
         // `tool/` handling in CapabilityTools.resolve.
         let name = resolvedRegisteredName(for: rawName)
 
+        // This also covers a cold launch before the first successful mount
+        // registers the tools. Don't prompt for approval or suggest a picker.
+        if ChatExecutionContext.currentFolderRoot == nil, ChatExecutionContext.folderAccessIssue != nil,
+            Self.coreWorkspaceToolNames.contains(name) || Self.hostFolderExtraToolNames.contains(name)
+                || name == PromptWorkingFolderTool.toolName
+        {
+            return FolderToolHelpers.noActiveFolderEnvelope(tool: name)
+        }
+
         // Hallucinated fetch tools get steered, not dead-ended. Models trained
         // on other harnesses call `web_fetch` / `fetch_url` / `open_url` as if
         // they were universal — observed live: a Raptor research run burned its
@@ -1669,6 +1683,12 @@ public final class ToolRegistry: ObservableObject {
                         message: refusal.message,
                         tool: name,
                         retryable: refusal.retryable
+                    )
+                }
+                if ChatExecutionContext.currentFolderRoot != nil {
+                    return ToolEnvelope.failure(
+                        kind: .unavailable, message: "\(name) is not enabled for this run's working folder.",
+                        tool: name, retryable: false
                     )
                 }
                 return ToolErrorEnvelope(
@@ -3426,6 +3446,9 @@ public final class ToolRegistry: ObservableObject {
     ) -> AgentToolLoop.AnnouncedToolCallRecovery {
         var recovery = AgentToolLoop.AnnouncedToolCallRecovery(exposed: exposed)
         recovery.workspaceBlocked = Self.coreWorkspaceToolNames.subtracting(exposed)
+        if ChatExecutionContext.currentFolderRoot != nil || ChatExecutionContext.folderAccessIssue != nil {
+            recovery.workspaceBlocked.removeAll()
+        }
         // Exposed read tools mean a folder is attached; a read-only one withholds its write
         // tools, which "no workspace attached" would misdescribe.
         if exposed.contains("file_read"), Self.agentHasReadOnlyWorkingFolder(agentId) {
@@ -3887,6 +3910,7 @@ public final class ToolRegistry: ObservableObject {
     /// this set only decides how the spec reaches the schema.
     nonisolated static let onDemandBuiltInToolNames: Set<String> = [
         "update_skill",
+        SkillAddTool.toolName,
         // Few chats ask for a phone call.
         CallUserTool.toolName, ArrangeCallbackTool.toolName,
     ]

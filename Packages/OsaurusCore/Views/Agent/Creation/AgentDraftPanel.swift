@@ -1001,6 +1001,7 @@ struct AgentDraftPanel: View {
         case "clarify_enabled": return L("Questions")
         case "artifacts_enabled": return L("Sharing Files")
         case "redaction_tools_enabled": return L("Redaction")
+        case "skills_enabled": return L("Skills")
         default: return key
         }
     }

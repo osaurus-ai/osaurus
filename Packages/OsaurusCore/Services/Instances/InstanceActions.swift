@@ -286,6 +286,7 @@ enum InstanceActions {
         let button = alert.addButton(withTitle: confirm)
         button.hasDestructiveAction = destructive
         alert.addButton(withTitle: L("Cancel"))
+        if destructive { button.keyEquivalent = "" }
         return run(alert) == .alertFirstButtonReturn
     }
 

@@ -11,7 +11,7 @@
         "Give one concrete failure mode of each approach.",
         "Which would you pick for a single-producer single-consumer audio thread, and why?"
       ],
-      "maxTokens": 160,
+      "maxTokens": 1024,
       "minSsmCompanionHitsDelta": 1,
       "requireCompanionOnHybrid": true,
       "requireDiskL2EvidenceOnHybrid": true,

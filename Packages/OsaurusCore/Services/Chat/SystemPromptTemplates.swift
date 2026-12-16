@@ -607,6 +607,10 @@ public enum SystemPromptTemplates {
     /// the model reaches the tail via `capabilities_discover`.
     public static let enabledManifestSkillCap = 30
 
+    /// Skill cap for the lean path: an agent with no dynamic tools, or a
+    /// compact prompt. Its list opens on the skills it used most recently.
+    public static let leanManifestSkillCap = 12
+
     /// Render the `## Enabled capabilities` manifest from a pre-grouped,
     /// pre-sorted list. Returns `nil` when there is nothing to surface so the
     /// caller can skip an empty section.
@@ -623,14 +627,15 @@ public enum SystemPromptTemplates {
     public static func enabledCapabilitiesManifest(
         groups: [ManifestPluginGroup],
         compact: Bool = false,
-        names: CapabilityToolNames = .gateway
+        names: CapabilityToolNames = .gateway,
+        skillCap: Int = enabledManifestSkillCap
     ) -> String? {
         guard !groups.isEmpty else { return nil }
 
         let blocks =
             compact
-            ? tieredCompactBlocks(groups, names: names)
-            : verboseBlocks(groups, names: names)
+            ? tieredCompactBlocks(groups, names: names, skillCap: skillCap)
+            : verboseBlocks(groups, names: names, skillCap: skillCap)
 
         // The "never deny a listed capability" rule is owned by
         // `groundingDirective` (which co-fires whenever this section
@@ -639,7 +644,19 @@ public enum SystemPromptTemplates {
         // ids themselves are what stop a small model from denying a
         // capability, and the example's tokens crowd an 8K window.
         let intro: String
-        if compact {
+        if groups.allSatisfy({ $0.tools.isEmpty }) {
+            // Skills only (an agent with no dynamic tools): the short form,
+            // since the tool worked example below does not apply.
+            intro = """
+                ## Enabled capabilities
+
+                Skills you can load. Each line is a skill id, not a function name: \
+                call `\(names.load)` with it in `ids` (e.g. \
+                `\(names.load)({"ids": ["skill/<name>"]})`) to get its instructions. \
+                This list is frozen at session start; search with `\(names.discover)` \
+                for skills not listed.
+                """
+        } else if compact {
             // Tiered manifest: one `plugin/<id>` line per plugin instead of a
             // line per tool. A plugin with N tools costs one line, not N, so
             // the cold first-turn prefill stays bounded as installed plugins
@@ -689,7 +706,8 @@ public enum SystemPromptTemplates {
     /// inline — there is no `plugin/<id>` to expand and they are few.
     private static func tieredCompactBlocks(
         _ groups: [ManifestPluginGroup],
-        names: CapabilityToolNames
+        names: CapabilityToolNames,
+        skillCap: Int
     ) -> [String] {
         var renderedSkillLines = 0
         return groups.map { group in
@@ -699,7 +717,7 @@ public enum SystemPromptTemplates {
                 // the one unbounded list in compact mode — every installed
                 // skill lands here — so it takes the same running skill cap
                 // as the verbose renderer.
-                let remaining = max(enabledManifestSkillCap - renderedSkillLines, 0)
+                let remaining = max(skillCap - renderedSkillLines, 0)
                 let skillsToShow = Array(group.skills.prefix(remaining))
                 let overflow = group.skills.count - skillsToShow.count
                 renderedSkillLines += skillsToShow.count
@@ -718,8 +736,39 @@ public enum SystemPromptTemplates {
             // instructions when it loads the group; loading `plugin/<id>`
             // surfaces them automatically, so it is a hint, not a step.
             let governed = group.skills.isEmpty ? "" : " — skill-governed"
-            return "plugin/\(group.groupId) — \(group.pluginDisplay)\(governed)"
+            let label = compactGroupSummary(for: group)
+            return "plugin/\(group.groupId) — \(label)\(governed)"
         }
+    }
+
+    /// One-line label for a plugin group in the compact manifest. Named
+    /// plugins keep their friendly `pluginDisplay` (e.g. "Slack", "GitHub").
+    /// When a plugin/MCP/sandbox group has no separate display name
+    /// (`pluginDisplay == groupId`), repeating the raw id gives zero semantic
+    /// signal and forces an extra `capabilities` discovery turn; summarize its
+    /// member tool(s) cleanly on that same line instead.
+    private static func compactGroupSummary(for group: ManifestPluginGroup) -> String {
+        let display = group.pluginDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !display.isEmpty && display != group.groupId {
+            return display
+        }
+        if group.tools.count == 1 {
+            let tool = group.tools[0]
+            let desc = tool.description
+                .components(separatedBy: .newlines)
+                .first?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !desc.isEmpty {
+                return desc.count > 120 ? String(desc.prefix(117)) + "..." : desc
+            }
+            return tool.name
+        }
+        if !group.tools.isEmpty {
+            let preview = group.tools.prefix(4).map(\.name).joined(separator: ", ")
+            let suffix = group.tools.count > 4 ? ", +\(group.tools.count - 4) more" : ""
+            return "\(preview)\(suffix)"
+        }
+        return display.isEmpty ? group.groupId : display
     }
 
     /// Verbose (large-context model) rendering: a line per tool/skill with
@@ -728,7 +777,8 @@ public enum SystemPromptTemplates {
     /// pointer. Unchanged from the original manifest behavior.
     private static func verboseBlocks(
         _ groups: [ManifestPluginGroup],
-        names: CapabilityToolNames
+        names: CapabilityToolNames,
+        skillCap: Int
     ) -> [String] {
         var blocks: [String] = []
         var renderedToolLines = 0
@@ -739,7 +789,7 @@ public enum SystemPromptTemplates {
             // universal library every installed skill is a candidate line,
             // so an unbounded render would scale the static prefix with the
             // user's import habits rather than the session's needs.
-            let skillsRemaining = max(enabledManifestSkillCap - renderedSkillLines, 0)
+            let skillsRemaining = max(skillCap - renderedSkillLines, 0)
             let skillsToShow = Array(group.skills.prefix(skillsRemaining))
             let skillOverflow = group.skills.count - skillsToShow.count
             renderedSkillLines += skillsToShow.count
@@ -1718,6 +1768,7 @@ public enum SystemPromptTemplates {
 
         var lines: [String] = ["## Working directory"]
         lines.append("**Path:** \(folder.rootPath.path)")
+        if folder.isIndexing { lines.append(folderIndexingLine) }
         if folder.projectType != .unknown {
             lines.append("**Project Type:** \(folder.projectType.displayName)")
         }
@@ -1797,12 +1848,13 @@ public enum SystemPromptTemplates {
             "## Working directory",
             "**Path:** \(folder.rootPath.path)",
         ]
+        if folder.isIndexing { lines.append(folderIndexingLine) }
         if let truncation = treeTruncationLine(for: folder) { lines.append(truncation) }
         let canChange = !toolNames.isDisjoint(with: ["file_write", "file_edit", "shell_run"])
         lines += [
             canChange
-                ? "Native execution is trusted for this workspace. Writes are confined to this folder and temporary directories. Use relative paths."
-                : "This folder is read-only here. Use relative paths.",
+                ? "Native execution is trusted for this workspace. Writes are confined to this folder and temporary directories. Use relative paths. Keep file lookups inside this folder — if a requested file is not here, report it as missing rather than searching outside the folder."
+                : "This folder is read-only here. Use relative paths. Keep file lookups inside this folder — if a requested file is not here, report it as missing.",
             "Use the workspace tools to complete requested work now; do not only describe or promise it.",
             batchReadLine,
         ]
@@ -1826,6 +1878,9 @@ public enum SystemPromptTemplates {
         }
         return section
     }
+
+    private static let folderIndexingLine =
+        "The folder is accessible. Its directory summary is still loading; use file tools to inspect it."
 
     // MARK: - Folder Building Blocks
 

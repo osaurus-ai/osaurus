@@ -917,7 +917,11 @@ public extension EvalSuite {
                 needsMethods
                 || expect?.expectedMethods != nil
                 || !(testCase.fixtures.seedMethods?.isEmpty ?? true)
-            needsSkills = needsSkills || expect?.expectedSkills != nil
+            needsSkills =
+                needsSkills
+                || expect?.expectedSkills != nil
+                || !(expect?.forbiddenSkills?.isEmpty ?? true)
+                || testCase.fixtures.seedSkillsDirectory != nil
         }
 
         return EvalSearchIndexBootstrapScope(

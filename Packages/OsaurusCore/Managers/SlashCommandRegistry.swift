@@ -17,10 +17,6 @@ public final class SlashCommandRegistry {
     /// User-defined custom commands loaded from disk.
     public private(set) var customCommands: [SlashCommand] = []
 
-    /// True while the slash command popup is visible in any chat window.
-    /// Used by the global key monitor in ChatView to suppress window-close on Escape.
-    public var isPopupVisible: Bool = false
-
     /// Bumped by every synchronous reload, so the cold load can tell its
     /// snapshot is older than a create or delete that landed first.
     private var refreshCount = 0
@@ -166,10 +162,15 @@ public final class SlashCommandRegistry {
             return a.id.uuidString < b.id.uuidString
         }
         for skill in precedenceOrdered where owner?.allowsSkill(skill) ?? true {
-            let slug = skill.name
+            var slug = skill.name
                 .lowercased()
                 .replacingOccurrences(of: " ", with: "-")
                 .filter { $0.isLetter || $0.isNumber || $0 == "-" }
+            // A second skill with the same name is still reachable by its
+            // own folder name (`/pdf-2`); the command carries the skill id.
+            if seen.contains(slug), let folder = skill.directoryName?.lowercased(), !seen.contains(folder) {
+                slug = folder
+            }
             guard !slug.isEmpty else { continue }
 
             let desc =

@@ -4014,7 +4014,9 @@ public actor ModelRuntime {
             ssmBytes = Int64(max(0, mambaLayers)) * (
                 linearStatePerLayer * 4 + Int64(convRows) * Int64(max(0, convWidth)) * Int64(dtypeBytes)
             )
-            if modelType == "qwen4_exp" || modelType == "qwen4_exp_text" {
+            if modelType == "qwen4_exp" || modelType == "qwen4_exp_text"
+                || modelType == "qwen4_moe" || modelType == "qwen4_moe_text"
+            {
                 // QSA retains both raw index keys and derived pooled blocks.
                 // The pooled lane is omitted from SSD serialization but exists
                 // during execution; never price a child from disk size alone.
@@ -6539,6 +6541,12 @@ public actor ModelRuntime {
             || lower.contains("qwen35") || lower.contains("qwen36") || lower.contains("qwen38")
             || lower.contains("qwen4") || lower.contains("holo3") || lower.contains("holo-3")
         {
+            return true
+        }
+        // Raptor 1.x (`qwen4_moe` hybrid: 30 GDN + 10 QSA + Layer-1 PLE). Earlier
+        // Raptor 0.5/0.6/0.7 builds were non-Qwen4 architectures, so match v1+
+        // explicitly without catching `raptor-0.7`.
+        if lower.range(of: #"(^|/|[\-_])raptor[\-_ ]1(\.|$|[\-_/])"#, options: .regularExpression) != nil {
             return true
         }
         // Ornith (OsaurusAI 1.0 / 1.5) — same qwen3_5 / qwen3_5_moe model_type as

@@ -574,12 +574,11 @@ private final class AnchoredCardCoordinator {
             if event.window?.hasActiveIMEComposition == true {
                 return event
             }
-            // Parent chat windows have their own Escape-to-close shortcut.
-            // Keep focus here and consume Escape before it can reach that.
-            if event.keyCode == 53,
+            // A nonactivating card gets its parent's Escape before Stop.
+            if event.isPlainEscape,
                 event.window === panel || (!takesFocus && event.window === parent)
             {
-                dismiss(restoreFocus: true)
+                if !event.isARepeat { dismiss(restoreFocus: true) }
                 return nil
             }
             return event
@@ -667,6 +666,16 @@ private final class AnchoredCardMarkerView: NSView {
     override func layout() {
         super.layout()
         onGeometryChange?()
+    }
+}
+
+extension NSWindow {
+    /// This card's local monitor owns Escape even if the parent stays key.
+    var hasNonactivatingCard: Bool {
+        childWindows?.contains { child in
+            guard let card = child as? AnchoredCardPanel else { return false }
+            return card.isVisible && card.becomesKeyOnlyIfNeeded
+        } == true
     }
 }
 

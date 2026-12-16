@@ -18,6 +18,7 @@ import UniformTypeIdentifiers
 struct SyncAdvancedView: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var model = SyncStatusModel.shared
+    @ObservedObject private var account = SyncAccountModel.shared
     @ObservedObject private var importer = SyncLegacyImporter.shared
     @ObservedObject private var phones = SyncPhoneDevices.shared
     @AppStorage(SyncPhoneDevices.keepAwakeDefaultsKey) private var keepMacAwake = true
@@ -26,6 +27,8 @@ struct SyncAdvancedView: View {
     @State private var phrase: [String]?
     @State private var restoreText = ""
     @State private var isRestoring = false
+    @State private var isChangingPhrase = false
+    @State private var oldPhraseText = ""
     @State private var isSigningOut = false
     @State private var actionError: String?
 
@@ -44,12 +47,15 @@ struct SyncAdvancedView: View {
             notices
             overviewCard
             syncSection
+            accountSection
             recoverySection
             supportSection
             signOutSection
         }
         .onAppear {
             model.start()
+            account.start()
+            account.refresh()
             model.beginWatching()
         }
         .onDisappear {
@@ -174,6 +180,11 @@ struct SyncAdvancedView: View {
                 title: "Earlier Chats",
                 value: String(format: L("%lld couldn't be copied. Osaurus tries again next launch."), failed)
             )
+        case let .finished(imported, _) where imported > 0:
+            SettingsValueRow(
+                title: "Earlier Chats",
+                value: String(format: L("%lld chats copied from before sync"), imported)
+            )
         case .finished:
             EmptyView()
         }
@@ -277,11 +288,41 @@ struct SyncAdvancedView: View {
         ByteCountFormatter.string(fromByteCount: Int64(clamping: count), countStyle: .file)
     }
 
+    // MARK: - Account
+
+    private var accountSection: some View {
+        SettingsSection(title: "Account") {
+            SettingsValueRow(
+                title: "Account Version",
+                value: account.isVersion2
+                    ? (account.isAdmin ? L("2: device grants, this Mac is an admin") : L("2: device grants, this Mac is a member"))
+                    : L("1: one shared key")
+            )
+            SettingsPickerRow(
+                title: "Offer Account Version 2",
+                description: "Whether the Devices page offers to upgrade a version 1 account to device grants. Nightly builds offer it and release builds don't yet. An account that's already upgraded stays upgraded.",
+                anchorId: "settings.sync.accountVersion2",
+                style: .menu,
+                selection: Binding(
+                    get: { SyncVersion2.Choice(model.configuration.offersAccountVersion2) },
+                    set: { model.setOffersAccountVersion2($0.override) }
+                ),
+                options: [
+                    .init(.buildDefault, SyncVersion2.offeredByDefault(appVersion: UpdateChannel.appVersion) ? "Build Default (On)" : "Build Default (Off)"),
+                    .init(.on, "On"),
+                    .init(.off, "Off"),
+                ]
+            )
+        }
+    }
+
     // MARK: - Recovery
 
     private var recoverySection: some View {
         SettingsSection(title: "Recovery") {
-            if model.configuration.walletLinked {
+            if account.isVersion2 {
+                version2Recovery
+            } else if model.configuration.walletLinked {
                 SettingsRow(
                     title: "Recovery Phrase",
                     description: "Your Osaurus recovery phrase restores sync. View it in Osaurus ID → Master Address.",
@@ -323,6 +364,16 @@ struct SyncAdvancedView: View {
                 }
                 .disabled(!model.isOpen)
             }
+            if SyncLegacyImporter.hasOldHistory {
+                SettingsRow(
+                    title: "Copy Earlier Chats Again",
+                    description: "Copies the chats saved before sync from this Mac's old chat history into your chats again. Chats already here, and chats you deleted, are skipped.",
+                    anchorId: "settings.sync.reimportEarlierChats"
+                ) {
+                    SettingsButton(.secondary, "Copy Again") { importer.reimport() }
+                        .disabled(!model.isOpen || importer.isImporting)
+                }
+            }
             if isRestoring {
                 SyncRestoreForm(text: $restoreText) {
                     SyncAccountActions.restore(
@@ -334,6 +385,52 @@ struct SyncAdvancedView: View {
                         },
                         onError: { actionError = $0 }
                     )
+                }
+            }
+        }
+    }
+
+    /// Version 2: no device keeps the phrase once it's saved; an admin device can replace it.
+    @ViewBuilder
+    private var version2Recovery: some View {
+        SettingsRow(
+            title: "Recovery Phrase",
+            description: model.configuration.walletLinked
+                ? "Your sync phrase, or your Osaurus recovery phrase, restores sync. No device keeps the sync phrase once you've saved it."
+                : "The 24 words you wrote down restore sync. No device keeps them once you've saved them.",
+            anchorId: "settings.sync.recoveryPhrase"
+        ) {
+            EmptyView()
+        }
+        if account.isAdmin {
+            SettingsRow(
+                title: "Change Recovery Phrase",
+                description: "If someone else has your phrase, replace it. Enter the current phrase, then write down the new one. The old phrase stops working.",
+                anchorId: "settings.sync.changePhrase"
+            ) {
+                SettingsButton(.secondary, isChangingPhrase ? "Cancel" : "Change…") {
+                    isChangingPhrase.toggle()
+                    oldPhraseText = ""
+                }
+                .disabled(!model.isOpen)
+            }
+            if isChangingPhrase {
+                SyncRestoreForm(text: $oldPhraseText) { changePhrase() }
+            }
+        }
+    }
+
+    private func changePhrase() {
+        let old = oldPhraseText
+        SyncAccountActions.asOwner(L("change your sync recovery phrase")) {
+            Task { @MainActor in
+                do {
+                    try await account.changePhrase(oldPhrase: old)
+                    isChangingPhrase = false
+                    oldPhraseText = ""
+                    AppDelegate.shared?.showManagementWindow(initialTab: .devices)
+                } catch {
+                    actionError = error.syncUserMessage
                 }
             }
         }
@@ -436,7 +533,7 @@ struct SyncAdvancedView: View {
             )
             : SyncAccountActions.confirm(
                 L("Remove chats from this Mac?"),
-                L("Every chat on this Mac and its sync keys are deleted. Chats that weren't synced to another device are lost."),
+                L("Every chat on this Mac and its sync keys are deleted, and so are chats set aside to wait for a recovery phrase. Chats that weren't synced to another device are lost."),
                 action: L("Remove Chats")
             )
         guard confirmed else { return }

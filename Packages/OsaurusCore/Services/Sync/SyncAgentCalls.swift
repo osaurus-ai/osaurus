@@ -344,8 +344,9 @@ final class SyncAgentCalls {
                 nowMs: SyncHostedRunContract.nowMs()
             )
             guard payload.count <= 4096 else { return .failed("payload over 4 KB") }
+            let path = SyncWorkflowPush.sendPath(core)
             let body = try core.pushSendRequest(grant: target.voipGrant, kind: .voip, collapseId: nil, payload: payload)
-            return await SyncWorkflowPush.post(body)
+            return await SyncWorkflowPush.post(body, path: path)
         } catch {
             return .failed(error.syncLogDetail)
         }
@@ -539,13 +540,14 @@ final class SyncAgentCalls {
             guard let core = SyncService.shared.core else { return }
             do {
                 let payload = try Self.missedCallPayload(request, key: target.contentKey, macDevice: core.deviceKey())
+                let path = SyncWorkflowPush.sendPath(core)
                 let body = try core.pushSendRequest(
                     grant: target.grant,
                     kind: .alert,
                     collapseId: "call-" + request.sessionId.uuidString.lowercased(),
                     payload: payload
                 )
-                let outcome = await SyncWorkflowPush.post(body)
+                let outcome = await SyncWorkflowPush.post(body, path: path)
                 if outcome != .sent { Self.trace("missed-call notice to \(target.device.prefix(8)): \(outcome)") }
             } catch {
                 Self.log.error("missed-call notice not sent: \(error.syncLogDetail, privacy: .public)")

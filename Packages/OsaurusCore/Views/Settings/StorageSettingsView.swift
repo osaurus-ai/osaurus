@@ -84,17 +84,10 @@ public struct StorageSettingsView: View {
             Button(localized: "Cancel", role: .cancel) {}
             Button(localized: "Reset", role: .destructive) { resetStore(store) }
         } message: { store in
-            if store == .sync {
-                Text(
-                    "This Mac's synced conversations and sync keys are removed, and it starts over as a new device. Your conversations stay on your other devices; pair this Mac again to get them back. Conversations that only existed on this Mac are lost.",
-                    bundle: .module
-                )
-            } else {
-                Text(
-                    "\(store.displayName) is moved to ~/.osaurus/quarantine/ (never deleted) and recreated empty so the feature works again. Data in the old file stays in quarantine — keep a plaintext backup if you might recover the key.",
-                    bundle: .module
-                )
-            }
+            Text(
+                "\(store.displayName) is moved to ~/.osaurus/quarantine/ (never deleted) and recreated empty so the feature works again. Data in the old file stays in quarantine — keep a plaintext backup if you might recover the key.",
+                bundle: .module
+            )
         }
     }
 
@@ -223,7 +216,7 @@ public struct StorageSettingsView: View {
     /// Shown only when one or more stores failed to open this session.
     /// Lists the real cause per store and offers Retry / Reset so a lost
     /// key (or corruption) never leaves the user with a silently dead
-    /// subsystem and no way forward.
+    /// subsystem and no way forward. Sync gets Retry only (`offersReset`).
     private var recoveryCard: some View {
         SettingsSection(title: "Stores Needing Attention") {
             VStack(alignment: .leading, spacing: theme.space.s12) {
@@ -272,7 +265,7 @@ public struct StorageSettingsView: View {
                             isPrimary: false,
                             isDisabled: recoveringStore != nil
                         ) { retryStore(store!) }
-                        if !(store == .sync && issue.kind == .forwardVersion) {
+                        if store!.offersReset {
                             actionButton(
                                 icon: "trash",
                                 label: "Reset…",
@@ -562,7 +555,9 @@ public struct StorageSettingsView: View {
                     )
                 } else {
                     self.errorMessage = String(
-                        format: L("%@ still can't be opened. Try Reset."),
+                        format: store.offersReset
+                            ? L("%@ still can't be opened. Try Reset.")
+                            : L("%@ still can't be opened."),
                         store.displayName
                     )
                 }

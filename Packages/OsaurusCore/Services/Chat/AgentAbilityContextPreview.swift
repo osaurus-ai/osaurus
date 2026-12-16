@@ -65,6 +65,7 @@ struct AgentAbilityContextPreview: Equatable {
         var taskChecklistEnabled: Bool? = nil
         var clarifyEnabled: Bool? = nil
         var artifactsEnabled: Bool? = nil
+        var skillsEnabled: Bool? = nil
         /// Live Code Mode toggle (nil = use the stored value).
         var codeModeEnabled: Bool? = nil
         /// Full live Sandbox-tab configuration. `codeExecutionEnabled`
@@ -297,6 +298,7 @@ struct AgentAbilityContextPreview: Equatable {
             taskChecklistEnabled: draft.taskChecklistEnabled ?? base.taskChecklistEnabled,
             clarifyEnabled: draft.clarifyEnabled ?? base.clarifyEnabled,
             artifactsEnabled: draft.artifactsEnabled ?? base.artifactsEnabled,
+            skillsEnabled: draft.skillsEnabled ?? base.skillsEnabled,
             workingFolderReadOnly: base.workingFolderReadOnly,
             codeModeEnabled: draft.codeModeEnabled ?? base.codeModeEnabled
         )

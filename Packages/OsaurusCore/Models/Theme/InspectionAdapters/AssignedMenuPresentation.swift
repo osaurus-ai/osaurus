@@ -190,7 +190,10 @@ final class AssignedMenuPanelPresenter {
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { false }
         override func sendEvent(_ event: NSEvent) {
-            if event.type == .keyDown, event.keyCode == 53 { closeMenu?(); return }
+            if event.isPlainEscape, !hasActiveIMEComposition {
+                if !event.isARepeat { closeMenu?() }
+                return
+            }
             super.sendEvent(event)
         }
         override func cancelOperation(_ sender: Any?) { closeMenu?() }
@@ -691,25 +694,34 @@ struct AssignedNativeMenuItems: View {
     }
     var body: some View {
         menuBody
-        .onMoveCommand { direction in
+        .onKeyPress(keys: [.upArrow, .downArrow, .home, .end]) { key in
+            guard key.isUnmodified else { return .ignored }
             keyboardNavigating = true
             let options = menu.items.indices.filter { !menu.items[$0].isHidden && !menu.items[$0].isSeparatorItem && !menu.items[$0].isSectionHeader && menu.items[$0].isEnabled }
-            guard !options.isEmpty else { return }
-            let current = options.firstIndex(of: focused ?? -1) ?? (direction == .up ? 0 : -1)
-            if direction == .up { focused = options[(current - 1 + options.count) % options.count] }
-            else if direction == .down { focused = options[(current + 1) % options.count] }
+            guard !options.isEmpty else { return .ignored }
+            let up = key.key == .upArrow
+            let current = options.firstIndex(of: focused ?? -1) ?? (up ? 0 : -1)
+            switch key.key {
+            case .home: focused = options.first
+            case .end: focused = options.last
+            default: focused = options[(current + (up ? -1 : 1) + options.count) % options.count]
+            }
+            return .handled
         }
         .onChange(of: focused) { _, index in if let index { scrollTo?(index) } }
         // One handler on the menu, rather than one on both the primitive
         // style and its Button, prevents a single key from running twice.
-        .onKeyPress(.space) { activateFocused() }
-        .onKeyPress(.return) { activateFocused() }
-        .onKeyPress(.rightArrow) {
+        .onKeyPress(keys: [.space, .return]) { key in
+            guard key.isUnmodified else { return .ignored }
+            return key.phase == .down ? activateFocused() : .handled
+        }
+        .onKeyPress(.rightArrow, phases: .down) { key in
+            guard key.isUnmodified else { return .ignored }
             guard let focused, menu.items.indices.contains(focused), menu.items[focused].submenu != nil else { return .ignored }
             return activateFocused()
         }
-        .onKeyPress(.leftArrow) {
-            guard menu.supermenu != nil else { return .ignored }
+        .onKeyPress(.leftArrow, phases: .down) { key in
+            guard key.isUnmodified, menu.supermenu != nil else { return .ignored }
             NSApp.keyWindow?.cancelOperation(nil)
             return .handled
         }
@@ -738,7 +750,7 @@ struct AssignedNativeMenuItems: View {
             focused = index
             return .handled
         }
-        .onAppear { DispatchQueue.main.async { focused = menu.items.firstIndex { $0.state == .on && $0.isEnabled && !$0.isSectionHeader } ?? menu.items.firstIndex { $0.isEnabled && !$0.isSeparatorItem && !$0.isSectionHeader && !$0.isHidden } } }
+        .onAppear { DispatchQueue.main.async { focused = menu.items.firstIndex { $0.state == .on && $0.isEnabled && !$0.isSectionHeader && !$0.isHidden } ?? menu.items.firstIndex { $0.isEnabled && !$0.isSeparatorItem && !$0.isSectionHeader && !$0.isHidden } } }
     }
     private func activateFocused() -> KeyPress.Result {
         guard let focused, menu.items.indices.contains(focused), menu.items[focused].isEnabled,

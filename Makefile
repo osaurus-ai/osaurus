@@ -135,9 +135,14 @@ wa-helper-release: wa-helper
 	@echo "then pin both digests in scripts/build/wa-helper-manifest.json and"
 	@echo "Packages/OsaurusCore/Services/WhatsApp/WhatsAppRuntimeAssets.swift."
 
+# Tests never touch ~/.osaurus or the login Keychain: the code already isolates
+# test processes, and these keep the run hermetic even without that.
+CORE_TEST_ROOT ?= /tmp/osaurus-core-tests
+
 test:
 	@echo "Running OsaurusCore tests…"
-	swift test --package-path Packages/OsaurusCore
+	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=$(CORE_TEST_ROOT) \
+		swift test --package-path Packages/OsaurusCore
 
 # Harness unit tests for the evals package itself (fixture decode, scoring,
 # regression lab, judge resolution). Deterministic and token-free — no LLM
@@ -158,7 +163,8 @@ ci-test:
 	}
 	@mkdir -p build
 	@rm -rf build/Tests.xcresult
-	@set -o pipefail; xcodebuild test \
+	@set -o pipefail; TEST_RUNNER_OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 \
+		TEST_RUNNER_OSAURUS_TEST_ROOT=$(CORE_TEST_ROOT) xcodebuild test \
 		-workspace osaurus.xcworkspace \
 		-scheme OsaurusCoreTests \
 		-resultBundlePath build/Tests.xcresult \
@@ -337,15 +343,17 @@ evals: evals-prep
 # The Architect lane on a frontier model, hermetic: workflows talk to the
 # cases' loopback fixture APIs, secrets stay in memory, and every case runs
 # EVALS_REPEAT times with transcripts. Export the provider key (e.g.
-# XAI_API_KEY) in the shell only.
+# XAI_API_KEY) in the shell only. Clear ARCHITECT_MODELS_DIR= (or point at
+# ~/MLXModels) when ARCHITECT_MODEL is a local model.
 #   make evals-architect LABEL=baseline
 ARCHITECT_MODEL ?= xai/grok-4.7
+ARCHITECT_MODELS_DIR ?= /tmp/osaurus-test-models
 ARCHITECT_LABEL ?= $(if $(LABEL),$(LABEL),$(shell date -u +%Y%m%dT%H%M%SZ))
 .PHONY: evals-architect
-evals-architect:
+evals-architect: evals-prep
 	@mkdir -p build/evals/architect
 	swift build --package-path Packages/OsaurusCore --product osaurus-js-host
-	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=/tmp/osaurus-test OSU_MODELS_DIR=/tmp/osaurus-test-models \
+	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=/tmp/osaurus-test OSU_MODELS_DIR=$(ARCHITECT_MODELS_DIR) \
 	OSAURUS_JS_HOST_PATH=$$(swift build --package-path Packages/OsaurusCore --show-bin-path)/osaurus-js-host \
 	swift run --package-path Packages/OsaurusEvals osaurus-evals run \
 		--suite $(EVALS_ROOT)/Architect \
@@ -356,21 +364,24 @@ evals-architect:
 		--out build/evals/architect/$(ARCHITECT_LABEL).json
 
 # The Configurator lane (Osaurus settings handoff), hermetic like the
-# Architect's: an isolated config root, no Keychain, an empty models dir, and
-# every case EVALS_REPEAT times with transcripts. CONFIGURATOR_SUITE=AgentCreation
-# runs the New Agent chat cases instead. Rubrics are graded by a frontier model
-# on the same NEAR key, never by the model under test. Export the provider key
-# in the shell.
+# Architect's: an isolated config root, no Keychain, an empty models dir by
+# default, and every case EVALS_REPEAT times with transcripts. Clear
+# CONFIGURATOR_MODELS_DIR= (so the eval CLI isolates ~/MLXModels via symlinks)
+# or point it at ~/MLXModels when CONFIGURATOR_MODEL is a local model.
+# CONFIGURATOR_SUITE=AgentCreation runs the New Agent chat cases instead.
+# Rubrics are graded by a frontier model on the same NEAR key, never by the
+# model under test. Export the provider key in the shell.
 #   make evals-configurator LABEL=baseline
 CONFIGURATOR_MODEL ?= nearai/Qwen/Qwen3.8-27B
 CONFIGURATOR_JUDGE ?= nearai/anthropic/claude-sonnet-5-5
 CONFIGURATOR_SUITE ?= Configurator
 CONFIGURATOR_ROOT ?= /tmp/osaurus-test
+CONFIGURATOR_MODELS_DIR ?= /tmp/osaurus-test-models
 CONFIGURATOR_LABEL ?= $(if $(LABEL),$(LABEL),$(shell date -u +%Y%m%dT%H%M%SZ))
 .PHONY: evals-configurator
-evals-configurator:
+evals-configurator: evals-prep
 	@mkdir -p build/evals/configurator
-	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=$(CONFIGURATOR_ROOT) OSU_MODELS_DIR=/tmp/osaurus-test-models \
+	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=$(CONFIGURATOR_ROOT) OSU_MODELS_DIR=$(CONFIGURATOR_MODELS_DIR) \
 	JUDGE_MODEL=$(CONFIGURATOR_JUDGE) \
 	swift run --package-path Packages/OsaurusEvals osaurus-evals run \
 		--suite $(EVALS_ROOT)/$(CONFIGURATOR_SUITE) \
@@ -382,8 +393,10 @@ evals-configurator:
 
 # The coding set (Packages/OsaurusEvals/Config/coding-set.json): its cases in
 # each listed suite, EVALS_REPEAT times with transcripts, hermetic like the
-# Configurator lane. With CODING_BASELINE set, the run is diffed against that
-# run directory and any pass->fail fails the lane. Every change to a shared
+# Configurator lane. Clear CODING_MODELS_DIR= (so the eval CLI isolates
+# ~/MLXModels via symlinks) or point it at ~/MLXModels when CODING_MODEL is a
+# local model. With CODING_BASELINE set, the run is diffed against that run
+# directory and any pass->fail fails the lane. Every change to a shared
 # prompt, the agent loop, or the file and shell tools has to keep it green.
 # Run failures alone exit 0 here (the diff is the gate); setup errors exit 2.
 #   make evals-coding LABEL=baseline
@@ -391,6 +404,7 @@ evals-configurator:
 CODING_MODEL ?= nearai/Qwen/Qwen3.8-27B
 CODING_JUDGE ?= nearai/anthropic/claude-sonnet-5-5
 CODING_SET ?= Packages/OsaurusEvals/Config/coding-set.json
+CODING_MODELS_DIR ?= /tmp/osaurus-test-models
 CODING_LABEL ?= $(if $(LABEL),$(LABEL),$(shell date -u +%Y%m%dT%H%M%SZ))
 CODING_LABEL := $(CODING_LABEL)
 CODING_BASELINE ?=
@@ -400,7 +414,7 @@ evals-coding: evals-prep
 	@mkdir -p build/evals/coding/$(CODING_LABEL)
 	@filter=$$(jq -r '.cases | join("|")' $(CODING_SET)); \
 	for suite in $$(jq -r '.suites[]' $(CODING_SET)); do \
-		OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=/tmp/osaurus-test OSU_MODELS_DIR=/tmp/osaurus-test-models \
+		OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=/tmp/osaurus-test OSU_MODELS_DIR=$(CODING_MODELS_DIR) \
 		JUDGE_MODEL=$(CODING_JUDGE) \
 		swift run --package-path Packages/OsaurusEvals osaurus-evals run \
 			--suite $(EVALS_ROOT)/$$suite \
@@ -425,8 +439,6 @@ evals-coding: evals-prep
 # the person's Claude subscription, so EVALS_REPEAT defaults to 1.
 #   make evals-architect-claude-code CLAUDE_MODEL=opus LABEL=baseline
 CLAUDE_MODEL ?= sonnet
-# Point at ~/MLXModels when ARCHITECT_MODEL is a local model.
-ARCHITECT_MODELS_DIR ?= /tmp/osaurus-test-models
 .PHONY: evals-architect-claude-code
 evals-architect-claude-code: evals-prep
 	@mkdir -p build/evals/architect
@@ -625,6 +637,8 @@ evals-capture-screen:
 evals-loop:
 	@MODELS="$(MODELS)" BASELINE="$(BASELINE)" FILTER="$(FILTER)" STRICT="$(STRICT)" \
 		RECORD="$(RECORD)" LABEL="$(LABEL)" \
+		LLM_SUITES="$(LLM_SUITES)" SKIP_DET="$(SKIP_DET)" \
+		OUT_DIR="$(OUT_DIR)" EVALS_THINKING="$(EVALS_THINKING)" EVALS_RESUME="$(EVALS_RESUME)" \
 		EVALS_REPEAT="$(EVALS_REPEAT)" PARALLEL_REMOTE="$(PARALLEL_REMOTE)" \
 		bash scripts/evals/optimization-loop.sh
 

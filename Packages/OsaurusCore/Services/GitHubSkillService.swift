@@ -853,7 +853,7 @@ public enum GitHubSkillError: Error, LocalizedError {
             // (which, for a large repo, never finishes anyway).
             let tokenHint =
                 GitHubSkillService.gitHubToken() == nil
-                ? " Add a GitHub token in the Plugins tab to raise the limit to 5,000/hr."
+                ? " Sign in to GitHub in Skills → Catalog Settings to raise the limit."
                 : ""
             if let resetAt {
                 let formatter = RelativeDateTimeFormatter()
@@ -1839,6 +1839,34 @@ public final class GitHubSkillService: ObservableObject {
         } catch {
             return nil
         }
+    }
+
+    /// Current commit for `ref` (a branch, tag, or `HEAD`). Unlike
+    /// `fetchSourceSHANonIsolated` this throws, so a caller can tell a
+    /// rate limit apart from a missing repository.
+    public nonisolated func fetchCommit(owner: String, repo: String, ref: String = "HEAD") async throws -> String {
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=?"))
+        let encodedRef = ref.addingPercentEncoding(withAllowedCharacters: allowed) ?? ref
+        let urlString = "https://api.github.com/repos/\(owner)/\(repo)/commits?per_page=1&sha=\(encodedRef)"
+        guard let url = URL(string: urlString) else { throw GitHubSkillError.invalidURL(urlString) }
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw GitHubSkillError.networkError(error)
+        }
+        guard let http = response as? HTTPURLResponse else { throw GitHubSkillError.notFound }
+        if let rateLimit = rateLimitError(from: http) { throw rateLimit }
+        if http.statusCode == 404 || http.statusCode == 409 || http.statusCode == 422 {
+            throw GitHubSkillError.notFound
+        }
+        guard http.statusCode == 200,
+            let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+            let sha = arr.first?["sha"] as? String
+        else { throw GitHubSkillError.notFound }
+        return sha
     }
 
     /// Resolve a `MarketplaceSource` to the concrete `(repo, basePath)` pair
