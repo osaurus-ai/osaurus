@@ -5998,7 +5998,63 @@ public enum SettingsSearchIndex {
                 "fix with the architect", "fix failed run", "repair workflow", "workflow failed", "step failed", "fix workflow", "architect fix",
                 "retry from failed step", "failed step", "why did it fail", "error hint",
             ],
-            disambiguation: "On a failed run (its run page, Fix It on the Architect's preview when a try didn't work, and the Runs list's … menu): opens an Architect chat that reads the run's error, failed step, logs, and where the fix belongs (the step, setup, an app setting, a retry, or you), fixes it, re-tests from the failed step, and proposes the next version. The line under the error says what to change. Retry from Failed Step re-runs from that step without changing anything. Saving stays your click."
+            disambiguation: "On a failed run (its run page's What Went Wrong card, Fix It on the Architect's preview when a try didn't work, and the Runs list's … menu): opens an Architect chat that reads the run's error, failed step, logs, and where the fix belongs (the step, setup, an app setting, a retry, or you), fixes it, re-tests from the failed step, and proposes the next version. When the fix is a key or a setup item, the card's own Save and Retry or Review Setup is quicker. Retry from Failed Step re-runs from that step without changing anything. Saving stays your click."
+        ),
+        .init(
+            id: "workflows.runReplaceKey",
+            tab: .workflows,
+            section: "Runs",
+            title: "Save and Retry",
+            keywords: [
+                "replace key", "rotate key", "new api key", "new token", "bearer token", "401", "403", "unauthorized",
+                "forbidden", "refused the credentials", "key rejected", "wrong key", "expired token", "update secret",
+                "change secret", "fix credentials",
+            ],
+            disambiguation: "On a failed run's page, under What Went Wrong, when the service refused the key the failed step sends (HTTP 401 or 403), a key is missing, or a sign-in expired: the key's name and where its value comes from, a field for a new value (or Sign In Again for a sign-in), and Save and Retry, which saves it to the Vault and runs the workflow again from the failed step. When the run used an agent's own value, Open Vault goes to that agent's keys instead. Activity and the workflow's attention card offer Replace Key, which opens Set Up on Secrets."
+        ),
+        .init(
+            id: "workflows.runReviewSetup",
+            tab: .workflows,
+            section: "Runs",
+            title: "Review Setup",
+            keywords: [
+                "set up", "setup", "review configuration", "check configuration", "secrets", "model slot", "dependencies",
+                "change key", "replace key", "failed setup", "needs setup",
+            ],
+            disambiguation: "On a failed run's page, under What Went Wrong, when the fix belongs in Set Up: opens the workflow's Set Up on the step that holds it (Secrets for a key or sign-in, Models for a model, Dependencies for a missing program, Agents for an agent). Finish saves the change; then Try Again or Retry from Failed Step."
+        ),
+        .init(
+            id: "workflows.runInputs",
+            tab: .workflows,
+            section: "Runs",
+            title: "Inputs",
+            keywords: [
+                "run inputs", "parameters", "change parameters", "edit parameters", "edit inputs", "what it used",
+                "run again with different", "change input", "rerun with", "edit and run again",
+            ],
+            disambiguation: "On a run's page, Inputs lists what the run was given, by the form's labels. Edit turns them into fields right there, filled in with the run's values; change any and Run Again (or Return) starts a new run with them, Cancel keeps them as they were. Try Again in the header keeps the same inputs."
+        ),
+        .init(
+            id: "workflows.viewFlow",
+            tab: .workflows,
+            section: "Runs",
+            title: "View Flow",
+            keywords: [
+                "open full view", "flow graph", "flow chart", "flowchart", "diagram", "expand", "see the whole workflow",
+                "graph", "steps graph", "map",
+            ],
+            disambiguation: "Beside Steps on a run's page and What It Does on a workflow's page (an icon beside How it works in the Architect): opens the whole flow as a graph on its own sheet, with what you give on the left, the steps in the middle, and what you get on the right. On a run, it shows that run's inputs, progress and result."
+        ),
+        .init(
+            id: "workflows.runOpenWorkflow",
+            tab: .workflows,
+            section: "Runs",
+            title: "Open Workflow",
+            keywords: [
+                "workflow details", "workflow page", "back to workflow", "parent workflow", "workflow settings",
+                "breadcrumb", "which workflow",
+            ],
+            disambiguation: "A run's page is titled with when it ran (Run · Today, 12:39 PM), with the workflow's name above the title; click it to open the workflow's page (Back, when that page is the one under the run). The run's … menu has Open Workflow too. Setup, automations, saved answers and More Options live on the workflow's page."
         ),
         .init(
             id: "workflows.share",
@@ -6169,7 +6225,7 @@ public enum SettingsSearchIndex {
                 "advanced", "technical view", "open full view", "flow graph", "test from this step", "bypass step",
                 "delete step",
             ],
-            disambiguation: "The steps on the Architect's preview card. Click a step to open it in place: what it does, the model it runs on (change it there), its instructions, its badges, Edit Step…, and in its … menu Ask the Architect, Test From This Step, Bypass This Step and Delete Step. The open step is the one the Architect hears you have selected. Open Full View beside the heading shows the flow as a graph. While the Architect is building, the card can't be clicked."
+            disambiguation: "The steps on the Architect's preview card. Click a step to open it in place: what it does, the model it runs on (change it there), its instructions, its badges, Edit Step…, and in its … menu Ask the Architect, Test From This Step, Bypass This Step and Delete Step. The open step is the one the Architect hears you have selected. View Flow (the arrows beside the heading) shows the flow as a graph. While the Architect is building, the card can't be clicked."
         ),
         .init(
             id: "workflows.orchestratorVisible",

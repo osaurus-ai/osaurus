@@ -20,6 +20,8 @@ enum WorkflowActivityRemedy: Equatable {
     case setUp
     /// A key the run needed is not in the Vault.
     case addKeys
+    /// The service refused a key: Set Up's Secrets takes a new one.
+    case replaceKey
     /// The automation's target is gone: its row on the workflow's page.
     case fixAutomation
 
@@ -29,6 +31,7 @@ enum WorkflowActivityRemedy: Equatable {
         case .signInAgain: return L("Sign In Again")
         case .setUp: return L("Set Up")
         case .addKeys: return L("Add Keys")
+        case .replaceKey: return L("Replace Key")
         case .fixAutomation: return L("Open Automation")
         }
     }
@@ -108,6 +111,7 @@ enum WorkflowFailureSentence {
 
     static func remedy(for failure: NodeRunFailure, reason: String?) -> WorkflowActivityRemedy? {
         if failure.kind == "sign_in_needed" || failure.kind == "provider_auth" { return .signInAgain }
+        if failure.kind == "http_401" || failure.kind == "http_403" { return .replaceKey }
         return WorkflowFailureRemedy.from(failure: failure, reason: reason).map(WorkflowActivityRemedy.fix)
     }
 

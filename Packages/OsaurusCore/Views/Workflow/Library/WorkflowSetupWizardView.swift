@@ -301,8 +301,14 @@ struct WorkflowSetupWizardView: View {
         }
         if rebuildSteps {
             steps = Self.steps(for: working, report: fresh, newRequirements: newRequirements)
-            current = steps.first ?? .review
+            current = Self.openingStep(steps, focus: working.focus)
         }
+    }
+
+    /// `focus` when the wizard has that step, else its first.
+    nonisolated static func openingStep(_ steps: [Step], focus: Step?) -> Step {
+        if let focus, steps.contains(focus) { return focus }
+        return steps.first ?? .review
     }
 
     nonisolated static func steps(
@@ -702,6 +708,10 @@ struct WorkflowSecretsStep: View {
     var reconfirm: Set<String> = []
     /// Prefix for a key this workflow keeps to itself.
     var workflowName: String = "Workflow"
+    /// Only the keys' rows, without the step's banner and explanation: a
+    /// failed run's card.
+    var compact = false
+    var saveLabel: LocalizedStringKey = "Save"
     let onSaved: (String, String) -> Void
 
     @ObservedObject private var connections = WorkflowConnectionStore.shared
@@ -721,17 +731,19 @@ struct WorkflowSecretsStep: View {
     @State private var sessionNames: [String: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s14) {
-            if items.isEmpty {
-                StepDoneBanner(text: L("Every secret needed here is in the Keychain."))
+        VStack(alignment: .leading, spacing: compact ? theme.space.s8 : theme.space.s14) {
+            if !compact {
+                if items.isEmpty {
+                    StepDoneBanner(text: L("Every secret needed here is in the Keychain."))
+                }
+                Text(
+                    "Secrets are saved in the Vault on this Mac and are never exported with the template. Workflows and agents that use the same name share one value unless you give this workflow its own. An agent with its own value uses that when it runs this workflow.",
+                    bundle: .module
+                )
+                .font(SettingsFont.caption)
+                .foregroundColor(theme.text.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            Text(
-                "Secrets are saved in the Vault on this Mac and are never exported with the template. Workflows and agents that use the same name share one value unless you give this workflow its own. An agent with its own value uses that when it runs this workflow.",
-                bundle: .module
-            )
-            .font(SettingsFont.caption)
-            .foregroundColor(theme.text.secondary)
-            .fixedSize(horizontal: false, vertical: true)
             ForEach(secrets) { secret in row(secret) }
         }
         .onAppear {
@@ -1073,7 +1085,7 @@ struct WorkflowSecretsStep: View {
                     values[secret.key] = nil
                     onSaved(secret.key, account)
                 } label: {
-                    Text("Save", bundle: .module)
+                    Text(saveLabel, bundle: .module)
                 }
                 .assignedSettingsButtonStyle(.secondary)
                 .disabled((values[secret.key] ?? "").isEmpty)

@@ -1,6 +1,48 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Change these and run again" : {
+
+    },
+    "Keep this run's inputs" : {
+
+    },
+    "Starts a new run with these inputs" : {
+
+    },
+    "Couldn’t save the key" : {
+
+    },
+    "Hide technical details" : {
+
+    },
+    "Open Workflow" : {
+
+    },
+    "Opens Set Up on the step that holds this fix" : {
+
+    },
+    "Opens the whole flow as a graph" : {
+
+    },
+    "Replace Key" : {
+
+    },
+    "Review Setup" : {
+
+    },
+    "Run · %@" : {
+
+    },
+    "Save and Retry" : {
+
+    },
+    "This run used %@'s own %@. Change it in the Vault." : {
+
+    },
+    "View Flow" : {
+
+    },
     "%lld chats copied from before sync" : {
 
     },
