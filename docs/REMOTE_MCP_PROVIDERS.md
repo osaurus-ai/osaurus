@@ -178,6 +178,7 @@ Workflow and agent template files name MCP servers by name and may carry `mcp_se
 | **Alpha Vantage** | Investing & Market Data | OAuth |  | `https://mcp.alphavantage.co/mcp` |
 | **Crunchbase** | Investing & Market Data | OAuth (CIMD, hidden until published) |  | `https://mcp.crunchbase.com/` |
 | **Daloopa** | Investing & Market Data | OAuth | Yes | `https://mcp.daloopa.com/server/mcp` |
+| **Equibles** | Investing & Market Data | OAuth |  | `https://mcp.equibles.com/mcp` |
 | **FactSet** | Investing & Market Data | OAuth | Yes | `https://mcp.factset.com/content/v1` |
 | **Financial Modeling Prep** | Investing & Market Data | OAuth (CIMD, hidden until published) |  | `https://financialmodelingprep.com/mcp` |
 | **LSEG** | Investing & Market Data | OAuth | Yes | `https://api.analytics.lseg.com/lfa/mcp/server-cl` |

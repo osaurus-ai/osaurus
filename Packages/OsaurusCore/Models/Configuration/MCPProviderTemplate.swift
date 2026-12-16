@@ -467,6 +467,10 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             subscription: true
         ),
         .oauth(
+            "equibles", "Equibles", "https://mcp.equibles.com/mcp", .investing,
+            icon: "doc.text.below.ecg.fill", tagline: "SEC filings, earnings calls, holdings, and prices"
+        ),
+        .oauth(
             "factset", "FactSet", "https://mcp.factset.com/content/v1", .investing,
             icon: "chart.xyaxis.line", tagline: "Financial data and analytics from FactSet",
             subscription: true
