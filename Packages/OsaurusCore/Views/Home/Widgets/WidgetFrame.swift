@@ -549,6 +549,7 @@ struct WidgetFrame: View {
                         .textStyle(.caption)
                         .foregroundStyle(theme.text.secondary)
                         .lineLimit(2)
+                        .textSelection(.enabled)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -608,6 +609,8 @@ struct WidgetFrame: View {
         case .fix(let fix): fix.perform(over: NSApp.keyWindow) { retry(run) }
         case .signInAgain, .setUp, .addKeys:
             HomeWidgetRunner.openSetup(workflow, in: windowState)
+        case .replaceKey:
+            WorkflowRunLauncher.openSetup(workflow, focus: .secrets, in: windowState)
         case .fixAutomation:
             windowState.pushWorkflowsPage(.workflow(workflow.id))
         }
@@ -619,6 +622,7 @@ struct WidgetFrame: View {
         WidgetCappedContent(size: entry.size, onOpenResult: { open(.openRun, run: run) }) {
             resultContent(run, now: now)
         }
+        .textSelection(.enabled)
     }
 
     @ViewBuilder

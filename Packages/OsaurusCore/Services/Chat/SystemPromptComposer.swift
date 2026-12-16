@@ -3054,7 +3054,7 @@ public struct SystemPromptComposer: Sendable {
         // `PromptWorkingFolderTool.shouldExpose`). Stripped in both modes —
         // a manual tick or session load cannot conjure a picker for a run
         // that has no window.
-        if !PromptWorkingFolderTool.shouldExpose(
+        if ChatExecutionContext.folderAccessIssue != nil || !PromptWorkingFolderTool.shouldExpose(
             executionMode: executionMode,
             source: ChatExecutionContext.currentSessionSource,
             sandboxEnabled: snapshot.autonomousEnabled

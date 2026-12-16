@@ -46,7 +46,7 @@ final class RedactionReviewState: ObservableObject, Identifiable {
     /// fire both a button action and a sheet dismissal in quick
     /// succession.
     var onResolve: ((PrivacyReviewOutcome) -> Void)?
-    /// Published: a remote review answered on the phone closes the same review's sheet on this Mac.
+    /// Published so a review cancelled elsewhere (Stop, run ending, phone answer) closes this sheet.
     @Published private(set) var resolved = false
 
     init(detections: [DetectedEntity], sessionId: String, providerName: String? = nil) {
@@ -206,7 +206,16 @@ final class RedactionReviewState: ObservableObject, Identifiable {
         cancel()
     }
 
+    #if DEBUG
+        /// Conversations whose reviews come from Prompt Lab; confirming one
+        /// saves none of its choices.
+        static var debugDiscardedSessions: Set<String> = []
+    #endif
+
     private func commitChoices() async {
+        #if DEBUG
+            if Self.debugDiscardedSessions.contains(sessionId) { return }
+        #endif
         let store = SessionRedactionStore.shared
         if policy != initialPolicy {
             await store.setPolicy(sessionId, policy)

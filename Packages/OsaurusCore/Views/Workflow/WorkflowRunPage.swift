@@ -452,6 +452,72 @@ struct WorkflowRunInputSheet: View {
     }
 }
 
+/// What a run was given, by the workflow's form labels. Edit turns the
+/// rows into the run form, filled in with them, right there; Run Again
+/// starts a new run with what changed.
+struct WorkflowRunInputsSection: View {
+    @Environment(\.theme) private var theme
+    let run: WorkflowRun
+    let workflow: InstalledWorkflow
+    let windowAgent: UUID
+    let fields: [WorkflowOutputLayout.Field]
+    let onStarted: (UUID) -> Void
+    let onSetUp: (InstalledWorkflow) -> Void
+
+    /// Set while editing.
+    @State private var form: WorkflowRunForm?
+
+    var body: some View {
+        SettingsSection(title: "Inputs", anchorId: "workflows.runInputs", layout: form == nil ? .grouped : .plain) {
+            if form == nil {
+                SettingsButton(
+                    .secondary, "Edit", icon: "pencil", size: .extraSmall, help: "Change these and run again"
+                ) { edit() }
+            } else {
+                HStack(spacing: theme.space.s8) {
+                    SettingsButton(.tertiary, "Cancel", size: .extraSmall, help: "Keep this run's inputs") {
+                        form = nil
+                    }
+                    if !WorkflowRunStarter.setupBlocks(workflow, windowAgent: windowAgent) {
+                        SettingsButton(
+                            .primary, "Run Again", icon: "play.fill", size: .extraSmall,
+                            help: "Starts a new run with these inputs"
+                        ) { runAgain() }
+                    }
+                }
+            }
+        } content: {
+            if let form {
+                WorkflowRunInputBody(
+                    workflow: workflow, windowAgent: windowAgent, form: form, onSubmit: runAgain, onSetUp: onSetUp
+                )
+                .padding(theme.space.s16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .settingsChrome(.card)
+                .transition(.opacity)
+            } else {
+                ForEach(fields) { field in
+                    SettingsValueRow(title: field.label, value: field.text, verbatimTitle: true)
+                }
+            }
+        }
+        .animation(theme.motion.quick, value: form == nil)
+    }
+
+    private func edit() {
+        form = WorkflowRunForm(workflow: workflow, prefill: run.input.objectValue ?? [:])
+    }
+
+    private func runAgain() {
+        guard let form else { return }
+        WorkflowAccessPrompt.runWhenReady(workflow) { [workflow, windowAgent, onStarted] in
+            guard let runID = form.start(workflow, windowAgent: windowAgent) else { return }
+            self.form = nil
+            onStarted(runID)
+        }
+    }
+}
+
 // MARK: - Run page
 
 /// One run in the Workflows window, or the form for a new one when
@@ -469,6 +535,10 @@ struct WorkflowRunPage: View {
     /// Shows another run of this workflow here, or the form for nil.
     let onShowRun: (UUID?) -> Void
     var onSetUp: (InstalledWorkflow) -> Void = { WorkflowRunLauncher.openSetup($0) }
+    /// Set Up opened on the step that holds a failed run's fix.
+    var onSetUpStep: (InstalledWorkflow, WorkflowSetupWizardView.Step?) -> Void = {
+        WorkflowRunLauncher.openSetup($0, focus: $1)
+    }
 
     @ObservedObject private var workflows = InstalledWorkflowStore.shared
     @ObservedObject private var runs = WorkflowRunStore.shared
@@ -518,7 +588,12 @@ struct WorkflowRunPage: View {
     private func hero(_ workflow: InstalledWorkflow) -> some View {
         if let run {
             let line = WorkflowRunWords.status(run, definition: definition(run, workflow))
-            WorkflowPageHeader(title: workflow.name, subtitle: subtitle(run)) {
+            WorkflowPageHeader(
+                title: L("Run · \(WorkflowRunWords.when(run.startedAt))"), subtitle: subtitle(run),
+                parent: WorkflowPageParent(
+                    title: workflow.name, help: "Open Workflow", anchorId: "workflows.runOpenWorkflow",
+                    action: openWorkflow)
+            ) {
                 EmptyView()
             } actions: {
                 action(run, workflow: workflow)
@@ -565,11 +640,25 @@ struct WorkflowRunPage: View {
         }
     }
 
-    /// "Today, 8:00 AM · On schedule, took 42 sec".
+    /// "On schedule, took 42 sec": when it ran is the title.
     private func subtitle(_ run: WorkflowRun) -> String {
         let event = run.caller.eventID.flatMap { EventManager.shared.event(for: $0) }
-        let how = WorkflowRunWords.detail(run, event: event) { agents.agent(for: $0)?.displayName }
-        return "\(WorkflowRunWords.when(run.startedAt)) · \(how)"
+        return WorkflowRunWords.detail(run, event: event) { agents.agent(for: $0)?.displayName }
+    }
+
+    private func openWorkflow() {
+        if Self.workflowIsUnder(path: windowState.workflowsPath, workflowID: workflowID) {
+            windowState.popWorkflowsPage()
+        } else {
+            windowState.selectWorkflowsPage(.workflow(workflowID))
+        }
+    }
+
+    /// The run's workflow page is the one under it, so opening the workflow
+    /// is Back, and Back afterwards still leads where it did.
+    static func workflowIsUnder(path: [ChatWindowState.WorkflowsPage], workflowID: UUID) -> Bool {
+        guard case .run(let shown, _, _)? = path.last, shown == workflowID else { return false }
+        return path.dropLast().last == .workflow(workflowID)
     }
 
     /// The one thing to do now: Stop while it runs, Try Again when it
@@ -608,6 +697,7 @@ struct WorkflowRunPage: View {
     private func menu(_ run: WorkflowRun) -> some View {
         let past = runs.recentRuns().filter { $0.workflowID == workflowID && $0.id != run.id }.prefix(20)
         return SettingsActionMenu(accessibilityLabel: L("Run actions")) {
+            Button { openWorkflow() } label: { Label(L("Open Workflow"), systemImage: "flowchart") }
             Button { onShowRun(nil) } label: { Label(L("New Run…"), systemImage: "plus") }
             if run.status == .awaitingUser {
                 Button { WorkflowRunService.shared.cancel(run.id) } label: { Label(L("Stop"), systemImage: "stop") }
@@ -681,6 +771,17 @@ struct WorkflowRunPage: View {
             }
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
+        if Self.showsFailureCard(run, workflow: workflow) {
+            SettingsSection(title: "What Went Wrong", layout: .plain) {
+                WorkflowRunFailureCard(
+                    run: run, workflow: workflow, windowAgent: windowAgent,
+                    onRetry: WorkflowRunService.reasonNotToRetry(run) == nil ? { tryAgain(run, workflow: workflow) } : nil,
+                    onFix: run.status == .failed ? { ArchitectLauncher.repair(run, of: workflow, in: windowState) } : nil,
+                    onSetUp: { onSetUpStep(workflow, $0) },
+                    onKeySaved: { tryAgain(run, workflow: workflow) })
+            }
+            .transition(.opacity)
+        }
         if let output = run.output, Self.hasResult(output) || !run.artifacts.isEmpty {
             let schema = definition?.outputSchema ?? .object([:])
             SettingsSection(title: "Result", layout: .plain) {
@@ -706,7 +807,26 @@ struct WorkflowRunPage: View {
             }
             .transition(.opacity)
         }
+        inputs(run, workflow: workflow, definition: definition)
         steps(run, workflow: workflow, definition: definition)
+    }
+
+    /// A failed or stopped-for-setup run of this workflow: why, and its fix.
+    static func showsFailureCard(_ run: WorkflowRun, workflow: InstalledWorkflow) -> Bool {
+        run.workflowID == workflow.id && (run.status == .failed || run.status == .needsSetup)
+    }
+
+    @ViewBuilder
+    private func inputs(_ run: WorkflowRun, workflow: InstalledWorkflow, definition: WorkflowDefinition?) -> some View {
+        if let definition, let fields = WorkflowOutputLayout.fields(run.input, schema: definition.inputSchema),
+            !fields.isEmpty
+        {
+            WorkflowRunInputsSection(
+                run: run, workflow: workflow, windowAgent: windowAgent, fields: fields,
+                onStarted: { onShowRun($0) }, onSetUp: onSetUp
+            )
+            .id(run.id)
+        }
     }
 
     /// An output with nothing in it (`{}`, `[]`, `""`, null) shows no Result.
@@ -737,7 +857,8 @@ struct WorkflowRunPage: View {
                 onFix: ownRun ? { ArchitectLauncher.repair(run, of: workflow, in: windowState) } : nil,
                 onRetry: ownRun && WorkflowRunService.reasonNotToRetry(run) == nil
                     ? { tryAgain(run, workflow: workflow) } : nil,
-                shownSteps: run.status == .completed ? Self.shownStepsOnceItWorked : nil
+                shownSteps: run.status == .completed ? Self.shownStepsOnceItWorked : nil,
+                showsErrorCallout: !Self.showsFailureCard(run, workflow: workflow)
             )
         }
     }

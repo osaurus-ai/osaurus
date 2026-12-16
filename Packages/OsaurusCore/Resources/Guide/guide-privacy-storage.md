@@ -24,7 +24,7 @@ Osaurus is local-first: chats, memory, agents, and config all live under `~/.osa
 
 An Instance is a separate Osaurus environment with its own chats, agents, settings, setup state, and saved keys. Use one to try a fresh setup or keep a test configuration apart from your everyday one. Instances were called Spaces in earlier versions; Spaces is now the name of the widget boards in the main window (see the Getting Started topic).
 
-- Manage Instances from the Dock: right-click the Osaurus icon → **Instance:** followed by the current Instance's name. From there you can switch Instances, choose **New Instance…**, **Rename This Instance…**, **Reset This Instance…** (wipes only that Instance and reopens setup), **Delete Instance**, or **Show Instance in Finder**.
+- Manage Instances from the Osaurus menu in the menu bar, or from the Dock (right-click the Osaurus icon): **Instance:** followed by the current Instance's name. From there you can switch Instances, choose **New Instance…**, **Rename This Instance…**, **Reset This Instance…** (wipes only that Instance and reopens setup), **Delete Instance**, or **Show Instance in Finder**.
 - Switching, creating, resetting, or deleting the current Instance restarts Osaurus. Only one Instance runs at a time.
 - The **Default Instance** is `~/.osaurus/` and can't be renamed or deleted. Other Instances live in `~/.osaurus-instances/<id>/data/`, with their saved preferences beside it. A Mac that made Instances while they were called Spaces keeps them in `~/.osaurus-spaces/` instead; nothing is moved.
 - Each Instance gets its own Keychain entries (identity, sign-in, Sync, and API keys). Keys in a non-Default Instance stay on this Mac and never sync through iCloud Keychain.

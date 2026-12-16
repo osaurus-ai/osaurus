@@ -44,6 +44,9 @@ enum DatabaseFilePathResolver {
         }
 
         guard !rootsChecked.isEmpty else {
+            if ChatExecutionContext.folderAccessIssue != nil {
+                return .failed(envelope: FolderToolHelpers.noActiveFolderEnvelope(tool: tool))
+            }
             return .failed(
                 envelope: ToolEnvelope.failure(
                     kind: .unavailable,
@@ -106,6 +109,9 @@ enum DatabaseFilePathResolver {
         }
 
         guard !rootsChecked.isEmpty else {
+            if ChatExecutionContext.folderAccessIssue != nil {
+                return .failed(envelope: FolderToolHelpers.noActiveFolderEnvelope(tool: tool))
+            }
             return .failed(
                 envelope: ToolEnvelope.failure(
                     kind: .unavailable,

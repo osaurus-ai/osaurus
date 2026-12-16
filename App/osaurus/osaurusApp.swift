@@ -100,7 +100,7 @@ private extension osaurusApp {
                 Button {
                     Task { @MainActor in ChatWindowManager.shared.newChatTabInFrontmostWindow() }
                 } label: {
-                    Text(verbatim: AppShortcut.newChat.title)
+                    MenuLabel(AppShortcut.newChat.title, AppMenuSymbol.newChat)
                 }
                 .keyboardShortcut(shortcut(.newChat))
             }
@@ -108,7 +108,7 @@ private extension osaurusApp {
             Button {
                 Task { @MainActor in ChatWindowManager.shared.newTabInFrontmostWindow() }
             } label: {
-                Text(verbatim: AppShortcut.newTab.title)
+                MenuLabel(AppShortcut.newTab.title, AppMenuSymbol.newTab)
             }
             .keyboardShortcut(shortcut(.newTab))
 
@@ -117,14 +117,14 @@ private extension osaurusApp {
                     ChatWindowManager.shared.createWindow()
                 }
             } label: {
-                Text(verbatim: AppShortcut.newWindow.title)
+                MenuLabel(AppShortcut.newWindow.title, AppMenuSymbol.newWindow)
             }
             .keyboardShortcut(shortcut(.newWindow))
 
             Menu {
                 AgentWindowMenuItems()
             } label: {
-                Text(verbatim: LCached("New Window with Agent"))
+                MenuLabel(LCached("New Window with Agent"), AppMenuSymbol.newWindowWithAgent)
             }
 
             Divider()
@@ -132,7 +132,7 @@ private extension osaurusApp {
             Button {
                 Task { @MainActor in ChatWindowManager.shared.reopenLastClosedTabInFocusedWindow() }
             } label: {
-                Text(verbatim: AppShortcut.reopenClosedTab.title)
+                MenuLabel(AppShortcut.reopenClosedTab.title, AppMenuSymbol.reopenClosedTab)
             }
             .modifier(WindowShortcut(command: .reopenClosedTab))
         }
@@ -144,6 +144,16 @@ private extension osaurusApp {
 
             automationsMenu
             agentsMenu
+
+            #if DEBUG
+                Divider()
+
+                Menu {
+                    PromptLabMenu()
+                } label: {
+                    MenuLabel("Debug", AppMenuSymbol.debug)
+                }
+            #endif
         }
     }
 
@@ -155,21 +165,21 @@ private extension osaurusApp {
                 Button {
                     Task { @MainActor in ChatWindowManager.shared.showFindInFocusedWindow() }
                 } label: {
-                    Text(verbatim: AppShortcut.find.title)
+                    MenuLabel(AppShortcut.find.title, AppMenuSymbol.find)
                 }
                 .modifier(WindowShortcut(command: .find))
 
                 Button {
                     Task { @MainActor in ChatWindowManager.shared.stepFindInFocusedWindow(by: 1) }
                 } label: {
-                    Text(verbatim: AppShortcut.findNext.title)
+                    MenuLabel(AppShortcut.findNext.title, AppMenuSymbol.findNext)
                 }
                 .modifier(WindowShortcut(command: .findNext))
 
                 Button {
                     Task { @MainActor in ChatWindowManager.shared.stepFindInFocusedWindow(by: -1) }
                 } label: {
-                    Text(verbatim: AppShortcut.findPrevious.title)
+                    MenuLabel(AppShortcut.findPrevious.title, AppMenuSymbol.findPrevious)
                 }
                 .modifier(WindowShortcut(command: .findPrevious))
 
@@ -178,11 +188,11 @@ private extension osaurusApp {
                 Button {
                     Task { @MainActor in ChatWindowManager.shared.searchChatsInFocusedWindow() }
                 } label: {
-                    Text(verbatim: AppShortcut.searchChats.title)
+                    MenuLabel(AppShortcut.searchChats.title, AppMenuSymbol.searchChats)
                 }
                 .modifier(WindowShortcut(command: .searchChats))
             } label: {
-                Text(verbatim: LCached("Find"))
+                MenuLabel(LCached("Find"), AppMenuSymbol.find)
             }
         }
     }
@@ -194,21 +204,24 @@ private extension osaurusApp {
             Button {
                 openManagementTab(nil)
             } label: {
-                Text(verbatim: AppShortcut.settings.title)
+                MenuLabel(AppShortcut.settings.title, AppMenuSymbol.settings)
             }
             .keyboardShortcut(AppShortcut.settings.keys.keyboardShortcut)
 
             Button {
                 openManagementTab(.agents)
             } label: {
-                Text(verbatim: LCached("Agents…"))
+                MenuLabel(LCached("Agents…"), AppMenuSymbol.agents)
             }
 
             Button {
                 openManagementTab(.workflows)
             } label: {
-                Text(verbatim: LCached("Workflows…"))
+                MenuLabel(LCached("Workflows…"), AppMenuSymbol.workflows)
             }
+
+            InstanceMenu()
+            DeveloperMenu()
         }
     }
 
@@ -224,7 +237,13 @@ private extension osaurusApp {
                     .version: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1",
                 ])
             } label: {
-                Text(verbatim: LCached("About Osaurus"))
+                MenuLabel(LCached("About Osaurus"), AppMenuSymbol.about)
+            }
+
+            Button {
+                Task { @MainActor in appDelegate.checkForUpdates() }
+            } label: {
+                MenuLabel(LCached("Check for Updates…"), AppMenuSymbol.checkForUpdates)
             }
         }
     }
@@ -238,14 +257,14 @@ private extension osaurusApp {
                     ChatWindowManager.shared.toggleSidebarInFocusedWindow()
                 }
             } label: {
-                Text(verbatim: AppShortcut.toggleSidebar.title)
+                MenuLabel(AppShortcut.toggleSidebar.title, AppMenuSymbol.toggleSidebar)
             }
             .modifier(WindowShortcut(command: .toggleSidebar))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.toggleContextPanelInFocusedWindow() }
             } label: {
-                Text(verbatim: AppShortcut.toggleContextPanel.title)
+                MenuLabel(AppShortcut.toggleContextPanel.title, AppMenuSymbol.toggleContextPanel)
             }
             .modifier(WindowShortcut(command: .toggleContextPanel))
 
@@ -254,18 +273,13 @@ private extension osaurusApp {
             Button {
                 Task { @MainActor in ChatWindowManager.shared.goBackInFocusedWindow() }
             } label: {
-                Text(verbatim: AppShortcut.back.title)
+                MenuLabel(AppShortcut.back.title, AppMenuSymbol.back)
             }
             .modifier(WindowShortcut(command: .back))
 
             Divider()
 
             AppearanceMenuItems()
-            if DevelopmentDesignInspector.isAvailable {
-                Divider()
-                Button("Live Design Inspector") { Task { @MainActor in DevelopmentDesignInspector.show() } }
-                    .keyboardShortcut("d", modifiers: [.command, .option, .control])
-            }
         }
     }
 
@@ -276,14 +290,14 @@ private extension osaurusApp {
             Button {
                 Task { @MainActor in ChatWindowManager.shared.stopGeneratingInFocusedWindow() }
             } label: {
-                Text(verbatim: AppShortcut.stopGenerating.title)
+                MenuLabel(AppShortcut.stopGenerating.title, AppMenuSymbol.stopGenerating)
             }
             .modifier(WindowShortcut(command: .stopGenerating))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.focusMessageFieldInFocusedWindow() }
             } label: {
-                Text(verbatim: AppShortcut.focusMessageField.title)
+                MenuLabel(AppShortcut.focusMessageField.title, AppMenuSymbol.focusMessageField)
             }
             .modifier(WindowShortcut(command: .focusMessageField))
 
@@ -292,14 +306,14 @@ private extension osaurusApp {
             Button {
                 Task { @MainActor in ChatWindowManager.shared.cycleAgentInFocusedWindow(offset: 1) }
             } label: {
-                Text(verbatim: AppShortcut.nextAgent.title)
+                MenuLabel(AppShortcut.nextAgent.title, AppMenuSymbol.nextAgent)
             }
             .modifier(WindowShortcut(command: .nextAgent))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.cycleAgentInFocusedWindow(offset: -1) }
             } label: {
-                Text(verbatim: AppShortcut.previousAgent.title)
+                MenuLabel(AppShortcut.previousAgent.title, AppMenuSymbol.previousAgent)
             }
             .modifier(WindowShortcut(command: .previousAgent))
 
@@ -317,14 +331,14 @@ private extension osaurusApp {
             Button {
                 Task { @MainActor in ChatWindowManager.shared.selectAdjacentTabInFocusedWindow(offset: 1) }
             } label: {
-                Text(verbatim: AppShortcut.showNextTab.title)
+                MenuLabel(AppShortcut.showNextTab.title, AppMenuSymbol.nextTab)
             }
             .modifier(WindowShortcut(command: .showNextTab))
 
             Button {
                 Task { @MainActor in ChatWindowManager.shared.selectAdjacentTabInFocusedWindow(offset: -1) }
             } label: {
-                Text(verbatim: AppShortcut.showPreviousTab.title)
+                MenuLabel(AppShortcut.showPreviousTab.title, AppMenuSymbol.previousTab)
             }
             .modifier(WindowShortcut(command: .showPreviousTab))
 
@@ -332,17 +346,17 @@ private extension osaurusApp {
             Button {
                 openManagementTab(.models)
             } label: {
-                Text(verbatim: LCached("Models"))
+                MenuLabel(LCached("Models"), AppMenuSymbol.models)
             }
             Button {
                 openManagementTab(.tools)
             } label: {
-                Text(verbatim: LCached("Tools"))
+                MenuLabel(LCached("Tools"), AppMenuSymbol.tools)
             }
             Button {
                 openManagementTab(.server)
             } label: {
-                Text(verbatim: LCached("Server"))
+                MenuLabel(LCached("Server"), AppMenuSymbol.server)
             }
         }
     }
@@ -352,47 +366,50 @@ private extension osaurusApp {
     var helpMenuCommands: some Commands {
         CommandGroup(replacing: .help) {
             Button {
-                openURL("https://docs.osaurus.ai/")
+                Task { @MainActor in ChatWindowManager.shared.showHelpInFocusedWindow() }
             } label: {
-                Text(verbatim: AppShortcut.help.title)
+                MenuLabel(AppShortcut.help.title, AppMenuSymbol.help)
             }
             .keyboardShortcut(shortcut(.help))
+
+            Divider()
+
+            linkButton(LCached("Website"), AppMenuSymbol.website, OsaurusWebLinks.website)
+            linkButton(LCached("Documentation"), AppMenuSymbol.documentation, OsaurusWebLinks.docs)
+            linkButton(LCached("Community"), AppMenuSymbol.community, OsaurusWebLinks.community)
+            linkButton(LCached("Changelog"), AppMenuSymbol.changelog, OsaurusWebLinks.changelog)
+
+            Divider()
+
+            linkButton(LCached("Models"), AppMenuSymbol.modelLibrary, OsaurusWebLinks.models)
+            linkButton(LCached("Model Helper"), AppMenuSymbol.modelHelper, OsaurusWebLinks.modelHelper)
+            linkButton(LCached("Osaurus for iOS"), AppMenuSymbol.iOS, OsaurusWebLinks.iOS)
+
+            Divider()
+
+            Button {
+                Task { @MainActor in ChatWindowManager.shared.reportBugInFocusedWindow() }
+            } label: {
+                MenuLabel(LCached("Report a Bug…"), AppMenuSymbol.reportBug)
+            }
+            linkButton(LCached("Request a Feature"), AppMenuSymbol.requestFeature, OsaurusWebLinks.featureRequests)
+            linkButton(LCached("Send Feedback"), AppMenuSymbol.sendFeedback, OsaurusWebLinks.supportForum)
+
+            Divider()
 
             Button {
                 Task { @MainActor in appDelegate.showKeyboardShortcuts() }
             } label: {
-                Text(verbatim: AppShortcut.keyboardShortcuts.title)
+                MenuLabel(AppShortcut.keyboardShortcuts.title, AppMenuSymbol.keyboardShortcuts)
             }
             .keyboardShortcut(shortcut(.keyboardShortcuts))
-
-            Divider()
-
-            Button {
-                openURL("https://docs.osaurus.ai/")
-            } label: {
-                Text(verbatim: LCached("Documentation"))
-            }
-
-            Button {
-                openURL("https://discord.gg/osaurus")
-            } label: {
-                Text(verbatim: LCached("Discord Community"))
-            }
-
-            Button {
-                openURL("https://github.com/osaurus-ai/osaurus/issues/new")
-            } label: {
-                Text(verbatim: LCached("Report an Issue…"))
-            }
-
-            Divider()
 
             Button {
                 Task { @MainActor in
                     appDelegate.showAcknowledgements()
                 }
             } label: {
-                Text(verbatim: LCached("Acknowledgements…"))
+                MenuLabel(LCached("Acknowledgements…"), AppMenuSymbol.acknowledgements)
             }
         }
     }
@@ -411,7 +428,7 @@ private extension osaurusApp {
                         openManagementTab(.automations)
                     }
                 } label: {
-                    Text(verbatim: event.name)
+                    MenuLabel(event.name, AppMenuSymbol.automations)
                 }
             }
 
@@ -422,10 +439,10 @@ private extension osaurusApp {
             Button {
                 openManagementTab(.automations)
             } label: {
-                Text(verbatim: LCached("Manage Automations…"))
+                MenuLabel(LCached("Manage Automations…"), AppMenuSymbol.manage)
             }
         } label: {
-            Text(verbatim: LCached("Automations"))
+            MenuLabel(LCached("Automations"), AppMenuSymbol.automations)
         }
     }
 
@@ -438,10 +455,10 @@ private extension osaurusApp {
             Button {
                 openManagementTab(.agents)
             } label: {
-                Text(verbatim: LCached("Manage Agents…"))
+                MenuLabel(LCached("Manage Agents…"), AppMenuSymbol.manage)
             }
         } label: {
-            Text(verbatim: LCached("Agents"))
+            MenuLabel(LCached("Agents"), AppMenuSymbol.agents)
         }
     }
 }
@@ -458,7 +475,7 @@ private struct AgentWindowMenuItems: View {
                     ChatWindowManager.shared.createWindow(agentId: agent.id)
                 }
             } label: {
-                Text(verbatim: agent.displayName)
+                MenuLabel(agent.displayName, AppMenuSymbol.agent)
             }
         }
     }
@@ -478,8 +495,13 @@ private struct VADToggleMenuItem: View {
     @State private var hasSelectedModel: Bool = SpeechModelManager.shared.selectedModel != nil
 
     var body: some View {
-        Button(label) {
+        Button {
             toggleVAD()
+        } label: {
+            MenuLabel(
+                label,
+                hasSelectedModel && isVADEnabled ? AppMenuSymbol.voiceDetectionOn : AppMenuSymbol.voiceDetectionOff
+            )
         }
         .keyboardShortcut(AppShortcut.toggleVoiceDetection.keys.keyboardShortcut)
         .disabled(!hasSelectedModel)
@@ -545,36 +567,33 @@ private struct AppearanceMenuItems: View {
 
     var body: some View {
         Menu {
-            appearanceButton(LCached("System"), mode: .system)
-            appearanceButton(LCached("Light"), mode: .light)
-            appearanceButton(LCached("Dark"), mode: .dark)
+            appearanceToggle(LCached("System"), AppMenuSymbol.appearanceSystem, mode: .system)
+            appearanceToggle(LCached("Light"), AppMenuSymbol.appearanceLight, mode: .light)
+            appearanceToggle(LCached("Dark"), AppMenuSymbol.appearanceDark, mode: .dark)
         } label: {
-            Text(verbatim: LCached("Appearance"))
+            MenuLabel(LCached("Appearance"), AppMenuSymbol.appearance)
         }
         .disabled(themeManager.isAppearanceLocked)
 
         Menu {
             ForEach(themeManager.selectableThemes) { document in
-                Button {
-                    themeManager.setActiveTheme(document.id)
-                } label: {
-                    HStack {
-                        Text(verbatim: document.name)
-                        if themeManager.selectedThemeId == document.id {
-                            Spacer()
-                            Image(systemName: "checkmark")
-                        }
-                    }
+                Toggle(
+                    isOn: Binding(
+                        get: { themeManager.selectedThemeId == document.id },
+                        set: { if $0 { themeManager.setActiveTheme(document.id) } }
+                    )
+                ) {
+                    Text(verbatim: document.name)
                 }
             }
             Divider()
             Button {
                 themeManager.showThemesPage()
             } label: {
-                Text(verbatim: LCached("Themes…"))
+                MenuLabel(LCached("Themes…"), AppMenuSymbol.themes)
             }
         } label: {
-            Text(verbatim: LCached("Theme"))
+            MenuLabel(LCached("Theme"), AppMenuSymbol.theme)
         }
 
         Divider()
@@ -582,7 +601,7 @@ private struct AppearanceMenuItems: View {
         Button {
             themeManager.zoomFontIn()
         } label: {
-            Text(verbatim: AppShortcut.zoomIn.title)
+            MenuLabel(AppShortcut.zoomIn.title, AppMenuSymbol.zoomIn)
         }
         .keyboardShortcut(AppShortcut.zoomIn.keys.keyboardShortcut)
         .disabled(!themeManager.canZoomFontIn)
@@ -590,7 +609,7 @@ private struct AppearanceMenuItems: View {
         Button {
             themeManager.zoomFontOut()
         } label: {
-            Text(verbatim: AppShortcut.zoomOut.title)
+            MenuLabel(AppShortcut.zoomOut.title, AppMenuSymbol.zoomOut)
         }
         .keyboardShortcut(AppShortcut.zoomOut.keys.keyboardShortcut)
         .disabled(!themeManager.canZoomFontOut)
@@ -598,23 +617,20 @@ private struct AppearanceMenuItems: View {
         Button {
             themeManager.resetFontScale()
         } label: {
-            Text(verbatim: AppShortcut.actualSize.title)
+            MenuLabel(AppShortcut.actualSize.title, AppMenuSymbol.actualSize)
         }
         .keyboardShortcut(AppShortcut.actualSize.keys.keyboardShortcut)
         .disabled(themeManager.isDefaultFontScale)
     }
 
-    private func appearanceButton(_ title: String, mode: AppearanceMode) -> some View {
-        Button {
-            themeManager.setAppearanceMode(mode)
-        } label: {
-            HStack {
-                Text(verbatim: title)
-                if themeManager.effectiveAppearanceMode == mode {
-                    Spacer()
-                    Image(systemName: "checkmark")
-                }
-            }
+    private func appearanceToggle(_ title: String, _ symbol: String, mode: AppearanceMode) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { themeManager.effectiveAppearanceMode == mode },
+                set: { if $0 { themeManager.setAppearanceMode(mode) } }
+            )
+        ) {
+            MenuLabel(title, symbol)
         }
     }
 }
@@ -641,8 +657,15 @@ private extension osaurusApp {
     /// a Help menu action on the main thread, that froze the UI for 3+ seconds on a
     /// cold launch (Sentry APPLE-MACOS-3V1, same cause as APPLE-MACOS-36N). The
     /// completion-handler variant returns immediately.
-    func openURL(_ string: String) {
-        guard let url = URL(string: string) else { return }
+    func linkButton(_ title: String, _ symbol: String, _ url: URL) -> some View {
+        Button {
+            openURL(url)
+        } label: {
+            MenuLabel(title, symbol)
+        }
+    }
+
+    func openURL(_ url: URL) {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         NSWorkspace.shared.open(url, configuration: configuration) { _, error in

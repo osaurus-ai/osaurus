@@ -2272,7 +2272,7 @@ final class ChatWindowState: ObservableObject {
         let hasFolder = project.folderBookmark != nil || project.folderPath?.isEmpty == false
         // A project folder replaces an agent-default seed (the project is the
         // more specific context) but never a folder this chat picked itself.
-        guard hasFolder, !session.folderState.hasActiveFolder || session.folderFromAgentDefault
+        guard hasFolder, !session.folderState.hasSelection || session.folderFromAgentDefault
         else { return nil }
         session.folderFromAgentDefault = false
         return adoptDefaultFolder(
@@ -2334,7 +2334,9 @@ final class ChatWindowState: ObservableObject {
             // Only a folder that actually resolved earns the switch: a stale
             // bookmark whose path is gone leaves the agent as it was rather
             // than stranding it with no sandbox AND no folder.
-            guard await folderState.contextWaitingForRestore() != nil else {
+            await folderState.waitForAccess(includingAdoption: false)
+            guard folderState.generation == adoption else { return }
+            guard folderState.hasActiveFolder else {
                 target.folderFromAgentDefault = false
                 return
             }
@@ -2346,6 +2348,7 @@ final class ChatWindowState: ObservableObject {
             } catch {
                 // Fail closed, same as the composer chip: never show a folder
                 // as active while the VM boundary is still authoritative.
+                guard folderState.generation == adoption else { return }
                 folderState.clearFolder()
                 target.folderFromAgentDefault = false
                 debugLog(

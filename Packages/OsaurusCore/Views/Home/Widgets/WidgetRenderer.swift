@@ -170,7 +170,8 @@ struct WidgetEmptyText: View {
     }
 }
 
-/// A clickable row: an item or table row with an action.
+/// A clickable row: an item or table row with an action. Its text is not
+/// selectable, so a click on it always runs the action.
 struct WidgetRowButton<Label: View>: View {
     let action: WidgetAction?
     let perform: (WidgetAction) -> Void
@@ -182,6 +183,7 @@ struct WidgetRowButton<Label: View>: View {
                 label().contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .textSelection(.disabled)
             .accessibilityHint(Text(verbatim: action.accessibilityHint))
         } else {
             label()
@@ -1003,6 +1005,7 @@ struct WidgetFileChipView: View {
             if context.locateFile(path) != nil {
                 Button { context.perform(.openFile(path)) } label: { chip(name) }
                     .buttonStyle(.plain)
+                    .textSelection(.disabled)
                     .accessibilityHint(Text(verbatim: WidgetAction.openFile(path).accessibilityHint))
             } else if context.isPreview {
                 chip(name)

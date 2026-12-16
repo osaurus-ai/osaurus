@@ -174,6 +174,8 @@ final class SyncService: @unchecked Sendable {
                 message: error.syncOpenUserMessage(afterNewerBuild: afterNewerBuild),
                 path: directory.path
             )
+            CrashReportingService.recordSyncStoreProblem(
+                .openFailed(code: (error as? SyncError)?.code, afterNewerBuild: afterNewerBuild))
             postOnMain(Self.didOpenNotification)
             throw error
         }

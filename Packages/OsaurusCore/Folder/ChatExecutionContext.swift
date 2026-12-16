@@ -345,6 +345,9 @@ public enum ChatExecutionContext {
     /// has no working folder; folder tools return a typed `unavailable`
     /// envelope in that case.
     @TaskLocal public static var currentFolderRoot: URL?
+    /// A nil root can mean a selected folder is inaccessible. This is a
+    /// snapshot, never authority to read a path from the UI or another run.
+    @TaskLocal static var folderAccessIssue: FolderAccessIssue?
 
     /// Root of the read-only host workspace when the current execution
     /// is in combined sandbox + host-read mode

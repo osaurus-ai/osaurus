@@ -662,7 +662,7 @@ struct ArchitectPreviewPanel: View {
                 }
             section(L("How it works"), headerAnchor: "workflows.architectSteps") {
                 if !readOnly {
-                    WorkflowFlowViewerButton(source: .draft(draft.id), onAsk: onAsk)
+                    WorkflowFlowViewerButton(source: .draft(draft.id), onAsk: onAsk, compact: true)
                 }
             } content: {
                 WorkflowStoryView(

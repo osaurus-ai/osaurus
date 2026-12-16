@@ -235,7 +235,15 @@ struct ModelShareLoopbackTests {
                     to: destination
                 ) { _ in }
             }
+            // A fast Mac can finish the loopback copy between two polls, leaving
+            // no partial file to see; fail then instead of spinning forever.
+            let deadline = ContinuousClock.now + .seconds(30)
             while NearbyFileDownloader.resumableBytes(for: destination) == 0 {
+                try #require(
+                    !FileManager.default.fileExists(atPath: destination.path),
+                    "The copy finished before it could be paused"
+                )
+                try #require(ContinuousClock.now < deadline, "The copy never started")
                 try await Task.sleep(for: .milliseconds(1))
             }
             transfer.cancel()

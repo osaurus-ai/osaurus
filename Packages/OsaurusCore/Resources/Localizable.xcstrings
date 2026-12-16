@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Change these and run again" : {
+
+    },
+    "Keep this run's inputs" : {
+
+    },
+    "Starts a new run with these inputs" : {
+
+    },
+    "Couldn’t save the key" : {
+
+    },
+    "Hide technical details" : {
+
+    },
+    "Open Workflow" : {
+
+    },
+    "Opens Set Up on the step that holds this fix" : {
+
+    },
+    "Opens the whole flow as a graph" : {
+
+    },
+    "Replace Key" : {
+
+    },
+    "Review Setup" : {
+
+    },
+    "Run · %@" : {
+
+    },
+    "Save and Retry" : {
+
+    },
+    "This run used %@'s own %@. Change it in the Vault." : {
+
+    },
+    "View Flow" : {
+
+    },
+    "%lld chats copied from before sync" : {
+
+    },
+    "Copies the chats saved before sync from this Mac's old chat history into your chats again. Chats already here, and chats you deleted, are skipped." : {
+
+    },
+    "Copy Again" : {
+
+    },
+    "Copy Earlier Chats Again" : {
+
+    },
+    "Nothing was deleted. Open Data & Storage to retry." : {
+
+    },
+    "Nothing was deleted. Open Devices to unlock them." : {
+
+    },
     "Scroll Bars" : {
       "localizations" : {
         "de" : {
@@ -56,6 +116,9 @@
           }
         }
       }
+    },
+    "Some chats are waiting for a recovery phrase" : {
+
     },
     "When Scrolling" : {
       "localizations" : {
@@ -292,6 +355,34 @@
     },
     "Includes code" : {
 
+    },
+    "Indexing working folder…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsordner wird indiziert…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 폴더 인덱싱 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Индексация рабочей папки…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在为工作文件夹编制索引…"
+          }
+        }
+      }
     },
     "Instructions only" : {
 
@@ -592,6 +683,34 @@
     },
     "Source, license, and files" : {
 
+    },
+    "The folder bookmark could not be resolved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Lesezeichen für den Ordner konnte nicht aufgelöst werden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폴더 책갈피를 확인할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось определить путь к папке по закладке."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法解析文件夹书签。"
+          }
+        }
+      }
     },
     "The instructions could not be loaded." : {
 
@@ -2811,6 +2930,34 @@
         }
       }
     },
+    "Working folder unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsordner nicht verfügbar"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 폴더를 사용할 수 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рабочая папка недоступна"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作文件夹不可用"
+          }
+        }
+      }
+    },
     "Wrong code. The new device can type it again." : {
       "localizations" : {
         "de" : {
@@ -3286,6 +3433,9 @@
           }
         }
       }
+    },
+    "Your chats couldn't be opened" : {
+
     },
     "Your sync account can get its security upgrade once every device runs the latest Osaurus and has connected since. A device you haven't used in 30 days can be removed instead." : {
       "localizations" : {
@@ -4993,6 +5143,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "留空則只從伺服器讀取"
+          }
+        }
+      }
+    },
+    "Loading working folder…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsordner wird geladen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 폴더 불러오는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка рабочей папки…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在加载工作文件夹…"
           }
         }
       }
@@ -10975,7 +11153,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "私密聊天"
+            "value" : "端到端加密"
           }
         },
         "zh-Hant" : {
@@ -12048,7 +12226,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "无法使用沙盒子网 %1$@：%2$@ 请在开发者工具 → 沙盒 → 设置中更改子网，或将其清空，让沙盒自动选择范围。"
+            "value" : "无法使用沙盒子网 %1$@：%2$@ 请在“开发者工具 → 沙盒 → 行为”中更改子网，或将其留空以让沙盒自动选择网段。"
           }
         },
         "zh-Hant" : {
@@ -13309,7 +13487,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的消息会在这台 Mac 上加密锁定，只有运行此模型的密封计算机内部才能打开。Osaurus 和云服务提供商都无法读取。每次回复后，Osaurus 都会核验它确实来自那台密封计算机。"
+            "value" : "你的消息会在这台 Mac 上加密，并由该模型安全处理。Osaurus 和模型提供商都无法读取其中的内容。"
           }
         },
         "zh-Hant" : {
@@ -20393,7 +20571,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 Mac 上的一个终端命令（%@）请求使用 Osaurus。如果允许，在开启 Expose to Network 或 Require Access Key for Local Admin Routes 时，osaurus 命令也能访问此服务器、启动你的工作流，并回应它们启动的代理运行中的工具审批。你可以在设置 → Server → 概览 → Command-Line Tool Access 中撤销。"
+            "value" : "这台 Mac 上的终端命令（%@）正在请求使用 Osaurus。允许后，即使开启了“暴露到网络”或“本地管理路由需要访问密钥”，osaurus 命令仍可访问此服务端、启动你的工作流，并响应其发起的智能体运行中的工具审批。你可以随时在“设置 → 服务端 → 概览 → 命令行工具访问”中撤销。"
           }
         },
         "zh-Hant" : {
@@ -21955,7 +22133,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "osaurus 命令不需要密钥：它第一次调用这些路由时，Osaurus 会请求你允许。可在 Server → 概览 → Command-Line Tool Access 中撤销。"
+            "value" : "osaurus 命令无需密钥：首次调用这些路由时，Osaurus 会先征求你的允许。你可在“服务端 → 概览 → 命令行工具访问”中撤销。"
           }
         },
         "zh-Hant" : {
@@ -24127,6 +24305,12 @@
             "value" : "Füge Osaurus-Credits hinzu und versuche es dann erneut."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus クレジットを追加してから再試行してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24159,6 +24343,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lade beim Anbieter Guthaben auf und versuche es dann erneut."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダでクレジットを追加してから再試行してください。"
           }
         },
         "ko" : {
@@ -24593,6 +24783,12 @@
             "value" : "Verbinde dich erneut mit dem Remote Agent und versuche es dann erneut."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートエージェントに再接続してから再試行してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24671,6 +24867,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Richte deine Osaurus-Identität ein und versuche es dann erneut."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus Identity を設定してから再試行してください。"
           }
         },
         "ko" : {
@@ -36567,7 +36769,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 峰值约需 %2$@，但“服务器 → 内存安全”（`%3$@`）只允许 %4$@。请减少图像数量或尺寸，或更改内存安全设置。"
+            "value" : "%1$@ 峰值约需 %2$@，但“服务端 → 内存安全”（`%3$@`）仅允许 %4$@。请减少图片数量或降低尺寸，或调整内存安全设置。"
           }
         },
         "zh-Hant" : {
@@ -36602,7 +36804,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 峰值约需 %2$@，“服务器 → 内存安全”不允许（`%3$@`）：%4$@ 请减少图像数量或尺寸，或更改内存安全设置。"
+            "value" : "%1$@ 峰值约需 %2$@，“服务端 → 内存安全”不允许此操作（`%3$@`）：%4$@ 请减少图片数量或降低尺寸，或调整内存安全设置。"
           }
         },
         "zh-Hant" : {
@@ -44976,7 +45178,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld 个插件 %2$@ 需要系统权限"
+            "value" : "%1$lld 个插件需要系统权限"
           }
         },
         "zh-Hant" : {
@@ -84374,6 +84576,12 @@
             "value" : "Kostenpflichtiger Anbieter"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "課金対象のプロバイダ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -92408,7 +92616,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更改自动保存，接收轮询在连接和访问完成后开始。第一次轮询仅激活游标 — 不会回放旧消息。在可读频道中发送一条提及机器人的新消息，然后在此处观察每个阶段出现。"
+            "value" : "更改会自动保存，完成“连接”和“接收”设置后即开始轮询接收。首次轮询仅记录起始位置，不会重放历史消息。请在可读频道中发送一条提及机器人的新消息，并在此查看各阶段进展。"
           }
         },
         "zh-Hant" : {
@@ -92517,7 +92725,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更改会自动保存，连接和访问完成后即开始接收。以授权发送者身份，在可读聊天中向机器人发送任意消息，然后在此处观察每个阶段出现。"
+            "value" : "更改会自动保存，完成“连接”和“接收”设置后即开始接收。请用已授权的发送者在可读聊天中向机器人发送任意消息，并在此查看各阶段进展。"
           }
         },
         "zh-Hant" : {
@@ -92553,7 +92761,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更改会自动保存，连接和访问完成后 Socket Mode 即开始接收。以授权发送者身份，在允许列表内的频道中发送下面的测试消息，然后在此处观察每个阶段出现。"
+            "value" : "更改会自动保存，完成“连接”和“接收”设置后即启动 Socket Mode 接收。请用已授权的发送者在允许列表内的频道中发送下方测试消息，并在此查看各阶段进展。"
           }
         },
         "zh-Hant" : {
@@ -136983,6 +137191,12 @@
             "value" : "Bilder bearbeiten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を編集"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -155245,7 +155459,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "修复 %1$@ 的所有权或权限，然后重新运行预检。对于用户拥有的路径，通常 chmod u+rwX “%2$@”就足够了。"
+            "value" : "修复 %1$@ 的所有权或权限，然后重新运行预检。对于用户拥有的路径，通常执行 chmod u+rwX \"%2$@\" 即可。"
           }
         },
         "zh-Hant" : {
@@ -160167,6 +160381,12 @@
             "value" : "Video wird erstellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を生成中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -161384,6 +161604,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib dem Workflow einen Namen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフローに名前を付けてください。"
           }
         },
         "ko" : {
@@ -167603,7 +167829,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "主机为此插件发出了 %d 条一次性警告 %@。"
+            "value" : "宿主为此插件发出了 %1$d 条一次性警告。"
           }
         },
         "zh-Hant" : {
@@ -194999,6 +195225,12 @@
             "value" : "Bilder erstellen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -195043,6 +195275,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Videos erstellen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を作成"
           }
         },
         "ko" : {
@@ -195255,6 +195493,12 @@
             "value" : "Erstellt Bilder"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -195299,6 +195543,12 @@
             "value" : "Erstellt Videos"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -195331,6 +195581,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speicher wird freigegeben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリの空きを確保中"
           }
         },
         "ko" : {
@@ -227383,6 +227639,12 @@
             "value" : "Es wurde nichts erstellt."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何も作成されませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -250165,6 +250427,12 @@
             "value" : "1 Schritt geplant:"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1ステップを計画しました:"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -253655,7 +253923,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点击“Get started”，我会帮你选择 Osaurus 用什么来思考。"
+            "value" : "点击“开始使用”，我会帮你选好 Osaurus 所用的模型。"
           }
         },
         "zh-Hant" : {
@@ -267120,6 +267388,12 @@
             "value" : "Beim Anbieter in der Warteschlange"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダでキュー待ち中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -267766,7 +268040,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Qwen-Image-2.1 至少使用 2 个步骤。"
+            "value" : "Qwen-Image-2.1 至少需要 2 步。"
           }
         },
         "zh-Hant" : {
@@ -287087,6 +287361,12 @@
             "value" : "Chatmodelle werden wiederhergestellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットモデルを復元中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -288748,7 +289028,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Finder 中显示审计日志文件（JSON Lines）"
+            "value" : "在访达中显示审计日志文件（JSON Lines）"
           }
         },
         "zh-Hant" : {
@@ -288816,7 +289096,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已在 Finder 中显示 %@。"
+            "value" : "已在访达中显示 %@。"
           }
         },
         "zh-Hant" : {
@@ -293971,6 +294251,12 @@
             "value" : "Führe zuerst einmal den ganzen Test aus."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "まずテスト全体を1回実行してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -295379,6 +295665,12 @@
             "value" : "Führt Befehle auf deinem Mac aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macでコマンドを実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -296088,6 +296380,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Läuft auf diesem Mac; nichts verlässt ihn."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacで実行され、データが外部に出ることはありません。"
           }
         },
         "ko" : {
@@ -297619,6 +297917,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox · Führt Befehle aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス · コマンドを実行"
           }
         },
         "ko" : {
@@ -340610,6 +340914,12 @@
             "value" : "Der kostenpflichtige Bildauftrag wurde nicht genehmigt."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "課金対象の画像ジョブは承認されませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -342515,6 +342825,12 @@
             "value" : "Der Entwurf muss auf diesem Mac zuerst eingerichtet werden."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この下書きは、まずこのMacで設定が必要です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -343522,6 +343838,12 @@
             "value" : "Der Bildauftrag wurde ohne Ergebnis beendet."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像ジョブが結果なしで終了しました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -344115,6 +344437,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Medien-Prompt ergab einen leeren Text."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メディアプロンプトのレンダリング結果が空でした。"
           }
         },
         "ko" : {
@@ -345156,6 +345484,12 @@
             "value" : "The owner declined."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーが拒否しました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345907,6 +346241,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der angebotene Videoauftrag wurde nicht genehmigt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "見積もり済みの動画ジョブは承認されませんでした。"
           }
         },
         "ko" : {
@@ -349101,6 +349441,12 @@
             "value" : "The workflow"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフロー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -350885,6 +351231,47 @@
     },
     "this agent" : {
 
+    },
+    "This action can't be undone. Changes can't be restored from File Changes. Too large to snapshot: %@" : {
+      "comment" : "Tool approval warning. The placeholder contains one or more folder paths.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Aktion kann nicht rückgängig gemacht werden. Änderungen können nicht über „Dateiänderungen“ wiederhergestellt werden. Zu groß für einen Schnappschuss: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この操作は取り消せません。「ファイルの変更」から変更を復元することはできません。サイズが大きすぎてスナップショットを作成できません：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 작업은 실행 취소할 수 없습니다. 파일 변경 사항에서 변경 내용을 복원할 수 없습니다. 크기가 너무 커서 스냅샷을 만들 수 없습니다: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Это действие нельзя отменить. Восстановить данные через раздел «Изменения файлов» не получится. Слишком большой объём для создания снимка: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此操作无法撤销。你无法通过“文件更改”恢复这些更改。以下文件夹过大，无法创建快照：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此操作無法復原。你無法透過「檔案更改」還原這些更改。以下資料夾過大，無法建立快照：%@"
+          }
+        }
+      }
     },
     "This agent" : {
 
@@ -354178,9 +354565,6 @@
         }
       }
     },
-    "This message was sent without it. The folder is used once it finishes loading." : {
-
-    },
     "This message was flagged as suspicious." : {
       "localizations" : {
         "de" : {
@@ -357367,6 +357751,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Workflow ist nicht mehr installiert."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このワークフローはもうインストールされていません。"
           }
         },
         "ko" : {
@@ -367369,6 +367759,12 @@
             "value" : "Bildmodell wird entladen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像モデルをアンロード中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -370684,6 +371080,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilder hochskalieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像をアップスケール"
           }
         },
         "ko" : {
@@ -377984,6 +378386,12 @@
             "value" : "Warten, bis der Chat fertig ist"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットの終了を待機中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -378410,6 +378818,12 @@
             "value" : "Waiting for the owner to approve"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーの承認を待機中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -378449,6 +378863,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for the owner to fill in a form"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーのフォーム入力を待機中"
           }
         },
         "ko" : {
@@ -383005,7 +383425,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你已回复和已超时的内容，见 Insights → 交互"
+            "value" : "在“洞察 → 交互”中查看你已回复和已超时的请求"
           }
         },
         "zh-Hant" : {
@@ -388015,9 +388435,6 @@
       }
     },
     "Working folder changed to %@. Restarted %@." : {
-
-    },
-    "Working folder is still loading" : {
 
     },
     "Working Together" : {
@@ -394531,7 +394948,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的数据库在 macOS 钥匙串中使用 256 位密钥进行加密。"
+            "value" : "你的数据库使用保存在 macOS 钥匙串中的 256 位密钥加密。"
           }
         },
         "zh-Hant" : {
@@ -404066,6 +404483,12 @@
             "state" : "needs_review",
             "value" : "Реальный размер"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "実際のサイズ"
+          }
         }
       }
     },
@@ -404318,6 +404741,12 @@
             "state" : "needs_review",
             "value" : "Найти далее"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次を検索"
+          }
         }
       }
     },
@@ -404345,6 +404774,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Найти назад"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前を検索"
           }
         }
       }
@@ -404374,6 +404809,12 @@
             "state" : "needs_review",
             "value" : "Найти…"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索…"
+          }
         }
       }
     },
@@ -404401,6 +404842,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Перейти к полю сообщения"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージフィールドにフォーカス"
           }
         }
       }
@@ -404430,6 +404877,12 @@
             "state" : "needs_review",
             "value" : "Упомянуть файл"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルをメンション"
+          }
         }
       }
     },
@@ -404457,6 +404910,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Поле сообщения"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージフィールド"
           }
         }
       }
@@ -404486,6 +404945,12 @@
             "state" : "needs_review",
             "value" : "Новая строка"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "改行"
+          }
         }
       }
     },
@@ -404513,6 +404978,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Предыдущий агент"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前のエージェント"
           }
         }
       }
@@ -404542,6 +405013,12 @@
             "state" : "needs_review",
             "value" : "Предыдущее или следующее отправленное сообщение"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前または次の送信済みメッセージ"
+          }
         }
       }
     },
@@ -404569,6 +405046,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Открыть закрытую вкладку"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "閉じたタブを再度開く"
           }
         }
       }
@@ -404626,6 +405109,12 @@
             "state" : "needs_review",
             "value" : "Поиск в чатах"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットを検索"
+          }
         }
       }
     },
@@ -404653,6 +405142,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Отправить сообщение"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージを送信"
           }
         }
       }
@@ -404682,6 +405177,12 @@
             "state" : "needs_review",
             "value" : "Следующая вкладка"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次のタブを表示"
+          }
         }
       }
     },
@@ -404709,6 +405210,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Предыдущая вкладка"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前のタブを表示"
           }
         }
       }
@@ -404738,6 +405245,12 @@
             "state" : "needs_review",
             "value" : "Вкладка по номеру"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "番号でタブを表示"
+          }
         }
       }
     },
@@ -404765,6 +405278,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Пробел"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースキー"
           }
         }
       }
@@ -404794,6 +405313,12 @@
             "state" : "needs_review",
             "value" : "Остановить генерацию"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "生成を停止"
+          }
         }
       }
     },
@@ -404821,6 +405346,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Вкладки и окна"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タブとウィンドウ"
           }
         }
       }
@@ -404853,6 +405384,12 @@
             "state" : "needs_review",
             "value" : "Показать/скрыть панель контекста"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンテキストパネルを切り替え"
+          }
         }
       }
     },
@@ -404881,6 +405418,12 @@
             "state" : "needs_review",
             "value" : "Увеличить"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "拡大"
+          }
         }
       }
     },
@@ -404908,6 +405451,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Уменьшить"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "縮小"
           }
         }
       }
@@ -406628,6 +407177,81 @@
 
     },
     "%@ wants to turn off the Privacy Filter" : {
+
+    },
+    "This turns on network sharing, so other Osaurus Macs on your Wi-Fi or Ethernet can copy this model. You can stop sharing from this menu at any time." : {
+
+    },
+    "1 other model you chose before will be shared again." : {
+
+    },
+    "%lld other models you chose before will be shared again." : {
+
+    },
+    "Share %@ on this network?" : {
+
+    },
+    "%@ · %@ · Preparing…" : {
+
+    },
+    "%lld of %lld shared" : {
+
+    },
+    "Download From Nearby Macs" : {
+
+    },
+    "Folder to Use" : {
+
+    },
+    "Let other Osaurus Macs on this network copy models from this Mac instead of downloading them again. Files are checked before use." : {
+
+    },
+    "Look for nearby Macs again" : {
+
+    },
+    "Models you download to this Mac appear here." : {
+
+    },
+    "Nearby Macs Aren't Available" : {
+
+    },
+    "No Models to Share Yet" : {
+
+    },
+    "Only the models you turn on are shared. You can also share a model from its ⋯ menu in Local Models." : {
+
+    },
+    "Rescan for models" : {
+
+    },
+    "Share With Nearby Macs" : {
+
+    },
+    "Stop Sharing All Models" : {
+
+    },
+    "Check for Updates…" : {
+
+    },
+    "Community" : {
+
+    },
+    "Model Helper" : {
+
+    },
+    "Osaurus for iOS" : {
+
+    },
+    "Report a Bug…" : {
+
+    },
+    "Request a Feature" : {
+
+    },
+    "Send Feedback" : {
+
+    },
+    "Themes…" : {
 
     }
   },

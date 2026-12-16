@@ -560,6 +560,28 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         showWindow(id: state.windowId)
     }
 
+    /// Help in the window the person is in (else a new one), with the report
+    /// form already on `category` when given.
+    func showHelpSurface(category: SupportCategory? = nil) {
+        if let category { SupportService.shared.preselect(category) }
+        let state: ChatWindowState
+        if let current = shortcutTargetState {
+            state = current
+        } else {
+            let id = createWindow()
+            guard let created = windowStates[id] else { return }
+            state = created
+        }
+        state.showMainSurface(.help)
+        showWindow(id: state.windowId)
+    }
+
+    /// Help ▸ Osaurus Help (⌘?).
+    public func showHelpInFocusedWindow() { showHelpSurface() }
+
+    /// Help ▸ Report a Bug…
+    public func reportBugInFocusedWindow() { showHelpSurface(category: .bug) }
+
     /// Whether any window has Home on screen.
     var isShowingHome: Bool { windowStates.values.contains { $0.mainSurface == .home } }
 

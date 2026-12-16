@@ -1453,35 +1453,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             menu.addItem(instancesDockMenuItem())
             menu.addItem(NSMenuItem.separator())
         }
-        menu.addItem(NSMenuItem(title: "New Chat", action: #selector(dockNewChat), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Agents", action: #selector(dockShowAgents), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Workflows", action: #selector(dockShowWorkflows), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Settings", action: #selector(dockShowSettings), keyEquivalent: ""))
-        #if DEBUG
-            menu.addItem(NSMenuItem.separator())
-            menu.addItem(
-                NSMenuItem(title: "Reset Onboarding", action: #selector(dockResetOnboarding), keyEquivalent: "")
-            )
-            menu.addItem(
-                NSMenuItem(title: "Replay Onboarding Intro", action: #selector(dockReplayOnboarding), keyEquivalent: "")
-            )
-            menu.addItem(onboardingDebugMenu())
-            menu.addItem(
-                NSMenuItem(
-                    title: "Reset Announcements & Fetch",
-                    action: #selector(dockResetAnnouncements),
-                    keyEquivalent: ""
-                )
-            )
-            menu.addItem(
-                NSMenuItem(
-                    title: "Reset & Test Import History Prompt",
-                    action: #selector(dockResetImportHistoryPrompt),
-                    keyEquivalent: ""
-                )
-            )
-        #endif
+        menu.addItem(dockItem(L("New Chat"), AppMenuSymbol.newChat, #selector(dockNewChat)))
+        menu.addItem(dockItem(L("Agents"), AppMenuSymbol.agents, #selector(dockShowAgents)))
+        menu.addItem(dockItem(L("Workflows"), AppMenuSymbol.workflows, #selector(dockShowWorkflows)))
+        menu.addItem(dockItem(L("Settings"), AppMenuSymbol.settings, #selector(dockShowSettings)))
         return menu
+    }
+
+    private func dockItem(_ title: String, _ symbol: String, _ action: Selector?) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        return item
     }
 
     /// "Instance: <name>" submenu: switch, create, rename, reset, delete, reveal.
@@ -1504,11 +1487,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         }
 
         submenu.addItem(NSMenuItem.separator())
-        submenu.addItem(dockInstanceAction(L("New Instance…"), #selector(dockNewInstance)))
+        submenu.addItem(dockItem(L("New Instance…"), AppMenuSymbol.newInstance, #selector(dockNewInstance)))
         let inDefault = currentId == InstanceRegistry.defaultInstanceId
         if !inDefault {
-            submenu.addItem(dockInstanceAction(L("Rename This Instance…"), #selector(dockRenameInstance)))
-            submenu.addItem(dockInstanceAction(L("Reset This Instance…"), #selector(dockResetInstance)))
+            submenu.addItem(
+                dockItem(L("Rename This Instance…"), AppMenuSymbol.renameInstance, #selector(dockRenameInstance)))
+            submenu.addItem(
+                dockItem(L("Reset This Instance…"), AppMenuSymbol.resetInstance, #selector(dockResetInstance)))
         }
 
         let deletable = document?.instances ?? []
@@ -1520,24 +1505,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
                 item.representedObject = instance.id
                 deleteMenu.addItem(item)
             }
-            let deleteItem = NSMenuItem(title: L("Delete Instance"), action: nil, keyEquivalent: "")
+            let deleteItem = dockItem(L("Delete Instance"), AppMenuSymbol.deleteInstance, nil)
             deleteItem.submenu = deleteMenu
             submenu.addItem(deleteItem)
         }
 
         submenu.addItem(NSMenuItem.separator())
-        submenu.addItem(dockInstanceAction(L("Show Instance in Finder"), #selector(dockRevealInstance)))
+        submenu.addItem(
+            dockItem(L("Show Instance in Finder"), AppMenuSymbol.showInFinder, #selector(dockRevealInstance)))
 
         let currentName = InstanceActions.displayName(of: currentId, in: document)
-        let root = NSMenuItem(title: L("Instance: \(currentName)"), action: nil, keyEquivalent: "")
+        let root = dockItem(L("Instance: \(currentName)"), AppMenuSymbol.instance, nil)
         root.submenu = submenu
         return root
-    }
-
-    private func dockInstanceAction(_ title: String, _ action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
     }
 
     @objc private func dockSwitchInstance(_ sender: NSMenuItem) {
@@ -1582,54 +1562,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         showManagementWindow(initialTab: nil)
     }
 
+    // MARK: - Developer Menu (Osaurus ▸ Developer)
+
     #if DEBUG
-        @objc private func dockResetOnboarding() {
+        func developerResetOnboarding() {
             OnboardingService.shared.resetOnboarding()
             showOnboardingWindow(forceFresh: true)
         }
 
-        @objc private func dockReplayOnboarding() {
+        func developerReplayOnboarding() {
             showOnboardingWindow(forceFresh: true)
-        }
-
-        /// Pace and time-of-day overrides for inspecting the onboarding
-        /// choreography.
-        private func onboardingDebugMenu() -> NSMenuItem {
-            let defaults = UserDefaults.standard
-            let submenu = NSMenu()
-            let speed = OnboardingChoreography.speed
-            for (title, value) in [("Pace 1×", 1.0), ("Pace 0.25×", 0.25)] {
-                let item = NSMenuItem(title: title, action: #selector(dockSetOnboardingPace(_:)), keyEquivalent: "")
-                item.representedObject = value
-                item.state = speed == value ? .on : .off
-                submenu.addItem(item)
-            }
-            submenu.addItem(.separator())
-            let hour = defaults.object(forKey: OnboardingScene.hourOverrideKey) as? Int
-            let scenes: [(String, Int?)] = [("Scene: Clock", nil), ("Morning", 8), ("Day", 13), ("Evening", 19), ("Night", 23)]
-            for (title, value) in scenes {
-                let item = NSMenuItem(title: title, action: #selector(dockSetOnboardingScene(_:)), keyEquivalent: "")
-                item.representedObject = value ?? -1
-                item.state = hour == value ? .on : .off
-                submenu.addItem(item)
-            }
-            let item = NSMenuItem(title: "Onboarding Debug", action: nil, keyEquivalent: "")
-            item.submenu = submenu
-            return item
-        }
-
-        @objc private func dockSetOnboardingPace(_ sender: NSMenuItem) {
-            guard let value = sender.representedObject as? Double else { return }
-            UserDefaults.standard.set(value, forKey: OnboardingChoreography.speedKey)
-        }
-
-        @objc private func dockSetOnboardingScene(_ sender: NSMenuItem) {
-            guard let value = sender.representedObject as? Int else { return }
-            if value < 0 {
-                UserDefaults.standard.removeObject(forKey: OnboardingScene.hourOverrideKey)
-            } else {
-                UserDefaults.standard.set(value, forKey: OnboardingScene.hourOverrideKey)
-            }
         }
 
         /// Forget the seen flags of every cached announcement, force an
@@ -1640,7 +1582,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         /// router (point `ai.osaurus.router.baseURL` at staging to test a
         /// draft campaign). Dismissing re-persists seen; pick this item
         /// again to test another pass.
-        @objc private func dockResetAnnouncements() {
+        func developerResetAnnouncements() {
             Task { @MainActor [weak self] in
                 let service = AnnouncementsService.shared
                 service.resetForDebugTesting()
@@ -1654,7 +1596,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         }
 
         /// The production presenter defers silently by design (the next
-        /// activation rechecks). For the dock test item that reads as
+        /// activation rechecks). For the menu test item that reads as
         /// "nothing happened", so name the gate in a toast + log. The
         /// flags stay cleared, so fixing the blocker and picking the item
         /// again (or just re-activating the app) shows the dialog.
@@ -1663,7 +1605,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             NSLog("[Announcements] dialog deferred: \(reason) (\(cached) cached)")
             ToastManager.shared.warning(
                 "Announcement deferred",
-                message: "\(reason) — \(cached) live on the router. Resolve it and pick the dock item again, or re-activate the app.",
+                message: "\(reason) — \(cached) live on the router. Resolve it and pick the menu item again, or re-activate the app.",
                 timeout: 8
             )
         }
@@ -1673,7 +1615,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         /// deferrals — without requiring a fresh install or a full
         /// onboarding pass. Dismissing re-persists seen; pick this item
         /// again to test another pass.
-        @objc private func dockResetImportHistoryPrompt() {
+        func developerResetImportHistoryPrompt() {
             ImportHistoryPromptGate.shared.resetForDebugTesting()
             presentImportHistoryPromptIfEligible()
         }
@@ -3043,6 +2985,14 @@ extension AppDelegate {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
+    }
+}
+
+// MARK: - Updates
+extension AppDelegate {
+    /// Osaurus ▸ Check for Updates…
+    @MainActor public func checkForUpdates() {
+        updater.checkForUpdates()
     }
 }
 

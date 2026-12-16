@@ -180,6 +180,11 @@ struct SyncAdvancedView: View {
                 title: "Earlier Chats",
                 value: String(format: L("%lld couldn't be copied. Osaurus tries again next launch."), failed)
             )
+        case let .finished(imported, _) where imported > 0:
+            SettingsValueRow(
+                title: "Earlier Chats",
+                value: String(format: L("%lld chats copied from before sync"), imported)
+            )
         case .finished:
             EmptyView()
         }
@@ -358,6 +363,16 @@ struct SyncAdvancedView: View {
                     restoreText = ""
                 }
                 .disabled(!model.isOpen)
+            }
+            if SyncLegacyImporter.hasOldHistory {
+                SettingsRow(
+                    title: "Copy Earlier Chats Again",
+                    description: "Copies the chats saved before sync from this Mac's old chat history into your chats again. Chats already here, and chats you deleted, are skipped.",
+                    anchorId: "settings.sync.reimportEarlierChats"
+                ) {
+                    SettingsButton(.secondary, "Copy Again") { importer.reimport() }
+                        .disabled(!model.isOpen || importer.isImporting)
+                }
             }
             if isRestoring {
                 SyncRestoreForm(text: $restoreText) {

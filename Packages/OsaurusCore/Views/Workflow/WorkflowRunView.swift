@@ -38,6 +38,9 @@ struct WorkflowRunView: View {
 
     /// The steps listed before Show All; nil lists every one.
     var shownSteps: Int? = nil
+    /// Off where the host shows why the run stopped itself (the run page's
+    /// `WorkflowRunFailureCard`).
+    var showsErrorCallout = true
 
     @State private var expanded: Set<String> = []
     @State private var showsAllSteps = false
@@ -47,10 +50,12 @@ struct WorkflowRunView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s8) {
             headerRow
-            if let error = run.error {
-                errorCallout(error)
-            } else if let fixAction {
-                WorkflowFixButton(action: fixAction)
+            if showsErrorCallout {
+                if let error = run.error {
+                    errorCallout(error)
+                } else if let fixAction {
+                    WorkflowFixButton(action: fixAction)
+                }
             }
             stepList
             if showsOutput, let output = run.output {

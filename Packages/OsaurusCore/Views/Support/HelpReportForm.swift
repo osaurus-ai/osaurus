@@ -73,6 +73,17 @@ struct HelpReportForm: View {
             support.draft = value
             sendError = nil
         }
+        .onChange(of: support.pendingCategory, initial: true) { _, category in
+            guard let category else { return }
+            // Before the first load, the kept draft already has it.
+            if didLoadDraft {
+                withAnimation(theme.motion.quick) {
+                    sentThreadId = nil
+                    draft.select(category: category)
+                }
+            }
+            support.pendingCategory = nil
+        }
     }
 
     // MARK: - State

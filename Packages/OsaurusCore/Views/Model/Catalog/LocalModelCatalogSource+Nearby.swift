@@ -61,16 +61,18 @@ extension LocalModelCatalogSource {
                             help: L("Macs on this network can copy this model.")
                         )
                     )
-                    row.menuActions.append(
-                        .init(title: "Stop Sharing", icon: "xmark.circle") { service.setShared(shareId, false) }
-                    )
-                } else {
-                    row.menuActions.append(
-                        .init(title: "Share on This Network", icon: "dot.radiowaves.left.and.right") {
-                            service.setShared(shareId, true)
-                        }
-                    )
                 }
+                Self.insertSharingActions(
+                    Self.sharingActions(
+                        shareId: shareId,
+                        modelName: row.name,
+                        configuration: service.configuration,
+                        shareableIds: service.shareable.map(\.id),
+                        setShared: { service.setShared(shareId, $0) },
+                        stopSharingAll: { service.setShareOnLocalNetwork(false) }
+                    ),
+                    into: &row.menuActions
+                )
             }
             if row.status == .installed, let host = service.uncheckedCopies[primaryId.lowercased()] {
                 row.badges.append(
@@ -144,6 +146,54 @@ extension LocalModelCatalogSource {
             merged.append(row)
         }
         return merged
+    }
+
+    /// The sharing items for an installed row this Mac can share. Sharing
+    /// asks first while network sharing is off, since it turns sharing on
+    /// (and resumes any models chosen before); Stop Sharing All Models turns
+    /// sharing off but keeps the choices.
+    static func sharingActions(
+        shareId: String,
+        modelName: String,
+        configuration: ModelSharingConfiguration,
+        shareableIds: [String],
+        setShared: @escaping (Bool) -> Void,
+        stopSharingAll: @escaping () -> Void
+    ) -> [LocalModelCatalogItem.Action] {
+        if configuration.shareOnLocalNetwork && configuration.isShared(shareId) {
+            return [
+                .init(title: "Stop Sharing", icon: "xmark.circle") { setShared(false) },
+                .init(title: "Stop Sharing All Models", icon: "wifi.slash", handler: stopSharingAll),
+            ]
+        }
+        var share = LocalModelCatalogItem.Action(title: "Share on This Network", icon: "dot.radiowaves.left.and.right") {
+            setShared(true)
+        }
+        if !configuration.shareOnLocalNetwork {
+            var message = L(
+                "This turns on network sharing, so other Osaurus Macs on your Wi-Fi or Ethernet can copy this model. You can stop sharing from this menu at any time."
+            )
+            let others = configuration.otherSharedCount(excluding: shareId, among: shareableIds)
+            if others > 0 {
+                message += " "
+                    + (others == 1
+                        ? L("1 other model you chose before will be shared again.")
+                        : L("\(others) other models you chose before will be shared again."))
+            }
+            share.confirmation = message
+            share.confirmationTitle = L("Share \(modelName) on this network?")
+            share.confirmButtonTitle = L("Share")
+        }
+        return [share]
+    }
+
+    /// Puts `actions` before the row's first destructive action, so Delete stays last.
+    static func insertSharingActions(
+        _ actions: [LocalModelCatalogItem.Action],
+        into menu: inout [LocalModelCatalogItem.Action]
+    ) {
+        let index = menu.firstIndex { $0.role == .destructive } ?? menu.endIndex
+        menu.insert(contentsOf: actions, at: index)
     }
 
     private static func hostNames(_ offers: [NearbyOffer]) -> [String] {

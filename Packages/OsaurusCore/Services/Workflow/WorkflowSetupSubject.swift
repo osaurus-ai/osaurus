@@ -26,6 +26,8 @@ struct WorkflowSetupSubject: Identifiable {
     var agentStepsAllowed = false
     /// The registry listing an install or update came from.
     var source: InstalledWorkflow.Source?
+    /// The step the wizard opens on, when it has one; else its first.
+    var focus: WorkflowSetupWizardView.Step?
 
     /// Adding a template. A template already installed here opens as setup on
     /// that install: one installed workflow per template per Mac.

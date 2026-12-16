@@ -306,7 +306,8 @@ struct WorkflowsView: View {
             WorkflowRunPage(
                 windowState: windowState, workflowID: workflowID, runID: runID, agentId: agentId,
                 onShowRun: { windowState.showWorkflowRun(workflowID: workflowID, runID: $0, agentId: agentId) },
-                onSetUp: { setupSubject = .setup($0) })
+                onSetUp: { setupSubject = .setup($0) },
+                onSetUpStep: { setupSubject = WorkflowRunLauncher.setupSubject($0, focus: $1) })
             .id("run-\(workflowID)")
             .transition(pushTransition)
         case .create?:

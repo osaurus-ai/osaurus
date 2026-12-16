@@ -447,6 +447,18 @@ struct FileChangeJournalTests {
         let target = env.agentHome.appendingPathComponent("new.txt")
         let tool = OpaqueWriter(fileURL: target)
 
+        let token = await env.journal.beginCapture(
+            sessionId: Self.session, toolName: tool.name,
+            targets: [.init(kind: .agentHome, rootId: agent, declaredPaths: nil)])
+        await env.journal.abandonCapture(token)
+        let path = "/workspace/agents/\(agent)"
+        #expect(token.untrackedRoots == [path])
+        #expect(token.untrackedReasons == ["\(path) is too large to snapshot"])
+        let warning = FileChangeCapture.snapshotWarning(roots: token.untrackedRoots + ["/tmp/文件 100%"])
+        #expect(warning.contains(path))
+        #expect(warning.contains("/tmp/文件 100%"))
+        #expect(!warning.contains("is too large to snapshot"))
+
         let denied = try await ChatExecutionContext.$denyUnapprovedToolPrompts.withValue(true) {
             try await env.run(tool, "{}", sessionId: Self.session, sandboxAgent: agent)
         }

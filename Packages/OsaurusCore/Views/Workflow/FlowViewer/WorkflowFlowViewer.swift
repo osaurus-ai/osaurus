@@ -695,13 +695,25 @@ extension View {
 struct WorkflowFlowViewerButton: View {
     let source: WorkflowFlowSource
     var onAsk: ((String) -> Void)?
+    /// The icon alone, for a narrow header (the Architect's panel).
+    var compact = false
 
     @State private var isPresented = false
 
     var body: some View {
-        SettingsIconButton("arrow.up.left.and.arrow.down.right", help: L("Open Full View"), size: .compact) {
-            isPresented = true
+        Group {
+            if compact {
+                SettingsIconButton("arrow.up.left.and.arrow.down.right", help: L("View Flow"), size: .compact) {
+                    isPresented = true
+                }
+            } else {
+                SettingsButton(
+                    .secondary, "View Flow", icon: "point.3.connected.trianglepath.dotted", size: .extraSmall,
+                    help: "Opens the whole flow as a graph"
+                ) { isPresented = true }
+            }
         }
+        .settingsLandingAnchor("workflows.viewFlow")
         .sheet(isPresented: $isPresented) {
             WorkflowFlowViewer(root: source, onAsk: onAsk)
                 .workflowFlowViewerPresentation()

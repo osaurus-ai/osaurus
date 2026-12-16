@@ -52,8 +52,27 @@ public final class FolderContextService {
         return url
     }
 
+    /// Open the directory rather than relying on access(2): a provider can
+    /// resolve a bookmark even when the directory cannot actually be opened.
+    /// Read project instructions before the first send, but don't walk the tree.
+    nonisolated func initialContext(from url: URL) throws -> FolderContext {
+        guard let directory = opendir(url.path) else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        closedir(directory)
+        return FolderContext(
+            rootPath: url, projectType: .unknown, tree: "", manifest: nil,
+            gitStatus: nil, isGitRepo: false, contextFiles: readContextFiles(url),
+            isIndexing: true
+        )
+    }
+
     /// Build context from a URL (assumes access is already granted)
     public func buildContext(from url: URL) async -> FolderContext {
+        await buildContext(from: url, initial: nil)
+    }
+
+    func buildContext(from url: URL, initial: FolderContext?) async -> FolderContext {
         // The tree walk, manifest/context-file reads and extension scan are all
         // synchronous filesystem I/O. Run them off the main actor so picking a
         // large folder can't hang the UI.
@@ -70,7 +89,7 @@ public final class FolderContextService {
                 let tree = built.tree
                 let manifest = readManifest(url, projectType: projectType)
                 let isGitRepo = checkIsGitRepo(url)
-                let contextFiles = readContextFiles(url)
+                let contextFiles = initial == nil ? readContextFiles(url) : initial?.contextFiles
                 let scanned = Self.scanFolderExtensions(
                     url,
                     ignorePatterns: projectType.ignorePatterns

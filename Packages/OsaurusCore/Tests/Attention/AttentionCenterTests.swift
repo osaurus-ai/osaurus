@@ -9,6 +9,7 @@
 
 import Foundation
 import Testing
+import UserNotifications
 
 @testable import OsaurusCore
 
@@ -123,6 +124,56 @@ struct AttentionCenterTests {
 @Suite("Notification routing")
 @MainActor
 struct NotificationRoutingTests {
+    @Test func toolApprovalSwitchesOnlyTheDesktopSurface() {
+        let desktop = DesktopNotificationChannel()
+        let phone = RecordingChannel(.phone)
+        let center = AttentionCenter(channels: [desktop, phone])
+        center.preferences = {
+            var prefs = NotificationPreferences.default
+            prefs.desktopOnlyWhenInactive = false
+            return prefs
+        }
+        var posted: [String] = []
+        var removed: [String] = []
+        desktop.poster = { posted.append($0.identifier) }
+        desktop.remover = { removed += $0 }
+        desktop.appIsActive = { false }
+        let id = center.raise(AttentionItem(kind: .toolApproval, title: "Allow?"))
+        let identifier = DesktopNotificationChannel.identifier(id)
+        #expect(posted == [identifier])
+        desktop.appIsActive = { true }
+        center.refreshToolApprovalDesktop()
+        center.refreshToolApprovalDesktop()
+        #expect(removed == [identifier])
+        #expect(center.item(id: id)?.state == .pending)
+        let foreground = center.raise(AttentionItem(kind: .toolApproval, title: "Another?"))
+        #expect(posted == [identifier])
+        #expect(center.resolve(id: foreground, with: .init(outcome: .denied, surface: .inline)))
+        desktop.appIsActive = { false }
+        center.refreshToolApprovalDesktop()
+        center.refreshToolApprovalDesktop()
+        #expect(posted == [identifier, identifier])
+        #expect(phone.delivered == [id, foreground])
+        #expect(center.resolve(id: id, with: .init(outcome: .approved, surface: .desktop)))
+        #expect(removed == [identifier, identifier])
+        #expect(phone.retracted == [foreground, id])
+    }
+
+    @Test func onlyToolOpenBringsApprovalForward() throws {
+        typealias Desktop = DesktopNotificationChannel
+        for lease in [false, true] {
+            let item = AttentionItem(
+                kind: .toolApproval, title: "Allow?",
+                actions: lease ? [.approve, .allowForConversation, .deny, .open] : [.approve, .deny, .open])
+            let category = try #require(Desktop.categories().first { $0.identifier == Desktop.category(for: item).rawValue })
+            let foreground = category.actions.filter { $0.options.contains(.foreground) }
+            #expect(foreground.map(\.identifier) == [Desktop.Action.open.rawValue])
+            #expect(category.actions.contains { $0.identifier == Desktop.Action.allowForConversation.rawValue } == lease)
+        }
+        let other = AttentionItem(kind: .ownerApproval, title: "Allow?", actions: [.approve, .deny])
+        #expect(Desktop.category(for: other) == .approval)
+    }
+
     @Test func defaultRoutesKeepMessagesOffTheDesktop() {
         let desktop = RecordingChannel(.desktop)
         let inApp = RecordingChannel(.inApp)

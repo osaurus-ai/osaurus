@@ -223,16 +223,13 @@ struct LocalModelsCatalogPage: View {
                 .environment(\.theme, theme)
         }
         .themedAlert(
-            pendingConfirmation.map { LCached($0.title) + "?" } ?? "",
+            pendingConfirmation.map { $0.confirmationTitle ?? LCached($0.title) + "?" } ?? "",
             isPresented: Binding(
                 get: { pendingConfirmation != nil },
                 set: { if !$0 { pendingConfirmation = nil } }
             ),
             message: pendingConfirmation?.confirmation,
-            primaryButton: .destructive(pendingConfirmation.map { LCached($0.title) } ?? "") {
-                pendingConfirmation?.handler()
-                pendingConfirmation = nil
-            },
+            primaryButton: confirmButton,
             secondaryButton: .cancel(L("Cancel")) { pendingConfirmation = nil }
         )
         .themedAlert(
@@ -365,6 +362,16 @@ struct LocalModelsCatalogPage: View {
     }
 
     // MARK: - Actions
+
+    private var confirmButton: AlertButtonConfig {
+        let title = pendingConfirmation.map { $0.confirmButtonTitle ?? LCached($0.title) } ?? ""
+        let confirm = {
+            pendingConfirmation?.handler()
+            pendingConfirmation = nil
+        }
+        return pendingConfirmation?.role == .destructive
+            ? .destructive(title, action: confirm) : .primary(title, action: confirm)
+    }
 
     private func perform(_ action: LocalModelCatalogItem.Action) {
         if action.confirmation != nil {

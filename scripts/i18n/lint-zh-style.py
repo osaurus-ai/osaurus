@@ -33,7 +33,7 @@ LATIN = r"A-Za-z0-9"
 # (`mkdir -p "%@"` -> `mkdir -p “%@”`). A lowercase word followed by at least
 # one -flag is a strong enough signal, and it stops before any CJK character
 # so surrounding prose is still linted.
-SHELL = r"[a-z][\w.-]*(?:\s+-{1,2}[\w-]+)+(?:\s+(?:\"[^\"]*\"|'[^']*'|[^\s\"'㐀-䶿一-鿿]+))*"
+SHELL = r"(?:[a-z][\w.-]*(?:\s+-{1,2}[\w-]+)+|chmod\s+[ugoa]*[+-=][rwxXstugo]+)(?:\s+(?:\"[^\"]*\"|'[^']*'|[^\s\"'㐀-䶿一-鿿]+))*"
 PROTECTED = re.compile(rf"`[^`]*`|https?://\S+|www\.\S+|{SHELL}")
 PLACEHOLDER = re.compile(r"%(\d+\$)?[#0\- +']*\d*(\.\d+)?(hh|h|ll|l|q|z|t|L)?[@dDuUxXoOfeEgGaAcCsSpF]|%%")
 

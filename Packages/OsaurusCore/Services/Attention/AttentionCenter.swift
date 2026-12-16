@@ -84,6 +84,9 @@ final class AttentionCenter: ObservableObject {
         let prefs = preferences()
         for channel in channels where channel.supports(item.kind) {
             guard item.onlyChannels?.contains(channel.id) ?? true else { continue }
+            #if DEBUG
+                if Self.debugInAppOnly, channel.id != .inApp { continue }
+            #endif
             guard prefs.allows(item.kind, on: channel.id), channel.shouldDeliver(item) else { continue }
             channel.deliver(item)
             item.deliveredTo.append(channel.id.rawValue)
@@ -218,6 +221,27 @@ final class AttentionCenter: ObservableObject {
         pending.first { $0.id == id } ?? recent.first { $0.id == id }
     }
 
+    /// Switch only the desktop surface when the approval panel hides or
+    /// returns. Re-raising the item would duplicate the phone feed and
+    /// replace its resolver; retracting the whole item would lose the wait.
+    func refreshToolApprovalDesktop() {
+        guard let desktop = channels.first(where: { $0.id == .desktop }) else { return }
+        let enabled = preferences().allows(.toolApproval, on: .desktop) && desktop.supports(.toolApproval)
+        let channel = desktop.id.rawValue
+        for (index, item) in pending.enumerated() where item.kind == .toolApproval {
+            let wanted = enabled && (item.onlyChannels?.contains(.desktop) ?? true) && desktop.shouldDeliver(item)
+            guard wanted != item.deliveredTo.contains(channel) else { continue }
+            if wanted {
+                desktop.deliver(item)
+                pending[index].deliveredTo.append(channel)
+                pending[index].deliveredAt = Date()
+            } else {
+                desktop.retract(item)
+                pending[index].deliveredTo.removeAll { $0 == channel }
+            }
+        }
+    }
+
     // MARK: - Observation
 
     func stream() -> AsyncStream<AttentionEvent> {
@@ -276,6 +300,15 @@ final class AttentionCenter: ObservableObject {
         for handler in observers.values { handler(event) }
         for continuation in continuations.values { continuation.yield(event) }
     }
+
+    // MARK: - Debug
+
+    #if DEBUG
+        /// Set by Prompt Lab around the prompts it raises, so a synthetic
+        /// prompt reaches only the in-app toast, not the desktop, the paired
+        /// phone or push.
+        @TaskLocal static var debugInAppOnly = false
+    #endif
 
     // MARK: - Tests
 

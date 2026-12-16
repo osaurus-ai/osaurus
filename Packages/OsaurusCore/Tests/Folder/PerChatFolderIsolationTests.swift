@@ -422,30 +422,162 @@ struct PerChatFolderIsolationTests {
         #expect(state.persistedBookmark == nil)
     }
 
-    /// The send path's bounded wait: a restore stuck on an unreachable
-    /// volume gives up at the deadline and keeps running; a quick one
-    /// returns its result.
-    @Test @MainActor func boundedRestoreWaitTimesOutAndLeavesTheRestoreRunning() async throws {
-        let stuck = Task<FolderContext?, Never> {
-            try? await Task.sleep(for: .seconds(30))
-            return nil
+    @MainActor private func makeReader() -> Agent {
+        var config = ChatConfigurationStore.load()
+        config.warmModelsOnLoad = false
+        config.autoGenerateChatTitles = false
+        ChatConfigurationStore.save(config)
+        let agent = Agent(
+            name: "Folder reader \(UUID())", autonomousExec: AutonomousExecConfig(enabled: false)
+        )
+        AgentStore.save(agent)
+        AgentManager.shared.refresh()
+        return agent
+    }
+
+    @MainActor private func makeSession(_ state: ChatFolderState, engine: FolderProbeEngine) -> ChatSession {
+        let session = ChatSession(folderState: state)
+        session.agentId = makeReader().id
+        session.toolsDisabledForTestingOverride = false
+        session.forceChatEngineRouteForTests = true
+        session.selectedModel = "restore-probe"
+        session.chatEngineFactory = { _ in engine }
+        return session
+    }
+
+    @Test @MainActor func sendWaitsForAccessButNotIndexingAndStopDoesNotCancelRestore() async throws {
+        try await ChatHistoryTestStorage.run {
+            let root = try makeRoot("slow")
+            let resolve = AsyncStream<Void>.makeStream()
+            let scan = AsyncStream<Void>.makeStream()
+            defer {
+                resolve.continuation.finish()
+                scan.continuation.finish()
+                try? FileManager.default.removeItem(at: root)
+            }
+            try "orchard-4821".write(to: root.appendingPathComponent("proof.txt"), atomically: true, encoding: .utf8)
+            try "First turn guidance".write(to: root.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
+            let service = FolderContextService.shared
+            let state = ChatFolderState(prepare: { url in
+                for await _ in resolve.stream {}
+                return try service.initialContext(from: url)
+            }, index: { initial in
+                for await _ in scan.stream {}
+                return await service.buildContext(from: initial.rootPath)
+            })
+            let engine = FolderProbeEngine()
+            let session = makeSession(state, engine: engine)
+            state.restore(bookmark: nil, path: root.path)
+            #expect(state.hasSelection && state.issue == .loading)
+            session.send("Read proof.txt")
+            try await waitUntil(timeout: .seconds(10)) { session.waitingForFolder }
+            #expect(session.isSendActiveForComposer)
+            let task = try #require(session.currentSendTaskForTesting)
+            session.stop()
+            await task.value
+            #expect(!session.isSendActiveForComposer)
+            #expect(state.issue == .loading)
+            session.send("Read proof.txt again")
+            try await waitUntil(timeout: .seconds(10)) { session.waitingForFolder }
+            #expect(await engine.requests.isEmpty)
+            resolve.continuation.finish()
+            try await waitUntil(timeout: .seconds(15)) { !session.isSendActiveForComposer }
+            #expect(state.context?.isIndexing == true)
+            let requests = await engine.requests
+            #expect(requests.count == 2)
+            #expect(requests.first?.contains("First turn guidance") == true)
+            #expect(requests.last?.contains("orchard-4821") == true)
+            scan.continuation.finish()
+            _ = await state.contextWaitingForRestore()
+            #expect(state.context?.isIndexing == false)
         }
-        let clock = ContinuousClock()
-        let started = clock.now
-        let late = await ChatFolderState.waitForRestore(stuck, timeout: .milliseconds(100))
-        #expect(late.timedOut)
-        #expect(late.context == nil)
-        #expect(clock.now - started < .seconds(5))
-        #expect(!stuck.isCancelled)
-        stuck.cancel()
+    }
 
-        let quick = Task<FolderContext?, Never> { nil }
-        let done = await ChatFolderState.waitForRestore(quick, timeout: .seconds(30))
-        #expect(!done.timedOut)
+    @Test @MainActor func failedSendShowsReasonAndNeverOffersPicker() async throws {
+        try await ChatHistoryTestStorage.run {
+            let state = ChatFolderState()
+            let engine = FolderProbeEngine()
+            let session = makeSession(state, engine: engine)
+            let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            state.restore(bookmark: nil, path: missing.path)
+            session.send("Read proof.txt")
+            try await waitUntil(timeout: .seconds(15)) { session.turns.last?.content == "Probe finished." }
+            guard case .unavailable(let reason) = state.issue else {
+                Issue.record("Expected an unavailable folder")
+                return
+            }
+            let notice = try #require(session.turns.first { $0.modelContextExcluded && $0.content.contains(reason) })
+            #expect(notice.content.contains(missing.lastPathComponent))
+            let request = try #require(await engine.requests.first)
+            #expect(request.contains("selected working folder is unavailable"))
+            #expect(!request.contains(PromptWorkingFolderTool.attachFolderSteer))
+            #expect(await engine.pickerExposed == false)
+            let binding = ChatFolderBinding(state: state, sandboxEnabled: false, fromDispatch: false)
+            let result = try await binding.withScope {
+                try await ToolRegistry.shared.execute(name: "file_read", argumentsJSON: #"{"path":"proof.txt"}"#)
+            }
+            #expect(result.contains("unavailable") && !result.contains("Folder chip"))
+            #expect(!result.contains("prompt_working_folder"))
+            let envelope = try JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any]
+            #expect(envelope?["retryable"] as? Bool == true)
+        }
+    }
 
-        let state = ChatFolderState()
-        let idle = await state.contextWaitingForRestore(timeout: .milliseconds(100))
-        #expect(idle.context == nil && !idle.timedOut)
+    @Test @MainActor func originalPendingSelectionRecoversAtCallTimeOnly() async throws {
+        try await ChatHistoryTestStorage.run {
+            let root = try makeRoot("late")
+            defer { try? FileManager.default.removeItem(at: root) }
+            try "late-root".write(to: root.appendingPathComponent("proof.txt"), atomically: true, encoding: .utf8)
+            let agent = makeReader()
+            let state = ChatFolderState()
+            state.restore(bookmark: nil, path: root.path)
+            let binding = ChatFolderBinding(state: state, sandboxEnabled: false, fromDispatch: false)
+            let stale = ChatFolderBinding(state: state, sandboxEnabled: false, fromDispatch: false)
+            let scope = ToolExecutionScope(exposed: [])
+            @MainActor func read() async throws -> String {
+                binding.refresh(scope: scope, agentId: agent.id, toolsDisabled: false, forceCodeOnly: false)
+                return try await binding.withScope {
+                    try await ChatExecutionContext.$toolExecutionScope.withValue(scope) {
+                        try await ToolRegistry.shared.execute(name: "file_read", argumentsJSON: #"{"path":"proof.txt"}"#)
+                    }
+                }
+            }
+            let pending = try await read()
+            #expect(pending.contains("still loading") && !pending.contains("prompt_working_folder"))
+            await state.waitForAccess()
+            let result = try await read()
+            #expect(scope.permits("file_read"))
+            #expect(scope.modelVisibleSpecs.contains { $0.function.name == "file_read" })
+            #expect(result.contains("late-root"))
+            state.clearFolder()
+            _ = await state.restoreAndWait(bookmark: nil, path: root.path)
+            stale.refresh(scope: scope, agentId: agent.id, toolsDisabled: false, forceCodeOnly: false)
+            #expect(stale.root == nil)
+        }
+    }
+
+    @Test @MainActor func retryAfterFolderReturnsUpdatesTheRunningChat() async throws {
+        try await ChatHistoryTestStorage.run {
+            let base = try makeRoot("return")
+            defer { try? FileManager.default.removeItem(at: base) }
+            let root = base.appendingPathComponent("offline", isDirectory: true)
+            let state = ChatFolderState()
+            let engine = FolderProbeEngine(recover: {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+                try "available-again".write(to: root.appendingPathComponent("proof.txt"), atomically: true, encoding: .utf8)
+                await state.refreshContext()
+            })
+            let session = makeSession(state, engine: engine)
+            state.restore(bookmark: nil, path: root.path)
+            session.send("Read proof.txt")
+            try await waitUntil(timeout: .seconds(15)) { session.turns.last?.content == "Probe finished." }
+            let requests = await engine.requests
+            #expect(requests.count == 3)
+            #expect(requests.first?.contains("selected working folder is unavailable") == true)
+            #expect(requests.last?.contains("available-again") == true)
+            #expect(await engine.readExposed == [false, false, true])
+            #expect(await engine.pickerExposed == false)
+        }
     }
 
     /// End-to-end readiness with a REAL security-scoped bookmark: a send
@@ -475,6 +607,42 @@ struct PerChatFolderIsolationTests {
             context?.rootPath.standardizedFileURL.path == root.standardizedFileURL.path)
         #expect(state.hasActiveFolder)
         state.clearFolder()
+    }
+}
+
+private actor FolderProbeEngine: ChatEngineProtocol {
+    private(set) var requests: [String] = []
+    private(set) var pickerExposed = false
+    private(set) var readExposed: [Bool] = []
+    private let recover: (@MainActor @Sendable () async throws -> Void)?
+
+    init(recover: (@MainActor @Sendable () async throws -> Void)? = nil) {
+        self.recover = recover
+    }
+
+    func streamChat(request: ChatCompletionRequest) async throws -> AsyncThrowingStream<String, Error> {
+        let tools = request.tools?.map(\.function.name) ?? []
+        requests.append(request.messages.compactMap(\.content).joined(separator: "\n"))
+        pickerExposed = pickerExposed || tools.contains(PromptWorkingFolderTool.toolName)
+        readExposed.append(tools.contains("file_read"))
+        let step = requests.count
+        // Probe a guessed call while the folder is unavailable, then the
+        // identical call after Refresh completes during the next model step.
+        if step == 2 { try await recover?() }
+        let read = recover != nil ? step <= 2 : step == 1 && tools.contains("file_read")
+        return AsyncThrowingStream { stream in
+            if read {
+                stream.finish(throwing: ServiceToolInvocation(
+                    toolName: "file_read", jsonArguments: #"{"path":"proof.txt"}"#, toolCallId: "probe-\(step)"))
+            } else {
+                stream.yield("Probe finished.")
+                stream.finish()
+            }
+        }
+    }
+
+    func completeChat(request: ChatCompletionRequest) async throws -> ChatCompletionResponse {
+        throw CancellationError()
     }
 }
 

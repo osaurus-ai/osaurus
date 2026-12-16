@@ -111,9 +111,15 @@ public actor FileChangeJournal {
     /// Opaque handle returned by `beginCapture`.
     public struct CaptureToken: Sendable {
         public let setId: UUID
-        /// Human-readable reasons for roots that could not be snapshotted.
-        public let untrackedReasons: [String]
-        public var isFullyTracked: Bool { untrackedReasons.isEmpty }
+        /// Keep paths separate so the approval UI can localize the whole
+        /// warning without parsing a persisted or model-facing diagnostic.
+        let untrackedRoots: [String]
+        public var untrackedReasons: [String] { untrackedRoots.map(Self.snapshotReason) }
+        public var isFullyTracked: Bool { untrackedRoots.isEmpty }
+
+        fileprivate static func snapshotReason(_ path: String) -> String {
+            "\(path) is too large to snapshot"
+        }
     }
 
     // MARK: - Limits
@@ -270,14 +276,14 @@ public actor FileChangeJournal {
     ) -> CaptureToken {
         ensureRecovered()
         if origin == .agent, !isEnabledProvider() {
-            return CaptureToken(setId: UUID(), untrackedReasons: [])
+            return CaptureToken(setId: UUID(), untrackedRoots: [])
         }
         var roots: [RootCapture] = []
-        var reasons: [String] = []
+        var untrackedRoots: [String] = []
         for target in Self.dedupe(targets) {
             let capture = prepareRoot(target)
-            if capture.mode == .untracked, let reason = capture.untrackedReason {
-                reasons.append(reason)
+            if capture.mode == .untracked {
+                untrackedRoots.append(target.kind.containerPrefix(agentName: target.rootId))
             }
             roots.append(capture)
         }
@@ -298,7 +304,7 @@ public actor FileChangeJournal {
         persistPending(record)
         // The panel pauses reverts while an agent capture is in flight.
         if origin != .userRevert { notify(sessionId) }
-        return CaptureToken(setId: record.id, untrackedReasons: reasons)
+        return CaptureToken(setId: record.id, untrackedRoots: untrackedRoots)
     }
 
     /// Drop a capture without recording anything (the call never ran).
@@ -378,8 +384,7 @@ public actor FileChangeJournal {
             return capture
         }
         capture.mode = .untracked
-        capture.untrackedReason =
-            "\(target.kind.containerPrefix(agentName: target.rootId)) is too large to snapshot"
+        capture.untrackedReason = CaptureToken.snapshotReason(target.kind.containerPrefix(agentName: target.rootId))
         return capture
     }
 
@@ -660,7 +665,7 @@ public actor FileChangeJournal {
         ensureRecovered()
         let key = Self.jobKey(agentName: agentName, pid: pid)
         guard let id = jobCaptures.removeValue(forKey: key), let record = active[id] else { return }
-        _ = await endCapture(CaptureToken(setId: id, untrackedReasons: []))
+        _ = await endCapture(CaptureToken(setId: id, untrackedRoots: []))
         notify(record.sessionId)
     }
 

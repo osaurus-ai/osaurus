@@ -103,6 +103,17 @@ final class SupportService: ObservableObject {
     /// when it appears.
     var draft = SupportReportDraft()
 
+    /// A kind picked from outside the form (Help ▸ Report a Bug…) that a
+    /// form already on screen has not applied yet. The form clears it.
+    @Published var pendingCategory: SupportCategory?
+
+    /// Starts the report on `category`: in the kept draft for a form that
+    /// appears next, and through `pendingCategory` for one already showing.
+    func preselect(_ category: SupportCategory) {
+        draft.select(category: category)
+        pendingCategory = category
+    }
+
     /// Image bytes already fetched, by attachment id. Attachments never
     /// change, so a hit is always current; the cap keeps a long session
     /// from holding every image it ever showed.

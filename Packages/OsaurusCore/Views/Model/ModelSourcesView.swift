@@ -35,22 +35,9 @@ struct ModelSourcesView: View {
                 DirectoryPickerView()
             }
 
-            SettingsSection(
-                title: "Use Models Already on This Mac",
-                subtitle:
-                    "Choose which other apps' models appear in your catalog. Files are referenced in place and never copied, modified, or deleted.",
-                anchorId: "storage.externalModels"
-            ) {
-                ExternalModelsSettingsView()
-            }
+            ExternalModelsSettingsView()
 
-            SettingsSection(
-                title: "Nearby Macs",
-                subtitle:
-                    "Copy models between Osaurus Macs on the same network instead of downloading them again. Only models you choose are shared, and files are checked before use."
-            ) {
-                NearbyMacsSettingsView()
-            }
+            NearbyMacsSettingsView()
         }
     }
 }
