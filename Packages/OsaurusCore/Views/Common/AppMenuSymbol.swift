@@ -44,6 +44,7 @@ public enum AppMenuSymbol {
     public static let reopenClosedTab = "arrow.uturn.backward"
     public static let automations = "bolt"
     public static let manage = "slider.horizontal.3"
+    public static let debug = "ant"
 
     // Edit ▸ Find
     public static let find = "magnifyingglass"
@@ -101,7 +102,7 @@ public enum AppMenuSymbol {
         about, checkForUpdates, settings, agents, workflows,
         instance, newInstance, renameInstance, resetInstance, deleteInstance, showInFinder,
         developer, resetOnboarding, replayOnboarding, onboardingPace, onboardingScene, announcements, importHistory,
-        newChat, newTab, newWindow, newWindowWithAgent, agent, reopenClosedTab, automations, manage,
+        newChat, newTab, newWindow, newWindowWithAgent, agent, reopenClosedTab, automations, manage, debug,
         find, findNext, findPrevious, searchChats,
         toggleSidebar, toggleContextPanel, back, appearance, appearanceSystem, appearanceLight, appearanceDark,
         theme, themes, zoomIn, zoomOut, actualSize, designInspector,

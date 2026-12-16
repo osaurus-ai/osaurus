@@ -151,7 +151,7 @@ private extension osaurusApp {
                 Menu {
                     PromptLabMenu()
                 } label: {
-                    Text(verbatim: "Debug")
+                    MenuLabel("Debug", AppMenuSymbol.debug)
                 }
             #endif
         }
