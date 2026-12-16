@@ -24,6 +24,7 @@ struct SettingsPermissionRow: View {
     var showsTest: Bool = false
 
     @State private var isTesting = false
+    @State private var isRechecking = false
     @State private var testResult: PermissionProbeResult?
 
     private var isGranted: Bool {
@@ -67,6 +68,15 @@ struct SettingsPermissionRow: View {
                             permissionService.openSystemSettings(for: permission)
                         }
                     } else {
+                        if !permission.isAutomationBased && permission != .location {
+                            SettingsIconButton(
+                                "arrow.clockwise",
+                                isLoading: isRechecking,
+                                help: "Refresh permission status",
+                                size: .compact,
+                                action: recheck
+                            )
+                        }
                         SettingsButton(.primary, "Grant", icon: "hand.raised", size: .compact) {
                             permissionService.requestPermission(permission)
                         }
@@ -111,6 +121,15 @@ struct SettingsPermissionRow: View {
         .padding(.horizontal, theme.catalogLayoutMetric("component.library.52.elements.layout.settingsPermissionRow.testResultView.padding.horizontal", inheriting: theme.space.s12)).padding(.vertical, theme.catalogLayoutMetric("component.library.52.elements.layout.settingsPermissionRow.testResultView.padding.vertical", inheriting: theme.space.s12)).catalogLayoutTarget("component.library.52.elements.layout.settingsPermissionRow.testResultView.padding.horizontal").catalogLayoutTarget("component.library.52.elements.layout.settingsPermissionRow.testResultView.padding.vertical")
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsChrome(.status(kind))
+    }
+
+    private func recheck() {
+        guard !isRechecking else { return }
+        isRechecking = true
+        Task {
+            await permissionService.recheckPermission(permission)
+            isRechecking = false
+        }
     }
 
     private func runTest() {
