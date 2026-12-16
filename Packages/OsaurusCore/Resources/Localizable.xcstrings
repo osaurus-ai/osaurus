@@ -24263,6 +24263,12 @@
             "value" : "Füge Osaurus-Credits hinzu und versuche es dann erneut."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus クレジットを追加してから再試行してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24295,6 +24301,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lade beim Anbieter Guthaben auf und versuche es dann erneut."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダでクレジットを追加してから再試行してください。"
           }
         },
         "ko" : {
@@ -24729,6 +24741,12 @@
             "value" : "Verbinde dich erneut mit dem Remote Agent und versuche es dann erneut."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートエージェントに再接続してから再試行してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24807,6 +24825,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Richte deine Osaurus-Identität ein und versuche es dann erneut."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus Identity を設定してから再試行してください。"
           }
         },
         "ko" : {
@@ -84265,6 +84289,12 @@
             "value" : "Kostenpflichtiger Anbieter"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "課金対象のプロバイダ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -136559,6 +136589,12 @@
             "value" : "Bilder bearbeiten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を編集"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -159673,6 +159709,12 @@
             "value" : "Video wird erstellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を生成中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -160890,6 +160932,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gib dem Workflow einen Namen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフローに名前を付けてください。"
           }
         },
         "ko" : {
@@ -194260,6 +194308,12 @@
             "value" : "Bilder erstellen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -194304,6 +194358,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Videos erstellen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を作成"
           }
         },
         "ko" : {
@@ -194516,6 +194576,12 @@
             "value" : "Erstellt Bilder"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -194560,6 +194626,12 @@
             "value" : "Erstellt Videos"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -194592,6 +194664,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speicher wird freigegeben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリの空きを確保中"
           }
         },
         "ko" : {
@@ -226084,6 +226162,12 @@
             "value" : "Es wurde nichts erstellt."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何も作成されませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -248621,6 +248705,12 @@
             "value" : "1 Schritt geplant:"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1ステップを計画しました:"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -265574,6 +265664,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beim Anbieter in der Warteschlange"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダでキュー待ち中"
           }
         },
         "ko" : {
@@ -285438,6 +285534,12 @@
             "value" : "Chatmodelle werden wiederhergestellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットモデルを復元中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -292287,6 +292389,12 @@
             "value" : "Führe zuerst einmal den ganzen Test aus."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "まずテスト全体を1回実行してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -293695,6 +293803,12 @@
             "value" : "Führt Befehle auf deinem Mac aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macでコマンドを実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -294404,6 +294518,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Läuft auf diesem Mac; nichts verlässt ihn."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacで実行され、データが外部に出ることはありません。"
           }
         },
         "ko" : {
@@ -295935,6 +296055,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox · Führt Befehle aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス · コマンドを実行"
           }
         },
         "ko" : {
@@ -338545,6 +338671,12 @@
             "value" : "Der kostenpflichtige Bildauftrag wurde nicht genehmigt."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "課金対象の画像ジョブは承認されませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -340415,6 +340547,12 @@
             "value" : "Der Entwurf muss auf diesem Mac zuerst eingerichtet werden."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この下書きは、まずこのMacで設定が必要です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -341422,6 +341560,12 @@
             "value" : "Der Bildauftrag wurde ohne Ergebnis beendet."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像ジョブが結果なしで終了しました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -342015,6 +342159,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Medien-Prompt ergab einen leeren Text."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メディアプロンプトのレンダリング結果が空でした。"
           }
         },
         "ko" : {
@@ -343056,6 +343206,12 @@
             "value" : "The owner declined."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーが拒否しました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -343807,6 +343963,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der angebotene Videoauftrag wurde nicht genehmigt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "見積もり済みの動画ジョブは承認されませんでした。"
           }
         },
         "ko" : {
@@ -346999,6 +347161,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The workflow"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフロー"
           }
         },
         "ko" : {
@@ -355305,6 +355473,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Workflow ist nicht mehr installiert."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このワークフローはもうインストールされていません。"
           }
         },
         "ko" : {
@@ -365307,6 +365481,12 @@
             "value" : "Bildmodell wird entladen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像モデルをアンロード中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -368622,6 +368802,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilder hochskalieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像をアップスケール"
           }
         },
         "ko" : {
@@ -375922,6 +376108,12 @@
             "value" : "Warten, bis der Chat fertig ist"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットの終了を待機中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -376348,6 +376540,12 @@
             "value" : "Waiting for the owner to approve"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーの承認を待機中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -376387,6 +376585,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting for the owner to fill in a form"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーのフォーム入力を待機中"
           }
         },
         "ko" : {
