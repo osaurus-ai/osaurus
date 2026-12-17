@@ -23,6 +23,15 @@ public enum RemoteProviderError: LocalizedError {
     case invalidURL
     case timeout
     case connectionFailed(String)
+    /// API-key auth is selected but no key is saved for the provider.
+    case missingAPIKey(providerName: String)
+    /// A key is saved but the Keychain refused to return it (locked, or the
+    /// item belongs to a differently signed build). Retryable.
+    case apiKeyUnavailable(providerName: String)
+    /// A key is saved but produces no sendable auth header.
+    case unsendableAPIKey(providerName: String)
+    /// The provider rejected the credential (HTTP 401).
+    case authenticationFailed(providerName: String, detail: String)
 
     public var errorDescription: String? {
         switch self {
@@ -38,6 +47,25 @@ public enum RemoteProviderError: LocalizedError {
             return "Request timed out"
         case .connectionFailed(let message):
             return "Connection failed: \(message)"
+        case .missingAPIKey(let name):
+            return "No API key is saved for \(name). Re-enter it in Settings → Providers."
+        case .apiKeyUnavailable(let name):
+            return
+                "Couldn't read the saved API key for \(name) from the Keychain. Unlock the Keychain, or re-enter the key in Settings → Providers."
+        case .unsendableAPIKey(let name):
+            return
+                "The saved API key for \(name) contains characters that can't be sent. Re-enter it in Settings → Providers."
+        case .authenticationFailed(let name, let detail):
+            let lead = "Authentication failed for \(name). Check or re-enter the API key in Settings → Providers."
+            return detail.isEmpty ? lead : "\(lead) (\(detail))"
+        }
+    }
+
+    /// True for errors that only a credential change can fix.
+    var requiresCredentialFix: Bool {
+        switch self {
+        case .missingAPIKey, .unsendableAPIKey, .authenticationFailed: return true
+        default: return false
         }
     }
 }
@@ -322,6 +350,9 @@ public final class RemoteProviderManager: ObservableObject {
         oauthTokens: RemoteProviderOAuthTokens? = nil
     ) {
         let wasConnected = providerStates[provider.id]?.isConnected ?? false
+        // A provider waiting on a credential fix reconnects once it's edited,
+        // since "Fix…" (which opens Edit) is the only action its row offers.
+        let awaitedCredentialFix = providerStates[provider.id]?.requiresAuth ?? false
 
         // Disconnect if connected
         if wasConnected {
@@ -337,7 +368,7 @@ public final class RemoteProviderManager: ObservableObject {
         // keychain writes land, and reconnect waits for them so connect()
         // reads the fresh key.
         let providerId = provider.id
-        let shouldReconnect = wasConnected && provider.enabled
+        let shouldReconnect = (wasConnected || awaitedCredentialFix) && provider.enabled
         Keychain.performInBackground {
             var credentialsDurable = true
             if let apiKey = apiKey {
@@ -453,6 +484,18 @@ public final class RemoteProviderManager: ObservableObject {
                 }
             }
 
+            if provider.authType == .apiKey,
+                !Self.hasSendableAPIKeyHeader(
+                    await provider.resolvedHeadersOffMainActor(),
+                    providerType: provider.providerType
+                )
+            {
+                let availability = await RemoteProviderKeychain.runOffCooperativeExecutor {
+                    RemoteProviderKeychain.apiKeyAvailability(for: provider.id)
+                }
+                throw Self.apiKeyConnectError(providerName: provider.name, availability: availability)
+            }
+
             // Fetch models from the provider and merge any manually configured deployment IDs.
             let discoveredModels: [String]
             do {
@@ -502,6 +545,14 @@ public final class RemoteProviderManager: ObservableObject {
                 models = mergedModels
             }
             let resolvedHeaders = await provider.resolvedHeadersOffMainActor()
+            if provider.authType == .apiKey, RemoteProviderService.isOpenRouterProvider(provider) {
+                try await RemoteProviderService.validateOpenRouterKey(
+                    provider: provider,
+                    headers: resolvedHeaders,
+                    timeout: provider.timeout,
+                    transport: testConnectionTransportOverride
+                )
+            }
             let cachedOAuthTokens =
                 (provider.authType == .openAICodexOAuth || provider.authType == .xaiOAuth)
                 ? await provider.getOAuthTokensOffMainActor()
@@ -562,6 +613,7 @@ public final class RemoteProviderManager: ObservableObject {
             state.discoveredModels = []
             mediaModelCatalogs.removeValue(forKey: providerId)
             state.lastFailureWasTransient = Self.isTransientConnectError(error)
+            state.requiresAuth = (error as? RemoteProviderError)?.requiresCredentialFix ?? false
             providerStates[providerId] = state
 
             // Clean up — invalidate URLSession before discarding
@@ -846,6 +898,45 @@ public final class RemoteProviderManager: ObservableObject {
         }
     }
 
+    /// Header that carries the API key for `providerType` (see
+    /// `RemoteProvider.resolvedHeaders`).
+    nonisolated static func apiKeyHeaderName(for providerType: RemoteProviderType) -> String {
+        switch providerType {
+        case .anthropic: return "x-api-key"
+        case .gemini: return "x-goog-api-key"
+        case .azureOpenAI: return "api-key"
+        case .openaiLegacy, .openResponses, .openAICodex, .osaurus, .osaurusRouter: return "Authorization"
+        }
+    }
+
+    /// Whether `headers` carry an auth header that will actually be sent.
+    /// Some providers (OpenRouter) serve `/models` without auth, so a
+    /// successful discovery can't stand in for this check.
+    nonisolated static func hasSendableAPIKeyHeader(
+        _ headers: [String: String],
+        providerType: RemoteProviderType
+    ) -> Bool {
+        let authNames = [apiKeyHeaderName(for: providerType), "Authorization"]
+        return headers.contains { name, value in
+            authNames.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+                && !value.trimmingCharacters(in: .whitespaces).isEmpty
+                && RemoteProviderService.isSafeHeader(name: name, value: value)
+        }
+    }
+
+    /// Why an API-key provider has no sendable auth header, given what the
+    /// Keychain says about its stored key.
+    nonisolated static func apiKeyConnectError(
+        providerName: String,
+        availability: SecretAvailability
+    ) -> RemoteProviderError {
+        switch availability {
+        case .present: return .unsendableAPIKey(providerName: providerName)
+        case .unavailable: return .apiKeyUnavailable(providerName: providerName)
+        case .absent, .corrupt: return .missingAPIKey(providerName: providerName)
+        }
+    }
+
     /// Whether a router connect error is worth retrying. Transient = network
     /// loss / timeout / DNS / TLS and server-side 5xx / rate-limit. Terminal =
     /// identity / auth / other 4xx / config, plus anything unrecognized
@@ -868,6 +959,9 @@ public final class RemoteProviderManager: ObservableObject {
     static func isTransientConnectError(_ error: Error) -> Bool {
         if let urlError = error as? URLError {
             return isTransientURLErrorCode(urlError.code)
+        }
+        if case RemoteProviderError.apiKeyUnavailable = error {
+            return true
         }
         if let routerError = error as? OsaurusRouterAPIError {
             switch routerError {
@@ -948,6 +1042,31 @@ public final class RemoteProviderManager: ObservableObject {
         notifyModelsChanged()
     }
 
+    /// A chat request on an API-key provider came back 401. Every later turn
+    /// would fail the same way, so drop the service and set `requiresAuth`:
+    /// the Providers row then shows "Check your API key" and the picker
+    /// reports sign-in required instead of a connected-looking provider. The
+    /// saved key is kept so the user can correct it in Edit.
+    public func handleAPIKeyAuthFailure(providerId: UUID, message: String) {
+        guard let provider = configuration.provider(id: providerId), provider.authType == .apiKey,
+            providerStates[providerId] != nil
+        else { return }
+        if let service = services.removeValue(forKey: providerId) {
+            Task { await service.invalidateSession() }
+        }
+        var state = providerStates[providerId] ?? RemoteProviderState(providerId: providerId)
+        state.requiresAuth = true
+        state.isConnected = false
+        state.isConnecting = false
+        state.lastError = message
+        state.lastFailureWasTransient = false
+        state.discoveredModels = []
+        providerStates[providerId] = state
+        print("[Osaurus] Remote Provider '\(provider.name)': API key rejected (HTTP 401)")
+        notifyStatusChanged()
+        notifyModelsChanged()
+    }
+
     /// Signs a sign-in session of an OAuth provider in. The primary session
     /// is the provider's own sign-in; any other keeps its tokens in its own
     /// Keychain account and is used by the agents assigned it.
@@ -964,9 +1083,11 @@ public final class RemoteProviderManager: ObservableObject {
         if let sessionId = session.keychainSession {
             RemoteProviderKeychain.saveOAuthTokens(tokens, for: providerId, session: sessionId)
         } else {
-            let wasConnected = providerStates[providerId]?.isConnected ?? false
+            let updateReconnects =
+                (providerStates[providerId]?.isConnected ?? false)
+                || (providerStates[providerId]?.requiresAuth ?? false)
             updateProvider(provider, apiKey: nil, oauthTokens: tokens)
-            if !wasConnected, provider.enabled {
+            if !updateReconnects, provider.enabled {
                 Task { try? await connect(providerId: providerId) }
             }
         }
@@ -1922,6 +2043,7 @@ public final class RemoteProviderManager: ObservableObject {
 
         // Manually add API key to headers for test (since it's not in Keychain)
         var testHeaders = headers
+        let apiKey = apiKey.map(RemoteProviderKeychain.normalizedAPIKey)
         if authType == .apiKey, let apiKey = apiKey, !apiKey.isEmpty {
             switch providerType {
             case .anthropic:
@@ -2058,6 +2180,15 @@ public final class RemoteProviderManager: ObservableObject {
                     throw RemoteProviderServiceError.requestFailedWithDiagnostics(
                         "Invalid /models response: \(ProviderDiagnosticRedactor.safe(error.localizedDescription, maxLength: 240))",
                         diagnostics
+                    )
+                }
+                if authType == .apiKey, RemoteProviderService.isOpenRouterProvider(tempProvider) {
+                    try await RemoteProviderService.validateOpenRouterKey(
+                        provider: tempProvider,
+                        providerName: "OpenRouter",
+                        headers: testHeaders,
+                        timeout: 30,
+                        transport: testConnectionTransportOverride
                     )
                 }
                 // Fireworks: augment with the serverless catalog so the Test

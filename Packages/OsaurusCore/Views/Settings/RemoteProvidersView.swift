@@ -797,11 +797,12 @@ private struct ProviderCardView: View {
         let kind = report.primaryIssueKind
         let banner: (title: String, caption: String, action: InlineBanner.Action)
         if state?.requiresAuth == true || kind == .authentication || kind == .oauthContext {
+            let apiKeyReason = state?.requiresAuth == true ? state?.lastError.flatMap { $0.isEmpty ? nil : $0 } : nil
             banner = (
                 isSignIn ? L("Sign in again") : L("Check your API key"),
                 isSignIn
                     ? L("Your sign-in with \(provider.name) has expired.")
-                    : L("\(provider.name) didn't accept the API key."),
+                    : apiKeyReason ?? L("\(provider.name) didn't accept the API key."),
                 InlineBanner.Action(title: L("Fix…"), handler: onEdit)
             )
         } else if kind == .connection || kind == .proxy || kind == .transport {

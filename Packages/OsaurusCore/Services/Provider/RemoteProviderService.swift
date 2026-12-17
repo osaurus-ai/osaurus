@@ -14,6 +14,7 @@ import os
 /// `log stream --debug --predicate 'subsystem == "ai.osaurus" AND category == "reasoning"'`.
 private let reasoningLogger = Logger(subsystem: "ai.osaurus", category: "reasoning")
 private let wirePairingLogger = Logger(subsystem: "ai.osaurus", category: "wire-pairing")
+private let headerLogger = Logger(subsystem: "ai.osaurus", category: "remote-provider-headers")
 
 /// Errors specific to remote provider operations
 public enum RemoteProviderServiceError: LocalizedError {
@@ -270,6 +271,24 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             config.timeoutIntervalForResource = max(provider.timeout * 2, 600)
         }
         self.session = urlSession ?? GlobalProxySettings.makeSession(base: config)
+    }
+
+    /// Error text for a failed chat request. A 401 on an API-key provider will
+    /// repeat on every turn, so it also moves the provider to the durable
+    /// "Check your API key" state and names the fix. The `HTTP <status>:`
+    /// prefix stays because failure classifiers key on it.
+    nonisolated func chatHTTPErrorMessage(statusCode: Int, detail: String) -> String {
+        guard statusCode == 401, provider.authType == .apiKey else {
+            return "HTTP \(statusCode): \(detail)"
+        }
+        let message =
+            RemoteProviderError.authenticationFailed(providerName: provider.name, detail: detail).errorDescription
+            ?? detail
+        let providerId = provider.id
+        Task { @MainActor in
+            RemoteProviderManager.shared.handleAPIKeyAuthFailure(providerId: providerId, message: message)
+        }
+        return "HTTP \(statusCode): \(message)"
     }
 
     /// Minimum timeout for image generation models (5 minutes).
@@ -662,7 +681,8 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             let errorMessage =
                 OsaurusRelayPresenceSignal.unreachableMessage(statusCode: httpResponse.statusCode, body: data)
                 ?? String(data: data, encoding: .utf8) ?? "Unknown error"
-            throw RemoteProviderServiceError.requestFailed("HTTP \(httpResponse.statusCode): \(errorMessage)")
+            throw RemoteProviderServiceError.requestFailed(
+                chatHTTPErrorMessage(statusCode: httpResponse.statusCode, detail: errorMessage))
         }
         WireTransportProbe.current?.recordCompletion(
             finishReason: Self.oneShotFinishReason(data), outputTokens: Self.oneShotOutputTokens(data))
@@ -903,7 +923,8 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             let errorMessage =
                 OsaurusRelayPresenceSignal.unreachableMessage(statusCode: httpResponse.statusCode, body: data)
                 ?? String(data: data, encoding: .utf8) ?? "Unknown error"
-            throw RemoteProviderServiceError.requestFailed("HTTP \(httpResponse.statusCode): \(errorMessage)")
+            throw RemoteProviderServiceError.requestFailed(
+                chatHTTPErrorMessage(statusCode: httpResponse.statusCode, detail: errorMessage))
         }
 
         let responseProviderType = Self.effectiveRequestProviderType(
@@ -3350,7 +3371,7 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                         }
                         continuation.finish(
                             throwing: RemoteProviderServiceError.requestFailed(
-                                "HTTP \(httpResponse.statusCode): \(errorMessage)"
+                                self.chatHTTPErrorMessage(statusCode: httpResponse.statusCode, detail: errorMessage)
                             )
                         )
                         return
@@ -4196,7 +4217,7 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                     let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
                     continuation.finish(
                         throwing: RemoteProviderServiceError.requestFailed(
-                            "HTTP \(httpResponse.statusCode): \(errorMessage)"
+                            self.chatHTTPErrorMessage(statusCode: httpResponse.statusCode, detail: errorMessage)
                         )
                     )
                     return
@@ -4467,9 +4488,7 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                 headers.merge(Self.opencodeSessionHeaders(sessionId: opencodeSessionId)) { existing, _ in existing }
             }
         }
-        for (key, value) in headers where Self.isSafeHeader(name: key, value: value) {
-            urlRequest.setValue(value, forHTTPHeaderField: key)
-        }
+        Self.applySafeHeaders(headers, to: &urlRequest)
 
         // Canonical (sorted-keys) encoder. Remote prompt-prefix caches
         // (ds4, vLLM, sglang, Anthropic prompt cache, ...) hash the
@@ -7427,9 +7446,7 @@ extension RemoteProviderService {
         } else {
             resolved = await provider.resolvedHeadersOffMainActor()
         }
-        for (key, value) in resolved where isSafeHeader(name: key, value: value) {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
+        applySafeHeaders(resolved, to: &request)
         request.httpBody = MCPAuthFailureProbe.handshakeBody()
         guard
             let (data, response) = try? await GlobalProxySettings.sharedSession().data(for: request),
@@ -7451,9 +7468,7 @@ extension RemoteProviderService {
         request.timeoutInterval = modelDiscoveryTimeout(timeout)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        for (key, value) in headers where isSafeHeader(name: key, value: value) {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
+        applySafeHeaders(headers, to: &request)
 
         return request
     }
@@ -7474,6 +7489,20 @@ extension RemoteProviderService {
             }
         }
         return !hasControl(name) && !hasControl(value)
+    }
+
+    /// Set every safe header on `request`. A dropped auth header otherwise
+    /// surfaces only as an upstream 401, so each drop is logged by name.
+    static func applySafeHeaders(_ headers: [String: String], to request: inout URLRequest) {
+        for (key, value) in headers {
+            guard isSafeHeader(name: key, value: value) else {
+                headerLogger.error(
+                    "Dropped header \(key, privacy: .public): name or value contains control characters"
+                )
+                continue
+            }
+            request.setValue(value, forHTTPHeaderField: key)
+        }
     }
 
     static func modelDiscoveryTimeout(_ timeout: TimeInterval) -> TimeInterval {
@@ -8144,6 +8173,46 @@ extension RemoteProviderService {
         }
 
         return allModels
+    }
+
+    static func isOpenRouterProvider(_ provider: RemoteProvider) -> Bool {
+        provider.host.lowercased().trimmingCharacters(in: .whitespaces) == OpenRouterOAuthService.Attribution.host
+    }
+
+    /// OpenRouter answers `/models` with or without a valid key, so the key is
+    /// checked against `GET /key`, which requires one. Only 401/403 is
+    /// evidence about the key; a transport failure or 5xx is left to the chat
+    /// path rather than blocking the connection.
+    static func validateOpenRouterKey(
+        provider: RemoteProvider,
+        providerName: String? = nil,
+        headers: [String: String],
+        timeout: TimeInterval,
+        transport: (@MainActor (URLRequest) async throws -> (Data, URLResponse))? = nil
+    ) async throws {
+        guard let url = provider.url(for: "/key") else { return }
+        let request = modelDiscoveryRequest(url: url, headers: headers, timeout: timeout)
+        let data: Data
+        let response: URLResponse
+        do {
+            if let transport {
+                (data, response) = try await transport(request)
+            } else {
+                (data, response) = try await GlobalProxySettings.sharedSession().data(for: request)
+            }
+        } catch {
+            return
+        }
+        guard let httpResponse = response as? HTTPURLResponse,
+            httpResponse.statusCode == 401 || httpResponse.statusCode == 403
+        else { return }
+        throw RemoteProviderError.authenticationFailed(
+            providerName: providerName ?? provider.name,
+            detail: ProviderDiagnosticRedactor.safe(
+                extractErrorMessage(from: data, statusCode: httpResponse.statusCode),
+                maxLength: 240
+            )
+        )
     }
 
     static func decodeFireworksCatalogPage(

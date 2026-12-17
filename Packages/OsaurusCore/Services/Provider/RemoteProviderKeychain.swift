@@ -46,18 +46,30 @@ public enum RemoteProviderKeychain {
 
     // MARK: - API Key Management
 
+    /// Strip surrounding whitespace and every control character from a pasted
+    /// key. A key carrying one (a trailing newline from copy-paste is common)
+    /// can't be sent as an HTTP header, so `isSafeHeader` would drop the whole
+    /// auth header and the provider would answer 401.
+    public static func normalizedAPIKey(_ apiKey: String) -> String {
+        let scalars = apiKey.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+        return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Save an API key for a provider ID
     @discardableResult
     public static func saveAPIKey(_ apiKey: String, for providerId: UUID) -> Bool {
-        guard let keyData = apiKey.data(using: .utf8) else { return false }
+        guard let keyData = normalizedAPIKey(apiKey).data(using: .utf8) else { return false }
         if KeychainQueryHelpers.disablesKeychain(for: service) { return false }
         return setData(keyData, account: apiKeyAccount(for: providerId))
     }
 
-    /// Retrieve an API key for a provider ID
+    /// Retrieve an API key for a provider ID. Normalized on read too, so keys
+    /// saved before normalization existed still produce a sendable header.
     public static func getAPIKey(for providerId: UUID) -> String? {
         if KeychainQueryHelpers.disablesKeychain(for: service) { return nil }
-        return getData(account: apiKeyAccount(for: providerId)).flatMap { String(data: $0, encoding: .utf8) }
+        return getData(account: apiKeyAccount(for: providerId))
+            .flatMap { String(data: $0, encoding: .utf8) }
+            .map(normalizedAPIKey)
     }
 
     /// Delete an API key for a provider ID
