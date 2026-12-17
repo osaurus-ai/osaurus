@@ -261,7 +261,7 @@ reaches no other device. Upstream still recommends an external review of the PAK
 
 The upgrade is one-way, so what matters is which devices can still join or sync afterwards.
 
-- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.4 keeps a version 1
+- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.5 keeps a version 1
   account's pairing (`osaurus-pair:2:`) and sync as before, including with Macs on
   0.1.0-beta.11 (Osaurus 1.0.21 and earlier).
 - **Older devices block the upgrade, they aren't cut off by it.** `upgradeBlockers()` lists every
@@ -584,6 +584,20 @@ From osaurus-sync 0.2.0-beta.4:
   error 5)". The fix is Windows-only; on the Mac and iPhone beta.4 behaves as beta.3. API (5),
   protocol (1) and store (8) versions are unchanged, so beta.3 and beta.4 open each other's data
   and sync together.
+
+From osaurus-sync 0.2.0-beta.5:
+
+- **The chat list no longer stays empty after an update whose first open didn't finish.** The
+  first open after the 0.1.0 to 0.2.0 update rebuilds the views from the stored events, which takes
+  tens of seconds on a large database. beta.3 and beta.4 marked the views current before that
+  rebuild committed, so quitting during it, or one conversation failing to rebuild, left the list
+  empty at every later open. Nothing was deleted. The rebuild now commits as it goes and resumes at
+  the next open, a failing conversation no longer hides the others, and a database already left
+  empty lists its chats again after one open, with nothing for the user to do.
+- **Support Report.** The bundle gains a `views` object (counts only, including `last_rebuild`),
+  so a report from an affected Mac says whether its views were rebuilt and why. API (5), protocol
+  (1), store (8) and view (4) versions are unchanged, so beta.3, beta.4 and beta.5 open each
+  other's data and sync together.
 
 ## Recovery phrase
 
