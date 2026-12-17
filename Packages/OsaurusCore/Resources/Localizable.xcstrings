@@ -2035,7 +2035,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "只有管理员设备可以添加新设备。请使用具有管理员权限的 Mac 或 PC 添加。"
+            "value" : "只有管理员设备可以添加新设备。请在设为管理员设备的 Mac 或 PC 上添加。"
           }
         },
         "zh-Hant" : {
@@ -10546,7 +10546,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为了计算额度扣费，Osaurus 仍会记录消息是否已发送及其大小。"
+            "value" : "为了计算额度扣费，Osaurus 仍能看到消息是否已发送及其大小。"
           }
         },
         "zh-Hant" : {
@@ -209378,7 +209378,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你创建访问密钥之前，局域网和中继调用方的访问会受到限制。"
+            "value" : "在你创建访问密钥之前，网络和中继调用方的访问会受到限制。"
           }
         },
         "zh-Hant" : {
@@ -212364,7 +212364,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无账户或设备配置"
+            "value" : "不关联账户，也不建立设备画像"
           }
         },
         "zh-Hant" : {
@@ -318924,7 +318924,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "静音超时"
+            "value" : "静默超时"
           }
         },
         "zh-Hant" : {
