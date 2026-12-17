@@ -53,6 +53,71 @@ public enum MCPAuthFailureProbe {
         )
     }
 
+    /// Follow-up `tools/list` probe body for servers (such as Google Workspace
+    /// MCP) that accept unauthenticated or stale-token `initialize` requests
+    /// with HTTP 200 and only enforce auth on `tools/list`.
+    public static func listToolsBody() -> Data {
+        Data(#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#.utf8)
+    }
+
+    /// Probe an HTTP MCP endpoint for a 401/403 auth challenge.
+    ///
+    /// Tries `initialize` first (1 round trip for servers that gate the
+    /// handshake). If `initialize` succeeds with 2xx, follows up with
+    /// `tools/list` carrying any `Mcp-Session-Id` returned by `initialize` so
+    /// servers that only enforce auth after the handshake (e.g. Google Drive
+    /// MCP) are still classified accurately.
+    public static func probeEndpoint(
+        endpoint: URL,
+        headers: [String: String],
+        timeout: TimeInterval = 10,
+        send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { request in
+            try await GlobalProxySettings.sharedSession().data(for: request)
+        }
+    ) async -> MCPAuthFailureProbeResult? {
+        func makeRequest(body: Data, sessionId: String? = nil) -> URLRequest {
+            var request = URLRequest(url: endpoint)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+            for (key, value) in headers {
+                request.setValue(value, forHTTPHeaderField: key)
+            }
+            if let sessionId, !sessionId.isEmpty {
+                request.setValue(sessionId, forHTTPHeaderField: "Mcp-Session-Id")
+            }
+            request.httpBody = body
+            request.timeoutInterval = timeout
+            return request
+        }
+
+        let initRequest = makeRequest(body: handshakeBody())
+        let sentAuth = initRequest.value(forHTTPHeaderField: "Authorization") != nil
+        guard
+            let (initData, initResponse) = try? await send(initRequest),
+            let initHTTP = initResponse as? HTTPURLResponse
+        else { return nil }
+
+        if let initFailure = evaluate(response: initHTTP, body: initData, sentAuthorization: sentAuth) {
+            return initFailure
+        }
+
+        guard (200 ..< 300).contains(initHTTP.statusCode) else {
+            return nil
+        }
+
+        let sessionId =
+            initHTTP.value(forHTTPHeaderField: "Mcp-Session-Id")
+            ?? initHTTP.value(forHTTPHeaderField: "mcp-session-id")
+        let listRequest = makeRequest(body: listToolsBody(), sessionId: sessionId)
+        guard
+            let (listData, listResponse) = try? await send(listRequest),
+            let listHTTP = listResponse as? HTTPURLResponse
+        else { return nil }
+
+        return evaluate(response: listHTTP, body: listData, sentAuthorization: sentAuth)
+    }
+
     /// Interpret a probe response. Returns `nil` unless the status is 401 or
     /// 403 — anything else is not an auth failure and the caller should fall
     /// back to its generic error handling. Unlike the challenge parser alone,

@@ -152,4 +152,20 @@ struct MCPProviderReliabilityTests {
             )
         )
     }
+
+    @Test @MainActor func oauthRefreshErrorTransienceClassification() {
+        #expect(MCPProviderManager.isTransientOAuthRefreshError(MCPOAuthError.transport("offline")))
+        #expect(MCPProviderManager.isTransientOAuthRefreshError(MCPOAuthError.tokenRequestFailed(503, nil)))
+        #expect(MCPProviderManager.isTransientOAuthRefreshError(MCPOAuthError.tokenRequestFailed(429, nil)))
+        #expect(
+            !MCPProviderManager.isTransientOAuthRefreshError(
+                MCPOAuthError.tokenRequestFailed(400, #"{"error":"invalid_grant"}"#)
+            )
+        )
+        #expect(
+            !MCPProviderManager.isTransientOAuthRefreshError(
+                MCPOAuthError.tokenRequestFailed(401, #"{"error":"invalid_client"}"#)
+            )
+        )
+    }
 }

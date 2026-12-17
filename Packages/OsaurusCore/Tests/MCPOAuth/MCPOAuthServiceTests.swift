@@ -169,11 +169,97 @@ struct MCPOAuthServiceTests {
         #expect(refreshed.accessToken == "AT2")
         // RFC 6749 §6: when the server omits a new refresh_token, keep the old one.
         #expect(refreshed.refreshToken == "RT1")
-        // The form must include grant_type=refresh_token + client_id + resource.
+        // The form must include grant_type=refresh_token + client_id + resource,
+        // and omit `scope` per RFC 6749 §6 so granular-consent grants renew cleanly.
         #expect(capturedForm?["grant_type"] == "refresh_token")
         #expect(capturedForm?["client_id"] == "client_abc")
         #expect(capturedForm?["refresh_token"] == "RT1")
         #expect(capturedForm?["resource"] == "https://mcp.example.com/mcp")
+        #expect(capturedForm?["scope"] == nil)
+    }
+
+    @Test func offlineAccessParametersForGoogleAndDropbox() {
+        let googleAuth = URL(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+        #expect(
+            MCPOAuthService.offlineAccessParameters(
+                for: googleAuth,
+                grantTypesSupported: ["authorization_code", "refresh_token"]
+            ) == ["access_type": "offline", "prompt": "consent"]
+        )
+        #expect(
+            MCPOAuthService.offlineAccessParameters(
+                for: googleAuth,
+                grantTypesSupported: ["authorization_code"]
+            ).isEmpty
+        )
+
+        let dropboxAuth = URL(string: "https://www.dropbox.com/oauth2/authorize")!
+        #expect(
+            MCPOAuthService.offlineAccessParameters(
+                for: dropboxAuth,
+                grantTypesSupported: ["authorization_code", "refresh_token"]
+            ) == ["token_access_type": "offline"]
+        )
+
+        let genericAuth = URL(string: "https://auth.example.com/authorize")!
+        #expect(MCPOAuthService.offlineAccessParameters(for: genericAuth).isEmpty)
+    }
+
+    @Test func authorizationURLIncludesExtraParametersWithoutDuplicatingExistingOnes() {
+        let googleURL = MCPOAuthService.authorizationURL(
+            authorizationEndpoint: URL(string: "https://accounts.google.com/o/oauth2/v2/auth")!,
+            clientId: "google-client",
+            redirectURI: "http://127.0.0.1:33267/callback",
+            codeChallenge: "challenge",
+            state: "state-hex",
+            scopes: ["https://www.googleapis.com/auth/drive"],
+            resource: "https://drivemcp.googleapis.com/mcp/v1",
+            extraParameters: MCPOAuthService.offlineAccessParameters(
+                for: URL(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+            )
+        )
+        let googleItems = URLComponents(url: googleURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let googleParams = Dictionary(uniqueKeysWithValues: googleItems.map { ($0.name, $0.value ?? "") })
+        #expect(googleParams["access_type"] == "offline")
+        #expect(googleParams["prompt"] == "consent")
+        #expect(googleParams["resource"] == "https://drivemcp.googleapis.com/mcp/v1")
+
+        let customEndpoint = URL(string: "https://accounts.google.com/o/oauth2/v2/auth?prompt=select_account")!
+        let customURL = MCPOAuthService.authorizationURL(
+            authorizationEndpoint: customEndpoint,
+            clientId: "google-client",
+            redirectURI: "http://127.0.0.1:33267/callback",
+            codeChallenge: "challenge",
+            state: "state-hex",
+            scopes: [],
+            resource: nil,
+            extraParameters: ["access_type": "offline", "prompt": "consent"]
+        )
+        let customItems = URLComponents(url: customURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let promptItems = customItems.filter { $0.name == "prompt" }
+        #expect(promptItems.count == 1)
+        #expect(promptItems.first?.value == "select_account")
+        #expect(customItems.first { $0.name == "access_type" }?.value == "offline")
+    }
+
+    @Test func parseTokenResponseTreatsEmptyRefreshTokenAsNil() throws {
+        let json = #"{"access_token":"AT","refresh_token":"","expires_in":3600}"#
+        let parsed = try MCPOAuthService.parseTokenResponse(Data(json.utf8))
+        #expect(parsed.accessToken == "AT")
+        #expect(parsed.refreshToken == nil)
+    }
+
+    @Test func manualMetadataPreservesClientSecretBasicFlag() {
+        let serverURL = URL(string: "https://mcp.example.com/mcp")!
+        let config = MCPOAuthConfig(
+            clientId: "cid",
+            issuer: "https://auth.example.com",
+            authorizationEndpoint: "https://auth.example.com/authorize",
+            tokenEndpoint: "https://auth.example.com/token",
+            clientSecretBasic: true
+        )
+        let pair = MCPOAuthService.manualMetadata(from: config, serverURL: serverURL)
+        #expect(MCPOAuthService.usesClientSecretBasic(pair?.1.tokenEndpointAuthMethodsSupported) == true)
     }
 
     @Test func refreshFailsWhenNoRefreshTokenSaved() async {

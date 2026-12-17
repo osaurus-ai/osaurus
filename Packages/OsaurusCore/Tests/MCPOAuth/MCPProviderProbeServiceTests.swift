@@ -197,6 +197,23 @@ struct MCPProviderProbeServiceTests {
         #expect(!augmented.pasteboardText.contains("secret-token"))
     }
 
+    @Test func probeMapsSDKAuthenticationRequiredErrorToAuthRequired() async {
+        let provider = MCPProvider(
+            id: UUID(),
+            name: "Google Drive",
+            url: "https://drivemcp.googleapis.com/mcp/v1",
+            discoveryTimeout: 5,
+            authType: .oauth,
+            transport: .http
+        )
+        let result = await MCPProviderProbeService.probeForTesting(
+            provider: provider,
+            transport: FailingAuthMCPTransport()
+        )
+        #expect(!result.succeeded)
+        #expect(result.reasonCode == .authRequired)
+    }
+
     private func row(_ id: String, in report: ProviderDiagnosticReport) -> ProviderDiagnosticRow {
         guard let found = report.rows.first(where: { $0.id == id }) else {
             Issue.record("Missing diagnostics row \(id)")
@@ -285,5 +302,35 @@ private actor FakeMCPTransport: MCP.Transport {
             "result": result,
         ]
         return try! JSONSerialization.data(withJSONObject: response)
+    }
+}
+
+private actor FailingAuthMCPTransport: MCP.Transport {
+    nonisolated let logger = Logger(
+        label: "osaurus.tests.failing-auth-mcp-transport",
+        factory: { _ in SwiftLogNoOpLogHandler() }
+    )
+
+    private let stream: AsyncThrowingStream<Data, Error>
+    private let continuation: AsyncThrowingStream<Data, Error>.Continuation
+
+    init() {
+        var continuation: AsyncThrowingStream<Data, Error>.Continuation!
+        self.stream = AsyncThrowingStream { continuation = $0 }
+        self.continuation = continuation
+    }
+
+    func connect() async throws {
+        throw MCPError.internalError("Authentication required")
+    }
+
+    func disconnect() async {
+        continuation.finish()
+    }
+
+    func send(_ data: Data) async throws {}
+
+    func receive() -> AsyncThrowingStream<Data, Error> {
+        stream
     }
 }

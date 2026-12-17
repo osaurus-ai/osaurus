@@ -204,6 +204,140 @@ enum MCPProviderProbeRedactor {
 }
 
 public enum MCPProviderProbeService {
+    /// Probe an HTTP MCP provider, proactively refreshing expired OAuth tokens
+    /// (and retrying once on a 401 when a refresh token is available) so Test /
+    /// Probe exercises the same OAuth lifecycle as `MCPProviderManager.connect`.
+    public static func probeHTTPProvider(
+        _ provider: MCPProvider,
+        bearerTokenOverride: String? = nil,
+        headersOverride: [String: String]? = nil
+    ) async -> MCPProviderProbeResult {
+        let headers = headersOverride ?? provider.resolvedHeaders()
+        switch provider.authType {
+        case .none:
+            return await probeHTTP(
+                providerId: provider.id,
+                name: provider.name,
+                url: provider.url,
+                token: nil,
+                headers: headers,
+                streamingEnabled: provider.streamingEnabled,
+                discoveryTimeout: provider.discoveryTimeout,
+                authType: .none
+            )
+        case .bearerToken:
+            let token = bearerTokenOverride ?? provider.resolvedBearerToken()
+            return await probeHTTP(
+                providerId: provider.id,
+                name: provider.name,
+                url: provider.url,
+                token: token,
+                headers: headers,
+                streamingEnabled: provider.streamingEnabled,
+                discoveryTimeout: provider.discoveryTimeout,
+                authType: .bearerToken
+            )
+        case .oauth:
+            let startedAt = Date()
+            let stored = MCPProviderKeychain.getOAuthTokens(for: provider.id)
+            var activeTokens = stored
+            var attemptedRefresh = false
+
+            if let tokens = stored, tokens.isExpired {
+                guard let rt = tokens.refreshToken, !rt.isEmpty else {
+                    return failure(
+                        provider: provider,
+                        startedAt: startedAt,
+                        stage: .connect,
+                        reasonCode: .authRequired,
+                        message: "Session expired — please sign in again",
+                        action: L("Sign in or save a token, then test again.")
+                    )
+                }
+                attemptedRefresh = true
+                do {
+                    activeTokens = try await MCPOAuthService.refresh(
+                        provider: provider,
+                        tokens: tokens,
+                        persist: true
+                    )
+                } catch {
+                    let isAuth = MCPOAuthService.isPermanentAuthFailure(error)
+                        || isHTTPAuthStatus(error)
+                    return failure(
+                        provider: provider,
+                        startedAt: startedAt,
+                        stage: .connect,
+                        reasonCode: isAuth ? .authRequired : .connectionFailed,
+                        message: "Could not refresh OAuth tokens: \(error.localizedDescription)",
+                        action: isAuth
+                            ? L("Sign in or save a token, then test again.")
+                            : L("Copy the probe result and check the provider logs.")
+                    )
+                }
+            }
+
+            let initial = await probeHTTP(
+                providerId: provider.id,
+                name: provider.name,
+                url: provider.url,
+                token: activeTokens?.accessToken,
+                headers: headers,
+                streamingEnabled: provider.streamingEnabled,
+                discoveryTimeout: provider.discoveryTimeout,
+                authType: .oauth
+            )
+            if !initial.succeeded,
+                initial.reasonCode == .authRequired,
+                !attemptedRefresh,
+                let tokens = activeTokens,
+                let rt = tokens.refreshToken, !rt.isEmpty
+            {
+                do {
+                    let refreshed = try await MCPOAuthService.refresh(
+                        provider: provider,
+                        tokens: tokens,
+                        persist: true
+                    )
+                    return await probeHTTP(
+                        providerId: provider.id,
+                        name: provider.name,
+                        url: provider.url,
+                        token: refreshed.accessToken,
+                        headers: headers,
+                        streamingEnabled: provider.streamingEnabled,
+                        discoveryTimeout: provider.discoveryTimeout,
+                        authType: .oauth
+                    )
+                } catch {
+                    let isAuth = MCPOAuthService.isPermanentAuthFailure(error)
+                        || isHTTPAuthStatus(error)
+                    return failure(
+                        provider: provider,
+                        startedAt: startedAt,
+                        stage: .connect,
+                        reasonCode: isAuth ? .authRequired : .connectionFailed,
+                        message: "Could not refresh OAuth tokens: \(error.localizedDescription)",
+                        action: isAuth
+                            ? L("Sign in or save a token, then test again.")
+                            : L("Copy the probe result and check the provider logs.")
+                    )
+                }
+            }
+            return initial
+        }
+    }
+
+    private static func isHTTPAuthStatus(_ error: Error) -> Bool {
+        if case MCPOAuthError.tokenRequestFailed(let code, _) = error {
+            return code == 400 || code == 401 || code == 403
+        }
+        if case MCPOAuthError.tokenError = error {
+            return true
+        }
+        return false
+    }
+
     public static func probeHTTP(
         providerId: UUID,
         name: String,
@@ -211,15 +345,17 @@ public enum MCPProviderProbeService {
         token: String?,
         headers: [String: String],
         streamingEnabled: Bool,
-        discoveryTimeout: TimeInterval
+        discoveryTimeout: TimeInterval,
+        authType: MCPProviderAuthType? = nil
     ) async -> MCPProviderProbeResult {
+        let resolvedAuthType = authType ?? (token?.isEmpty == false ? .bearerToken : .none)
         let provider = MCPProvider(
             id: providerId,
             name: name.isEmpty ? L("HTTP MCP probe") : name,
             url: url,
             streamingEnabled: streamingEnabled,
             discoveryTimeout: discoveryTimeout,
-            authType: token?.isEmpty == false ? .bearerToken : .none,
+            authType: resolvedAuthType,
             transport: .http
         )
         let startedAt = Date()
@@ -276,32 +412,26 @@ public enum MCPProviderProbeService {
         headers: [String: String],
         startedAt: Date
     ) async -> MCPProviderProbeResult? {
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-        for (key, value) in headers {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        request.httpBody = MCPAuthFailureProbe.handshakeBody()
-        request.timeoutInterval = 10
-
         guard
-            let (data, response) = try? await GlobalProxySettings.sharedSession().data(for: request),
-            let http = response as? HTTPURLResponse,
-            let probe = MCPAuthFailureProbe.evaluate(
-                response: http,
-                body: data,
-                sentAuthorization: request.value(forHTTPHeaderField: "Authorization") != nil
+            let probe = await MCPAuthFailureProbe.probeEndpoint(
+                endpoint: endpoint,
+                headers: headers
             )
         else { return nil }
 
-        let action =
-            probe.sentAuthorization
-            ? L(
-                "Check that the token is valid for this server (plan/scope) and pasted without a Bearer prefix or extra whitespace."
-            )
-            : L("Save an API token or sign in, then test again.")
+        let action: String =
+            switch provider.authType {
+            case .oauth:
+                L("Sign in or save a token, then test again.")
+            case .bearerToken:
+                probe.sentAuthorization
+                    ? L(
+                        "Check that the token is valid for this server (plan/scope) and pasted without a Bearer prefix or extra whitespace."
+                    )
+                    : L("Save an API token or sign in, then test again.")
+            case .none:
+                L("Save an API token or sign in, then test again.")
+            }
         return failure(
             provider: provider,
             startedAt: startedAt,
@@ -525,6 +655,7 @@ public enum MCPProviderProbeService {
 
         let looksLikeAuthFailure =
             message.localizedCaseInsensitiveContains("unauthorized")
+            || message.localizedCaseInsensitiveContains("authentication required")
             || message.localizedCaseInsensitiveContains("forbidden")
             || message.contains("401")
             || message.contains("403")

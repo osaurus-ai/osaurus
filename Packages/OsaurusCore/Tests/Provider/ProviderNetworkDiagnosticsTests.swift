@@ -228,6 +228,29 @@ struct ProviderNetworkDiagnosticsTests {
         #expect(row("auth", in: report).severity == .ok)
     }
 
+    @Test func mcpOAuthReportShowsSignInRequiredWhenRequiresAuthEvenIfTokensExist() {
+        let provider = MCPProvider(
+            name: "Google Drive",
+            url: "https://drivemcp.googleapis.com/mcp/v1",
+            authType: .oauth,
+            transport: .http
+        )
+        var state = MCPProviderState(providerId: provider.id)
+        state.requiresAuth = true
+        state.lastError = "Session expired — please sign in again."
+
+        let report = ProviderNetworkDiagnostics.mcpProviderReport(
+            provider: provider,
+            state: state,
+            proxy: .disabled,
+            bearerTokenPresent: false,
+            oauthTokensPresent: true
+        )
+
+        #expect(row("auth", in: report).severity == .blocked)
+        #expect(row("auth", in: report).value == L("OAuth sign-in required"))
+    }
+
     private func row(_ id: String, in report: ProviderDiagnosticReport) -> ProviderDiagnosticRow {
         guard let found = report.rows.first(where: { $0.id == id }) else {
             Issue.record("Missing diagnostics row \(id)")

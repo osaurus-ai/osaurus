@@ -400,52 +400,93 @@ public final class MCPProviderManager: ObservableObject {
                 }
                 throw CancellationError()
             }
-            // Stdio transports talk to a local subprocess, not an HTTP server,
-            // so there's no 401 to probe — the error is either a spawn
-            // failure or a protocol mismatch.
-            let authFailure: MCPAuthFailureProbeResult? =
-                provider.transport == .http
-                ? await probeAuthFailure(for: provider)
-                : nil
+            var thrownError: Error = error
+            if let preflight = error as? OAuthTokenPreflightError {
+                // OAuth token preflight failed before any MCP request was sent.
+                // Do not re-probe or re-attempt refresh here (doing so would
+                // retry a revoked refresh token or mask the real OAuth error).
+                switch preflight {
+                case .signInRequired:
+                    state.requiresAuth = true
+                    state.lastError = "Sign in required"
+                    state.lastFailureWasTransient = false
+                    thrownError = MCPProviderError.connectionFailed("Sign in required")
+                case .missingRefreshToken:
+                    state.requiresAuth = true
+                    state.lastError = "Session expired — please sign in again."
+                    state.lastFailureWasTransient = false
+                    thrownError = MCPProviderError.connectionFailed("Session expired — please sign in again")
+                case .refreshFailed(let underlying, let permanent):
+                    state.requiresAuth = permanent
+                    state.lastError =
+                        permanent
+                        ? "Session expired — please sign in again."
+                        : "Could not refresh OAuth tokens: \(underlying.localizedDescription)"
+                    state.lastFailureWasTransient = !permanent && Self.isTransientOAuthRefreshError(underlying)
+                    thrownError = MCPProviderError.connectionFailed(
+                        "Could not refresh OAuth tokens: \(underlying.localizedDescription)"
+                    )
+                }
+            } else {
+                // Stdio transports talk to a local subprocess, not an HTTP server,
+                // so there's no 401 to probe — the error is either a spawn
+                // failure or a protocol mismatch.
+                let authFailure: MCPAuthFailureProbeResult? =
+                    provider.transport == .http
+                    ? await probeAuthFailure(for: provider)
+                    : nil
 
-            if let authFailure {
-                // Try one refresh+retry for OAuth providers when we already have tokens.
-                // Off the main actor: the Keychain read blocks on securityd XPC + decrypt.
-                let session = MCPCredentials.signInSession(provider, agentId: provider.credentialAgentId)?
-                    .keychainSession
-                if allowOAuthRetry,
-                    provider.authType == .oauth,
-                    let tokens = await Task.detached(
-                        priority: .userInitiated,
-                        operation: { MCPProviderKeychain.getOAuthTokens(for: providerId, session: session) }
-                    ).value,
-                    tokens.refreshToken?.isEmpty == false
-                {
-                    do {
-                        _ = try await MCPOAuthService.refresh(provider: provider, tokens: tokens, session: session)
-                        // Re-enter without retry budget so we can't loop.
-                        try await performConnect(provider: provider, allowOAuthRetry: false)
-                        return
-                    } catch {
-                        if MCPOAuthService.isPermanentAuthFailure(error) {
-                            if let session {
-                                MCPProviderKeychain.deleteOAuthTokens(for: providerId, session: session)
-                            } else {
-                                handlePermanentOAuthFailure(providerId: providerId)
+                if let authFailure {
+                    // Try one refresh+retry for OAuth providers when we already have tokens.
+                    // Off the main actor: the Keychain read blocks on securityd XPC + decrypt.
+                    let session = MCPCredentials.signInSession(provider, agentId: provider.credentialAgentId)?
+                        .keychainSession
+                    if allowOAuthRetry,
+                        provider.authType == .oauth,
+                        let tokens = await Task.detached(
+                            priority: .userInitiated,
+                            operation: { MCPProviderKeychain.getOAuthTokens(for: providerId, session: session) }
+                        ).value,
+                        tokens.refreshToken?.isEmpty == false
+                    {
+                        do {
+                            _ = try await MCPOAuthService.refresh(provider: provider, tokens: tokens, session: session)
+                            // Re-enter without retry budget so we can't loop.
+                            try await performConnect(provider: provider, allowOAuthRetry: false)
+                            return
+                        } catch {
+                            let safeDetail = MCPProviderProbeRedactor.safeDiagnosticFragment(
+                                error.localizedDescription
+                            )
+                            print(
+                                "[Osaurus] MCP Provider '\(provider.name)': OAuth retry refresh failed - \(safeDetail)"
+                            )
+                            if MCPOAuthService.isPermanentAuthFailure(error) {
+                                if let session {
+                                    MCPProviderKeychain.deleteOAuthTokens(for: providerId, session: session)
+                                } else {
+                                    handlePermanentOAuthFailure(providerId: providerId)
+                                }
                             }
+                            // Fall through and surface the original auth challenge.
                         }
-                        // Fall through and surface the original auth challenge.
                     }
+
+                    state.requiresAuth = true
+                    state.resourceMetadataURL = authFailure.challenge?.resourceMetadataURL
+                    state.lastError = MCPAuthFailureProbe.failureDescription(
+                        authType: provider.authType,
+                        probe: authFailure
+                    )
+                } else {
+                    state.lastError = error.localizedDescription
                 }
 
-                state.requiresAuth = true
-                state.resourceMetadataURL = authFailure.challenge?.resourceMetadataURL
-                state.lastError = MCPAuthFailureProbe.failureDescription(
-                    authType: provider.authType,
-                    probe: authFailure
-                )
-            } else {
-                state.lastError = error.localizedDescription
+                // An auth challenge is terminal (requires sign-in); everything
+                // else is classified so the launch/network/wake/activation
+                // recovery paths know whether a retry can help.
+                state.lastFailureWasTransient =
+                    authFailure == nil && Self.isTransientConnectError(error)
             }
 
             state.isConnecting = false
@@ -453,11 +494,6 @@ public final class MCPProviderManager: ObservableObject {
             state.discoveredToolCount = 0
             state.discoveredToolNames = []
             state.discoveredToolSummaries = []
-            // An auth challenge is terminal (requires sign-in); everything
-            // else is classified so the launch/network/wake/activation
-            // recovery paths know whether a retry can help.
-            state.lastFailureWasTransient =
-                authFailure == nil && Self.isTransientConnectError(error)
             providerStates[providerId] = state
 
             // Unregister any tools that were registered before the failure.
@@ -484,9 +520,9 @@ public final class MCPProviderManager: ObservableObject {
             // though the MCP handshake failed — make sure we don't leak them.
             stopStdioRunners(for: providerId)
 
-            print("[Osaurus] MCP Provider '\(provider.name)': Connection failed - \(error)")
+            print("[Osaurus] MCP Provider '\(provider.name)': Connection failed - \(thrownError)")
             notifyStatusChanged()
-            throw error
+            throw thrownError
         }
     }
 
@@ -645,6 +681,16 @@ public final class MCPProviderManager: ObservableObject {
             return true
         }
         return false
+    }
+
+    static func isTransientOAuthRefreshError(_ error: Error) -> Bool {
+        if case MCPOAuthError.transport = error {
+            return true
+        }
+        if case MCPOAuthError.tokenRequestFailed(let code, _) = error {
+            return code == 408 || code == 429 || (500 ... 599).contains(code)
+        }
+        return isTransientConnectError(error)
     }
 
     // MARK: - Transient-failure recovery
@@ -1025,7 +1071,12 @@ public final class MCPProviderManager: ObservableObject {
     private func connectVariant(_ provider: MCPProvider, key: VariantKey, fingerprint: String) async throws
         -> MCP.Client
     {
-        let transport = try await createTransport(for: provider)
+        let transport: any MCP.Transport
+        do {
+            transport = try await createTransport(for: provider)
+        } catch let preflight as OAuthTokenPreflightError {
+            throw MCPProviderError.connectionFailed(preflight.localizedDescription)
+        }
         let client = MCP.Client(
             name: "Osaurus",
             version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0",
@@ -1712,6 +1763,23 @@ public final class MCPProviderManager: ObservableObject {
         )
     }
 
+    private enum OAuthTokenPreflightError: LocalizedError {
+        case signInRequired
+        case missingRefreshToken
+        case refreshFailed(underlying: Error, permanent: Bool)
+
+        var errorDescription: String? {
+            switch self {
+            case .signInRequired:
+                return "Sign in required"
+            case .missingRefreshToken:
+                return "Session expired — please sign in again"
+            case .refreshFailed(let underlying, _):
+                return "Could not refresh OAuth tokens: \(underlying.localizedDescription)"
+            }
+        }
+    }
+
     /// Refresh OAuth tokens proactively if they are at-or-near expiry.
     /// `session` is the Keychain session: nil for the primary sign-in.
     private func ensureFreshOAuthTokens(for provider: MCPProvider, session: UUID? = nil) async throws
@@ -1723,18 +1791,19 @@ public final class MCPProviderManager: ObservableObject {
             MCPProviderKeychain.getOAuthTokens(for: providerId, session: session)
         }.value
         guard let tokens = stored else {
-            throw MCPProviderError.connectionFailed("Sign in required")
+            throw OAuthTokenPreflightError.signInRequired
         }
         guard tokens.isExpired else { return tokens }
 
         // Skip refresh attempts when we know we have no refresh token to spend.
         guard let rt = tokens.refreshToken, !rt.isEmpty else {
-            throw MCPProviderError.connectionFailed("Session expired — please sign in again")
+            throw OAuthTokenPreflightError.missingRefreshToken
         }
         do {
             return try await MCPOAuthService.refresh(provider: provider, tokens: tokens, session: session)
         } catch {
-            if MCPOAuthService.isPermanentAuthFailure(error) {
+            let permanent = MCPOAuthService.isPermanentAuthFailure(error)
+            if permanent {
                 if let session {
                     // Another session's sign-in ended; the shared client is fine.
                     MCPProviderKeychain.deleteOAuthTokens(for: provider.id, session: session)
@@ -1742,9 +1811,7 @@ public final class MCPProviderManager: ObservableObject {
                     handlePermanentOAuthFailure(providerId: provider.id)
                 }
             }
-            throw MCPProviderError.connectionFailed(
-                "Could not refresh OAuth tokens: \(error.localizedDescription)"
-            )
+            throw OAuthTokenPreflightError.refreshFailed(underlying: error, permanent: permanent)
         }
     }
 
@@ -1880,46 +1947,24 @@ public final class MCPProviderManager: ObservableObject {
     private nonisolated func probeAuthFailure(for provider: MCPProvider) async -> MCPAuthFailureProbeResult? {
         guard let endpoint = URL(string: provider.url) else { return nil }
 
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         // Use any saved auth so we can distinguish "wrong/expired token" 401 from
         // "no token at all" 401 (the WWW-Authenticate header is the same either way,
         // but sending the existing token avoids tripping rate-limits on the empty path).
-        for (key, value) in provider.resolvedHeaders() {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
+        var headers = provider.resolvedHeaders()
         switch provider.authType {
         case .oauth:
             let session = MCPCredentials.signInSession(provider, agentId: provider.credentialAgentId)
             if let tokens = MCPProviderKeychain.getOAuthTokens(for: provider.id, session: session?.keychainSession) {
-                request.setValue("Bearer \(tokens.accessToken)", forHTTPHeaderField: "Authorization")
+                headers["Authorization"] = "Bearer \(tokens.accessToken)"
             }
         case .bearerToken:
             if let token = provider.resolvedBearerToken(), !token.isEmpty {
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                headers["Authorization"] = "Bearer \(token)"
             }
         case .none:
             break
         }
-        // A spec-complete initialize payload: some servers validate the
-        // request shape before auth, and a params-less shorthand would turn
-        // an auth failure into a protocol error.
-        request.httpBody = MCPAuthFailureProbe.handshakeBody()
-        request.timeoutInterval = 10
-
-        do {
-            let (data, response) = try await GlobalProxySettings.sharedSession().data(for: request)
-            guard let http = response as? HTTPURLResponse else { return nil }
-            return MCPAuthFailureProbe.evaluate(
-                response: http,
-                body: data,
-                sentAuthorization: request.value(forHTTPHeaderField: "Authorization") != nil
-            )
-        } catch {
-            return nil
-        }
+        return await MCPAuthFailureProbe.probeEndpoint(endpoint: endpoint, headers: headers)
     }
 
     private func discoverTools(for providerId: UUID, client: MCP.Client, provider: MCPProvider) async throws {

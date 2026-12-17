@@ -246,7 +246,11 @@ public enum MCPOAuthService {
             codeChallenge: pkce.challenge,
             state: state,
             scopes: scopes,
-            resource: canonical
+            resource: canonical,
+            extraParameters: offlineAccessParameters(
+                for: authorizeURL,
+                grantTypesSupported: asm.grantTypesSupported
+            )
         )
 
         guard await NSWorkspace.shared.openAsync(url) else {
@@ -310,6 +314,11 @@ public enum MCPOAuthService {
             // user out on next launch.
             NSLog("MCPOAuthService: failed to persist OAuth tokens to Keychain after sign-in")
         }
+        print(
+            "[Osaurus] MCPOAuthService: sign-in succeeded for '\(provider.name)' "
+                + "(hasRefreshToken=\(tokens.refreshToken?.isEmpty == false), "
+                + "expiresIn=\(Int(tokens.expiresAt.timeIntervalSinceNow))s)"
+        )
         return MCPOAuthSignInResult(config: config, tokens: tokens)
     }
 
@@ -372,14 +381,26 @@ public enum MCPOAuthService {
         if let resource = oauth.resource, !resource.isEmpty {
             form["resource"] = resource
         }
-        if !oauth.scopes.isEmpty {
-            form["scope"] = oauth.scopes.joined(separator: " ")
-        }
+        // RFC 6749 §6: omit `scope` on `grant_type=refresh_token` so the server
+        // renews the exact scopes originally granted. Sending requested
+        // `oauth.scopes` fails with `invalid_scope` when the user approved a
+        // subset via granular consent (e.g. Google Workspace).
 
-        let raw = try await postTokenRequest(url: tokenURL, form: form, basicCredentials: basicCredentials)
-        // Refresh-token rotation: some servers (Notion) return a new RT, some don't.
-        // Fall back to the existing one when omitted.
-        let newRefresh = raw.refreshToken ?? refreshToken
+        let raw: ParsedTokenResponse
+        do {
+            raw = try await postTokenRequest(url: tokenURL, form: form, basicCredentials: basicCredentials)
+        } catch {
+            let safeDetail = MCPProviderProbeRedactor.safeDiagnosticFragment(error.localizedDescription)
+            print(
+                "[Osaurus] MCPOAuthService: token refresh failed for '\(provider.name)' "
+                    + "(\(tokenURL.host ?? "unknown"), permanent=\(isPermanentAuthFailure(error))): \(safeDetail)"
+            )
+            throw error
+        }
+        // Refresh-token rotation: some servers (Notion) return a new RT, some (Google) don't.
+        // Fall back to the existing one when omitted or empty.
+        let rotatedRefresh = raw.refreshToken.flatMap { $0.isEmpty ? nil : $0 }
+        let newRefresh = rotatedRefresh ?? refreshToken
         let refreshed = MCPOAuthTokens(
             accessToken: raw.accessToken,
             refreshToken: newRefresh,
@@ -392,6 +413,11 @@ public enum MCPOAuthService {
             // relaunch durability (and rotated refresh tokens may be lost).
             NSLog("MCPOAuthService: failed to persist refreshed OAuth tokens to Keychain")
         }
+        print(
+            "[Osaurus] MCPOAuthService: token refresh succeeded for '\(provider.name)' "
+                + "(\(tokenURL.host ?? "unknown"), rotatedRefreshToken=\(rotatedRefresh != nil), "
+                + "expiresIn=\(Int(refreshed.expiresAt.timeIntervalSinceNow))s)"
+        )
         return refreshed
     }
 
@@ -409,6 +435,39 @@ public enum MCPOAuthService {
 
     // MARK: - Internal helpers (also used by tests)
 
+    /// Vendor-specific authorization query parameters required so the
+    /// authorization server issues a `refresh_token`.
+    ///
+    /// Standard OIDC servers use the `offline_access` scope, which Google
+    /// rejects and Dropbox ignores:
+    /// - Google (`accounts.google.com`) defaults Web application clients to
+    ///   `access_type=online` (no refresh token at all) and omits
+    ///   `refresh_token` on subsequent sign-ins when the user's Google account
+    ///   already lists the app unless `prompt=consent` is also sent.
+    /// - Dropbox (`www.dropbox.com`) issues short-lived access tokens without a
+    ///   refresh token unless `token_access_type=offline` is sent.
+    public static func offlineAccessParameters(
+        for authorizationEndpoint: URL,
+        grantTypesSupported: [String]? = nil
+    ) -> [String: String] {
+        if let grants = grantTypesSupported, !grants.contains("refresh_token") {
+            return [:]
+        }
+        switch authorizationEndpoint.host?.lowercased() {
+        case "accounts.google.com":
+            return [
+                "access_type": "offline",
+                "prompt": "consent",
+            ]
+        case "www.dropbox.com", "dropbox.com":
+            return [
+                "token_access_type": "offline",
+            ]
+        default:
+            return [:]
+        }
+    }
+
     /// Build the authorize URL with the full required parameter set.
     public static func authorizationURL(
         authorizationEndpoint: URL,
@@ -417,22 +476,33 @@ public enum MCPOAuthService {
         codeChallenge: String,
         state: String,
         scopes: [String],
-        resource: String?
+        resource: String?,
+        extraParameters: [String: String] = [:]
     ) -> URL {
         var components = URLComponents(url: authorizationEndpoint, resolvingAgainstBaseURL: false)!
-        var items: [URLQueryItem] = [
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "client_id", value: clientId),
-            URLQueryItem(name: "redirect_uri", value: redirectURI),
-            URLQueryItem(name: "code_challenge", value: codeChallenge),
-            URLQueryItem(name: "code_challenge_method", value: "S256"),
-            URLQueryItem(name: "state", value: state),
-        ]
+        var items: [URLQueryItem] = components.queryItems ?? []
+        var existingNames = Set(items.map(\.name))
+
+        func appendIfMissing(_ name: String, value: String) {
+            guard !existingNames.contains(name) else { return }
+            items.append(URLQueryItem(name: name, value: value))
+            existingNames.insert(name)
+        }
+
+        appendIfMissing("response_type", value: "code")
+        appendIfMissing("client_id", value: clientId)
+        appendIfMissing("redirect_uri", value: redirectURI)
+        appendIfMissing("code_challenge", value: codeChallenge)
+        appendIfMissing("code_challenge_method", value: "S256")
+        appendIfMissing("state", value: state)
         if !scopes.isEmpty {
-            items.append(URLQueryItem(name: "scope", value: scopes.joined(separator: " ")))
+            appendIfMissing("scope", value: scopes.joined(separator: " "))
         }
         if let resource, !resource.isEmpty {
-            items.append(URLQueryItem(name: "resource", value: resource))
+            appendIfMissing("resource", value: resource)
+        }
+        for (name, value) in extraParameters.sorted(by: { $0.key < $1.key }) {
+            appendIfMissing(name, value: value)
         }
         components.queryItems = items
         return components.url!
@@ -470,7 +540,7 @@ public enum MCPOAuthService {
             scopesSupported: oauth.scopes.isEmpty ? nil : oauth.scopes,
             codeChallengeMethodsSupported: ["S256"],
             grantTypesSupported: ["authorization_code", "refresh_token"],
-            tokenEndpointAuthMethodsSupported: ["none"]
+            tokenEndpointAuthMethodsSupported: oauth.clientSecretBasic == true ? ["client_secret_basic"] : ["none"]
         )
         return (prm, asm)
     }
@@ -660,7 +730,7 @@ public enum MCPOAuthService {
         // `expires_in` is RECOMMENDED but not REQUIRED by RFC 6749. Default to 1h
         // when absent so we still refresh proactively rather than waiting for 401.
         let statedExpiry = dict["expires_in"] as? TimeInterval
-        let refreshToken = dict["refresh_token"] as? String
+        let refreshToken = (dict["refresh_token"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         let scope = dict["scope"] as? String
         return ParsedTokenResponse(
             accessToken: accessToken,
