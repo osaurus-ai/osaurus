@@ -89,6 +89,34 @@ where nothing outside `docs/` changed since the last nightly.
   length or signature disagrees with the build, or that is older than the
   live feed.
 
+## DMG artwork
+
+Every DMG (light, full and nightly) is built by
+`scripts/build/create_dmgs.sh`, which styles the install window with
+`assets/dmg-bg.tiff`. That TIFF holds a 1x and a 2x image and is rendered by
+`scripts/design-handoff/build-dmg-background.swift` from the onboarding night
+plate and the wordmark:
+
+```bash
+swift scripts/design-handoff/build-dmg-background.swift --preview /tmp/dmg-bg@2x.png
+```
+
+The output is deterministic, so commit the TIFF whenever the script changes.
+The window size and icon positions in `create_dmgs.sh` must match the layout
+constants at the top of the script.
+
+To see the real window without a Developer ID, build an unsigned preview from
+any built app in a scratch directory, then open it:
+
+```bash
+cd "$(mktemp -d)" && VERSION=preview DMG_SKIP_SIGN=1 \
+  APP_PATH=/Applications/Osaurus.app bash <repo>/scripts/build/create_dmgs.sh
+open build_output/Osaurus-preview.dmg
+```
+
+If Finder scripting fails three times, `create_dmgs.sh` ships a plain DMG
+with no background and marks the run with a warning annotation.
+
 ## Never
 
 - Never tag a 0.x version on 1.x code or a 1.x version on Classic code. A 0.x
