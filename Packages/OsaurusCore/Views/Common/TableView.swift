@@ -100,6 +100,7 @@ private struct TableCell: View {
         guard var attributed = try? AttributedString(markdown: text, options: options) else {
             var plain = AttributedString(text)
             plain.foregroundColor = theme.text.primary
+            BareURLLinker.apply(to: &plain)
             return Text(plain)
         }
 
@@ -107,6 +108,7 @@ private struct TableCell: View {
         let monoFont = theme.textStyle(.code)
 
         attributed.foregroundColor = theme.text.primary
+        BareURLLinker.apply(to: &attributed)
 
         // Style inline code runs
         for run in attributed.runs {

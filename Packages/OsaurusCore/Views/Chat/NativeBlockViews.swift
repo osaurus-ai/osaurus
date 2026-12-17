@@ -1384,6 +1384,11 @@ final class NativeMarkdownTableView: NSView {
                             .backgroundColor: NSColor(theme.selection.background)
                         ]
                         cell.insertionPointColor = NSColor(theme.cursor)
+                        cell.linkTextAttributes = [
+                            .foregroundColor: NSColor(theme.text.link),
+                            .underlineStyle: NSUnderlineStyle.single.rawValue,
+                            .cursor: NSCursor.pointingHand,
+                        ]
                     }
                     guard rerenderAll || cellTexts[rowIdx][colIdx] != text else { continue }
                     let attr = renderCellAttributedString(

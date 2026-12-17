@@ -340,9 +340,13 @@ struct PromptCard<BodyContent: View, InputRow: View>: View {
         )
         if var attributed = try? AttributedString(markdown: raw, options: options) {
             attributed.foregroundColor = color
+            BareURLLinker.apply(to: &attributed)
             return attributed
         }
-        return AttributedString(raw)
+        var fallback = AttributedString(raw)
+        fallback.foregroundColor = color
+        BareURLLinker.apply(to: &fallback)
+        return fallback
     }
 
     // MARK: - Background & Border
