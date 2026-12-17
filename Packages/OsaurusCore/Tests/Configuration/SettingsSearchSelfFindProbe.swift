@@ -903,6 +903,8 @@ struct SettingsSearchSelfFindProbe {
             ("Keep File History", "storage.fileHistory.retention"),
             ("file history retention", "storage.fileHistory.retention"),
             ("File History Size Limit", "storage.fileHistory.sizeLimit"),
+            ("Folders Without Snapshots", "storage.fileHistory.unsnapshottedFolders"),
+            ("too large to snapshot", "storage.fileHistory.unsnapshottedFolders"),
             ("Switch to a Previous Identity", "identity.previousIdentities"),
             ("Previous Identities", "identity.previousIdentities"),
             ("Sign In with Osaurus", "identity.signInWithOsaurus"),

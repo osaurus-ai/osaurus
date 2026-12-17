@@ -68,9 +68,9 @@ public enum FileChangeCapture {
             _ kind: SandboxWorkspaceRootKind, _ rootId: String,
             resolve: (String) -> Resolution
         ) {
-            let fallbackPaths = fallback.flatMap { mapAll($0, resolve) }.flatMap {
-                $0.isEmpty ? nil : $0
-            }
+            // Empty: the call names nothing under this root (a read-only
+            // command), which is a complete precise capture.
+            let fallbackPaths = fallback.flatMap { mapAll($0, resolve) }
             guard let declared else {
                 targets.append(.init(kind: kind, rootId: rootId, fallbackPaths: fallbackPaths))
                 return
@@ -206,7 +206,7 @@ public enum FileChangeCapture {
         if !token.isFullyTracked {
             let approved = await approveUntracked(
                 toolName: context.toolName, argumentsJSON: argumentsJSON,
-                roots: token.untrackedRoots)
+                roots: token.untrackedRoots, hostFolders: token.untrackedHostFolders)
             guard approved else {
                 await journal.abandonCapture(token)
                 return ToolEnvelope.failure(
@@ -241,18 +241,80 @@ public enum FileChangeCapture {
     }
 
     /// Ask before running a call whose changes can't be recorded.
-    /// Unattended runs that pre-approved tool prompts proceed (the set is
-    /// still recorded as untracked); runs that deny prompts refuse.
+    /// A host folder the user chose "Don't ask again" for runs without a
+    /// card. Unattended runs that pre-approved tool prompts proceed (the set
+    /// is still recorded as untracked); runs that deny prompts refuse.
     private static func approveUntracked(
-        toolName: String, argumentsJSON: String, roots: [String]
+        toolName: String, argumentsJSON: String, roots: [String], hostFolders: [String]
     ) async -> Bool {
+        // The lasting answer covers host folders only; a sandbox root in
+        // the call keeps the card per call.
+        let offersStandingChoice = !hostFolders.isEmpty && hostFolders.count == roots.count
+        if offersStandingChoice, await UnsnapshottedFolders.allows(hostFolders) { return true }
         if ChatExecutionContext.autoApproveToolPrompts { return true }
         if ChatExecutionContext.denyUnapprovedToolPrompts { return false }
-        return await ToolPermissionPromptService.requestApproval(
+        let description = snapshotWarning(roots: roots)
+        guard offersStandingChoice, await ToolPermissionPromptService.requestIsAnsweredOnThisMac else {
+            return await ToolPermissionPromptService.requestApproval(
+                toolName: toolName,
+                description: description,
+                argumentsJSON: argumentsJSON,
+                perCallApprovalOnly: true
+            )
+        }
+        let standingChoice = await UnsnapshottedFolders.standingChoice(hostFolders)
+        let outcome = await ToolPermissionPromptService.requestPolicyApprovalOutcome(
             toolName: toolName,
-            description: snapshotWarning(roots: roots),
+            description: description,
             argumentsJSON: argumentsJSON,
-            perCallApprovalOnly: true
+            standingChoice: standingChoice,
+            commitApproval: { outcome in
+                if outcome == .alwaysAllow { UnsnapshottedFolders.add(hostFolders) }
+            },
+            revalidate: { await UnsnapshottedFolders.allows(hostFolders) ? .allowOnce : nil }
+        )
+        return outcome != .denied
+    }
+}
+
+/// Host folders whose shell commands run without asking when the folder is
+/// too large to snapshot (their changes are recorded as not tracked). Only
+/// the approval card adds to the list and Settings → Privacy & Security →
+/// Data & Storage → File History removes from it.
+@MainActor
+enum UnsnapshottedFolders {
+    static var all: [String] { ChatConfigurationStore.load().fileHistoryRetention.unsnapshottedFolders }
+
+    static func allows(_ folders: [String]) -> Bool {
+        let consented = Set(all)
+        return !folders.isEmpty && folders.allSatisfy(consented.contains)
+    }
+
+    static func add(_ folders: [String]) {
+        update { list in
+            for folder in folders where !list.contains(folder) { list.append(folder) }
+        }
+    }
+
+    static func remove(_ folder: String) {
+        update { $0.removeAll { $0 == folder } }
+    }
+
+    private static func update(_ change: (inout [String]) -> Void) {
+        var config = ChatConfigurationStore.load()
+        change(&config.fileHistoryRetention.unsnapshottedFolders)
+        ChatConfigurationStore.save(config)
+    }
+
+    static func standingChoice(_ folders: [String]) -> ToolPermissionPromptService.StandingChoice {
+        let names = folders.joined(separator: "\n")
+        return .init(
+            buttonTitle: L("Don't ask again for this folder…"),
+            confirmTitle: L("Run Commands in This Folder Without Snapshots?"),
+            confirmMessage: L(
+                "Shell commands in \(names) will run without asking when the folder is too large to snapshot, and their changes can't be reverted from File Changes. You can remove the folder under Privacy & Security → Data & Storage → File History."
+            ),
+            confirmButton: L("Don't Ask Again")
         )
     }
 }

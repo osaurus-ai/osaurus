@@ -24,7 +24,7 @@ struct FileHistoryRetentionSection: View {
         SettingsSection(
             title: "File History",
             subtitle:
-                "Every file an agent creates, edits, or deletes is snapshotted so it can be reverted from the chat's File Changes panel. Large host folders (over 256 MB) are never mirrored whole; only targeted files are snapshotted."
+                "Every file an agent creates, edits, or deletes is snapshotted so it can be reverted from the chat's File Changes panel. Shell commands skip what the folder's .gitignore excludes and dependency or build folders such as node_modules, Pods and DerivedData. Folders still over 256 MB are never mirrored whole; only targeted files are snapshotted."
         ) {
             if let storedBytes, storedBytes > 0 {
                 SettingsButton(.secondary, isClearing ? "Clearing..." : "Clear History", icon: "trash", size: .compact) {
@@ -66,11 +66,46 @@ struct FileHistoryRetentionSection: View {
                         }
                     }
                 }
+
+                unsnapshottedFolderRows
             }
         }
         .task { await refreshUsage() }
         .onReceive(NotificationCenter.default.publisher(for: .fileChangesDidChange)) { _ in
             Task { await refreshUsage() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .appConfigurationChanged)) { _ in
+            retention.unsnapshottedFolders = UnsnapshottedFolders.all
+        }
+    }
+
+    @ViewBuilder
+    private var unsnapshottedFolderRows: some View {
+        let description =
+            "Shell commands in these folders run without asking when the folder is too large to snapshot, and their changes can't be reverted. Add a folder with Don't ask again for this folder on the approval card."
+        if retention.unsnapshottedFolders.isEmpty {
+            SettingsValueRow(
+                title: "Folders Without Snapshots",
+                value: L("None"),
+                description: description,
+                anchorId: "storage.fileHistory.unsnapshottedFolders"
+            )
+        } else {
+            SettingsRow(
+                title: "Folders Without Snapshots",
+                description: description,
+                anchorId: "storage.fileHistory.unsnapshottedFolders"
+            ) {
+                EmptyView()
+            }
+            ForEach(retention.unsnapshottedFolders, id: \.self) { folder in
+                SettingsRow(title: folder, description: "", verbatimTitle: true) {
+                    SettingsIconButton("xmark", help: "Remove", size: .compact, isDestructive: true) {
+                        UnsnapshottedFolders.remove(folder)
+                        retention.unsnapshottedFolders = UnsnapshottedFolders.all
+                    }
+                }
+            }
         }
     }
 
@@ -115,6 +150,8 @@ struct FileHistoryRetentionSection: View {
 
     private func save() {
         var config = ChatConfigurationStore.load()
+        // The folder list changes from approval cards while this page is open.
+        retention.unsnapshottedFolders = config.fileHistoryRetention.unsnapshottedFolders
         config.fileHistoryRetention = retention
         ChatConfigurationStore.save(config)
         let policy = retention

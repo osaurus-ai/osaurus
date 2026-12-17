@@ -3744,6 +3744,19 @@ public enum SettingsSearchIndex {
             subTab: "storage"
         ),
         .init(
+            id: "storage.fileHistory.unsnapshottedFolders",
+            tab: .privacy,
+            section: "Data & Storage",
+            title: "Folders Without Snapshots",
+            keywords: [
+                "too large to snapshot", "can't snapshot", "snapshot approval", "don't ask again for this folder",
+                "untracked folders", "shell approval large folder", "skip snapshot", "gitignore",
+            ],
+            subTab: "storage",
+            disambiguation:
+                "Folders where shell commands run without the too-large-to-snapshot approval card. Folders are added from that card; remove one here to be asked again."
+        ),
+        .init(
             id: "memory.settings",
             tab: .memory,
             title: "Memory",

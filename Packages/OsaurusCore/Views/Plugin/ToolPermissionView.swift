@@ -32,6 +32,9 @@ struct ToolPermissionView: View {
     /// service presents one card at a time; telling the user more are coming
     /// explains why another card appears right after this decision.
     var queuedBehind: Int = 0
+    /// A caller-owned lasting answer shown instead of **Always Allow…**; its
+    /// confirmation calls `onAlwaysAllow`.
+    var standingChoice: ToolPermissionPromptService.StandingChoice? = nil
     /// Agent-scoped "Don't ask again" entries, for a custom agent's own run
     /// on this Mac. Nil keeps the single **Always Allow…**.
     var agentChoices: AgentChoices? = nil
@@ -47,6 +50,7 @@ struct ToolPermissionView: View {
         case everyAgent
         case thisAgent(String)
         case neverAsk(String)
+        case standing
     }
 
     @ObservedObject private var themeManager = ThemeManager.shared
@@ -258,7 +262,13 @@ struct ToolPermissionView: View {
 
     @ViewBuilder
     private var leaseControl: some View {
-        if !perCallApprovalOnly {
+        if let standingChoice {
+            SettingsButton(.tertiary, standingChoice.buttonTitle, size: .compact, verbatim: true) {
+                confirmation = .standing
+            }
+            .fixedSize()
+            .accessibilityIdentifier("toolPermission.standingChoice")
+        } else if !perCallApprovalOnly {
             if let agentChoices {
                 SettingsMenuButton(.tertiary, "Don't ask again", size: .compact) {
                     if let onAllowForRun {
@@ -303,6 +313,8 @@ struct ToolPermissionView: View {
             return L("Always Allow \"\(presentation.title)\" for Every Agent?")
         case .everyAgent, nil:
             return L("Always Allow \"\(presentation.title)\"?")
+        case .standing:
+            return standingChoice?.confirmTitle ?? ""
         }
     }
 
@@ -318,6 +330,8 @@ struct ToolPermissionView: View {
             return L(
                 "This tool will be automatically allowed to run without prompting in the future. You can change this under Tools & MCP → All Tools."
             )
+        case .standing:
+            return standingChoice?.confirmMessage ?? ""
         }
     }
 
@@ -331,6 +345,8 @@ struct ToolPermissionView: View {
             return .primary(L("Always Allow"), action: action)
         case .everyAgent, nil:
             return .primary(L("Always Allow"), action: onAlwaysAllow)
+        case .standing:
+            return .primary(standingChoice?.confirmButton ?? L("Always Allow"), action: onAlwaysAllow)
         }
     }
 }

@@ -24,15 +24,22 @@ public struct FileHistoryRetention: Codable, Equatable, Sendable {
     public var maxAgeDays: Int?
     /// Trim the oldest sets while stored history exceeds this; nil = no cap.
     public var maxBytes: Int64?
+    /// Host folders (standardized paths) whose shell commands run without
+    /// asking when the folder is too large to snapshot. Only the user adds
+    /// to this, from the approval card; it is not declarative config.
+    public var unsnapshottedFolders: [String]
 
-    public init(enabled: Bool = true, maxAgeDays: Int? = nil, maxBytes: Int64? = nil) {
+    public init(
+        enabled: Bool = true, maxAgeDays: Int? = nil, maxBytes: Int64? = nil, unsnapshottedFolders: [String] = []
+    ) {
         self.enabled = enabled
         self.maxAgeDays = maxAgeDays
         self.maxBytes = maxBytes
+        self.unsnapshottedFolders = unsnapshottedFolders
     }
 
     private enum CodingKeys: String, CodingKey {
-        case enabled, maxAgeDays, maxBytes
+        case enabled, maxAgeDays, maxBytes, unsnapshottedFolders
     }
 
     public init(from decoder: Decoder) throws {
@@ -40,6 +47,7 @@ public struct FileHistoryRetention: Codable, Equatable, Sendable {
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         maxAgeDays = try container.decodeIfPresent(Int.self, forKey: .maxAgeDays)
         maxBytes = try container.decodeIfPresent(Int64.self, forKey: .maxBytes)
+        unsnapshottedFolders = try container.decodeIfPresent([String].self, forKey: .unsnapshottedFolders) ?? []
     }
 
     public static let keepUntilChatDeleted = FileHistoryRetention()

@@ -65,8 +65,10 @@ Inside the panel, the header reads **File Changes** over “N files changed · M
 - Every revert is itself recorded: use **Undo** in the confirmation toast, or the **Undo** button on the revert's own Timeline row, to put things back.
 - Files too large to keep in history are marked “can't be restored”; word documents, spreadsheets, slides and PDFs show changed paragraphs, cells, slides or pages instead of raw file contents.
 - While the chat is still running a command, the panel says so and reverts wait until it finishes, so a revert never races the tool that is writing.
+- Shell commands are tracked by comparing the folder before and after, leaving out what the folder's `.gitignore` files (and `.git/info/exclude`) exclude and dependency or build folders such as `node_modules`, `Pods`, `.build` and `DerivedData`. A shell command's change to an ignored file can't be reverted; `file_write` and `file_edit` changes to it still can. Read-only commands (`ls`, `cat`, `grep … | head`, `pwd` and the like) never ask about snapshots.
+- When what is left of a folder is still over 256 MB, a shell command that may change files asks first because its changes can't be undone. Choose **Don't ask again for this folder…** on that card to stop asking for the folder; its commands are then marked “not tracked” in the Timeline. Remove it under **Folders Without Snapshots** (below) to be asked again.
 
-Settings → Privacy & Security → Data & Storage → **File History** controls how long snapshots are kept; deleting a chat always deletes its history. When retention has trimmed a file's oldest changes, its **Revert File** preview says “back to the oldest change still in history” instead of “back to before this chat”.
+Settings → Privacy & Security → Data & Storage → **File History** controls how long snapshots are kept and lists the **Folders Without Snapshots**; deleting a chat always deletes its history. When retention has trimmed a file's oldest changes, its **Revert File** preview says “back to the oldest change still in history” instead of “back to before this chat”.
 
 ## Sandbox
 

@@ -318,7 +318,8 @@ struct FileChangeJournalTests {
         while let rel = enumerator.nextObject() as? String {
             let attrs = enumerator.fileAttributes
             let type = attrs?[.type] as? FileAttributeType
-            if FileChangeJournal.isExcluded(relativePath: rel) {
+            let name = Substring((rel as NSString).lastPathComponent)
+            if FileChangeJournal.isExcludedEntry(name: name, level: rel.split(separator: "/").count) {
                 if type == .typeDirectory { enumerator.skipDescendants() }
                 continue
             }
@@ -588,6 +589,42 @@ struct FileChangeJournalTests {
         let summary = await env.journal.revert(.all, sessionId: Self.session)
         #expect(summary.isClean, "\(summary)")
         #expect(!exists(file))
+    }
+
+    /// A denied call abandons its capture; the panel learns the chat is no
+    /// longer running a command the same way it learned it started.
+    @Test func abandonedCaptureNotifiesThePanel() async throws {
+        let env = try FileHistoryTestEnv.make()
+        defer { env.cleanup() }
+        let session = "abandon-\(UUID().uuidString)"
+        let posts = PostCount()
+        let observer = NotificationCenter.default.addObserver(
+            forName: .fileChangesDidChange, object: nil, queue: nil
+        ) { note in
+            if note.userInfo?["sessionId"] as? String == session { posts.increment() }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let token = await env.journal.beginCapture(
+            sessionId: session, toolName: "shell_run",
+            targets: [.init(kind: .agentHome, rootId: agent, declaredPaths: ["f.txt"])])
+        #expect(await posts.reaches(1))
+        await env.journal.abandonCapture(token)
+        #expect(await posts.reaches(2))
+        #expect(await !env.journal.hasActiveCaptures(sessionId: session))
+    }
+
+    private final class PostCount: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func increment() { lock.withLock { count += 1 } }
+        func reaches(_ target: Int) async -> Bool {
+            for _ in 0 ..< 200 {
+                if lock.withLock({ count >= target }) { return true }
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
+            return false
+        }
     }
 
     // MARK: - Purge / GC / retention
