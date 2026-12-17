@@ -6124,27 +6124,34 @@ public actor ModelRuntime {
     /// Stable fingerprint for the effective live KV codec. Appended to
     /// the L2 disk-cache model key so a mid-session change to the
     /// actual KV representation doesn't serve stale entries.
+    nonisolated static func isDeepSeekModelName(_ modelName: String) -> Bool {
+        let lower = modelName.lowercased()
+        return lower.contains("deepseek") || lower.contains("dsv4") || lower.contains("dsv3")
+    }
+
     nonisolated static func defaultKVMode(
         for cache: VMLXServerCacheSettings,
         modelName: String,
         cacheTopology: ModelCacheTopologySnapshot? = nil
     ) -> KVQuantizationMode {
-        // Compressed KV codecs (FP8 / TurboQuant) are opt-in and only allowed when
-        // the user explicitly enables In-RAM Cache (`prefix.enabled && pagedKV.enabled`).
-        guard cache.prefix.enabled && cache.pagedKV.enabled else {
-            return .none
-        }
         switch cache.liveKVCodec {
-        case .engineSelected:
-            return shouldUseTurboQuantByDefault(
-                modelName: modelName,
-                cacheTopology: cacheTopology
-            ) ? .turboQuant() : .none
+        case .engineSelected, .int8:
+            // Default INT8 affine KV (bits=8, groupSize=64) across eligible non-DeepSeek families
+            // (Qwen 27B/35B, Bonsai, Qwen3/3.5, Gemma4, Llama, Mistral, etc.) for BOTH SSD-backed
+            // (1.88x smaller/faster per-tool-call wait) and In-RAM caching. DeepSeek retains its
+            // specialized SWA/CSA/HSA pool untouched; TurboQuant remains strictly opt-in.
+            if isDeepSeekModelName(modelName) {
+                return .none
+            }
+            return .affine(bits: 8, groupSize: 64)
         case .native, .none:
             return .none
         case .fp8:
+            // FP8 / TurboQuant remain opt-in and gated on In-RAM Cache (`prefix.enabled && pagedKV.enabled`).
+            guard cache.prefix.enabled && cache.pagedKV.enabled else { return .none }
             return .fp8
         case .turboQuant:
+            guard cache.prefix.enabled && cache.pagedKV.enabled else { return .none }
             return cache.defaultKVMode
         }
     }

@@ -381,7 +381,9 @@ struct CacheSection: View {
     private func liveKVCodecLabel(_ codec: VMLXKVCacheCodec) -> String {
         switch codec {
         case .engineSelected:
-            return "Engine Selected (Native FP16)"
+            return "Engine Selected (INT8 ~2× smaller)"
+        case .int8:
+            return "INT8 (~2× smaller)"
         case .native:
             return "Native FP16"
         case .fp8:
