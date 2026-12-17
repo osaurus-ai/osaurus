@@ -437,8 +437,29 @@ struct NativeMTPPreloadDetectionTests {
         #expect(both.speculationAvailable)
         #expect(both.familyDefaultOn)
         #expect(both.speculationCapabilityDescription == "Compatible bundled DFlash 2 drafter detected")
+        #expect(both.speculationMethodBadge == "DFlash 2")
+        #expect(
+            FloatingInputCard.speculativeDecodingOptionLabel(detectedMethod: both.speculationMethodBadge)
+                == "Speculative Decoding (DFlash 2)")
         both.bundledDedicatedDFlash2 = false
         #expect(both.speculationCapabilityDescription == "Bundled DSpark drafter detected")
+        #expect(both.speculationMethodBadge == "DSpark")
+        #expect(
+            FloatingInputCard.speculativeDecodingOptionLabel(detectedMethod: both.speculationMethodBadge)
+                == "Speculative Decoding (DSpark)")
+        let dfly = ModelRuntime.LoadingModelMTPStatus(
+            name: "hy4", bundleHasMTP: false, isTargetMTPFamily: false,
+            isBlocked: false, measuredFamilyAutoDepth: nil, bundledDFly2: true, statusLine: "mtp: none")
+        #expect(dfly.speculationMethodBadge == "DFly 2")
+        let uno = ModelRuntime.LoadingModelMTPStatus(
+            name: "uno-model", bundleHasMTP: false, isTargetMTPFamily: false,
+            isBlocked: false, measuredFamilyAutoDepth: nil, bundledUno: true, statusLine: "mtp: none")
+        #expect(uno.speculationMethodBadge == "Uno")
+        let native = ModelRuntime.LoadingModelMTPStatus(
+            name: "raptor", bundleHasMTP: true, isTargetMTPFamily: true,
+            isBlocked: false, measuredFamilyAutoDepth: 2, statusLine: "mtp: ready")
+        #expect(native.speculationMethodBadge == "Native MTP")
+        #expect(FloatingInputCard.speculativeDecodingOptionLabel(detectedMethod: nil) == "Speculative Decoding")
     }
 
     private func fixture(

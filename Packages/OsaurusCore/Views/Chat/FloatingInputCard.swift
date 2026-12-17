@@ -578,6 +578,8 @@ struct FloatingInputCard: View {
     /// Bundles the shipped default turns on (Qwen3.8 Flash-Next, `measuredFamilyAutoDepth != nil`). Under
     /// `mtp.mode == .familyDefault` the row shows On only for these, i.e. what the engine will run.
     @State private var nativeMTPFamilyDefaultOnModels: Set<String> = []
+    /// Detected speculative method badge per model identity (e.g., "DSpark", "DFlash 2", "DFly 2", "Uno", "Native MTP").
+    @State private var nativeMTPMethodBadges: [String: String] = [:]
 
     // MARK: - MTP Bundle-Layout Advisory State
 
@@ -2583,9 +2585,11 @@ extension FloatingInputCard {
             nativeMTPCapableModels.contains(identity)
         else { return nil }
         let manuallyBlocked = nativeMTPManuallyBlockedModels.contains(identity)
+        let optionLabel = Self.speculativeDecodingOptionLabel(
+            detectedMethod: nativeMTPMethodBadges[identity])
         return ModelOptionDefinition(
             id: Self.nativeMTPOptionID,
-            label: L("Speculative Decoding"),
+            label: optionLabel,
             icon: "hare",
             kind: .segmented(
                 manuallyBlocked
@@ -2604,6 +2608,13 @@ extension FloatingInputCard {
                 )
                 : nil
         )
+    }
+
+    static func speculativeDecodingOptionLabel(detectedMethod: String?) -> String {
+        guard let method = detectedMethod, !method.isEmpty else {
+            return L("Speculative Decoding")
+        }
+        return "\(L("Speculative Decoding")) (\(method))"
     }
 
     /// Current saved value as a segment id.
@@ -2679,6 +2690,7 @@ extension FloatingInputCard {
             )
             var familyDefaultOn = nativeMTPFamilyDefaultOnModels
             var blocked = nativeMTPManuallyBlockedModels
+            var methodBadges = nativeMTPMethodBadges
             // Inspect selected, resident, and loading local bundles by weight/config
             // headers off-main so native MTP AND bundled drafters (DSpark, DFly 2,
             // DFlash 2, Uno) populate capability, family-default-on, and blocked sets
@@ -2709,6 +2721,11 @@ extension FloatingInputCard {
                 capable.formUnion(inspected.map { Self.mtpIdentity($0.name) })
                 familyDefaultOn.formUnion(
                     inspected.filter { $0.familyDefaultOn }.map { Self.mtpIdentity($0.name) })
+                for status in inspected {
+                    if let badge = status.speculationMethodBadge {
+                        methodBadges[Self.mtpIdentity(status.name)] = badge
+                    }
+                }
                 // A blocked tuning artifact must gate the EARLY window too —
                 // the resident-summary blocked set only covers loaded models,
                 // so without this the whole warmup would show depth segments
@@ -2730,6 +2747,7 @@ extension FloatingInputCard {
             if capable != nativeMTPCapableModels { nativeMTPCapableModels = capable }
             if familyDefaultOn != nativeMTPFamilyDefaultOnModels { nativeMTPFamilyDefaultOnModels = familyDefaultOn }
             if blocked != nativeMTPManuallyBlockedModels { nativeMTPManuallyBlockedModels = blocked }
+            if methodBadges != nativeMTPMethodBadges { nativeMTPMethodBadges = methodBadges }
         }
     }
 
@@ -5026,6 +5044,11 @@ extension FloatingInputCard {
                 let identity = Self.mtpIdentity(model)
                 if let capability, capability.speculationAvailable {
                     nativeMTPCapableModels.insert(identity)
+                    if let badge = capability.speculationMethodBadge {
+                        nativeMTPMethodBadges[identity] = badge
+                    } else {
+                        nativeMTPMethodBadges.removeValue(forKey: identity)
+                    }
                     if capability.familyDefaultOn {
                         nativeMTPFamilyDefaultOnModels.insert(identity)
                     } else {
@@ -5040,6 +5063,7 @@ extension FloatingInputCard {
                     nativeMTPCapableModels.remove(identity)
                     nativeMTPFamilyDefaultOnModels.remove(identity)
                     nativeMTPManuallyBlockedModels.remove(identity)
+                    nativeMTPMethodBadges.removeValue(forKey: identity)
                 }
                 // Shown once per bundle per improper-state fingerprint: a
                 // dismissed state stays quiet across relaunches, while a
