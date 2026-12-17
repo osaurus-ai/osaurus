@@ -148,6 +148,7 @@ struct AgentSpeculationSettingsTests {
         )
         #expect(!shutdownRange.isEmpty)
         #expect(runtimeSrc.contains("existing.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled"))
+        #expect(runtimeSrc.contains("existing.cacheSettings?.liveKVCodec != desiredCache.liveKVCodec"))
         #expect(runtimeSrc.contains("pagedRAMEnabled: $0.usePagedCache || $0.residentEntryBytes > 0"))
         #expect(ModelRuntime.shouldReconfigureResidentCache(intent: .background, keepCacheInRAM: nil) == false)
         #expect(ModelRuntime.shouldReconfigureResidentCache(intent: .background, keepCacheInRAM: true) == true)
