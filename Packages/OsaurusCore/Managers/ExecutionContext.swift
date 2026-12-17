@@ -320,13 +320,14 @@ public final class ExecutionContext: ObservableObject {
         // folder (or a schedule/watcher that never had one) cannot keep
         // inheriting a stale session folder across reattach.
         guard folderBookmark != nil || (folderPath?.isEmpty == false) else {
-            chatSession.folderState.clearFolder()
+            chatSession.folderState.clearFolder(reason: .dispatch)
             chatSession.folderContextFromDispatchBookmark = false
             return nil
         }
         let restored = await chatSession.folderState.restoreAndWait(
             bookmark: folderBookmark,
-            path: folderPath
+            path: folderPath,
+            reason: .dispatch
         )
         if restored == nil {
             let path = folderPath ?? "(bookmark-only)"

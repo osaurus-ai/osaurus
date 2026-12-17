@@ -238,7 +238,7 @@ struct PromptWorkingFolderToolTests {
             defer { try? FileManager.default.removeItem(at: root) }
 
             let (session, _) = makeSession(agentId: agent.id)
-            _ = await session.folderState.setFolder(root)
+            _ = await session.folderState.setFolder(root, reason: .userPick)
             #expect(session.folderState.hasActiveFolder)
 
             let probe = PickerProbe()
@@ -255,7 +255,7 @@ struct PromptWorkingFolderToolTests {
             #expect(json["kind"] as? String == "execution_error")
             #expect((json["message"] as? String)?.contains("already has a working folder") == true)
             #expect(probe.callCount == 0)
-            session.folderState.clearFolder()
+            session.folderState.clearFolder(reason: .sessionReset)
         }
     }
 
@@ -305,7 +305,7 @@ struct PromptWorkingFolderToolTests {
             #expect(sticky.path == expectedPath)
             #expect(sticky.bookmark == session.folderState.persistedBookmark)
 
-            session.folderState.clearFolder()
+            session.folderState.clearFolder(reason: .sessionReset)
             AgentManager.shared.clearWorkingFolder(for: agent.id)
         }
     }

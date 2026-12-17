@@ -256,7 +256,8 @@ struct PerChatFolderIsolationTests {
         // path: the bookmark is dropped, the display path is kept.
         let restored = await session.folderState.restoreAndWait(
             bookmark: Data([0xAA, 0xBB]),
-            path: "/Users/example/somewhere"
+            path: "/Users/example/somewhere",
+            reason: .sessionLoad
         )
         #expect(restored == nil)
         #expect(session.folderState.hasActiveFolder == false)
@@ -315,10 +316,10 @@ struct PerChatFolderIsolationTests {
     @Test @MainActor func clearingOneFolderStateLeavesOtherUntouched() async throws {
         let stateA = ChatFolderState()
         let stateB = ChatFolderState()
-        _ = await stateA.restoreAndWait(bookmark: nil, path: "/tmp/a")
-        _ = await stateB.restoreAndWait(bookmark: nil, path: "/tmp/b")
+        _ = await stateA.restoreAndWait(bookmark: nil, path: "/tmp/a", reason: .sessionLoad)
+        _ = await stateB.restoreAndWait(bookmark: nil, path: "/tmp/b", reason: .sessionLoad)
 
-        stateA.clearFolder()
+        stateA.clearFolder(reason: .sessionReset)
         #expect(stateA.persistedPath == nil)
         #expect(stateB.persistedPath == "/tmp/b")
     }
@@ -336,11 +337,11 @@ struct PerChatFolderIsolationTests {
         let state = ChatFolderState()
 
         // Queued but not yet running (nothing on this actor has yielded).
-        state.restore(bookmark: Data([0x51]), path: "/tmp/queued")
+        state.restore(bookmark: Data([0x51]), path: "/tmp/queued", reason: .sessionLoad)
         let queued = try #require(state.pendingRestore)
 
         // Explicit restore issued AFTER must win…
-        _ = await state.restoreAndWait(bookmark: nil, path: "/tmp/explicit")
+        _ = await state.restoreAndWait(bookmark: nil, path: "/tmp/explicit", reason: .sessionLoad)
         // …even once the earlier queued task has fully run its course.
         _ = await queued.value
 
@@ -359,13 +360,13 @@ struct PerChatFolderIsolationTests {
         var fired = 0
         state.onFolderMutated = { fired += 1 }
 
-        _ = await state.restoreAndWait(bookmark: nil, path: "/tmp/restored")
+        _ = await state.restoreAndWait(bookmark: nil, path: "/tmp/restored", reason: .sessionLoad)
         #expect(fired == 0, "restore is persistence, not a user mutation")
 
-        state.clearFolder()
+        state.clearFolder(reason: .sessionReset)
         #expect(fired == 1, "clearing an actual folder is a user mutation")
 
-        state.clearFolder()
+        state.clearFolder(reason: .sessionReset)
         #expect(fired == 1, "clearing empty state must not re-fire")
     }
 
@@ -391,7 +392,7 @@ struct PerChatFolderIsolationTests {
             #expect(session.folderState.persistedPath == "/tmp/previous-folder")
 
             // No send, no teardown — the clear alone must reach disk.
-            session.folderState.clearFolder()
+            session.folderState.clearFolder(reason: .sessionReset)
             try await waitUntil(timeout: .seconds(3)) {
                 ChatSessionStore.load(id: existingId)?.folderPath == nil
             }
@@ -413,7 +414,7 @@ struct PerChatFolderIsolationTests {
         // Queue a fire-and-forget restore whose bookmark resolution suspends
         // off the main actor — exactly the window where an unawaited send
         // would compose before the folder loaded.
-        state.restore(bookmark: Data([0xAA, 0xBB]), path: "/tmp/pending")
+        state.restore(bookmark: Data([0xAA, 0xBB]), path: "/tmp/pending", reason: .sessionLoad)
         _ = await state.contextWaitingForRestore()
 
         // The restore fully applied before the wait returned: display path
@@ -467,7 +468,7 @@ struct PerChatFolderIsolationTests {
             })
             let engine = FolderProbeEngine()
             let session = makeSession(state, engine: engine)
-            state.restore(bookmark: nil, path: root.path)
+            state.restore(bookmark: nil, path: root.path, reason: .sessionLoad)
             #expect(state.hasSelection && state.issue == .loading)
             session.send("Read proof.txt")
             try await waitUntil(timeout: .seconds(10)) { session.waitingForFolder }
@@ -499,7 +500,7 @@ struct PerChatFolderIsolationTests {
             let engine = FolderProbeEngine()
             let session = makeSession(state, engine: engine)
             let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            state.restore(bookmark: nil, path: missing.path)
+            state.restore(bookmark: nil, path: missing.path, reason: .sessionLoad)
             session.send("Read proof.txt")
             try await waitUntil(timeout: .seconds(15)) { session.turns.last?.content == "Probe finished." }
             guard case .unavailable(let reason) = state.issue else {
@@ -530,7 +531,7 @@ struct PerChatFolderIsolationTests {
             try "late-root".write(to: root.appendingPathComponent("proof.txt"), atomically: true, encoding: .utf8)
             let agent = makeReader()
             let state = ChatFolderState()
-            state.restore(bookmark: nil, path: root.path)
+            state.restore(bookmark: nil, path: root.path, reason: .sessionLoad)
             let binding = ChatFolderBinding(state: state, sandboxEnabled: false, fromDispatch: false)
             let stale = ChatFolderBinding(state: state, sandboxEnabled: false, fromDispatch: false)
             let scope = ToolExecutionScope(exposed: [])
@@ -549,8 +550,8 @@ struct PerChatFolderIsolationTests {
             #expect(scope.permits("file_read"))
             #expect(scope.modelVisibleSpecs.contains { $0.function.name == "file_read" })
             #expect(result.contains("late-root"))
-            state.clearFolder()
-            _ = await state.restoreAndWait(bookmark: nil, path: root.path)
+            state.clearFolder(reason: .sessionReset)
+            _ = await state.restoreAndWait(bookmark: nil, path: root.path, reason: .sessionLoad)
             stale.refresh(scope: scope, agentId: agent.id, toolsDisabled: false, forceCodeOnly: false)
             #expect(stale.root == nil)
         }
@@ -565,10 +566,10 @@ struct PerChatFolderIsolationTests {
             let engine = FolderProbeEngine(recover: {
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
                 try "available-again".write(to: root.appendingPathComponent("proof.txt"), atomically: true, encoding: .utf8)
-                await state.refreshContext()
+                await state.refreshContext(reason: .accessRetry)
             })
             let session = makeSession(state, engine: engine)
-            state.restore(bookmark: nil, path: root.path)
+            state.restore(bookmark: nil, path: root.path, reason: .sessionLoad)
             session.send("Read proof.txt")
             try await waitUntil(timeout: .seconds(15)) { session.turns.last?.content == "Probe finished." }
             let requests = await engine.requests
@@ -600,13 +601,13 @@ struct PerChatFolderIsolationTests {
         }
 
         let state = ChatFolderState()
-        state.restore(bookmark: bookmark, path: root.path)
+        state.restore(bookmark: bookmark, path: root.path, reason: .sessionLoad)
         let context = await state.contextWaitingForRestore()
 
         #expect(
             context?.rootPath.standardizedFileURL.path == root.standardizedFileURL.path)
         #expect(state.hasActiveFolder)
-        state.clearFolder()
+        state.clearFolder(reason: .sessionReset)
     }
 }
 

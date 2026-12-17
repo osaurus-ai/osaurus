@@ -118,7 +118,7 @@ struct WatcherFolderDispatchTests {
         #expect(failure == nil, "a readable chosen folder must restore without a preamble")
 
         let session = context.chatSession
-        defer { session.folderState.clearFolder() }
+        defer { session.folderState.clearFolder(reason: .sessionReset) }
         #expect(sameFolder(session.folderState.rootPath, dir))
         #expect(session.folderContextFromDispatchBookmark, "the folder must be marked as a dispatch target")
 
@@ -182,7 +182,7 @@ struct WatcherFolderDispatchTests {
             source: .watcher
         )
         let failure = await context.activateFolderContextIfNeeded()
-        defer { context.chatSession.folderState.clearFolder() }
+        defer { context.chatSession.folderState.clearFolder(reason: .sessionReset) }
         #expect(failure == nil)
         #expect(sameFolder(context.chatSession.folderState.rootPath, dir))
         #expect(context.chatSession.folderContextFromDispatchBookmark)
@@ -224,8 +224,8 @@ struct WatcherFolderDispatchTests {
         let agentId = UUID()
         let session = ChatSession()
         session.agentId = agentId
-        _ = await session.folderState.restoreAndWait(bookmark: nil, path: dir.path)
-        defer { session.folderState.clearFolder() }
+        _ = await session.folderState.restoreAndWait(bookmark: nil, path: dir.path, reason: .sessionLoad)
+        defer { session.folderState.clearFolder(reason: .sessionReset) }
         #expect(session.folderState.hasActiveFolder)
         #expect(!session.folderContextFromDispatchBookmark)
 
@@ -329,8 +329,8 @@ struct WatcherFolderDispatchTests {
         // reach the same folder instead of failing (0.24.6: silently ran in
         // the sandbox; later: "could not be read" over a readable folder).
         let state = ChatFolderState()
-        let restored = await state.restoreAndWait(bookmark: Data([0xAA, 0xBB]), path: dir.path)
-        defer { state.clearFolder() }
+        let restored = await state.restoreAndWait(bookmark: Data([0xAA, 0xBB]), path: dir.path, reason: .sessionLoad)
+        defer { state.clearFolder(reason: .sessionReset) }
         #expect(restored != nil)
         #expect(sameFolder(state.rootPath, dir))
         #expect(state.persistedBookmark == nil, "the stale bookmark must be dropped")
@@ -338,7 +338,7 @@ struct WatcherFolderDispatchTests {
 
         // No path to fall back to → still an honest nil, never an empty tree.
         let bare = ChatFolderState()
-        let none = await bare.restoreAndWait(bookmark: Data([0xAA, 0xBB]), path: nil)
+        let none = await bare.restoreAndWait(bookmark: Data([0xAA, 0xBB]), path: nil, reason: .sessionLoad)
         #expect(none == nil)
         #expect(!bare.hasActiveFolder)
     }

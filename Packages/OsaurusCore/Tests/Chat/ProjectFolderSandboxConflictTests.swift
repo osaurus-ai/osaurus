@@ -104,7 +104,7 @@ struct ProjectFolderSandboxConflictTests {
             }
             #expect(AgentManager.shared.effectiveAutonomousExec(for: agent.id)?.enabled == false)
             #expect(window.session.folderState.hasActiveFolder)
-            window.session.folderState.clearFolder()
+            window.session.folderState.clearFolder(reason: .sessionReset)
         }
     }
 
@@ -140,7 +140,7 @@ struct ProjectFolderSandboxConflictTests {
             }
             #expect(window.session.folderState.hasActiveFolder)
             #expect(window.session.projectId == project.id)
-            for tab in window.tabs { tab.session.folderState.clearFolder() }
+            for tab in window.tabs { tab.session.folderState.clearFolder(reason: .sessionReset) }
         }
     }
 
@@ -151,7 +151,7 @@ struct ProjectFolderSandboxConflictTests {
         let state = ChatFolderState()
         let token = state.beginHostFolderAdoption(bookmark: nil, path: folder.path)
         #expect(state.isAdoptingHostFolder)
-        state.clearFolder()
+        state.clearFolder(reason: .sessionReset)
         #expect(!state.isAdoptingHostFolder)
         // A stale token from the superseded adoption can't end a newer one.
         let newer = state.beginHostFolderAdoption(bookmark: nil, path: folder.path)
@@ -159,7 +159,7 @@ struct ProjectFolderSandboxConflictTests {
         #expect(state.isAdoptingHostFolder)
         state.endHostFolderAdoption(newer)
         #expect(!state.isAdoptingHostFolder)
-        state.clearFolder()
+        state.clearFolder(reason: .sessionReset)
     }
 
     @Test("⌘N in a project chat with folder → same sandbox opt-out as New Chat in the project")
@@ -186,7 +186,7 @@ struct ProjectFolderSandboxConflictTests {
             try await waitUntil(timeout: .seconds(5)) {
                 persistedSandboxEnabled(for: agent.id) == false
             }
-            window.session.folderState.clearFolder()
+            window.session.folderState.clearFolder(reason: .sessionReset)
         }
     }
 
@@ -227,7 +227,7 @@ struct ProjectFolderSandboxConflictTests {
             defer { Task { _ = await AgentManager.shared.delete(id: agent.id) } }
 
             let window = ChatWindowState(windowId: UUID(), agentId: agent.id)
-            _ = await window.session.folderState.restoreAndWait(bookmark: nil, path: own.path)
+            _ = await window.session.folderState.restoreAndWait(bookmark: nil, path: own.path, reason: .sessionLoad)
             #expect(window.session.folderState.hasActiveFolder)
 
             let project = Project(name: "Other", folderPath: projectFolder.path)
@@ -235,7 +235,7 @@ struct ProjectFolderSandboxConflictTests {
             #expect(
                 window.session.folderState.rootPath?.standardizedFileURL.path
                     == own.standardizedFileURL.path)
-            window.session.folderState.clearFolder()
+            window.session.folderState.clearFolder(reason: .sessionReset)
         }
     }
 
@@ -278,7 +278,7 @@ struct ProjectFolderSandboxConflictTests {
                 persistedSandboxEnabled(for: agent.id) == false
             }
             #expect(window.session.folderState.hasActiveFolder)
-            window.session.folderState.clearFolder()
+            window.session.folderState.clearFolder(reason: .sessionReset)
         }
     }
 
@@ -310,7 +310,7 @@ struct ProjectFolderSandboxConflictTests {
 
             // The user clears the chip in THIS chat only (the manager-level
             // forget is the composer's job); New Chat re-seeds from the agent.
-            window.session.folderState.clearFolder()
+            window.session.folderState.clearFolder(reason: .sessionReset)
             #expect(!window.session.folderState.hasActiveFolder)
             window.startNewChat()
             context = await window.session.folderState.contextWaitingForRestore()
@@ -327,7 +327,7 @@ struct ProjectFolderSandboxConflictTests {
             #expect(sameFolder(context?.rootPath, folderB), "agent switch uses the new agent's folder")
 
             for tab in window.tabs {
-                tab.session.folderState.clearFolder()
+                tab.session.folderState.clearFolder(reason: .sessionReset)
             }
         }
     }
@@ -373,7 +373,7 @@ struct ProjectFolderSandboxConflictTests {
             #expect(window.session.folderFromAgentDefault)
 
             for tab in window.tabs {
-                tab.session.folderState.clearFolder()
+                tab.session.folderState.clearFolder(reason: .sessionReset)
             }
         }
     }
@@ -400,13 +400,13 @@ struct ProjectFolderSandboxConflictTests {
             #expect(window.session.folderFromAgentDefault)
 
             // The user picks a folder in this chat (a user mutation).
-            _ = await window.session.folderState.setFolder(own)
+            _ = await window.session.folderState.setFolder(own, reason: .userPick)
             #expect(!window.session.folderFromAgentDefault)
 
             let project = Project(name: "Other", folderPath: projectFolder.path)
             #expect(window.adoptProjectFolder(project) == nil)
             #expect(sameFolder(window.session.folderState.rootPath, own))
-            window.session.folderState.clearFolder()
+            window.session.folderState.clearFolder(reason: .sessionReset)
         }
     }
 
@@ -426,7 +426,7 @@ struct ProjectFolderSandboxConflictTests {
             #expect(defaultWindow.session.folderFromAgentDefault)
             let defaultContext = await defaultWindow.session.folderState.contextWaitingForRestore()
             #expect(sameFolder(defaultContext?.rootPath, folder))
-            defaultWindow.session.folderState.clearFolder()
+            defaultWindow.session.folderState.clearFolder(reason: .sessionReset)
 
             // Without a stored folder the Orchestrator seeds nothing.
             AgentManager.shared.updateWorkingFolder(for: Agent.defaultId, bookmark: nil, path: nil)

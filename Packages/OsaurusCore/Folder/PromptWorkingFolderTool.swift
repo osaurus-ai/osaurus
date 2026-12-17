@@ -294,13 +294,13 @@ extension ChatSession {
         let picked: FolderContext?
         if let testPicker {
             guard let url = await testPicker(reason) else { return .cancelled }
-            picked = await folderState.setFolder(url)
+            picked = await folderState.setFolder(url, reason: .toolPick)
             if picked == nil {
                 return .failed("the chosen folder could not be opened or bookmarked")
             }
         } else {
             let window = windowState.flatMap { ChatWindowManager.shared.getNSWindow(id: $0.windowId) }
-            picked = await folderState.selectFolder(from: window, message: reason)
+            picked = await folderState.selectFolder(from: window, message: reason, reason: .toolPick)
             guard picked != nil else {
                 // `selectFolder` returns nil for BOTH a cancel and a failed
                 // bookmark; a cancel leaves the state untouched, a failure
@@ -312,7 +312,7 @@ extension ChatSession {
         do {
             _ = try await manager.disableSandboxForHostFolder(agentId: agentId)
         } catch {
-            folderState.clearFolder()
+            folderState.clearFolder(reason: .pickRollback)
             manager.clearWorkingFolder(for: agentId)
             return .failed("could not disable sandbox execution for this agent: \(error.localizedDescription)")
         }

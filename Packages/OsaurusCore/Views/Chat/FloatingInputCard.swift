@@ -1105,12 +1105,9 @@ struct FloatingInputCard: View {
                 refreshMTPLayoutAdvisory()
             }
             .onAppear {
-                // Execution choices are mutually exclusive in both behavior
-                // and presentation. Clear a restored folder if this agent
-                // already has Sandbox enabled when the chat appears.
-                if isSandboxEnabled, !folderState.isAdoptingHostFolder {
-                    folderState.clearFolder()
-                }
+                // Never touch the folder here: the composer remounts on tab
+                // switches and window re-shows, mid-run. The sandbox rule is
+                // `ChatSession.applySandboxExclusivity`.
                 refreshMTPLayoutAdvisory()
                 harnessAvailability.refresh(pickerHarnessRuntimes)
                 let isReappear = !localText.isEmpty || voiceInputState != .idle
@@ -1134,15 +1131,6 @@ struct FloatingInputCard: View {
                     if !showVoiceOverlay {
                         showVoiceOverlay = true
                     }
-                }
-            }
-            .onChange(of: isSandboxEnabled) { _, enabled in
-                // The setting is agent-scoped, so this also clears folders in
-                // other visible chats when Sandbox is enabled elsewhere. It
-                // also flips on an agent switch, while a project or agent
-                // default folder is still on its way to turning it off.
-                if enabled, !folderState.isAdoptingHostFolder {
-                    folderState.clearFolder()
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .startVoiceInputInChat)) { notification in
@@ -4165,12 +4153,6 @@ extension FloatingInputCard {
         Task {
             do {
                 try await manager.updateAutonomousExec(newConfig, for: agentId)
-                // Do not leave two selected-looking execution contexts in the
-                // composer. The onChange above applies the same invariant to
-                // every other visible chat using this agent.
-                if newConfig.enabled {
-                    folderState.clearFolder()
-                }
             } catch {
                 // Don't silently swallow provision failures — log loudly and
                 // roll the persisted toggle back so the chip flips back to
@@ -4206,7 +4188,7 @@ extension FloatingInputCard {
         let manager = agentManager
         let usesSandbox = !isHarnessAgent
         Task {
-            guard await folderState.selectFolder(from: window) != nil else { return }
+            guard await folderState.selectFolder(from: window, reason: .userPick) != nil else { return }
             let adoption = folderState.beginSandboxHandoff()
             defer { folderState.endHostFolderAdoption(adoption) }
             do {
@@ -4221,7 +4203,7 @@ extension FloatingInputCard {
                 // while the VM boundary is still authoritative — and do not
                 // leave the agent remembering a folder its chats can't use.
                 guard folderState.generation == adoption else { return }
-                folderState.clearFolder()
+                folderState.clearFolder(reason: .pickRollback)
                 forgetAgentWorkingFolder()
                 debugLog(
                     "[Workspace] Could not disable sandbox after folder selection: "
@@ -4270,7 +4252,7 @@ extension FloatingInputCard {
                 )
                 return
             }
-            guard await folderState.setFolder(url) != nil else {
+            guard await folderState.setFolder(url, reason: .userPick) != nil else {
                 ToastManager.shared.error(L("Failed to grant folder access"))
                 return
             }
@@ -4282,7 +4264,7 @@ extension FloatingInputCard {
                 persistWorkingFolderToAgent()
             } catch {
                 guard folderState.generation == adoption else { return }
-                folderState.clearFolder()
+                folderState.clearFolder(reason: .pickRollback)
                 forgetAgentWorkingFolder()
                 debugLog(
                     "[Workspace] Could not disable sandbox after recent folder pick: "
@@ -4319,11 +4301,11 @@ extension FloatingInputCard {
 
     /// Chip Clear: clear this chat's folder AND stop seeding new chats and
     /// dispatches with it. Only the user's explicit Clear reaches here —
-    /// sandbox-on invariants and restores call `folderState.clearFolder()`
-    /// directly and leave the agent's remembered folder alone.
+    /// the sandbox-on rule and restores clear `folderState` directly and
+    /// leave the agent's remembered folder alone.
     private func clearFolderFromChip() {
         confirmingHarnessFolderChange {
-            folderState.clearFolder()
+            folderState.clearFolder(reason: .chipClear)
             forgetAgentWorkingFolder()
         }
     }
@@ -5306,7 +5288,7 @@ extension FloatingInputCard {
                         folderState.persistedPath != nil || folderState.persistedBookmark != nil
                     {
                         Button {
-                            Task { await folderState.refreshContext() }
+                            Task { await folderState.refreshContext(reason: .contextRefresh) }
                         } label: {
                             Label {
                                 Text("Refresh Context", bundle: .module)
