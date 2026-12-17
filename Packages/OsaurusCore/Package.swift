@@ -428,7 +428,7 @@ let package = Package(
         // vmlx-swift#881 accelerates DSpark adaptive sustained decode & multi-turn prefill across M1-M5: zero-copy packed-Q4 poolView for DSpark verify (L=2..8), commitCapturedPrefix, M5 NAX prefill, and M1-M4 16k+ prefill; 1-dispatch fused Metal 3 Q4 pool quantize/dequantize kernels; multi-row L=1..8 MPP/Metal3 verify index scores + shared denseIndexK; VEC4 + inline Philox-4x32-10 Gumbel DSpark Markov kernel + fused SDPA draft attention; empirical affine DSparkPricedWidth + DSparkCrossTurnMemory + lossless sampled prompt lookup; fail-closed IncrementalBPEPrefixCache; and removal of cold-prefill mid-history interior cut.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "afd4ed55ec39d2b12a21be965f3e76600048f325"
+            revision: "f2114fbdae051c5d11f662355629b608f6378bf5"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
