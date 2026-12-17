@@ -728,6 +728,20 @@ public struct AgentSubagentsEntry: Codable, Equatable, Sendable {
     public init() {}
 }
 
+/// One Action Bar starter (`AgentQuickAction`). Tapping it fills the
+/// composer with `prompt`; `icon` is an SF Symbol name.
+public struct AgentQuickActionEntry: Codable, Equatable, Sendable {
+    public var label: String
+    public var prompt: String
+    public var icon: String?
+
+    public init(label: String, prompt: String, icon: String? = nil) {
+        self.label = label
+        self.prompt = prompt
+        self.icon = icon
+    }
+}
+
 /// A custom agent. Matched to existing agents by `name` (case-insensitive);
 /// an unmatched entry is created, a matched one is patched.
 public struct AgentEntry: Equatable, Sendable {
@@ -755,6 +769,11 @@ public struct AgentEntry: Equatable, Sendable {
     /// `false` hides follow-up suggestions in this agent's chats
     /// (`AgentFollowUpConfig.enabled`); absent preserves the current choice.
     public var followUpSuggestions: Bool?
+    /// The agent's own Action Bar starters. Absent leaves them alone. From
+    /// a chat apply the list only adds (`ConfigQuickActionsMode.addOnly`);
+    /// from everything else it sets the list exactly. See
+    /// `ConfigQuickActions`.
+    public var quickActions: [AgentQuickActionEntry]?
     public var capabilities: AgentCapabilitiesEntry?
     public var tools: AgentToolsEntry?
     public var mcpServers: AgentToolGroupsEntry?
@@ -812,6 +831,7 @@ extension AgentEntry: Codable {
         case generationSettings = "generation_settings"
         case showResponseMetrics = "show_response_metrics"
         case followUpSuggestions = "follow_up_suggestions"
+        case quickActions = "quick_actions"
         case capabilities
         case tools
         case mcpServers = "mcp_servers"
@@ -845,6 +865,7 @@ extension AgentEntry: Codable {
         generationSettings = try c.configField(AgentGenerationSettings.self, forKey: .generationSettings)
         showResponseMetrics = try c.decodeIfPresent(Bool.self, forKey: .showResponseMetrics)
         followUpSuggestions = try c.decodeIfPresent(Bool.self, forKey: .followUpSuggestions)
+        quickActions = try c.decodeIfPresent([AgentQuickActionEntry].self, forKey: .quickActions)
         capabilities = try c.decodeIfPresent(AgentCapabilitiesEntry.self, forKey: .capabilities)
         tools = try c.decodeIfPresent(AgentToolsEntry.self, forKey: .tools)
         mcpServers = try c.decodeIfPresent(AgentToolGroupsEntry.self, forKey: .mcpServers)
@@ -878,6 +899,7 @@ extension AgentEntry: Codable {
         try c.encode(configField: generationSettings, forKey: .generationSettings)
         try c.encodeIfPresent(showResponseMetrics, forKey: .showResponseMetrics)
         try c.encodeIfPresent(followUpSuggestions, forKey: .followUpSuggestions)
+        try c.encodeIfPresent(quickActions, forKey: .quickActions)
         try c.encodeIfPresent(capabilities, forKey: .capabilities)
         try c.encodeIfPresent(tools, forKey: .tools)
         try c.encodeIfPresent(mcpServers, forKey: .mcpServers)

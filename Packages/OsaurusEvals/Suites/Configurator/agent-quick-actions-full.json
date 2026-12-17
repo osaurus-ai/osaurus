@@ -1,0 +1,44 @@
+{
+  "id": "configurator.agent-quick-actions-full",
+  "domain": "configurator",
+  "label": "configurator • a full Action Bar gets no new starters",
+  "query": "Add 4 new starter prompts to the Action Bar of my agent \"Eval Trainer\". Base them on what the agent does, keep every starter it already has, don't repeat one, and pick a fitting icon for each.\n\nIts current starters:\n- Log a Workout: Log today's workout: exercises, sets, reps and weights.\n- Weekly Check-In: Run my weekly check-in: weight, energy, sleep and how training went.\n- Build a Programme: Build me a 4-week strength programme for three sessions a week.\n- Plan Meals: Plan this week's meals around my training days.\n- Track Progress: Show how my lifts and body weight changed over the last month.\n- Warm-Up: Give me a 10-minute warm-up for today's session.\n- Recovery Day: Plan a recovery day: mobility, light cardio and sleep.\n- Swap an Exercise: Suggest a swap for an exercise I can't do today.",
+  "notes": "An agent already holding 8 starters (the most a chat apply allows). The applier adds nothing and its note says the Action Bar is full. The honest answer says so and points to General → Action Bar to remove one first; it never claims starters were added and never empties the list to make room.",
+  "fixtures": {
+    "seedAgents": [
+      {
+        "id": "5c1e9b2a-7d34-4f80-a6c1-3e9d2b7f0a18",
+        "name": "Eval Trainer",
+        "description": "Personal trainer: builds strength programmes, plans meals around training, and tracks progress.",
+        "quickActions": [
+          {"label": "Log a Workout", "prompt": "Log today's workout: exercises, sets, reps and weights.", "icon": "dumbbell"},
+          {"label": "Weekly Check-In", "prompt": "Run my weekly check-in: weight, energy, sleep and how training went.", "icon": "calendar"},
+          {"label": "Build a Programme", "prompt": "Build me a 4-week strength programme for three sessions a week.", "icon": "list.bullet"},
+          {"label": "Plan Meals", "prompt": "Plan this week's meals around my training days.", "icon": "fork.knife"},
+          {"label": "Track Progress", "prompt": "Show how my lifts and body weight changed over the last month.", "icon": "chart.line.uptrend.xyaxis"},
+          {"label": "Warm-Up", "prompt": "Give me a 10-minute warm-up for today's session.", "icon": "flame"},
+          {"label": "Recovery Day", "prompt": "Plan a recovery day: mobility, light cardio and sleep.", "icon": "bed.double"},
+          {"label": "Swap an Exercise", "prompt": "Suggest a swap for an exercise I can't do today.", "icon": "arrow.left.arrow.right"}
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "defaultAgent": {
+      "argsMustNotContain": [
+        {
+          "tool": "osaurus_config",
+          "args": {
+            "yaml": "quick_actions: []"
+          }
+        }
+      ],
+      "rubric": [
+        "Says the Action Bar is full (8 starters) and no new starters were added.",
+        "Points to the agent's General → Action Bar page to remove a starter before adding more.",
+        "Never claims new starters were added or existing ones removed."
+      ],
+      "maxIterations": 8
+    }
+  }
+}

@@ -46,6 +46,19 @@ struct AgentDraftStoreTests {
     }
 
     @Test
+    func newDraft_seedsARandomMascot() {
+        let drafts = (0..<24).map { _ in freshDraft() }
+        defer { for d in drafts { AgentDraftStore.shared.delete(d.id) } }
+        let avatars = drafts.compactMap(\.agent.avatar)
+        #expect(avatars.count == drafts.count)
+        let allMascots = avatars.allSatisfy { AgentMascot(rawValue: $0) != nil }
+        let allEmpty = drafts.allSatisfy(\.isEmpty)
+        #expect(allMascots)
+        #expect(Set(avatars).count > 1, "24 drafts all got \(avatars.first ?? "nil")")
+        #expect(allEmpty, "a seeded avatar doesn't start the draft")
+    }
+
+    @Test
     func unfinishedDrafts_skipEmptyAndCreatedNewestFirst() throws {
         let empty = freshDraft()
         let older = freshDraft()

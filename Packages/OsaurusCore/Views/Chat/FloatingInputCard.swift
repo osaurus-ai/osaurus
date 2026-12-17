@@ -2037,10 +2037,15 @@ extension FloatingInputCard {
     private func handleHistoryArrowUp() -> Bool {
         guard let provider = inputHistoryProvider,
             textViewFocusController.textView?.isAtHistoryBoundary(up: true) == true else { return false }
+        let entries = provider()
+        // Starting a recall would pair the attachments with another message.
+        guard pendingAttachments.isEmpty
+            || ChatInputHistory.isShowingRecall(state: inputHistoryState, entries: entries, currentDraft: localText)
+        else { return false }
         guard
             let result = ChatInputHistory.recall(
                 state: inputHistoryState,
-                entries: provider(),
+                entries: entries,
                 currentDraft: localText
             )
         else { return false }
@@ -2055,7 +2060,8 @@ extension FloatingInputCard {
         guard
             let result = ChatInputHistory.advance(
                 state: inputHistoryState,
-                entries: inputHistoryProvider?() ?? []
+                entries: inputHistoryProvider?() ?? [],
+                currentDraft: localText
             )
         else { return false }
         inputHistoryState = result.state

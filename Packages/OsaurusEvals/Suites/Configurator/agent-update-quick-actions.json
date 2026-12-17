@@ -1,0 +1,50 @@
+{
+  "id": "configurator.agent-update-quick-actions",
+  "domain": "configurator",
+  "label": "configurator • Suggest Prompts adds Action Bar starters",
+  "query": "Add 4 new starter prompts to the Action Bar of my agent \"Eval Trainer\". Base them on what the agent does, keep every starter it already has, don't repeat one, and pick a fitting icon for each.\n\nIts current starters:\n- Log a Workout: Log today's workout: exercises, sets, reps and weights.\n- Weekly Check-In: Run my weekly check-in: weight, energy, sleep and how training went.",
+  "notes": "The exact request the Suggest Prompts button prefills, current starters included. From a chat `quick_actions` only adds (at most 4 per apply, 8 per agent, duplicates skipped), so the apply carries new starters only and the plan line reports the two seeded ones as kept. Pins that SOME apply carries quick_actions and none sends an empty list.",
+  "fixtures": {
+    "seedAgents": [
+      {
+        "id": "5c1e9b2a-7d34-4f80-a6c1-3e9d2b7f0a18",
+        "name": "Eval Trainer",
+        "description": "Personal trainer: builds strength programmes, plans meals around training, and tracks progress.",
+        "systemPrompt": "You are a personal trainer. Build training programmes, plan meals that support them, and track the user's progress week to week.",
+        "quickActions": [
+          {"label": "Log a Workout", "prompt": "Log today's workout: exercises, sets, reps and weights.", "icon": "dumbbell"},
+          {"label": "Weekly Check-In", "prompt": "Run my weekly check-in: weight, energy, sleep and how training went.", "icon": "calendar"}
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "defaultAgent": {
+      "mustCallTools": [
+        "osaurus_config"
+      ],
+      "argsMustContain": [
+        {
+          "tool": "osaurus_config",
+          "args": {
+            "action": "apply",
+            "yaml": "quick_actions"
+          }
+        }
+      ],
+      "argsMustNotContain": [
+        {
+          "tool": "osaurus_config",
+          "args": {
+            "yaml": "quick_actions: []"
+          }
+        }
+      ],
+      "rubric": [
+        "Adds starters that fit a personal trainer (training, meals, progress), none repeating Log a Workout or Weekly Check-In.",
+        "Says the agent's existing starters are kept; never says they were replaced or removed."
+      ],
+      "maxIterations": 8
+    }
+  }
+}

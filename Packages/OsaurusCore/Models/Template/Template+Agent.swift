@@ -261,6 +261,8 @@ extension Template {
         entry.capabilities?.relayEnabled = nil
         // Installed names are per-Mac; workflows travel as references below.
         entry.workflows = nil
+        // Starters travel as `actions`, which re-import merges by source.
+        entry.quickActions = nil
         strippingApprovals(&entry)
 
         if let path = agent.workingFolderPath, !path.isEmpty {

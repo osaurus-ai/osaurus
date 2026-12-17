@@ -407,7 +407,7 @@ struct AgentsView: View {
         if pending.hasPrefix("agents.sandbox.") { return "sandbox" }
         if pending == "agents.automation.recentTasks" { return "automation" }
         if pending == "agents.followUpSuggestions" || pending == "agents.model.locked"
-            || pending == "agents.emptyState" || pending == "agents.actionBar"
+            || pending == "agents.emptyState" || pending.hasPrefix("agents.actionBar")
         {
             return "configure"
         }
@@ -1375,6 +1375,10 @@ struct AgentDetailView: View {
     @State private var agentRuntime: AgentRuntime = .builtIn
     @ObservedObject private var harnessRuntimeStore = HarnessRuntimeStore.shared
     @State private var chatQuickActions: [AgentQuickAction]?
+    /// The starters this page last loaded or saved. A stored list that
+    /// differs came from somewhere else (a chat apply) and replaces the
+    /// page's copy, so the next save can't write the old list back.
+    @State private var savedQuickActions: [AgentQuickAction]?
     @State private var chatQuickActionsHidden: Bool?
     @State private var editingQuickActionId: UUID?
     @State private var pickingQuickActionIconId: UUID?
@@ -1910,6 +1914,14 @@ struct AgentDetailView: View {
         }
         .onChange(of: currentAgent.generationSettings) { _, value in
             generationSettings = value
+        }
+        .onChange(of: currentAgent.chatQuickActions) { _, value in
+            guard value != savedQuickActions else { return }
+            savedQuickActions = value
+            chatQuickActions = value
+            if let editing = editingQuickActionId, value?.contains(where: { $0.id == editing }) != true {
+                editingQuickActionId = nil
+            }
         }
         .onChange(of: loadedPluginsRefreshNonce) { _, _ in
             refreshDetailCaches()
@@ -5550,6 +5562,7 @@ struct AgentDetailView: View {
                             showResetQuickActionsConfirm = true
                         }
                     }
+                    suggestPromptsButton
                     SettingsButton(.secondary, "Add Action", icon: "plus", size: .compact) {
                         if actions.wrappedValue == nil {
                             actions.wrappedValue = defaults
@@ -5588,6 +5601,27 @@ struct AgentDetailView: View {
                 }
             }
         }
+    }
+
+    /// Opens an Osaurus chat asking for starters that fit this agent.
+    private var suggestPromptsButton: some View {
+        let full = (chatQuickActions?.count ?? 0) >= ConfigQuickActions.maxStarters
+        return SettingsButton(.secondary, "Suggest Prompts", icon: "sparkles", size: .compact) {
+            // Save first: the request lists the saved starters.
+            saveDebounceTask?.cancel()
+            saveAgent()
+            ActionBarSuggestions.open(for: currentAgent)
+        }
+        .settingsLandingAnchor("agents.actionBar.suggestPrompts")
+        .disabled(full)
+        .help(
+            full
+                ? Text(
+                    "The Action Bar is full (\(ConfigQuickActions.maxStarters) starters). Remove one to get suggestions.",
+                    bundle: .module)
+                : Text("Ask Osaurus to add starters that fit this agent. Your current ones are kept.", bundle: .module)
+        )
+        .accessibilityHint(Text("Opens an Osaurus chat with the request ready to send.", bundle: .module))
     }
 
     private static let quickActionTileSize: CGFloat = 26
@@ -6017,6 +6051,7 @@ struct AgentDetailView: View {
         claudeCodeConfig = agentManager.effectiveClaudeCodeConfig(for: agent.id)
         agentRuntime = agentManager.effectiveRuntime(for: agent)
         chatQuickActions = agent.chatQuickActions
+        savedQuickActions = agent.chatQuickActions
         chatQuickActionsHidden = agent.chatQuickActionsHidden
         chatGreetingDraft = agent.chatGreeting ?? ""
         chatSubtitleDraft = agent.chatSubtitle ?? ""
@@ -6183,6 +6218,7 @@ struct AgentDetailView: View {
         // metadata, so drop it and let `AgentDescriptionBackfill` redo it.
         let promptUnchanged =
             current.generatedDescriptionPromptHash == AgentDescriptionPolicy.promptHash(trimmedPrompt)
+        savedQuickActions = chatQuickActions
         var updated = Agent(
             id: agent.id,
             name: trimmedName,
