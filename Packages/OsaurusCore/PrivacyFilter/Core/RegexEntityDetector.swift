@@ -372,10 +372,12 @@ extension RegexEntityDetector {
             // Chinese clauses after a URL don't get swallowed into `[URL_1]`.
             // Consume a complete placeholder as one unit so a substituted
             // query parameter doesn't truncate the URL at its first `]`.
+            // Shares its Unicode stop set with `BareURLLinker`.
             Pattern(
                 category: .url,
                 regex: compileBuiltin(
-                    #"(?<![A-Za-z0-9_])https?://(?:\[[A-Z]+_[0-9]+\]|[^\s<>\"\)\],，。；：！？（）【】《》、])++"#
+                    #"(?<![A-Za-z0-9_])https?://(?:\[[A-Z]+_[0-9]+\]|[^\s<>\"\)\],"#
+                        + BareURLLinker.unicodeStopPunctuation + #"])++"#
                 ),
                 accepts: { _ in true }
             ),
