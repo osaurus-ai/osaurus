@@ -352,6 +352,15 @@ public actor ModelRuntime {
         var speculationAvailable: Bool { hasCompatibleDrafter || (bundleHasMTP && isTargetMTPFamily) }
         var speculationBlocked: Bool { !hasCompatibleDrafter && isBlocked }
         var familyDefaultOn: Bool { hasCompatibleDrafter || (bundleHasMTP && measuredFamilyAutoDepth != nil && !isBlocked) }
+        var speculationMethodBadge: String? {
+            if selectedDFlash2 || bundledDedicatedDFlash2 { return "DFlash 2" }
+            if bundledDFly2 { return "DFly 2" }
+            if bundledDSpark { return "DSpark" }
+            if bundledUno { return "Uno" }
+            if bundledDFlash2 { return "DFlash 2" }
+            if bundleHasMTP && isTargetMTPFamily { return "Native MTP" }
+            return nil
+        }
         var speculationCapabilityDescription: String {
             if selectedDFlash2 { return "Compatible selected DFlash 2 drafter detected" }
             if bundledDedicatedDFlash2 { return "Compatible bundled DFlash 2 drafter detected" }

@@ -382,7 +382,7 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/osaurus-ai/vmlx-swift",
       "state": {
-        "revision": "f2114fbdae051c5d11f662355629b608f6378bf5"
+        "revision": "268f7d14f6fdfd116a48966f38bf7dde6fa7e0f4"
       }
     },
     {
