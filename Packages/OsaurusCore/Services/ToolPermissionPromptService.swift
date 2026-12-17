@@ -62,6 +62,21 @@ enum ToolPermissionPromptService {
         var offersNeverAsk: Bool = true
     }
 
+    /// A caller-owned lasting answer shown in place of **Always Allow…**,
+    /// which would name the tool. Its confirmation resolves `.alwaysAllow`;
+    /// the caller persists what that means. Already-localized text.
+    struct StandingChoice: Sendable, Equatable {
+        let buttonTitle: String
+        let confirmTitle: String
+        let confirmMessage: String
+        let confirmButton: String
+    }
+
+    /// Whether a card raised now is answered on this Mac's panel only (not
+    /// a paired phone, a terminal or another synced device), the one place
+    /// a `StandingChoice` is offered.
+    static var requestIsAnsweredOnThisMac: Bool { Requester.current == .thisMac }
+
     /// Re-evaluated immediately before an entry is presented. A non-nil value
     /// resolves the entry without showing a panel — e.g. a sibling spawn
     /// prompt already persisted "Always Allow" while this one was queued.
@@ -103,6 +118,8 @@ enum ToolPermissionPromptService {
         var commitResolution: (@MainActor @Sendable (PromptResolution) -> Void)? = nil
         /// Set only for a custom agent's own run on this Mac.
         var agentChoice: AgentApprovalChoice? = nil
+        /// Set only for a caller-owned card answered on this Mac.
+        var standingChoice: StandingChoice? = nil
 
         /// Only paired-phone cards reach the phone's `GET /approvals`, as in
         /// the computer-use and config queues: a card from a Mac chat is
@@ -254,6 +271,9 @@ enum ToolPermissionPromptService {
     static func resolveForTesting(id: UUID, outcome: PromptResolution) {
         resolve(id: id, outcome: outcome)
     }
+
+    /// The presented card's `StandingChoice`, for tests.
+    static var presentedStandingChoiceForTesting: StandingChoice? { presentedRequest?.standingChoice }
 
     /// Whether a real AppKit permission panel is currently presented. Exists
     /// so a test can assert that no window outlives an approval call — the
@@ -632,12 +652,15 @@ enum ToolPermissionPromptService {
     /// The caller records run approval in that lease and persistent approval
     /// in its policy store. This entry point never writes ToolRegistry.
     /// Existing spawn callers keep the narrower entry point and no run button.
+    /// `standingChoice` replaces the card's **Always Allow…** copy; it is
+    /// dropped unless the card is answered on this Mac.
     static func requestPolicyApprovalOutcome(
         toolName: String,
         description: String,
         descriptionIsForModel: Bool = false,
         argumentsJSON: String,
         offersRunLease: Bool = false,
+        standingChoice: StandingChoice? = nil,
         commitApproval: (@MainActor @Sendable (ApprovalOutcome) -> Void)? = nil,
         revalidate: (@Sendable () async -> PolicyApprovalOutcome?)? = nil
     ) async -> ApprovalOutcome {
@@ -663,7 +686,8 @@ enum ToolPermissionPromptService {
                 requester: .current,
                 descriptionIsForModel: descriptionIsForModel,
                 stepReason: ChatExecutionContext.currentWorkflowStepReason,
-                commitApproval: commitApproval
+                commitApproval: commitApproval,
+                standingChoice: requestIsAnsweredOnThisMac ? standingChoice : nil
             ),
             revalidate: mappedRevalidate
         )
@@ -933,6 +957,7 @@ enum ToolPermissionPromptService {
             knowledgeWritePreview: request.knowledgeWritePreview,
             perCallApprovalOnly: request.perCallApprovalOnly,
             queuedBehind: queuedBehind,
+            standingChoice: request.standingChoice,
             agentChoices: request.agentChoice.map { choice in
                 ToolPermissionView.AgentChoices(
                     agentName: choice.agentName,

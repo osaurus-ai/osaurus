@@ -31,6 +31,36 @@ struct ShellMutationPlannerTests {
         }
     }
 
+    /// osaurus#3797: the everyday exploration forms must not reach the
+    /// approval gate in a folder too large to snapshot.
+    @Test func readOnlyPipelinesAndChainsTouchNothing() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for command in [
+            "pwd", "grep -n x f.txt | head -5", "ls -la && pwd", "cat a.txt; wc -l a.txt",
+            "rg foo 2>/dev/null | head", "grep x f 2>&1 | tail -3", "cd src && ls", "ls &>/dev/null",
+            "grep 'a|b' f.txt", "grep \"x > y\" f.txt", "grep 'a;b && c' f.txt", "wc -l < a.txt",
+            "ls || echo missing", "cat a.txt\nwc -l a.txt",
+            "grep '$(rm x)' f.txt", "ls 2>&-",
+        ] {
+            #expect(ShellMutationPlanner.targets(command: command, rootPath: root) == [], "\(command)")
+        }
+    }
+
+    @Test func pipelinesThatCanWriteAreUntrackable() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for command in [
+            "ls > out.txt", "grep x f >> log.txt", "cat a | tee b", "ls | xargs rm", "echo $(rm x)",
+            "echo \"$(rm x)\"", "echo `rm x`", "echo \"`rm x`\"", "sleep 1 &", "cat <(rm x)", "(rm x)",
+            "ls *(e:'rm x':)", "rg --pre ./x foo", "rg --pre=./x foo", "file -C -m magic", "file --compile",
+            "cat a <> b", "echo 'unclosed", "ls >& out", "echo $'\\x41'", "ls 2>/dev/nullx", "ls |& tee x",
+            "ls && python3 build.py", "echo ${(e)x}", "ls >/dev/null && rm a",
+        ] {
+            #expect(ShellMutationPlanner.targets(command: command, rootPath: root) == nil, "\(command)")
+        }
+    }
+
     @Test func unknownProgramsAreUntrackable() throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }

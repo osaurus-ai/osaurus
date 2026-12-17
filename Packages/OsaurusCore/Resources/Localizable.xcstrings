@@ -1,6 +1,27 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Don't ask again for this folder…" : {
+      "comment" : "Button on the too-large-to-snapshot approval card that stops asking for shell commands in this folder."
+    },
+    "Run Commands in This Folder Without Snapshots?" : {
+      "comment" : "Title of the confirmation shown after choosing to stop asking about snapshots for a folder."
+    },
+    "Shell commands in %@ will run without asking when the folder is too large to snapshot, and their changes can't be reverted from File Changes. You can remove the folder under Privacy & Security → Data & Storage → File History." : {
+      "comment" : "Confirmation message. The placeholder is one or more folder paths."
+    },
+    "Don't Ask Again" : {
+      "comment" : "Confirm button that stops asking about snapshots for a folder."
+    },
+    "Folders Without Snapshots" : {
+      "comment" : "Settings row title: folders where shell commands run without the too-large-to-snapshot approval card."
+    },
+    "Shell commands in these folders run without asking when the folder is too large to snapshot, and their changes can't be reverted. Add a folder with Don't ask again for this folder on the approval card." : {
+      "comment" : "Settings row description for Folders Without Snapshots."
+    },
+    "Every file an agent creates, edits, or deletes is snapshotted so it can be reverted from the chat's File Changes panel. Shell commands skip what the folder's .gitignore excludes and dependency or build folders such as node_modules, Pods and DerivedData. Folders still over 256 MB are never mirrored whole; only targeted files are snapshotted." : {
+      "comment" : "Subtitle of the File History settings section."
+    },
     "Change these and run again" : {
 
     },
