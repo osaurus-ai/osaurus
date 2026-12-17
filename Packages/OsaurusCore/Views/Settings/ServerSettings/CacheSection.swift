@@ -378,6 +378,12 @@ struct CacheSection: View {
         draft.cache.prefix.enabled && draft.cache.pagedKV.enabled
     }
 
+    private var availableLiveKVCodecs: [VMLXKVCacheCodec] {
+        VMLXKVCacheCodec.allCases.filter { codec in
+            inRAMCacheEnabled || (codec != .fp8 && codec != .turboQuant)
+        }
+    }
+
     private func liveKVCodecLabel(_ codec: VMLXKVCacheCodec) -> String {
         switch codec {
         case .engineSelected:
@@ -401,16 +407,15 @@ struct CacheSection: View {
             SettingsRow(
                 title: "Codec",
                 description: inRAMCacheEnabled
-                    ? "Shrink per-turn In-RAM prefix cache growth with FP8 (~2× smaller) or TurboQuant (custom bits). Native FP16 stays default; zero upfront preallocation."
-                    : "Enable In-RAM Cache above to use FP8 or TurboQuant KV compression. Native FP16 stays active by default."
+                    ? "Engine Selected defaults to INT8 (~2× smaller, faster decode & cache) on standard models and native format on MLA/DeepSeek models. With In-RAM Cache on, FP8 and TurboQuant (custom bits) are also available."
+                    : "Engine Selected defaults to INT8 (~2× smaller, faster decode & SSD cache) on standard models and native format on MLA/DeepSeek models. Switch to Native FP16 here, or enable In-RAM Cache above for FP8 or TurboQuant."
             ) {
                 SettingsMenuPicker(selection: $draft.cache.liveKVCodec) {
-                    ForEach(VMLXKVCacheCodec.allCases, id: \.self) { codec in
+                    ForEach(availableLiveKVCodecs, id: \.self) { codec in
                         Text(liveKVCodecLabel(codec))
                             .tag(codec)
                     }
                 }
-                .disabled(!inRAMCacheEnabled)
             }
             .onChange(of: draft.cache.pagedKV.enabled) { _, enabled in
                 if !enabled, draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant {

@@ -5104,12 +5104,18 @@ public actor ModelRuntime {
                 let existing = modelCache[name],
                 existing.cacheSettings?.pagedKV.enabled != desiredCache.pagedKV.enabled
                     || existing.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled
+                    || existing.cacheSettings?.liveKVCodec != desiredCache.liveKVCodec
+                    || existing.cacheSettings?.turboQuantKeyBits != desiredCache.turboQuantKeyBits
+                    || existing.cacheSettings?.turboQuantValueBits != desiredCache.turboQuantValueBits
             {
                 try await ModelLease.shared.waitForZeroCancellable(name)
                 try Task.checkCancellation()
                 if let resident = modelCache[name],
                     resident.cacheSettings?.pagedKV.enabled != desiredCache.pagedKV.enabled
                         || resident.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled
+                        || resident.cacheSettings?.liveKVCodec != desiredCache.liveKVCodec
+                        || resident.cacheSettings?.turboQuantKeyBits != desiredCache.turboQuantKeyBits
+                        || resident.cacheSettings?.turboQuantValueBits != desiredCache.turboQuantValueBits
                 {
                     let wasRAMEnabled = resident.cacheSettings?.pagedKV.enabled == true
                     // Tear down the cached BatchEngine so the next request binds to the
