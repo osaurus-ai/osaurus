@@ -138,7 +138,9 @@ struct OrchestratorPromptSurfaceTests {
         let rendered = try #require(
             SystemPromptTemplates.orchestratorTeam(
                 OrchestratorTeam(agents: agents, workers: workers, workflows: workflows)))
-        #expect(rendered.contains("Agents and helpers (`input`: `{\"task\": \"the user's message\"}`):"))
+        #expect(rendered.contains("Agents and helpers (`input`: `{\"task\": \"the user's message\"}`;"))
+        #expect(rendered.contains("`\"continue\"`: the `session_id` it returned"))
+        #expect(!rendered.contains("can't run now"))
         for name in ["Agent 0", "Agent 2", "Research"] { #expect(rendered.contains("**\(name)**")) }
         let shown = limit - agents.count - workers.count
         #expect(rendered.contains("**Flow \(shown - 1)**"))
@@ -153,6 +155,19 @@ struct OrchestratorPromptSurfaceTests {
         #expect(full.contains("**Agent \(limit + 1)**"))
         #expect(!full.contains("**Flow**"))
         #expect(full.contains("…and 1 more workflows; `status` lists them all."))
+    }
+
+    /// An agent the preflight would refuse is marked where the Orchestrator
+    /// picks, so it chooses another instead of spending a call.
+    @Test
+    func teamTemplate_marksAnAgentThatCantRunNow() throws {
+        var blocked = Self.doc("Planner", "Reads Calendar.")
+        blocked.unavailable = "needs setup (Agents → Planner)"
+        let rendered = try #require(
+            SystemPromptTemplates.orchestratorTeam(OrchestratorTeam(agents: [blocked, Self.doc("Writer")])))
+        #expect(rendered.contains("- **Planner** — Reads Calendar. (can't run now: needs setup (Agents → Planner))"))
+        #expect(rendered.contains("pick another or do the work yourself"))
+        #expect(!rendered.contains("**Writer** (can't run now"))
     }
 
     @Test

@@ -152,7 +152,8 @@ enum SubagentModelResolution {
                 if let configuredOverride = trimmedNonEmpty(configuredOverride) {
                     guard let available = availableOverride(configuredOverride) else {
                         throw SubagentError.unavailable(
-                            assignedUnavailableMessage?(configuredOverride) ?? unavailableMessage
+                            assignedUnavailableMessage?(configuredOverride) ?? unavailableMessage,
+                            reason: .noModel
                         )
                     }
                     return available
@@ -165,7 +166,7 @@ enum SubagentModelResolution {
             )
         }
         guard let model, !model.isEmpty else {
-            throw SubagentError.unavailable(unavailableMessage)
+            throw SubagentError.unavailable(unavailableMessage, reason: .noModel)
         }
 
         let decision = try await SubagentResidency.resolve(

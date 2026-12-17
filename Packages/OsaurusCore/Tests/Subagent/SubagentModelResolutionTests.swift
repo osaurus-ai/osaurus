@@ -162,7 +162,7 @@ struct SubagentModelResolutionTests {
             )
             Issue.record("expected an unavailable error")
         } catch let error as SubagentError {
-            guard case .unavailable(let message) = error else {
+            guard case .unavailable(let message, _) = error else {
                 Issue.record("expected .unavailable, got \(error)")
                 return
             }
@@ -206,7 +206,7 @@ struct SubagentModelResolutionTests {
             )
             Issue.record("expected the removed configured override to fail closed")
         } catch let error as SubagentError {
-            guard case .unavailable(let message) = error else {
+            guard case .unavailable(let message, _) = error else {
                 Issue.record("expected .unavailable, got \(error)")
                 return
             }
@@ -246,7 +246,7 @@ struct SubagentModelResolutionTests {
             )
             Issue.record("expected the missing Computer Use model to fail closed")
         } catch let error as SubagentError {
-            guard case .unavailable(let message) = error else {
+            guard case .unavailable(let message, _) = error else {
                 Issue.record("expected .unavailable, got \(error)")
                 return
             }

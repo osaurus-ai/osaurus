@@ -649,7 +649,7 @@ final class TextSubagentKind:
             AgentManager.shared.agent(for: agentID)
         }
         guard let agent else {
-            throw SubagentError.unavailable("Agent '\(agentID.uuidString)' not found.")
+            throw SubagentError.unavailable("Agent '\(agentID.uuidString)' not found.", reason: .agentMissing)
         }
         self.resolvedAgentName = agent.name
         self.resolvedAgentId = agent.id
@@ -1383,7 +1383,7 @@ final class TextSubagentKind:
     ) async throws -> SubagentResult {
         guard let targetAgentId = resolvedAgentId else {
             throw SubagentError.unavailable(
-                "Agent target was not resolved before delegation."
+                "Agent target was not resolved before delegation.", reason: .agentMissing
             )
         }
         feed.emitPhase("running", detail: resolved.name)

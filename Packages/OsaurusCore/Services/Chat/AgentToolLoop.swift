@@ -52,6 +52,11 @@ struct AgentLoopPolicy: Sendable {
     /// envelope and keep looping (`false`).
     var stopOnToolRejection: Bool
 
+    /// A delegated child has nobody watching to read a policy refusal
+    /// (`rejected`), so the model gets it as a tool result and adapts
+    /// within its turn budget. `user_denied` still ends the run.
+    var continuesAfterPolicyRejection: Bool = false
+
     /// Chat stages a "you already retrieved this exact result" notice when
     /// a dedupe short-circuit replays a held envelope; the headless
     /// surfaces historically don't.
@@ -94,6 +99,7 @@ struct AgentLoopPolicy: Sendable {
         maxIterations: Int,
         budgetWarningThreshold: Int = 3,
         stopOnToolRejection: Bool,
+        continuesAfterPolicyRejection: Bool = false,
         dedupeNoticeEnabled: Bool,
         todoStalenessThreshold: Int = 4,
         maxDataMovementSteps: Int = 0,
@@ -104,6 +110,7 @@ struct AgentLoopPolicy: Sendable {
         self.maxIterations = max(1, maxIterations)
         self.budgetWarningThreshold = budgetWarningThreshold
         self.stopOnToolRejection = stopOnToolRejection
+        self.continuesAfterPolicyRejection = continuesAfterPolicyRejection
         self.dedupeNoticeEnabled = dedupeNoticeEnabled
         self.todoStalenessThreshold = max(1, todoStalenessThreshold)
         self.maxDataMovementSteps = max(0, maxDataMovementSteps)
@@ -2138,7 +2145,8 @@ enum AgentToolLoop {
 
     static func shouldStopAfterToolOutcome(
         _ outcome: AgentLoopToolOutcome,
-        heldErrorReplays: Int = 0
+        heldErrorReplays: Int = 0,
+        continuesAfterPolicyRejection: Bool = false
     ) -> Bool {
         guard outcome.wasError || ToolEnvelope.isError(outcome.result) else { return false }
         if ToolEnvelope.isSkippedAfterBatchRejection(outcome.result) { return false }
@@ -2172,11 +2180,8 @@ enum AgentToolLoop {
             // Legacy/untyped failures are hard to correct safely.
             return outcome.wasError
         }
-        if kind == ToolEnvelope.Kind.userDenied.rawValue
-            || kind == ToolEnvelope.Kind.rejected.rawValue
-        {
-            return true
-        }
+        if kind == ToolEnvelope.Kind.userDenied.rawValue { return true }
+        if kind == ToolEnvelope.Kind.rejected.rawValue { return !continuesAfterPolicyRejection }
         // Runtime, availability, path, and argument failures get one model
         // correction regardless of the as-is retry hint. An identical replay
         // is caught by the dedupe branch above.
@@ -3243,7 +3248,8 @@ enum AgentToolLoop {
                                 heldErrorReplays: state.heldErrorReplayCount(
                                     name: $0.invocation.toolName,
                                     argsJSON: $0.invocation.jsonArguments
-                                )
+                                ),
+                                continuesAfterPolicyRejection: policy.continuesAfterPolicyRejection
                             )
                         })
                     {
@@ -3373,7 +3379,9 @@ enum AgentToolLoop {
                             )
                             outcomes.append(guardedOutcome)
                             if policy.stopOnToolRejection,
-                                Self.shouldStopAfterToolOutcome(guardedOutcome)
+                                Self.shouldStopAfterToolOutcome(
+                                    guardedOutcome,
+                                    continuesAfterPolicyRejection: policy.continuesAfterPolicyRejection)
                             {
                                 await hooks.onBatchComplete(outcomes)
                                 await emitToolRejection(guardedOutcome)
@@ -3477,7 +3485,9 @@ enum AgentToolLoop {
                             return RunResult(exit: .cancelled, iterations: iteration)
                         }
                         if policy.stopOnToolRejection,
-                            Self.shouldStopAfterToolOutcome(outcomes[outcomes.count - 1])
+                            Self.shouldStopAfterToolOutcome(
+                                outcomes[outcomes.count - 1],
+                                continuesAfterPolicyRejection: policy.continuesAfterPolicyRejection)
                         {
                             await hooks.onBatchComplete(outcomes)
                             await emitToolRejection(outcomes[outcomes.count - 1])

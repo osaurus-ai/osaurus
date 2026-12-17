@@ -147,7 +147,8 @@ final class WorkflowsOverviewModel: ObservableObject {
         let runs = WorkflowRunStore.shared
         return WorkflowActivityFeed.attention(
             workflows: workflows, automations: automationFacts, latestSettled: latestSettled,
-            run: { runs.run(id: $0) }, targetProblem: { EventInspection.targetProblem($0)?.message })
+            run: { runs.run(id: $0) },
+            targetProblem: { EventInspection.targetProblem($0, includingSetup: false)?.message })
     }
 
     func dismiss(_ eventID: UUID) {
@@ -234,7 +235,8 @@ final class WorkflowsOverviewModel: ObservableObject {
     }
 
     private func refreshTargets() {
-        let problems = Set(workflowEvents.filter { EventInspection.targetProblem($0) != nil }.map(\.id))
+        let problems = Set(
+            workflowEvents.filter { EventInspection.targetProblem($0, includingSetup: false) != nil }.map(\.id))
         if problems != targetProblems { targetProblems = problems }
     }
 

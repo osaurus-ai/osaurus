@@ -224,7 +224,11 @@ enum EventInspection {
     /// Something the automation points at that no longer exists, or nil.
     /// Native platforms are configured rather than deleted, so only n8n and
     /// Custom HTTP connections are checked.
-    static func targetProblem(_ event: OsaurusEvent, lookup: EventTargetLookup = .live) -> EventTargetProblem? {
+    /// `includingSetup` false: the caller shows a workflow's setup state
+    /// itself (the workflow library).
+    static func targetProblem(
+        _ event: OsaurusEvent, lookup: EventTargetLookup = .live, includingSetup: Bool = true
+    ) -> EventTargetProblem? {
         if case .channelMessage(let config) = event.source, config.kind == .n8n || config.kind == .customHTTP,
             !lookup.connectionExists(config.connectionId)
         {
@@ -235,10 +239,12 @@ enum EventInspection {
         }
         switch event.action {
         case .agent(let action):
-            if case .local(let id) = action.target, !lookup.agentExists(id) { return .agentDeleted }
+            guard let target = action.target else { return .agentNotSelected }
+            if case .local(let id) = target, !lookup.agentExists(id) { return .agentDeleted }
         case .workflow(let action):
             if !lookup.workflowExists(action.workflowID) { return .workflowDeleted }
             if let widget = action.widgetInstanceID, !lookup.widgetExists(widget) { return .widgetRemoved }
+            if includingSetup, lookup.workflowNeedsSetup(action.workflowID) { return .workflowNeedsSetup }
         case .prompt:
             break
         }
@@ -246,9 +252,13 @@ enum EventInspection {
     }
 }
 
+/// Something about the automation itself that stops every run until the
+/// person fixes it. Each is recorded once, not on every fire.
 enum EventTargetProblem: String, Sendable {
+    case agentNotSelected = "agent_not_selected"
     case agentDeleted = "agent_deleted"
     case workflowDeleted = "workflow_deleted"
+    case workflowNeedsSetup = "workflow_needs_setup"
     case channelDeleted = "channel_deleted"
     case connectionDeleted = "connection_deleted"
     case widgetRemoved = "widget_removed"
@@ -257,7 +267,9 @@ enum EventTargetProblem: String, Sendable {
 
     var message: String {
         switch self {
+        case .agentNotSelected: L("This automation has no agent to run. Pick an agent.")
         case .agentDeleted: L("The agent this automation runs was deleted. Pick another agent.")
+        case .workflowNeedsSetup: L("The workflow this automation runs needs setup. Finish setting it up to run it again.")
         case .workflowDeleted: L("The workflow this automation runs was removed. Pick another workflow.")
         case .channelDeleted: L("The channel this automation listens to was removed. Pick another channel.")
         case .connectionDeleted: L("The account this automation reads from was removed. Pick another account.")
@@ -273,6 +285,20 @@ enum EventTargetProblem: String, Sendable {
 struct EventTargetLookup {
     var agentExists: @MainActor (UUID) -> Bool = { AgentManager.shared.agent(for: $0) != nil }
     var workflowExists: @MainActor (UUID) -> Bool = { InstalledWorkflowStore.shared.workflow(id: $0) != nil }
+    /// The flag a refused run leaves; admission re-checks it before refusing.
+    var workflowNeedsSetup: @MainActor (UUID) -> Bool = {
+        InstalledWorkflowStore.shared.workflow(id: $0)?.needsSetup == true
+    }
+    /// Re-runs the workflow's setup check for the automation's Run as agent
+    /// and clears a flag nothing stands behind any more. True when setup
+    /// still blocks.
+    var workflowStillNeedsSetup: @MainActor (WorkflowEventAction) -> Bool = { action in
+        guard let workflow = InstalledWorkflowStore.shared.workflow(id: action.workflowID) else { return false }
+        let report = SetupChecker.check(workflow, secrets: .caller(action.runAsAgentId))
+        guard report.blocking.isEmpty || SetupChecker.onlyKeysMissing(report) else { return true }
+        InstalledWorkflowStore.shared.setNeedsSetup(false, id: workflow.id)
+        return false
+    }
     var connectionExists: @MainActor (String) -> Bool = {
         AgentChannelConnectionManager.shared.connection(id: $0) != nil
     }

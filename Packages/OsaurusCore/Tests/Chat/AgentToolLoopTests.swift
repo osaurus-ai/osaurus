@@ -1969,6 +1969,42 @@ struct AgentToolLoopTests {
         #expect(recorded.count == 1 && ToolEnvelope.failureMessage(recorded[0]) == "Denied by the user.")
     }
 
+    /// A delegated child gets a policy refusal back as a tool result and
+    /// keeps going; a person's denial still ends it.
+    @Test func delegatedChildContinuesAfterAPolicyRejectionButNotADenial() async throws {
+        func outcome(_ kind: ToolEnvelope.Kind) -> AgentLoopToolOutcome {
+            AgentLoopToolOutcome(
+                invocation: inv("file_write"), callId: kind.rawValue,
+                result: ToolEnvelope.failure(kind: kind, message: "No.", tool: "file_write"),
+                wasDeduped: false, wasError: true)
+        }
+        #expect(AgentToolLoop.shouldStopAfterToolOutcome(outcome(.rejected)))
+        #expect(!AgentToolLoop.shouldStopAfterToolOutcome(outcome(.rejected), continuesAfterPolicyRejection: true))
+        #expect(AgentToolLoop.shouldStopAfterToolOutcome(outcome(.userDenied), continuesAfterPolicyRejection: true))
+
+        let refusal = AgentLoopToolExecution(
+            result: ToolEnvelope.failure(
+                kind: .rejected, message: "Writing outside the working folder is not allowed.", tool: "file_write"),
+            isError: true)
+        func surface() -> ScriptedLoopSurface {
+            let surface = ScriptedLoopSurface(steps: [.toolCalls([inv("file_write")]), .finalResponse])
+            surface.toolResults["file_write"] = refusal
+            return surface
+        }
+        var hooks = surface().makeHooks()
+        var recorded: [String] = []
+        hooks.recordTerminalToolRejection = { recorded.append($0) }
+        var delegated = chatPolicy()
+        delegated.continuesAfterPolicyRejection = true
+        let continued = try await AgentToolLoop.run(policy: delegated, state: AgentTaskState(), hooks: hooks)
+        #expect(continued.exit == .finalResponse)
+        #expect(recorded.isEmpty)
+
+        let stopped = try await AgentToolLoop.run(
+            policy: chatPolicy(), state: AgentTaskState(), hooks: surface().makeHooks())
+        #expect(stopped.exit == .toolRejected, "an attended chat still stops")
+    }
+
     /// Reading a failed workflow test run succeeds; the run's own `error`
     /// and `retryable` fields must not end the Architect's turn.
     @Test func successDescribingAFailedRunDoesNotEndTheTurn() {

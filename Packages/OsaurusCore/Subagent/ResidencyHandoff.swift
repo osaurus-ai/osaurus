@@ -539,7 +539,7 @@ struct CoexistenceHandoff: SubagentHandoff {
         let wentIdle = await waitForIdle(waitMs)
         guard wentIdle else {
             throw SubagentError.unavailable(
-                "Local chat generation did not become idle before the coexistence run."
+                "Local chat generation did not become idle before the coexistence run.", reason: .modelBusy
             )
         }
         guard let retain, let finish else { return try await body() }

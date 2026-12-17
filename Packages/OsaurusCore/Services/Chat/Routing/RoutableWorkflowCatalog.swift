@@ -41,9 +41,14 @@ public struct RoutableWorkflowDoc: Sendable, Hashable {
     /// A custom agent's wrapper whose agent has its own working folder, so
     /// it takes work on that folder when the chat has none.
     public let ownsFolder: Bool
+    /// Why an agent can't take work right now (it still needs setup, or it
+    /// runs on an external harness), so the Orchestrator picks another; nil
+    /// when it can.
+    public var unavailable: String?
 
     public init(
-        id: String, name: String, summary: String, inputs: [Input] = [], kind: Kind, ownsFolder: Bool = false
+        id: String, name: String, summary: String, inputs: [Input] = [], kind: Kind, ownsFolder: Bool = false,
+        unavailable: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -51,6 +56,7 @@ public struct RoutableWorkflowDoc: Sendable, Hashable {
         self.inputs = inputs
         self.kind = kind
         self.ownsFolder = ownsFolder
+        self.unavailable = unavailable
     }
 }
 
@@ -115,11 +121,32 @@ public enum RoutableWorkflowCatalog {
             if taken.contains(wrapper.name.lowercased()) {
                 shadowed.append(.init(name: wrapper.name, by: .workflow, worker: wrapper.worker))
             } else {
-                docs.append(wrapper.doc)
+                var doc = wrapper.doc
+                doc.unavailable = wrapperBlocker(wrapper)
+                docs.append(doc)
             }
         }
         AgentWrapperCatalog.logNewShadows(shadowed)
         return (docs, shadowed)
+    }
+
+    /// What `run_workflow`'s preflight would refuse a wrapper for whatever
+    /// the call says: first-run setup with a blocker, or an external
+    /// harness, which delegation can't drive. Conditions of the moment
+    /// (free memory, the chat's folder) stay with the run, which reports
+    /// them typed.
+    static var wrapperBlocker: @MainActor (AgentWrapper) -> String? = { wrapper in
+        guard wrapper.worker == nil, wrapper.workspace == nil else { return nil }
+        let id = wrapper.agentID
+        if SetupStateStore.shared.needsSetup(id), let agent = AgentManager.shared.agent(for: id),
+            SetupChecker.check(agent).hasBlockers
+        {
+            return "needs setup (Agents → \(agent.name))"
+        }
+        if AgentManager.shared.harnessUnsupportedError(for: id) != nil {
+            return "it runs on an external harness, which delegation can't drive"
+        }
+        return nil
     }
 
     /// Names `run_workflow` resolves, for `status` and refusal messages.
