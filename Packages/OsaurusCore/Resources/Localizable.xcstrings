@@ -1,6 +1,176 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "The agent made no progress for %lld minutes, so the run was stopped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Agent hat %lld Minuten lang keinen Fortschritt gemacht, daher wurde der Lauf gestoppt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트가 %lld분 동안 진행되지 않아 실행을 중지했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент не продвигался %lld мин., поэтому запуск остановлен."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体 %lld 分钟内没有任何进展，因此运行已停止。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代理 %lld 分鐘內沒有任何進展，因此執行已停止。"
+          }
+        }
+      }
+    },
+    "The agent ran for %lld hours without finishing, so the run was stopped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Agent lief %lld Stunden, ohne fertig zu werden, daher wurde der Lauf gestoppt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트가 %lld시간 동안 실행했지만 끝나지 않아 실행을 중지했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент работал %lld ч. и не закончил, поэтому запуск остановлен."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体运行了 %lld 小时仍未完成，因此运行已停止。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代理執行了 %lld 小時仍未完成，因此執行已停止。"
+          }
+        }
+      }
+    },
+    "Nobody answered the agent's question within %lld minutes, so the run was stopped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niemand hat die Frage des Agenten innerhalb von %lld Minuten beantwortet, daher wurde der Lauf gestoppt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld분 안에 아무도 에이전트의 질문에 답하지 않아 실행을 중지했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никто не ответил на вопрос агента в течение %lld мин., поэтому запуск остановлен."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 分钟内无人回答智能体的问题，因此运行已停止。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 分鐘內無人回答代理的問題，因此執行已停止。"
+          }
+        }
+      }
+    },
+    "The workflow this automation runs needs setup. Finish setting it up to run it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Workflow, den diese Automatisierung ausführt, muss eingerichtet werden. Schließe die Einrichtung ab, damit er wieder läuft."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 자동화가 실행하는 워크플로에 설정이 필요합니다. 다시 실행하려면 설정을 마치세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Воркфлоу, который запускает эта автоматизация, требует настройки. Завершите настройку, чтобы снова его запускать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此自动化运行的工作流需要设置。完成设置后即可再次运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此自動化執行的工作流需要設定。完成設定後即可再次執行。"
+          }
+        }
+      }
+    },
+    "This automation has no agent to run. Pick an agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Automatisierung hat keinen Agenten zum Ausführen. Wähle einen Agenten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 자동화에는 실행할 에이전트가 없습니다. 에이전트를 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этой автоматизации нет агента для запуска. Выберите агента."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此自动化没有可运行的智能体。请选择一个智能体。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此自動化沒有可執行的代理。請選擇一個代理。"
+          }
+        }
+      }
+    },
     "Don't ask again for this folder…" : {
       "comment" : "Button on the too-large-to-snapshot approval card that stops asking for shell commands in this folder."
     },
