@@ -409,30 +409,9 @@ struct ProvidersView: View {
     private func probeResult(for provider: MCPProvider) async -> MCPProviderProbeResult {
         switch provider.transport {
         case .http:
-            let credentials = await Task.detached(priority: .utility) {
-                let token: String? =
-                    switch provider.authType {
-                    case .bearerToken:
-                        provider.resolvedBearerToken()
-                    case .oauth:
-                        MCPProviderKeychain.getOAuthTokens(for: provider.id)?.accessToken
-                    case .none:
-                        nil
-                    }
-                return (
-                    token,
-                    provider.resolvedHeaders()
-                )
+            return await Task.detached(priority: .utility) {
+                await MCPProviderProbeService.probeHTTPProvider(provider)
             }.value
-            return await MCPProviderProbeService.probeHTTP(
-                providerId: provider.id,
-                name: provider.name,
-                url: provider.url,
-                token: credentials.0,
-                headers: credentials.1,
-                streamingEnabled: provider.streamingEnabled,
-                discoveryTimeout: provider.discoveryTimeout
-            )
         case .stdio:
             return await MCPProviderProbeService.probeStdio(provider: provider)
         }
@@ -2552,18 +2531,18 @@ SettingsIconTile(icon: info.icon, size: 32)
 
         Task {
             let probeProvider = makeProbeProvider()
+            let bearerOverride: String? = (authType == .bearerToken && !token.isEmpty) ? token : nil
+            let headers = buildHeaders()
             let result: MCPProviderProbeResult
             switch transport {
             case .http:
-                result = await MCPProviderProbeService.probeHTTP(
-                    providerId: probeProvider.id,
-                    name: probeProvider.name,
-                    url: probeProvider.url,
-                    token: httpTestToken(),
-                    headers: buildHeaders(),
-                    streamingEnabled: probeProvider.streamingEnabled,
-                    discoveryTimeout: probeProvider.discoveryTimeout
-                )
+                result = await Task.detached(priority: .userInitiated) {
+                    await MCPProviderProbeService.probeHTTPProvider(
+                        probeProvider,
+                        bearerTokenOverride: bearerOverride,
+                        headersOverride: headers
+                    )
+                }.value
             case .stdio:
                 result = await MCPProviderProbeService.probeStdio(provider: probeProvider)
             }
@@ -2582,20 +2561,6 @@ SettingsIconTile(icon: info.icon, size: 32)
                 testResult = result.succeeded ? .success(result) : .failure(result)
                 isTesting = false
             }
-        }
-    }
-
-    /// Token to use for the HTTP test request. OAuth providers reuse the
-    /// access token already in Keychain so the user can probe the server
-    /// before clicking Save.
-    private func httpTestToken() -> String? {
-        switch authType {
-        case .bearerToken:
-            return token.isEmpty ? nil : token
-        case .oauth:
-            return MCPProviderKeychain.getOAuthTokens(for: effectiveProviderId)?.accessToken
-        case .none:
-            return nil
         }
     }
 
@@ -2668,6 +2633,7 @@ SettingsIconTile(icon: info.icon, size: 32)
                 discoveryTimeout: discoveryTimeout,
                 toolCallTimeout: toolCallTimeout,
                 authType: authType,
+                oauth: authType == .oauth ? mergedManualOAuthConfig() : nil,
                 transport: .http
             )
         case .stdio:

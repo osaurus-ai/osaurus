@@ -568,7 +568,7 @@ public enum ProviderNetworkDiagnostics {
                 action: L("Paste an API token in the inline prompt or edit the provider.")
             )
         case .oauth:
-            if oauthTokensPresent {
+            if oauthTokensPresent && state?.requiresAuth != true {
                 return ProviderDiagnosticRow(
                     id: "auth",
                     title: L("Authentication"),
