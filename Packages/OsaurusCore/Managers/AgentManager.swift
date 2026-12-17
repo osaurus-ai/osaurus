@@ -16,6 +16,10 @@ extension Notification.Name {
     /// Posted when the agent NEW chats open with (`new_chat_agent`) changes.
     static let newChatAgentChanged = Notification.Name("newChatAgentChanged")
     static let agentUpdated = Notification.Name("agentUpdated")
+    /// Posted when an agent's sandbox setting turns on. `object` is the
+    /// agent's UUID. Each live chat of that agent drops its host folder,
+    /// after any run working in it ends.
+    static let agentSandboxEnabled = Notification.Name("agentSandboxEnabled")
     /// Posted from `AgentManager.add(_:)` after the new agent is persisted
     /// and an address has been assigned (best effort). `userInfo["agentId"]`
     /// is the new agent's UUID. Subscribed by `PluginManager` so plugins
@@ -406,7 +410,32 @@ public final class AgentManager: ObservableObject {
         }
 
         observedSpawnAuthorityAgentIDs.formUnion(nextIDs)
+        let enabledSandbox = Self.agentsWithSandboxTurnedOn(
+            from: agents, to: updatedAgents, availability: SandboxManager.State.shared.availability)
         agents = updatedAgents
+        // A host folder and the VM are mutually exclusive. The rule is
+        // applied where the setting changes (any save, reload or sync lands
+        // here), not by whichever view happens to observe it.
+        for id in enabledSandbox {
+            NotificationCenter.default.post(name: .agentSandboxEnabled, object: id)
+        }
+    }
+
+    /// Agents present in both lists whose effective sandbox went off → on.
+    static func agentsWithSandboxTurnedOn(
+        from previous: [Agent], to next: [Agent], availability: SandboxAvailability
+    ) -> [UUID] {
+        var wasEnabled: [UUID: Bool] = [:]
+        for agent in previous where wasEnabled[agent.id] == nil {
+            wasEnabled[agent.id] = resolvedAutonomousExec(for: agent, availability: availability)?.enabled == true
+        }
+        var seen: Set<UUID> = []
+        return next.compactMap { agent in
+            guard seen.insert(agent.id).inserted, wasEnabled[agent.id] == false,
+                resolvedAutonomousExec(for: agent, availability: availability)?.enabled == true
+            else { return nil }
+            return agent.id
+        }
     }
 
     /// Set the active agent

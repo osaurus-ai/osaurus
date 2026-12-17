@@ -1053,6 +1053,7 @@ final class ChatSession: ObservableObject {
     /// leakage when multiple chats are open.
     nonisolated(unsafe) private var privacyRedactionsObserver: NSObjectProtocol?
     nonisolated(unsafe) private var activityRollupObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var sandboxEnabledObserver: NSObjectProtocol?
     /// Observer for `StorageMutationGate.didFinishMutating`. The preview
     /// composition reads the agent DB, which is deferred while a storage-key
     /// rotation is in flight (so the main thread never parks on the gate's
@@ -1217,6 +1218,18 @@ final class ChatSession: ObservableObject {
             guard !self.turns.isEmpty else { return }
             self.isDirty = true
             self.save()
+        }
+
+        sandboxEnabledObserver = NotificationCenter.default.addObserver(
+            forName: .agentSandboxEnabled,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let agentId = note.object as? UUID else { return }
+            Task { @MainActor in
+                guard let self, (self.agentId ?? Agent.defaultId) == agentId else { return }
+                self.applySandboxExclusivity()
+            }
         }
 
         remoteModelsObserver = NotificationCenter.default.addObserver(
@@ -1635,6 +1648,9 @@ final class ChatSession: ObservableObject {
             NotificationCenter.default.removeObserver(observer)
         }
         if let observer = activityRollupObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = sandboxEnabledObserver {
             NotificationCenter.default.removeObserver(observer)
         }
         if let observer = storageMutationObserver {
@@ -4489,6 +4505,8 @@ final class ChatSession: ObservableObject {
         rebuildVisibleBlocks()
         warmupController.reset()
         if showsInterruptedRun { save() }
+        // After the transcript is in place: a clear persists the session.
+        applySandboxExclusivity()
 
         // Workflow calls this chat was waiting on when it was last saved
         // (the runs resume on relaunch); any that ended land now.
@@ -6257,6 +6275,28 @@ final class ChatSession: ObservableObject {
         return ChatFolderBinding(state: folderState, sandboxEnabled: sandbox, fromDispatch: dispatched)
     }
 
+    /// "Sandbox on ⇒ no host folder" for this chat. Applied where it can
+    /// change: the agent's setting turning on, a chat loading, and the end
+    /// of a run that deferred it. A run working in the folder keeps it until
+    /// it ends; the live setting is re-read then, so one that flipped back
+    /// off leaves the folder alone. A dispatch folder wins over the sandbox
+    /// by design, a harness works on the host, and a remote agent's folder
+    /// lives on its own host.
+    func applySandboxExclusivity(file: StaticString = #fileID, line: UInt = #line) {
+        guard folderState.hasSelection || folderState.hasPendingSandboxClear else { return }
+        let agentId = self.agentId ?? Agent.defaultId
+        let manager = AgentManager.shared
+        let applies =
+            !folderContextFromDispatchBookmark && !isRemoteAgentTarget && !folderState.isAdoptingHostFolder
+            && manager.effectiveHarness(for: agentId) == nil
+            && manager.effectiveAutonomousExec(for: agentId)?.enabled == true
+        if applies {
+            folderState.clearForSandbox(file: file, line: line)
+        } else {
+            folderState.cancelPendingSandboxClear(file: file, line: line)
+        }
+    }
+
     /// The folder root bound as `ChatExecutionContext.currentFolderRoot` for
     /// one turn. A selected folder is suspended while VM execution is
     /// enabled — EXCEPT when a background dispatch supplied it: that folder
@@ -8011,7 +8051,12 @@ final class ChatSession: ObservableObject {
                 self.activeModelOptions = recovered
             }
             guard let folder = await self.prepareTurnFolder(agentId: turnAgentId, runId: runId) else { return }
-            defer { folder.release() }
+            defer {
+                folder.release()
+                if self.folderState.hasPendingSandboxClear, !self.folderState.isInUseByRun {
+                    self.applySandboxExclusivity()
+                }
+            }
             guard self.isRunActive(runId) else { return }
             // The turn body is a local function rather than the innermost
             // closure literal: the eight nested `withValue` calls form ONE
@@ -9127,7 +9172,25 @@ final class ChatSession: ObservableObject {
                         callId: String
                     ) async -> AgentLoopToolExecution {
                         refreshFolderAccess()
-                        return await folder.withScope { await executeBoundTool(inv, callId: callId) }
+                        let execution = await folder.withScope { await executeBoundTool(inv, callId: callId) }
+                        return reportingFolderAccessLoss(inv, execution)
+                    }
+
+                    @MainActor
+                    func reportingFolderAccessLoss(
+                        _ inv: ServiceToolInvocation,
+                        _ execution: AgentLoopToolExecution
+                    ) -> AgentLoopToolExecution {
+                        guard !self.isRemoteAgentTarget,
+                            ToolRegistry.coreWorkspaceToolNames.contains(inv.toolName)
+                                || ToolRegistry.hostFolderExtraToolNames.contains(inv.toolName),
+                            execution.isError || ToolEnvelope.isError(execution.result),
+                            let issue = folder.noteToolFailure()
+                        else { return execution }
+                        var reported = execution
+                        reported.result = ToolEnvelope.failure(
+                            kind: .unavailable, message: issue.message, tool: inv.toolName, retryable: true)
+                        return reported
                     }
 
                     @MainActor
@@ -9947,9 +10010,9 @@ final class ChatSession: ObservableObject {
                             // post-processing back in model order.
                             refreshFolderAccess()
                             var results = await folder.withScope { await executeToolBatch(calls) }
-                            for (index, call) in calls.enumerated()
-                            where call.callId == routedCallId && index < results.count {
-                                results[index].isError = false
+                            for (index, call) in calls.enumerated() where index < results.count {
+                                results[index] = reportingFolderAccessLoss(call.invocation, results[index])
+                                if call.callId == routedCallId { results[index].isError = false }
                             }
                             return results
                         },

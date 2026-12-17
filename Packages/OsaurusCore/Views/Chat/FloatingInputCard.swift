@@ -1105,13 +1105,9 @@ struct FloatingInputCard: View {
                 refreshMTPLayoutAdvisory()
             }
             .onAppear {
-                // Execution choices are mutually exclusive in both behavior
-                // and presentation. Clear a restored folder if this agent
-                // already has Sandbox enabled when the chat appears.
-                if isSandboxEnabled, !folderState.isAdoptingHostFolder {
-                    traceComposerClear("onAppear")
-                    folderState.clearFolder(reason: .viewAppear)
-                }
+                // Never touch the folder here: the composer remounts on tab
+                // switches and window re-shows, mid-run. The sandbox rule is
+                // `ChatSession.applySandboxExclusivity`.
                 refreshMTPLayoutAdvisory()
                 harnessAvailability.refresh(pickerHarnessRuntimes)
                 let isReappear = !localText.isEmpty || voiceInputState != .idle
@@ -1135,16 +1131,6 @@ struct FloatingInputCard: View {
                     if !showVoiceOverlay {
                         showVoiceOverlay = true
                     }
-                }
-            }
-            .onChange(of: isSandboxEnabled) { _, enabled in
-                // The setting is agent-scoped, so this also clears folders in
-                // other visible chats when Sandbox is enabled elsewhere. It
-                // also flips on an agent switch, while a project or agent
-                // default folder is still on its way to turning it off.
-                if enabled, !folderState.isAdoptingHostFolder {
-                    traceComposerClear("onChange(isSandboxEnabled)")
-                    folderState.clearFolder(reason: .viewSandboxChange)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .startVoiceInputInChat)) { notification in
@@ -4077,18 +4063,6 @@ extension FloatingInputCard {
         agentManager.effectiveAutonomousExec(for: effectiveAgentId)?.enabled == true
     }
 
-    private func traceComposerClear(_ trigger: String) {
-        let windowSession = windowId.flatMap { ChatWindowManager.shared.windowState(id: $0)?.session }
-        let sessionAgent = windowSession.map { ($0.agentId ?? Agent.defaultId).uuidString } ?? "unknown"
-        folderTrace(
-            "composer \(trigger) clearing: composerAgent=\(effectiveAgentId.uuidString) "
-                + "sessionAgent=\(sessionAgent) sameFolderState=\(windowSession?.folderState === folderState) "
-                + "isStreaming=\(isStreaming) inRun=\(folderState.isInUseByRun) "
-                + "dispatchFolder=\(windowSession?.folderContextFromDispatchBookmark ?? false) "
-                + "appActive=\(NSApp.isActive)"
-        )
-    }
-
     private var isSandboxLoading: Bool {
         isSandboxEnabled && (sandboxState.status == .starting || sandboxState.isProvisioning)
     }
@@ -4179,12 +4153,6 @@ extension FloatingInputCard {
         Task {
             do {
                 try await manager.updateAutonomousExec(newConfig, for: agentId)
-                // Do not leave two selected-looking execution contexts in the
-                // composer. The onChange above applies the same invariant to
-                // every other visible chat using this agent.
-                if newConfig.enabled {
-                    folderState.clearFolder(reason: .sandboxToggle)
-                }
             } catch {
                 // Don't silently swallow provision failures — log loudly and
                 // roll the persisted toggle back so the chip flips back to
@@ -4333,8 +4301,8 @@ extension FloatingInputCard {
 
     /// Chip Clear: clear this chat's folder AND stop seeding new chats and
     /// dispatches with it. Only the user's explicit Clear reaches here —
-    /// sandbox-on invariants and restores call `folderState.clearFolder()`
-    /// directly and leave the agent's remembered folder alone.
+    /// the sandbox-on rule and restores clear `folderState` directly and
+    /// leave the agent's remembered folder alone.
     private func clearFolderFromChip() {
         confirmingHarnessFolderChange {
             folderState.clearFolder(reason: .chipClear)

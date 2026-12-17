@@ -12,6 +12,7 @@ final class ChatFolderBinding {
     private(set) var context: FolderContext?
     private(set) var issue: FolderAccessIssue?
     private var holdsLease = false
+    private var lostAccess = false
 
     init(state: ChatFolderState, sandboxEnabled: Bool, fromDispatch: Bool) {
         self.state = state
@@ -62,8 +63,13 @@ final class ChatFolderBinding {
     /// composer gates: a late mount must not grant every registered tool.
     func refresh(scope: ToolExecutionScope, agentId: UUID, toolsDisabled: Bool, forceCodeOnly: Bool) {
         guard issue != nil, state.generation == generation else { return }
+        if lostAccess, let root = state.context?.rootPath, !Self.canOpen(root) { return }
         issue = state.issue
         guard issue == nil, let ready = state.context else { return }
+        if lostAccess {
+            lostAccess = false
+            folderTrace("access back gen=\(generation) folder=\(ready.rootPath.lastPathComponent)")
+        }
         grant = state.access
         context = ready
         let allowed = SystemPromptComposer.resolveTools(
@@ -72,6 +78,28 @@ final class ChatFolderBinding {
         )
         let workspace = ToolRegistry.coreWorkspaceToolNames.union(ToolRegistry.hostFolderExtraToolNames)
         scope.activate(allowed.filter { workspace.contains($0.function.name) })
+    }
+
+    /// A folder tool failed. When the root itself no longer opens (a File
+    /// Provider that went offline, an unmounted volume, revoked access), the
+    /// rest of the turn sees the folder as temporarily unavailable rather
+    /// than missing, and `refresh` re-promotes it once the root opens again.
+    /// The grant is kept: the selection did not change.
+    func noteToolFailure() -> FolderAccessIssue? {
+        if lostAccess { return issue }
+        guard issue == nil, let root = context?.rootPath, !Self.canOpen(root) else { return nil }
+        let lost = FolderAccessIssue.unavailable("\(root.lastPathComponent) cannot be opened right now")
+        issue = lost
+        lostAccess = true
+        context = nil
+        folderTrace("access lost gen=\(generation) folder=\(root.lastPathComponent)")
+        return lost
+    }
+
+    nonisolated static func canOpen(_ root: URL) -> Bool {
+        guard let dir = opendir(root.path) else { return false }
+        closedir(dir)
+        return true
     }
 
     /// A batch's approvals and executions must see exactly the same root.

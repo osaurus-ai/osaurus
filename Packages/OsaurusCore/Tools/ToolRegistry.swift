@@ -1691,6 +1691,9 @@ public final class ToolRegistry: ObservableObject {
                         tool: name, retryable: false
                     )
                 }
+                if let issue = ChatExecutionContext.folderAccessIssue {
+                    return ToolEnvelope.failure(kind: .unavailable, message: issue.message, tool: name, retryable: true)
+                }
                 FolderToolHelpers.traceUnboundFolderTool(name)
                 return ToolErrorEnvelope(
                     kind: .toolNotFound,

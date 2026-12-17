@@ -19,8 +19,13 @@ private let folderLog = Logger(subsystem: "ai.osaurus", category: "FolderState")
 /// (`log stream --predicate 'subsystem == "ai.osaurus" AND category == "FolderState"'`)
 /// and the debug log, so a lost folder can be traced to its caller.
 func folderTrace(_ message: String) {
+    FolderTrace.sinkForTests?(message)
     folderLog.notice("\(message, privacy: .public)")
     debugLog("[FolderState] " + message)
+}
+
+enum FolderTrace {
+    @TaskLocal static var sinkForTests: (@Sendable (String) -> Void)?
 }
 
 /// Why a chat's folder selection changed. Logged with every mutation.
@@ -51,10 +56,6 @@ public enum FolderMutationReason: String, Sendable {
     case accessRetry
     /// Rebuild the context of the current folder.
     case contextRefresh
-    // Step 0 only: the composer's lifecycle clears.
-    case viewAppear
-    case viewSandboxChange
-    case sandboxToggle
 }
 
 /// The session, an in-flight scan and a bound run may all outlive one
@@ -167,8 +168,9 @@ public final class ChatFolderState: ObservableObject {
 
     /// True while a default folder (project or agent working folder) is
     /// resolving on its way to turning the agent's sandbox off. Until that
-    /// finishes the agent still reads as sandboxed, so the composer's
-    /// "sandbox on ⇒ no folder" rule must leave this folder alone.
+    /// finishes the agent still reads as sandboxed, so the "sandbox on ⇒ no
+    /// folder" rule (`ChatSession.applySandboxExclusivity`) must leave this
+    /// folder alone.
     public var isAdoptingHostFolder: Bool { hostAdoptionGeneration == generation }
 
     /// Root of the active folder, nil when none is selected.
