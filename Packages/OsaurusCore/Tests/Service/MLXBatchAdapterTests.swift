@@ -1337,17 +1337,15 @@ struct MLXBatchAdapterTests {
     @Test func cacheKVModeTagTracksEffectiveCoordinatorPolicy() {
         var settings = VMLXServerRuntimeSettings()
 
-        // POLICY (2026-06-12): engineSelected resolves to native fp16 for
-        // EVERY family — TurboQuant is never auto-enabled. Previously MiniMax
-        // (full-KV) resolved to turbo(3,3); the per-step compress/decompress
-        // tax regresses decode across families, so engine-selected stays fp16.
-        // TurboQuant is opt-in only via an explicit liveKVCodec=turboQuant.
+        // Default INT8 affine KV (`affine(8,64)`) is active for eligible non-DeepSeek
+        // models across BOTH SSD-backed (pagedKV=false) and In-RAM (pagedKV=true) modes,
+        // while DeepSeek stays native (`fp16`) and TurboQuant remains strictly opt-in.
         settings.cache.liveKVCodec = .engineSelected
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
                 modelName: "MiniMax-M2.7-JANG_K-CRACK"
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
         #expect(
             ModelRuntime.cacheKVModeTag(
@@ -1359,30 +1357,26 @@ struct MLXBatchAdapterTests {
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
                 modelName: "ZAYA1-VL-8B-JANGTQ4"
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
                 modelName: "Qwen3.6-35B-A3B-MXFP4-CRACK-MTP"
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
                 modelName: "Gemma-4-26B-A4B-it-JANG_4M-CRACK"
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
                 modelName: "JANGQ-AI/Step-3.7-Flash-JANG_2L"
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
-        // Gemma SWA topologies stay native even when topology facts are
-        // present: rotating layers route through the generic rule (no Gemma
-        // special case). Forcing turbo(3,3) here measured -42% decode on
-        // 26B-A4B and -29% on 12B for ~70 MB of KV savings (2026-06-12).
         let gemmaSWATopology = ModelCacheTopologySnapshot(
             layerCount: 6,
             kvLayerCount: 3,
@@ -1398,13 +1392,13 @@ struct MLXBatchAdapterTests {
                 for: settings.cache,
                 modelName: "Gemma-4-26B-A4B-it-JANG_4M-CRACK",
                 cacheTopology: gemmaSWATopology
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
                 modelName: "step-3.7-flash-jang_2l"
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
         #expect(
             ModelRuntime.cacheKVModeTag(
@@ -1416,7 +1410,7 @@ struct MLXBatchAdapterTests {
                     turboQuantKVLayerCount: 0,
                     rotatingKVLayerCount: 33
                 )
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
         #expect(
             ModelRuntime.cacheKVModeTag(
@@ -1428,10 +1422,8 @@ struct MLXBatchAdapterTests {
                     turboQuantKVLayerCount: 0,
                     rotatingKVLayerCount: 33
                 )
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
-        // MiniMax full-KV topology also stays native under engineSelected now
-        // (was turbo(3,3) before the blanket-off policy).
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
@@ -1442,7 +1434,7 @@ struct MLXBatchAdapterTests {
                     turboQuantKVLayerCount: 0,
                     rotatingKVLayerCount: 0
                 )
-            ) == "fp16"
+            ) == "affine(8,64)"
         )
 
         // Compressed KV (FP8 / TurboQuant) MUST stay disabled ("fp16") and fail validation
@@ -1473,7 +1465,7 @@ struct MLXBatchAdapterTests {
         })
 
         // Explicit opt-in works ONLY when In-RAM Cache (`prefix.enabled && pagedKV.enabled`) is ON:
-        // engineSelected/native still stay "fp16", while explicit FP8 & TurboQuant activate cleanly.
+        // engineSelected resolves to INT8 (`affine(8,64)`), native stays `fp16`, FP8 & TQ activate cleanly.
         settings.cache.prefix.enabled = true
         settings.cache.pagedKV.enabled = true
         settings.cache.liveKVCodec = .engineSelected
@@ -1481,6 +1473,12 @@ struct MLXBatchAdapterTests {
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
                 modelName: "MiniMax-M2.7-JANG_K-CRACK"
+            ) == "affine(8,64)"
+        )
+        #expect(
+            ModelRuntime.cacheKVModeTag(
+                for: settings.cache,
+                modelName: "DeepSeek-V4.1-Flash-1214-JANGHT1.4"
             ) == "fp16"
         )
 
