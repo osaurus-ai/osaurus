@@ -20,9 +20,14 @@
 #         run's reports to the ledger afterwards.
 # --keep  leaves the run directory in place.
 #
+# A running Osaurus app writes its own instance data, which the strict
+# instance-roots check cannot tell apart from the eval's, so the wrapper
+# refuses to start while one runs. A watcher lists in DIR/app-watch.log any
+# that start between the two fingerprints.
+#
 # Exit status: the eval's own status, 90 when the write-outside-root check
-# fails (DIR/ISOLATION-FAILURE.json says why), or 91 when the cloud spend
-# cap is reached.
+# fails (DIR/ISOLATION-FAILURE.json says why), 91 when the cloud spend cap
+# is reached, or 92 when an Osaurus app is running at start.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -71,6 +76,14 @@ else
   node_bin=""
 fi
 
+osaurus_app_processes() { pgrep -ifl '\.app/Contents/MacOS/osaurus' || true; }
+running_apps="$(osaurus_app_processes)"
+if [[ -n "${running_apps}" ]]; then
+  echo "run-isolated: quit Osaurus before a strict run; running:" >&2
+  echo "${running_apps}" >&2
+  exit 92
+fi
+
 # The run directory holds the fingerprints, which the eval cannot write, and
 # a sparse APFS image mounted at run_dir/root, the eval's only writable
 # place. On its own volume, Foundation stages atomic writes in the volume's
@@ -78,7 +91,9 @@ fi
 run_dir="$(mktemp -d /private/tmp/osaurus-agent-mode.XXXXXX)"
 run_dir="$(cd "${run_dir}" && pwd -P)"
 mounted=0
+watcher_pid=""
 cleanup() {
+  if [[ -n "${watcher_pid}" ]]; then kill "${watcher_pid}" 2>/dev/null || true; fi
   if [[ "${mounted}" == "1" ]]; then
     hdiutil detach -quiet "${run_dir}/root" 2>/dev/null || hdiutil detach -quiet -force "${run_dir}/root" 2>/dev/null || true
     mounted=0
@@ -89,6 +104,15 @@ trap cleanup EXIT
 
 app_running=0
 if pgrep -x osaurus >/dev/null 2>&1; then app_running=1; fi
+
+: > "${out_dir}/app-watch.log"
+(
+  while sleep 5; do
+    seen="$(osaurus_app_processes)"
+    if [[ -n "${seen}" ]]; then printf '%s\n%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "${seen}" >> "${out_dir}/app-watch.log"; fi
+  done
+) &
+watcher_pid=$!
 
 python3 "${FINGERPRINT}" snapshot "${run_dir}/fingerprint-before.json" --run-root "${run_dir}" --models-dir "${models_dir}"
 
@@ -160,6 +184,12 @@ python3 "${FINGERPRINT}" compare "${run_dir}/fingerprint-before.json" "${run_dir
   --app-running "${app_running}" > "${out_dir}/isolation-check.json"
 check_status=$?
 set -e
+kill "${watcher_pid}" 2>/dev/null || true
+wait "${watcher_pid}" 2>/dev/null || true
+watcher_pid=""
+if [[ -s "${out_dir}/app-watch.log" ]]; then
+  echo "run-isolated: an Osaurus app ran during the run; see ${out_dir}/app-watch.log" >&2
+fi
 
 if [[ "${keep}" == "1" ]]; then echo "run-isolated: kept ${run_dir} (image detached)" >&2; fi
 
