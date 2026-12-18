@@ -76,6 +76,7 @@ case "${lane}" in
       echo "smoke: ${suite} exit=${rc}"
       if [[ "${rc}" == "90" ]]; then status=90; break; fi
       if [[ "${rc}" == "91" ]]; then status=91; break; fi
+      if [[ "${rc}" == "92" ]]; then status=92; break; fi
     done
     ;;
   local)
@@ -90,7 +91,7 @@ case "${lane}" in
     rc=$?
     set -e
     echo "smoke: local exit=${rc}"
-    [[ "${rc}" == "90" ]] && status=90
+    [[ "${rc}" == "90" || "${rc}" == "92" ]] && status="${rc}"
     ;;
   *) echo "smoke: unknown lane ${lane}" >&2; exit 2 ;;
 esac
