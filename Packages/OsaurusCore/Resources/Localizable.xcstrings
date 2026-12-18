@@ -170034,7 +170034,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "本人確認が必要"
+            "value" : "Osaurus Identity の設定が必要"
           }
         },
         "ko" : {
