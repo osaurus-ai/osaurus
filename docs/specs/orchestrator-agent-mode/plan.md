@@ -6,7 +6,7 @@ This plan builds agent mode for the Orchestrator behind a flag and proves it hea
 
 - [orchestrator-agent-mode-spec.md](orchestrator-agent-mode-spec.md) is the product spec. It is kept unchanged. Where this plan disagrees with it, the disagreement is recorded under "Conflicts with the spec" below.
 - [vmlx-swift-probability-hook-spec.md](vmlx-swift-probability-hook-spec.md) is the runtime hook a teammate is building. It is kept unchanged. The Osaurus-side signal interface mirrors its Parts 1 and 2.
-- [standing-rules.md](standing-rules.md) holds the user's two notes, verbatim. **If this plan and the standing rules disagree, the standing rules win.**
+- [standing-rules.md](standing-rules.md) holds the user's two notes and the run and document instructions, all verbatim. **If this plan and the standing rules disagree, the standing rules win.**
 - `reports/` holds one report per stage, plus the final summary.
 
 At the start of every stage, and after any context compaction, re-read the spec, this plan, and the standing rules before continuing.
@@ -25,6 +25,7 @@ The verbatim text is in [standing-rules.md](standing-rules.md). This is how the 
 - **Provisional values.** An undecided threshold, margin, or budget takes the spec's illustrative value, for example the 80% high-water and 50% low-water marks. If the spec gives no value, the value is marked provisional with a written basis. The value lives in a config file with `"provisional": true` and a `source` note, never as a literal in code.
 - **Signals.** Every probability reading is `.missing`. The gateway ships only its mechanics: index, discover, describe, invoke, and hot set scaffolding. Nothing heuristic stands in for a signal.
 - **Dev set only.** Every score is labeled "dev set". No held-out case is read or created. The held-out runner mode is built, but it's tested only against a synthetic temp directory inside unit tests.
+- **Isolation.** Agent-mode evals run against a throwaway Osaurus config root and inside the sandbox. The isolation test below enforces this.
 - **Stop conditions.**
   - The isolation test fails: stop all work and write down why.
   - Router-mode results for `Orchestrator`, `AgentLoop`, or `AgentLoopFrontier` change: stop and report.
@@ -45,18 +46,36 @@ The verbatim text is in [standing-rules.md](standing-rules.md). This is how the 
 
   `reports/summary.md` lists, in order, what the user must decide or supply before any gate can count.
 
-### Isolation test (definition, to be confirmed by the user)
+### Isolation test
 
-The standing rules name an isolation test but don't define it. This plan uses the definition below. It's written in Stage 0, before any behavior change, and rerun at the end of every stage. If it fails, all work stops.
+This test enforces the standing rule: "Agent-mode evals must run against a throwaway Osaurus config root and inside the sandbox." It's written in Stage 0, before any agent-mode eval runs. Every agent-mode eval run starts with it as a preflight and ends with it as a postflight. It also runs as a unit test at the end of every stage. If it fails, all work stops and the reason is written to the current stage report.
 
-1. **Router byte identity.** With the mode unset or `.router`, a fixed set of fixtures produces exactly the same bytes as on `origin/main`. The test checks three outputs:
+Here's how eval isolation works today. `EvalBootstrap` (`Packages/OsaurusEvals/Sources/OsaurusEvalsKit/EvalBootstrap.swift`, around lines 144-270) sets `OsaurusPaths.overrideRoot` to a throwaway `osaurus-evals-<uuid>` directory under `$TMPDIR`. It copies a few real config files into that directory, including `chat.json` and `sandbox.json`. It also symlinks the real `Tools/`, `cache/`, and sandbox `container/` directories, and the models store is isolated separately. The test builds on this setup.
+
+1. **Throwaway root (preflight).** An agent-mode eval refuses to start unless all of these hold:
+   - `OsaurusPaths.root()` resolves to an `osaurus-evals-*` directory under `$TMPDIR`, or to an explicit `OSAURUS_TEST_ROOT`
+   - that root is not `~/.osaurus` and not any registered Instance root
+   - Keychain access is disabled with `OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1`
+2. **Inside the sandbox.**
+   - In an agent-mode eval, the Orchestrator's direct work goes through the `sandbox_*` tools only.
+   - The resolved schema contains no host folder tools (`file_*`, `shell_run`), and there's no host working folder.
+   - Each case asserts this from the resolved schema, and the transcript shows no host-path tool executions.
+   - If the host sandbox isn't set up (`sandbox.json` lacks `setupComplete`), agent-mode evals don't run. That is a skip that needs the user's setup, not an isolation failure.
+3. **Real data untouched (postflight).** A fingerprint of the real `~/.osaurus` is identical before and after the run. The fingerprint covers paths, sizes, and SHA-256 hashes of `config/`, `agents/`, the memory database, and the session stores. It excludes the symlinked `container/` VM state and `cache/`. A Keychain-free run is checked by the existing `TestProcessIsolation` guards.
+4. **Writes stay in the root.** Every file an agent-mode case writes lands under the throwaway root or the sandbox workspace. This is checked by diffing the fingerprint and the root's contents.
+
+### Router no-regression check (separate from the isolation test)
+
+This check enforces the stop condition "If the existing Orchestrator, AgentLoop, or AgentLoopFrontier results change in router mode, stop and report."
+
+1. **Router byte identity.** With the mode unset or `.router`, a fixed set of fixtures produces the same bytes as `origin/main` for:
    - the composed system prompt
-   - the resolved tool schema, with names, descriptions, and parameters serialized
-   - the outbound message array, after `OrchestratorContextPolicy` and the frozen injected block
+   - the resolved tool schema
+   - the outbound message array
 
-   The fixtures cover several history lengths, with and without workflows, and with and without memory. The expected bytes are captured as golden files on `origin/main` before any source change.
-2. **Toggle isolation.** Switching to `.agent` and back to `.router` leaves router output identical to step 1. It also leaves `default-agent.json` unchanged except for the mode key.
-3. **Shared-state isolation.** Agent mode doesn't write to router-mode sessions, and router mode doesn't read agent-mode sessions.
+   Golden files are captured on `origin/main` before any source change.
+2. **Toggle check.** Switching to `.agent` and back to `.router` leaves router output identical to step 1.
+3. **Suite results.** `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier` are run at the end of each stage and compared to the `origin/main` reference.
 
 ## Starting point (what the code does today)
 
@@ -106,7 +125,8 @@ flowchart LR
 
 ### 0.0 Before any source change
 
-- Capture the isolation-test golden files on `origin/main`.
+- Capture the router no-regression golden files on `origin/main`.
+- Write the isolation test (preflight, sandbox-only schema, real-root fingerprint), and confirm that it passes and that its refusal paths fire.
 - Run `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier` on the local model as the router reference. Record the commit, vmlx pin, model bundle, scores, and denominators.
 
 ### 0.1 Mode flag (no UI)
@@ -122,7 +142,8 @@ This variant is both the second baseline and the starting point for Stage 1.
 - **Tools.** For `Agent.defaultId` in agent mode, `resolveTools` returns the custom-agent tool set, `osaurus_inspect`, `osaurus_help`, `osaurus_config`, `osaurus_import`, the custom-agent `delegate` branch of `run_workflow`, and `clarify`. It leaves out `status`, the handoff tools, and `capabilities_load`.
 - **Prompt.** A new `OrchestratorAgentPromptBuilder` orders the prompt: identity and voice (under 100 tokens), then persona, then rules. It has no Team section, and it's memoized.
 - **Context.** `usesOrchestratorContextPolicy` returns false in agent mode, so custom-agent compaction applies until Stage 3. No session-state block is attached.
-- **Router.** The router code path doesn't change. The isolation test guards it.
+- **Router.** The router code path doesn't change. The router no-regression check guards it.
+- **Eval placement.** In agent-mode evals, direct work uses the sandbox tools and no host working folder, as the isolation test requires.
 
 ### 0.3 Signal interface, mirroring vmlx-swift Parts 1 and 2
 
@@ -208,7 +229,8 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
 
 ## Inputs still needed
 
-- Confirmation of the isolation-test definition above.
+- Whether "inside the sandbox" should also cover router-mode baseline runs. As written, it applies only to agent-mode evals, and the router baseline uses the existing eval isolation.
+- A host with the Osaurus sandbox set up. Agent-mode evals are skipped without it.
 - The vmlx-swift hook pin (Parts 1 and 2 first).
 - Spec open decisions 2 (the 27B line), 3 (budgets), and 8 (cloud signals).
 - A held-out set built by someone other than the coding agent, stored outside the repository.

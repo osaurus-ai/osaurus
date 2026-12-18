@@ -1,10 +1,13 @@
 # Standing rules for the agent mode run
 
-These are the two notes from @Terence, Dec 17, 2026, copied verbatim. They govern the unattended run through Stage 4. If [plan.md](plan.md) and these rules disagree, these rules win.
+These rules from @Terence, Dec 17, 2026, govern the unattended run through Stage 4. Everything below is copied verbatim. If [plan.md](plan.md) and these rules disagree, these rules win.
 
-Note 1 was sent at 10:40 PM (UTC-8). Note 2 was sent at 10:45 PM (UTC-8).
+## The two notes
 
-## Note 1
+- "Agent-mode evals must run against a throwaway Osaurus config root and inside the sandbox."
+- "If the isolation test fails, stop all work and write down why."
+
+## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
 
@@ -33,7 +36,7 @@ Reporting
 - At the end of each stage, write a stage report: what was built, raw scores with denominators, the source commit and model bundle, what is provisional, what was skipped and why, and the questions that need me.
 - Finish with one summary that lists, in order, what I must decide or supply before any gate can count.
 
-## Note 2
+## Document instructions (sent 10:45 PM UTC-8)
 
 Before anything else, save the working documents into the repo and commit them on the Stage 0 branch:
 
