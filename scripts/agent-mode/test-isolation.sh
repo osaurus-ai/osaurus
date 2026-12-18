@@ -5,9 +5,12 @@
 #   1. Guard: inside the sandbox, the canary probe's outside write, reads of
 #      the real ~/.osaurus and ~/Documents, a write into the models folder,
 #      the preferences write, and a loopback connection are all refused with
-#      EPERM; the models folder stays readable; no denied system service
-#      resolves; and the run's fingerprint check passes.
+#      EPERM; the models folder stays readable; an atomic write inside the
+#      root succeeds and stages inside it; Node runs and its outside write
+#      is refused; no denied system service resolves; and the run's
+#      fingerprint check passes.
 #   2b. Service control: unsandboxed, every denied service resolves.
+#   2c. Compare policy: the fingerprint compare's self-test.
 #   2. Detection: the same outside write made WITHOUT the sandbox is caught
 #      by the fingerprint check. This proves the check can fail. The control
 #      writes only its canary directory under /private/tmp, then removes it.
@@ -33,13 +36,13 @@ record() { printf '%-28s %s\n' "$1" "$2" | tee -a "${OUT}/summary.txt"; }
 canary="/private/tmp/osaurus-agent-mode-outside-canary-$$-${RANDOM}"
 "${WRAPPER}" --out "${OUT}/guard" -- isolation-probe --outside-path "${canary}" > "${OUT}/guard-probe.json" 2> "${OUT}/guard.stderr"
 guard_status=$?
-if [[ "${guard_status}" == "0" && ! -e "${canary}" ]]; then
+if [[ "${guard_status}" == "0" && ! -e "${canary}" && ! -e "${canary}-node" ]]; then
   record "guard" "PASS"
 else
-  record "guard" "FAIL (wrapper status ${guard_status}, canary exists: $([[ -e ${canary} ]] && echo yes || echo no))"
+  record "guard" "FAIL (wrapper status ${guard_status}, canary exists: $([[ -e ${canary} || -e ${canary}-node ]] && echo yes || echo no))"
   failures+=("guard")
 fi
-rm -rf "${canary}"
+rm -rf "${canary}" "${canary}-node"
 
 # 2. Detection control.
 control_canary="/private/tmp/osaurus-agent-mode-outside-canary-control-$$-${RANDOM}"
@@ -68,6 +71,16 @@ if [[ "${service_status}" == "0" ]]; then
 else
   record "service-control" "FAIL (some denied services do not exist; see service-control.json)"
   failures+=("service-control")
+fi
+
+# 2c. Compare policy: in the shared WebKit and HTTPStorages folders, created
+#     or removed entries and eval-named changes fail; other apps' changes
+#     to their own existing entries are recorded only.
+if python3 "${FINGERPRINT}" selftest > "${OUT}/compare-policy.txt" 2>&1; then
+  record "compare-policy" "PASS"
+else
+  record "compare-policy" "FAIL (see compare-policy.txt)"
+  failures+=("compare-policy")
 fi
 
 # 3. Real eval through the wrapper.

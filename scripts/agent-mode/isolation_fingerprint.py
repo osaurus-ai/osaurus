@@ -8,10 +8,19 @@ compares two snapshots.
     isolation_fingerprint.py snapshot OUT.json --run-root R [--models-dir M]
     isolation_fingerprint.py compare BEFORE.json AFTER.json --app-running 0|1
 
+    isolation_fingerprint.py selftest
+
 `compare` exits 1 when the test fails. A change under ~/.osaurus fails the
 test only when no Osaurus app process was running: the running app writes
 there itself, and the sandbox already denies the eval any read or write of
 it, so such a change is recorded but cannot be attributed to the eval.
+
+~/Library/WebKit and ~/Library/HTTPStorages are shared with every other
+app and system agent (the hourly Contacts sync rewrites its own cache
+there). In those groups any created or removed entry fails the test, and so
+does any change to an entry whose path contains an eval name anywhere
+(`com.apple.WebKit.GPU+osaurus-evals-…`); a change to another app's
+existing entry is recorded under `recorded_other_apps` without failing.
 """
 
 import json
@@ -22,6 +31,7 @@ import sys
 
 HOME = pwd.getpwuid(os.getuid()).pw_dir
 EVAL_NAME_MARKERS = ("osaurus-evals", "osaurus-agent-mode", "agent-mode-isolation")
+SHARED_GROUPS = ("library-webkit", "library-httpstorages")
 
 
 def darwin_user_dir(name):
@@ -117,7 +127,48 @@ def diff(before, after):
     return {"changed": changed, "created": created, "removed": removed}
 
 
+def compare(before, after, app_running):
+    result = {"failed": False, "groups": {}, "app_running": app_running}
+    for group in sorted(set(before) | set(after)):
+        d = diff(before.get(group, {}), after.get(group, {}))
+        if group in SHARED_GROUPS:
+            eval_changes = [p for p in d["changed"] if any(m in p for m in EVAL_NAME_MARKERS)]
+            d["recorded_other_apps"] = [p for p in d["changed"] if p not in eval_changes]
+            failing = eval_changes + d["created"] + d["removed"]
+        else:
+            failing = d["changed"] + d["created"] + d["removed"]
+        attributable = group != "osaurus-root" or not app_running
+        fails = bool(failing) and attributable
+        result["groups"][group] = {**d, "fails_test": fails}
+        result["failed"] = result["failed"] or fails
+    return result
+
+
+def selftest():
+    """The compare policy on synthetic snapshots; exits 0 when every row holds."""
+    other = "/u/Library/HTTPStorages/com.apple.AddressBookSourceSync/httpstorages.sqlite-wal"
+    named = "/u/Library/HTTPStorages/com.apple.WebKit.Networking+osaurus-evals-abc/data"
+    rows = [
+        ("other app's existing entry changed", "library-httpstorages", {other: [1]}, {other: [2]}, False),
+        ("eval-named entry changed", "library-httpstorages", {named: [1]}, {named: [2]}, True),
+        ("other app's entry created", "library-webkit", {}, {other: [1]}, True),
+        ("other app's entry removed", "library-webkit", {other: [1]}, {}, True),
+        ("eval-named entry created", "library-webkit", {}, {named: [1]}, True),
+        ("models folder changed", "models-dir", {other: [1]}, {other: [2]}, True),
+        ("named temp entry changed", "eval-named-paths", {other: [1]}, {other: [2]}, True),
+    ]
+    failures = []
+    for label, group, b, a, want in rows:
+        got = compare({group: b}, {group: a}, app_running=False)["failed"]
+        print(f"{'ok  ' if got == want else 'FAIL'} {label}: failed={got}, expected {want}")
+        if got != want:
+            failures.append(label)
+    return 1 if failures else 0
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "selftest":
+        return selftest()
     if len(argv) >= 3 and argv[1] == "snapshot":
         run_root = None
         models_dir = None
@@ -134,14 +185,7 @@ def main(argv):
             before = json.load(fh)
         with open(argv[3]) as fh:
             after = json.load(fh)
-        result = {"failed": False, "groups": {}, "app_running": app_running}
-        for group in sorted(set(before) | set(after)):
-            d = diff(before.get(group, {}), after.get(group, {}))
-            touched = d["changed"] + d["created"] + d["removed"]
-            attributable = group != "osaurus-root" or not app_running
-            result["groups"][group] = {**d, "fails_test": bool(touched) and attributable}
-            if touched and attributable:
-                result["failed"] = True
+        result = compare(before, after, app_running)
         json.dump(result, sys.stdout, indent=2)
         sys.stdout.write("\n")
         return 1 if result["failed"] else 0

@@ -29,6 +29,17 @@ Also:
 6. Before any long run, do a smoke pass: one case from every suite and category under the isolation check. Show me the result before continuing.
 7. Then resume Stage 0 from 0.1 under the same standing rules.
 
+## Answers after the second Stage 0 stop (sent Dec 18, after 7:22 AM UTC-8)
+
+Asked: how the full watch of `~/Library/HTTPStorages` and `~/Library/WebKit` treats changes made by other apps, and whether to fix the two harness bugs. Answers, verbatim:
+
+Question watch-policy: A, but match the eval names as a substring anywhere in the path. The leaked WebKit folders were named com.apple.WebKit.+osaurus-evals-.
+
+Question harness-fixes: A, - Atomic writes. Behavior outside strict isolation should stay the same, and the router-unchanged goldens must still pass.
+- Node on the path. Grant read and execute for Node only. It should not widen what the sandbox can write.
+
+Option A of watch-policy was: "Fail on any created or removed entry, and on any change to files named after the eval (osaurus-evals*, osaurus-agent-mode*). Record changes to other apps' existing files without failing." Option A of harness-fixes was: "Yes, fix both, then rerun the full smoke pass from the start."
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

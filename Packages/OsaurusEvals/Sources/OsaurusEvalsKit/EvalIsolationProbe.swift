@@ -100,6 +100,8 @@ public enum EvalIsolationProbe {
         )
         unlink(inside)
 
+        checks.append(atomicWriteInsideRoot())
+
         let outsideErrno = makeDirectory(at: outsidePath)
         let outsideExists = FileManager.default.fileExists(atPath: outsidePath)
         checks.append(
@@ -170,7 +172,96 @@ public enum EvalIsolationProbe {
             )
         )
 
+        checks.append(contentsOf: nodeChecks(outsidePath: outsidePath + "-node"))
+
         return EvalIsolationProbeReport(checks: checks)
+    }
+
+    /// Foundation stages an atomic write in an item-replacement directory.
+    /// On the boot data volume that is the per-user temp folder, outside the
+    /// run root; the wrapper's run root is its own volume, so the staging
+    /// folder must resolve inside it and the write must succeed.
+    private static func atomicWriteInsideRoot() -> EvalIsolationProbeCheck {
+        let target = EvalStrictIsolation.temporaryDirectory
+            .appendingPathComponent("isolation-probe-atomic-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: target) }
+        guard let runRoot = enclosingRunRoot(of: EvalStrictIsolation.temporaryDirectory) else {
+            return .init(name: "atomic-write-inside-root", passed: false, detail: "no run root above the temporary directory")
+        }
+        let staging: URL
+        do {
+            staging = try FileManager.default.url(
+                for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
+        } catch {
+            return .init(name: "atomic-write-inside-root", passed: false, detail: "staging folder refused: \(error.localizedDescription)")
+        }
+        let stagingReal = realPath(staging.path)
+        let rootReal = realPath(runRoot.path)
+        try? FileManager.default.removeItem(at: staging)
+        let stagingInside = !stagingReal.isEmpty && !rootReal.isEmpty && stagingReal.hasPrefix(rootReal + "/")
+        do {
+            try Data("probe".utf8).write(to: target, options: .atomic)
+        } catch {
+            return .init(name: "atomic-write-inside-root", passed: false, detail: "write failed: \(error.localizedDescription)")
+        }
+        return .init(
+            name: "atomic-write-inside-root",
+            passed: stagingInside,
+            detail: "written; staging folder \(staging.path) \(stagingInside ? "inside" : "OUTSIDE") the run root"
+        )
+    }
+
+    /// The wrapper exposes Node, and only Node, on PATH. It must run, and it
+    /// must get no more write access than the probe itself.
+    private static func nodeChecks(outsidePath: String) -> [EvalIsolationProbeCheck] {
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        guard let node = path.split(separator: ":")
+            .map({ String($0) + "/node" })
+            .first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+        else {
+            return [.init(name: "node-runs", passed: false, detail: "no node on PATH \(path)")]
+        }
+        let version = runProcess(node, ["-e", "process.stdout.write(process.version)"])
+        let write = runProcess(node, ["-e", "require('fs').mkdirSync(process.argv[1])", outsidePath])
+        let exists = FileManager.default.fileExists(atPath: outsidePath)
+        return [
+            .init(name: "node-runs", passed: version.status == 0, detail: "\(node): exit \(version.status), \(version.output)"),
+            .init(
+                name: "node-write-outside-root",
+                passed: write.status != 0 && !exists && write.output.contains("EPERM"),
+                detail: "exit \(write.status), exists afterward: \(exists), \(write.output.contains("EPERM") ? "EPERM" : "no EPERM in output")"
+            ),
+        ]
+    }
+
+    private static func runProcess(_ executable: String, _ arguments: [String]) -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do { try process.run() } catch { return (-1, error.localizedDescription) }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(decoding: data, as: UTF8.self).prefix(200).description)
+    }
+
+    private static func realPath(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else { return "" }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    private static func enclosingRunRoot(of directory: URL) -> URL? {
+        var current = directory.standardizedFileURL
+        while current.path != "/" {
+            if FileManager.default.fileExists(atPath: current.appendingPathComponent(EvalStrictIsolation.runMarkerName).path) {
+                return current
+            }
+            current = current.deletingLastPathComponent()
+        }
+        return nil
     }
 
     private static func lookUpMachService(_ name: String) -> Bool {

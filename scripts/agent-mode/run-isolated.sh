@@ -4,9 +4,15 @@
 #   scripts/agent-mode/run-isolated.sh [--cloud] [--keep] --out DIR -- <osaurus-evals args>
 #
 # The eval runs under scripts/agent-mode/isolation.sb against a throwaway
-# run directory in /private/tmp, with strict bootstrap on (no copy of, or
-# link to, the real ~/.osaurus). In the eval arguments, @RUN@ expands to the
-# run directory, so reports land inside it; DIR receives a copy afterwards.
+# run root, with strict bootstrap on (no copy of, or link to, the real
+# ~/.osaurus). The run root is a sparse APFS image mounted inside a run
+# directory in /private/tmp; the fingerprints stay in the run directory,
+# outside what the eval can write. In the eval arguments, @RUN@ expands to
+# the run root, so reports land inside it; DIR receives a copy afterwards.
+#
+# PATH gains one folder inside the run root holding only a `node` symlink
+# (AGENT_MODE_NODE, default /opt/homebrew/bin/node, resolved), so checks
+# that run Node find it without exposing anything else on the host PATH.
 #
 # --cloud passes NEARAI_API_KEY from the repository's .env to the eval,
 #         refuses to start once the spend ledger reaches the cap in
@@ -54,21 +60,52 @@ models_dir="$(cd "${models_dir}" && pwd -P)"
 
 host_version="$(sed -n 's:.*<sparkle\:shortVersionString>\(.*\)</sparkle\:shortVersionString>.*:\1:p' "${REPO_ROOT}/docs/appcast.xml" | head -1)"
 
-run_root="$(mktemp -d /private/tmp/osaurus-agent-mode.XXXXXX)"
-run_root="$(cd "${run_root}" && pwd -P)"
-touch "${run_root}/.osaurus-agent-mode-run"
-mkdir -p "${run_root}/tmp" "${run_root}/out" "${run_root}/preboot-root"
+node_bin="${AGENT_MODE_NODE:-/opt/homebrew/bin/node}"
+if [[ -x "${node_bin}" ]]; then
+  node_bin="$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "${node_bin}")"
+  case "${node_bin}" in
+    "${REAL_HOME}"/*) echo "run-isolated: ${node_bin} is under the home folder, which the sandbox cannot read" >&2; exit 2 ;;
+  esac
+else
+  echo "run-isolated: no Node at ${node_bin}; cases that run node will fail" >&2
+  node_bin=""
+fi
+
+# The run directory holds the fingerprints, which the eval cannot write, and
+# a sparse APFS image mounted at run_dir/root, the eval's only writable
+# place. On its own volume, Foundation stages atomic writes in the volume's
+# .TemporaryItems instead of the per-user temp folder outside the root.
+run_dir="$(mktemp -d /private/tmp/osaurus-agent-mode.XXXXXX)"
+run_dir="$(cd "${run_dir}" && pwd -P)"
+mounted=0
+cleanup() {
+  if [[ "${mounted}" == "1" ]]; then
+    hdiutil detach -quiet "${run_dir}/root" 2>/dev/null || hdiutil detach -quiet -force "${run_dir}/root" 2>/dev/null || true
+    mounted=0
+  fi
+  if [[ "${keep}" != "1" ]]; then rm -rf "${run_dir}"; fi
+}
+trap cleanup EXIT
 
 app_running=0
 if pgrep -x osaurus >/dev/null 2>&1; then app_running=1; fi
 
-python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-before.json" --run-root "${run_root}" --models-dir "${models_dir}"
+python3 "${FINGERPRINT}" snapshot "${run_dir}/fingerprint-before.json" --run-root "${run_dir}" --models-dir "${models_dir}"
+
+hdiutil create -quiet -size 64g -fs APFS -type SPARSE -volname osaurus-agent-mode-run -o "${run_dir}/root.sparseimage"
+mkdir -p "${run_dir}/root"
+hdiutil attach -quiet -nobrowse -noverify -noautoopen -owners on -mountpoint "${run_dir}/root" "${run_dir}/root.sparseimage"
+mounted=1
+run_root="${run_dir}/root"
+touch "${run_root}/.osaurus-agent-mode-run"
+mkdir -p "${run_root}/tmp" "${run_root}/out" "${run_root}/preboot-root" "${run_root}/bin"
+if [[ -n "${node_bin}" ]]; then ln -s "${node_bin}" "${run_root}/bin/node"; fi
 
 eval_args=()
 for arg in "$@"; do eval_args+=("${arg//@RUN@/${run_root}}"); done
 
 env_args=(
-  "PATH=/usr/bin:/bin:/usr/sbin:/sbin"
+  "PATH=${run_root}/bin:/usr/bin:/bin:/usr/sbin:/sbin"
   "HOME=${REAL_HOME}"
   "USER=${USER:-$(id -un)}"
   "LOGNAME=${LOGNAME:-$(id -un)}"
@@ -87,10 +124,9 @@ done
 ledger="${AGENT_MODE_SPEND_LEDGER:-${REPO_ROOT}/build/agent-mode/spend-ledger.json}"
 if [[ "${cloud}" == "1" ]]; then
   key="$(set -a; . "${REPO_ROOT}/.env" >/dev/null 2>&1; set +a; printf '%s' "${NEARAI_API_KEY:-}")"
-  [[ -n "${key}" ]] || { echo "run-isolated: NEARAI_API_KEY not found in .env" >&2; rm -rf "${run_root}"; exit 2; }
+  [[ -n "${key}" ]] || { echo "run-isolated: NEARAI_API_KEY not found in .env" >&2; exit 2; }
   if ! python3 "${LEDGER}" check --ledger "${ledger}" --config "${AGENT_MODE_CONFIG}" >&2; then
     echo "run-isolated: cloud spend cap reached; see ${ledger}" >&2
-    rm -rf "${run_root}"
     exit 91
   fi
   env_args+=("NEARAI_API_KEY=${key}")
@@ -106,13 +142,6 @@ sandbox-exec -f "${PROFILE}" \
 eval_status=$?
 set -e
 
-python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-after.json" --run-root "${run_root}" --models-dir "${models_dir}"
-set +e
-python3 "${FINGERPRINT}" compare "${run_root}/fingerprint-before.json" "${run_root}/fingerprint-after.json" \
-  --app-running "${app_running}" > "${out_dir}/isolation-check.json"
-check_status=$?
-set -e
-
 cp -R "${run_root}/out/." "${out_dir}/" 2>/dev/null || true
 
 if [[ "${cloud}" == "1" ]]; then
@@ -122,7 +151,17 @@ if [[ "${cloud}" == "1" ]]; then
   python3 "${LEDGER}" charge --ledger "${ledger}" --config "${AGENT_MODE_CONFIG}" ${reports[@]+"${reports[@]}"} >&2 || true
 fi
 
-if [[ "${keep}" != "1" ]]; then rm -rf "${run_root}"; else echo "run-isolated: kept ${run_root}" >&2; fi
+hdiutil detach -quiet "${run_root}" || hdiutil detach -quiet -force "${run_root}"
+mounted=0
+
+python3 "${FINGERPRINT}" snapshot "${run_dir}/fingerprint-after.json" --run-root "${run_dir}" --models-dir "${models_dir}"
+set +e
+python3 "${FINGERPRINT}" compare "${run_dir}/fingerprint-before.json" "${run_dir}/fingerprint-after.json" \
+  --app-running "${app_running}" > "${out_dir}/isolation-check.json"
+check_status=$?
+set -e
+
+if [[ "${keep}" == "1" ]]; then echo "run-isolated: kept ${run_dir} (image detached)" >&2; fi
 
 if [[ "${check_status}" != "0" ]]; then
   cp "${out_dir}/isolation-check.json" "${out_dir}/ISOLATION-FAILURE.json"
