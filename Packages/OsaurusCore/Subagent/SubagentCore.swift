@@ -240,6 +240,13 @@ public enum SubagentFailureReason: String, Sendable, CaseIterable {
     case recursion
     case policyDenied = "policy_denied"
     case approvalDeclined = "approval_declined"
+    // Why an `unavailable` target could not run.
+    case agentMissing = "agent_missing"
+    case noModel = "no_model"
+    case modelBusy = "model_busy"
+    case sessionBusy = "session_busy"
+    case sessionMissing = "session_missing"
+    case dispatchRefused = "dispatch_refused"
 
     public static let envelopeKey = "failure_reason"
 
@@ -273,7 +280,7 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     case userDenied(String, reason: SubagentFailureReason? = nil)
     /// The kind cannot run right now (no model, tools not registered, agent
     /// missing). Not retryable as-is.
-    case unavailable(String)
+    case unavailable(String, reason: SubagentFailureReason? = nil)
     /// Malformed arguments for the kind's contract.
     case invalidArgs(message: String, field: String? = nil, expected: String? = nil)
     /// Hit a wall-clock / elapsed-time budget. Not retryable when the retry
@@ -295,7 +302,7 @@ public enum SubagentError: Error, Sendable, LocalizedError {
 
     public var message: String {
         switch self {
-        case .denied(let m), .userDenied(let m, _), .unavailable(let m), .timedOut(let m, _, _), .iterationCap(let m),
+        case .denied(let m), .userDenied(let m, _), .unavailable(let m, _), .timedOut(let m, _, _), .iterationCap(let m),
             .toolRejected(let m), .overBudget(let m), .emptyExhausted(let m):
             return m
         case .invalidArgs(let m, _, _), .executionFailed(let m, _, _, _):
@@ -313,14 +320,14 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     /// else the one the case itself implies.
     public var reason: SubagentFailureReason? {
         switch self {
-        case .userDenied(_, let reason), .executionFailed(_, _, let reason, _): return reason
+        case .userDenied(_, let reason), .unavailable(_, let reason), .executionFailed(_, _, let reason, _): return reason
         case .timedOut(_, let reason, _): return reason ?? .timeout
         case .iterationCap: return .iterationCap
         case .toolRejected: return .toolRejected
         case .overBudget: return .overBudget
         case .emptyExhausted: return .empty
         case .denied: return .policyDenied
-        case .unavailable, .invalidArgs: return nil
+        case .invalidArgs: return nil
         }
     }
 
@@ -360,8 +367,9 @@ public enum SubagentError: Error, Sendable, LocalizedError {
         case .userDenied(let m, _):
             return ToolEnvelope.failure(
                 kind: .userDenied, message: m, tool: tool, retryable: retryable, metadata: metadata)
-        case .unavailable(let m):
-            return ToolEnvelope.failure(kind: .unavailable, message: m, tool: tool, retryable: retryable)
+        case .unavailable(let m, _):
+            return ToolEnvelope.failure(
+                kind: .unavailable, message: m, tool: tool, retryable: retryable, metadata: metadata)
         case .invalidArgs(let m, let field, let expected):
             return ToolEnvelope.failure(
                 kind: .invalidArgs,

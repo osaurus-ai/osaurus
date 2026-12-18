@@ -184,8 +184,15 @@ struct EventDetailView: View {
                 .foregroundColor(theme.text.primary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button { onEdit(event) } label: { Text("Edit", bundle: .module) }
-                .assignedSettingsButtonStyle(.secondary, size: .compact)
+            if problem == .workflowNeedsSetup, case .workflow(let action) = event.action,
+                let workflow = InstalledWorkflowStore.shared.workflow(id: action.workflowID)
+            {
+                Button { WorkflowRunLauncher.openSetup(workflow) } label: { Text("Set Up", bundle: .module) }
+                    .assignedSettingsButtonStyle(.secondary, size: .compact)
+            } else {
+                Button { onEdit(event) } label: { Text("Edit", bundle: .module) }
+                    .assignedSettingsButtonStyle(.secondary, size: .compact)
+            }
         }
         .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s12)
         .frame(maxWidth: .infinity, alignment: .leading)

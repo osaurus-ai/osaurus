@@ -372,7 +372,7 @@ struct WorkspaceDispatchFunnelTests {
                     interrupt: InterruptToken()
                 )
                 Issue.record("a refused workspace dispatch must throw")
-            } catch let SubagentError.unavailable(message) {
+            } catch let SubagentError.unavailable(message, _) {
                 #expect(message.contains("Osaurus Router"))
                 #expect(message.contains("Pick a different agent"))
             } catch {

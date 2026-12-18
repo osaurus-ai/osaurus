@@ -427,6 +427,7 @@ enum WorkflowFailure {
         object["cause_fix_in"] = failure.fixIn.rawValue
         object["cause_retryable"] = failure.retryable
         if let hint = failure.hint { object["cause_hint"] = hint }
+        if let tool = failure.tool { object["cause_tool"] = tool }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
             let text = String(data: data, encoding: .utf8)
         else { return envelope }
@@ -442,7 +443,7 @@ enum WorkflowFailure {
                 kind: kind, retryable: object["cause_retryable"]?.boolValue ?? false,
                 errorType: object["cause_type"]?.stringValue ?? "",
                 fixIn: object["cause_fix_in"]?.stringValue.flatMap(NodeRunFailure.FixIn.init(rawValue:)) ?? .workflow,
-                hint: object["cause_hint"]?.stringValue))
+                hint: object["cause_hint"]?.stringValue, tool: object["cause_tool"]?.stringValue))
     }
 
     /// The status in a provider message of the form `HTTP 429: …`.

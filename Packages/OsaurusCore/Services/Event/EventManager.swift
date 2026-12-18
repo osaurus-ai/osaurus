@@ -77,6 +77,9 @@ public final class EventManager {
     @ObservationIgnored private var liveRuns: [UUID: EventRun] = [:]
     /// Occurrences recently accepted, by `eventId|dedupeKey`.
     @ObservationIgnored private var recentDedupe: [String: (runId: UUID, at: Date)] = [:]
+    /// The configuration problem each event last recorded, until a fire is
+    /// admitted again.
+    @ObservationIgnored private var recordedProblems: [UUID: String] = [:]
     @ObservationIgnored private var waiters: [UUID: [CheckedContinuation<EventRun, Never>]] = [:]
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored let persistsToDisk: Bool
@@ -680,7 +683,18 @@ public final class EventManager {
         )
         if occurrence.trigger == .manual { run.summary["trigger"] = "manual" }
 
-        if let rejection = admissionRejection(event: event, occurrence: occurrence) {
+        let rejection = admissionRejection(event: event, occurrence: occurrence)
+        if occurrence.trigger == .source, let reason = rejection?.reason, EventTargetProblem(rawValue: reason) != nil {
+            // The automation's state, not a run: the first refusal is on
+            // record and the list says it needs attention until fixed.
+            if recordedProblems[event.id] == reason {
+                return EventFireResult(runId: UUID(), status: .suppressed, reason: reason)
+            }
+            recordedProblems[event.id] = reason
+        } else if rejection == nil {
+            recordedProblems[event.id] = nil
+        }
+        if let rejection {
             run.status = rejection.status
             run.reason = rejection.reason
             return settleNew(run)
@@ -765,7 +779,11 @@ public final class EventManager {
             return (.duplicate, "duplicate_of:\(original.uuidString)")
         }
         if let problem = EventInspection.targetProblem(event, lookup: targetLookup) {
-            return (.suppressed, problem.reason)
+            let setupCleared: Bool = {
+                guard problem == .workflowNeedsSetup, case .workflow(let action) = event.action else { return false }
+                return !targetLookup.workflowStillNeedsSetup(action)
+            }()
+            if !setupCleared { return (.suppressed, problem.reason) }
         }
         switch event.action {
         case .agent(let action):
@@ -1122,7 +1140,8 @@ public final class EventManager {
                 trigger: run.sourceKind.rawValue, status: run.status.rawValue, action: run.actionKind.rawValue,
                 reason: run.status == .succeeded ? nil : run.reason,
                 failure: run.status == .failed
-                    ? run.workflowRunId.flatMap { WorkflowRunStore.shared.run(id: $0)?.primaryFailure } : nil)
+                    ? run.workflowRunId.flatMap { WorkflowRunStore.shared.run(id: $0)?.primaryFailure }
+                        ?? Self.recordedFailure(run) : nil)
         }
         if run.status == .failed, let failures = adapter(for: .runFailed) as? RunFailedEventSource {
             failures.automationRunFailed(run, event: event)
@@ -1134,5 +1153,13 @@ public final class EventManager {
         for waiter in waiters.removeValue(forKey: run.id) ?? [] {
             waiter.resume(returning: run)
         }
+    }
+
+    /// The failure an agent turn recorded on its run row
+    /// (`AgentTurnWorker.failureSummary`), for telemetry.
+    static func recordedFailure(_ run: EventRun) -> NodeRunFailure? {
+        guard let kind = run.summary[AgentTurnWorker.failureKindKey] else { return nil }
+        return NodeRunFailure(
+            kind: kind, retryable: false, errorType: run.summary[AgentTurnWorker.errorTypeKey] ?? "", fixIn: .workflow)
     }
 }

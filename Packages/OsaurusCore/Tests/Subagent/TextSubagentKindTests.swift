@@ -128,9 +128,10 @@ struct TextSubagentKindTests {
                     target: .local(helperID),
                     targetAgentName: "Helper")
                 Issue.record("an unknown session must not be continued")
-            } catch let SubagentError.unavailable(message) {
+            } catch let SubagentError.unavailable(message, reason) {
                 #expect(message.contains("session"))
                 #expect(message.contains("omit `continue`"))
+                #expect(reason == .sessionMissing)
             }
         }
     }

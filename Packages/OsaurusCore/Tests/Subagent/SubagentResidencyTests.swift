@@ -141,7 +141,7 @@ struct SubagentResidencyTests {
             )
             Issue.record("unrelated protected residency should refuse before handoff")
         } catch let error as SubagentError {
-            guard case .unavailable(let message) = error else {
+            guard case .unavailable(let message, _) = error else {
                 Issue.record("expected unavailable, got \(error)")
                 return
             }
@@ -168,7 +168,7 @@ struct SubagentResidencyTests {
             )
             Issue.record("protected target should refuse before the parent is unloaded")
         } catch let error as SubagentError {
-            guard case .unavailable(let message) = error else {
+            guard case .unavailable(let message, _) = error else {
                 Issue.record("expected unavailable, got \(error)")
                 return
             }

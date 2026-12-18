@@ -104,30 +104,126 @@ enum AgentTurnWorker: TaskWorker {
         if let rejection = agentRejection(action.target, eventName: event.name) {
             return TaskOutcome(status: .suppressed, reason: rejection)
         }
-        let request = dispatchRequest(event: event, action: action, occurrence: input.occurrence, taskId: taskId)
         let manager = BackgroundTaskManager.shared
-        guard let handle = await manager.dispatchChat(request, admittedTaskId: taskId) else {
-            let refusal = action.target?.workspaceRef.flatMap { manager.consumeWorkspaceDispatchRefusal(for: $0) }
-            return TaskOutcome(
-                status: .failed, error: refusal ?? L("The agent could not accept the run."),
-                reason: "dispatch_unavailable")
+        // A provider still connecting (after launch or wake) is waited on,
+        // as workflow automations do; a down one fails as before.
+        if let agentId = action.target?.localId, let model = AgentManager.shared.effectiveModel(for: agentId) {
+            _ = await RemoteProviderManager.shared.awaitService(forModel: model)
         }
-        onStarted(handle.id, nil)
-        switch await manager.awaitCompletion(handle.id) {
-        case .completed(let sessionId):
-            return TaskOutcome(status: .succeeded, sessionId: sessionId ?? handle.id)
-        case .cancelled:
-            return TaskOutcome(status: .cancelled, sessionId: handle.id)
-        case .failed(let message):
-            return TaskOutcome(
-                status: .failed, sessionId: handle.id, error: message,
-                reason: failureReason(manager.taskState(for: handle.id)?.chatSession?.turns.last?.runOutcome))
+        var request = dispatchRequest(event: event, action: action, occurrence: input.occurrence, taskId: taskId)
+        var retried = false
+        while true {
+            // A retry runs under the same admitted task: the automation owns
+            // the record, so the first attempt's end only released its slots.
+            guard let handle = await manager.dispatchChat(request, admittedTaskId: taskId) else {
+                let refusal = action.target?.workspaceRef.flatMap { manager.consumeWorkspaceDispatchRefusal(for: $0) }
+                return TaskOutcome(
+                    status: .failed, error: refusal ?? L("The agent could not accept the run."),
+                    reason: "dispatch_unavailable")
+            }
+            onStarted(handle.id, nil)
+            let retryNote = retried ? [retriedKey: "provider"] : [:]
+            let watcher = watch(handle.id, manager: manager)
+            let completion = await manager.awaitCompletionWithToolFailure(handle.id, timeoutSeconds: backstopSeconds)
+            watcher.cancel()
+            let verdict = await watcher.value
+            switch completion.result {
+            case .completed(let sessionId):
+                return TaskOutcome(status: .succeeded, sessionId: sessionId ?? handle.id, summary: retryNote)
+            case .cancelled:
+                if let verdict, let failure = verdict.failure {
+                    return TaskOutcome(
+                        status: .failed, sessionId: handle.id, error: verdict.message, reason: verdict.reason,
+                        summary: failureSummary(failure).merging(retryNote) { _, new in new })
+                }
+                return TaskOutcome(status: .cancelled, sessionId: handle.id, summary: retryNote)
+            case .failed(let message) where message == BackgroundTaskManager.completionTimeoutMessage:
+                manager.cancelTask(handle.id)
+                let failure = TurnWatch.Verdict.timedOut.failure
+                return TaskOutcome(
+                    status: .failed, sessionId: handle.id, error: message, reason: failure?.kind,
+                    summary: failureSummary(failure).merging(retryNote) { _, new in new })
+            case .failed(let message):
+                let session = manager.taskState(for: handle.id)?.chatSession
+                let failure = turnFailure(
+                    outcome: session?.turns.last?.runOutcome,
+                    toolFailure: completion.terminalToolFailure, cause: completion.terminalCause)
+                if !retried, !Task.isCancelled, action.target?.isWorkspace != true,
+                    ProviderRetryPolicy.shouldRetry(failure, turns: session?.toSessionData().turns ?? [])
+                {
+                    retried = true
+                    await ProviderRetryPolicy.waitBeforeRetry(model: session?.selectedModel)
+                    if !Task.isCancelled {
+                        request = dispatchRequest(event: event, action: action, occurrence: input.occurrence)
+                        continue
+                    }
+                }
+                return TaskOutcome(
+                    status: .failed, sessionId: handle.id, error: message,
+                    reason: failureReason(failure),
+                    summary: failureSummary(failure).merging(retryNote) { _, new in new })
+            }
         }
     }
 
-    /// The closed reason a failed turn records: how the run ended when the
-    /// chat named it, else `turn_failed`.
-    static func failureReason(_ outcome: ChatRunOutcome?) -> String {
-        outcome?.kind.rawValue ?? "turn_failed"
+    /// Set on the run row when the turn got its one provider retry.
+    static let retriedKey = "retried"
+
+    /// Last resort if the watch itself never ends the turn.
+    static let backstopSeconds = UInt64(TurnWatch.activeLimit + TurnWatch.personWaitLimit + 30 * 60)
+
+    /// Polls the turn and stops it when `TurnWatch` says it went wrong;
+    /// returns that verdict, or nil when the turn ended on its own.
+    private static func watch(_ id: UUID, manager: BackgroundTaskManager) -> Task<TurnWatch.Verdict?, Never> {
+        Task { @MainActor in
+            var watch = TurnWatch(now: Date())
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(TurnWatch.pollSeconds))
+                guard !Task.isCancelled, let state = manager.taskState(for: id), state.status.isActive else {
+                    return nil
+                }
+                let verdict = watch.observe(TurnWatch.Snapshot(state), at: Date())
+                guard verdict == .fine else {
+                    manager.cancelTask(id)
+                    return verdict
+                }
+            }
+            return nil
+        }
     }
+
+    /// How a failed turn ended: the chat's run outcome, else the run's typed
+    /// cause, else the tool whose failure ended it, else the thrown type.
+    static func turnFailure(outcome: ChatRunOutcome?, toolFailure: DelegatedToolFailure?, cause: NodeRunFailure?)
+        -> NodeRunFailure?
+    {
+        if let outcome { return outcome.nodeFailure }
+        if let cause, cause.kind != "error" { return cause }
+        if let toolFailure {
+            let retryable = toolFailure.retryable ?? false
+            return NodeRunFailure(
+                kind: "tool_failed", retryable: retryable, errorType: "ToolEnvelope." + toolFailure.kind.rawValue,
+                fixIn: retryable ? .retry : .workflow, tool: toolFailure.tool)
+        }
+        return cause
+    }
+
+    /// The closed reason a failed turn records: its failure kind when it has
+    /// a typed one, else `turn_failed`.
+    static func failureReason(_ failure: NodeRunFailure?) -> String {
+        guard let kind = failure?.kind, kind != "error" else { return "turn_failed" }
+        return kind
+    }
+
+    /// Closed tokens for the run row and telemetry; never message text.
+    static func failureSummary(_ failure: NodeRunFailure?) -> [String: String] {
+        guard let failure else { return [:] }
+        var summary = [failureKindKey: failure.kind, errorTypeKey: failure.errorType]
+        if let tool = failure.tool { summary[failureToolKey] = tool }
+        return summary
+    }
+
+    static let failureKindKey = "failure_kind"
+    static let errorTypeKey = "error_type"
+    static let failureToolKey = "failure_tool"
 }

@@ -1130,12 +1130,19 @@ public enum SystemPromptTemplates {
                     let word = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
                     summary = word.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
                 }
-                lines.append(summary.isEmpty ? "- **\(doc.name)**" : "- **\(doc.name)** — \(summary)")
+                var line = summary.isEmpty ? "- **\(doc.name)**" : "- **\(doc.name)** — \(summary)"
+                if let unavailable = doc.unavailable { line += " (can't run now: \(unavailable))" }
+                lines.append(line)
             }
         }
         let roster = team.agents + team.workers
         appendGroup(
-            "Agents and helpers (`input`: `{\"task\": \"the user's message\"}`):", roster, limit: roster.count)
+            "Agents and helpers (`input`: `{\"task\": \"the user's message\"}`; to follow up with an agent, add "
+                + "`\"continue\"`: the `session_id` it returned):", roster, limit: roster.count)
+        if roster.contains(where: { $0.unavailable != nil }) {
+            lines.append("")
+            lines.append("One marked can't run now would refuse the call: pick another or do the work yourself.")
+        }
         let workflowLimit = max(0, orchestratorTeamLimit - roster.count)
         appendGroup("Installed workflows (`status` shows each one's inputs):", team.workflows, limit: workflowLimit)
         if team.workflows.count > workflowLimit {

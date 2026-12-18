@@ -101,6 +101,7 @@ struct DelegatedToolFailure: Sendable {
     let kind: ToolEnvelope.Kind
     let message: String
     let retryable: Bool?
+    var tool: String? = nil
 }
 
 struct DelegatedToolFailureState {
@@ -117,10 +118,11 @@ struct DelegatedToolFailureState {
     }
 
     /// How the run failed, when it ended on an error or an unfinished loop
-    /// exit rather than a tool rejection. The generic `error` kind says
-    /// nothing a summary string doesn't, so it is not kept.
+    /// exit rather than a tool rejection. A generic `error` still names the
+    /// thrown type, so it is kept, but never over a typed cause.
     mutating func recordCause(_ failure: NodeRunFailure, runID: UUID) {
-        guard accepting, self.runID == runID, failure.kind != "error" else { return }
+        guard accepting, self.runID == runID else { return }
+        if failure.kind == "error", let current = currentCause, current.kind != "error" { return }
         cause = (runID, failure)
     }
 
@@ -143,7 +145,8 @@ struct DelegatedToolFailureState {
             let kind = ToolEnvelope.Kind(rawValue: rawKind)
         else { return }
         failure = DelegatedToolFailure(runID: runID, kind: kind,
-            message: ToolEnvelope.failureMessage(envelope), retryable: object["retryable"] as? Bool)
+            message: ToolEnvelope.failureMessage(envelope), retryable: object["retryable"] as? Bool,
+            tool: object["tool"] as? String)
     }
 
     var current: DelegatedToolFailure? {
@@ -198,6 +201,13 @@ enum AgentDelegationDispatcher {
     /// concurrent tasks. Pure, for unit tests.
     static func queueGraceSeconds(runBudget: TimeInterval) -> TimeInterval {
         max(60, runBudget)
+    }
+
+    /// Whether the run budget stands still for the child's model load. At
+    /// most one budget's worth of loading is credited, so a load that never
+    /// finishes still ends in a timeout. Pure, for unit tests.
+    static func shouldPauseForLoad(loading: Bool, loadPausedSoFar: TimeInterval, runBudget: TimeInterval) -> Bool {
+        loading && loadPausedSoFar < runBudget
     }
 
     /// The dispatched child's user prompt: the spawn `input` plus a delivery
@@ -499,7 +509,8 @@ enum AgentDelegationDispatcher {
         if let live = BackgroundTaskManager.shared.taskState(for: sessionId), live.status.isActive {
             throw SubagentError.unavailable(
                 "Worker session \(sessionId.uuidString) for '\(targetAgentName)' is still running; "
-                    + "wait for its result before continuing it."
+                    + "wait for its result before continuing it.",
+                reason: .sessionBusy
             )
         }
         let db = ConversationStores.current
@@ -507,7 +518,8 @@ enum AgentDelegationDispatcher {
         guard let session = db.loadSession(id: sessionId) else {
             throw SubagentError.unavailable(
                 "No delegated worker session \(sessionId.uuidString) exists to continue. "
-                    + "Start a new task instead (omit `continue`)."
+                    + "Start a new task instead (omit `continue`).",
+                reason: .sessionMissing
             )
         }
         // A `continue` that names the wrong agent or a non-worker session is
@@ -556,7 +568,8 @@ enum AgentDelegationDispatcher {
         guard session.externalSessionKey == externalSessionKey(for: sessionId) else {
             throw SubagentError.unavailable(
                 "Session \(sessionId.uuidString) predates resumable delegation and cannot be "
-                    + "continued. Start a new task instead."
+                    + "continued. Start a new task instead.",
+                reason: .sessionMissing
             )
         }
         return session
@@ -583,7 +596,8 @@ enum AgentDelegationDispatcher {
         launcherWorkingFolder: DelegatedWorkingFolder? = nil,
         continueSessionId: UUID? = nil,
         freshSessionId: UUID? = nil,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        retriesProviderFailure: Bool = true
     ) async throws -> AgentDelegationOutcome {
         let started = Date()
         // The folder the child will actually run in: the target agent's
@@ -679,10 +693,11 @@ enum AgentDelegationDispatcher {
                     BackgroundTaskManager.shared.consumeWorkspaceDispatchRefusal(for: ref)
                 })
             {
-                throw SubagentError.unavailable(workspaceRefusal(reason: reason))
+                throw SubagentError.unavailable(workspaceRefusal(reason: reason), reason: .dispatchRefused)
             }
             throw SubagentError.unavailable(
-                "Agent '\(targetAgentName)' could not be dispatched as a delegated chat session."
+                "Agent '\(targetAgentName)' could not be dispatched as a delegated chat session.",
+                reason: .dispatchRefused
             )
         }
         let taskId = handle.id
@@ -719,16 +734,24 @@ enum AgentDelegationDispatcher {
         // workflow form) is not counted against the budget, and the
         // enclosing step's deadline stands still with it: a child started
         // from the queue does not inherit that step's observer itself.
+        // Neither is time its own model spends loading: the budget measures
+        // the child's work, and a cold load or a model swap on a busy Mac
+        // can take minutes before the first token.
         let runBudget = TimeInterval(max(1, maxElapsedSeconds))
         let queueGrace = queueGraceSeconds(runBudget: runBudget)
-        let personWait = DeadlineClock()
+        let budgetClock = DeadlineClock()
         let outerWait = ChatExecutionContext.approvalWaitObserver
+        let outerQueueWait = ChatExecutionContext.queueWait?.notify
+        let loadKey = target.isWorkspace ? nil : taskId.uuidString
         let watcher = Task {
             var runStartedAt: Date?
             var observed: ObservedPhase?
             var mirroredActivityIds = Set<UUID>()
             var lastTokensOut = 0
             var pausedForPerson = false
+            var pausedForLoad = false
+            var loadPausedSince: Date?
+            var loadPausedTotal: TimeInterval = 0
             watch: while !Task.isCancelled {
                 if interrupt.isInterrupted {
                     cancelChild(.interrupt)
@@ -738,12 +761,14 @@ enum AgentDelegationDispatcher {
                     () -> (
                         status: BackgroundTaskStatus,
                         activity: [BackgroundTaskActivityItem],
-                        tokensOut: Int
+                        tokensOut: Int,
+                        loadingModel: Bool
                     )? in
                     guard
                         let state = BackgroundTaskManager.shared.taskState(for: taskId)
                     else { return nil }
-                    return (state.status, state.activityFeed, state.tokensOut)
+                    let loading = loadKey.map { InferenceProgressManager.shared.loadingSessionIDs[$0] != nil } ?? false
+                    return (state.status, state.activityFeed, state.tokensOut, loading)
                 }
 
                 // Live progress: mirror the child's tool calls and its token
@@ -775,8 +800,27 @@ enum AgentDelegationDispatcher {
                 let waitingOnPerson = snapshot?.status == .waitingForInput
                 if waitingOnPerson != pausedForPerson {
                     pausedForPerson = waitingOnPerson
-                    if waitingOnPerson { personWait.pause(now: now) } else { personWait.resume(now: now) }
+                    if waitingOnPerson { budgetClock.pause(now: now) } else { budgetClock.resume(now: now) }
                     await outerWait?(waitingOnPerson)
+                }
+                let loadSoFar = loadPausedTotal + (loadPausedSince.map { now.timeIntervalSince($0) } ?? 0)
+                let pauseForLoad = shouldPauseForLoad(
+                    loading: snapshot?.loadingModel == true, loadPausedSoFar: loadSoFar, runBudget: runBudget)
+                if pauseForLoad != pausedForLoad {
+                    pausedForLoad = pauseForLoad
+                    if pauseForLoad {
+                        budgetClock.pause(now: now)
+                        loadPausedSince = now
+                        feed.emitPhase(
+                            "loading model",
+                            detail: "'\(targetAgentName)' is loading its model; this does not count against its time budget"
+                        )
+                    } else {
+                        budgetClock.resume(now: now)
+                        loadPausedTotal = loadSoFar
+                        loadPausedSince = nil
+                    }
+                    await outerQueueWait?(pauseForLoad)
                 }
                 switch snapshot?.status {
                 case .queued:
@@ -813,7 +857,7 @@ enum AgentDelegationDispatcher {
                         )
                     }
                     observed = .running
-                    if let runStartedAt, personWait.hasElapsed(runBudget, since: runStartedAt, now: now) {
+                    if let runStartedAt, budgetClock.hasElapsed(runBudget, since: runStartedAt, now: now) {
                         cancelChild(.deadline)
                         break watch
                     }
@@ -821,8 +865,12 @@ enum AgentDelegationDispatcher {
                 try? await Task.sleep(for: .milliseconds(200))
             }
             if pausedForPerson {
-                personWait.resume()
+                budgetClock.resume()
                 await outerWait?(false)
+            }
+            if pausedForLoad {
+                budgetClock.resume()
+                await outerQueueWait?(false)
             }
         }
         defer { watcher.cancel() }
@@ -835,7 +883,7 @@ enum AgentDelegationDispatcher {
             await BackgroundTaskManager.shared.awaitCompletionWithToolFailure(
                 taskId,
                 timeoutSeconds: watchdogSeconds,
-                pausedBy: personWait
+                pausedBy: budgetClock
             )
         } onCancel: {
             cancelChild(.parentTask)
@@ -872,8 +920,10 @@ enum AgentDelegationDispatcher {
                     "Delegated run for '\(targetAgentName)' was stopped by the user.", reason: .userStopped
                 )
             case .deadline:
+                let partial = await partialText(sessionId: taskId)
                 throw SubagentError.timedOut(
                     "Delegated run for '\(targetAgentName)' hit its \(maxElapsedSeconds)s time budget."
+                        + partialWorkNote(partial, sessionId: taskId)
                 )
             case .queueTimeout:
                 throw SubagentError.timedOut(
@@ -896,25 +946,124 @@ enum AgentDelegationDispatcher {
                 )
             }
         case .failed(let message):
-            throw failureForChild(message: message, targetAgentName: targetAgentName,
+            if retriesProviderFailure, !target.isWorkspace, completion.terminalToolFailure == nil,
+                !interrupt.isInterrupted, !Task.isCancelled,
+                ProviderRetryPolicy.shouldRetry(completion.terminalCause, turns: await childTurns(sessionId: taskId))
+            {
+                feed.emitPhase(
+                    "retrying", detail: "the model's provider failed before '\(targetAgentName)' did anything; trying once more")
+                await ProviderRetryPolicy.waitBeforeRetry(model: model)
+                if !interrupt.isInterrupted, !Task.isCancelled {
+                    // Continue the same session so the id the parent was
+                    // given (or announced) stays the worker's.
+                    return try await run(
+                        target: target, targetAgentName: targetAgentName, input: input,
+                        maxElapsedSeconds: maxElapsedSeconds, maxResponseTokens: maxResponseTokens,
+                        maxAssistantTurns: maxAssistantTurns, maxContextPositions: maxContextPositions,
+                        model: model, feed: feed, interrupt: interrupt, parentSessionId: parentSessionId,
+                        launcherWorkingFolder: launcherWorkingFolder, continueSessionId: taskId,
+                        workspaceMode: workspaceMode, retriesProviderFailure: false)
+                }
+            }
+            let stoppedEarly = stoppedBeforeFinishing(
                 terminalFailure: completion.terminalToolFailure, terminalCause: completion.terminalCause)
+            let partial = stoppedEarly ? await partialText(sessionId: taskId) : nil
+            throw failureForChild(message: message, targetAgentName: targetAgentName,
+                terminalFailure: completion.terminalToolFailure, terminalCause: completion.terminalCause,
+                partialWork: partialWorkNote(partial, sessionId: taskId))
         }
+    }
+
+    /// Whether a failed child stopped partway through its own work (a tool
+    /// failure, or a token, step, or context limit) rather than failing to
+    /// run, so its last message is work worth handing back. Pure.
+    static func stoppedBeforeFinishing(terminalFailure: DelegatedToolFailure?, terminalCause: NodeRunFailure?) -> Bool {
+        if terminalFailure != nil { return true }
+        guard let kind = terminalCause.flatMap({ ChatRunOutcome.Kind(rawValue: $0.kind) }) else { return false }
+        switch kind {
+        case .outputLimit, .reasoningOnly, .emptyResponse, .stepLimit, .contextTooLong: return true
+        default: return false
+        }
+    }
+
+    /// The child's last visible message.
+    @MainActor
+    static func partialText(sessionId: UUID) -> String? {
+        partialText(from: childTurns(sessionId: sessionId))
+    }
+
+    /// The child's turns, read like `harvestOutcome` (live session first).
+    @MainActor
+    static func childTurns(sessionId: UUID) -> [ChatTurnData] {
+        if let live = BackgroundTaskManager.shared.taskState(for: sessionId)?.executionContext?.chatSession,
+            live.sessionId == sessionId
+        {
+            return live.toSessionData().turns
+        }
+        return ChatSessionStore.load(id: sessionId)?.turns ?? []
+    }
+
+    /// The last assistant text the model wrote, without the outcome sentence
+    /// the chat appends to a turn that ended on a run outcome. Pure.
+    static func partialText(from turns: [ChatTurnData]) -> String? {
+        for turn in turns.reversed() where turn.role == .assistant {
+            var text = turn.content
+            if let outcome = ChatRunOutcome(stopReason: turn.terminalStopReason) {
+                text = outcome.contentRemovingTitle(text)
+            }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return nil
+    }
+
+    /// Longest share of a stopped child's last message carried back.
+    static let partialWorkMaxChars = 2000
+
+    /// What a child that stopped early had produced, for the requester: its
+    /// last visible message, marked incomplete, and the session to continue.
+    /// Empty when it produced nothing. Pure, for unit tests.
+    static func partialWorkNote(_ finalText: String?, sessionId: UUID) -> String {
+        guard let text = finalText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return "" }
+        let capped = text.count > partialWorkMaxChars ? String(text.prefix(partialWorkMaxChars)) + "…" : text
+        return "\n\nIts last message before stopping (incomplete):\n" + capped
+            + "\n\nTo let it finish, run the same agent again with `continue: \(sessionId.uuidString)`."
     }
 
     /// Preserve a terminal tool refusal, or the classified cause of a failed
     /// turn, across the child background-task boundary, without classifying
     /// user-facing summary strings.
     static func failureForChild(message: String, targetAgentName: String,
-        terminalFailure: DelegatedToolFailure?, terminalCause: NodeRunFailure? = nil) -> SubagentError
+        terminalFailure: DelegatedToolFailure?, terminalCause: NodeRunFailure? = nil, partialWork: String = "")
+        -> SubagentError
     {
         if let terminalFailure, terminalFailure.kind == .userDenied {
             return .userDenied(
                 "Delegated agent '\(targetAgentName)' stopped: \(terminalFailure.message)", reason: .approvalDeclined)
         }
         let text = terminalFailure.map(\.message).flatMap { $0.isEmpty ? nil : $0 } ?? message
-        let cause = terminalFailure == nil ? terminalCause : nil
-        return .executionFailed(message: "Delegated agent '\(targetAgentName)' failed: \(text)",
-            retryable: terminalFailure?.retryable ?? cause?.retryable ?? true, reason: .childFailed, cause: cause)
+        let retryable = terminalFailure?.retryable ?? terminalCause?.retryable ?? true
+        return .executionFailed(message: "Delegated agent '\(targetAgentName)' failed: \(text)" + partialWork,
+            retryable: retryable, reason: .childFailed,
+            cause: childCause(terminalFailure: terminalFailure, terminalCause: terminalCause, retryable: retryable))
+    }
+
+    /// What ended a failed child, as a step failure: the tool whose failure
+    /// ended the run, else the run's classified cause. A cause with only the
+    /// generic `error` kind is renamed so it still crosses the envelope
+    /// boundary with its thrown type.
+    static func childCause(terminalFailure: DelegatedToolFailure?, terminalCause: NodeRunFailure?, retryable: Bool)
+        -> NodeRunFailure?
+    {
+        if let terminalFailure {
+            return NodeRunFailure(
+                kind: "child_tool_failed", retryable: retryable,
+                errorType: "ToolEnvelope." + terminalFailure.kind.rawValue,
+                fixIn: retryable ? .retry : .workflow, tool: terminalFailure.tool)
+        }
+        guard var cause = terminalCause else { return nil }
+        if cause.kind == "error" { cause.kind = "child_error" }
+        return cause
     }
 
     /// Read the persisted child session (saved by `markCompleted` before the

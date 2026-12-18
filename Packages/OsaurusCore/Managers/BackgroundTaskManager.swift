@@ -1581,6 +1581,9 @@ public final class BackgroundTaskManager: ObservableObject {
         await awaitCompletionWithToolFailure(id, timeoutSeconds: timeoutSeconds).result
     }
 
+    /// What a wait that outlived its timeout returns; the task keeps running.
+    nonisolated static let completionTimeoutMessage = "Background task timed out"
+
     /// `pausedBy` is a clock whose paused time (the task waiting on a person)
     /// the timeout does not count.
     func awaitCompletionWithToolFailure(
@@ -1608,7 +1611,7 @@ public final class BackgroundTaskManager: ObservableObject {
             }
             completionContinuations.removeValue(forKey: id)?.resume(returning:
                 CompletionWithToolFailure(
-                    result: .failed("Background task timed out"), terminalToolFailure: nil, terminalCause: nil))
+                    result: .failed(Self.completionTimeoutMessage), terminalToolFailure: nil, terminalCause: nil))
         }
 
         let result = await withCheckedContinuation { continuation in

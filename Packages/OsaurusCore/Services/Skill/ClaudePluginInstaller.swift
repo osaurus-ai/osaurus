@@ -415,27 +415,27 @@ public final class ClaudePluginInstaller {
                     }
                     if replaceExisting { EventManager.shared.deleteByPluginId(pluginId, named: scheduleName) }
                     let frequency: ScheduleFrequency = .cron(expression: cron)
-                    let isEnabled = true
                     let needsCronReview = false
 
+                    // The file's body is the job's agent, as for a persona;
+                    // an automation with no agent could never run, so one
+                    // without a body to build it from starts off.
+                    let jobAgent = upsertPluginAgent(
+                        pluginId: pluginId, name: fetchedAgent.entry.displayName,
+                        frontmatter: frontmatter, body: body)
+                    if let jobAgent { keptPluginAgentIds.insert(jobAgent.id) }
                     let instructions: String = {
-                        var pieces: [String] = []
-                        if let description, !description.isEmpty {
-                            pieces.append(description)
-                        }
-                        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmedBody.isEmpty {
-                            pieces.append(trimmedBody)
-                        }
-                        return pieces.joined(separator: "\n\n")
+                        if let description, !description.isEmpty { return description }
+                        return jobAgent == nil ? "" : "Do your scheduled task now."
                     }()
 
                     let created = EventManager.shared.create(
                         OsaurusEvent(
                             name: scheduleName,
-                            isEnabled: isEnabled,
+                            isEnabled: jobAgent != nil,
                             source: .schedule(ScheduleSourceConfig(frequency: frequency)),
-                            action: .agent(AgentEventAction(instructions: instructions)),
+                            action: .agent(
+                                AgentEventAction(target: jobAgent.map { .local($0.id) }, instructions: instructions)),
                             parameters: [
                                 OsaurusEvent.pluginIdParameterKey: pluginId,
                                 "claudePluginName": manifest.name,

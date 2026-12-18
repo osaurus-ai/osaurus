@@ -172,9 +172,9 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
         } catch SubagentError.denied(let message) {
             refusalStage = .handoffDenied
             throw SubagentError.denied(message)
-        } catch SubagentError.unavailable(let message) {
+        } catch SubagentError.unavailable(let message, let reason) {
             refusalStage = .modelUnavailable
-            throw SubagentError.unavailable(message)
+            throw SubagentError.unavailable(message, reason: reason)
         }
         let modelId = resolved.model
         // Snapshot the run rules from the RESOLVED model in a second main-actor

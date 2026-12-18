@@ -1105,7 +1105,7 @@ enum FeatureTelemetry {
     /// An automation run settled. `status` is the `EventRunStatus` token;
     /// filtered and duplicate deliveries never reach this. `action` is the
     /// `EventActionKind` token; `reason` the run's machine reason (its part
-    /// before any `:`). A failed workflow action adds its run's
+    /// before any `:`). A failed workflow or agent action adds its run's
     /// `failure_kind` and `error_type`.
     static func automationRunFinished(
         trigger: String, status: String, action: String? = nil, reason: String? = nil,

@@ -10195,6 +10195,7 @@ final class ChatSession: ObservableObject {
                             maxIterations: maxAttempts,
                             budgetWarningThreshold: 0,
                             stopOnToolRejection: true,
+                            continuesAfterPolicyRejection: self.source == .delegation,
                             dedupeNoticeEnabled: false,
                             todoStalenessThreshold: .max,
                             maxDataMovementSteps: min(16, maxAttempts),

@@ -343,7 +343,8 @@ struct WorkflowAutomationCard: View {
                     }
                     let state = WorkflowAutomationState.line(
                         event, latestSettled: latestSettled, needsSetup: needsSetup, inputsMissing: !missing.isEmpty,
-                        hasTargetProblem: hasTargetProblem ?? (EventInspection.targetProblem(event) != nil))
+                        hasTargetProblem: hasTargetProblem
+                            ?? (EventInspection.targetProblem(event, includingSetup: false) != nil))
                     Text(verbatim: state.text)
                         .font(SettingsFont.footnote)
                         .foregroundStyle(state.tone.map(theme.statusInk) ?? theme.text.secondary)

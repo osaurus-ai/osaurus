@@ -239,22 +239,41 @@ struct DelegatedToolFailureTests {
         kind: "provider_auth", retryable: false, errorType: "RemoteProviderServiceError.requestFailed",
         fixIn: .setup, hint: "Check the provider's key.")
 
-    @Test func causeIsKeptPerRunAndTheGenericKindIsDropped() {
+    @Test func causeIsKeptPerRunAndTheGenericKindNeverReplacesATypedOne() {
         var state = DelegatedToolFailureState()
         let old = UUID(), next = UUID()
         state.begin(runID: old)
         state.recordCause(Self.authFailure, runID: old)
         #expect(state.currentCause == Self.authFailure)
+        let generic = NodeRunFailure(kind: "error", retryable: true, errorType: "Plain", fixIn: .retry)
+        state.recordCause(generic, runID: old)
+        #expect(state.currentCause == Self.authFailure, "a generic cause does not replace a typed one")
         state.begin(runID: next)
         #expect(state.currentCause == nil)
         state.recordCause(Self.authFailure, runID: old)
         #expect(state.currentCause == nil, "a late cause from the previous run is ignored")
-        state.recordCause(
-            NodeRunFailure(kind: "error", retryable: true, errorType: "Plain", fixIn: .retry), runID: next)
-        #expect(state.currentCause == nil)
-        state.finish(runID: next)
+        state.recordCause(generic, runID: next)
+        #expect(state.currentCause == generic, "a generic cause still names the thrown type")
         state.recordCause(Self.authFailure, runID: next)
-        #expect(state.currentCause == nil, "a finished run takes no new cause")
+        #expect(state.currentCause == Self.authFailure)
+        state.finish(runID: next)
+        state.recordCause(generic, runID: next)
+        #expect(state.currentCause == Self.authFailure, "a finished run takes no new cause")
+    }
+
+    @Test func genericChildErrorReachesTheStepWithItsType() throws {
+        let generic = NodeRunFailure(kind: "error", retryable: true, errorType: "URLError", fixIn: .retry)
+        let error = AgentDelegationDispatcher.failureForChild(message: "boom",
+            targetAgentName: "Planner", terminalFailure: nil, terminalCause: generic)
+        #expect(error.cause?.kind == "child_error")
+        let envelope = ChatExecutionContext.$currentWorkflowRunId.withValue(UUID()) {
+            SubagentSession.envelope(for: error, tool: "agent")
+        }
+        let step = try #require(
+            AgentNodeExecutor.stepError(from: envelope, fallback: "x", keepRetryable: true) as? ClassifiedNodeFailure)
+        #expect(step.failure.kind == "child_error")
+        #expect(step.failure.errorType == "URLError")
+        #expect(step.failure.reason == "child_failed")
     }
 
     @Test func childCauseDecidesRetryableButATerminalToolFailureWins() throws {
@@ -270,8 +289,18 @@ struct DelegatedToolFailureTests {
             tool: "image", retryable: true), runID: run)
         let error = AgentDelegationDispatcher.failureForChild(message: "Tool call failed.",
             targetAgentName: "worker", terminalFailure: state.current, terminalCause: Self.authFailure)
-        #expect(error.cause == nil)
+        #expect(error.cause?.kind == "child_tool_failed")
+        #expect(error.cause?.tool == "image")
+        #expect(error.cause?.errorType == "ToolEnvelope.execution_error")
+        #expect(error.cause?.retryable == true)
         #expect(try object(error)["retryable"] as? Bool == true)
+        let envelope = ChatExecutionContext.$currentWorkflowRunId.withValue(UUID()) {
+            SubagentSession.envelope(for: error, tool: "agent")
+        }
+        let step = try #require(
+            AgentNodeExecutor.stepError(from: envelope, fallback: "x", keepRetryable: true) as? ClassifiedNodeFailure)
+        #expect(step.failure.kind == "child_tool_failed")
+        #expect(step.failure.tool == "image", "the tool crosses the envelope so telemetry can name it")
 
         let unknown = AgentDelegationDispatcher.failureForChild(message: "boom",
             targetAgentName: "worker", terminalFailure: nil, terminalCause: nil)
