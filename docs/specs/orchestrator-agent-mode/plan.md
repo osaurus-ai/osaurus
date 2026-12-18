@@ -256,7 +256,14 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
   - `router`: today's Orchestrator, with its route tools mapped to the case labels
   - `native-all`: the Stage 0 agent-mode variant
 - **Reproducibility tolerance.** The value lives in `Packages/OsaurusEvals/Config/agent-mode.json` and is marked provisional. The spec gives no number.
-- **Makefile lanes.** `evals-agent-mode-dev`, `evals-agent-mode-heldout`, and `evals-agent-mode-baselines`. Only one lane runs at a time.
+- **Arm runner (built).** `osaurus-evals arm-run` runs each case's conversation through the headless Orchestrator evaluator, one row per (arm, catalog, run, case), in that order.
+  - `router` never sees the catalog. Any route call (`run_workflow`, `configurator_handoff`, `architect_handoff`) counts as use. The capability is identified only when the `run_workflow` workflow argument names a catalog entry; otherwise the row is "used, unidentified" and is reported apart from wrong capability.
+  - `native-all` installs the catalog as stub native tools, which return `done`, and switches the stored mode to agent for the arm. The stored configuration is restored and the stubs removed afterwards, including on error. Arguments are checked against the entry's schema: required keys, undeclared keys, and types.
+  - The iteration budget per case is `baselines.armMaxIterations` in the config file (provisional).
+  - Probes don't run in the arm runner yet, so every turn records `probesRan: false`, and cache share is compared only between probe-matched arms. Time to first token isn't measured on headless steps and stays empty.
+  - `--heldout` reads `OSAURUS_EVALS_HELDOUT_DIR`, keeps rows in memory, writes only `AgentModeAggregate` counts, and prints progress lines without case ids.
+- **Makefile lanes (built).** `evals-agent-mode-dev`, `evals-agent-mode-heldout`, and `evals-agent-mode-baselines`, all through `scripts/agent-mode/lane.sh` under the isolation wrapper. Only one lane runs at a time: a second refuses to start while `build/agent-mode/lane.lock` exists. The held-out folder must sit under the repository, which the sandbox can read. The baselines lane runs the router reference suites (Orchestrator, AgentLoop, AgentLoopFrontier) with `runsPerArm` repeats, each in its own isolated process, then the dev arms, and writes a manifest with the source and vmlx pins.
+- **Smoke.** Both lanes run one isolated process per suite, so a watchdog-terminated case ends only its own suite (stage-0 report, fourth stop).
 - **Cloud.** It runs only under the conditions in the run rules, with an input-token spend cap from the same config file and prompt caching left on.
 
 ## Stages 1 to 4
