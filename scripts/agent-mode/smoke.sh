@@ -39,6 +39,8 @@ while IFS= read -r s; do suites+=("${s}"); done \
   < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["suites"]))' "${out}/selection.json")
 
 export OSAURUS_EVALS_BIN_DIR="${OSAURUS_EVALS_BIN_DIR:-$(swift build --package-path "${EVALS_PKG}" --show-bin-path)}"
+js_host="$(swift build --package-path "${REPO_ROOT}/Packages/OsaurusCore" --show-bin-path)/osaurus-js-host"
+if [[ -z "${OSAURUS_JS_HOST_PATH:-}" && -x "${js_host}" ]]; then export OSAURUS_JS_HOST_PATH="${js_host}"; fi
 
 # Runs the wrapper in the background and kills only its eval process when
 # the budget runs out, so the wrapper's after-snapshot and compare still run.

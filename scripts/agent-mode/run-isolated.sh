@@ -118,7 +118,7 @@ env_args=(
   "OSAURUS_HOST_VERSION=${host_version}"
   "OSAURUS_EVALS_STRICT_EXCLUSIONS=${EVALS_PKG}/Config/strict-isolation-exclusions.json"
 )
-for passthrough in OSAURUS_EVAL_PROVIDER_TIMEOUT JUDGE_MODEL AGENT_MODE_SPEND_LEDGER; do
+for passthrough in OSAURUS_EVAL_PROVIDER_TIMEOUT JUDGE_MODEL AGENT_MODE_SPEND_LEDGER OSAURUS_JS_HOST_PATH OSAURUS_MLX_METALLIB; do
   if [[ -n "${!passthrough:-}" ]]; then env_args+=("${passthrough}=${!passthrough}"); fi
 done
 ledger="${AGENT_MODE_SPEND_LEDGER:-${REPO_ROOT}/build/agent-mode/spend-ledger.json}"

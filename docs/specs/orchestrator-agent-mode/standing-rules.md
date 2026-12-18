@@ -40,6 +40,18 @@ Question harness-fixes: A, - Atomic writes. Behavior outside strict isolation sh
 
 Option A of watch-policy was: "Fail on any created or removed entry, and on any change to files named after the eval (osaurus-evals*, osaurus-agent-mode*). Record changes to other apps' existing files without failing." Option A of harness-fixes was: "Yes, fix both, then rerun the full smoke pass from the start."
 
+## Probes on main (sent Dec 18, 10:46 AM UTC-8)
+
+The runtime now has probeNextToken and probeChoice on main (PRs 3827 and 3828). Parts 3 and 4 do not exist yet.
+
+1. Rebase agent-mode/stage-0 onto current main. Take all local-lane baselines on this pin. Discard any local numbers measured before it.
+2. Add a second ModelSignalProvider backed by the two probes, local lane only. The cloud lane stays .missing.
+3. Set rejectActiveReasoningEnvelope to true. If the probe throws, or the prompt opens a reasoning envelope, record .missing with the reason.
+4. Record per turn: the three class log-probabilities, the resolved class token ids, normalized and unnormalized candidate scores, forward steps, trie forward steps, and probe latency.
+5. If a class resolves to a token that is not the whole marker, record the reading as .missing with reason "inexact class". Do not use it.
+6. Run the two replay tests on the dev set and report distributions, ROC, and top-three rates by catalog size and case tag. Choose no threshold. Do not wire any signal into behavior yet.
+7. Account for probe cache warming in the cache-share telemetry: compare arms only with probes on in both, or report probe-induced warming separately.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
