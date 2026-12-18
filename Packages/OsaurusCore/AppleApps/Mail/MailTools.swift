@@ -163,13 +163,23 @@ final class MailComposeTool: AppleToolBase, ArgumentAwarePerCallApprovalTool, @u
         guard !to.isEmpty else {
             throw AppleToolError.invalidArgs("`to` must contain at least one address.", field: "to", expected: "an array of email addresses")
         }
+        let send = try AppleArgs.bool(args, "send") ?? false
+        let body = try AppleArgs.string(args, "body") ?? ""
+        if send, body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            throw AppleToolError.invalidArgs(
+                "`body` must not be empty when `send` is true.", field: "body", expected: "non-empty message text"
+            )
+        }
         let draft = MailDraft(
             to: to, cc: try MailToolFactory.addresses(args, "cc"), bcc: try MailToolFactory.addresses(args, "bcc"),
             subject: try AppleArgs.requiredString(args, "subject", expected: "a subject"),
-            body: try AppleArgs.string(args, "body") ?? "",
-            send: try AppleArgs.bool(args, "send") ?? false
+            body: body,
+            send: send
         )
         let result = try await service.compose(draft)
+        if send, !result.sent {
+            throw AppleToolError.execution("Mail did not confirm that the message was sent.")
+        }
         return AppleToolPayload([
             "sent": result.sent, "draft_open_in_mail": !result.sent, "subject": result.subject,
             "to": draft.to, "cc": draft.cc, "bcc": draft.bcc,
@@ -204,6 +214,9 @@ final class MailReplyTool: AppleToolBase, ArgumentAwarePerCallApprovalTool, @unc
         let replyAll = try AppleArgs.bool(args, "reply_all") ?? false
         let send = try AppleArgs.bool(args, "send") ?? false
         let result = try await service.reply(id: id, mailboxPath: path, body: body, replyAll: replyAll, send: send)
+        if send, !result.sent {
+            throw AppleToolError.execution("Mail did not confirm that the reply was sent.")
+        }
         return AppleToolPayload([
             "sent": result.sent, "draft_open_in_mail": !result.sent, "subject": result.subject, "reply_all": replyAll, "id": id,
         ])

@@ -426,9 +426,12 @@ final class EmailChannelService: @unchecked Sendable {
             let path = MailAppMailboxFetcher(account: mailConfig.account).path(for: mailbox)
             let sent = try await mailService.reply(
                 id: original.messageId, mailboxPath: path, body: text, replyAll: false, send: true)
+            guard sent.sent else {
+                throw AppleToolError.execution("Mail did not confirm that the reply was sent.")
+            }
             result["via"] = "mail_app"
             result["subject"] = sent.subject
-            result["delivery_status"] = sent.sent ? "sent" : "draft"
+            result["delivery_status"] = "sent"
         case .imap(let imap):
             guard imap.canSend, let from = imap.effectiveFromAddress else {
                 throw EmailChannelServiceError.accountCannotSend(connection.displayName)

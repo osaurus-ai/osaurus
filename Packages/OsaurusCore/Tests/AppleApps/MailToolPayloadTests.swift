@@ -15,6 +15,8 @@ import Testing
 private final class ListingMailService: MailServicing, @unchecked Sendable {
     var listing = MailListing()
     var error: AppleToolError?
+    var composeResult: (sent: Bool, subject: String) = (false, "")
+    var replyResult: (sent: Bool, subject: String) = (false, "")
 
     func accountCount() async throws -> Int? { 1 }
     func mailboxes() async throws -> [MailboxInfo] { [] }
@@ -29,10 +31,16 @@ private final class ListingMailService: MailServicing, @unchecked Sendable {
     func read(id: String, mailboxPath: String?) async throws -> MailMessageContent {
         throw error ?? AppleToolError.notFound("No message `\(id)`.")
     }
-    func compose(_ draft: MailDraft) async throws -> (sent: Bool, subject: String) { (false, "") }
+    func compose(_ draft: MailDraft) async throws -> (sent: Bool, subject: String) {
+        if let error { throw error }
+        return composeResult
+    }
     func reply(id: String, mailboxPath: String?, body: String, replyAll: Bool, send: Bool) async throws -> (
         sent: Bool, subject: String
-    ) { (false, "") }
+    ) {
+        if let error { throw error }
+        return replyResult
+    }
     func move(id: String, mailboxPath: String?, to destinationPath: String) async throws -> MailMessageSummary {
         throw AppleToolError.notFound("No message `\(id)`.")
     }
@@ -126,6 +134,60 @@ struct MailToolPayloadTests {
         env = try envelope(await tool.execute(argumentsJSON: "{}"))
         #expect(env["kind"] as? String == "unavailable")
         #expect(env["retryable"] as? Bool == false)
+    }
+
+    @Test("mail_reply and mail_compose report sent=true only when Mail confirms send")
+    func honestSendReporting() async throws {
+        let service = ListingMailService()
+        let replyTool = MailReplyTool(service: service)
+        let composeTool = MailComposeTool(service: service)
+
+        // Confirmed send returns sent=true.
+        service.replyResult = (true, "Re: Hello")
+        var env = try envelope(await replyTool.execute(argumentsJSON: #"{"id":"<a@x>","body":"Hi","send":true}"#))
+        #expect(env["ok"] as? Bool == true)
+        var result = try #require(env["result"] as? [String: Any])
+        #expect(result["sent"] as? Bool == true)
+        #expect(result["draft_open_in_mail"] as? Bool == false)
+
+        // Unconfirmed send (service returns sent=false despite send=true) fails honestly.
+        service.replyResult = (false, "Re: Hello")
+        env = try envelope(await replyTool.execute(argumentsJSON: #"{"id":"<a@x>","body":"Hi","send":true}"#))
+        #expect(env["ok"] as? Bool == false)
+        #expect(env["kind"] as? String == "execution_error")
+
+        // Draft mode returns sent=false, draft_open_in_mail=true.
+        env = try envelope(await replyTool.execute(argumentsJSON: #"{"id":"<a@x>","body":"Hi","send":false}"#))
+        #expect(env["ok"] as? Bool == true)
+        result = try #require(env["result"] as? [String: Any])
+        #expect(result["sent"] as? Bool == false)
+        #expect(result["draft_open_in_mail"] as? Bool == true)
+
+        // Compose refuses to send a blank body.
+        service.composeResult = (true, "Hello")
+        env = try envelope(
+            await composeTool.execute(
+                argumentsJSON: #"{"to":["a@b.com"],"subject":"Hello","body":"   ","send":true}"#))
+        #expect(env["ok"] as? Bool == false)
+        #expect(env["kind"] as? String == "invalid_args")
+
+        // Compose unconfirmed send fails honestly.
+        service.composeResult = (false, "Hello")
+        env = try envelope(
+            await composeTool.execute(
+                argumentsJSON: #"{"to":["a@b.com"],"subject":"Hello","body":"Hi","send":true}"#))
+        #expect(env["ok"] as? Bool == false)
+        #expect(env["kind"] as? String == "execution_error")
+
+        // Compose confirmed send succeeds.
+        service.composeResult = (true, "Hello")
+        env = try envelope(
+            await composeTool.execute(
+                argumentsJSON: #"{"to":["a@b.com"],"subject":"Hello","body":"Hi","send":true}"#))
+        #expect(env["ok"] as? Bool == true)
+        result = try #require(env["result"] as? [String: Any])
+        #expect(result["sent"] as? Bool == true)
+        #expect(result["draft_open_in_mail"] as? Bool == false)
     }
 }
 

@@ -244,6 +244,7 @@ struct MailScriptsTests {
             #"\bwhose\s+id is\b"#,
             #"\bmailboxes of inbox\b|mailboxes of \(\\\(ref\)\)"#,  // member-by-member reads of a unified mailbox
             #"\bround\b"#,  // a scripting-addition call per message is an Apple Event each
+            #"set content of replyMsg"#,  // setting content on a `reply`-created message delivers a blank body
         ]
         let lines = try Self.serviceSource()
         for pattern in forbidden {
@@ -310,5 +311,260 @@ struct MailScriptsTests {
     func normalizedSubject() {
         #expect(AppleScriptMailService.normalizedSubject("Re: Fwd: RE:  Hello ") == "hello")
         #expect(AppleScriptMailService.normalizedSubject("Hello") == "hello")
+    }
+
+    // MARK: Outgoing messages and replies
+
+    @Test("reply script uses make new outgoing message, never set content of replyMsg, and verifies body before send")
+    func replyScriptUsesMakeNewOutgoingAndVerifiesBody() throws {
+        let original = MailScripts.ReplyOriginal(
+            subject: "Project update",
+            sender: "Alice <alice@example.com>",
+            replyTo: nil,
+            to: ["me@example.com", "bob@example.com"],
+            cc: ["carol@example.com"],
+            dateSent: Self.since,
+            dateReceived: Self.since,
+            body: "Original line 1\nOriginal line 2",
+            accountFullName: "Me Person",
+            accountAddresses: ["me@example.com"],
+            internalId: 99
+        )
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "MMM d, yyyy 'at' h:mm a"
+
+        let spec = try MailScripts.buildReply(
+            original: original,
+            body: "Thanks Alice!\r\nLooks good.",
+            replyAll: true,
+            send: true,
+            dateFormatter: formatter
+        )
+        let script = MailScripts.outgoingMessage(spec)
+
+        #expect(!script.contains("set content of replyMsg"))
+        #expect(!script.contains("reply msg"))
+        #expect(script.contains("make new outgoing message with properties {"))
+        #expect(script.contains("subject:\"Re: Project update\""))
+        #expect(script.contains("visible:false"))
+        #expect(script.contains("sender:\"Me Person <me@example.com>\""))
+        #expect(script.contains("make new to recipient at end of to recipients with properties {address:\"alice@example.com\"}"))
+        #expect(script.contains("make new to recipient at end of to recipients with properties {address:\"bob@example.com\"}"))
+        #expect(script.contains("make new cc recipient at end of cc recipients with properties {address:\"carol@example.com\"}"))
+        #expect(!script.contains("address:\"me@example.com\""))
+
+        // Body readback verification must appear before `send newMsg`, delete on failure, and raise the marker.
+        let verifyRange = try #require(script.range(of: "set rawContent to content of newMsg"))
+        let containsRange = try #require(script.range(of: "actualBody does not contain \"Thanks Alice!\\nLooks good.\""))
+        let deleteRange = try #require(script.range(of: "delete newMsg"))
+        let markerRange = try #require(script.range(of: MailScripts.bodyUnverifiedMarker))
+        let sendRange = try #require(script.range(of: "set ok to send newMsg"))
+        #expect(verifyRange.lowerBound < containsRange.lowerBound)
+        #expect(containsRange.lowerBound < deleteRange.lowerBound)
+        #expect(deleteRange.lowerBound < markerRange.lowerBound)
+        #expect(markerRange.lowerBound < sendRange.lowerBound)
+    }
+
+    @Test("reply draft mode sets visible:true, verifies body, and does not send")
+    func replyDraftScript() throws {
+        let original = MailScripts.ReplyOriginal(
+            subject: "Re: Already prefixed",
+            sender: "Alice <alice@example.com>",
+            replyTo: "Support <support@example.com>",
+            to: ["me@example.com"],
+            cc: [],
+            dateSent: nil,
+            dateReceived: nil,
+            body: "Hi there",
+            accountFullName: nil,
+            accountAddresses: ["me@example.com"],
+            internalId: nil
+        )
+        let spec = try MailScripts.buildReply(original: original, body: "Draft body", replyAll: false, send: false)
+        let script = MailScripts.outgoingMessage(spec)
+
+        #expect(!script.contains("set content of replyMsg"))
+        #expect(script.contains("subject:\"Re: Already prefixed\""))
+        #expect(script.contains("visible:true"))
+        #expect(script.contains("sender:\"me@example.com\""))
+        #expect(script.contains("address:\"support@example.com\""))
+        #expect(!script.contains("address:\"alice@example.com\""))
+        #expect(script.contains("actualBody does not contain \"Draft body\""))
+        #expect(!script.contains("send newMsg"))
+        #expect(script.contains("return \"draft\""))
+    }
+
+    @Test("compose script verifies body before send and deletes on mismatch")
+    func composeScriptVerifiesBody() throws {
+        let spec = MailScripts.OutgoingMessageSpec(
+            to: ["bob@example.com"],
+            cc: ["carol@example.com"],
+            bcc: ["secret@example.com"],
+            subject: "Hello",
+            content: "Body line 1\r\nBody line 2",
+            expectedBody: "Body line 1\r\nBody line 2",
+            sender: nil,
+            send: true,
+            kind: "message"
+        )
+        let script = MailScripts.outgoingMessage(spec)
+        #expect(script.contains("make new outgoing message with properties {subject:\"Hello\", content:\"Body line 1\\nBody line 2\", visible:false}"))
+        #expect(!script.contains("sender:"))
+        let verifyRange = try #require(script.range(of: "actualBody does not contain \"Body line 1\\nBody line 2\""))
+        let deleteRange = try #require(script.range(of: "delete newMsg"))
+        let sendRange = try #require(script.range(of: "set ok to send newMsg"))
+        #expect(verifyRange.lowerBound < deleteRange.lowerBound)
+        #expect(deleteRange.lowerBound < sendRange.lowerBound)
+    }
+
+    @Test("replySubject prefixes Re: unless already prefixed")
+    func replySubject() {
+        #expect(MailScripts.replySubject("Hello") == "Re: Hello")
+        #expect(MailScripts.replySubject("Re: Hello") == "Re: Hello")
+        #expect(MailScripts.replySubject("RE: Hello") == "RE: Hello")
+        #expect(MailScripts.replySubject("re:Hello") == "re:Hello")
+        #expect(MailScripts.replySubject("  ") == "Re:")
+    }
+
+    @Test("replyRecipients prefers reply-to, dedupes, and excludes own addresses on reply-all")
+    func replyRecipients() {
+        let single = MailScripts.replyRecipients(
+            sender: "Alice <alice@example.com>",
+            replyTo: "\"Support, Team\" <support@example.com>",
+            originalTo: ["me@example.com", "bob@example.com"],
+            originalCc: ["carol@example.com"],
+            replyAll: false,
+            accountAddresses: ["me@example.com", "alias@example.com"]
+        )
+        #expect(single.to == ["support@example.com"])
+        #expect(single.cc.isEmpty)
+
+        let all = MailScripts.replyRecipients(
+            sender: "Alice <alice@example.com>",
+            replyTo: nil,
+            originalTo: ["Me <ME@example.com>", "bob@example.com", "alice@example.com"],
+            originalCc: ["alias@example.com", "carol@example.com", "BOB@example.com"],
+            replyAll: true,
+            accountAddresses: ["me@example.com", "alias@example.com"]
+        )
+        #expect(all.to == ["alice@example.com", "bob@example.com"])
+        #expect(all.cc == ["carol@example.com"])
+
+        // Replying to a message sent by yourself keeps yourself as the direct recipient.
+        let selfReply = MailScripts.replyRecipients(
+            sender: "me@example.com",
+            replyTo: nil,
+            originalTo: ["me@example.com"],
+            originalCc: [],
+            replyAll: true,
+            accountAddresses: ["me@example.com"]
+        )
+        #expect(selfReply.to == ["me@example.com"])
+        #expect(selfReply.cc.isEmpty)
+    }
+
+    @Test("replySender matches receiving alias and falls back cleanly")
+    func replySender() {
+        #expect(
+            MailScripts.replySender(
+                accountFullName: "Jane Doe",
+                accountAddresses: ["jane@icloud.com", "jane@me.com"],
+                originalTo: ["jane@me.com"],
+                originalCc: []
+            ) == "Jane Doe <jane@me.com>"
+        )
+        #expect(
+            MailScripts.replySender(
+                accountFullName: nil,
+                accountAddresses: ["jane@icloud.com", "jane@me.com"],
+                originalTo: ["other@example.com"],
+                originalCc: []
+            ) == "jane@icloud.com"
+        )
+        #expect(
+            MailScripts.replySender(
+                accountFullName: "Jane",
+                accountAddresses: [],
+                originalTo: ["jane@icloud.com"],
+                originalCc: []
+            ) == nil
+        )
+    }
+
+    @Test("replyContent formats body, blank line, attribution, and quoted original")
+    func replyContent() {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+
+        let text = MailScripts.replyContent(
+            body: "Sounds great!",
+            originalSender: "Alice <alice@example.com>",
+            originalDate: Date(timeIntervalSince1970: 1_700_000_000),
+            originalBody: "\nLine 1\r\n\r\nLine 2\n",
+            dateFormatter: formatter
+        )
+        #expect(
+            text == """
+                Sounds great!
+
+                On 2023-11-14 22:13, Alice <alice@example.com> wrote:
+                > Line 1
+                >
+                > Line 2
+                """
+        )
+    }
+
+    @Test("decodeReplyOriginal parses fields and preserves RS inside body")
+    func decodeReplyOriginal() throws {
+        let fs = MailScripts.fieldSeparator
+        let rs = MailScripts.recordSeparator
+        let gs = "\u{1D}"
+        let raw = [
+            "Subject",
+            "Alice <alice@example.com>",
+            "reply@example.com",
+            "2026-12-18 09:00:00",
+            "2026-12-18 09:01:00",
+            "me@example.com\(gs)bob@example.com",
+            "carol@example.com",
+            "Me Name",
+            "me@example.com\(gs)alias@example.com",
+            "4242",
+        ].joined(separator: fs) + rs + "Body part 1" + rs + "Body part 2"
+
+        let parsed = try #require(MailScripts.decodeReplyOriginal(raw))
+        #expect(parsed.subject == "Subject")
+        #expect(parsed.sender == "Alice <alice@example.com>")
+        #expect(parsed.replyTo == "reply@example.com")
+        #expect(parsed.to == ["me@example.com", "bob@example.com"])
+        #expect(parsed.cc == ["carol@example.com"])
+        #expect(parsed.accountFullName == "Me Name")
+        #expect(parsed.accountAddresses == ["me@example.com", "alias@example.com"])
+        #expect(parsed.internalId == 4242)
+        #expect(parsed.body == "Body part 1\(rs)Body part 2")
+        #expect(parsed.dateSent != nil)
+        #expect(parsed.dateReceived != nil)
+    }
+
+    @Test("buildReply rejects empty body or missing sender")
+    func buildReplyValidation() {
+        let base = MailScripts.ReplyOriginal(
+            subject: "Hi", sender: "a@b.com", replyTo: nil, to: [], cc: [],
+            dateSent: nil, dateReceived: nil, body: "orig",
+            accountFullName: nil, accountAddresses: [], internalId: nil
+        )
+        #expect(throws: AppleToolError.self) {
+            _ = try MailScripts.buildReply(original: base, body: "   \n ", replyAll: false, send: true)
+        }
+        var noSender = base
+        noSender.sender = ""
+        #expect(throws: AppleToolError.self) {
+            _ = try MailScripts.buildReply(original: noSender, body: "hello", replyAll: false, send: true)
+        }
     }
 }
