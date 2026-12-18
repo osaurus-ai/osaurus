@@ -158,6 +158,9 @@ public struct EvalCaseTelemetry: Sendable, Codable {
     public let mtpARFallbackTokens: Int?
     /// Model steps whose tokens were produced by the native-MTP iterator.
     public let mtpStepsWithMTP: Int?
+    /// One entry per model turn, for the agent-mode arms. nil on rows whose
+    /// runner records no per-turn data.
+    public let turns: [EvalTurnTelemetry]?
 
     public init(
         decodeTokensPerSecond: Double? = nil,
@@ -195,7 +198,8 @@ public struct EvalCaseTelemetry: Sendable, Codable {
         mtpBonusTokens: Int? = nil,
         mtpRejectedTokens: Int? = nil,
         mtpARFallbackTokens: Int? = nil,
-        mtpStepsWithMTP: Int? = nil
+        mtpStepsWithMTP: Int? = nil,
+        turns: [EvalTurnTelemetry]? = nil
     ) {
         self.decodeTokensPerSecond = decodeTokensPerSecond
         self.prefillTokensPerSecond = prefillTokensPerSecond
@@ -233,6 +237,7 @@ public struct EvalCaseTelemetry: Sendable, Codable {
         self.mtpRejectedTokens = mtpRejectedTokens
         self.mtpARFallbackTokens = mtpARFallbackTokens
         self.mtpStepsWithMTP = mtpStepsWithMTP
+        self.turns = turns
     }
 
     /// True when no field carries a measurement — used to avoid emitting
@@ -256,6 +261,7 @@ public struct EvalCaseTelemetry: Sendable, Codable {
             && mtpVerifyCalls == nil && mtpAcceptedDraftTokens == nil
             && mtpBonusTokens == nil && mtpRejectedTokens == nil
             && mtpARFallbackTokens == nil && mtpStepsWithMTP == nil
+            && turns == nil
     }
 }
 
