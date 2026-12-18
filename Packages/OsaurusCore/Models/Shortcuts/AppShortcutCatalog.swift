@@ -314,7 +314,7 @@ public struct KeyboardShortcutReference: Identifiable, Sendable {
             .init(id: "newline", section: .messageField, title: LCached("New Line"), keys: "⇧↩"),
             .init(
                 id: "history", section: .messageField,
-                title: LCached("Previous or Next Sent Message"), keys: "↑ ↓"),
+                title: LCached("Recall Sent Messages from an Empty Field"), keys: "↑ ↓"),
             .init(id: "commands", section: .messageField, title: LCached("Commands"), keys: "/"),
             .init(id: "files", section: .messageField, title: LCached("Mention a File"), keys: "@"),
             .init(

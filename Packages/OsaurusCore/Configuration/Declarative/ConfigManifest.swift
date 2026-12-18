@@ -313,6 +313,25 @@ public enum ConfigManifest {
                         "follow_up_suggestions", .scalar(.boolean, example: "true"),
                         comment: "false hides follow-up suggestions in this agent's chats; chat.follow_up_suggestions still gates all agents"),
                     ConfigKeySpec(
+                        "quick_actions",
+                        .entityList(
+                            [
+                                ConfigKeySpec(
+                                    "label", .scalar(.string, example: "Plan My Meals"),
+                                    comment: "button text, 1-4 words, Title Case"),
+                                ConfigKeySpec(
+                                    "prompt", .scalar(.string, example: "Plan my meals for the next 7 days."),
+                                    comment: "fills the composer when tapped"),
+                                ConfigKeySpec(
+                                    "icon", .scalar(.string, example: "fork.knife"),
+                                    comment: "SF Symbol; one not in the symbol catalog becomes sparkles"),
+                            ], requiredKey: "label"),
+                        comment: "Action Bar starters. From chat: ADD ONLY, at most 4 per apply and 8 per agent;",
+                        moreComments: [
+                            "duplicates skipped, nothing removed or replaced (removing is General → Action Bar).",
+                            "Other callers set the list exactly; [] restores the defaults.",
+                        ]),
+                    ConfigKeySpec(
                         "generation_settings", .nullableMapping(agentGenerationKeys),
                         comment: "replaces advanced overrides; absent preserves, null clears"),
                     ConfigKeySpec(

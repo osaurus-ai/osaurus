@@ -4161,7 +4161,21 @@ public enum SettingsSearchIndex {
                 "action icon", "choose icon",
             ],
             subTab: "configure",
-            disambiguation: "Custom agent → General → Action Bar: the starter buttons under the composer in a new chat with this agent; a tap fills the composer with the starter's prompt. Off hides the bar and keeps the agent's own starters for when it is turned back on. Add Action adds a starter (icon from a searchable symbol picker, label, prompt); Reset to Defaults asks before returning to the default prompts. Formerly on the agent's Appearance tab."
+            disambiguation: "Custom agent → General → Action Bar: the starter buttons under the composer in a new chat with this agent; a tap fills the composer with the starter's prompt. Off hides the bar and keeps the agent's own starters for when it is turned back on. Add Action adds a starter (icon from a searchable symbol picker, label, prompt); Suggest Prompts asks Osaurus for starters; Reset to Defaults asks before returning to the default prompts. Formerly on the agent's Appearance tab. Declarative key: `quick_actions` on agents[] (label, prompt, icon); from a chat it only adds, at most 4 per apply and 8 per agent.",
+            declarativeSection: "agents"
+        ),
+        .init(
+            id: "agents.actionBar.suggestPrompts",
+            tab: .agents,
+            section: "Action Bar",
+            title: "Suggest Prompts",
+            keywords: [
+                "suggest starters", "suggest prompts", "generate starters", "generate prompts",
+                "ideas for prompts", "quick actions", "conversation starters", "sparkles",
+            ],
+            subTab: "configure",
+            disambiguation: "Custom agent → General → Action Bar → Suggest Prompts: opens an Osaurus chat with a request for starters that fit this agent, ready to send. Osaurus shows a plan first and adds up to 4 per apply; a chat never removes or replaces starters, and an Action Bar holds at most 8. The sparkles button at the end of the Action Bar in a new chat with the agent does the same. Hidden while the bar is off; unavailable when the bar is full.",
+            declarativeSection: "agents"
         ),
         .init(
             id: "agents.autoSpeak",

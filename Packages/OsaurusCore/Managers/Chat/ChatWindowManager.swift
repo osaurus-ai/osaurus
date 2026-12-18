@@ -766,6 +766,19 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         state.switchToWorkspaceAgent(address: address, workspaceId: workspaceId)
     }
 
+    /// A fresh chat with `agentId` in the last-focused window, its message
+    /// field holding `input`, unsent. Opens a window when there is none.
+    func openDraftChat(agentId: UUID, input: String) {
+        let targetId = lastFocusedWindowId.flatMap { windowStates[$0] == nil ? nil : $0 } ?? windowStates.keys.first
+        if let targetId, let state = windowStates[targetId] {
+            showWindow(id: targetId)
+            state.openDraft(agentId: agentId, input: input)
+        } else {
+            let id = createWindow(agentId: agentId)
+            windowStates[id]?.session.input = input
+        }
+    }
+
     /// Open (or focus) a chat window on one of THIS Mac's agents (used by
     /// Settings ▸ Workspaces "Chat" on an own shared agent).
     public func openChat(withAgentId agentId: UUID) {

@@ -60,10 +60,13 @@ struct ConfigApplyOptions: Sendable, Equatable {
     /// Register an MCP server whose secret reference does not resolve, with
     /// the secret keys pending, instead of refusing to add it.
     var registerWithUnresolvedSecrets = false
+    /// How `agents[].quick_actions` lands. Chat applies only add.
+    var quickActions: ConfigQuickActionsMode = .exact
 
     static let `default` = ConfigApplyOptions()
+    static let chat = ConfigApplyOptions(quickActions: .addOnly)
     static let bundleImport = ConfigApplyOptions(
-        keepUnregisteredTools: true, registerWithUnresolvedSecrets: true)
+        keepUnregisteredTools: true, registerWithUnresolvedSecrets: true, quickActions: .keepExisting)
 }
 
 enum ConfigApplier {
@@ -802,6 +805,17 @@ enum ConfigApplier {
         if entry.maxTokens.isSpecified { agent.maxTokens = entry.maxTokens.valueOrNil }
         if let show = entry.showResponseMetrics { agent.settings.showResponseMetrics = show }
         if let on = entry.followUpSuggestions { agent.settings.followUp.enabled = on }
+        if let entries = entry.quickActions,
+            let resolution = ConfigQuickActions.resolve(entries, for: agent, mode: options.quickActions)
+        {
+            outcome.notes.append(contentsOf: resolution.notes)
+            if options.quickActions == .addOnly,
+                let report = ConfigQuickActions.addedReport(resolution, existing: agent.ownQuickActions)
+            {
+                outcome.notes.append(report)
+            }
+            ConfigQuickActions.apply(resolution, to: &agent)
+        }
         if entry.generationSettings.isSpecified {
             agent.generationSettings = entry.generationSettings.valueOrNil
         }

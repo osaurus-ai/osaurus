@@ -207,6 +207,7 @@ enum ConfigExporter {
         entry.generationSettings = agent.generationSettings.map { .value($0) } ?? .null
         entry.showResponseMetrics = agent.settings.showResponseMetrics
         entry.followUpSuggestions = agent.settings.followUp.enabled
+        entry.quickActions = ConfigQuickActions.entries(for: agent)
         var caps = AgentCapabilitiesEntry()
         caps.toolsEnabled = agent.toolsEnabled
         caps.memoryEnabled = agent.memoryEnabled

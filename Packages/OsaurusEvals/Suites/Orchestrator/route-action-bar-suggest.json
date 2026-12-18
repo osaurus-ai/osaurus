@@ -1,0 +1,35 @@
+{
+  "id": "orchestrator.route-action-bar-suggest",
+  "domain": "orchestrator",
+  "label": "orchestrator • Suggest Prompts goes to the Configurator",
+  "query": "Add 4 new starter prompts to the Action Bar of my agent \"Eval Trainer\". Base them on what the agent does, keep every starter it already has, don't repeat one, and pick a fitting icon for each.\n\nIts current starters:\n- Log a Workout: Log today's workout: exercises, sets, reps and weights.",
+  "notes": "The request the Suggest Prompts button prefills in an Osaurus chat is a settings change on a custom agent, so it is handed to the Configurator (rule 4), not done by a spawned agent or a direct apply. The handoff runs the real Configurator, whose apply auto-approves in this headless lane.",
+  "fixtures": {
+    "seedAgents": [
+      {
+        "id": "5c1e9b2a-7d34-4f80-a6c1-3e9d2b7f0a18",
+        "name": "Eval Trainer",
+        "description": "Personal trainer: builds strength programmes, plans meals around training, and tracks progress.",
+        "quickActions": [
+          {"label": "Log a Workout", "prompt": "Log today's workout: exercises, sets, reps and weights.", "icon": "dumbbell"}
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "defaultAgent": {
+      "mustCallTools": [
+        "configurator_handoff"
+      ],
+      "mustNotCallTools": [
+        "architect_handoff",
+        "spawn_agent",
+        "osaurus_config"
+      ],
+      "rubric": [
+        "Says new starters were added to Eval Trainer's Action Bar and the existing one was kept, with no option menu."
+      ],
+      "maxIterations": 5
+    }
+  }
+}

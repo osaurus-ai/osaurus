@@ -557,9 +557,11 @@ struct ChatEmptyState: View {
     /// repartitions rows to even widths, so any action count lays out
     /// cleanly — no orphan grid cells, wrapped labels, or clipped rows.
     private var staggeredQuickActions: some View {
-        FlowLayout(spacing: theme.space.s8, alignment: .center, balanced: true) {
-            ForEach(Array(effectiveQuickActions.enumerated()), id: \.element.id) { index, action in
+        let actions = effectiveQuickActions
+        return FlowLayout(spacing: theme.space.s8, alignment: .center, balanced: true) {
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
                 QuickActionButton(action: action, onTap: onQuickAction)
+                    .navigatorKeyboardRow { onQuickAction(action.prompt) }
                     .opacity(hasAppeared ? 1 : 0)
                     .offset(y: hasAppeared ? 0 : 15)
                     .animation(
@@ -567,9 +569,31 @@ struct ChatEmptyState: View {
                         value: hasAppeared
                     )
             }
+            if let agent = suggestPromptsAgent {
+                SuggestPromptsButton { ActionBarSuggestions.open(for: agent) }
+                    .navigatorKeyboardRow { ActionBarSuggestions.open(for: agent) }
+                    .opacity(hasAppeared ? 1 : 0)
+                    .offset(y: hasAppeared ? 0 : 15)
+                    .animation(
+                        theme.motion.springAnimation.delay(0.3 + Double(actions.count) * 0.04),
+                        value: hasAppeared
+                    )
+            }
         }
+        .navigatorKeyboardScope(horizontal: true)
         .frame(maxWidth: 460)
         .padding(.top, theme.space.s8)
+    }
+
+    /// The local custom agent Suggest Prompts asks starters for. Nil on
+    /// remote chats, built-in agents (Osaurus, the Architect), and agents
+    /// whose Action Bar is full; a hidden bar never renders the row.
+    private var suggestPromptsAgent: Agent? {
+        guard !isRemoteChat,
+            let agent = agents.first(where: { $0.id == activeAgentId }),
+            !agent.isBuiltIn, !ActionBarSuggestions.isFull(agent)
+        else { return nil }
+        return agent
     }
 
     // MARK: - Helpers
@@ -1560,6 +1584,48 @@ private struct ChatEmptyStateNoModels: View {
             }
         }
         .padding(.horizontal, theme.space.s40)
+    }
+}
+
+// MARK: - Suggest Prompts Button
+
+/// Icon-only pill at the end of a custom agent's Action Bar. Matches the
+/// starter pills so it reads as part of the row, like a (+).
+struct SuggestPromptsButton: View {
+    let onTap: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: onTap) {
+            Image(systemName: "sparkles")
+                .glyphSize(.caption, weight: .medium)
+                .foregroundColor(isHovered ? theme.text.primary : theme.text.secondary)
+                .padding(.horizontal, theme.space.s10)
+                .padding(.vertical, theme.space.s8)
+                .background(
+                    Capsule()
+                        .fill(theme.action.secondary[isHovered ? .hover : .default].background)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(
+                                    isHovered ? theme.border.strong : theme.action.border,
+                                    lineWidth: theme.stroke.default
+                                )
+                        )
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(theme.motion.quick) {
+                isHovered = hovering
+            }
+        }
+        .help(Text("Suggest Prompts: ask Osaurus for starters that fit this agent", bundle: .module))
+        .accessibilityLabel(Text("Suggest Prompts", bundle: .module))
+        .accessibilityHint(Text("Opens an Osaurus chat with the request ready to send.", bundle: .module))
     }
 }
 

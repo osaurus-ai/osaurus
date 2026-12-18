@@ -402900,36 +402900,342 @@
         }
       }
     },
-    "Previous or Next Sent Message" : {
+    "Add %lld new starter prompts to the Action Bar of my agent \"%@\". Base them on what the agent does, keep every starter it already has, don't repeat one, and pick a fitting icon for each." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Vorherige oder nächste gesendete Nachricht"
+            "value" : "Füge der Aktionsleiste meines Agenten „%2$@“ %1$lld neue Einstiegs-Prompts hinzu. Richte sie danach aus, was der Agent tut, behalte alle vorhandenen Einstiege, wiederhole keinen und wähle für jeden ein passendes Symbol."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "上一条或下一条已发送消息"
+            "value" : "为我的智能体“%2$@”的操作栏添加 %1$lld 个新的开场提示。根据该智能体的用途来写，保留它已有的所有开场提示，不要重复，并为每个选择合适的图标。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "이전 또는 다음 보낸 메시지"
+            "value" : "내 에이전트 \"%2$@\"의 액션 바에 새 시작 프롬프트 %1$lld개를 추가해 줘. 에이전트가 하는 일에 맞추고, 기존 시작 프롬프트는 모두 유지하고, 중복하지 말고, 각각에 어울리는 아이콘을 골라 줘."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Предыдущее или следующее отправленное сообщение"
+            "value" : "Добавь %1$lld новых стартовых подсказок на панель действий моего агента «%2$@». Опирайся на то, чем занимается агент, сохрани все имеющиеся подсказки, не повторяйся и подбери подходящий значок для каждой."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "前または次の送信済みメッセージ"
+            "value" : "私のエージェント「%2$@」のアクションバーに新しいスタータープロンプトを %1$lld 個追加してください。エージェントの役割に合わせ、既存のスターターはすべて残し、重複させず、それぞれに合うアイコンを選んでください。"
+          }
+        }
+      }
+    },
+    "It has no starters of its own yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er hat noch keine eigenen Einstiege."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它还没有自己的开场提示。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 자체 시작 프롬프트가 없어."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Своих стартовых подсказок у него пока нет."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "まだ独自のスターターはありません。"
+          }
+        }
+      }
+    },
+    "Its current starters:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seine aktuellen Einstiege:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它当前的开场提示："
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "현재 시작 프롬프트:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Текущие стартовые подсказки:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "現在のスターター："
+          }
+        }
+      }
+    },
+    "Opened Osaurus with a request for new starters. Edit it if you like, then send." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus mit einer Anfrage nach neuen Einstiegen geöffnet. Bearbeite sie nach Wunsch und sende sie dann."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已在 Osaurus 中打开新开场提示的请求。可按需编辑后发送。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 시작 프롬프트 요청으로 Osaurus를 열었습니다. 필요하면 수정한 뒤 보내세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus открыт с запросом новых стартовых подсказок. При желании отредактируйте его и отправьте."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいスターターのリクエストで Osaurus を開きました。必要に応じて編集してから送信してください。"
+          }
+        }
+      }
+    },
+    "Recall Sent Messages from an Empty Field" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gesendete Nachrichten aus leerem Feld abrufen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在空输入框中调出已发送消息"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "빈 입력란에서 보낸 메시지 불러오기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вызов отправленных сообщений из пустого поля"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "空の入力欄で送信済みメッセージを呼び出す"
+          }
+        }
+      }
+    },
+    "Suggest Prompts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prompts vorschlagen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推荐提示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "프롬프트 제안"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предложить подсказки"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロンプトを提案"
+          }
+        }
+      }
+    },
+    "Suggest Prompts: ask Osaurus for starters that fit this agent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prompts vorschlagen: Osaurus um passende Einstiege für diesen Agenten bitten"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推荐提示：让 Osaurus 为这个智能体推荐合适的开场提示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "프롬프트 제안: 이 에이전트에 맞는 시작 프롬프트를 Osaurus에 요청"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предложить подсказки: попросить Osaurus подобрать стартовые подсказки для этого агента"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロンプトを提案：このエージェントに合うスターターを Osaurus に依頼"
+          }
+        }
+      }
+    },
+    "Opens an Osaurus chat with the request ready to send." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffnet einen Osaurus-Chat mit der Anfrage, bereit zum Senden."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开一个 Osaurus 聊天，请求已就绪，可直接发送。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "요청이 준비된 Osaurus 채팅을 엽니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открывает чат Osaurus с готовым к отправке запросом."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "送信できる状態のリクエストで Osaurus チャットを開きます。"
+          }
+        }
+      }
+    },
+    "The Action Bar is full (%lld starters). Remove one to get suggestions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Aktionsleiste ist voll (%lld Einstiege). Entferne einen, um Vorschläge zu erhalten."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "操作栏已满（%lld 个开场提示）。删除一个后才能获取推荐。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "액션 바가 가득 찼습니다(시작 프롬프트 %lld개). 제안을 받으려면 하나를 삭제하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Панель действий заполнена (%lld подсказок). Удалите одну, чтобы получить предложения."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アクションバーがいっぱいです（スターター %lld 個）。提案を受けるには 1 つ削除してください。"
+          }
+        }
+      }
+    },
+    "Ask Osaurus to add starters that fit this agent. Your current ones are kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus bitten, passende Einstiege für diesen Agenten hinzuzufügen. Deine aktuellen bleiben erhalten."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "让 Osaurus 添加适合这个智能体的开场提示。现有的会保留。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 에이전트에 맞는 시작 프롬프트를 추가하도록 Osaurus에 요청합니다. 기존 프롬프트는 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Попросить Osaurus добавить стартовые подсказки для этого агента. Текущие сохранятся."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このエージェントに合うスターターの追加を Osaurus に依頼します。既存のものは残ります。"
           }
         }
       }
