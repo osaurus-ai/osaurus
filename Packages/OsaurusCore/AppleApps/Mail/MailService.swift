@@ -497,6 +497,394 @@ enum MailScripts {
         end if
         """
     }
+
+    // MARK: Outgoing messages and replies
+
+    /// Raised by `outgoingMessage` when Mail's read-back `content` does not
+    /// contain the expected body text, so Swift can surface a clear error
+    /// instead of a generic script failure.
+    static let bodyUnverifiedMarker = "OSAURUS_MAIL_BODY_UNVERIFIED"
+
+    struct OutgoingMessageSpec: Sendable, Equatable {
+        var to: [String]
+        var cc: [String] = []
+        var bcc: [String] = []
+        var subject: String
+        var content: String
+        /// User-authored text that must be present in Mail's outgoing message
+        /// content when read back before sending (or accepting a non-empty draft).
+        var expectedBody: String
+        var sender: String? = nil
+        var send: Bool = false
+        /// Noun used in Mail-side error text ("message" or "reply").
+        var kind: String = "message"
+    }
+
+    struct ReplyOriginal: Sendable, Equatable {
+        var subject: String
+        var sender: String
+        var replyTo: String?
+        var to: [String]
+        var cc: [String]
+        var dateSent: Date?
+        var dateReceived: Date?
+        var body: String
+        var accountFullName: String?
+        var accountAddresses: [String]
+        var internalId: Int?
+    }
+
+    /// Normalize CRLF/CR line endings to LF so Mail's outgoing-message
+    /// readback matches what was passed in `make new outgoing message`.
+    static func normalizeNewlines(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    }
+
+    /// Script that creates an outgoing message with `make new outgoing message
+    /// with properties {...}` (setting `content` at creation), adds recipients,
+    /// reads back `content` to verify the body text survived, deletes the
+    /// outgoing message and errors if verification fails, and optionally sends.
+    static func outgoingMessage(_ spec: OutgoingMessageSpec) -> String {
+        func recipients(_ kind: String, _ list: [String]) -> String {
+            list.map { "make new \(kind) at end of \(kind)s with properties {address:\(AppleScriptBridge.literal($0))}" }
+                .joined(separator: "\n")
+        }
+        let normalizedContent = normalizeNewlines(spec.content)
+        let expected = normalizeNewlines(spec.expectedBody).trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var props: [String] = [
+            "subject:\(AppleScriptBridge.literal(spec.subject))",
+            "content:\(AppleScriptBridge.literal(normalizedContent))",
+            "visible:\(spec.send ? "false" : "true")",
+        ]
+        if let sender = spec.sender?.trimmingCharacters(in: .whitespacesAndNewlines), !sender.isEmpty {
+            props.append("sender:\(AppleScriptBridge.literal(sender))")
+        }
+
+        var recipientLines: [String] = []
+        if !spec.to.isEmpty { recipientLines.append(recipients("to recipient", spec.to)) }
+        if !spec.cc.isEmpty { recipientLines.append(recipients("cc recipient", spec.cc)) }
+        if !spec.bcc.isEmpty { recipientLines.append(recipients("bcc recipient", spec.bcc)) }
+
+        var lines: [String] = [
+            "tell application \"Mail\"",
+            "    set newMsg to make new outgoing message with properties {\(props.joined(separator: ", "))}",
+        ]
+        if !recipientLines.isEmpty {
+            lines.append("    tell newMsg")
+            for block in recipientLines {
+                for line in block.split(separator: "\n") {
+                    lines.append("        \(line)")
+                }
+            }
+            lines.append("    end tell")
+        }
+
+        if spec.send || !expected.isEmpty {
+            let checkCondition =
+                expected.isEmpty
+                ? "actualBody is \"\""
+                : "actualBody is \"\" or actualBody does not contain \(AppleScriptBridge.literal(expected))"
+            lines.append(
+                """
+                    set actualBody to ""
+                    try
+                        set rawContent to content of newMsg
+                        if rawContent is not missing value then set actualBody to rawContent as text
+                    end try
+                    if \(checkCondition) then
+                        try
+                            delete newMsg
+                        on error
+                            try
+                                close newMsg saving no
+                            end try
+                        end try
+                        error \(AppleScriptBridge.literal(bodyUnverifiedMarker)) number -10000
+                    end if
+                """
+            )
+        }
+
+        if spec.send {
+            lines.append(
+                """
+                    set ok to send newMsg
+                    if ok is false then error \(AppleScriptBridge.literal("Mail refused to send the \(spec.kind).")) number -10000
+                    return "sent"
+                """
+            )
+        } else {
+            lines.append("    return \"draft\"")
+        }
+        lines.append("end tell")
+        return lines.joined(separator: "\n")
+    }
+
+    /// Script that reads the original message's headers, body, and receiving
+    /// account metadata so Swift can construct a reply outgoing message.
+    static func replyOriginal(resolve: String) -> String {
+        """
+        tell application "Mail"
+            \(resolve)
+            set GS to character id 29
+            set subjText to ""
+            try
+                set v to subject of msg
+                if v is not missing value then set subjText to v as text
+            end try
+            set senderText to ""
+            try
+                set v to sender of msg
+                if v is not missing value then set senderText to v as text
+            end try
+            set replyToText to ""
+            try
+                set v to reply to of msg
+                if v is not missing value then set replyToText to v as text
+            end try
+            set dateSentText to ""
+            try
+                set dateSentText to my isoDate(date sent of msg)
+            end try
+            set dateRecvText to ""
+            try
+                set dateRecvText to my isoDate(date received of msg)
+            end try
+            set toList to {}
+            try
+                repeat with rcpt in to recipients of msg
+                    set end of toList to (address of rcpt)
+                end repeat
+            end try
+            set ccList to {}
+            try
+                repeat with rcpt in cc recipients of msg
+                    set end of ccList to (address of rcpt)
+                end repeat
+            end try
+            set acctFullName to ""
+            set acctAddrs to {}
+            try
+                set acct to account of (mailbox of msg)
+                try
+                    set v to full name of acct
+                    if v is not missing value then set acctFullName to v as text
+                end try
+                try
+                    set acctAddrs to email addresses of acct
+                end try
+            end try
+            set internalIdText to ""
+            try
+                set v to id of msg
+                if v is not missing value then set internalIdText to v as text
+            end try
+            set bodyText to ""
+            try
+                set v to content of msg
+                if v is not missing value then set bodyText to v as text
+            end try
+            set toText to my joinItems(toList, GS)
+            set ccText to my joinItems(ccList, GS)
+            set acctAddrsText to my joinItems(acctAddrs, GS)
+            return subjText & FS & senderText & FS & replyToText & FS & dateSentText & FS & dateRecvText & FS & toText & FS & ccText & FS & acctFullName & FS & acctAddrsText & FS & internalIdText & RS & bodyText
+        end tell
+        """
+    }
+
+    static func decodeReplyOriginal(_ out: String) -> ReplyOriginal? {
+        var sections = items(out, recordSeparator)
+        if sections.count > 2 {
+            sections = [sections[0], sections[1...].joined(separator: recordSeparator)]
+        }
+        guard !sections.isEmpty else { return nil }
+        let fields = items(sections[0], fieldSeparator)
+        guard fields.count >= 10 else { return nil }
+        let splitGS: (String) -> [String] = {
+            $0.split(separator: "\u{1D}", omittingEmptySubsequences: true)
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        let replyTo = fields[2].trimmingCharacters(in: .whitespacesAndNewlines)
+        let acctFull = fields[7].trimmingCharacters(in: .whitespacesAndNewlines)
+        return ReplyOriginal(
+            subject: fields[0],
+            sender: fields[1],
+            replyTo: replyTo.isEmpty ? nil : replyTo,
+            to: splitGS(fields[5]),
+            cc: splitGS(fields[6]),
+            dateSent: AppleScriptBridge.date(fields[3]),
+            dateReceived: AppleScriptBridge.date(fields[4]),
+            body: sections.count > 1 ? sections[1] : "",
+            accountFullName: acctFull.isEmpty ? nil : acctFull,
+            accountAddresses: splitGS(fields[8]),
+            internalId: AppleScriptBridge.int(fields[9])
+        )
+    }
+
+    static func replySubject(_ original: String) -> String {
+        let trimmed = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("re:") { return trimmed }
+        return trimmed.isEmpty ? "Re:" : "Re: " + trimmed
+    }
+
+    static func extractAddresses(_ raw: String) -> [String] {
+        EmailMIME.addresses(raw)
+            .map { $0.address.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Compute `to` and `cc` recipients for a reply.
+    /// - `to`: original's `replyTo` if present, else `sender`.
+    /// - `replyAll`: add original's `to` and `cc` recipients minus the sending
+    ///   account's own addresses and deduplicated case-insensitively.
+    static func replyRecipients(
+        sender: String,
+        replyTo: String?,
+        originalTo: [String],
+        originalCc: [String],
+        replyAll: Bool,
+        accountAddresses: [String]
+    ) -> (to: [String], cc: [String]) {
+        let own = Set(accountAddresses.flatMap(extractAddresses).map { $0.lowercased() })
+        var seen = Set<String>()
+        var to: [String] = []
+        var cc: [String] = []
+
+        let primaryRaw = replyTo.map(extractAddresses).flatMap { $0.isEmpty ? nil : $0 } ?? extractAddresses(sender)
+        for address in primaryRaw {
+            let key = address.lowercased()
+            if seen.insert(key).inserted {
+                to.append(address)
+            }
+        }
+
+        if replyAll {
+            for raw in originalTo {
+                for address in extractAddresses(raw) {
+                    let key = address.lowercased()
+                    if !own.contains(key), seen.insert(key).inserted {
+                        to.append(address)
+                    }
+                }
+            }
+            for raw in originalCc {
+                for address in extractAddresses(raw) {
+                    let key = address.lowercased()
+                    if !own.contains(key), seen.insert(key).inserted {
+                        cc.append(address)
+                    }
+                }
+            }
+        }
+        return (to, cc)
+    }
+
+    /// Pick the `sender` header for the account that received the original:
+    /// prefers an address from the account that appeared in the original's
+    /// recipients, falling back to the account's primary address.
+    static func replySender(
+        accountFullName: String?,
+        accountAddresses: [String],
+        originalTo: [String],
+        originalCc: [String]
+    ) -> String? {
+        let own = accountAddresses.flatMap(extractAddresses)
+        guard !own.isEmpty else { return nil }
+        let originalRecipients = Set((originalTo + originalCc).flatMap(extractAddresses).map { $0.lowercased() })
+        let chosen = own.first(where: { originalRecipients.contains($0.lowercased()) }) ?? own[0]
+        if let name = accountFullName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            return "\(name) <\(chosen)>"
+        }
+        return chosen
+    }
+
+    /// Compose the reply body: user text, blank line, attribution line, and
+    /// `>`-quoted original text.
+    static func replyContent(
+        body: String,
+        originalSender: String,
+        originalDate: Date?,
+        originalBody: String,
+        dateFormatter: DateFormatter? = nil
+    ) -> String {
+        let normalizedBody = normalizeNewlines(body)
+        let who = originalSender.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formattedDate: String? = originalDate.map { date in
+            if let dateFormatter { return dateFormatter.string(from: date) }
+            let formatter = DateFormatter()
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .short
+            return formatter.string(from: date)
+        }
+        let attribution: String
+        switch (formattedDate, who.isEmpty ? nil : who) {
+        case (let d?, let w?): attribution = "On \(d), \(w) wrote:"
+        case (nil, let w?): attribution = "\(w) wrote:"
+        case (let d?, nil): attribution = "On \(d):"
+        case (nil, nil): attribution = "Original message:"
+        }
+        let trimmedOriginal = normalizeNewlines(originalBody).trimmingCharacters(in: .newlines)
+        guard !trimmedOriginal.isEmpty else {
+            return "\(normalizedBody)\n\n\(attribution)"
+        }
+        let quoted = trimmedOriginal
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.isEmpty ? ">" : "> \($0)" }
+            .joined(separator: "\n")
+        return "\(normalizedBody)\n\n\(attribution)\n\(quoted)"
+    }
+
+    /// Build the `OutgoingMessageSpec` for replying to `original`.
+    static func buildReply(
+        original: ReplyOriginal,
+        body: String,
+        replyAll: Bool,
+        send: Bool,
+        dateFormatter: DateFormatter? = nil
+    ) throws -> OutgoingMessageSpec {
+        let normalizedBody = normalizeNewlines(body)
+        guard !normalizedBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AppleToolError.invalidArgs("Reply `body` must not be empty.", field: "body", expected: "non-empty reply text")
+        }
+        let recipients = replyRecipients(
+            sender: original.sender,
+            replyTo: original.replyTo,
+            originalTo: original.to,
+            originalCc: original.cc,
+            replyAll: replyAll,
+            accountAddresses: original.accountAddresses
+        )
+        guard !recipients.to.isEmpty else {
+            throw AppleToolError.execution("Cannot reply to this message because it has no sender or reply-to address.")
+        }
+        let subject = replySubject(original.subject)
+        let content = replyContent(
+            body: normalizedBody,
+            originalSender: original.sender,
+            originalDate: original.dateSent ?? original.dateReceived,
+            originalBody: original.body,
+            dateFormatter: dateFormatter
+        )
+        let sender = replySender(
+            accountFullName: original.accountFullName,
+            accountAddresses: original.accountAddresses,
+            originalTo: original.to,
+            originalCc: original.cc
+        )
+        return OutgoingMessageSpec(
+            to: recipients.to,
+            cc: recipients.cc,
+            bcc: [],
+            subject: subject,
+            content: content,
+            expectedBody: normalizedBody,
+            sender: sender,
+            send: send,
+            kind: "reply"
+        )
+    }
 }
 
 // MARK: - Service
@@ -1064,57 +1452,80 @@ final class AppleScriptMailService: MailServicing, @unchecked Sendable {
         )
     }
 
-    func compose(_ draft: MailDraft) async throws -> (sent: Bool, subject: String) {
-        func recipients(_ kind: String, _ list: [String]) -> String {
-            list.map { "make new \(kind) at end of \(kind)s with properties {address:\(AppleScriptBridge.literal($0))}" }
-                .joined(separator: "\n")
-        }
+    private func sendOutgoing(_ spec: MailScripts.OutgoingMessageSpec) async throws -> Bool {
         // A draft stays visible in a compose window inside Mail (no
-        // `activate`, so focus does not move); a send closes it. `send`
+        // `activate`, so focus does not move); a send closes it. Before `send`,
+        // the script reads back `content` of the outgoing message and deletes
+        // it instead of sending if Mail failed to retain the body. `send`
         // returns a boolean; `false` means Mail refused (no account, offline
         // queue disabled, …) and must not be reported as sent.
-        let out = try await run(
-            """
-            tell application "Mail"
-                set newMsg to make new outgoing message with properties {subject:\(AppleScriptBridge.literal(draft.subject)), content:\(AppleScriptBridge.literal(draft.body)), visible:\(draft.send ? "false" : "true")}
-                tell newMsg
-                    \(recipients("to recipient", draft.to))
-                    \(recipients("cc recipient", draft.cc))
-                    \(recipients("bcc recipient", draft.bcc))
-                end tell
-                \(draft.send ? "set ok to send newMsg\nif ok is false then error \"Mail refused to send the message.\" number -10000\nreturn \"sent\"" : "return \"draft\"")
-            end tell
-            """,
-            isWrite: true
+        let out: String
+        do {
+            out = try await run(MailScripts.outgoingMessage(spec), isWrite: true)
+        } catch AppleToolError.execution(let message) where message.contains(MailScripts.bodyUnverifiedMarker) {
+            if spec.send {
+                throw AppleToolError.execution(
+                    "The \(spec.kind) could not be prepared: Mail did not retain the message body, so nothing was sent."
+                )
+            }
+            throw AppleToolError.execution(
+                "The \(spec.kind) draft could not be prepared: Mail did not retain the message body."
+            )
+        }
+        let status = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        if spec.send {
+            guard status == "sent" else {
+                throw AppleToolError.execution("Mail did not confirm that the \(spec.kind) was sent.")
+            }
+            return true
+        }
+        return false
+    }
+
+    func compose(_ draft: MailDraft) async throws -> (sent: Bool, subject: String) {
+        let normalizedBody = MailScripts.normalizeNewlines(draft.body)
+        if draft.send, normalizedBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            throw AppleToolError.invalidArgs(
+                "`body` must not be empty when sending.", field: "body", expected: "non-empty message text"
+            )
+        }
+        let spec = MailScripts.OutgoingMessageSpec(
+            to: draft.to,
+            cc: draft.cc,
+            bcc: draft.bcc,
+            subject: draft.subject,
+            content: normalizedBody,
+            expectedBody: normalizedBody,
+            sender: nil,
+            send: draft.send,
+            kind: "message"
         )
-        return (out.trimmingCharacters(in: .whitespacesAndNewlines) == "sent", draft.subject)
+        let sent = try await sendOutgoing(spec)
+        return (sent, draft.subject)
     }
 
     func reply(id: String, mailboxPath: String?, body: String, replyAll: Bool, send: Bool) async throws -> (
         sent: Bool, subject: String
     ) {
-        var flags: [String] = []
-        if replyAll { flags.append("reply to all") }
-        if !send { flags.append("opening window") }
-        let flagClause = flags.isEmpty ? "" : "with " + flags.joined(separator: " and ")
-        // The subject is captured before `send` — the outgoing message is
-        // gone once it leaves, so reading it afterwards raises -1728.
-        let out = try await runResolved(id, mailboxPath, timeout: AppleScriptBridge.defaultTimeout, isWrite: true) { resolve in
-            """
-            tell application "Mail"
-                \(resolve)
-                set replyMsg to reply msg \(flagClause)
-                set content of replyMsg to \(AppleScriptBridge.literal(body + "\n\n")) & (content of replyMsg)
-                set subjectText to ""
-                try
-                    set subjectText to subject of replyMsg
-                end try
-                \(send ? "set ok to send replyMsg\nif ok is false then error \"Mail refused to send the reply.\" number -10000\nreturn \"sent\" & FS & subjectText" : "return \"draft\" & FS & subjectText")
-            end tell
-            """
+        guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AppleToolError.invalidArgs("Reply `body` must not be empty.", field: "body", expected: "non-empty reply text")
         }
-        let parts = MailScripts.items(out.out, MailScripts.fieldSeparator)
-        return (parts.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "sent", parts.count > 1 ? parts[1] : "")
+        // Build replies the same way as compose() (`make new outgoing message
+        // with properties {...}`) rather than `reply msg` + `set content`: in
+        // Mail scripting, `set content` on a `reply`-created outgoing message
+        // is ignored and an immediate `send` delivers a blank body.
+        let (out, resolvedIn) = try await runResolved(id, mailboxPath, timeout: Self.readTimeout) { resolve in
+            MailScripts.replyOriginal(resolve: resolve)
+        }
+        guard let original = MailScripts.decodeReplyOriginal(out) else {
+            throw notFound(id, mailboxPath)
+        }
+        if let internalId = original.internalId {
+            remember(id, path: resolvedIn, internalId: internalId)
+        }
+        let spec = try MailScripts.buildReply(original: original, body: body, replyAll: replyAll, send: send)
+        let sent = try await sendOutgoing(spec)
+        return (sent, spec.subject)
     }
 
     func move(id: String, mailboxPath: String?, to destinationPath: String) async throws -> MailMessageSummary {
