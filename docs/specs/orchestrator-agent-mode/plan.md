@@ -1,0 +1,216 @@
+# Orchestrator agent mode: implementation plan
+
+This plan builds agent mode for the Orchestrator behind a flag and proves it headless in OsaurusEvals, one stage at a time, through Stage 4. Router mode stays byte-for-byte unchanged. Probability signals plug into an interface shaped after the vmlx-swift hook spec, and every reading is recorded as missing until that hook lands.
+
+## Documents in this folder
+
+- [orchestrator-agent-mode-spec.md](orchestrator-agent-mode-spec.md) is the product spec. It is kept unchanged. Where this plan disagrees with it, the disagreement is recorded under "Conflicts with the spec" below.
+- [vmlx-swift-probability-hook-spec.md](vmlx-swift-probability-hook-spec.md) is the runtime hook a teammate is building. It is kept unchanged. The Osaurus-side signal interface mirrors its Parts 1 and 2.
+- [standing-rules.md](standing-rules.md) holds the user's two notes, verbatim. **If this plan and the standing rules disagree, the standing rules win.**
+- `reports/` holds one report per stage, plus the final summary.
+
+At the start of every stage, and after any context compaction, re-read the spec, this plan, and the standing rules before continuing.
+
+## Run rules (summary of standing-rules.md)
+
+The verbatim text is in [standing-rules.md](standing-rules.md). This is how the plan applies it.
+
+- **Build forward.** Gates are recorded, never treated as passed. Stage 5 is not started.
+- **Branches.** One branch and one draft PR per stage, stacked:
+  - `agent-mode/stage-0` is based on `origin/main`
+  - `agent-mode/stage-N` is based on `agent-mode/stage-(N-1)`
+  - Each PR targets the previous stage's branch, and Stage 0's PR targets `main`.
+  - Branches have no upstream set to `main`, and every push names its branch explicitly (`git push -u origin agent-mode/stage-N`).
+  - Never merge, never push to `main` or a release branch, never force-push, never delete a branch.
+- **Provisional values.** An undecided threshold, margin, or budget takes the spec's illustrative value, for example the 80% high-water and 50% low-water marks. If the spec gives no value, the value is marked provisional with a written basis. The value lives in a config file with `"provisional": true` and a `source` note, never as a literal in code.
+- **Signals.** Every probability reading is `.missing`. The gateway ships only its mechanics: index, discover, describe, invoke, and hot set scaffolding. Nothing heuristic stands in for a signal.
+- **Dev set only.** Every score is labeled "dev set". No held-out case is read or created. The held-out runner mode is built, but it's tested only against a synthetic temp directory inside unit tests.
+- **Stop conditions.**
+  - The isolation test fails: stop all work and write down why.
+  - Router-mode results for `Orchestrator`, `AgentLoop`, or `AgentLoopFrontier` change: stop and report.
+  - `NEARAI_API_KEY` is missing: skip the cloud lane.
+  - The cloud spend cap is reached: stop cloud runs and continue locally.
+  - A step needs the user's real config, Apple apps, credentials, or a decision: skip it, record it, and continue.
+- **Forbidden.**
+  - Any branch on message text.
+  - Editing or deleting existing tests, weakening an assertion, or changing an eval case to make it pass.
+  - Retrying a failing approach more than three times. After the third failure, record it and move on.
+- **Reports.** `reports/stage-N-report.md` goes into each draft PR body and covers:
+  - what was built
+  - raw dev-set scores with denominators
+  - the source commit, the vmlx pin, the model bundle, and its generation defaults
+  - what is provisional
+  - what was skipped, and why
+  - questions for the user
+
+  `reports/summary.md` lists, in order, what the user must decide or supply before any gate can count.
+
+### Isolation test (definition, to be confirmed by the user)
+
+The standing rules name an isolation test but don't define it. This plan uses the definition below. It's written in Stage 0, before any behavior change, and rerun at the end of every stage. If it fails, all work stops.
+
+1. **Router byte identity.** With the mode unset or `.router`, a fixed set of fixtures produces exactly the same bytes as on `origin/main`. The test checks three outputs:
+   - the composed system prompt
+   - the resolved tool schema, with names, descriptions, and parameters serialized
+   - the outbound message array, after `OrchestratorContextPolicy` and the frozen injected block
+
+   The fixtures cover several history lengths, with and without workflows, and with and without memory. The expected bytes are captured as golden files on `origin/main` before any source change.
+2. **Toggle isolation.** Switching to `.agent` and back to `.router` leaves router output identical to step 1. It also leaves `default-agent.json` unchanged except for the mode key.
+3. **Shared-state isolation.** Agent mode doesn't write to router-mode sessions, and router mode doesn't read agent-mode sessions.
+
+## Starting point (what the code does today)
+
+- The Orchestrator is `Agent.defaultId`. `resolveTools` hard-limits it to five routing tools ([SystemPromptComposer.swift](../../../Packages/OsaurusCore/Services/Chat/SystemPromptComposer.swift), lines 3089-3121). Its prompt comes from [DefaultAgentSystemPromptBuilder.swift](../../../Packages/OsaurusCore/Services/Chat/DefaultAgentSystemPromptBuilder.swift).
+- Its context comes from [OrchestratorContextPolicy.swift](../../../Packages/OsaurusCore/Services/Chat/OrchestratorContextPolicy.swift): the last three exchanges, under 8k tokens, never compacted. A session-state block is also frozen onto each user turn.
+- Custom agents already run the full `AgentToolLoop`: files, shell, sandbox, web, time, `calculate`, and `ContextCompactionService`.
+- The Configurator owns `osaurus_inspect`, `osaurus_help`, `osaurus_config`, `osaurus_import`, and `ConfigApprovalQueue`.
+- OsaurusEvals has an `orchestrator` domain with 30 cases, which runs through `DefaultAgentConfigurationEvaluator`, and `agent_loop` suites. Both auto-approve tool prompts. What's missing:
+  - a development and held-out split
+  - a per-turn share of the prompt served from cache in reports (`AgentLoopTranscript.providerCachedInputTokens` exists, but nothing carries it into the report)
+  - scripted clarify answers or declined approvals for the Orchestrator
+- No logprobs reach Osaurus today. Local generation goes through the pinned `vmlx-swift` package. `RequestValidator` rejects `logprobs` on the HTTP API.
+
+```mermaid
+flowchart LR
+  S0["Stage 0: harness, data, baselines"] --> S1["Stage 1: gateway mechanics"]
+  S1 --> S2["Stage 2: agent behavior"]
+  S2 --> S3["Stage 3: folds and KV contract"]
+  S3 --> S4["Stage 4: stress"]
+  S4 -.->|"not started in this run"| S5["Stage 5: UI"]
+  Hook["vmlx-swift hook, teammate"] -.->|"plugs into ModelSignalProvider"| S1
+```
+
+## Conflicts with the existing code (reported, not forced)
+
+1. **Tool restrictions.** The Orchestrator never receives configure tools, folder tools, or Apple apps (`SystemPromptComposer.swift`, lines 3114-3120). Agent mode gets its own branch, and the router branch is left alone.
+2. **Brief overwrite.** `Handoff.fromToolArguments` replaces `user_message` with the user's verbatim request ([HandoffContracts.swift](../../../Packages/OsaurusCore/Tools/Handoff/HandoffContracts.swift), lines 178-212). Agent mode delegates through the custom-agent `delegate` path, which keeps the model's brief.
+3. **Schema growth.** `capabilities` and `capabilities_load` grow the schema mid-session (`ChatView.swift`, around line 8464). That breaks both the fixed schema and the KV contract. In agent mode the gateway replaces them.
+4. **Session-state block.** It's rewritten after every settled turn and ships on the latest message. Agent mode drops it.
+5. **Memory episodes.** Memory writes one episode per session flush (`MemoryService.swift`, lines 755-830). The spec wants one per fold, which Stage 3 handles.
+6. **Feature flag.** The app has no product feature-flag framework. The flag becomes a stored mode field.
+7. **Provenance.** The spec assumes every object records its creator, creation date, the thread that created it, and the reason for each change. `osaurus_config` has history and revert, but those fields haven't been checked. Stage 2 checks them under spec decision 16.
+
+## Conflicts with the spec (recorded, the spec is not edited)
+
+1. **The Stage 0 gate can't be met in this run.** The spec's Stage 0 builds the held-out set, and its gate requires the held-out runner. The standing rules forbid reading or creating held-out cases, and the standing rules win. So the runner mode is built, but its gate is recorded as not evaluated.
+2. **Stage 0 instrumentation.** The spec says Stage 0 exposes model probabilities to the harness. The fields and the interface exist, but every value is `.missing` until the vmlx-swift hook ships.
+3. **Stages don't wait for gates.** The spec says a stage starts only after the previous one passes. The standing rules say build forward and record results. Every result from Stage 1 on is therefore provisional, because its predecessor's gate was not met.
+4. **Case sources.** The spec wants cases drawn from real logged usage on the developer's machine. That needs the user's real data, so it's skipped and recorded. Dev cases come only from a model other than the one under test, and no hand-review sample can be recorded until the user does one.
+5. **Cloud lane.** The spec requires confirming the model and its price before the first run. If `NEARAI_API_KEY` is present, the run looks up the published model and price. If either can't be confirmed from a public source, the cloud lane is skipped as a needed decision.
+6. **Constrained arguments in Stage 1.** These need vmlx-swift Part 3. Until it lands, the gateway validates arguments against the capability's contract after generation and returns a typed error. That validation measures argument errors. It isn't constrained decoding, and it isn't reported as such.
+7. **Host unpacking in Stage 3.** The spec's first decision provider uses the existing embedding recall plus probability signals. The signals are missing, so it uses embedding recall alone, with its threshold kept as a provisional config value. No lexical rule is used.
+8. **Settings visibility.** The spec puts the notes file and the hot set in Settings. That's UI, so Stage 5, and it isn't built here.
+9. **AGENTS.md live proof.** The repository requires live Release-app UI proof for agent-loop changes. This run is headless, and the mode is off by default, so every stage PR reports live proof as `BLOCKED (Stage 5, headless-only run)` and never claims fixed or proven.
+
+## Stage 0: harness, data, instrumentation, baselines
+
+### 0.0 Before any source change
+
+- Capture the isolation-test golden files on `origin/main`.
+- Run `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier` on the local model as the router reference. Record the commit, vmlx pin, model bundle, scores, and denominators.
+
+### 0.1 Mode flag (no UI)
+
+- Add `enum OrchestratorMode { router, agent }` to `DefaultAgentConfiguration`. A missing key decodes as `.router`, so existing users stay on router mode.
+- Leave it out of the UI and `SettingsSearchIndex` until Stage 5.
+- Add an eval fixture, `orchestratorMode`, to pin the mode.
+
+### 0.2 Headless agent mode, "native-all" variant
+
+This variant is both the second baseline and the starting point for Stage 1.
+
+- **Tools.** For `Agent.defaultId` in agent mode, `resolveTools` returns the custom-agent tool set, `osaurus_inspect`, `osaurus_help`, `osaurus_config`, `osaurus_import`, the custom-agent `delegate` branch of `run_workflow`, and `clarify`. It leaves out `status`, the handoff tools, and `capabilities_load`.
+- **Prompt.** A new `OrchestratorAgentPromptBuilder` orders the prompt: identity and voice (under 100 tokens), then persona, then rules. It has no Team section, and it's memoized.
+- **Context.** `usesOrchestratorContextPolicy` returns false in agent mode, so custom-agent compaction applies until Stage 3. No session-state block is attached.
+- **Router.** The router code path doesn't change. The isolation test guards it.
+
+### 0.3 Signal interface, mirroring vmlx-swift Parts 1 and 2
+
+```swift
+enum SignalReading<Value: Sendable & Codable>: Sendable, Codable {
+    case measured(Value)
+    case missing(reason: String)
+}
+
+enum SignalTokenClass: Hashable, Sendable, Codable { case toolCallStart, reasoningStart, endOfTurn }
+enum SignalChoiceSlot: Hashable, Sendable, Codable { case continuation, toolArgument(tool: String, argument: String) }
+
+protocol ModelSignalProvider: Sendable {
+    func probeNextToken(_ prompt: SignalPrompt, topK: Int, classes: [SignalTokenClass]) async -> SignalReading<NextTokenSignal>
+    func probeChoice(_ prompt: SignalPrompt, candidates: [String], slot: SignalChoiceSlot) async -> SignalReading<ChoiceSignal>
+}
+```
+
+- `SignalPrompt` is the same prepared request an ordinary turn would send: messages, tools, and the cache chain id.
+- `NextTokenSignal` and `ChoiceSignal` carry the source fields from the hook spec: model id, quantization, and raw-logit origin.
+- The only implementation is `UnavailableModelSignalProvider`, which always returns `.missing(reason: "vmlx-swift probability hook not pinned")`.
+- Typed engine errors from the hook spec, such as an unsupported tokenizer or an active reasoning envelope, will map to `.missing` with that error as the reason. Nothing falls back silently.
+
+### 0.4 Instrumentation
+
+`EvalCaseTelemetry` gains `turns: [EvalTurnTelemetry]?`. Each turn records:
+
+- prompt tokens, cached tokens, and the share of the prompt served from cache (local reads `cachedInputTokenCount`; cloud reads `usage.prompt_tokens_details.cached_tokens`)
+- completion tokens, time to first token, and latency
+- the tool calls made
+- `nextToken` and `choice` as `SignalReading` values
+- a SHA-256 of the rendered request, plus `extendsPrevious`
+
+Aggregates count missing signals explicitly, and a missing signal never counts as zero or as a pass.
+
+### 0.5 Cases and catalogs (dev set only)
+
+- **Suite.** `Packages/OsaurusEvals/Suites/OrchestratorAgent/` uses `domain: "orchestrator_agent"`. Each case has:
+  - a conversation
+  - a `catalog` reference
+  - `expect.capability`, either a capability name or `"none"`
+  - a tag: `plain`, `paraphrase`, `trap`, or `lang:<code>`, covering at least two languages other than English
+- **Catalogs.** Small (about 10), medium (about 50), and large (several hundred) catalogs go under `Packages/OsaurusEvals/Fixtures/Catalogs/`. The larger ones include near-duplicates.
+- **Held-out mode.** The `--heldout` flag reads `OSAURUS_EVALS_HELDOUT_DIR` and emits aggregates only. It's tested only on a synthetic temp directory, and no real held-out cases exist in this run.
+- **Scripted inputs.** The harness supplies clarify replies, approve and decline decisions, and simulated idle gaps.
+
+### 0.6 Scoring and baselines
+
+- **Scorer.** It reports five metrics per model: missed use, unneeded use, wrong capability, argument error, and calibration. Calibration stays `missing` until the hook is pinned.
+- **Arms.** Two arms, each run three times:
+  - `router`: today's Orchestrator, with its route tools mapped to the case labels
+  - `native-all`: the Stage 0 agent-mode variant
+- **Reproducibility tolerance.** The value lives in `Packages/OsaurusEvals/Config/agent-mode.json` and is marked provisional. The spec gives no number.
+- **Makefile lanes.** `evals-agent-mode-dev`, `evals-agent-mode-heldout`, and `evals-agent-mode-baselines`. Only one lane runs at a time.
+- **Cloud.** It runs only under the conditions in the run rules, with an input-token spend cap from the same config file and prompt caching left on.
+
+## Stages 1 to 4
+
+- **Stage 1, gateway mechanics.**
+  - Build one `capability` tool with three actions, `discover`, `describe`, and `invoke`, over skills, scripts, workflows, agents, MCP servers, and plugins. The schema never grows.
+  - Put a one-line-per-entry capability index in the system prompt, rebuilt only at an idle rebuild.
+  - Give the hot set a config file that is empty and provisional, with the promote and demote paths applied only at an idle rebuild.
+  - Wire the decoding-bias, result-order, and disagreement-retry hooks to `ModelSignalProvider`. They stay inert while signals are missing, and discover results stay in catalog order.
+  - Validate arguments after generation, as described in spec conflict 6.
+  - Dev-set comparison against `native-all`. The margin is provisional, and the gate is not evaluated because there is no held-out set.
+- **Stage 2, agent behavior.**
+  - Direct work versus delegation, and briefs with goal, inputs, constraints, and expected output.
+  - `osaurus_config` changes through the approval card, with scripted approve and decline.
+  - Checks of provenance, history, and undo (code conflict 7).
+  - A bounded notes file.
+  - The Apple-app steps are skipped, because they need the user's Apple apps.
+  - Run the acceptance checks headless on the dev set.
+- **Stage 3, folds and the KV contract.**
+  - `TopicFold` storage that holds pointers only.
+  - Fold passes with a provisional 80% high-water and 50% low-water mark. The live-tail size and idle threshold are also provisional.
+  - Deterministic stubs, `readFold`, host unpacking per spec conflict 7, and one memory episode per fold.
+  - Fold-pass logging.
+  - Report dev-set recall after folding and the byte-extension check on every turn between folds.
+- **Stage 4, stress.**
+  - Run the stress matrix on the local lane, using installed models only, plus the cloud lane when allowed.
+  - Record the soak and failure rows.
+  - Every metric's tolerance is provisional and comes from the config file.
+
+## Inputs still needed
+
+- Confirmation of the isolation-test definition above.
+- The vmlx-swift hook pin (Parts 1 and 2 first).
+- Spec open decisions 2 (the 27B line), 3 (budgets), and 8 (cloud signals).
+- A held-out set built by someone other than the coding agent, stored outside the repository.
+- Logged usage for dev cases, or permission to read it.
+- The cloud model and its price.

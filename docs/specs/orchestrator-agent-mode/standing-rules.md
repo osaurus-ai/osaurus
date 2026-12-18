@@ -1,0 +1,46 @@
+# Standing rules for the agent mode run
+
+These are the two notes from @Terence, Dec 17, 2026, copied verbatim. They govern the unattended run through Stage 4. If [plan.md](plan.md) and these rules disagree, these rules win.
+
+Note 1 was sent at 10:40 PM (UTC-8). Note 2 was sent at 10:45 PM (UTC-8).
+
+## Note 1
+
+I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
+
+Mode of work
+- Build forward. Do not treat gates as passed. For each stage, record results and continue.
+- One branch and one draft PR per stage, stacked in order. Never merge. Never push to the main or release branches. Never force-push or delete a branch.
+- Do not start Stage 5.
+
+Provisional values
+- Where a threshold, margin, or budget is undecided, use the spec's illustrative value, store it in the config file, and label it provisional. Never write it as a literal in code.
+- The probability signals stay recorded as missing. Build the gateway mechanics without them: index, discover, describe, invoke, hot set scaffolding. Do not substitute any heuristic.
+- All scores are dev-set scores. Say so on every result. Do not read or create held-out cases.
+
+Stop conditions
+- If the isolation test fails, stop all work and write down why.
+- If the existing Orchestrator, AgentLoop, or AgentLoopFrontier results change in router mode, stop and report.
+- If NEARAI_API_KEY is missing, skip the cloud lane and continue locally.
+- If the spend cap is reached, stop cloud runs and continue locally.
+- If a step needs my real config, Apple apps, credentials, or a decision from me, skip that step, record it, and continue with the rest.
+
+Do not
+- Add any branch on message text, edit or delete existing tests, weaken an assertion, or change an eval case to make a result pass.
+- Retry a failing approach more than three times. Record it and move on.
+
+Reporting
+- At the end of each stage, write a stage report: what was built, raw scores with denominators, the source commit and model bundle, what is provisional, what was skipped and why, and the questions that need me.
+- Finish with one summary that lists, in order, what I must decide or supply before any gate can count.
+
+## Note 2
+
+Before anything else, save the working documents into the repo and commit them on the Stage 0 branch:
+
+1. The spec I am attaching (orchestrator-agent-mode-spec.md), unchanged.
+2. Your plan, updated with the changes from my two notes below.
+3. My two notes themselves, verbatim, as the standing rules for this run.
+
+Put them together in one folder under docs. Do not edit the spec. If you disagree with it, record the conflict in your plan.
+
+At the start of every stage, and any time your context has been compacted, re-read all three before continuing. If your plan and the standing rules ever disagree, the standing rules win. @/Users/tpae/Downloads/orchestrator-agent-mode-spec.md @/Users/tpae/Downloads/vmlx-swift-probability-hook-spec.md
