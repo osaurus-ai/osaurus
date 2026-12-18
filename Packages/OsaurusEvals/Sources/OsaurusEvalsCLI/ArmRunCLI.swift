@@ -1,0 +1,106 @@
+//
+//  ArmRunCLI.swift
+//  osaurus-evals
+//
+//  `arm-run` subcommand: runs the Stage 0 baseline arms (router and
+//  native-all) over the OrchestratorAgent dev cases and writes one JSON line
+//  per case, catalog, arm, and run.
+//
+//    osaurus-evals arm-run --model <id> --out rows.jsonl --runs N --max-iterations N
+//        [--suite Suites/OrchestratorAgent] [--catalogs Fixtures/Catalogs]
+//        [--catalog small,medium,large] [--arms router,nativeAll]
+//        [--filter <case id substring>]
+//
+//  `--runs` and `--max-iterations` come from Config/agent-mode.json; the
+//  lane scripts read them there.
+//
+
+import Foundation
+import OsaurusCore
+import OsaurusEvalsKit
+
+extension OsaurusEvalsCLI {
+
+    @MainActor
+    static func runArmRun(_ args: [String]) async -> Int32 {
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        var suite = packageRoot.appendingPathComponent("Suites/OrchestratorAgent")
+        var catalogsDir = packageRoot.appendingPathComponent("Fixtures/Catalogs")
+        var catalogs = ["small", "medium", "large"]
+        var arms = AgentModeArm.allCases
+        var model: String?
+        var out: String?
+        var filter: String?
+        var runs: Int?
+        var maxIterations: Int?
+
+        func fail(_ message: String) -> Int32 {
+            FileHandle.standardError.write(Data("arm-run: \(message)\n".utf8))
+            return 2
+        }
+
+        var index = 0
+        while index < args.count {
+            let flag = args[index]
+            guard index + 1 < args.count else { return fail("\(flag) needs a value") }
+            let value = args[index + 1]
+            switch flag {
+            case "--model": model = value
+            case "--out": out = value
+            case "--suite": suite = URL(fileURLWithPath: value)
+            case "--catalogs": catalogsDir = URL(fileURLWithPath: value)
+            case "--catalog": catalogs = value.split(separator: ",").map(String.init)
+            case "--filter": filter = value
+            case "--runs":
+                guard let n = Int(value), n > 0 else { return fail("invalid --runs \(value)") }
+                runs = n
+            case "--max-iterations":
+                guard let n = Int(value), n > 0 else { return fail("invalid --max-iterations \(value)") }
+                maxIterations = n
+            case "--arms":
+                let parsed = value.split(separator: ",").compactMap { AgentModeArm(rawValue: String($0)) }
+                guard !parsed.isEmpty else { return fail("invalid --arms \(value)") }
+                arms = parsed
+            default:
+                return fail("unknown flag \(flag)")
+            }
+            index += 2
+        }
+        guard let model, let out, let runs, let maxIterations else {
+            return fail("--model, --out, --runs, and --max-iterations are required")
+        }
+
+        let bootstrapPlan = EvalBootstrapPlan(loadInstalledPlugins: false, searchIndexScope: .empty)
+        _ = EvalBootstrap.configureIsolatedRunStorage(for: bootstrapPlan)
+        await EvalBootstrap.run(bootstrapPlan)
+        let selection = ModelSelection.parse(model)
+        let ephemeralProviderIds = await EvalRemoteProviderBootstrap.connectIfNeeded(
+            modelIds: EvalRemoteProviderBootstrap.candidateModelIds(runModel: selection))
+        defer { EvalRemoteProviderBootstrap.teardown(ephemeralProviderIds) }
+
+        let outURL = URL(fileURLWithPath: out)
+        try? FileManager.default.createDirectory(
+            at: outURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard FileManager.default.createFile(atPath: outURL.path, contents: nil),
+            let handle = try? FileHandle(forWritingTo: outURL)
+        else { return fail("cannot write \(out)") }
+        defer { try? handle.close() }
+
+        let options = AgentModeArms.Options(
+            suiteDir: suite, catalogsDir: catalogsDir, catalogs: catalogs, arms: arms, runs: runs,
+            maxIterations: maxIterations, modelId: model, filter: filter)
+        do {
+            let rows = try await ModelOverride.withSelection(selection) {
+                try await AgentModeArms.run(options, output: handle) { line in
+                    FileHandle.standardError.write(Data("[arm-run] \(line)\n".utf8))
+                }
+            }
+            FileHandle.standardError.write(Data("[arm-run] wrote \(rows) rows to \(out)\n".utf8))
+            return 0
+        } catch {
+            FileHandle.standardError.write(Data("arm-run: \(error)\n".utf8))
+            return 1
+        }
+    }
+}

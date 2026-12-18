@@ -47,6 +47,11 @@
       "value": 0.05,
       "provisional": true,
       "note": "Spec gives no number. Maximum spread of any metric across the three runs of one arm."
+    },
+    "armMaxIterations": {
+      "value": 3,
+      "provisional": true,
+      "note": "Tool-call iterations per arm case. The scorer reads the first capability use, so a short budget is enough for the model to pick and then answer."
     }
   }
 }

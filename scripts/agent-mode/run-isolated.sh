@@ -171,7 +171,7 @@ cp -R "${run_root}/out/." "${out_dir}/" 2>/dev/null || true
 if [[ "${cloud}" == "1" ]]; then
   reports=()
   while IFS= read -r -d '' report; do reports+=("${report}"); done \
-    < <(find "${run_root}/out" -name '*.json' -print0)
+    < <(find "${run_root}/out" \( -name '*.json' -o -name '*.jsonl' \) -print0)
   python3 "${LEDGER}" charge --ledger "${ledger}" --config "${AGENT_MODE_CONFIG}" ${reports[@]+"${reports[@]}"} >&2 || true
 fi
 
