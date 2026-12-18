@@ -43,12 +43,35 @@ struct InferenceActivitySnapshot: Identifiable, Sendable, Equatable {
 actor InferenceActivityRegistry {
     static let shared = InferenceActivityRegistry()
 
+    private final class ActivityTokenBox: @unchecked Sendable {
+        let value: NSObjectProtocol
+        init(_ value: NSObjectProtocol) { self.value = value }
+    }
+
+    typealias BeginActivity = @Sendable (ProcessInfo.ActivityOptions, String) -> NSObjectProtocol
+    typealias EndActivity = @Sendable (NSObjectProtocol) -> Void
+
     private struct Entry {
         var snapshot: InferenceActivitySnapshot
         var cancel: (@Sendable () -> Void)?
     }
 
+    private let beginSystemActivity: BeginActivity
+    private let endSystemActivity: EndActivity
+    private var systemActivityToken: ActivityTokenBox?
     private var entries: [UUID: Entry] = [:]
+
+    init(
+        beginSystemActivity: @escaping BeginActivity = { options, reason in
+            ProcessInfo.processInfo.beginActivity(options: options, reason: reason)
+        },
+        endSystemActivity: @escaping EndActivity = { token in
+            ProcessInfo.processInfo.endActivity(token)
+        }
+    ) {
+        self.beginSystemActivity = beginSystemActivity
+        self.endSystemActivity = endSystemActivity
+    }
 
     func begin(
         id: UUID,
@@ -57,6 +80,7 @@ actor InferenceActivityRegistry {
         sessionID: String?,
         phase: InferenceActivityPhase
     ) {
+        let wasEmpty = entries.isEmpty
         entries[id] = Entry(
             snapshot: InferenceActivitySnapshot(
                 id: id,
@@ -70,6 +94,16 @@ actor InferenceActivityRegistry {
             ),
             cancel: nil
         )
+        // Hold an active latency-critical user-initiated assertion while any local
+        // inference is running so macOS App Nap does not renice the background/menu-bar
+        // server app to low priority (NI=5 / E-core throttling) mid-generation.
+        if wasEmpty && systemActivityToken == nil {
+            let token = beginSystemActivity(
+                [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                "Osaurus local model inference"
+            )
+            systemActivityToken = ActivityTokenBox(token)
+        }
     }
 
     func update(id: UUID, phase: InferenceActivityPhase) {
@@ -87,6 +121,10 @@ actor InferenceActivityRegistry {
 
     func finish(id: UUID) {
         entries.removeValue(forKey: id)
+        if entries.isEmpty, let box = systemActivityToken {
+            systemActivityToken = nil
+            endSystemActivity(box.value)
+        }
     }
 
     func snapshot() -> [InferenceActivitySnapshot] {
