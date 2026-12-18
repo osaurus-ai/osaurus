@@ -85,7 +85,7 @@ struct GenerationParameters: Sendable {
     /// Stable identity for one local inference step. Live Activity and
     /// cancellation use this instead of a model name so disconnecting one
     /// client cannot stop unrelated requests sharing the same model.
-    let activityID: UUID
+    var activityID: UUID
     /// User-visible trigger attribution. Separate from `requestSource`, which
     /// also controls residency ownership and therefore must remain `.chatUI`
     /// for delegated handoff/reload semantics.

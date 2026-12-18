@@ -155,6 +155,56 @@ import Testing
         }
     }
 
+    @Test func kvBlocksAndRefsAreClearedWithCacheEntries() throws {
+        try withRoot { root in
+            let entryHash = String(repeating: "a", count: 32)
+            let blockHash = String(repeating: "b", count: 64)
+            try index(root, hash: entryHash)
+            var db: OpaquePointer?
+            #expect(sqlite3_open(root.appendingPathComponent("cache_index.db").path, &db) == SQLITE_OK)
+            defer { sqlite3_close(db) }
+            #expect(
+                sqlite3_exec(
+                    db,
+                    """
+                    CREATE TABLE kv_blocks(block_hash TEXT PRIMARY KEY, file_size INTEGER);
+                    CREATE TABLE kv_block_refs(entry_hash TEXT, block_hash TEXT, block_index INTEGER);
+                    INSERT INTO kv_blocks VALUES('\(blockHash)', 5);
+                    INSERT INTO kv_block_refs VALUES('\(entryHash)', '\(blockHash)', 0);
+                    """,
+                    nil,
+                    nil,
+                    nil
+                ) == SQLITE_OK
+            )
+            let entryFile = root.appendingPathComponent(entryHash + ".safetensors")
+            try Data([1, 2]).write(to: entryFile)
+            let blocksDir = root.appendingPathComponent("blocks")
+            try FileManager.default.createDirectory(at: blocksDir, withIntermediateDirectories: true)
+            let blockFile = blocksDir.appendingPathComponent(blockHash + ".safetensors")
+            try Data([3, 4, 5, 6, 7]).write(to: blockFile)
+
+            let result = SafeDiskCachePurge.clear(directory: root)
+            #expect(result.error == nil)
+            #expect(result.removedFiles == 2)
+            #expect(result.reclaimedBytes == 7)
+            #expect(!FileManager.default.fileExists(atPath: entryFile.path))
+            #expect(!FileManager.default.fileExists(atPath: blockFile.path))
+
+            func rowCount(_ table: String) -> Int {
+                var stmt: OpaquePointer?
+                guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM \(table)", -1, &stmt, nil) == SQLITE_OK else {
+                    return -1
+                }
+                defer { sqlite3_finalize(stmt) }
+                return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int(stmt, 0)) : -1
+            }
+            #expect(rowCount("cache_entries") == 0)
+            #expect(rowCount("kv_blocks") == 0)
+            #expect(rowCount("kv_block_refs") == 0)
+        }
+    }
+
     @Test func unknownDisabledAndBelowQuotaDoNotWarn() {
         #expect(!DiskCacheUsage(usedBytes: 100, maxBytes: 0).shouldWarn)
         #expect(!DiskCacheUsage(usedBytes: 100, maxBytes: 100, isDisabled: true).shouldWarn)

@@ -56,6 +56,40 @@ enum SafeDiskCachePurge {
             }
             sqlite3_finalize(statement)
             var targets = hashes.map { root.appendingPathComponent("\($0).safetensors") }
+            // Also include 4K content-addressed KV block payloads indexed in `kv_blocks`
+            // so "Clear SSD Cache" actually reclaims block storage and disk quota instead
+            // of leaving orphaned `blocks/*.safetensors` rows permanently pinned.
+            var hasKVBlocksTable = false
+            var hasKVBlockRefsTable = false
+            if tableExists(db, name: "kv_blocks") {
+                hasKVBlocksTable = true
+                let blocksDir = root.appendingPathComponent("blocks")
+                if fm.fileExists(atPath: blocksDir.path) {
+                    let values = try blocksDir.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+                    guard values.isSymbolicLink != true, values.isDirectory == true else {
+                        throw failure("Refusing a linked or invalid KV blocks cache directory.")
+                    }
+                    var blockStmt: OpaquePointer?
+                    guard sqlite3_prepare_v2(db, "SELECT block_hash FROM kv_blocks", -1, &blockStmt, nil) == SQLITE_OK
+                    else { throw failure("Cannot read KV block ownership records.") }
+                    defer { sqlite3_finalize(blockStmt) }
+                    while true {
+                        let code = sqlite3_step(blockStmt)
+                        if code == SQLITE_DONE { break }
+                        guard code == SQLITE_ROW, let text = sqlite3_column_text(blockStmt, 0) else {
+                            throw failure("Cannot read KV block ownership records.")
+                        }
+                        let blockHash = String(cString: text)
+                        guard (blockHash.count == 32 || blockHash.count == 64),
+                            blockHash.allSatisfy({ "0123456789abcdef".contains($0) })
+                        else {
+                            throw failure("Invalid KV block ownership record. Nothing was cleared.")
+                        }
+                        targets.append(blocksDir.appendingPathComponent("\(blockHash).safetensors"))
+                    }
+                }
+            }
+            hasKVBlockRefsTable = tableExists(db, name: "kv_block_refs")
             // Companion ownership comes from its explicit linked KV hash, not
             // from a broad ssm-* filename glob.
             var companionRoots = [root]
@@ -103,6 +137,8 @@ enum SafeDiskCachePurge {
                 result.removedFiles += 1
             }
             guard sqlite3_exec(db, "DELETE FROM cache_entries", nil, nil, nil) == SQLITE_OK,
+                (!hasKVBlockRefsTable || sqlite3_exec(db, "DELETE FROM kv_block_refs", nil, nil, nil) == SQLITE_OK),
+                (!hasKVBlocksTable || sqlite3_exec(db, "DELETE FROM kv_blocks", nil, nil, nil) == SQLITE_OK),
                 forgetLegacyCompanions(db, keys: removedCompanionKeys),
                 sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK
             else { throw failure("Cache index update failed; some payloads may already have been removed.") }
@@ -111,6 +147,23 @@ enum SafeDiskCachePurge {
             result.error = error.localizedDescription
         }
         return result
+    }
+
+    private static func tableExists(_ db: OpaquePointer?, name: String) -> Bool {
+        var statement: OpaquePointer?
+        guard
+            sqlite3_prepare_v2(
+                db,
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                -1,
+                &statement,
+                nil
+            ) == SQLITE_OK
+        else { return false }
+        defer { sqlite3_finalize(statement) }
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        sqlite3_bind_text(statement, 1, name, -1, transient)
+        return sqlite3_step(statement) == SQLITE_ROW
     }
 
     /// A newer index also counts companions that have no KV row, in

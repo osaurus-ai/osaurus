@@ -1441,6 +1441,11 @@ public actor ModelRuntime {
                 userInfo: [NSLocalizedDescriptionKey: "Installed model not found for preload: \(trimmed)"]
             )
         }
+        let preloadActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+            reason: "Osaurus model preload"
+        )
+        defer { ProcessInfo.processInfo.endActivity(preloadActivity) }
         let loadedHolder = try await prepareContainer(
             id: found.id,
             name: found.name,
