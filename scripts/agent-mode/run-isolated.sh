@@ -103,7 +103,7 @@ cleanup() {
 trap cleanup EXIT
 
 app_running=0
-if pgrep -x osaurus >/dev/null 2>&1; then app_running=1; fi
+if [[ -n "$(osaurus_app_processes)" ]]; then app_running=1; fi
 
 : > "${out_dir}/app-watch.log"
 (

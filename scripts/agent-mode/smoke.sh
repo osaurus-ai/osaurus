@@ -3,16 +3,18 @@
 #
 #   scripts/agent-mode/smoke.sh cloud|local OUT_DIR
 #
-# cloud runs each suite in its own isolated process (so a write outside the
-#       run root names its suite) against the agent-mode cloud model, and
-#       stops at the first isolation failure.
-# local runs every suite in one isolated process against the local model,
-#       so it loads once.
+# Each suite runs in its own isolated process, so a write outside the run
+# root names its suite and a hung case ends only its own suite. The run
+# stops at the first isolation failure.
+# cloud runs against the agent-mode cloud model.
+# local runs against the local model (SMOKE_LOCAL_MODEL), which loads once
+#       per suite.
 #
-# Every process gets a wall-clock budget (SMOKE_SUITE_TIMEOUT seconds per
-# suite, default 900); when it runs out the eval process is killed and the
-# wrapper still takes its after-snapshot. OUT_DIR/summary.json collects each
-# chosen case's outcome and every isolation check.
+# Every process gets a wall-clock budget (SMOKE_SUITE_TIMEOUT seconds, default
+# 900 for cloud and 2400 for local, which is above the eval's own 1,800 s
+# watchdog); when it runs out the eval process is killed and the wrapper still
+# takes its after-snapshot. OUT_DIR/summary.json collects each chosen case's
+# outcome and every isolation check.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -25,8 +27,6 @@ lane="${1:?usage: smoke.sh cloud|local OUT_DIR}"
 out="${2:?usage: smoke.sh cloud|local OUT_DIR}"
 mkdir -p "${out}"
 out="$(cd "${out}" && pwd -P)"
-per_suite_timeout="${SMOKE_SUITE_TIMEOUT:-900}"
-
 python3 "${SCRIPT_DIR}/smoke_select.py" --suites-dir "${SUITES}" \
   --exclusions "${EVALS_PKG}/Config/strict-isolation-exclusions.json" --out "${out}/selection.json"
 
@@ -61,40 +61,32 @@ run_with_budget() {
   wait "${wrapper}"
 }
 
-status=0
 case "${lane}" in
   cloud)
     model="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cloud"]["model"]["value"])' "${CONFIG}")"
-    for suite in "${suites[@]}"; do
-      set +e
-      run_with_budget "${per_suite_timeout}" "${out}/${suite}.log" \
-        "${SCRIPT_DIR}/run-isolated.sh" --cloud --out "${out}/${suite}" -- \
-        run --suite "${SUITES}/${suite}" --model "${model}" \
-        --filter "$(suite_ids "${suite}")" --out-dir "@RUN@/out"
-      rc=$?
-      set -e
-      echo "smoke: ${suite} exit=${rc}"
-      if [[ "${rc}" == "90" ]]; then status=90; break; fi
-      if [[ "${rc}" == "91" ]]; then status=91; break; fi
-      if [[ "${rc}" == "92" ]]; then status=92; break; fi
-    done
+    wrapper_flags=(--cloud)
+    per_suite_timeout="${SMOKE_SUITE_TIMEOUT:-900}"
     ;;
   local)
     model="${SMOKE_LOCAL_MODEL:-OsaurusAI/Qwen3.8-27B-JANGH2}"
-    suite_args=()
-    for suite in "${suites[@]}"; do suite_args+=(--suite "${SUITES}/${suite}"); done
-    set +e
-    run_with_budget "$(( per_suite_timeout * ${#suites[@]} ))" "${out}/local.log" \
-      "${SCRIPT_DIR}/run-isolated.sh" --out "${out}/local" -- \
-      run "${suite_args[@]}" --model "${model}" \
-      --filter "$(suite_ids "${suites[@]}")" --out-dir "@RUN@/out"
-    rc=$?
-    set -e
-    echo "smoke: local exit=${rc}"
-    [[ "${rc}" == "90" || "${rc}" == "92" ]] && status="${rc}"
+    wrapper_flags=()
+    per_suite_timeout="${SMOKE_SUITE_TIMEOUT:-2400}"
     ;;
   *) echo "smoke: unknown lane ${lane}" >&2; exit 2 ;;
 esac
+
+status=0
+for suite in "${suites[@]}"; do
+  set +e
+  run_with_budget "${per_suite_timeout}" "${out}/${suite}.log" \
+    "${SCRIPT_DIR}/run-isolated.sh" ${wrapper_flags[@]+"${wrapper_flags[@]}"} --out "${out}/${suite}" -- \
+    run --suite "${SUITES}/${suite}" --model "${model}" \
+    --filter "$(suite_ids "${suite}")" --out-dir "@RUN@/out"
+  rc=$?
+  set -e
+  echo "smoke: ${suite} exit=${rc}"
+  if [[ "${rc}" == "90" || "${rc}" == "91" || "${rc}" == "92" ]]; then status="${rc}"; break; fi
+done
 
 python3 - "${out}" <<'PY'
 import json, pathlib, sys
