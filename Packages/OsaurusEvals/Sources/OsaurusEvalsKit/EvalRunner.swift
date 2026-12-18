@@ -2189,7 +2189,7 @@ public enum EvalRunner {
     /// when the case attaches none. The caller removes the folder.
     static func seedChatWorkingFolder(_ files: [EvalCase.WorkspaceFile]?) throws -> URL? {
         guard let files else { return nil }
-        let folder = FileManager.default.temporaryDirectory
+        let folder = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-evals-chat-folder-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -2211,7 +2211,7 @@ public enum EvalRunner {
     private static func seedTeammateFixtures(_ names: [String]?) async -> URL? {
         let teammates = (names ?? []).compactMap(Teammate.init(rawValue:))
         guard !teammates.isEmpty else { return nil }
-        let folder = FileManager.default.temporaryDirectory
+        let folder = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-evals-team-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let created = await TeamSeeder.create(teammates, workingFolder: folder.path)

@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Run osaurus-evals for agent mode inside the isolation sandbox.
+#
+#   scripts/agent-mode/run-isolated.sh [--cloud] [--keep] --out DIR -- <osaurus-evals args>
+#
+# The eval runs under scripts/agent-mode/isolation.sb against a throwaway
+# run directory in /private/tmp, with strict bootstrap on (no copy of, or
+# link to, the real ~/.osaurus). In the eval arguments, @RUN@ expands to the
+# run directory, so reports land inside it; DIR receives a copy afterwards.
+#
+# --cloud passes NEARAI_API_KEY from the repository's .env to the eval.
+# --keep  leaves the run directory in place.
+#
+# Exit status: the eval's own status, or 90 when the write-outside-root
+# check fails (DIR/ISOLATION-FAILURE.json says why).
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
+EVALS_PKG="${REPO_ROOT}/Packages/OsaurusEvals"
+PROFILE="${SCRIPT_DIR}/isolation.sb"
+FINGERPRINT="${SCRIPT_DIR}/isolation_fingerprint.py"
+REAL_HOME="$(python3 -c 'import os,pwd;print(pwd.getpwuid(os.getuid()).pw_dir)')"
+
+cloud=0
+keep=0
+out_dir=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --cloud) cloud=1; shift ;;
+    --keep) keep=1; shift ;;
+    --out) out_dir="$2"; shift 2 ;;
+    --) shift; break ;;
+    *) echo "run-isolated: unknown option $1" >&2; exit 2 ;;
+  esac
+done
+[[ -n "${out_dir}" ]] || { echo "run-isolated: --out DIR is required" >&2; exit 2; }
+[[ $# -gt 0 ]] || { echo "run-isolated: no osaurus-evals arguments" >&2; exit 2; }
+mkdir -p "${out_dir}"
+out_dir="$(cd "${out_dir}" && pwd -P)"
+
+bin_dir="${OSAURUS_EVALS_BIN_DIR:-$(swift build --package-path "${EVALS_PKG}" --show-bin-path)}"
+bin="${bin_dir}/osaurus-evals"
+[[ -x "${bin}" ]] || { echo "run-isolated: ${bin} is not built" >&2; exit 2; }
+
+models_dir="${AGENT_MODE_MODELS_DIR:-${REAL_HOME}/MLXModels}"
+models_dir="$(cd "${models_dir}" && pwd -P)"
+
+host_version="$(sed -n 's:.*<sparkle\:shortVersionString>\(.*\)</sparkle\:shortVersionString>.*:\1:p' "${REPO_ROOT}/docs/appcast.xml" | head -1)"
+
+run_root="$(mktemp -d /private/tmp/osaurus-agent-mode.XXXXXX)"
+run_root="$(cd "${run_root}" && pwd -P)"
+touch "${run_root}/.osaurus-agent-mode-run"
+mkdir -p "${run_root}/tmp" "${run_root}/out" "${run_root}/preboot-root"
+
+app_running=0
+if pgrep -x osaurus >/dev/null 2>&1; then app_running=1; fi
+
+python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-before.json" --run-root "${run_root}"
+
+eval_args=()
+for arg in "$@"; do eval_args+=("${arg//@RUN@/${run_root}}"); done
+
+env_args=(
+  "PATH=/usr/bin:/bin:/usr/sbin:/sbin"
+  "HOME=${REAL_HOME}"
+  "USER=${USER:-$(id -un)}"
+  "LOGNAME=${LOGNAME:-$(id -un)}"
+  "LANG=en_US.UTF-8"
+  "TMPDIR=${run_root}/tmp/"
+  "OSAURUS_TEST_ROOT=${run_root}/preboot-root"
+  "OSAURUS_EVALS_STRICT_ISOLATION=1"
+  "OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1"
+  "OSU_MODELS_DIR=${models_dir}"
+  "OSAURUS_HOST_VERSION=${host_version}"
+)
+for passthrough in OSAURUS_EVAL_PROVIDER_TIMEOUT JUDGE_MODEL AGENT_MODE_SPEND_LEDGER; do
+  if [[ -n "${!passthrough:-}" ]]; then env_args+=("${passthrough}=${!passthrough}"); fi
+done
+if [[ "${cloud}" == "1" ]]; then
+  key="$(set -a; . "${REPO_ROOT}/.env" >/dev/null 2>&1; set +a; printf '%s' "${NEARAI_API_KEY:-}")"
+  [[ -n "${key}" ]] || { echo "run-isolated: NEARAI_API_KEY not found in .env" >&2; rm -rf "${run_root}"; exit 2; }
+  env_args+=("NEARAI_API_KEY=${key}")
+fi
+
+set +e
+sandbox-exec -f "${PROFILE}" \
+  -D RUN_ROOT="${run_root}" \
+  -D HOME_DIR="${REAL_HOME}" \
+  -D REPO_ROOT="${REPO_ROOT}" \
+  -D MODELS_DIR="${models_dir}" \
+  /usr/bin/env -i "${env_args[@]}" "${bin}" "${eval_args[@]}"
+eval_status=$?
+set -e
+
+python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-after.json" --run-root "${run_root}"
+set +e
+python3 "${FINGERPRINT}" compare "${run_root}/fingerprint-before.json" "${run_root}/fingerprint-after.json" \
+  --app-running "${app_running}" > "${out_dir}/isolation-check.json"
+check_status=$?
+set -e
+
+cp -R "${run_root}/out/." "${out_dir}/" 2>/dev/null || true
+
+if [[ "${keep}" != "1" ]]; then rm -rf "${run_root}"; else echo "run-isolated: kept ${run_root}" >&2; fi
+
+if [[ "${check_status}" != "0" ]]; then
+  cp "${out_dir}/isolation-check.json" "${out_dir}/ISOLATION-FAILURE.json"
+  echo "run-isolated: WRITE-OUTSIDE-ROOT CHECK FAILED; see ${out_dir}/ISOLATION-FAILURE.json" >&2
+  exit 90
+fi
+exit "${eval_status}"

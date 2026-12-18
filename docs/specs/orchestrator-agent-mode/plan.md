@@ -69,16 +69,15 @@ Today's eval isolation isn't enough for this rule. `EvalBootstrap` (`Packages/Os
    - If a fresh container can't be provisioned inside the root, sandbox-dependent cases are skipped and recorded. They don't fall back to the real container.
 4. **Write-outside-root test (stop condition).** A test fails if any eval writes outside the throwaway root.
    - **Guard proof.** A canary case deliberately attempts a write outside the root. The test asserts the write is denied, the denial is detected, and the run reports a failure. This shows the guard actually fires.
-   - **Per run.** Every agent-mode eval run is checked for two things. First, the sandbox denial log shows zero write denials for the eval process. Second, a before-and-after fingerprint shows nothing changed in the watched set:
-     - `~/.osaurus`
-     - Instance roots
-     - `~/Library/Preferences/*osaurus*`
-     - `~/Library/Application Support/*osaurus*`
-     - `~/Library/Containers/*osaurus*`
-     - the eval binary's own defaults domain
+   - **Per run.** Every agent-mode eval run goes through `scripts/agent-mode/run-isolated.sh`, which takes a metadata fingerprint (path, type, size, and modification time, never contents) before and after the run and compares them. The watched set:
+     - `~/.osaurus` (except the top-level `container/`, which the Osaurus VM service writes on its own)
+     - Instance roots (`~/.osaurus-instances`, `~/.osaurus-spaces`)
+     - every entry whose name contains `osaurus-evals`, `osaurus-agent-mode`, or `agent-mode-isolation` in `~/Library/Preferences`, `~/Library/Application Support`, `~/Library/Caches`, the home folder, `/private/tmp` (other than the run directory itself), and the per-user temp directory. This includes the eval binary's own defaults domain, `osaurus-evals.plist`.
 
-     The fingerprint matters because UserDefaults writes go through `cfprefsd`, which runs outside the process sandbox.
-   - Any denial or any fingerprint difference fails the test, and all work stops.
+     The profile also denies the eval any connection to `cfprefsd`, `securityd`, Launch Services writes, the pasteboard, and every `ai.osaurus*` service, because those daemons write on the caller's behalf outside the process sandbox.
+   - **How a run fails.** Any difference in the watched set fails the test, and all work stops. One exception: a change under `~/.osaurus` while the Osaurus app is running is recorded but does not fail the test, because the app writes there itself and the profile already denies the eval every read and write of that folder. The wrapper records whether the app was running, and every report says so.
+   - **Denial log (dropped).** The plan first also required zero write denials in the sandbox denial log. Three attempts (default logging, `with message`, and `(debug deny)`) produced no `sandbox-exec` denial entries in the unified log, so that check was dropped under the three-retry rule. Denials are instead proven directly. The probe (`osaurus-evals isolation-probe`) runs inside the sandbox and asserts that each forbidden operation returns `EPERM` and leaves nothing behind. The operations are a write outside the root, reads of `~/.osaurus` and `~/Documents`, a preferences write, and a loopback connection.
+   - **Detection control.** The same canary write is also run unsandboxed, and the fingerprint compare must flag it. This proves the fingerprint can see a write it is meant to catch.
 5. **Model weights.** The local lane has to read model weights. They are read-only and reached only through `OSU_MODELS_DIR`. Whether reading downloaded weights counts as "my real files" is the first question for the user. If the answer is no, the local lane is blocked.
 
 ### Router-unchanged check (separate from isolation)
@@ -140,7 +139,7 @@ flowchart LR
    - No real conversation goes to a cloud model.
 
    The dev set contains only cases written by the coding agent. That model may also be the one under test, which the spec's "a model other than the one under test" rule doesn't allow, so every report notes it. The spec's hand-review sample is left for the user.
-5. **Cloud lane.** The spec requires confirming the model and its price before the first run. If `NEARAI_API_KEY` is present, the run looks up the published model and price. If either can't be confirmed from a public source, the cloud lane is skipped as a needed decision.
+5. **Cloud lane.** The spec requires confirming the model and its price before the first run, and it names "currently a 31B". NEAR AI's public model list has no 31B model. The closest published match to the local lane is `nearai/Qwen/Qwen3.8-27B`, the same base as the local `Qwen3.8-27B-JANGH2` bundle, so the cloud lane uses it. That choice is provisional and needs the user's confirmation under spec open decision 2. The price comes from NEAR AI's public listing, and the input-token spend cap is a provisional value in `Packages/OsaurusEvals/Config/agent-mode.json`. No judge API key is present, so judge-graded rows fall back to self-judging, and every report says so.
 6. **Constrained arguments in Stage 1.** These need vmlx-swift Part 3. Until it lands, the gateway validates arguments against the capability's contract after generation and returns a typed error. That validation measures argument errors. It isn't constrained decoding, and it isn't reported as such.
 7. **Host unpacking in Stage 3.** The spec's first decision provider uses the existing embedding recall plus probability signals. The signals are missing, so it uses embedding recall alone, with its threshold kept as a provisional config value. No lexical rule is used.
 8. **Settings visibility.** The spec puts the notes file and the hot set in Settings. That's UI, so Stage 5, and it isn't built here.

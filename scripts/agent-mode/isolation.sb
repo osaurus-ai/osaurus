@@ -1,0 +1,49 @@
+;; Sandbox profile for agent-mode evals. Started by run-isolated.sh with:
+;;   RUN_ROOT    the throwaway run directory (the only writable place)
+;;   HOME_DIR    the real home directory (unreadable, except below)
+;;   REPO_ROOT   this repository (the eval binary and suite files)
+;;   MODELS_DIR  the model weights directory (read-only)
+(version 1)
+(allow default)
+
+;; Writes: only the run directory and the standard devices.
+(deny file-write*)
+(allow file-write*
+  (subpath (param "RUN_ROOT"))
+  (literal "/dev/null")
+  (literal "/dev/zero")
+  (literal "/dev/tty")
+  (literal "/dev/dtracehelper")
+  (regex #"^/dev/fd/")
+  (regex #"^/dev/ttys[0-9]+$"))
+
+;; Reads: nothing under the real home directory, except the repository and
+;; the model weights. Path components stay stat-able so paths resolve.
+(deny file-read* (subpath (param "HOME_DIR")))
+(allow file-read*
+  (subpath (param "REPO_ROOT"))
+  (subpath (param "MODELS_DIR")))
+(allow file-read-metadata
+  (literal (param "HOME_DIR")))
+
+;; No Apple events to other apps.
+(deny appleevent-send)
+
+;; No loopback connections, so the eval cannot reach a running Osaurus
+;; server or any other local service.
+(deny network-outbound (remote ip "localhost:*"))
+
+;; Services that write user state on the caller's behalf, outside this
+;; sandbox: preferences, Keychain, Launch Services, pasteboard, and any
+;; Osaurus app service.
+(deny mach-lookup
+  (global-name "com.apple.cfprefsd.daemon")
+  (global-name "com.apple.cfprefsd.agent")
+  (global-name "com.apple.securityd")
+  (global-name "com.apple.SecurityServer")
+  (global-name "com.apple.secd")
+  (global-name "com.apple.lsd.modifydb")
+  (global-name "com.apple.lsd.mapdb")
+  (global-name "com.apple.coreservices.launchservicesd")
+  (global-name "com.apple.pasteboard.1")
+  (global-name-regex #"^ai\.osaurus"))

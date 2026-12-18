@@ -78,7 +78,7 @@ extension EvalRunner {
         defer { server?.stop() }
         var filesDir = ""
         if let files = exp.fixtureFiles, !files.isEmpty {
-            let dir = FileManager.default.temporaryDirectory
+            let dir = EvalStrictIsolation.temporaryDirectory
                 .appendingPathComponent("architect-eval-files-\(UUID().uuidString)", isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

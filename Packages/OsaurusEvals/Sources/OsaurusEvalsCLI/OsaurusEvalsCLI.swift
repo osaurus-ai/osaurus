@@ -116,6 +116,9 @@ struct OsaurusEvalsCLI {
             exit(runComputerUseScorecard(Array(args.dropFirst())))
         case "scoreboard":
             exit(runEvalScoreboard(Array(args.dropFirst())))
+        case "isolation-probe":
+            // The strict-isolation canary. No model load, so a plain exit.
+            exit(runIsolationProbe(Array(args.dropFirst())))
         case "--help", "-h":
             printUsage()
             exit(0)
@@ -146,6 +149,47 @@ struct OsaurusEvalsCLI {
         fflush(stdout)
         fflush(stderr)
         Darwin._exit(code)
+    }
+
+    /// `isolation-probe --outside-path P [--loopback-port N] [--write-outside-only]`:
+    /// prints the probe report as JSON; exit 0 only when every check passed.
+    static func runIsolationProbe(_ args: [String]) -> Int32 {
+        var outsidePath: String?
+        var port: UInt16 = 1337
+        var writeOutsideOnly = false
+        var index = 0
+        while index < args.count {
+            switch args[index] {
+            case "--outside-path" where index + 1 < args.count:
+                outsidePath = args[index + 1]
+                index += 2
+            case "--write-outside-only":
+                writeOutsideOnly = true
+                index += 1
+            case "--loopback-port" where index + 1 < args.count:
+                guard let parsed = UInt16(args[index + 1]) else { return 2 }
+                port = parsed
+                index += 2
+            default:
+                FileHandle.standardError.write(Data("isolation-probe: unknown argument \(args[index])\n".utf8))
+                return 2
+            }
+        }
+        guard let outsidePath else {
+            FileHandle.standardError.write(Data("isolation-probe: --outside-path is required\n".utf8))
+            return 2
+        }
+        let report =
+            writeOutsideOnly
+            ? EvalIsolationProbe.runWriteOutsideOnly(outsidePath: outsidePath)
+            : EvalIsolationProbe.run(outsidePath: outsidePath, loopbackPort: port)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? encoder.encode(report) {
+            FileHandle.standardOutput.write(data)
+            FileHandle.standardOutput.write(Data("\n".utf8))
+        }
+        return report.passed ? 0 : 1
     }
 
     @MainActor
