@@ -1984,11 +1984,16 @@ struct MLXBatchAdapter {
         // autoregressive models.
         mlxParams.diffusionMaxDenoisingSteps =
             runtime.generation.diffusionMaxDenoisingSteps
-        let effectiveKVMode = ModelRuntime.defaultKVMode(
-            for: ServerRuntimeSettingsStore.snapshot().cache,
-            modelName: modelName,
-            cacheTopology: cacheTopology
-        )
+        let effectiveCache = ModelRuntime.effectiveCacheSettings(
+            inheriting: ServerRuntimeSettingsStore.snapshot(),
+            keepCacheInRAM: generation.keepCacheInRAM
+        ).cache
+        let effectiveKVMode = container.cacheCoordinator?.config.defaultKVMode
+            ?? ModelRuntime.defaultKVMode(
+                for: effectiveCache,
+                modelName: modelName,
+                cacheTopology: cacheTopology
+            )
         if case .none = mlxParams.kvMode {
             mlxParams.kvMode = effectiveKVMode
         }
