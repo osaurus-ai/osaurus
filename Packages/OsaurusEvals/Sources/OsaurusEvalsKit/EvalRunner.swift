@@ -1914,6 +1914,14 @@ public enum EvalRunner {
         // A memory-disable apply would otherwise start the case's next
         // trial with memory already off, where "nothing to change" is right.
         let memoryConfigBeforeCase = MemoryConfigurationStore.load()
+        let defaultAgentConfigBeforeCase = await MainActor.run { DefaultAgentConfigurationStore.load() }
+        if let mode = testCase.fixtures.orchestratorMode {
+            await MainActor.run {
+                var pinned = defaultAgentConfigBeforeCase
+                pinned.orchestratorMode = mode
+                DefaultAgentConfigurationStore.save(pinned)
+            }
+        }
         // `modelId` is the run label: a routable id for explicit/foundation
         // selections, or the pre-run binding for keep-current ("(unset)"
         // when nothing was configured — fall back to the store for that).
@@ -1962,6 +1970,9 @@ public enum EvalRunner {
         }
         await MainActor.run { ToastManager.shared.updateConfiguration(toastConfigBeforeCase) }
         MemoryConfigurationStore.save(memoryConfigBeforeCase)
+        if testCase.fixtures.orchestratorMode != nil {
+            await MainActor.run { DefaultAgentConfigurationStore.save(defaultAgentConfigBeforeCase) }
+        }
         // Normalized latency: loop-only (judge timed separately below).
         let elapsed = Date().timeIntervalSince(started) * 1000
         let createdAutomations = await MainActor.run {
