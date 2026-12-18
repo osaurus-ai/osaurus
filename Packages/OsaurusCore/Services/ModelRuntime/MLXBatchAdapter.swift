@@ -2214,7 +2214,7 @@ struct MLXBatchAdapter {
 
     // MARK: - Tokenization
 
-    private struct PreparedInput: @unchecked Sendable {
+    struct PreparedInput: @unchecked Sendable {
         let input: LMInput
         let promptTokens: [Int]
         /// Whether vmlx can enforce the request's thinking budget on this
@@ -2563,7 +2563,7 @@ struct MLXBatchAdapter {
         )
     }
 
-    private static func prepareInput(
+    static func prepareInput(
         modelName: String,
         modelId: String? = nil,
         container: ModelContainer,

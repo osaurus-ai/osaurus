@@ -7200,6 +7200,63 @@ public actor ModelRuntime {
         )
     }
 
+    /// Read-only probability probe on the request `streamResponseEvents` would
+    /// send with these messages, tools, and parameters. The model must already
+    /// be resident: a probe never loads, unloads, or swaps a model.
+    func probe(
+        messages: [ChatMessage],
+        tools: [Tool],
+        parameters: GenerationParameters,
+        modelId: String,
+        modelName: String,
+        request: MLXBatchAdapter.ProbeRequest
+    ) async throws -> MLXBatchAdapter.ProbeRun {
+        guard let key = residentKey(matching: modelName), modelCache[key] != nil else {
+            throw ModelProbeError.modelNotResident(modelName)
+        }
+        let augmented = ModelRuntime.applyJSONMode(messages, jsonMode: parameters.jsonMode)
+        let chatBox = ChatMessageBox(
+            try ModelRuntime.makeMLXChatMessages(
+                augmented,
+                trace: nil,
+                preserveStructuredToolHistory: !tools.isEmpty
+            )
+        )
+        let cfg = await getConfig()
+        // A probe is a use of the model: it holds off the idle unload the same
+        // way a generation does, and re-arms it when done.
+        guard await markModelActiveForResidency(key), let holder = modelCache[key] else {
+            await scheduleIdleResidency(for: key)
+            throw ModelProbeError.modelNotResident(modelName)
+        }
+        await ModelLease.shared.acquire(holder.name)
+        do {
+            let run = try await MLXBatchAdapter.probe(
+                modelName: holder.name,
+                modelId: modelId,
+                container: holder.container,
+                buildChat: { chatBox.messages },
+                buildToolsSpec: { ModelRuntime.makeTokenizerTools(tools: tools, toolChoice: nil) },
+                generation: parameters,
+                runtime: cfg,
+                request: request
+            )
+            await ModelLease.shared.release(holder.name)
+            await scheduleIdleResidency(for: key)
+            return run
+        } catch {
+            await ModelLease.shared.release(holder.name)
+            await scheduleIdleResidency(for: key)
+            throw error
+        }
+    }
+
+    /// Loads an installed local model for probing without generating; the
+    /// probe itself never loads.
+    public static func preloadForProbe(modelName: String) async throws {
+        try await ModelRuntime.shared.preload(name: modelName, intent: .interactive, source: .evaluation)
+    }
+
     /// Preserve the entire tool batch before handing it to the agent loop.
     /// A closed invocation is not the end of the model's response: another
     /// call may arrive in a later chunk. Native callers dispatch at the logical
