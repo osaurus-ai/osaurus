@@ -429,7 +429,7 @@ let package = Package(
         // vmlx-swift#883 rolls out register-fed 16x64x32 INT8xINT8->INT32 M5 NAX across JANGT/JANGH (DeepSeek-V4.1 JANGHT1.4 +25% live prefill & 50.8-56.2 tok/s VL/20k), Bonsai uint8xuint2b (+fused FWHT), Affine MoE SwitchLayers (4.09x routed), and mflux/ZImage/Wan diffusion via QuantizedLinear.acceleratedAffineMatmul (1.61x, eliminating bf16xf16->fp32 on M1-M5), plus M1-M4 Metal 3 LaneQMM 2/3-bit, gs=32, f16, and tiled prefill.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "3f7f5f18a8028f9b0898eba28fa8fc80f15c9bc8"
+            revision: "58c9e2303921267d92038769eeb25d664c13bbe0"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

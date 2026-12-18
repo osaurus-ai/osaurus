@@ -102,4 +102,61 @@ struct InferenceActivityRegistryTests {
         #expect(delegated.requestSource == .chatUI)
         #expect(delegated.activitySource == .agent)
     }
+
+    @Test("holds a single latency-critical App Nap assertion across concurrent requests and releases on idle")
+    func systemActivityAssertionRefCount() async {
+        final class ActivityCounters: @unchecked Sendable {
+            private let lock = NSLock()
+            var begins = 0
+            var ends = 0
+            var lastOptions: ProcessInfo.ActivityOptions = []
+
+            func recordBegin(_ options: ProcessInfo.ActivityOptions) -> NSObjectProtocol {
+                lock.withLock {
+                    begins += 1
+                    lastOptions = options
+                }
+                return NSObject()
+            }
+
+            func recordEnd() {
+                lock.withLock { ends += 1 }
+            }
+        }
+
+        let counters = ActivityCounters()
+        let registry = InferenceActivityRegistry(
+            beginSystemActivity: { options, _ in counters.recordBegin(options) },
+            endSystemActivity: { _ in counters.recordEnd() }
+        )
+
+        let id1 = UUID()
+        let id2 = UUID()
+
+        await registry.begin(id: id1, modelName: "m", source: .httpAPI, sessionID: nil, phase: .loading)
+        #expect(counters.begins == 1)
+        #expect(counters.ends == 0)
+        #expect(counters.lastOptions.contains(.latencyCritical))
+        #expect(counters.lastOptions.contains(.userInitiatedAllowingIdleSystemSleep))
+
+        // Second concurrent request reuses the existing assertion.
+        await registry.begin(id: id2, modelName: "m", source: .chatUI, sessionID: nil, phase: .prefilling)
+        #expect(counters.begins == 1)
+        #expect(counters.ends == 0)
+
+        // Finishing the first keeps the assertion active for the second.
+        await registry.finish(id: id1)
+        #expect(counters.ends == 0)
+
+        // Finishing the last releases the assertion cleanly.
+        await registry.finish(id: id2)
+        #expect(counters.ends == 1)
+
+        // A later request acquires a fresh assertion cleanly.
+        let id3 = UUID()
+        await registry.begin(id: id3, modelName: "m", source: .httpAPI, sessionID: nil, phase: .generating)
+        #expect(counters.begins == 2)
+        await registry.finish(id: id3)
+        #expect(counters.ends == 2)
+    }
 }
