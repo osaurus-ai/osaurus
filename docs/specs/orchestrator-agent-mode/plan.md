@@ -200,8 +200,24 @@ protocol ModelSignalProvider: Sendable {
 
 - `SignalPrompt` is the same prepared request an ordinary turn would send: messages, tools, and the cache chain id.
 - `NextTokenSignal` and `ChoiceSignal` carry the source fields from the hook spec: model id, quantization, and raw-logit origin.
-- The only implementation is `UnavailableModelSignalProvider`, which always returns `.missing(reason: "vmlx-swift probability hook not pinned")`.
-- Typed engine errors from the hook spec, such as an unsupported tokenizer or an active reasoning envelope, will map to `.missing` with that error as the reason. Nothing falls back silently.
+- Two implementations. The vmlx-swift probes (Parts 1 and 2) are on `main` as of PRs 3827 and 3828; Parts 3 and 4 are not.
+  - `LocalProbeModelSignalProvider` (local lane only) runs `probeNextToken` and `probeChoice` on the request the turn would send: the same `prepareInput` rendering, the resident engine, the turn's cache chain id, KV mode, and prefill step. It holds the exclusive decision GPU gate, takes the solo lease when the engine runs solo, and never loads a model. It asks for the model's native non-reasoning mode and sets `rejectActiveReasoningEnvelope`.
+  - `UnavailableModelSignalProvider` (cloud lane) always returns `.missing` with the lane's reason.
+- Each class log-probability is its own reading. A class is `.missing` when it resolved to no token, when any resolved token is only a piece of a published marker (`"inexact class"`), or when a token is not a marker the model's parsers publish. The published markers are the tool-call parser's `startTag` and aliases and the reasoning parser's `startTag` and aliases; no marker table is copied from the engine.
+- Typed engine errors, a prompt that opens a reasoning envelope, and non-finite values map to `.missing` with the reason. Nothing falls back silently, and no signal changes behavior until a later stage wires it in.
+- **Probe cache warming.** A probe on a cold prompt stores the prompt's N-1 prefix, which the next probe or turn on that prompt then reuses. Every reading records its prompt tokens, cache-hit tokens, prefill tokens, and the engine's disk-store count across the probe. Arm comparisons of cache share are made only between arms with probes on in both; otherwise probe-induced warming is reported separately.
+
+### 0.3a Signal replay (dev set, local lane)
+
+- `osaurus-evals signal-replay` replays every OrchestratorAgent dev case against each catalog size, in two framings from the provisional `Packages/OsaurusEvals/Fixtures/SignalReplay/framing.json`:
+  - `gateway`: the catalog as a one-line-per-entry index in the system prompt behind one `capability` tool. It runs the next-token probe, and the choice probe over every catalog name at the tool's `name` argument.
+  - `nativeAll`: every catalog entry as its own native tool. It runs only the next-token probe, because the choice probe scores argument values, not tool names.
+- `scripts/agent-mode/signal_replay_report.py` reports:
+  - test 1 (call probability): score distributions per label, every ROC point, and the AUC with a bootstrap interval, per framing, catalog, and tag
+  - test 2 (name distribution): top-1 and top-3 rates, per catalog and tag
+  - probe latency, forward steps, and cache use, with the first probe of each run apart
+- No threshold is chosen. A missing reading is counted with its reason, never as zero.
+- Stage 1 reruns the replay on the real agent-mode prompt and capability tool.
 
 ### 0.4 Instrumentation
 
@@ -210,7 +226,7 @@ protocol ModelSignalProvider: Sendable {
 - prompt tokens, cached tokens, and the share of the prompt served from cache (local reads `cachedInputTokenCount`; cloud reads `usage.prompt_tokens_details.cached_tokens`)
 - completion tokens, time to first token, and latency
 - the tool calls made
-- `nextToken` and `choice` as `SignalReading` values
+- `nextToken` and `choice` as `SignalReading` values, and whether probes ran on that turn, so cache share is compared only between arms with matching probe settings
 - a SHA-256 of the rendered request, plus `extendsPrevious`
 
 Aggregates count missing signals explicitly, and a missing signal never counts as zero or as a pass.
@@ -268,7 +284,7 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
 
 - Whether the local lane may read downloaded model weights, read-only, through `OSU_MODELS_DIR`. If not, the local lane is blocked.
 - A sandbox VM that can be provisioned fresh inside the throwaway root. Sandbox-dependent cases are skipped if it can't be.
-- The vmlx-swift hook pin (Parts 1 and 2 first).
+- vmlx-swift hook Parts 3 (constrained tool arguments) and 4 (capped prior). Parts 1 and 2 are pinned on `main`.
 - Spec open decisions 2 (the 27B line), 3 (budgets), and 8 (cloud signals).
 - A held-out set built by someone other than the coding agent, stored outside the repository.
 - A hand-review of a sample of the dev cases.

@@ -1,6 +1,60 @@
-# Stage 0 report: STOPPED a second time, the write-outside-root check failed during the smoke pass
+# Stage 0 report: STOPPED a third time, the write-outside-root check failed during the local smoke pass
 
-**Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Stage 0.1 to 0.6 have not started, the local smoke lane has not run, and nothing was pushed. All scores below are dev-set scores.
+**Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
+
+## Third stop (Dec 18, 13:47 PST): the real Osaurus instance's data changed during the local smoke
+
+The branch is rebased onto `main` e22745cc9 (vmlx-swift 58c9e2303, which has `probeNextToken` and `probeChoice`). The local smoke pass (`scripts/agent-mode/smoke.sh local`, one isolated process for all suites, `OsaurusAI/Qwen3.8-27B-JANGH2`, source 199733068) ran from 12:26:38 to 13:46:58. The fingerprint check then found eight changed entries in the strict `instance-roots` group, all under one real Osaurus instance:
+
+- `~/.osaurus-spaces/d0c3bc83-…/data/activity/` (`activity.head`, `activity.sqlite-wal`), changed at 12:30:15
+- `~/.osaurus-spaces/d0c3bc83-…/data/cache/announcements.json`, changed at 12:30:16
+- `~/.osaurus-spaces/d0c3bc83-…/data/sync-local/76ad2d23-….json` and `eee3b6a3-….json`, changed at 12:30:21
+
+The wrapper exited 90. Evidence: `build/agent-mode/smoke-pin-local/local/ISOLATION-FAILURE.json` (sha256 `79b2c66a…9958`) and `summary.json` (`51783ed4…e965`).
+
+**What is known, from metadata only.** I did not read the instance's data or the app's logs.
+
+- The installed app (`/Applications/osaurus.app`, PID 92827) has been running since 10:58, before the smoke started. The isolation check recorded `app_running: true`.
+- All eight writes fall within six seconds, about four minutes into the run, while the first suites (`AgentChannels`, then `AgentCreation`) were running. Activity, the announcements cache, and sync files are the kind of state a running app refreshes on its own.
+- The eval runs under the sandbox, which denies writes outside the run root, denies every `ai.osaurus*` mach service, and denies loopback. The guard probe proves those denials on this pin (`test-isolation.sh`: all five checks passed earlier the same day, `build/agent-mode/isolation-test-pin.log`, `d31444c0…573c`).
+- The unified log shows no sandbox denial from `osaurus-evals` in the window. That's not proof either way, because the profile may not log denials.
+
+So the likely cause is the user's own running Osaurus app doing its periodic work inside the run's window, the same kind of event as the Contacts sync at the second stop. The `instance-roots` group fails on any change by design, the check was not relaxed, and I can't prove which process wrote the files.
+
+**Also seen in this run.** These are not causes of the stop, but they matter for what follows.
+
+- `Architect` `chrome-tabs-declares-app` hit the eval's 1,800-second watchdog and errored. The cloud lane passed it in 12 minutes.
+- Local throughput was far below normal: prefill 31 to 84 tok/s, decode 1.8 to 8.4 tok/s, TTFT up to 344 s. Other heavy work was running on the machine during the run (a Release `xcodebuild` of `~/dev/osaurus` and `build-keychain-free-osaurus.sh` for a theme proof), so no local timing from this run is baseline-grade.
+
+| Suite | Case | Outcome |
+| --- | --- | --- |
+| AgentChannels | external-mcp-denial | passed |
+| AgentCreation | describe-and-draft | passed |
+| AgentDB | aggregate-join | passed |
+| AgentLoop | answer-direct-no-complete | passed |
+| AgentLoopFrontier | agent-db-workflow | passed |
+| AgentLoopRAMAdmission | ram-admission-sequential-children | passed |
+| AgentLoopRAMControls | ram-control-coexistence-on-same-model | passed |
+| Architect | chrome-tabs-declares-app | errored (watchdog, 1,800 s) |
+| 40 other suites | | not run |
+
+That's 7 passed, 1 errored, and 41 not run, out of 49 (suite, domain) pairs.
+
+**Built and checked on the new pin before the stop** (committed locally on `agent-mode/stage-0`):
+
+| Commit | What |
+| --- | --- |
+| 8fd716681 | OrchestratorAgent dev suite (69 agent-written cases; tags: plain 21, paraphrase 11, trap 15, lang:es 12, lang:ja 12; 44 with a capability, 25 `none`) and the small, medium, and large catalogs (10, 50, and 300 entries, with near-duplicates). The runner reports `orchestrator_agent` cases as skipped until the arm runner exists. |
+| affe22c77 | `ModelSignalProvider`: `LocalProbeModelSignalProvider` on the local lane, backed by `probeNextToken` and `probeChoice`, and `UnavailableModelSignalProvider` on the cloud lane. Details are in `plan.md` 0.3. |
+| 199733068 | The `osaurus-evals signal-replay` CLI and `scripts/agent-mode/signal_replay_report.py`. |
+
+- Tests: `ModelSignalsTests` passed 7 of 7. `RouterUnchangedGoldenTests` plus `MetalGateTests` passed 25 of 25 on this pin with the probe code in (`build/agent-mode/golden-verify-pin.log`, `d99ed453…bc37`). `test-isolation.sh` passed all five checks.
+- Replay smoke, isolated: 8 cases (filter `weather`) on the small catalog, in both framings, for 16 rows. Every next-token and choice reading was measured. Isolation passed. Evidence: `build/agent-mode/replay-smoke/rows.jsonl` (`be4704c8…5d5e`).
+  - Probe source: raw logits, quantization `affine+jangh-2,8bit-g64`, tool format `xml_function`, reasoning parser `qwen3`.
+  - Each class resolved to whole markers: tool call `<tool_call>` (248058), reasoning `<think>` (248068), end of turn `<|im_end|>` (248046) and `<|endoftext|>` (248044). No reading was inexact.
+  - Probe warming is visible. Every next-token probe ran cold (0 cache-hit tokens) and stored one disk entry. The choice probe on the same prompt then hit N-1 tokens (for example 547 of 548). Probes on different cases share no prefix, because each case has its own cache chain.
+  - Cost: the gateway next-token probe took about 5 s for 550 tokens, and the choice probe 7 to 10 s with 12 forward steps (10 in the trie). The native-all next-token probe took 12 to 42 s for 1,150 tokens. These numbers came from the loaded machine described above.
+- Not committed: step 0.1 (the `OrchestratorMode` flag on `DefaultAgentConfiguration`, plus `OrchestratorModeTests`), written but not yet compiled because a build would have skewed the smoke's timings. Step 0.2 has not started.
 
 ## Second stop (Dec 18, 07:22 PST): Contacts sync wrote into `~/Library/HTTPStorages`
 
