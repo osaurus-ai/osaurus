@@ -803,8 +803,8 @@ public enum SettingsSearchIndex {
             tab: .syncAdvanced,
             section: "Settings",
             title: "Find Devices",
-            keywords: ["same network", "anywhere", "anywhere (beta)", "relay", "relay servers", "osaurus servers", "discovery server", "different networks", "local network", "lan", "iphone can't reach mac", "iphone on cellular", "turn on anywhere"],
-            disambiguation: "Same Network finds devices on the local network only. Anywhere (Beta) also connects through Osaurus relay and discovery servers (a list Osaurus publishes, applied the next time sync starts) so devices on different networks sync, an iPhone on cellular included. Chats stay end-to-end encrypted. Not Sharing ▸ Access ▸ Remote Access, which gives an agent a public URL for other people."
+            keywords: ["same network", "anywhere", "anywhere (beta)", "relay", "relay servers", "osaurus servers", "discovery server", "different networks", "local network", "lan", "iphone can't reach mac", "iphone on cellular", "turn on anywhere", "iphone won't pair", "pairing doesn't work", "local network permission"],
+            disambiguation: "Anywhere (Beta), the default, connects directly on the same network when macOS allows Osaurus local network access, and otherwise through Osaurus relay and discovery servers (a list Osaurus publishes, applied the next time sync starts), so devices on different networks sync, an iPhone on cellular included. Same Network finds devices on the local network only, and needs Osaurus turned on in System Settings ▸ Privacy & Security ▸ Local Network. Chats stay end-to-end encrypted. Not Sharing ▸ Access ▸ Remote Access, which gives an agent a public URL for other people."
         ),
         .init(
             id: "settings.sync.hostAgents",
@@ -822,7 +822,10 @@ public enum SettingsSearchIndex {
             keywords: [
                 "sync status", "connected devices", "waiting to send", "pending messages", "earlier chats", "import progress",
                 "older messages", "history download", "relay", "connected directly", "your devices aren't connecting",
-            ]
+                "local network access is off", "devices connect through osaurus servers", "local network permission",
+                "privacy local network", "mdns blocked", "no route to host",
+            ],
+            disambiguation: "Developer Tools ▸ Sync shows Local Network Access Is Off when macOS blocks Osaurus from the local network (System Settings ▸ Privacy & Security ▸ Local Network) while Find Devices is Same Network, with Use Anywhere and Open System Settings; the Devices page and the pairing code show it too. With Anywhere (Beta), Devices Connect Through Osaurus Servers says nearby devices sync through Osaurus servers instead of directly until Osaurus is allowed."
         ),
         .init(
             id: "settings.devices.keepAwake",

@@ -924,6 +924,8 @@ struct SettingsSearchSelfFindProbe {
             ("Earlier Chats", "settings.sync.status"),
             ("Older Messages", "settings.sync.status"),
             ("Your Devices Aren't Connecting", "settings.sync.status"),
+            ("Local Network Access Is Off", "settings.sync.status"),
+            ("Devices Connect Through Osaurus Servers", "settings.sync.status"),
             ("Your Devices", "settings.sync.devices"),
             ("Remove Device", "settings.sync.devices"),
             ("Can Use This Mac", "settings.sync.devices"),

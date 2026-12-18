@@ -100,13 +100,13 @@ struct SyncAddDeviceSheet: View {
     private func offerScreen(_ offer: SyncAddDevice.Offer) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s16) {
             HStack(alignment: .center, spacing: theme.space.s24) {
-                ShareQRCardView(text: PhonePairingLink.qrText(for: offer.offer.payload))
+                ShareQRCardView(text: link(offer))
                     .frame(width: PhonePairingPanel.defaultQRSide, height: PhonePairingPanel.defaultQRSide)
                     .accessibilityLabel(Text("Pairing code for the new device's camera", bundle: .module))
                 VStack(alignment: .leading, spacing: theme.space.s12) {
                     Text(
                         verbatim: String(
-                            format: L("Scan this code with the new device. Or, on the same network, choose %@ on it and type these digits."),
+                            format: L("Scan this code with the new device. Or, on the same network, choose %@ on it and type these digits. If nothing happens when it scans, update Osaurus on that device."),
                             thisDeviceName)
                     )
                     .font(SettingsFont.body)
@@ -129,8 +129,14 @@ struct SyncAddDeviceSheet: View {
                     icon: "exclamationmark.circle.fill", title: "That Attempt Didn't Work", message: notice,
                     verbatimMessage: true, tone: .warning)
             }
-            ShareCopyRow(label: L("Pairing link, to paste on another Mac or iPhone"), value: offer.offer.payload)
+            SyncLocalNetworkCallout(model: SyncStatusModel.shared, sameNetworkOnly: true)
+            ShareCopyRow(label: L("Pairing link, to paste on another Mac or iPhone"), value: link(offer))
         }
+    }
+
+    /// The QR code's link, with where this Mac listens (`PhonePairingLink.AddressHints`).
+    private func link(_ offer: SyncAddDevice.Offer) -> String {
+        PhonePairingLink.qrText(for: offer.offer.payload, hints: PhonePairingLink.currentHints())
     }
 
     private func countdown(until expiry: Date) -> some View {

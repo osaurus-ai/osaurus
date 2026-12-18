@@ -255,6 +255,7 @@ struct DevicesPage: View {
                 SettingsButton(.primary, "Turn On") { model.setHostAgentsForOtherDevices(true) }
             }
         }
+        SyncLocalNetworkCallout(model: model, sameNetworkOnly: true)
         if model.suggestAnywhere {
             SettingsCallout(
                 icon: "wifi.exclamationmark",

@@ -41,6 +41,9 @@
 		<string>_osaurus-mobile._tcp</string>
 		<string>_osaurus-sync._udp</string>
 		<string>_osaurus-models._udp</string>
+		<string>_osaurus-pair._udp</string>
+		<string>_osaurus-recover._udp</string>
+		<string>_osaurus-permission._tcp</string>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>

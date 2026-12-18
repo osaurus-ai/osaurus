@@ -87,6 +87,13 @@ enum SyncMacConfirmation {
 
     static func isAsking(_ key: String) -> Bool { asking.contains(key) }
 
+    /// The focused chat window, else the screen-level overlay: the overlay floats above other
+    /// apps, so it's only for when no Osaurus window is up.
+    static func scope(focusedChat: UUID?, chatVisible: (UUID) -> Bool) -> ThemedAlertScope {
+        if let focusedChat, chatVisible(focusedChat) { return .chat(focusedChat) }
+        return .toastOverlay
+    }
+
     /// Takes `key`'s question down unanswered.
     static func withdraw(_ key: String) {
         asking.remove(key)
@@ -97,7 +104,7 @@ enum SyncMacConfirmation {
     private static func show(_ request: Request) {
         let id = UUID()
         // The focused chat window, else the overlay above other apps: the person may be anywhere on this Mac.
-        let scope = SyncReachabilityPrompt.scope(
+        let scope = Self.scope(
             focusedChat: ChatWindowManager.shared.lastFocusedWindowId,
             chatVisible: { ChatWindowManager.shared.getNSWindow(id: $0)?.isVisible == true }
         )

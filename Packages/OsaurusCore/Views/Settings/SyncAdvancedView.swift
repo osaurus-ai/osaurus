@@ -82,6 +82,7 @@ struct SyncAdvancedView: View {
                 tone: .warning
             )
         }
+        SyncLocalNetworkCallout(model: model)
         if let actionError {
             SettingsCallout(icon: "exclamationmark.circle.fill", title: "That Didn't Work", message: actionError, tone: .error) {
                 SettingsButton(.tertiary, "Dismiss") { self.actionError = nil }

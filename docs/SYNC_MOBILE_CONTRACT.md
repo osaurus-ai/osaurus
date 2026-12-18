@@ -119,6 +119,17 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
   `/pair` for `4W8QF9VR2F.com.dinoki.osaurus.ios`, so the iPhone's Camera opens the app with the
   link; without the app, the `/pair` page offers it and never reads the fragment (a script
   removes it before analytics load).
+- **Address hints.** A version 2 link may also say where the Mac listens, in its query:
+  `https://osaurus.ai/pair?a=<ip:port>&a=<ip:port>&r=<relay url>#<payload>`. `a` is an IPv4
+  `a.b.c.d:port` or IPv6 `[addr]:port` of the Mac's sync endpoint on Wi-Fi or Ethernet (at most
+  two; the Mac leaves out VPN, bridge and link-local addresses), `r` its home relay (`https` only;
+  with Anywhere). A client SHOULD keep the whole link, and before `pairWithOffer` call
+  `SyncCore.addPeerAddress(address:)` with `<device>;<a>…;relay=<r>` (`<device>` from the payload),
+  so the dial needn't wait on the Mac's mDNS, which macOS's Local Network privacy can block and
+  an iPhone can't send, or the discovery server. A client MUST drop an `a` that isn't an IP
+  address and port and an `r` that isn't https, and treat the hints as untrusted: the core checks
+  the Mac's key when it connects, so a wrong hint only fails the dial. A client that ignores the
+  query still pairs, as iPhone 1.1 builds before the hints do. Version 1 offers stay raw and carry no hints.
 - Every client that reads a pairing offer MUST accept both forms: the raw `osaurus-pair:` text
   (an older Mac's QR code, or a pasted link) and the https link above, on `osaurus.ai` or
   `www.osaurus.ai`, path `/pair` or `/pair/`, whose fragment percent-decodes to
@@ -163,10 +174,10 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
   `Device.platform` (the Mac compares case-insensitively). The Mac uses it to name the
   device, keep itself awake (**Keep Mac Awake for iPhone**), say "Your iPhone" in notices and in
   the Inbox, and create the attention and management conversations (§4, §5).
-- **Reachability.** When the first iPhone joins and the Mac finds devices only on the same
-  network, the Mac asks once: **Reach this Mac from anywhere?** **Turn On Anywhere** switches
-  Sync to **Anywhere (Beta)** (`SyncReachabilityPrompt`). The Mac never asks again, whatever the
-  answer.
+- **Reachability.** The Mac's **Find Devices** is **Anywhere (Beta)** unless the user picks
+  **Same Network**, so an iPhone reaches it from any network without a question. A Mac that kept
+  Same Network from an earlier build moves to Anywhere once, unless its user answered **Not Now**
+  to the retired "Reach this Mac from anywhere?" prompt.
 - Removing the iPhone on the Mac revokes it like any device. Once revoked, it can't read
   anything new, and the Mac's other devices turn away what it writes. A revoked device keeps the
   account secret, so **Remove Device…** defaults to **Remove and Change Phrase**, which replaces

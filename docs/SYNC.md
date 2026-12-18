@@ -33,7 +33,7 @@ document is for developers changing the integration.
 | `SyncManageDetail` | The manage conversation's models message and one detail message per agent (system prompt, avatar, tools), with blobs. |
 | `SyncRunProgress`, `SyncContextUsage` | `ai.osaurus.run-progress/1` while a synced turn runs, and `ai.osaurus.context-usage/1` after a hosted run. |
 | `SyncPhoneDevices` | Names device platforms; keeps the Mac awake while an iPhone is in the account. |
-| `SyncReachabilityPrompt` | Asks once, when the first iPhone joins, whether to turn on **Anywhere (Beta)**. |
+| `LocalNetworkAccess` | Whether macOS lets Osaurus reach the local network: a Bonjour probe on `_osaurus-permission._tcp` (allowed when it sees any instance, denied on `kDNSServiceErr_PolicyDenied`). `SyncStatusModel.localNetwork` runs it when sync opens and while a page shows sync, and `SyncLocalNetworkCallout` shows **Local Network Access Is Off** (Same Network) or **Devices Connect Through Osaurus Servers** (Anywhere). |
 | `MobileConnectMigration` | Retires the 6-digit iPhone pairing once an iPhone joins over Sync. |
 
 On disk:
@@ -42,10 +42,21 @@ On disk:
 | --- | --- |
 | `~/.osaurus/sync/` | The core's data directory: its database and encrypted attachments. |
 | `~/.osaurus/sync-local/` | Per-session state that never syncs (`SyncLocalSessionState`): the folder bookmark, tool step logs, turn fields over the app-data cap. Also `legacy-import.json`, the importer's ledger; `host-runs.json`, the host runner's; `served-deliveries.json`, the owner turns from other devices this Mac delivered; and `served-promoted.json`, set once served chats from before they synced were promoted. |
-| `~/.osaurus/config/sync.json` | `SyncConfiguration`: `networkEnabled`, `networkMode`, `hostAgentsForOtherDevices`. |
+| `~/.osaurus/config/sync.json` | `SyncConfiguration`: `networkEnabled`, `networkMode`, `networkModeChosen`, `hostAgentsForOtherDevices`. |
 | `~/.osaurus/config/sync-network.json` | The last good server list from `SyncNetworkDirectory`. |
 | `~/.osaurus/file-history/` | File history (`FileChangeJournal`) in its own database (SQLCipher when storage encryption is on). It never syncs: snapshots are of files on this Mac. |
 | Keychain service `OsaurusKeychainServices.sync` | The device key, user secret and database key. Under `OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS` a file store in `~/.osaurus/sync-keys/`; unit tests use an in-memory store. |
+
+**Find Devices default.** `networkMode` defaults to Anywhere (`developmentServers` on disk).
+Same Network relies on mDNS, which macOS's Local Network privacy drops with only a core log
+("error sending mDNS: No route to host"), and an iPhone can't send mDNS at all; Anywhere needs
+no permission and still connects directly on one network when access is allowed.
+`networkModeChosen` records a pick in **Find Devices** or a **Use Anywhere** button.
+`SyncConfigurationStore.load()` brings a file without it forward once
+(`SyncConfigurationStore.migrated`): Same Network moves to Anywhere unless
+`syncAnywherePromptAsked` is set (the retired `SyncReachabilityPrompt` was shown and the user kept
+Same Network), and is written back. A Same Network picked before this build moves too, as it
+can't be told from the old default.
 
 ## What syncs
 
@@ -326,6 +337,16 @@ join a version 2 account, and the Camera opens the app with it. Without a camera
 iPhone's **Enter Link from Mac** takes the raw payload (version 2: the sheet's pairing link;
 version 1: **Adding a Mac?** → **Show Pairing Link**), and on version 2 the typed code works on
 the same network.
+
+**Address hints.** The version 2 link also says where this Mac listens
+(`PhonePairingLink.AddressHints`): `a=<ip:port>` for at most two IPv4 addresses of the core's
+endpoint on `en` interfaces (from `localAddress()`, without VPN, bridge or link-local ones) and
+`r=<relay url>` for its home relay, in the query, before the `#payload`
+(`docs/SYNC_MOBILE_CONTRACT.md` §1). The device that scans it calls `addPeerAddress` first, so
+the dial needn't wait on mDNS or the discovery server; `SyncStatusModel.join(link:)` does the same
+on a Mac. The link is about 210 bytes, a 57-module QR code at M. The sheet's pairing link to
+copy is the same link. The text under the code says to update Osaurus on the iPhone if nothing
+happens on scan: iPhone builds before 1.1 ignore the link.
 
 On version 2 **Add Device** opens `SyncAddDeviceSheet` instead of the version 1 sheet, after the
 owner check, and only on an admin device; a member Mac shows **This Mac Is a Member** and the
@@ -764,7 +785,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
    the agent. Chats the user starts sync; headless chats don't. Pairing covers the user's own
    devices only.
 2. **A device on my network finds my agents automatically?** Only devices paired into the same
-   sync account, through **Same Network** (the default) or **Anywhere (Beta)**. Per-agent Bonjour
+   sync account, through **Anywhere (Beta)** (the default) or **Same Network**. Per-agent Bonjour
    (`_osaurus._tcp`) is gone. The iPhone joins with a Sync pairing code like any device; the
    Mac's `_osaurus-mobile._tcp` advertiser for the 6-digit flow stays up only until an iPhone
    joins Sync.
@@ -819,11 +840,13 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncLoopbackTests` | Two cores paired over loopback: a chat and its live reply reach the other device. |
 | `SyncAppDataFixtureTests` (`mobile-*.json`) | The iPhone's v2 records read against the Mac's own encoders: run options, progress, turn detail, context usage, the image spend card, workspace chats, the directory's features and presence, attention detail and per-iPhone answers, the new manage ops and detail messages. |
 | `SyncMobileProtocolTests` | Sealed secrets, attention answers, management requests, the Default agent in the directory. |
-| `SyncMobileV2Tests` | Per-iPhone namespaces, presence, run options and their gate, progress cadence, turn detail and blobs, the manage ops, attention detail, image settings, workspace agents, the Anywhere prompt. |
+| `SyncMobileV2Tests` | Per-iPhone namespaces, presence, run options and their gate, progress cadence, turn detail and blobs, the manage ops, attention detail, image settings, workspace agents, where a Mac confirmation opens. |
 | `MobileToSyncMigrationTests` | Retiring the 6-digit pairing once an iPhone joins over Sync, and only then. |
 | `PhoneLegacyRouteParityTests` | Every iPhone 1.0(11) route and SSE event answers as on upstream `main` (`PhoneLegacyFixtures/`). |
 | `PhoneLegacyCrossSurfaceTests` | A card answered over HTTP settles the Sync attention item and the reverse. |
-| `SyncNetworkDirectoryTests` | Server list fetch, validation, cache and fallback. |
+| `SyncNetworkDirectoryTests` | Server list fetch, validation, cache and fallback; the Anywhere default and the one-time move of an old `sync.json`. |
+| `SyncLocalNetworkTests` | The Bonjour probe's denial mapping, which Local Network notice shows by Find Devices, the blocked join message. |
+| `PhonePairingLinkTests` | What the QR code shows by offer version, the link forms, address hints (from the core's address, in the link, back to `addPeerAddress`). |
 | `SyncRecoveryTests` | Store issue and Retry, never Reset; a lost key sets the database aside until dismissed. |
 | `SyncWalletLinkTests` | The wallet-derived phrase, BIP39 vectors and core compatibility, one identity across Macs, unlink on rotation and handoff. |
 | `SyncHostedRunTests` | Directory over loopback, the host's run, declines and stop, held approvals, the caller's waiting state, edit and resend. |

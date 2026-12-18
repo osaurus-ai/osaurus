@@ -114,7 +114,6 @@ final class ChatSessionsManager: ObservableObject {
             SyncWorkflowDrafts.shared.start()
             SyncServedChats.shared.start()
             SyncHostedRunMonitor.shared.start()
-            SyncReachabilityPrompt.shared.start()
 
             // Pairing, recovery, rotation or sign-out replaced what's stored.
             NotificationCenter.default.publisher(for: SyncService.didReplaceIdentityNotification)

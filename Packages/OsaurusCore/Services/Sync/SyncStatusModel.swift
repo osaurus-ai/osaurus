@@ -60,6 +60,8 @@ final class SyncStatusModel: ObservableObject {
     @Published private(set) var historyPaused = false
     /// Same Network has found none of the user's other devices for a while.
     @Published private(set) var suggestAnywhere = false
+    /// Whether macOS lets Osaurus reach the local network (`LocalNetworkAccess`).
+    @Published private(set) var localNetwork: LocalNetworkAccess.Status = .unknown
     @Published private(set) var storage: StorageUsage?
     @Published private(set) var recoveryAvailable = false
     /// Databases set aside when the key store lost their key, that no phrase entered here has
@@ -80,9 +82,14 @@ final class SyncStatusModel: ObservableObject {
     /// The link being joined is a version 2 account's (`osaurus-pair:3:`).
     private var joiningByGrant = false
     private var unreachableSince: Date?
+    private var localNetworkCheck: Task<Void, Never>?
+    private var localNetworkCheckedAt: Date?
 
     /// How long Same Network finds nobody before suggesting Anywhere.
     static let anywhereHintDelay: TimeInterval = 30
+    /// While a page shows sync and access isn't known to be allowed, how often to ask again: the
+    /// user may be switching it on in System Settings.
+    static let localNetworkRecheckInterval: TimeInterval = 5
 
     private init() {}
 
@@ -103,7 +110,13 @@ final class SyncStatusModel: ObservableObject {
                 MainActor.assumeIsolated { SyncStatusModel.shared.handle(event) }
             }
         )
+        observers.append(
+            center.addObserver(forName: SyncService.didOpenNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { SyncStatusModel.shared.checkLocalNetwork() }
+            }
+        )
         refresh()
+        checkLocalNetwork()
     }
 
     /// Keeps the connection details current while a view shows them.
@@ -111,12 +124,65 @@ final class SyncStatusModel: ObservableObject {
         watchers += 1
         guard poll == nil else { return }
         refresh()
+        checkLocalNetwork()
         poll = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
-                self?.refresh()
+                guard let self else { return }
+                self.refresh()
+                if self.localNetwork != .allowed,
+                    Date().timeIntervalSince(self.localNetworkCheckedAt ?? .distantPast)
+                        >= Self.localNetworkRecheckInterval
+                {
+                    self.checkLocalNetwork()
+                }
             }
         }
+    }
+
+    /// Asks macOS whether Osaurus may reach the local network, unless a check is under way. Never
+    /// under tests: the probe advertises on the real network.
+    func checkLocalNetwork() {
+        guard localNetworkCheck == nil, !RuntimeEnvironment.isUnderTests, configuration.networkEnabled else { return }
+        localNetworkCheck = Task { [weak self] in
+            let status = await LocalNetworkAccess.check()
+            guard let self else { return }
+            self.localNetworkCheck = nil
+            self.localNetworkCheckedAt = Date()
+            // No answer in time says nothing new: keep what an earlier check found.
+            if status != .unknown { self.localNetwork = status }
+            self.updateAnywhereHint(now: Date())
+        }
+    }
+
+    /// What the pages say about Local Network access.
+    enum LocalNetworkNotice: Equatable {
+        case none
+        /// Same Network can't find anything: macOS blocks it.
+        case sameNetworkBlocked
+        /// Anywhere still syncs, through Osaurus servers rather than directly.
+        case connectingThroughServers
+    }
+
+    nonisolated static func localNetworkNotice(
+        configuration: SyncConfiguration, access: LocalNetworkAccess.Status
+    ) -> LocalNetworkNotice {
+        guard configuration.networkEnabled, access == .denied else { return .none }
+        switch configuration.networkMode {
+        case .localNetworkOnly: return .sameNetworkBlocked
+        case .anywhere: return .connectingThroughServers
+        }
+    }
+
+    var localNetworkNotice: LocalNetworkNotice {
+        Self.localNetworkNotice(configuration: configuration, access: localNetwork)
+    }
+
+    static let localNetworkSettingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!
+
+    func openLocalNetworkSettings() {
+        NSWorkspace.shared.open(Self.localNetworkSettingsURL)
     }
 
     func endWatching() {
@@ -221,7 +287,8 @@ final class SyncStatusModel: ObservableObject {
             now: now
         )
         unreachableSince = hint.unreachableSince
-        suggestAnywhere = hint.suggest
+        // The Local Network notice names the cause and offers Anywhere itself.
+        suggestAnywhere = hint.suggest && localNetworkNotice == .none
     }
 
     /// Same Network with other devices and none connected starts a clock;
@@ -409,6 +476,7 @@ final class SyncStatusModel: ObservableObject {
     func setNetworkMode(_ mode: SyncConfiguration.NetworkMode) {
         var next = SyncConfigurationStore.load()
         next.networkMode = mode
+        next.networkModeChosen = true
         apply(next)
     }
 
@@ -546,7 +614,16 @@ final class SyncStatusModel: ObservableObject {
         pairingExpiry = Task { [weak self] in
             try? await Task.sleep(for: Self.joinTimeout)
             guard !Task.isCancelled, let self, self.pairing == .joining else { return }
-            self.pairing = .failed(Self.unreachableMessage(mode: self.configuration.networkMode))
+            self.pairing = .failed(
+                Self.unreachableMessage(mode: self.configuration.networkMode, access: self.localNetwork))
+        }
+        // Where the other device listens, when its link says: no wait on discovery.
+        if let address = PhonePairingLink.peerAddress(payload: payload, hints: PhonePairingLink.hints(from: link)) {
+            do {
+                try core.addPeerAddress(address: address)
+            } catch {
+                Self.log.error("pairing link hints refused: \(String(describing: error), privacy: .public)")
+            }
         }
         Task {
             do {
@@ -607,8 +684,12 @@ final class SyncStatusModel: ObservableObject {
         return "\(digits.prefix(3)) \(digits.suffix(3))"
     }
 
-    static func unreachableMessage(mode: SyncConfiguration.NetworkMode) -> String {
+    static func unreachableMessage(
+        mode: SyncConfiguration.NetworkMode, access: LocalNetworkAccess.Status = .unknown
+    ) -> String {
         switch mode {
+        case .localNetworkOnly where access == .denied:
+            return L("This Mac couldn't reach the other device: macOS blocks Osaurus from the local network. Turn on Osaurus in System Settings → Privacy & Security → Local Network, or set Find Devices to Anywhere (Beta).")
         case .localNetworkOnly:
             return L("This Mac couldn't reach the other device. Check that it still shows the code and is on the same network, or set Find Devices to Anywhere (Beta) on both.")
         case .anywhere:

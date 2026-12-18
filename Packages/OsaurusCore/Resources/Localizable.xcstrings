@@ -663,6 +663,90 @@
         }
       }
     },
+    "Open Osaurus on your iPhone and scan this code on its pairing screen. If nothing happens, update Osaurus on your iPhone. No app yet? Get the iPhone App first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Osaurus auf deinem iPhone und scanne diesen Code auf dem Kopplungsbildschirm. Passiert nichts, aktualisiere Osaurus auf deinem iPhone. Noch keine App? Wähle zuerst „iPhone-App laden“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone에서 Osaurus를 열고 페어링 화면에서 이 코드를 스캔하세요. 아무 반응이 없으면 iPhone의 Osaurus를 업데이트하세요. 아직 앱이 없나요? 먼저 iPhone 앱 받기를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте Osaurus на iPhone и отсканируйте этот код на экране сопряжения. Ничего не происходит? Обновите Osaurus на iPhone. Приложения ещё нет? Сначала нажмите «Скачать приложение для iPhone»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上打开 Osaurus，在配对界面扫描这个代码。如果没有反应，请更新 iPhone 上的 Osaurus。还没有 App？请先点“获取 iPhone App”。"
+          }
+        }
+      }
+    },
+    "Scan this code with the new device. Or, on the same network, choose %@ on it and type these digits. If nothing happens when it scans, update Osaurus on that device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne diesen Code mit dem neuen Gerät. Oder wähle im selben Netzwerk dort %@ und gib diese Ziffern ein. Passiert beim Scannen nichts, aktualisiere Osaurus auf diesem Gerät."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기로 이 코드를 스캔하세요. 또는 같은 네트워크에서 새 기기의 %@을(를) 선택하고 이 숫자를 입력하세요. 스캔해도 아무 반응이 없으면 그 기기의 Osaurus를 업데이트하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируйте этот код новым устройством. Или в той же сети выберите на нём %@ и введите эти цифры. Если после сканирования ничего не происходит, обновите Osaurus на том устройстве."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用新设备扫描此代码。或者在同一网络中，在新设备上选择 %@ 并输入这些数字。如果扫描后没有反应，请更新该设备上的 Osaurus。"
+          }
+        }
+      }
+    },
+    "This Mac couldn't reach the other device: macOS blocks Osaurus from the local network. Turn on Osaurus in System Settings → Privacy & Security → Local Network, or set Find Devices to Anywhere (Beta)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac konnte das andere Gerät nicht erreichen: macOS sperrt Osaurus für das lokale Netzwerk. Aktiviere Osaurus unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk oder stelle „Find Devices“ auf „Anywhere (Beta)“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac이 다른 기기에 연결할 수 없습니다. macOS가 Osaurus의 로컬 네트워크 접근을 막고 있습니다. 시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Osaurus를 켜거나 Find Devices를 Anywhere (Beta)로 설정하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac не смог связаться с другим устройством: macOS не пускает Osaurus в локальную сеть. Включите Osaurus в разделе «Системные настройки» → «Конфиденциальность и безопасность» → «Локальная сеть» или выберите в Find Devices вариант Anywhere (Beta)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 无法连接另一台设备：macOS 阻止了 Osaurus 访问本地网络。请在“系统设置”→“隐私与安全性”→“本地网络”中打开 Osaurus，或将 Find Devices 设为 Anywhere (Beta)。"
+          }
+        }
+      }
+    },
     "Pack" : {
 
     },
