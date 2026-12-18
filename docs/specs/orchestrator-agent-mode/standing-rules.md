@@ -7,6 +7,14 @@ These rules from @Terence, Dec 17, 2026, govern the unattended run through Stage
 - "Agent-mode evals must run against a throwaway Osaurus config root and inside the sandbox."
 - "If the isolation test fails, stop all work and write down why."
 
+## Corrections (sent 10:50 PM UTC-8)
+
+Two corrections.
+
+1. Your isolation definition is not confirmed. What you described is the router-unchanged check. Keep it, under that name. Isolation means something else: agent-mode evals must run against a throwaway Osaurus config root and inside the sandbox, and must never read or write my real config, files, or apps. Add a test that fails if an eval writes outside the throwaway root. If that test fails, stop all work.
+
+2. Skip the script that builds cases from my logged usage. Do not read my usage logs or send any of my real conversations to a cloud model. Use only cases you write for the dev set. Record this as skipped.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

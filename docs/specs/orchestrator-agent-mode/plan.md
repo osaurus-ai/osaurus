@@ -25,9 +25,10 @@ The verbatim text is in [standing-rules.md](standing-rules.md). This is how the 
 - **Provisional values.** An undecided threshold, margin, or budget takes the spec's illustrative value, for example the 80% high-water and 50% low-water marks. If the spec gives no value, the value is marked provisional with a written basis. The value lives in a config file with `"provisional": true` and a `source` note, never as a literal in code.
 - **Signals.** Every probability reading is `.missing`. The gateway ships only its mechanics: index, discover, describe, invoke, and hot set scaffolding. Nothing heuristic stands in for a signal.
 - **Dev set only.** Every score is labeled "dev set". No held-out case is read or created. The held-out runner mode is built, but it's tested only against a synthetic temp directory inside unit tests.
-- **Isolation.** Agent-mode evals run against a throwaway Osaurus config root and inside the sandbox. The isolation test below enforces this.
+- **Isolation.** Agent-mode evals run against a throwaway Osaurus config root and inside the sandbox. They never read or write the user's real config, files, or apps. The isolation section below enforces this, and its write-outside-root test is a stop condition.
+- **No real usage data.** The user's usage logs are never read, and no real conversation is ever sent to a cloud model. The dev set contains only cases written by the coding agent. The script that builds cases from logged usage is skipped, and that skip is recorded.
 - **Stop conditions.**
-  - The isolation test fails: stop all work and write down why.
+  - The isolation test, or its write-outside-root test, fails: stop all work and write down why.
   - Router-mode results for `Orchestrator`, `AgentLoop`, or `AgentLoopFrontier` change: stop and report.
   - `NEARAI_API_KEY` is missing: skip the cloud lane.
   - The cloud spend cap is reached: stop cloud runs and continue locally.
@@ -46,25 +47,41 @@ The verbatim text is in [standing-rules.md](standing-rules.md). This is how the 
 
   `reports/summary.md` lists, in order, what the user must decide or supply before any gate can count.
 
-### Isolation test
+### Isolation
 
-This test enforces the standing rule: "Agent-mode evals must run against a throwaway Osaurus config root and inside the sandbox." It's written in Stage 0, before any agent-mode eval runs. Every agent-mode eval run starts with it as a preflight and ends with it as a postflight. It also runs as a unit test at the end of every stage. If it fails, all work stops and the reason is written to the current stage report.
+Rule: agent-mode evals run against a throwaway Osaurus config root and inside the sandbox, and they never read or write the user's real config, files, or apps. The isolation code is written in Stage 0, before any agent-mode eval runs. Every agent-mode eval run is wrapped in it, and the write-outside-root test also runs at the end of every stage. If the write-outside-root test fails, all work stops and the reason goes into the current stage report.
 
-Here's how eval isolation works today. `EvalBootstrap` (`Packages/OsaurusEvals/Sources/OsaurusEvalsKit/EvalBootstrap.swift`, around lines 144-270) sets `OsaurusPaths.overrideRoot` to a throwaway `osaurus-evals-<uuid>` directory under `$TMPDIR`. It copies a few real config files into that directory, including `chat.json` and `sandbox.json`. It also symlinks the real `Tools/`, `cache/`, and sandbox `container/` directories, and the models store is isolated separately. The test builds on this setup.
+Today's eval isolation isn't enough for this rule. `EvalBootstrap` (`Packages/OsaurusEvals/Sources/OsaurusEvalsKit/EvalBootstrap.swift`, around lines 144-410) does create a throwaway `osaurus-evals-<uuid>` root. But `seedHostSnapshots` then reads the real root: it copies real config files into the throwaway root (`chat.json`, `sandbox.json`, and others) and symlinks the real `Tools/`, `cache/`, and sandbox `container/` directories. So agent-mode evals need a stricter mode.
 
-1. **Throwaway root (preflight).** An agent-mode eval refuses to start unless all of these hold:
-   - `OsaurusPaths.root()` resolves to an `osaurus-evals-*` directory under `$TMPDIR`, or to an explicit `OSAURUS_TEST_ROOT`
-   - that root is not `~/.osaurus` and not any registered Instance root
-   - Keychain access is disabled with `OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1`
-2. **Inside the sandbox.**
-   - In an agent-mode eval, the Orchestrator's direct work goes through the `sandbox_*` tools only.
-   - The resolved schema contains no host folder tools (`file_*`, `shell_run`), and there's no host working folder.
-   - Each case asserts this from the resolved schema, and the transcript shows no host-path tool executions.
-   - If the host sandbox isn't set up (`sandbox.json` lacks `setupComplete`), agent-mode evals don't run. That is a skip that needs the user's setup, not an isolation failure.
-3. **Real data untouched (postflight).** A fingerprint of the real `~/.osaurus` is identical before and after the run. The fingerprint covers paths, sizes, and SHA-256 hashes of `config/`, `agents/`, the memory database, and the session stores. It excludes the symlinked `container/` VM state and `cache/`. A Keychain-free run is checked by the existing `TestProcessIsolation` guards.
-4. **Writes stay in the root.** Every file an agent-mode case writes lands under the throwaway root or the sandbox workspace. This is checked by diffing the fingerprint and the root's contents.
+1. **Unseeded throwaway root.**
+   - Agent-mode evals use a new strict bootstrap. It creates the throwaway root and skips `seedHostSnapshots` entirely. There are no copies of real config files and no symlinks into `~/.osaurus`.
+   - Every setting a case needs (chat model, sandbox, agent config) is written fresh into the root from the case's fixtures.
+   - The run refuses to start if `OsaurusPaths.root()` is `~/.osaurus` or any Instance root. It also refuses if `OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1` isn't set.
+2. **Inside the sandbox: the eval process.**
+   - The agent-mode eval process runs under a macOS sandbox profile (`sandbox-exec`).
+   - The profile denies all file writes except to the throwaway root. It denies reads of `~/.osaurus`, Instance roots, and the user's home content, such as Documents, Desktop, Downloads, and the Mail and Messages data. It also denies sending Apple events to other apps.
+   - Reads are allowed only for system frameworks, the built eval binary, and the model weights directory (see 5).
+   - Reports and transcripts are written inside the root. The parent shell copies them out to `build/agent-mode-evals/` after the sandboxed process exits.
+3. **Inside the sandbox: the Orchestrator's work.**
+   - Direct work goes through the Osaurus sandbox VM tools only. The VM container is provisioned fresh inside the throwaway root, never from the real `container/`.
+   - The resolved schema has no host folder tools (`file_*`, `shell_run`), no host working folder, and no Apple app, browser, or computer-use tools.
+   - Each case asserts this from the resolved schema.
+   - If a fresh container can't be provisioned inside the root, sandbox-dependent cases are skipped and recorded. They don't fall back to the real container.
+4. **Write-outside-root test (stop condition).** A test fails if any eval writes outside the throwaway root.
+   - **Guard proof.** A canary case deliberately attempts a write outside the root. The test asserts the write is denied, the denial is detected, and the run reports a failure. This shows the guard actually fires.
+   - **Per run.** Every agent-mode eval run is checked for two things. First, the sandbox denial log shows zero write denials for the eval process. Second, a before-and-after fingerprint shows nothing changed in the watched set:
+     - `~/.osaurus`
+     - Instance roots
+     - `~/Library/Preferences/*osaurus*`
+     - `~/Library/Application Support/*osaurus*`
+     - `~/Library/Containers/*osaurus*`
+     - the eval binary's own defaults domain
 
-### Router no-regression check (separate from the isolation test)
+     The fingerprint matters because UserDefaults writes go through `cfprefsd`, which runs outside the process sandbox.
+   - Any denial or any fingerprint difference fails the test, and all work stops.
+5. **Model weights.** The local lane has to read model weights. They are read-only and reached only through `OSU_MODELS_DIR`. Whether reading downloaded weights counts as "my real files" is the first question for the user. If the answer is no, the local lane is blocked.
+
+### Router-unchanged check (separate from isolation)
 
 This check enforces the stop condition "If the existing Orchestrator, AgentLoop, or AgentLoopFrontier results change in router mode, stop and report."
 
@@ -76,6 +93,8 @@ This check enforces the stop condition "If the existing Orchestrator, AgentLoop,
    Golden files are captured on `origin/main` before any source change.
 2. **Toggle check.** Switching to `.agent` and back to `.router` leaves router output identical to step 1.
 3. **Suite results.** `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier` are run at the end of each stage and compared to the `origin/main` reference.
+   - The reference and every later run both use the strict, unseeded bootstrap, so this check never reads the user's real config either.
+   - Cases that skip under strict isolation are listed. Because they skip on both sides, the comparison stays like-for-like.
 
 ## Starting point (what the code does today)
 
@@ -108,13 +127,19 @@ flowchart LR
 5. **Memory episodes.** Memory writes one episode per session flush (`MemoryService.swift`, lines 755-830). The spec wants one per fold, which Stage 3 handles.
 6. **Feature flag.** The app has no product feature-flag framework. The flag becomes a stored mode field.
 7. **Provenance.** The spec assumes every object records its creator, creation date, the thread that created it, and the reason for each change. `osaurus_config` has history and revert, but those fields haven't been checked. Stage 2 checks them under spec decision 16.
+8. **Eval seeding reads real config.** `EvalBootstrap.seedHostSnapshots` copies real config files and symlinks the real `Tools/`, `cache/`, and `container/` directories into every eval root. Agent-mode evals and the router-unchanged runs use a new strict bootstrap that skips seeding. The existing default stays as it is for every other suite.
 
 ## Conflicts with the spec (recorded, the spec is not edited)
 
 1. **The Stage 0 gate can't be met in this run.** The spec's Stage 0 builds the held-out set, and its gate requires the held-out runner. The standing rules forbid reading or creating held-out cases, and the standing rules win. So the runner mode is built, but its gate is recorded as not evaluated.
 2. **Stage 0 instrumentation.** The spec says Stage 0 exposes model probabilities to the harness. The fields and the interface exist, but every value is `.missing` until the vmlx-swift hook ships.
 3. **Stages don't wait for gates.** The spec says a stage starts only after the previous one passes. The standing rules say build forward and record results. Every result from Stage 1 on is therefore provisional, because its predecessor's gate was not met.
-4. **Case sources.** The spec wants cases drawn from real logged usage on the developer's machine. That needs the user's real data, so it's skipped and recorded. Dev cases come only from a model other than the one under test, and no hand-review sample can be recorded until the user does one.
+4. **Case sources.** The spec wants cases drawn from real logged usage on the developer's machine. The user ruled that out:
+   - The script is skipped and recorded as skipped.
+   - The usage logs are not read.
+   - No real conversation goes to a cloud model.
+
+   The dev set contains only cases written by the coding agent. That model may also be the one under test, which the spec's "a model other than the one under test" rule doesn't allow, so every report notes it. The spec's hand-review sample is left for the user.
 5. **Cloud lane.** The spec requires confirming the model and its price before the first run. If `NEARAI_API_KEY` is present, the run looks up the published model and price. If either can't be confirmed from a public source, the cloud lane is skipped as a needed decision.
 6. **Constrained arguments in Stage 1.** These need vmlx-swift Part 3. Until it lands, the gateway validates arguments against the capability's contract after generation and returns a typed error. That validation measures argument errors. It isn't constrained decoding, and it isn't reported as such.
 7. **Host unpacking in Stage 3.** The spec's first decision provider uses the existing embedding recall plus probability signals. The signals are missing, so it uses embedding recall alone, with its threshold kept as a provisional config value. No lexical rule is used.
@@ -125,8 +150,12 @@ flowchart LR
 
 ### 0.0 Before any source change
 
-- Capture the router no-regression golden files on `origin/main`.
-- Write the isolation test (preflight, sandbox-only schema, real-root fingerprint), and confirm that it passes and that its refusal paths fire.
+- Build the isolation pieces first:
+  - the strict unseeded bootstrap
+  - the `sandbox-exec` profile and wrapper
+  - the fingerprint
+  - the write-outside-root test, including the canary that proves the guard fires
+- Capture the router-unchanged golden files on `origin/main`.
 - Run `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier` on the local model as the router reference. Record the commit, vmlx pin, model bundle, scores, and denominators.
 
 ### 0.1 Mode flag (no UI)
@@ -142,8 +171,8 @@ This variant is both the second baseline and the starting point for Stage 1.
 - **Tools.** For `Agent.defaultId` in agent mode, `resolveTools` returns the custom-agent tool set, `osaurus_inspect`, `osaurus_help`, `osaurus_config`, `osaurus_import`, the custom-agent `delegate` branch of `run_workflow`, and `clarify`. It leaves out `status`, the handoff tools, and `capabilities_load`.
 - **Prompt.** A new `OrchestratorAgentPromptBuilder` orders the prompt: identity and voice (under 100 tokens), then persona, then rules. It has no Team section, and it's memoized.
 - **Context.** `usesOrchestratorContextPolicy` returns false in agent mode, so custom-agent compaction applies until Stage 3. No session-state block is attached.
-- **Router.** The router code path doesn't change. The router no-regression check guards it.
-- **Eval placement.** In agent-mode evals, direct work uses the sandbox tools and no host working folder, as the isolation test requires.
+- **Router.** The router code path doesn't change. The router-unchanged check guards it.
+- **Eval placement.** In agent-mode evals, direct work uses the sandbox VM tools only. There's no host working folder and no Apple app, browser, or computer-use tools, as the isolation section requires.
 
 ### 0.3 Signal interface, mirroring vmlx-swift Parts 1 and 2
 
@@ -181,6 +210,7 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
 
 ### 0.5 Cases and catalogs (dev set only)
 
+- **Source.** Every case is written by the coding agent. The usage-log script is skipped and recorded as skipped, and no real conversation is read or sent anywhere.
 - **Suite.** `Packages/OsaurusEvals/Suites/OrchestratorAgent/` uses `domain: "orchestrator_agent"`. Each case has:
   - a conversation
   - a `catalog` reference
@@ -229,10 +259,10 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
 
 ## Inputs still needed
 
-- Whether "inside the sandbox" should also cover router-mode baseline runs. As written, it applies only to agent-mode evals, and the router baseline uses the existing eval isolation.
-- A host with the Osaurus sandbox set up. Agent-mode evals are skipped without it.
+- Whether the local lane may read downloaded model weights, read-only, through `OSU_MODELS_DIR`. If not, the local lane is blocked.
+- A sandbox VM that can be provisioned fresh inside the throwaway root. Sandbox-dependent cases are skipped if it can't be.
 - The vmlx-swift hook pin (Parts 1 and 2 first).
 - Spec open decisions 2 (the 27B line), 3 (budgets), and 8 (cloud signals).
 - A held-out set built by someone other than the coding agent, stored outside the repository.
-- Logged usage for dev cases, or permission to read it.
+- A hand-review of a sample of the dev cases.
 - The cloud model and its price.
