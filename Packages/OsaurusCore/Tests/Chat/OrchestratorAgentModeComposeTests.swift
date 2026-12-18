@@ -66,6 +66,29 @@ struct OrchestratorAgentModeComposeTests {
     }
 
     @Test
+    func stubCatalogToolsAreNativeInAgentModeOnly() async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            await SubagentStoreTestLock.shared.acquire()
+            defer { SubagentStoreTestLock.shared.release() }
+            let schema: JSONValue = .object([
+                "type": .string("object"),
+                "properties": .object(["city": .object(["type": .string("string")])]),
+                "required": .array([.string("city")]),
+            ])
+            let specs = ["eval_stub_weather", "eval_stub_zip"].map {
+                EvalStubTools.Spec(name: $0, description: "Stub \($0).", parameters: schema)
+            }
+            let installed = EvalStubTools.install(specs)
+            defer { EvalStubTools.uninstall(installed) }
+            #expect(installed == specs.map(\.name))
+            let agent = Set(await compose(model: "anthropic/claude-x", mode: .agent).tools.map(\.function.name))
+            let router = Set(await compose(model: "anthropic/claude-x", mode: .router).tools.map(\.function.name))
+            #expect(agent.isSuperset(of: installed), "got \(agent.sorted())")
+            #expect(router.isDisjoint(with: installed), "got \(router.sorted())")
+        }
+    }
+
+    @Test
     func agentModePromptPutsIdentityFirstAndHasNoRouterText() async throws {
         try await SandboxTestLock.runWithStoragePaths {
             await SubagentStoreTestLock.shared.acquire()

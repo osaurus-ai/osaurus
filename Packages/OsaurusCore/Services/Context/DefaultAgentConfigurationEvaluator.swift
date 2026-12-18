@@ -118,6 +118,26 @@ public enum DefaultAgentConfigurationEvaluator {
         return transcripts
     }
 
+    /// Run one Orchestrator turn for `query` after scripted earlier turns
+    /// (`user` and `assistant` text), as if they had been sent before.
+    public static func run(
+        query: String,
+        priorTurns: [(role: String, content: String)],
+        maxIterations: Int,
+        model: String? = nil
+    ) async -> CapabilityClaimsTranscript {
+        ConfigurationDomainBootstrap.registerBuiltIns()
+        return await CapabilityClaimsEvaluator.run(
+            query: query,
+            agentId: Agent.defaultId,
+            maxIterations: maxIterations,
+            model: model,
+            toolExecutionTimeout: toolExecutionTimeout,
+            autoApproveToolPrompts: true,
+            conversation: priorTurns.isEmpty ? nil : OrchestratorEvalConversation(priorTurns: priorTurns)
+        )
+    }
+
     /// Grade `finalText` against each rubric `condition` with a single
     /// LLM-judge call. Delegates to the hardened capability-claims judge
     /// (tolerant verdict parsing, index-aligned, never silently passes on

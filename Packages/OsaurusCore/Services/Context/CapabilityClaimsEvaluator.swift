@@ -227,6 +227,44 @@ public final class OrchestratorEvalConversation {
     var priorMessages: [ChatMessage] = []
 
     public init() {}
+
+    /// Starts the conversation from scripted earlier turns (`user` and
+    /// `assistant` text), as if they had been sent before.
+    public init(priorTurns: [(role: String, content: String)]) {
+        priorMessages = priorTurns.map { ChatMessage(role: $0.role, content: $0.content) }
+    }
+}
+
+/// One model request of an evaluator run, reported as it completes.
+public struct EvaluatorStepRecord: Sendable {
+    /// The request rendered one JSON line per part: the tool schema, then
+    /// each input message. A request that only appends messages starts
+    /// with the previous request's bytes.
+    public let renderedRequest: Data
+    /// Runtime prompt-token count; nil when the engine reported none.
+    public let promptTokens: Int?
+    /// Prompt tokens served from the prefix cache; nil when not reported.
+    public let cachedTokens: Int?
+    public let completionTokens: Int?
+    public let latencyMs: Double
+    public let toolCalls: [String]
+
+    static func render(_ request: ResponsesInferenceRequest) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var data = (try? encoder.encode(request.tools ?? [])) ?? Data()
+        for message in request.input {
+            data.append(0x0A)
+            data.append((try? encoder.encode(message)) ?? Data())
+        }
+        return data
+    }
+}
+
+public enum EvaluatorStepObserver {
+    /// Called after every model request of a `CapabilityClaimsEvaluator`
+    /// run bound under it. Observing changes nothing about the run.
+    @TaskLocal public static var current: (@Sendable (EvaluatorStepRecord) -> Void)?
 }
 
 // MARK: - Evaluator
@@ -236,6 +274,20 @@ public final class OrchestratorEvalConversation {
 /// agent lookups it drives are all main-actor-isolated.
 @MainActor
 public enum CapabilityClaimsEvaluator {
+
+    private static func reportStep(
+        _ request: ResponsesInferenceRequest, _ response: ResponsesGenerationResult, started: Date
+    ) {
+        guard let observer = EvaluatorStepObserver.current else { return }
+        observer(
+            EvaluatorStepRecord(
+                renderedRequest: EvaluatorStepRecord.render(request),
+                promptTokens: response.completion.inputTokenCount ?? response.inputTokenCount,
+                cachedTokens: response.completion.cachedInputTokenCount,
+                completionTokens: response.completion.tokenCount,
+                latencyMs: Date().timeIntervalSince(started) * 1000,
+                toolCalls: response.completion.functionCalls.map(\.name)))
+    }
 
     /// Run the multi-turn agent loop for `query` against the live
     /// registry/agent state and return the transcript. The loop mirrors
@@ -519,12 +571,14 @@ public enum CapabilityClaimsEvaluator {
                     peakContextTokens = max(peakContextTokens, stepInputTokens)
                     modelStepCount += 1
                     let response: ResponsesGenerationResult
+                    let stepStarted = Date()
                     do {
                         response = try await ResponsesEvaluationStep.collect(engine: engine, request: request)
                     } catch {
                         completionUsageComplete = false
                         throw error
                     }
+                    Self.reportStep(request, response, started: stepStarted)
                     if let count = response.completion.tokenCount {
                         completionTokensTotal += count
                         if count > 0, let rate = response.completion.tokensPerSecond, rate > 0 {
@@ -721,7 +775,9 @@ public enum CapabilityClaimsEvaluator {
                     // cancelled or failed wrap-up stays an error with the real
                     // visible output retained; it is not a successful answer.
                     do {
+                        let stepStarted = Date()
                         let response = try await ResponsesEvaluationStep.collect(engine: engine, request: wrapUpRequest)
+                        Self.reportStep(wrapUpRequest, response, started: stepStarted)
                         if let count = response.completion.tokenCount {
                             completionTokensTotal += count
                             if count > 0, let rate = response.completion.tokensPerSecond, rate > 0 {
@@ -739,9 +795,9 @@ public enum CapabilityClaimsEvaluator {
                 }
                 // Production parity (`ChatSession.finishOrchestratorTurn`).
                 var committed =
-                    isOrchestrator
+                    isRouterOrchestrator
                     ? SessionStateRegistry.shared.finishTurn(sessionId: runSessionId, inFlight: []) : .empty
-                if isOrchestrator,
+                if isRouterOrchestrator,
                     SessionStateExtraction.applies(interrupted: Task.isCancelled, lastStepEndedOn: lastTurnEnding)
                 {
                     var lines = [SessionStateExtraction.Line(speaker: "User", text: query)]
