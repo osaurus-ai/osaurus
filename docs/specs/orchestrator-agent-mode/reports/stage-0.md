@@ -1,6 +1,53 @@
-# Stage 0 report: STOPPED a third time, the write-outside-root check failed during the local smoke pass
+# Stage 0 report: STOPPED a fourth time, the write-outside-root check failed during the local smoke pass
 
 **Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
+
+## Fourth stop (Dec 18, 15:45 PST): my own side build left eval-named lock files in the per-user temp folder
+
+The local smoke pass ran again on the same pin, after the user quit the Osaurus app. It used `scripts/agent-mode/smoke.sh local build/agent-mode/smoke-pin-local-2`, one isolated process for all suites, with `OsaurusAI/Qwen3.8-27B-JANGH2`. The evals binary was the one built before this session's Stage 0.2 changes. The run went from 14:14:37 (before-fingerprint) to 15:45:24 (check). The wrapper exited 90, and the strict `eval-named-paths` group flagged four created entries:
+
+- `$DARWIN_USER_TEMP_DIR/_private_tmp_osaurus-evals-test-build.lock`, 14:55:36
+- `$DARWIN_USER_TEMP_DIR/_private_tmp_osaurus-evals-test-build_Package.resolved.lock`, 14:55:36
+- `$DARWIN_USER_TEMP_DIR/_private_tmp_osaurus-evals-test-build_workspace-state.json.lock`, 14:55:39
+- `$DARWIN_USER_TEMP_DIR/_tmp_osaurus-evals-test-build_Package.resolved.lock`, 14:55:36
+
+Evidence: `build/agent-mode/smoke-pin-local-2/local/ISOLATION-FAILURE.json` (sha256 `c2fad3a5…ee41`) and `summary.json` (`bac02347…b268`).
+
+**Cause: my side work, not the eval.** At 14:55, while the smoke ran, I started an OsaurusEvals test build with `--scratch-path /tmp/osaurus-evals-test-build`. SwiftPM keeps its lock files in the per-user temp folder, named after the scratch path, so they carry the `osaurus-evals` marker. I killed that build within a minute and removed `/tmp/osaurus-evals-test-build`, but I missed these zero-byte lock files. Side builds have used `build/evals-test-scratch` since 14:57, and that path's lock files (`_Users_tpae_dev_osaurus-3_build_evals-test-scratch*.lock`, 14:57:37) carry no marker and weren't flagged. The eval itself can't write to the per-user temp folder under the sandbox (plan isolation item 7). The plan's earlier note, which said that build didn't touch the smoke's result, was wrong; I corrected it.
+
+The check was not relaxed. The four lock files are still in place, untouched, as evidence. The next run's before-fingerprint will include them, so they can't fail a later run.
+
+**Also seen in this run.**
+
+- The check recorded `app_running: true` with no Osaurus app running. `app-watch.log` is empty. The wrapper's start-time test (`pgrep -x osaurus`) matched two `/opt/homebrew/bin/osaurus mcp` CLI processes running since Dec 17, not the app. That flag only labels the report. It didn't cause the failure or relax any group.
+- `Architect` `chrome-tabs-declares-app` hit the 1,800-second watchdog again. The watchdog ends the whole process, so the 40 suites after `Architect` never ran, the same as the third stop. A single-process local smoke can't get past this case.
+
+| Suite | Case | Outcome |
+| --- | --- | --- |
+| AgentChannels | external-mcp-denial | passed |
+| AgentCreation | describe-and-draft | passed |
+| AgentDB | aggregate-join | passed |
+| AgentLoop | answer-direct-no-complete | passed |
+| AgentLoopFrontier | agent-db-workflow | passed |
+| AgentLoopRAMAdmission | ram-admission-sequential-children | passed |
+| AgentLoopRAMControls | ram-control-coexistence-on-same-model | passed |
+| Architect | chrome-tabs-declares-app | errored (watchdog, 1,800 s) |
+| 40 other suites | | not run |
+
+That's 7 passed, 1 errored, and 41 not run, out of 49 (suite, domain) pairs, on the dev set.
+
+**Built during this run** (committed locally on `agent-mode/stage-0`; side builds used `build/evals-test-scratch`):
+
+| Commit | What |
+| --- | --- |
+| c8bd44e78 | 0.2 native-all variant: custom-agent tools plus the configure tools and `clarify`, no capabilities gateway; dynamic tools native from turn 1; `isRouterOrchestrator` checks. Router goldens pass. |
+| f8da79e93 | `orchestratorMode` case fixture, applied and restored per case. |
+| b9938e410 | 0.4 `EvalTurnTelemetry`, request chain hashing, probe-matched cache-share comparison. |
+| a65bab26d | Core eval hooks: `EvalStubTools`, `EvaluatorStepObserver`, `DefaultAgentConfigurationEvaluator.run(query:priorTurns:…)`. |
+| b1f961f1f | 0.6 `osaurus-evals arm-run` (router and native-all arms), `arm_report.py` scorer, ledger support for arm rows. |
+| b6b437fef | Held-out `arm-run --heldout`: reads `OSAURUS_EVALS_HELDOUT_DIR`, writes aggregate counts only. Tested on a synthetic temp folder. |
+
+Tests: `OrchestratorAgentModeComposeTests` 10 of 10 with the router goldens. `AgentModeArmsTests`, `EvalTurnTelemetryTests`, and `OrchestratorModeFixtureTests` 13 of 13. Not yet built: the Makefile lanes. The cloud smoke on this pin has not run.
 
 ## Third stop (Dec 18, 13:47 PST): the real Osaurus instance's data changed during the local smoke
 
