@@ -5,7 +5,7 @@ Records path, type, size, and modification time (never file contents) for
 every place an eval could write outside its throwaway run directory, then
 compares two snapshots.
 
-    isolation_fingerprint.py snapshot OUT.json --run-root R
+    isolation_fingerprint.py snapshot OUT.json --run-root R [--models-dir M]
     isolation_fingerprint.py compare BEFORE.json AFTER.json --app-running 0|1
 
 `compare` exits 1 when the test fails. A change under ~/.osaurus fails the
@@ -24,9 +24,9 @@ HOME = pwd.getpwuid(os.getuid()).pw_dir
 EVAL_NAME_MARKERS = ("osaurus-evals", "osaurus-agent-mode", "agent-mode-isolation")
 
 
-def user_temp_dir():
+def darwin_user_dir(name):
     try:
-        out = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True, check=True)
+        out = subprocess.run(["getconf", name], capture_output=True, text=True, check=True)
         return out.stdout.strip().rstrip("/")
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -55,8 +55,12 @@ def walk(root, exclude_top=()):
     return out
 
 
-def named_entries(directory, run_root):
-    """Top-level entries of `directory` whose name marks them as eval output."""
+def named_entries(directory, run_root, depth=1):
+    """Entries of `directory`, down to `depth` levels, whose name marks them
+    as eval output. System services name per-client folders after the
+    client process (`com.apple.WebKit.GPU+osaurus-evals-…`,
+    `com.apple.metal/osaurus-evals`), so the search goes one level deeper in
+    the per-user temp and cache folders."""
     out = {}
     try:
         names = os.listdir(directory)
@@ -68,27 +72,40 @@ def named_entries(directory, run_root):
             continue
         if any(marker in name for marker in EVAL_NAME_MARKERS):
             out.update(walk(path))
+        elif depth > 1 and os.path.isdir(path) and not os.path.islink(path):
+            out.update(named_entries(path, run_root, depth - 1))
     return out
 
 
-def snapshot(run_root):
+def snapshot(run_root, models_dir=None):
+    library = os.path.join(HOME, "Library")
     groups = {}
     groups["osaurus-root"] = walk(os.path.join(HOME, ".osaurus"), exclude_top=("container",))
     groups["instance-roots"] = {}
     for name in (".osaurus-instances", ".osaurus-spaces"):
         groups["instance-roots"].update(walk(os.path.join(HOME, name)))
+    groups["library-webkit"] = walk(os.path.join(library, "WebKit"))
+    groups["library-httpstorages"] = walk(os.path.join(library, "HTTPStorages"))
+    if models_dir:
+        groups["models-dir"] = walk(os.path.realpath(models_dir))
     eval_paths = {}
-    for directory in (
-        os.path.join(HOME, "Library", "Preferences"),
-        os.path.join(HOME, "Library", "Application Support"),
-        os.path.join(HOME, "Library", "Caches"),
-        HOME,
-        "/private/tmp",
+    for name in (
+        "Preferences",
+        "Application Support",
+        "Caches",
+        "Containers",
+        "Group Containers",
+        "Saved Application State",
+        "Cookies",
+        "Logs",
     ):
+        eval_paths.update(named_entries(os.path.join(library, name), run_root))
+    for directory in (HOME, "/private/tmp"):
         eval_paths.update(named_entries(directory, run_root))
-    temp = user_temp_dir()
-    if temp:
-        eval_paths.update(named_entries(temp, run_root))
+    for name in ("DARWIN_USER_TEMP_DIR", "DARWIN_USER_CACHE_DIR"):
+        directory = darwin_user_dir(name)
+        if directory:
+            eval_paths.update(named_entries(directory, run_root, depth=2))
     groups["eval-named-paths"] = eval_paths
     return groups
 
@@ -103,10 +120,13 @@ def diff(before, after):
 def main(argv):
     if len(argv) >= 3 and argv[1] == "snapshot":
         run_root = None
+        models_dir = None
         if "--run-root" in argv:
             run_root = argv[argv.index("--run-root") + 1]
+        if "--models-dir" in argv:
+            models_dir = argv[argv.index("--models-dir") + 1]
         with open(argv[2], "w") as fh:
-            json.dump(snapshot(run_root), fh)
+            json.dump(snapshot(run_root, models_dir), fh)
         return 0
     if len(argv) >= 4 and argv[1] == "compare":
         app_running = "--app-running" in argv and argv[argv.index("--app-running") + 1] == "1"

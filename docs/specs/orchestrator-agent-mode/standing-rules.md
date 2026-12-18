@@ -15,6 +15,20 @@ Two corrections.
 
 2. Skip the script that builds cases from my logged usage. Do not read my usage logs or send any of my real conversations to a cloud model. Use only cases you write for the dev set. Record this as skipped.
 
+## Answers after the Stage 0 stop (sent Dec 18, 6:28 AM UTC-8)
+
+Good stop. Answers:
+
+1. Skip cases that need WebKit, computer use, or Apple apps under strict isolation. Tag them, exclude them in the runner, and report them as skipped with the denominator. Do not edit or delete the cases. Do not relax the write-outside-root check. A separate macOS user or VM comes later, before hostile-input stress.
+2. Yes, delete the four leftover WebKit temp folders with the scoped command you gave.
+3. Yes, the local lane may read my downloaded models read-only. Prove it with a write attempt that is refused. Build the app once.
+4. Keep Qwen 3.8 27B and the $10 cap. Tell me when spend passes $7.
+
+Also:
+5. Add ~/Library/WebKit and ~/Library/HTTPStorages to the watched set.
+6. Before any long run, do a smoke pass: one case from every suite and category under the isolation check. Show me the result before continuing.
+7. Then resume Stage 0 from 0.1 under the same standing rules.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

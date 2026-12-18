@@ -62,7 +62,7 @@ mkdir -p "${run_root}/tmp" "${run_root}/out" "${run_root}/preboot-root"
 app_running=0
 if pgrep -x osaurus >/dev/null 2>&1; then app_running=1; fi
 
-python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-before.json" --run-root "${run_root}"
+python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-before.json" --run-root "${run_root}" --models-dir "${models_dir}"
 
 eval_args=()
 for arg in "$@"; do eval_args+=("${arg//@RUN@/${run_root}}"); done
@@ -79,6 +79,7 @@ env_args=(
   "OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1"
   "OSU_MODELS_DIR=${models_dir}"
   "OSAURUS_HOST_VERSION=${host_version}"
+  "OSAURUS_EVALS_STRICT_EXCLUSIONS=${EVALS_PKG}/Config/strict-isolation-exclusions.json"
 )
 for passthrough in OSAURUS_EVAL_PROVIDER_TIMEOUT JUDGE_MODEL AGENT_MODE_SPEND_LEDGER; do
   if [[ -n "${!passthrough:-}" ]]; then env_args+=("${passthrough}=${!passthrough}"); fi
@@ -105,7 +106,7 @@ sandbox-exec -f "${PROFILE}" \
 eval_status=$?
 set -e
 
-python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-after.json" --run-root "${run_root}"
+python3 "${FINGERPRINT}" snapshot "${run_root}/fingerprint-after.json" --run-root "${run_root}" --models-dir "${models_dir}"
 set +e
 python3 "${FINGERPRINT}" compare "${run_root}/fingerprint-before.json" "${run_root}/fingerprint-after.json" \
   --app-running "${app_running}" > "${out_dir}/isolation-check.json"

@@ -132,13 +132,17 @@ public enum EvalStrictIsolation {
 
     /// Refuse to continue a strict run whose isolation does not hold.
     public static func enforceOrExit() {
-        let failures = preflightFailures(
-            environment: ProcessInfo.processInfo.environment,
+        let environment = ProcessInfo.processInfo.environment
+        var failures = preflightFailures(
+            environment: environment,
             temporaryDirectory: temporaryDirectory,
             home: realHomeDirectory,
             isSandboxed: processIsSandboxed(),
             fileExists: { FileManager.default.fileExists(atPath: $0) }
         )
+        if let failure = EvalStrictIsolationExclusions.loadFailure(environment: environment) {
+            failures.append(failure)
+        }
         guard !failures.isEmpty else { return }
         var message = "[evals] strict isolation refused to start:\n"
         for failure in failures { message += "  - \(failure)\n" }

@@ -1,7 +1,11 @@
 {
   "_comment": "Orchestrator agent mode run configuration. Every value marked provisional is a placeholder chosen during the unattended run; none has been decided by the owner. See docs/specs/orchestrator-agent-mode/plan.md.",
   "cloud": {
-    "model": { "value": "nearai/Qwen/Qwen3.8-27B", "provisional": true, "note": "Spec names 'currently a 31B'; NEAR AI lists no 31B model. Same base as the local Qwen3.8-27B-JANGH2 bundle." },
+    "model": {
+      "value": "nearai/Qwen/Qwen3.8-27B",
+      "provisional": false,
+      "note": "Confirmed by the owner on 2026-12-18. The spec names 'currently a 31B'; NEAR AI lists no 31B model."
+    },
     "priceUSDPerMillionTokens": {
       "input": 0.04,
       "cacheRead": 0.018,
@@ -9,19 +13,40 @@
       "source": "https://cloud-api.near.ai/v1/model/list (Qwen/Qwen3.8-27B)",
       "retrieved": "2026-12-17"
     },
-    "spendCapUSD": { "value": 10.0, "provisional": true, "note": "Spec requires a cap per cloud run but gives no value. Applies to the whole unattended run." },
+    "spendCapUSD": {
+      "value": 10.0,
+      "provisional": false,
+      "note": "Confirmed by the owner on 2026-12-18. Applies to the whole run."
+    },
     "unmeteredCaseChargeTokens": {
       "input": 60000,
       "output": 6000,
       "provisional": true,
       "note": "Charged for a cloud case whose report carries no token telemetry, so the ledger never undercounts."
+    },
+    "spendNoticeUSD": {
+      "value": 7.0,
+      "provisional": false,
+      "note": "The owner asked to be told when spend passes this amount."
     }
   },
   "routerUnchanged": {
-    "passRateToleranceAbsolute": { "value": 0.05, "provisional": true, "note": "A router-mode suite result counts as changed when its pass rate moves more than this from the main reference, or any case flips from pass to fail on every run." }
+    "passRateToleranceAbsolute": {
+      "value": 0.05,
+      "provisional": true,
+      "note": "A router-mode suite result counts as changed when its pass rate moves more than this from the main reference, or any case flips from pass to fail on every run."
+    }
   },
   "baselines": {
-    "runsPerArm": { "value": 3, "provisional": false, "note": "From the plan." },
-    "reproducibilityToleranceAbsolute": { "value": 0.05, "provisional": true, "note": "Spec gives no number. Maximum spread of any metric across the three runs of one arm." }
+    "runsPerArm": {
+      "value": 3,
+      "provisional": false,
+      "note": "From the plan."
+    },
+    "reproducibilityToleranceAbsolute": {
+      "value": 0.05,
+      "provisional": true,
+      "note": "Spec gives no number. Maximum spread of any metric across the three runs of one arm."
+    }
   }
 }

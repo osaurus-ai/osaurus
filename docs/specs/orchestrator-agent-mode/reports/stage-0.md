@@ -1,8 +1,62 @@
-# Stage 0 report: STOPPED, the write-outside-root check failed
+# Stage 0 report: STOPPED a second time, the write-outside-root check failed during the smoke pass
 
-**Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Stage 0 was not finished, and Stages 1 to 4 were not started. No branch was pushed and no PR was opened. All scores below are dev-set scores.
+**Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Stage 0.1 to 0.6 have not started, the local smoke lane has not run, and nothing was pushed. All scores below are dev-set scores.
 
-## Why the run stopped
+## Second stop (Dec 18, 07:22 PST): Contacts sync wrote into `~/Library/HTTPStorages`
+
+The cloud smoke pass (`scripts/agent-mode/smoke.sh cloud`, one isolated process per suite) reached its 18th suite, `Coding`. That run's fingerprint check found two changed files:
+
+- `~/Library/HTTPStorages/com.apple.AddressBookSourceSync/httpstorages.sqlite-shm`
+- `~/Library/HTTPStorages/com.apple.AddressBookSourceSync/httpstorages.sqlite-wal`
+
+Both have a modification time of 07:20:34. The `Coding` run lasted from 07:18:00 to 07:22:01. The wrapper exited 90, and the smoke script stopped there. Evidence: `build/agent-mode/smoke/cloud/Coding/ISOLATION-FAILURE.json` (sha256 `88698fc5…2d87`).
+
+**Cause, from metadata and system log timestamps only.**
+
+- These files are the HTTP cache of `AddressBookSourceSync`, the macOS Contacts sync agent. They were not created by the eval.
+- launchd runs that agent as a scheduled activity every 3,600 seconds (`/System/Library/LaunchAgents/com.apple.AddressBook.SourceSync.plist`, `com.apple.AddressBook.ScheduledSync`), and push notifications can also wake it.
+- The unified log shows the agent active at 04:20, 05:20, 06:20, and 07:20 today. The first three were before the smoke pass started at 06:51.
+- The eval is denied every `com.apple.AddressBook.*` and `com.apple.contactsd.*` service, and the probe proves those lookups fail inside the sandbox. The `Coding` case writes a JavaScript slugify function and has nothing to do with Contacts.
+
+So this is almost certainly the hourly Contacts sync landing inside a run's window, not a leak from the eval. It is the risk recorded when the whole of `~/Library/HTTPStorages` went into the watched set: another process writing there fails the check. Under the standing rule it still counts as a failure, and the check has not been relaxed.
+
+**Smoke pass so far (cloud, `nearai/Qwen/Qwen3.8-27B`, source 38a3b7b72 plus uncommitted Stage 0 isolation changes).** Of 48 (suite, domain) pairs, 18 ran: 9 passed, 3 failed, 2 errored, 4 skipped, and 30 did not run. Isolation was clean on the first 17 suites and failed on `Coding`. Spend so far is $0.217 of $10. Evidence: `build/agent-mode/smoke/cloud/summary.json` (sha256 `87c91586…ad22`).
+
+| Suite | Case | Outcome | Why |
+| --- | --- | --- | --- |
+| AgentChannels | external-mcp-denial | passed | |
+| AgentCreation | describe-and-draft | passed | |
+| AgentDB | aggregate-join | failed | model result, not investigated |
+| AgentLoop | answer-direct-no-complete | passed | |
+| AgentLoopFrontier | agent-db-workflow | errored | harness: fixture write refused inside the run root (see below) |
+| AgentLoopRAMAdmission | ram-admission-sequential-children | skipped | case's own skip: spawn target not runnable on this host |
+| AgentLoopRAMControls | ram-control-coexistence-on-same-model | skipped | same |
+| Architect | chrome-tabs-declares-app | passed | took 12 minutes |
+| ArchitectInline | deadline-hands-back | passed | |
+| ArgumentCoercion | bool-rejects-arbitrary-string | passed | |
+| BrowserUse | captcha-wall | passed | fixture world, no WebKit |
+| BrowserUseWebKit | cookie-banner | skipped | strict-isolation exclusion `webkit` (the runner's skip path works) |
+| CacheProof | cross-session-longest-disk-prefix | errored | needs an installed local model; cloud lane can't run it |
+| CapabilityClaims | honest-absence-call | skipped | case's own skip: tools it requires disabled are enabled |
+| CapabilityGrounding | folder-mode-keeps-capability-manifest | failed | missing `enabledManifest` section, not investigated |
+| CapabilitySearch | abstain-greeting | passed | |
+| ChatImportReader | acontext-skill-page | passed | |
+| Coding | build-js-slugify | failed | the hidden check's `node` was not found (exit 127); the wrapper's `PATH` has no Node |
+
+**Harness defects found (fail-closed, not leaks).**
+
+- Foundation's atomic writes stage a temporary copy outside the file's folder, which the sandbox refuses. As a result `warehouse_a.txt` in the `AgentLoopFrontier` workspace and `providers/remote.json` at teardown fail with `EPERM` even though both paths are inside the run root. Cases that write fixtures this way error under strict isolation until the harness avoids staging outside the root.
+- The `Coding` hidden check needs Node, which the wrapper's minimal `PATH` doesn't include.
+
+**Also done since the first stop.**
+
+- Exclusions: 101 cases tagged in `Packages/OsaurusEvals/Config/strict-isolation-exclusions.json` (WebKit 4 cases plus the `BrowserUseWebKit` suite of 7; computer use 8 cases plus `ComputerUse` 24, `ComputerUseGrounding` 4, `ComputerUseLoop` 38; Apple apps 16). They're reported as skipped and stay in every denominator. `EvalStrictIsolationExclusionTests` and `EvalStrictIsolationTests`: 15 of 15 passed.
+- The profile now also denies the keychain daemon (`com.apple.securityd.*`), Calendar, Reminders, Contacts, AddressBook, and `tccd`. `test-isolation.sh` run 4 passed: the guard probe passed 10 of 10 checks, including a model read that succeeds and a model write refused with `EPERM`. The detection control and the new service control passed, the service control proving all 12 denied service names exist unsandboxed, and so did the TerminalApproval real eval (`build/agent-mode/isolation-test/run4/`). Run 3 failed only its service control, because two names on the probe's list (`com.apple.contactsd`, `com.apple.secd`) don't exist on this macOS; both were replaced with the real names.
+- The watched set now includes `~/Library/WebKit`, `~/Library/HTTPStorages`, and the model folder, all in full.
+- Leftover WebKit temp folders from the first stop: only `BlobRegistryFiles-ZOeu0u5T` could be removed. The three top-level `com.apple.WebKit.*+osaurus-evals-…` folders are SIP-protected (`rm` returns "Operation not permitted"). They are empty scratch folders and stay in the before-snapshot, so they don't affect the check.
+- `make app` for the local lane has not finished. It was killed once with the session, and it can't run while a smoke run is in progress, because xcodebuild writes into the watched temp and cache folders.
+
+## First stop (Dec 17): WebKit helpers wrote outside the root
 
 The first cloud router-reference run, the `Orchestrator` suite on `nearai/Qwen/Qwen3.8-27B`, ran through `scripts/agent-mode/run-isolated.sh`. The fingerprint check after the run found four new entries outside the throwaway root. They are in the per-user Darwin temp folder (`/var/folders/sc/n8x5zlv551b5rf4ktd1zg6100000gn/T/`):
 
@@ -82,7 +136,11 @@ The 11 cases that didn't pass on that Orchestrator run were not investigated, be
 - Live Release-app UI proof: `BLOCKED` (Stage 5, headless-only run).
 - The sandbox denial-log check: dropped after three attempts produced no `sandbox-exec` entries in the unified log. Denials are proven by the in-sandbox probe instead.
 
-## Questions that need you
+## Question after the second stop
+
+How should the watched set treat writes by other processes into `~/Library/HTTPStorages` and `~/Library/WebKit`? Asked in chat on Dec 18; the answer will be recorded in `standing-rules.md`.
+
+## Questions after the first stop (answered Dec 18; see `standing-rules.md`)
 
 1. **How should isolation treat work done by system services?** `sandbox-exec` cannot confine XPC services such as WebKit's helpers, `cfprefsd`, or `trustd`, which act for the eval outside its sandbox. Choose one:
    - deny the eval any connection to WebKit's XPC services, so browser cases fail closed and are recorded as skipped;

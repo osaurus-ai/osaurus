@@ -145,6 +145,28 @@ public enum EvalRunner {
             var caseIndex = 0
             for testCase in scoredCases {
                 caseIndex += 1
+                if let excluded = EvalStrictIsolationExclusions.active?.exclusion(
+                    caseID: testCase.id, suiteDirectory: suite.directory)
+                {
+                    let row = EvalCaseReport.terminal(
+                        id: testCase.id,
+                        label: testCase.label ?? testCase.id,
+                        domain: testCase.domain,
+                        outcome: .skipped,
+                        notes: ["strict isolation exclusion [\(excluded.tag)]: \(excluded.reason)"],
+                        modelId: modelLabel
+                    )
+                    FileHandle.standardError.write(
+                        Data(
+                            ("[evals] (\(caseIndex)/\(scoredCases.count)) \(testCase.id) "
+                                + "— skipped, strict isolation [\(excluded.tag)]\n").utf8
+                        )
+                    )
+                    rows.append(row)
+                    rowSink.append(row)
+                    onCaseCompleted?(row)
+                    continue
+                }
                 // A completed row from a prior interrupted run is carried
                 // over verbatim — no tokens burned, no fixtures touched.
                 if let resumed = resumeById[testCase.id] {

@@ -71,9 +71,16 @@ def main(argv):
         })
     ledger["capUSD"] = cap
     os.makedirs(os.path.dirname(os.path.abspath(ledger_path)), exist_ok=True)
+    notice = float(config["spendNoticeUSD"]["value"])
+    if ledger["totalUSD"] >= notice and not ledger.get("noticeAt"):
+        ledger["noticeAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        notice_path = os.path.join(os.path.dirname(os.path.abspath(ledger_path)), "SPEND-NOTICE.txt")
+        with open(notice_path, "w") as fh:
+            fh.write(f"Cloud spend passed ${notice:.2f}: ${ledger['totalUSD']:.4f} of the ${cap:.2f} cap at {ledger['noticeAt']}.\n")
+        sys.stderr.write(f"SPEND NOTICE: cloud spend passed ${notice:.2f} (now ${ledger['totalUSD']:.4f} of ${cap:.2f})\n")
     with open(ledger_path, "w") as fh:
         json.dump(ledger, fh, indent=2)
-    print(json.dumps({"totalUSD": round(ledger["totalUSD"], 6), "capUSD": cap}))
+    print(json.dumps({"totalUSD": round(ledger["totalUSD"], 6), "capUSD": cap, "noticeUSD": notice}))
     return 0
 
 

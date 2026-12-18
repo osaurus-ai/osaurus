@@ -166,6 +166,17 @@ struct OsaurusEvalsCLI {
             case "--write-outside-only":
                 writeOutsideOnly = true
                 index += 1
+            case "--service-lookups-only":
+                // The control for `denied-services-unreachable`: run
+                // unsandboxed, every denied service must resolve.
+                let lookups = EvalIsolationProbe.machServiceLookups()
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                if let data = try? encoder.encode(lookups) {
+                    FileHandle.standardOutput.write(data)
+                    FileHandle.standardOutput.write(Data("\n".utf8))
+                }
+                return lookups.values.allSatisfy { $0 } ? 0 : 1
             case "--loopback-port" where index + 1 < args.count:
                 guard let parsed = UInt16(args[index + 1]) else { return 2 }
                 port = parsed

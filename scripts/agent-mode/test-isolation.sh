@@ -3,9 +3,11 @@
 # expectations hold; any failure means all agent-mode work stops.
 #
 #   1. Guard: inside the sandbox, the canary probe's outside write, reads of
-#      the real ~/.osaurus and ~/Documents, the preferences write, and a
-#      loopback connection are all refused with EPERM, and the run's
-#      fingerprint check passes.
+#      the real ~/.osaurus and ~/Documents, a write into the models folder,
+#      the preferences write, and a loopback connection are all refused with
+#      EPERM; the models folder stays readable; no denied system service
+#      resolves; and the run's fingerprint check passes.
+#   2b. Service control: unsandboxed, every denied service resolves.
 #   2. Detection: the same outside write made WITHOUT the sandbox is caught
 #      by the fingerprint check. This proves the check can fail. The control
 #      writes only its canary directory under /private/tmp, then removes it.
@@ -54,6 +56,18 @@ if [[ "${control_status}" == "1" ]] && grep -q "${control_canary}" "${OUT}/contr
 else
   record "detection-control" "FAIL (compare status ${control_status}; the check did not catch the write)"
   failures+=("detection-control")
+fi
+
+# 2b. Service control: the services the profile denies must exist, so the
+#     guard's failed lookups prove the deny rather than a misspelled name.
+/usr/bin/env -i PATH=/usr/bin:/bin "${bin_dir}/osaurus-evals" isolation-probe --service-lookups-only \
+  > "${OUT}/service-control.json" 2>&1
+service_status=$?
+if [[ "${service_status}" == "0" ]]; then
+  record "service-control" "PASS (every denied service resolves unsandboxed)"
+else
+  record "service-control" "FAIL (some denied services do not exist; see service-control.json)"
+  failures+=("service-control")
 fi
 
 # 3. Real eval through the wrapper.

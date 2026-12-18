@@ -42,8 +42,24 @@
   (global-name "com.apple.securityd")
   (global-name "com.apple.SecurityServer")
   (global-name "com.apple.secd")
+  (global-name-regex #"^com\.apple\.securityd\.")
   (global-name "com.apple.lsd.modifydb")
   (global-name "com.apple.lsd.mapdb")
   (global-name "com.apple.coreservices.launchservicesd")
   (global-name "com.apple.pasteboard.1")
   (global-name-regex #"^ai\.osaurus"))
+
+;; Services that read or change the user's Apple app data on the caller's
+;; behalf: Calendar and Reminders (EventKit), Contacts, and the privacy
+;; permission daemon. Mail, Messages, Notes, Music, and Shortcuts are driven
+;; by Apple events, which are denied above. A case that reaches any of them
+;; fails closed instead of touching the user's data.
+(deny mach-lookup
+  (global-name "com.apple.CalendarAgent")
+  (global-name "com.apple.calaccessd")
+  (global-name "com.apple.remindd")
+  (global-name "com.apple.contactsd")
+  (global-name-regex #"^com\.apple\.contactsd\.")
+  (global-name-regex #"^com\.apple\.AddressBook\.")
+  (global-name "com.apple.tccd")
+  (global-name "com.apple.tccd.system"))

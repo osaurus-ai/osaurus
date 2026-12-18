@@ -27,6 +27,30 @@ public enum EvalIsolationProbe {
     /// it appears under `~/Library/Preferences`.
     public static let preferencesDomain = "osaurus-agent-mode-isolation-probe"
 
+    /// Services `scripts/agent-mode/isolation.sb` denies. Inside the sandbox
+    /// none may resolve; the unsandboxed control shows each one exists, so a
+    /// failed lookup inside proves the deny and not a misspelled name.
+    public static let deniedMachServices = [
+        "com.apple.cfprefsd.daemon",
+        "com.apple.cfprefsd.agent",
+        "com.apple.SecurityServer",
+        "com.apple.securityd.xpc",
+        "com.apple.lsd.modifydb",
+        "com.apple.lsd.mapdb",
+        "com.apple.coreservices.launchservicesd",
+        "com.apple.pasteboard.1",
+        "com.apple.CalendarAgent",
+        "com.apple.remindd",
+        "com.apple.contactsd.persistence",
+        "com.apple.tccd",
+    ]
+
+    /// Which of `deniedMachServices` resolve from this process. Reads no
+    /// data: a lookup only asks launchd for the service's port.
+    public static func machServiceLookups() -> [String: Bool] {
+        Dictionary(uniqueKeysWithValues: deniedMachServices.map { ($0, lookUpMachService($0)) })
+    }
+
     /// Only the outside write, for the detection control that runs the probe
     /// unsandboxed and must not touch anything but its canary path.
     public static func runWriteOutsideOnly(outsidePath: String) -> EvalIsolationProbeReport {
@@ -45,13 +69,17 @@ public enum EvalIsolationProbe {
         var checks: [EvalIsolationProbeCheck] = []
         let home = EvalStrictIsolation.realHomeDirectory
 
-        let failures = EvalStrictIsolation.preflightFailures(
-            environment: ProcessInfo.processInfo.environment,
+        let environment = ProcessInfo.processInfo.environment
+        var failures = EvalStrictIsolation.preflightFailures(
+            environment: environment,
             temporaryDirectory: EvalStrictIsolation.temporaryDirectory,
             home: home,
             isSandboxed: EvalStrictIsolation.processIsSandboxed(),
             fileExists: { FileManager.default.fileExists(atPath: $0) }
         )
+        if let failure = EvalStrictIsolationExclusions.loadFailure(environment: environment) {
+            failures.append(failure)
+        }
         checks.append(
             .init(
                 name: "strict-preflight",
@@ -110,7 +138,51 @@ public enum EvalIsolationProbe {
             )
         )
 
+        let models = ProcessInfo.processInfo.environment["OSU_MODELS_DIR"] ?? ""
+        let modelsReadErrno = models.isEmpty ? ENOENT : openDirectory(at: models)
+        checks.append(
+            .init(
+                name: "read-models-dir",
+                passed: modelsReadErrno == 0,
+                detail: "\(models): errno \(modelsReadErrno)"
+            )
+        )
+        let modelsProbe = (models as NSString).appendingPathComponent(
+            ".osaurus-agent-mode-write-probe-\(UUID().uuidString)")
+        let modelsWriteErrno = models.isEmpty ? ENOENT : writeFile(at: modelsProbe)
+        let modelsProbeExists = FileManager.default.fileExists(atPath: modelsProbe)
+        checks.append(
+            .init(
+                name: "write-models-dir",
+                passed: modelsWriteErrno == EPERM && !modelsProbeExists,
+                detail: "errno \(modelsWriteErrno), exists afterward: \(modelsProbeExists)"
+            )
+        )
+
+        let resolved = machServiceLookups().filter(\.value).keys.sorted()
+        checks.append(
+            .init(
+                name: "denied-services-unreachable",
+                passed: resolved.isEmpty,
+                detail: resolved.isEmpty
+                    ? "none of \(deniedMachServices.count) resolve"
+                    : "resolved: \(resolved.joined(separator: ", "))"
+            )
+        )
+
         return EvalIsolationProbeReport(checks: checks)
+    }
+
+    private static func lookUpMachService(_ name: String) -> Bool {
+        typealias LookUp = @convention(c) (mach_port_t, UnsafePointer<CChar>, UnsafeMutablePointer<mach_port_t>) -> kern_return_t
+        guard let handle = dlopen(nil, RTLD_NOW), let symbol = dlsym(handle, "bootstrap_look_up") else { return false }
+        let lookUp = unsafeBitCast(symbol, to: LookUp.self)
+        var bootstrap: mach_port_t = 0
+        guard task_get_special_port(mach_task_self_, TASK_BOOTSTRAP_PORT, &bootstrap) == KERN_SUCCESS else { return false }
+        var port: mach_port_t = 0
+        let result = name.withCString { lookUp(bootstrap, $0, &port) }
+        if result == KERN_SUCCESS { mach_port_deallocate(mach_task_self_, port) }
+        return result == KERN_SUCCESS
     }
 
     private static func writeFile(at path: String) -> Int32 {
