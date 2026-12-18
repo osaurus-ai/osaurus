@@ -8,11 +8,15 @@
 # link to, the real ~/.osaurus). In the eval arguments, @RUN@ expands to the
 # run directory, so reports land inside it; DIR receives a copy afterwards.
 #
-# --cloud passes NEARAI_API_KEY from the repository's .env to the eval.
+# --cloud passes NEARAI_API_KEY from the repository's .env to the eval,
+#         refuses to start once the spend ledger reaches the cap in
+#         Packages/OsaurusEvals/Config/agent-mode.json, and charges the
+#         run's reports to the ledger afterwards.
 # --keep  leaves the run directory in place.
 #
-# Exit status: the eval's own status, or 90 when the write-outside-root
-# check fails (DIR/ISOLATION-FAILURE.json says why).
+# Exit status: the eval's own status, 90 when the write-outside-root check
+# fails (DIR/ISOLATION-FAILURE.json says why), or 91 when the cloud spend
+# cap is reached.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -20,6 +24,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
 EVALS_PKG="${REPO_ROOT}/Packages/OsaurusEvals"
 PROFILE="${SCRIPT_DIR}/isolation.sb"
 FINGERPRINT="${SCRIPT_DIR}/isolation_fingerprint.py"
+LEDGER="${SCRIPT_DIR}/spend_ledger.py"
+AGENT_MODE_CONFIG="${EVALS_PKG}/Config/agent-mode.json"
 REAL_HOME="$(python3 -c 'import os,pwd;print(pwd.getpwuid(os.getuid()).pw_dir)')"
 
 cloud=0
@@ -77,9 +83,15 @@ env_args=(
 for passthrough in OSAURUS_EVAL_PROVIDER_TIMEOUT JUDGE_MODEL AGENT_MODE_SPEND_LEDGER; do
   if [[ -n "${!passthrough:-}" ]]; then env_args+=("${passthrough}=${!passthrough}"); fi
 done
+ledger="${AGENT_MODE_SPEND_LEDGER:-${REPO_ROOT}/build/agent-mode/spend-ledger.json}"
 if [[ "${cloud}" == "1" ]]; then
   key="$(set -a; . "${REPO_ROOT}/.env" >/dev/null 2>&1; set +a; printf '%s' "${NEARAI_API_KEY:-}")"
   [[ -n "${key}" ]] || { echo "run-isolated: NEARAI_API_KEY not found in .env" >&2; rm -rf "${run_root}"; exit 2; }
+  if ! python3 "${LEDGER}" check --ledger "${ledger}" --config "${AGENT_MODE_CONFIG}" >&2; then
+    echo "run-isolated: cloud spend cap reached; see ${ledger}" >&2
+    rm -rf "${run_root}"
+    exit 91
+  fi
   env_args+=("NEARAI_API_KEY=${key}")
 fi
 
@@ -101,6 +113,13 @@ check_status=$?
 set -e
 
 cp -R "${run_root}/out/." "${out_dir}/" 2>/dev/null || true
+
+if [[ "${cloud}" == "1" ]]; then
+  reports=()
+  while IFS= read -r -d '' report; do reports+=("${report}"); done \
+    < <(find "${run_root}/out" -name '*.json' -print0)
+  python3 "${LEDGER}" charge --ledger "${ledger}" --config "${AGENT_MODE_CONFIG}" ${reports[@]+"${reports[@]}"} >&2 || true
+fi
 
 if [[ "${keep}" != "1" ]]; then rm -rf "${run_root}"; else echo "run-isolated: kept ${run_root}" >&2; fi
 

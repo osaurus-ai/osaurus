@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Cloud spend ledger for agent-mode eval runs.
+
+    spend_ledger.py check  --ledger L --config C
+    spend_ledger.py charge --ledger L --config C REPORT.json [REPORT.json ...]
+
+`check` exits 4 when the ledger total has reached the configured cap.
+`charge` adds the cost of every case in the given reports at full input
+price (cache discounts are ignored, so the ledger only over-counts). A case
+without token telemetry is charged the configured unmetered amount.
+"""
+
+import json
+import os
+import sys
+import time
+
+
+def load(path, default):
+    if not os.path.exists(path):
+        return default
+    with open(path) as fh:
+        return json.load(fh)
+
+
+def option(argv, name):
+    return argv[argv.index(name) + 1] if name in argv else None
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in ("check", "charge"):
+        sys.stderr.write(__doc__)
+        return 2
+    ledger_path = option(argv, "--ledger")
+    config = load(option(argv, "--config"), {})["cloud"]
+    cap = float(config["spendCapUSD"]["value"])
+    price = config["priceUSDPerMillionTokens"]
+    unmetered = config["unmeteredCaseChargeTokens"]
+    ledger = load(ledger_path, {"capUSD": cap, "totalUSD": 0.0, "entries": []})
+
+    if argv[1] == "check":
+        print(json.dumps({"totalUSD": round(ledger["totalUSD"], 6), "capUSD": cap}))
+        return 4 if ledger["totalUSD"] >= cap else 0
+
+    reports = [a for a in argv[2:] if a.endswith(".json") and a not in (ledger_path, option(argv, "--config"))]
+    for path in reports:
+        report = load(path, {})
+        cases = report.get("cases", [])
+        input_tokens = output_tokens = unmetered_cases = 0
+        for case in cases:
+            telemetry = case.get("telemetry") or {}
+            prompt = telemetry.get("promptTokensTotal")
+            completion = telemetry.get("completionTokens")
+            if prompt is None:
+                unmetered_cases += 1
+                input_tokens += unmetered["input"]
+                output_tokens += unmetered["output"]
+            else:
+                input_tokens += prompt
+                output_tokens += completion or 0
+        cost = (input_tokens * price["input"] + output_tokens * price["output"]) / 1_000_000
+        ledger["totalUSD"] += cost
+        ledger["entries"].append({
+            "report": os.path.basename(path),
+            "cases": len(cases),
+            "unmeteredCases": unmetered_cases,
+            "inputTokens": input_tokens,
+            "outputTokens": output_tokens,
+            "costUSD": round(cost, 6),
+            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        })
+    ledger["capUSD"] = cap
+    os.makedirs(os.path.dirname(os.path.abspath(ledger_path)), exist_ok=True)
+    with open(ledger_path, "w") as fh:
+        json.dump(ledger, fh, indent=2)
+    print(json.dumps({"totalUSD": round(ledger["totalUSD"], 6), "capUSD": cap}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
