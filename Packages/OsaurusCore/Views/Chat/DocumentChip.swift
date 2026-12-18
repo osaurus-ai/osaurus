@@ -139,11 +139,29 @@ struct DocumentChip: View {
                         .attachmentTextStyle(.micro, property: "caption")
                         .attachmentInk("secondary", fallback: onRemove != nil ? theme.text.secondary : theme.text.tertiary)
                 }
-            } else if let detail = businessSummary?.chipDetailLabel ?? attachment.fileSizeFormatted {
+            } else if let detail = businessSummary?.baseChipDetailLabel ?? attachment.fileSizeFormatted {
                 Text(detail)
                     .attachmentTextStyle(.micro, property: "caption")
                     .attachmentInk("secondary", fallback: onRemove != nil ? theme.text.secondary : theme.text.tertiary)
                     .lineLimit(1)
+            }
+
+            if attachment.isTruncated {
+                HStack(spacing: theme.space.s2) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .glyphSize(.micro, weight: .semibold)
+                    Text(L("Truncated"))
+                        .attachmentTextStyle(.micro, property: "caption", weight: 600)
+                        .lineLimit(1)
+                }
+                .foregroundColor(theme.status.warning.foreground)
+                .help(
+                    Text(
+                        verbatim: L(
+                            "Content was truncated to \(DocumentParser.maxParsedTextLength.formatted()) characters."
+                        )
+                    )
+                )
             }
         }.catalogLayoutTarget("component.library.24.elements.layout.documentChip.labelStack.horizontalGap")
     }

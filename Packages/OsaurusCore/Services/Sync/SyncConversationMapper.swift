@@ -709,6 +709,9 @@ enum SyncConversationMapper {
         if let metadata = attachment.structuredDocumentMetadata, let object = try? jsonObject(metadata) {
             entry["structuredDocumentMetadata"] = object
         }
+        if attachment.isTruncated {
+            entry["isTruncated"] = true
+        }
         return entry
     }
 
@@ -887,6 +890,7 @@ enum SyncConversationMapper {
         let metadata = (entry["structuredDocumentMetadata"] as? JSONObject).flatMap {
             try? decode(StructuredDocumentAttachmentMetadata.self, from: $0)
         }
+        let isTruncated = (entry["isTruncated"] as? Bool) ?? false
         switch entry["kind"] as? String {
         case "image":
             switch materialize(blob, sha256, AttachmentBlobStore.spillThreshold) {
@@ -901,13 +905,15 @@ enum SyncConversationMapper {
                 return Attachment(
                     id: id,
                     kind: .document(filename: name, content: String(decoding: data, as: UTF8.self), fileSize: fileSize),
-                    structuredDocumentMetadata: metadata
+                    structuredDocumentMetadata: metadata,
+                    isTruncated: isTruncated
                 )
             case .cached(let hash, _):
                 return Attachment(
                     id: id,
                     kind: .documentRef(filename: name, hash: hash, fileSize: fileSize),
-                    structuredDocumentMetadata: metadata
+                    structuredDocumentMetadata: metadata,
+                    isTruncated: isTruncated
                 )
             case nil: return nil
             }

@@ -28,25 +28,22 @@ public struct PlainTextAdapter: DocumentFormatAdapter {
             throw DocumentAdapterError.sizeLimitExceeded(actual: fileSize, limit: sizeLimit)
         }
 
-        let rawContent: String
+        let data: Data
         do {
-            rawContent = try String(contentsOf: url, encoding: .utf8)
+            data = try Data(contentsOf: url)
         } catch {
-            // Fall back to latin-1 for files that are "mostly text" with a few
-            // non-UTF-8 bytes — same behaviour as the legacy path.
-            guard let data = try? Data(contentsOf: url),
-                let decoded = String(data: data, encoding: .isoLatin1)
-            else {
-                throw DocumentAdapterError.readFailed(underlying: error.localizedDescription)
-            }
-            rawContent = decoded
+            throw DocumentAdapterError.readFailed(underlying: error.localizedDescription)
+        }
+
+        guard let rawContent = DocumentParser.decodePlainText(data) else {
+            throw DocumentAdapterError.readFailed(underlying: "Could not decode plain-text file")
         }
 
         guard !rawContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DocumentAdapterError.emptyContent
         }
 
-        let truncated = Self.applyCharacterCap(rawContent)
+        let (truncated, wasTruncated) = DocumentParser.truncateIfNeeded(rawContent)
         let structure = DocumentStructure.plainText(filename: url.lastPathComponent, text: truncated)
         let security = DocumentFileInspector.localFileSecurityMetadata(
             url: url,
@@ -63,7 +60,8 @@ public struct PlainTextAdapter: DocumentFormatAdapter {
             ),
             structure: structure,
             security: security,
-            textFallback: truncated
+            textFallback: truncated,
+            isTruncated: wasTruncated
         )
     }
 
@@ -75,10 +73,7 @@ public struct PlainTextAdapter: DocumentFormatAdapter {
     /// interact: oversized files are refused outright; merely long files
     /// are surfaced with a truncation note.
     static func applyCharacterCap(_ text: String) -> String {
-        let cap = 500_000
-        guard text.count > cap else { return text }
-        return String(text.prefix(cap))
-            + "\n\n[Document truncated — exceeded \(cap) character limit]"
+        DocumentParser.truncateIfNeeded(text).text
     }
 
     static let plainTextExtensions: Set<String> = [

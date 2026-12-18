@@ -18,6 +18,32 @@ public struct Attachment: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public let kind: Kind
     public let structuredDocumentMetadata: StructuredDocumentAttachmentMetadata?
+    public let isTruncated: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, structuredDocumentMetadata, isTruncated
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.kind = try container.decode(Kind.self, forKey: .kind)
+        self.structuredDocumentMetadata = try container.decodeIfPresent(
+            StructuredDocumentAttachmentMetadata.self,
+            forKey: .structuredDocumentMetadata
+        )
+        self.isTruncated = try container.decodeIfPresent(Bool.self, forKey: .isTruncated) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(kind, forKey: .kind)
+        try container.encodeIfPresent(structuredDocumentMetadata, forKey: .structuredDocumentMetadata)
+        if isTruncated {
+            try container.encode(true, forKey: .isTruncated)
+        }
+    }
 
     public enum Kind: Codable, Sendable, Equatable {
         case image(Data)
@@ -153,11 +179,13 @@ public struct Attachment: Codable, Sendable, Equatable, Identifiable {
     public init(
         id: UUID = UUID(),
         kind: Kind,
-        structuredDocumentMetadata: StructuredDocumentAttachmentMetadata? = nil
+        structuredDocumentMetadata: StructuredDocumentAttachmentMetadata? = nil,
+        isTruncated: Bool = false
     ) {
         self.id = id
         self.kind = kind
         self.structuredDocumentMetadata = structuredDocumentMetadata
+        self.isTruncated = isTruncated
     }
 
     // MARK: - Factory Methods
@@ -166,8 +194,16 @@ public struct Attachment: Codable, Sendable, Equatable, Identifiable {
         Attachment(kind: .image(data))
     }
 
-    public static func document(filename: String, content: String, fileSize: Int) -> Attachment {
-        Attachment(kind: .document(filename: filename, content: content, fileSize: fileSize))
+    public static func document(
+        filename: String,
+        content: String,
+        fileSize: Int,
+        isTruncated: Bool = false
+    ) -> Attachment {
+        Attachment(
+            kind: .document(filename: filename, content: content, fileSize: fileSize),
+            isTruncated: isTruncated
+        )
     }
 
     public static func structuredDocument(_ document: StructuredDocument) -> Attachment {
@@ -177,7 +213,8 @@ public struct Attachment: Codable, Sendable, Equatable, Identifiable {
                 content: document.textFallback,
                 fileSize: document.attachmentFileSize
             ),
-            structuredDocumentMetadata: StructuredDocumentAttachmentMetadata(document)
+            structuredDocumentMetadata: StructuredDocumentAttachmentMetadata(document),
+            isTruncated: document.isTruncated
         )
     }
 
