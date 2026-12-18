@@ -304,8 +304,13 @@ public enum CapabilityClaimsEvaluator {
         let agentCap = await MainActor.run {
             AgentLoopBudget.storedAgentContextLengthCap(for: resolvedAgentId)
         }
+        // The router Orchestrator's bounded context and turn block; agent
+        // mode keeps the whole conversation like a custom agent.
+        let isRouterOrchestrator =
+            resolvedAgentId == Agent.defaultId
+            && AgentManager.shared.effectiveOrchestratorMode(for: resolvedAgentId) == .router
         let contextWindow: Int? =
-            conversation == nil
+            conversation == nil || !isRouterOrchestrator
             ? nil
             : await AgentLoopBudget.resolveContextWindow(
                 modelId: resolvedModel, agentContextLengthCap: agentCap)
@@ -451,7 +456,7 @@ public enum CapabilityClaimsEvaluator {
 
                 // Production parity (`ChatSession.send`): the Orchestrator's
                 // latest user turn carries the session-state block.
-                if isOrchestrator {
+                if isRouterOrchestrator {
                     let block = OrchestratorTurnBlock.injectedBlock(
                         state: (conversation?.state ?? .empty).rendered(), dispatchedTool: nil)
                     history = [ChatMessage(role: "user", content: timePrefix + block + "\n\n" + query)]
@@ -557,7 +562,7 @@ public enum CapabilityClaimsEvaluator {
                             let notice = GroundedConfigClaimCheck.notice(
                                 finalText: visible,
                                 hasGroundedApply: hasGroundedApply,
-                                viaHandoff: resolvedAgentId == Agent.defaultId
+                                viaHandoff: isRouterOrchestrator
                             )
                         {
                             // The ungrounded final never entered `history`

@@ -4238,6 +4238,12 @@ extension ToolRegistry {
         ArchitectHandoffTool.toolName, RunWorkflowTool.toolName, "clarify",
     ]
 
+    /// The configure tools the Orchestrator holds itself in agent mode.
+    /// Writes still go through the approval card.
+    nonisolated static let orchestratorAgentConfigureToolNames: Set<String> = [
+        "osaurus_inspect", "osaurus_help", "osaurus_config", OsaurusImportTool.toolName,
+    ]
+
     /// Quick tools the Orchestrator does not hold: the agent-loop pair, time,
     /// arithmetic, and web lookups. This work goes to the research worker and
     /// other wrappers; the gate never counts these as tool work.

@@ -300,7 +300,8 @@ struct AgentAbilityContextPreview: Equatable {
             artifactsEnabled: draft.artifactsEnabled ?? base.artifactsEnabled,
             skillsEnabled: draft.skillsEnabled ?? base.skillsEnabled,
             workingFolderReadOnly: base.workingFolderReadOnly,
-            codeModeEnabled: draft.codeModeEnabled ?? base.codeModeEnabled
+            codeModeEnabled: draft.codeModeEnabled ?? base.codeModeEnabled,
+            orchestratorMode: base.orchestratorMode
         )
 
         // Mirror ChatView's optimistic execution-mode estimate: autonomous-on
