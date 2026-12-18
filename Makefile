@@ -41,6 +41,9 @@ help:
 	@echo "  evals-all-report    Same as 'evals-all' but writes per-suite JSON to EVALS_OUT_DIR (build/evals/)"
 	@echo "  evals-deterministic Run the token-free suites with the floors gate (CI-safe, no model)"
 	@echo "  evals-coding        Run the coding set (Config/coding-set.json); CODING_BASELINE= fails on any pass->fail"
+	@echo "  evals-agent-mode-dev       Agent-mode arms on the dev set, isolated (AGENT_MODE_TARGET=local|cloud, AGENT_MODE_OUT=)"
+	@echo "  evals-agent-mode-heldout   Agent-mode arms on OSAURUS_EVALS_HELDOUT_DIR; aggregate counts only"
+	@echo "  evals-agent-mode-baselines Router reference suites plus the dev arms, with a pin manifest"
 	@echo "  evals-capture-screen Capture a real app's screen context into a (gitignored) fixture (APP=, OUT=)"
 	@echo "  evals-loop          Optimization loop: run all suites per model + scoreboard + diff (MODELS=, BASELINE=, RECORD=1 LABEL= to commit reports/SNAPSHOT+history)"
 	@echo "  evals-matrix        Cross-model scoreboard from a reports dir (DIR=, HISTORY= LABEL= to append a trend row)"
@@ -339,6 +342,19 @@ evals: evals-prep
 		$(EVALS_FLOOR_FLAG) \
 		$(if $(MODEL),--model $(MODEL),) \
 		$(if $(FILTER),--filter $(FILTER),)
+
+# Orchestrator agent-mode lanes (docs/specs/orchestrator-agent-mode/plan.md
+# 0.6). Each runs under scripts/agent-mode/run-isolated.sh; only one lane
+# runs at a time. Runs and iteration budgets come from
+# Packages/OsaurusEvals/Config/agent-mode.json.
+#   make evals-agent-mode-dev AGENT_MODE_TARGET=cloud
+AGENT_MODE_TARGET ?= local
+AGENT_MODE_OUT ?= build/agent-mode/lanes/$(shell date -u +%Y%m%dT%H%M%SZ)
+AGENT_MODE_OUT := $(AGENT_MODE_OUT)
+.PHONY: evals-agent-mode-dev evals-agent-mode-heldout evals-agent-mode-baselines
+evals-agent-mode-dev evals-agent-mode-heldout evals-agent-mode-baselines:
+	swift build --package-path Packages/OsaurusEvals
+	bash scripts/agent-mode/lane.sh $(patsubst evals-agent-mode-%,%,$@) $(AGENT_MODE_TARGET) $(AGENT_MODE_OUT)/$(patsubst evals-agent-mode-%,%,$@)
 
 # The Architect lane on a frontier model, hermetic: workflows talk to the
 # cases' loopback fixture APIs, secrets stay in memory, and every case runs

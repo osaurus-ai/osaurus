@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Agent-mode eval lanes, each under the isolation wrapper.
+#
+#   scripts/agent-mode/lane.sh dev|heldout|baselines local|cloud OUT_DIR
+#
+# dev        arm-run over the OrchestratorAgent dev suite (both arms, all
+#            catalogs), then arm_report.py. Scores are dev-set scores.
+# heldout    arm-run --heldout over OSAURUS_EVALS_HELDOUT_DIR, which must sit
+#            under the repository (the only place besides the models folder
+#            the sandbox can read). Writes aggregate counts only.
+# baselines  the router reference suites (Orchestrator, AgentLoop,
+#            AgentLoopFrontier), each in its own isolated process, then the
+#            dev lane. OUT_DIR/manifest.json records the source and vmlx pins.
+#
+# Runs per arm or suite and the arm iteration budget come from
+# Packages/OsaurusEvals/Config/agent-mode.json. The local model is
+# AGENT_MODE_LOCAL_MODEL (default OsaurusAI/Qwen3.8-27B-JANGH2); the cloud
+# model comes from the same config. Only one lane runs at a time: a second
+# lane refuses to start while build/agent-mode/lane.lock exists. Exit status
+# is the first failing wrapper's (90 isolation, 91 spend cap, 92 app running)
+# or 3 when another lane holds the lock.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
+EVALS_PKG="${REPO_ROOT}/Packages/OsaurusEvals"
+SUITES="${EVALS_PKG}/Suites"
+CONFIG="${EVALS_PKG}/Config/agent-mode.json"
+usage="usage: lane.sh dev|heldout|baselines local|cloud OUT_DIR"
+
+lane="${1:?${usage}}"
+target="${2:?${usage}}"
+out="${3:?${usage}}"
+case "${lane}" in dev|heldout|baselines) ;; *) echo "lane: unknown lane ${lane}" >&2; exit 2 ;; esac
+
+config_value() {
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."): d=d[k]
+print(d)' "${CONFIG}" "$1"
+}
+runs="$(config_value baselines.runsPerArm.value)"
+max_iterations="$(config_value baselines.armMaxIterations.value)"
+case "${target}" in
+  local) model="${AGENT_MODE_LOCAL_MODEL:-OsaurusAI/Qwen3.8-27B-JANGH2}"; wrapper_flags=() ;;
+  cloud) model="$(config_value cloud.model.value)"; wrapper_flags=(--cloud) ;;
+  *) echo "lane: unknown target ${target}" >&2; exit 2 ;;
+esac
+
+if [[ "${lane}" == "heldout" ]]; then
+  heldout_dir="${OSAURUS_EVALS_HELDOUT_DIR:-}"
+  [[ -n "${heldout_dir}" && -d "${heldout_dir}" ]] || { echo "lane: heldout needs OSAURUS_EVALS_HELDOUT_DIR" >&2; exit 2; }
+  heldout_dir="$(cd "${heldout_dir}" && pwd -P)"
+  case "${heldout_dir}" in
+    "${REPO_ROOT}"/*) ;;
+    *) echo "lane: OSAURUS_EVALS_HELDOUT_DIR must be under ${REPO_ROOT}" >&2; exit 2 ;;
+  esac
+  export OSAURUS_EVALS_HELDOUT_DIR="${heldout_dir}"
+fi
+
+mkdir -p "${REPO_ROOT}/build/agent-mode"
+lock="${REPO_ROOT}/build/agent-mode/lane.lock"
+if ! mkdir "${lock}" 2>/dev/null; then
+  echo "lane: another lane is running (${lock}); only one runs at a time" >&2
+  exit 3
+fi
+trap 'rmdir "${lock}" 2>/dev/null || true' EXIT
+
+mkdir -p "${out}"
+out="$(cd "${out}" && pwd -P)"
+export OSAURUS_EVALS_BIN_DIR="${OSAURUS_EVALS_BIN_DIR:-$(swift build --package-path "${EVALS_PKG}" --show-bin-path)}"
+
+isolated() {
+  local dest="$1"; shift
+  "${SCRIPT_DIR}/run-isolated.sh" ${wrapper_flags[@]+"${wrapper_flags[@]}"} --out "${dest}" -- "$@"
+}
+
+arm_args=(arm-run --model "${model}" --runs "${runs}" --max-iterations "${max_iterations}")
+
+run_dev() {
+  local dest="${out}/arms"
+  isolated "${dest}" "${arm_args[@]}" --out "@RUN@/out/arms.jsonl" > "${out}/arms.log" 2>&1 || return $?
+  python3 "${SCRIPT_DIR}/arm_report.py" "${dest}/arms.jsonl" --out "${out}/report" --config "${CONFIG}"
+}
+
+status=0
+case "${lane}" in
+  dev)
+    run_dev || status=$?
+    ;;
+  heldout)
+    isolated "${out}/heldout" "${arm_args[@]}" --heldout --out "@RUN@/out/heldout-aggregate.json" \
+      > "${out}/heldout.log" 2>&1 || status=$?
+    ;;
+  baselines)
+    python3 - "${out}/manifest.json" "${REPO_ROOT}" "${model}" "${runs}" "${max_iterations}" <<'PY'
+import json, pathlib, subprocess, sys
+path, repo, model, runs, iters = sys.argv[1:]
+def git(*args):
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True).stdout.strip()
+resolved = json.loads((pathlib.Path(repo) / "Packages/OsaurusEvals/Package.resolved").read_text())
+pins = {p["identity"]: p["state"].get("revision") for p in resolved["pins"] if "mlx" in p["identity"]}
+json.dump({"source": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+           "pins": pins, "model": model, "runs": int(runs), "armMaxIterations": int(iters),
+           "devSetOnly": True}, open(path, "w"), indent=2)
+PY
+    for suite in Orchestrator AgentLoop AgentLoopFrontier; do
+      rc=0
+      isolated "${out}/router-${suite}" run --suite "${SUITES}/${suite}" --model "${model}" \
+        --repeat "${runs}" --out-dir "@RUN@/out" > "${out}/router-${suite}.log" 2>&1 || rc=$?
+      echo "lane: router ${suite} exit=${rc}"
+      if [[ "${rc}" == "90" || "${rc}" == "91" || "${rc}" == "92" ]]; then status="${rc}"; break; fi
+    done
+    if [[ "${status}" == "0" ]]; then run_dev || status=$?; fi
+    ;;
+esac
+echo "lane: ${lane} ${target} exit=${status} (dev-set scores only)"
+exit "${status}"
