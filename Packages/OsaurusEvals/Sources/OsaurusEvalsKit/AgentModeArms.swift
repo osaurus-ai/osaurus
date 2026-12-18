@@ -72,6 +72,82 @@ public struct AgentModeArmRow: Codable, Sendable {
     public let turns: [EvalTurnTelemetry]
 }
 
+/// Held-out output: outcome counts and metric fractions per arm, catalog,
+/// and tag kind. Carries no case id, text, tool call, or per-case row.
+public struct AgentModeAggregate: Codable, Sendable, Equatable {
+    public struct Fraction: Codable, Sendable, Equatable {
+        public let numerator: Int
+        public let denominator: Int
+    }
+
+    public struct Score: Codable, Sendable, Equatable {
+        public let rows: Int
+        public let errored: Int
+        public let missedUse: Fraction
+        public let unneededUse: Fraction
+        public let wrongCapability: Fraction
+        public let usedUnidentified: Fraction
+        public let argumentError: Fraction
+        public let calibrationMissing: Int
+
+        init(_ rows: [AgentModeArmRow]) {
+            let scored = rows.filter { $0.outcome != .errored }
+            let expects = scored.filter { $0.expectCapability != "none" }
+            let expectsNone = scored.filter { $0.expectCapability == "none" }
+            let used = expects.filter { [.correct, .wrongCapability, .usedUnidentified].contains($0.outcome) }
+            let checked = scored.filter { $0.outcome == .correct && $0.argumentErrors != nil }
+            self.rows = rows.count
+            errored = rows.count - scored.count
+            missedUse = Fraction(numerator: expects.filter { $0.outcome == .missedUse }.count, denominator: expects.count)
+            unneededUse = Fraction(
+                numerator: expectsNone.filter { $0.outcome == .unneededUse }.count, denominator: expectsNone.count)
+            wrongCapability = Fraction(
+                numerator: used.filter { $0.outcome == .wrongCapability }.count, denominator: used.count)
+            usedUnidentified = Fraction(
+                numerator: used.filter { $0.outcome == .usedUnidentified }.count, denominator: used.count)
+            argumentError = Fraction(
+                numerator: checked.filter { !($0.argumentErrors ?? []).isEmpty }.count, denominator: checked.count)
+            calibrationMissing = scored.filter { $0.calibration.missingReason != nil }.count
+        }
+    }
+
+    public struct Group: Codable, Sendable, Equatable {
+        public let arm: AgentModeArm
+        public let catalog: String
+        public let catalogSize: Int
+        public let runs: Int
+        public let overall: Score
+        public let byTagKind: [String: Score]
+    }
+
+    public let heldOut: Bool
+    public let modelId: String
+    public let groups: [Group]
+
+    public init(rows: [AgentModeArmRow], modelId: String) {
+        heldOut = true
+        self.modelId = modelId
+        var keys: [String] = []
+        var byKey: [String: [AgentModeArmRow]] = [:]
+        for row in rows {
+            let key = "\(row.arm.rawValue)\u{1F}\(row.catalog)"
+            if byKey[key] == nil { keys.append(key) }
+            byKey[key, default: []].append(row)
+        }
+        groups = keys.map { key in
+            let group = byKey[key] ?? []
+            var byTag: [String: [AgentModeArmRow]] = [:]
+            for row in group {
+                for tag in Set(row.tags.map { $0.hasPrefix("lang:") ? "lang" : $0 }) { byTag[tag, default: []].append(row) }
+            }
+            return Group(
+                arm: group[0].arm, catalog: group[0].catalog, catalogSize: group[0].catalogSize,
+                runs: Set(group.map(\.run)).count, overall: Score(group),
+                byTagKind: byTag.mapValues(Score.init))
+        }
+    }
+}
+
 public enum AgentModeArms {
     static let routeToolNames: Set<String> = ["run_workflow", "configurator_handoff", "architect_handoff"]
 
@@ -167,20 +243,40 @@ public enum AgentModeArms {
     }
 
     /// Runs every case for every requested arm, catalog, and run, appending
-    /// one row per run to `output` as it completes. Restores the stored
-    /// Orchestrator configuration and removes every stub afterwards.
+    /// one row per run to `output` as it completes. With `heldOut`, rows stay
+    /// in memory, `output` receives only the `AgentModeAggregate`, and
+    /// progress lines name no case. Restores the stored Orchestrator
+    /// configuration and removes every stub afterwards.
     public static func run(
         _ options: Options,
+        heldOut: Bool = false,
         output: FileHandle,
         progress: @Sendable (String) -> Void
     ) async throws -> Int {
         let cases = try SignalReplay.loadCases(options.suiteDir, filter: options.filter)
         let catalogs = try options.catalogs.map { try SignalReplay.loadCatalog(options.catalogsDir, name: $0) }
         let saved = await MainActor.run { DefaultAgentConfigurationStore.load() }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var heldOutRows: [AgentModeArmRow] = []
         do {
             let rows = try await runArms(
-                options, cases: cases, catalogs: catalogs, saved: saved, output: output, progress: progress)
+                options, cases: cases, catalogs: catalogs, saved: saved, heldOut: heldOut,
+                emit: { row in
+                    if heldOut {
+                        heldOutRows.append(row)
+                    } else {
+                        var line = try encoder.encode(row)
+                        line.append(0x0A)
+                        output.write(line)
+                    }
+                },
+                progress: progress)
             await MainActor.run { DefaultAgentConfigurationStore.save(saved) }
+            if heldOut {
+                encoder.outputFormatting.insert(.prettyPrinted)
+                output.write(try encoder.encode(AgentModeAggregate(rows: heldOutRows, modelId: options.modelId)))
+            }
             return rows
         } catch {
             await MainActor.run { DefaultAgentConfigurationStore.save(saved) }
@@ -190,10 +286,9 @@ public enum AgentModeArms {
 
     private static func runArms(
         _ options: Options, cases: [SignalReplayCase], catalogs: [SignalReplayCatalog],
-        saved: DefaultAgentConfiguration, output: FileHandle, progress: @Sendable (String) -> Void
+        saved: DefaultAgentConfiguration, heldOut: Bool, emit: (AgentModeArmRow) throws -> Void,
+        progress: @Sendable (String) -> Void
     ) async throws -> Int {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         var rows = 0
         for arm in options.arms {
             await MainActor.run {
@@ -223,13 +318,13 @@ public enum AgentModeArms {
                             let row = await runOne(
                                 replayCase, catalog: catalog, names: names, schemas: schemas, arm: arm, run: run,
                                 options: options)
-                            var line = try encoder.encode(row)
-                            line.append(0x0A)
-                            output.write(line)
+                            try emit(row)
                             rows += 1
                             progress(
-                                "[\(rows)] \(arm.rawValue) \(catalog.catalog) \(replayCase.id) run \(run): "
-                                    + "\(row.outcome.rawValue)\(row.chosen.map { " (\($0))" } ?? "")")
+                                heldOut
+                                    ? "[\(rows)] \(arm.rawValue) \(catalog.catalog)"
+                                    : "[\(rows)] \(arm.rawValue) \(catalog.catalog) \(replayCase.id) run \(run): "
+                                        + "\(row.outcome.rawValue)\(row.chosen.map { " (\($0))" } ?? "")")
                         }
                     }
                 } catch {

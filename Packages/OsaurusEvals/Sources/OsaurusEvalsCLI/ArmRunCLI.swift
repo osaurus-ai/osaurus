@@ -9,10 +9,12 @@
 //    osaurus-evals arm-run --model <id> --out rows.jsonl --runs N --max-iterations N
 //        [--suite Suites/OrchestratorAgent] [--catalogs Fixtures/Catalogs]
 //        [--catalog small,medium,large] [--arms router,nativeAll]
-//        [--filter <case id substring>]
+//        [--filter <case id substring>] [--heldout]
 //
 //  `--runs` and `--max-iterations` come from Config/agent-mode.json; the
-//  lane scripts read them there.
+//  lane scripts read them there. `--heldout` reads the cases from
+//  OSAURUS_EVALS_HELDOUT_DIR and writes only `AgentModeAggregate` counts to
+//  --out: no rows, case ids, or text, and progress lines name no case.
 //
 
 import Foundation
@@ -40,9 +42,15 @@ extension OsaurusEvalsCLI {
             return 2
         }
 
+        var heldOut = false
         var index = 0
         while index < args.count {
             let flag = args[index]
+            if flag == "--heldout" {
+                heldOut = true
+                index += 1
+                continue
+            }
             guard index + 1 < args.count else { return fail("\(flag) needs a value") }
             let value = args[index + 1]
             switch flag {
@@ -70,6 +78,13 @@ extension OsaurusEvalsCLI {
         guard let model, let out, let runs, let maxIterations else {
             return fail("--model, --out, --runs, and --max-iterations are required")
         }
+        if heldOut {
+            guard filter == nil else { return fail("--heldout takes no --filter") }
+            guard let dir = ProcessInfo.processInfo.environment["OSAURUS_EVALS_HELDOUT_DIR"], !dir.isEmpty else {
+                return fail("--heldout needs OSAURUS_EVALS_HELDOUT_DIR")
+            }
+            suite = URL(fileURLWithPath: dir)
+        }
 
         let bootstrapPlan = EvalBootstrapPlan(loadInstalledPlugins: false, searchIndexScope: .empty)
         _ = EvalBootstrap.configureIsolatedRunStorage(for: bootstrapPlan)
@@ -92,11 +107,12 @@ extension OsaurusEvalsCLI {
             maxIterations: maxIterations, modelId: model, filter: filter)
         do {
             let rows = try await ModelOverride.withSelection(selection) {
-                try await AgentModeArms.run(options, output: handle) { line in
+                try await AgentModeArms.run(options, heldOut: heldOut, output: handle) { line in
                     FileHandle.standardError.write(Data("[arm-run] \(line)\n".utf8))
                 }
             }
-            FileHandle.standardError.write(Data("[arm-run] wrote \(rows) rows to \(out)\n".utf8))
+            let written = heldOut ? "held-out aggregates over \(rows) runs" : "\(rows) rows"
+            FileHandle.standardError.write(Data("[arm-run] wrote \(written) to \(out)\n".utf8))
             return 0
         } catch {
             FileHandle.standardError.write(Data("arm-run: \(error)\n".utf8))

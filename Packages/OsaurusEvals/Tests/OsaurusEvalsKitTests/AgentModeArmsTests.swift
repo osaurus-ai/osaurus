@@ -54,6 +54,44 @@ struct AgentModeArmsTests {
     }
 
     @Test
+    func heldOutAggregateCarriesNoCaseContent() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("arm-heldout-synthetic-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let secretId = "synthetic.heldout-case-7f3a"
+        let secretText = "Pack the quarterly invoices into one archive"
+        let caseJSON = """
+            {"id":"\(secretId)","tags":["paraphrase"],"fixtures":{"catalog":"small",
+            "conversation":[{"role":"user","content":"\(secretText)"}]},"expect":{"capability":"compress_files"}}
+            """
+        try Data(caseJSON.utf8).write(to: dir.appendingPathComponent("case.json"))
+        let loaded = try SignalReplay.loadCases(dir, filter: nil)
+        #expect(loaded.map(\.id) == [secretId])
+
+        func row(_ run: Int, _ outcome: AgentModeOutcome, chosen: String?) -> AgentModeArmRow {
+            AgentModeArmRow(
+                caseId: secretId, tags: loaded[0].tags, expectCapability: loaded[0].expect.capability,
+                catalog: "small", catalogSize: 10, arm: .nativeAll, run: run, modelId: "m",
+                toolCalls: chosen.map { [call($0, #"{"paths":"\#(secretText)"}"#)] } ?? [], chosen: chosen,
+                outcome: outcome, argumentErrors: outcome == .correct ? [] : nil,
+                calibration: .missing(reason: "x"), iterations: 1, hitIterationCap: false, finalText: secretText,
+                error: nil, turns: [])
+        }
+        let aggregate = AgentModeAggregate(
+            rows: [row(1, .correct, chosen: "compress_files"), row(2, .missedUse, chosen: nil)], modelId: "m")
+        let group = try #require(aggregate.groups.first)
+        #expect(group.runs == 2)
+        #expect(group.overall.missedUse == .init(numerator: 1, denominator: 2))
+        #expect(group.overall.argumentError == .init(numerator: 0, denominator: 1))
+        #expect(group.byTagKind["paraphrase"]?.rows == 2)
+        let json = String(decoding: try JSONEncoder().encode(aggregate), as: UTF8.self)
+        #expect(!json.contains(secretId))
+        #expect(!json.contains(secretText))
+        #expect(!json.contains("compress_files"))
+    }
+
+    @Test
     func argumentsAreCheckedAgainstTheSchema() {
         let schema: JSONValue = .object([
             "type": .string("object"),
