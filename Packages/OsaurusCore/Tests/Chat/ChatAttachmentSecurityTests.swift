@@ -12,6 +12,7 @@
 import CryptoKit
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 
 @testable import OsaurusCore
 
@@ -46,6 +47,140 @@ struct ChatAttachmentSecurityTests {
                 FloatingInputCard.audioExtensions.contains(ext),
                 "generic UTType.audio picker selection .\(ext) must reach attachAudio"
             )
+        }
+    }
+
+    @Test func attachmentRouting_acceptsTextFilesWithUnknownOrMissingExtensions() throws {
+        let imageOnlyDescriptor = ModelMediaCapabilities.composerDescriptor(
+            modelId: "vision-model",
+            fallbackSupportsImages: true
+        )
+        let textOnlyDescriptor = ModelMediaCapabilities.composerDescriptor(
+            modelId: "text-model",
+            fallbackSupportsImages: false
+        )
+
+        let files: [(String, String)] = [
+            ("diagram-\(UUID().uuidString).drawio", "<mxfile><diagram>flow</diagram></mxfile>"),
+            ("README-\(UUID().uuidString)", "Plain text with no extension\n"),
+            ("schema-\(UUID().uuidString).graphql", "type Query { ok: Boolean }\n"),
+        ]
+
+        for (name, body) in files {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            try body.write(to: url, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: url) }
+
+            #expect(
+                FloatingInputCard.attachmentRoutingDecision(for: url, descriptor: imageOnlyDescriptor) == .document,
+                "\(name) must route as document on an image-capable model"
+            )
+            #expect(
+                FloatingInputCard.attachmentRoutingDecision(for: url, descriptor: textOnlyDescriptor) == .document,
+                "\(name) must route as document on a text-only model"
+            )
+        }
+    }
+
+    @Test func attachmentRouting_rejectsBinaryWithoutBlamingModel() throws {
+        let imageOnlyDescriptor = ModelMediaCapabilities.composerDescriptor(
+            modelId: "vision-model",
+            fallbackSupportsImages: true
+        )
+        let textOnlyDescriptor = ModelMediaCapabilities.composerDescriptor(
+            modelId: "text-model",
+            fallbackSupportsImages: false
+        )
+
+        let binURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("payload-\(UUID().uuidString).mybin")
+        try Data([0x00, 0x01, 0xFF, 0xFE, 0x42]).write(to: binURL)
+        defer { try? FileManager.default.removeItem(at: binURL) }
+
+        for descriptor in [imageOnlyDescriptor, textOnlyDescriptor] {
+            let decision = FloatingInputCard.attachmentRoutingDecision(for: binURL, descriptor: descriptor)
+            guard case .reject(let title, let message) = decision else {
+                Issue.record("Expected binary .mybin to be rejected, got \(decision)")
+                return
+            }
+            #expect(title.contains(binURL.lastPathComponent))
+            #expect(message.contains(".mybin"))
+            #expect(message.lowercased().contains("not supported"))
+            #expect(!message.lowercased().contains("model"))
+            #expect(!message.lowercased().contains("text-only"))
+        }
+
+        // Extensionless binary file also rejects cleanly without a dangling dot or model blame.
+        let noExtURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rawbin-\(UUID().uuidString)")
+        try Data([0x7F, 0x45, 0x4C, 0x46, 0x00, 0xFF]).write(to: noExtURL)
+        defer { try? FileManager.default.removeItem(at: noExtURL) }
+
+        guard case .reject(_, let noExtMessage) =
+            FloatingInputCard.attachmentRoutingDecision(for: noExtURL, descriptor: imageOnlyDescriptor)
+        else {
+            Issue.record("Expected extensionless binary to be rejected")
+            return
+        }
+        #expect(noExtMessage.lowercased().contains("not supported"))
+        #expect(!noExtMessage.contains(" . "))
+        #expect(!noExtMessage.lowercased().contains("model"))
+
+        // Media unsupported by the model still uses the model-specific rejection message.
+        let photoURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("photo-\(UUID().uuidString).png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: photoURL)
+        defer { try? FileManager.default.removeItem(at: photoURL) }
+
+        let imageDecision = FloatingInputCard.attachmentRoutingDecision(
+            for: photoURL,
+            descriptor: textOnlyDescriptor
+        )
+        guard case .reject(_, let imageMessage) = imageDecision else {
+            Issue.record("Expected PNG to be rejected on text-only model")
+            return
+        }
+        #expect(imageMessage == textOnlyDescriptor.rejectionMessage(for: .image))
+        #expect(imageMessage.lowercased().contains("model"))
+    }
+
+    @Test func pickerAndDragDrop_acceptTheSameSetOfFiles() {
+        // Picker uses empty allowedContentTypes (= all files selectable in NSOpenPanel),
+        // matching drag-and-drop's UTType.fileURL so neither surface greys out or drops
+        // files that `attachmentRoutingDecision` accepts.
+        #expect(FloatingInputCard.pickerAllowedTypes.isEmpty)
+        #expect(FloatingInputCard.pickerAllowedTypes == DocumentParser.supportedDocumentTypes)
+
+        for caps in [
+            ModelMediaCapabilities.Capabilities.textOnly,
+            .imageOnly,
+            .imageVideo,
+            .omni,
+        ] {
+            let dropTypes = FloatingInputCard.dropAcceptedTypes(for: caps)
+            #expect(dropTypes.contains(.fileURL))
+        }
+    }
+
+    @Test func truncatedAttachment_preservesFlagAcrossBlobSpillover() async throws {
+        try await ChatHistoryTestStorage.run {
+            let body = String(repeating: "z", count: DocumentParser.maxParsedTextLength)
+                + "\n\n[Document truncated — exceeded \(DocumentParser.maxParsedTextLength) character limit]"
+            let inline = Attachment.document(
+                filename: "big.drawio",
+                content: body,
+                fileSize: body.utf8.count,
+                isTruncated: true
+            )
+            let spilled = AttachmentBlobStore.spillIfNeeded([inline])
+            let attachment = try #require(spilled.first)
+            guard case .documentRef = attachment.kind else {
+                Issue.record("Expected oversized document to spill to document_ref")
+                return
+            }
+            #expect(attachment.isTruncated == true)
+            #expect(attachment.businessDocumentSummary?.isTruncated == true)
+            #expect(attachment.businessDocumentSummary?.chipDetailLabel.contains("Truncated") == true)
         }
     }
 

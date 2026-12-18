@@ -4312,6 +4312,10 @@ private final class UserDocumentChipView: NSView {
 
         sizeField.stringValue = summary?.chipDetailLabel ?? attachment.fileSizeFormatted ?? ""
         sizeField.textColor = NSColor(theme.text.tertiary)
+        toolTip =
+            attachment.isTruncated
+            ? L("Content was truncated to \(DocumentParser.maxParsedTextLength.formatted()) characters.")
+            : nil
 
         nameField.font = theme.assignedNativeFont(AttachmentInspectionStyle.key + "text", fallback: theme.nsFont(.footnote))
         sizeField.font = theme.assignedNativeFont(AttachmentInspectionStyle.key + "caption", fallback: theme.nsFont(.micro))

@@ -5531,16 +5531,16 @@ extension FloatingInputCard {
         mediaCapabilityDescriptor.capabilities
     }
 
-    /// UTTypes the drop zone advertises. `fileURL` stays enabled for
-    /// documents, while image/audio/video are advertised only when the
-    /// selected model can consume them.
-    private var dropAcceptedTypes: [UTType] {
+    /// UTTypes the drop zone advertises. `fileURL` stays enabled for all files
+    /// so drag-and-drop and the file picker accept the same set, while
+    /// image/audio/video data types are advertised when the selected model can
+    /// consume them.
+    static func dropAcceptedTypes(for capabilities: ModelMediaCapabilities.Capabilities) -> [UTType] {
         var types: [UTType] = [UTType.fileURL]
-        let cap = mediaCapabilities
-        if cap.supportsImage {
+        if capabilities.supportsImage {
             types.append(.image)
         }
-        if cap.supportsAudio {
+        if capabilities.supportsAudio {
             types.append(.audio)
             // explicit common audio formats so HEIF-style "any audio"
             // type negotiation doesn't miss specific containers
@@ -5548,7 +5548,7 @@ extension FloatingInputCard {
             types.append(.wav)
             types.append(.mpeg4Audio)
         }
-        if cap.supportsVideo {
+        if capabilities.supportsVideo {
             types.append(.movie)
             types.append(.video)
             types.append(.quickTimeMovie)
@@ -5557,30 +5557,102 @@ extension FloatingInputCard {
         return types
     }
 
-    /// File-picker `allowedContentTypes`. Same gating as `dropAcceptedTypes`
-    /// but flattened (no fileURL parent — picker accepts concrete types
-    /// only). Picker shows audio/video formats only when the loaded
-    /// model can actually consume them.
+    private var dropAcceptedTypes: [UTType] {
+        Self.dropAcceptedTypes(for: mediaCapabilities)
+    }
+
+    /// File-picker `allowedContentTypes`. Empty tells `NSOpenPanel` to allow
+    /// all files — staying in parity with drag-and-drop (`UTType.fileURL`) and
+    /// `DocumentParser.canParse(url:)`, since content-sniffed text files with
+    /// unknown or missing extensions cannot be expressed as a `UTType` list.
+    /// `attachIfAllowed(url:)` decides after selection.
+    static let pickerAllowedTypes: [UTType] = DocumentParser.supportedDocumentTypes
+
     private var pickerAllowedTypes: [UTType] {
-        var types: [UTType] = []
-        let cap = mediaCapabilities
-        if cap.supportsImage {
-            types.append(.image)
+        Self.pickerAllowedTypes
+    }
+
+    enum AttachmentRoutingDecision: Equatable {
+        case image
+        case audio(ext: String)
+        case video
+        case document
+        case reject(title: String, message: String)
+    }
+
+    static func unsupportedFileTypeRejectionMessage(extension ext: String) -> String {
+        if ext.isEmpty {
+            return L("This file type is not supported as an attachment.")
         }
-        types.append(contentsOf: DocumentParser.supportedDocumentTypes)
-        if cap.supportsAudio {
-            types.append(.audio)
-            types.append(.mp3)
-            types.append(.wav)
-            types.append(.mpeg4Audio)
+        return L("File type .\(ext) is not supported as an attachment.")
+    }
+
+    /// Pure routing decision shared by the file picker, drag-and-drop, and
+    /// file paste. Only media modalities that the active model cannot consume
+    /// mention the model; binary/non-text files with unsupported types name
+    /// the extension instead.
+    static func attachmentRoutingDecision(
+        for url: URL,
+        descriptor: ModelMediaCapabilities.Descriptor
+    ) -> AttachmentRoutingDecision {
+        let ext = url.pathExtension.lowercased()
+        let cap = descriptor.capabilities
+
+        // A pasted or dropped folder is never attachable, whatever the
+        // model supports, so don't blame the model for it.
+        if let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+            values.isDirectory == true, values.isPackage != true
+        {
+            return .reject(
+                title: L("Cannot attach \(url.lastPathComponent)"),
+                message: L("Folders can't be attached. Attach the files inside instead.")
+            )
         }
-        if cap.supportsVideo {
-            types.append(.movie)
-            types.append(.video)
-            types.append(.quickTimeMovie)
-            types.append(.mpeg4Movie)
+
+        // Image fast path — only for image-capable models.
+        if DocumentParser.isImageFile(url: url) {
+            guard cap.supportsImage else {
+                return .reject(
+                    title: L("Cannot attach \(url.lastPathComponent)"),
+                    message: descriptor.rejectionMessage(for: .image)
+                )
+            }
+            return .image
         }
-        return types
+
+        // Audio path — only for omni models.
+        if audioExtensions.contains(ext) {
+            guard cap.supportsAudio else {
+                return .reject(
+                    title: L("Cannot attach \(url.lastPathComponent)"),
+                    message: descriptor.rejectionMessage(for: .audio)
+                )
+            }
+            return .audio(ext: ext)
+        }
+
+        // Video path — Qwen-VL family + SmolVLM 2 + Nemotron-Omni.
+        if videoExtensions.contains(ext) {
+            guard cap.supportsVideo else {
+                return .reject(
+                    title: L("Cannot attach \(url.lastPathComponent)"),
+                    message: descriptor.rejectionMessage(for: .video)
+                )
+            }
+            return .video
+        }
+
+        // Document fallback — known document extensions, registered adapters,
+        // or sniffed UTF-8 / UTF-16-BOM text files.
+        if DocumentParser.canParse(url: url) {
+            return .document
+        }
+
+        // Neither media nor text — don't blame the model for an unsupported file type.
+        return .reject(
+            title: L("Cannot attach \(url.lastPathComponent)"),
+            message: unsupportedFileTypeRejectionMessage(extension: ext)
+        )
     }
 
     private func pickAttachment() {
@@ -5613,35 +5685,10 @@ extension FloatingInputCard {
     }
 
     /// Routes a file URL to the right attachment kind based on its
-    /// extension + the loaded model's capabilities. Drops files that
-    /// the current model can't consume rather than silently attaching
-    /// them as opaque documents.
+    /// extension, content, and the loaded model's capabilities.
     private func attachIfAllowed(url: URL) {
-        let ext = url.pathExtension.lowercased()
-        let descriptor = mediaCapabilityDescriptor
-        let cap = descriptor.capabilities
-
-        // A pasted or dropped folder is never attachable, whatever the
-        // model supports, so don't blame the model for it.
-        if let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
-            values.isDirectory == true, values.isPackage != true
-        {
-            ToastManager.shared.error(
-                L("Cannot attach \(url.lastPathComponent)"),
-                message: L("Folders can't be attached. Attach the files inside instead.")
-            )
-            return
-        }
-
-        // Image fast path — only for image-capable models.
-        if DocumentParser.isImageFile(url: url) {
-            guard cap.supportsImage else {
-                ToastManager.shared.error(
-                    L("Cannot attach \(url.lastPathComponent)"),
-                    message: descriptor.rejectionMessage(for: .image)
-                )
-                return
-            }
+        switch Self.attachmentRoutingDecision(for: url, descriptor: mediaCapabilityDescriptor) {
+        case .image:
             let sizeLimit = maxImageSize
             let filename = url.lastPathComponent
             Task { @MainActor in
@@ -5671,49 +5718,19 @@ extension FloatingInputCard {
                     )
                 }
             }
-            return
-        }
 
-        // Audio path — only for omni models.
-        if audioExtensions.contains(ext) {
-            guard cap.supportsAudio else {
-                ToastManager.shared.error(
-                    L("Cannot attach \(url.lastPathComponent)"),
-                    message: descriptor.rejectionMessage(for: .audio)
-                )
-                return
-            }
+        case .audio(let ext):
             attachAudio(url: url, ext: ext)
-            return
-        }
 
-        // Video path — Qwen-VL family + SmolVLM 2 + Nemotron-Omni.
-        if videoExtensions.contains(ext) {
-            guard cap.supportsVideo else {
-                ToastManager.shared.error(
-                    L("Cannot attach \(url.lastPathComponent)"),
-                    message: descriptor.rejectionMessage(for: .video)
-                )
-                return
-            }
+        case .video:
             attachVideo(url: url)
-            return
-        }
 
-        // Document fallback — markdown, PDF, etc.
-        if DocumentParser.canParse(url: url) {
+        case .document:
             parseAndAttach(url: url)
-            return
-        }
 
-        // Reject otherwise — surface a toast so the user knows why.
-        ToastManager.shared.error(
-            L("Cannot attach \(url.lastPathComponent)"),
-            message:
-                cap.anyMedia
-                ? L("The current model supports \(cap.summary) only.")
-                : L("The current model is text-only.")
-        )
+        case .reject(let title, let message):
+            ToastManager.shared.error(title, message: message)
+        }
     }
 
     /// Extensions accepted by the generic `UTType.audio` picker must also be

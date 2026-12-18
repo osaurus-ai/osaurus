@@ -38,6 +38,7 @@ public struct StructuredDocument: @unchecked Sendable {
     public let structure: DocumentStructure
     public let security: DocumentSecurityMetadata
     public let textFallback: String
+    public let isTruncated: Bool
     public let createdAt: Date
 
     public init(
@@ -48,6 +49,7 @@ public struct StructuredDocument: @unchecked Sendable {
         structure: DocumentStructure? = nil,
         security: DocumentSecurityMetadata? = nil,
         textFallback: String,
+        isTruncated: Bool? = nil,
         createdAt: Date = Date()
     ) {
         self.formatId = formatId
@@ -55,13 +57,17 @@ public struct StructuredDocument: @unchecked Sendable {
         self.fileSize = fileSize
         self.representation = representation
         self.structure = structure ?? .plainText(filename: filename, text: textFallback)
-        self.security =
+        let resolvedSecurity =
             security
             ?? .notInspected(
                 formatId: formatId,
                 fileExtension: URL(fileURLWithPath: filename).pathExtension.lowercased()
             )
+        self.security = resolvedSecurity
         self.textFallback = textFallback
+        self.isTruncated =
+            isTruncated
+            ?? resolvedSecurity.findings.contains { $0.kind == .truncatedContent }
         self.createdAt = createdAt
     }
 }

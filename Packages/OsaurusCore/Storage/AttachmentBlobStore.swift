@@ -150,7 +150,8 @@ public enum AttachmentBlobStore {
                 return Attachment(
                     id: attachment.id,
                     kind: .documentRef(filename: filename, hash: hash, fileSize: fileSize),
-                    structuredDocumentMetadata: attachment.structuredDocumentMetadata
+                    structuredDocumentMetadata: attachment.structuredDocumentMetadata,
+                    isTruncated: attachment.isTruncated
                 )
             } catch {
                 log.warning(

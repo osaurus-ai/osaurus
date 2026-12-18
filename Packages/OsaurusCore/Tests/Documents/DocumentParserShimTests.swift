@@ -130,34 +130,14 @@ struct DocumentParserShimTests {
         }
     }
 
-    @Test func supportedDocumentTypes_includeStructuredOfficePickerTypes() throws {
-        let xlsx = try #require(UTType(filenameExtension: "xlsx"))
-        let pptx = try #require(UTType(filenameExtension: "pptx"))
-        let potx = try #require(UTType(filenameExtension: "potx"))
-        let supported = Set(DocumentParser.supportedDocumentTypes)
+    /// Picker/router parity: because `canParse` sniffs arbitrary text files
+    /// regardless of extension or UTI, the picker cannot use a static UTType
+    /// allowlist — an empty `allowedContentTypes` array tells `NSOpenPanel` to
+    /// allow all files (matching drag-and-drop's `UTType.fileURL`) and lets
+    /// `attachIfAllowed` decide after selection.
+    @Test func supportedDocumentTypes_allowsAllFilesInPickerForParityWithSniffing() {
+        #expect(DocumentParser.supportedDocumentTypes.isEmpty)
 
-        #expect(supported.contains(xlsx))
-        #expect(supported.contains(pptx))
-        #expect(supported.contains(potx))
-    }
-
-    @Test func supportedDocumentTypes_includeMarkdownPickerTypes() throws {
-        let md = try #require(UTType(filenameExtension: "md"))
-        let markdown = try #require(UTType(filenameExtension: "markdown"))
-        let supported = Set(DocumentParser.supportedDocumentTypes)
-
-        #expect(supported.contains(md))
-        #expect(supported.contains(markdown))
-        if let daringfireball = UTType("net.daringfireball.markdown") {
-            #expect(supported.contains(daringfireball))
-        }
-    }
-
-    /// Picker/router parity: every extension `canParse` accepts must resolve
-    /// to a UTType the picker advertises, otherwise NSOpenPanel greys the
-    /// file out even though dropping it onto the composer works.
-    @Test func supportedDocumentTypes_coverEveryParsableExtension() throws {
-        let supported = Set(DocumentParser.supportedDocumentTypes)
         let extensions = [
             "md", "markdown", "txt", "toml", "ini", "cfg", "conf", "env", "log",
             "ts", "tsx", "jsx", "rs", "go", "java", "kt", "c", "cpp", "h",
@@ -167,9 +147,143 @@ struct DocumentParserShimTests {
         for ext in extensions {
             let url = URL(fileURLWithPath: "/tmp/sample.\(ext)")
             #expect(DocumentParser.canParse(url: url), "canParse must accept .\(ext)")
-            let type = try #require(UTType(filenameExtension: ext), ".\(ext) must resolve to a UTType")
-            #expect(supported.contains(type), "picker allowlist must include .\(ext)")
         }
+    }
+
+    // MARK: - Content sniffing for unknown extensions
+
+    @Test func parseAll_attachesDrawioExtensionlessAndUnknownUtf8FilesAsDocuments() throws {
+        let drawioXML = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <mxfile host="app.diagrams.net"><diagram name="Page-1">hello</diagram></mxfile>
+            """
+        let cases: [(filename: String, content: String)] = [
+            ("diagram-\(UUID().uuidString).drawio", drawioXML),
+            ("Makefile-\(UUID().uuidString)", "all:\n\techo hello\n"),
+            ("notes-\(UUID().uuidString).unknownext", "UTF-8 text with café and 🚀\n"),
+        ]
+
+        for testCase in cases {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(testCase.filename)
+            try testCase.content.write(to: url, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: url) }
+
+            #expect(DocumentParser.canParse(url: url), "canParse must accept \(testCase.filename)")
+            let attachments = try DocumentParser.parseAll(url: url)
+            #expect(attachments.count == 1)
+            #expect(attachments.first?.isDocument == true)
+            #expect(attachments.first?.documentContent == testCase.content)
+            #expect(attachments.first?.isTruncated == false)
+        }
+    }
+
+    @Test func parseAll_acceptsUtf16WithBomAndRejectsNulOrUnbommedUtf16() throws {
+        // UTF-16 LE with BOM
+        let leURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("utf16le-\(UUID().uuidString).drawio")
+        var leData = Data([0xFF, 0xFE])
+        leData.append(try #require("<mxfile>LE 🚀</mxfile>".data(using: .utf16LittleEndian)))
+        try leData.write(to: leURL)
+        defer { try? FileManager.default.removeItem(at: leURL) }
+
+        #expect(DocumentParser.canParse(url: leURL))
+        let leAttachments = try DocumentParser.parseAll(url: leURL)
+        #expect(leAttachments.first?.documentContent == "<mxfile>LE 🚀</mxfile>")
+
+        // UTF-16 BE with BOM
+        let beURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("utf16be-\(UUID().uuidString).custom")
+        var beData = Data([0xFE, 0xFF])
+        beData.append(try #require("Hello BE".data(using: .utf16BigEndian)))
+        try beData.write(to: beURL)
+        defer { try? FileManager.default.removeItem(at: beURL) }
+
+        #expect(DocumentParser.canParse(url: beURL))
+        let beAttachments = try DocumentParser.parseAll(url: beURL)
+        #expect(beAttachments.first?.documentContent == "Hello BE")
+
+        // UTF-16 LE without BOM contains NUL bytes -> rejected
+        let noBomURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("utf16-nobom-\(UUID().uuidString).custom")
+        try (try #require("Hello".data(using: .utf16LittleEndian))).write(to: noBomURL)
+        defer { try? FileManager.default.removeItem(at: noBomURL) }
+        #expect(DocumentParser.canParse(url: noBomURL) == false)
+
+        // UTF-16 LE with BOM + embedded NUL scalar (also covers UTF-32 LE BOM FF FE 00 00) -> rejected
+        let nulUtf16URL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("utf16-nul-\(UUID().uuidString).custom")
+        try Data([0xFF, 0xFE, 0x00, 0x00, 0x41, 0x00]).write(to: nulUtf16URL)
+        defer { try? FileManager.default.removeItem(at: nulUtf16URL) }
+        #expect(DocumentParser.canParse(url: nulUtf16URL) == false)
+    }
+
+    @Test func sniffTextEncoding_handlesUtf8MultiByteAcrossPrefixBoundary() throws {
+        // Place a 3-byte UTF-8 character (`€` = E2 82 AC) so it straddles the 8192-byte sniff cap.
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("boundary-\(UUID().uuidString).custom")
+        var bytes = Data(repeating: 0x61, count: DocumentParser.sniffPrefixByteLimit - 1)
+        bytes.append(contentsOf: [0xE2, 0x82, 0xAC])  // `€` split across byte 8191..8193
+        bytes.append(contentsOf: " tail".utf8)
+        try bytes.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        #expect(DocumentParser.sniffTextEncoding(url: url) == .utf8)
+        #expect(DocumentParser.canParse(url: url))
+
+        // Short file ending in truncated UTF-8 sequence (not cut by prefix cap) must be rejected.
+        let invalidShort = Data([0x61, 0x62, 0xE2, 0x82])
+        #expect(DocumentParser.sniffTextEncoding(prefix: invalidShort, truncatedToPrefix: false) == nil)
+    }
+
+    @Test func canParse_rejectsBinaryFilesWithUnknownOrMissingExtension() throws {
+        let binaryCases: [(String, Data)] = [
+            ("archive-\(UUID().uuidString).bin", Data([0xCF, 0xFA, 0xED, 0xFE, 0x00, 0x00, 0x01, 0x07])),
+            ("noext-\(UUID().uuidString)", Data([0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00])),
+            ("highbytes-\(UUID().uuidString).dat", Data([0x80, 0x81, 0xFE, 0xFF, 0xC0, 0xAF])),
+        ]
+
+        for (filename, data) in binaryCases {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+            try data.write(to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+
+            #expect(DocumentParser.canParse(url: url) == false, "binary \(filename) must be rejected")
+            #expect(throws: DocumentParser.ParseError.self) {
+                _ = try DocumentParser.parseAll(url: url)
+            }
+        }
+    }
+
+    @Test func parseAll_marksTruncatedAttachmentsAndSurfacesOnChipDetail() throws {
+        let oversized = String(repeating: "x", count: DocumentParser.maxParsedTextLength + 100)
+        let drawioURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("huge-\(UUID().uuidString).drawio")
+        try oversized.write(to: drawioURL, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: drawioURL) }
+
+        let attachments = try DocumentParser.parseAll(url: drawioURL)
+        let attachment = try #require(attachments.first)
+        #expect(attachment.isTruncated == true)
+        #expect(attachment.documentContent?.hasSuffix("character limit]") == true)
+        #expect(attachment.businessDocumentSummary?.isTruncated == true)
+        #expect(attachment.businessDocumentSummary?.chipDetailLabel.contains("Truncated") == true)
+
+        // Survives Codable round-trip.
+        let roundTripped = try JSONDecoder().decode(Attachment.self, from: JSONEncoder().encode(attachment))
+        #expect(roundTripped.isTruncated == true)
+        #expect(roundTripped.businessDocumentSummary?.chipDetailLabel.contains("Truncated") == true)
+    }
+
+    @Test func parseAll_plainTextAdapterMarksTruncatedAttachment() throws {
+        DocumentAdaptersBootstrap.registerBuiltIns()
+        let oversized = String(repeating: "a", count: DocumentParser.maxParsedTextLength + 50)
+        let txtURL = try writeFile(content: oversized, ext: "txt")
+        defer { try? FileManager.default.removeItem(at: txtURL) }
+
+        let attachments = try DocumentParser.parseAll(url: txtURL)
+        let attachment = try #require(attachments.first)
+        #expect(attachment.isTruncated == true)
+        #expect(attachment.businessDocumentSummary?.chipDetailLabel.contains("Truncated") == true)
     }
 
     // MARK: - Fixtures

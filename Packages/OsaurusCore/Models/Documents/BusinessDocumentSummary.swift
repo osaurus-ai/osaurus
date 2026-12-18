@@ -125,14 +125,27 @@ public struct BusinessDocumentSummary: Equatable, Sendable {
     public let inspectionStatus: DocumentSecurityMetadata.InspectionStatus?
     public let maximumSeverity: DocumentSecurityFinding.Severity?
     public let hasActiveContent: Bool
+    public let isTruncated: Bool
 
     public var displayName: String { kind.displayName }
     public var systemImageName: String { kind.systemImageName }
+
+    /// Base detail text without the truncation marker (e.g. "Text - 1.2 MB").
+    public var baseChipDetailLabel: String {
+        var pieces: [String] = [displayName]
+        if let formatted = formattedFileSize {
+            pieces.append(formatted)
+        }
+        return pieces.joined(separator: " - ")
+    }
 
     public var chipDetailLabel: String {
         var pieces: [String] = [displayName]
         if let formatted = formattedFileSize {
             pieces.append(formatted)
+        }
+        if isTruncated {
+            pieces.append(L("Truncated"))
         }
         return pieces.joined(separator: " - ")
     }
@@ -186,6 +199,7 @@ public struct BusinessDocumentSummary: Equatable, Sendable {
         self.inspectionStatus = metadata?.inspectionStatus
         self.maximumSeverity = metadata?.maximumSeverity
         self.hasActiveContent = metadata?.hasActiveContent ?? false
+        self.isTruncated = attachment.isTruncated
     }
 }
 

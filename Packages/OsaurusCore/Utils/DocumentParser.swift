@@ -15,12 +15,22 @@ enum DocumentParser {
 
     static let maxParsedTextLength = 500_000  // ~500KB of text
 
+    /// Bounded prefix length read when sniffing whether a file with an unknown
+    /// extension contains plain text.
+    static let sniffPrefixByteLimit = 8_192
+
     /// Hard byte cap applied before the file is read into memory. The post-read
     /// `maxParsedTextLength` trim only bounds the *decoded* text, so a crafted
     /// latin-1 or rich-document input could still balloon RAM during decode.
     /// Matches the image cap in `FloatingInputCard`.
     static let maxFileSize = 10 * 1024 * 1024
     private static let registryAdapterTimeout = UnfairLockedBox<TimeInterval>(15)
+
+    enum SniffedTextEncoding: Equatable {
+        case utf8
+        case utf16LittleEndian
+        case utf16BigEndian
+    }
 
     enum ParseError: LocalizedError {
         case unsupportedFormat(String)
@@ -68,12 +78,18 @@ enum DocumentParser {
         let ext = url.pathExtension.lowercased()
         let filename = url.lastPathComponent
 
-        // Registry-routed path. Returns nil when no adapter claims the file
+        // Registry-routed path. Falls through when no adapter claims the file
         // OR when the claiming adapter surfaces `.emptyContent` /
         // `.unsupportedFormat`, so the legacy switch below still handles
         // e.g. image-only PDFs and any format an adapter hasn't taken over.
-        if let attachments = try routeThroughRegistry(url: url, fileSize: fileSize) {
+        let adapterClaimed: Bool
+        switch try routeThroughRegistry(url: url, fileSize: fileSize) {
+        case .handled(let attachments):
             return attachments
+        case .adapterDeclined:
+            adapterClaimed = true
+        case .noAdapter:
+            adapterClaimed = false
         }
 
         // PDF may fall back to image rendering if text extraction yields nothing
@@ -94,20 +110,29 @@ enum DocumentParser {
         case "html", "htm":
             content = try parseRichDocument(url: url, type: .html)
         default:
-            throw ParseError.unsupportedFormat(ext)
+            guard !adapterClaimed, sniffTextEncoding(url: url) != nil else {
+                throw ParseError.unsupportedFormat(ext)
+            }
+            content = try parsePlainText(url: url)
         }
 
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ParseError.emptyContent
         }
 
-        let trimmed =
-            content.count > maxParsedTextLength
-            ? String(content.prefix(maxParsedTextLength))
-                + "\n\n[Document truncated — exceeded \(maxParsedTextLength) character limit]"
-            : content
+        let (trimmed, isTruncated) = truncateIfNeeded(content)
 
-        return [.document(filename: filename, content: trimmed, fileSize: fileSize)]
+        return [.document(filename: filename, content: trimmed, fileSize: fileSize, isTruncated: isTruncated)]
+    }
+
+    static func truncateIfNeeded(_ content: String) -> (text: String, isTruncated: Bool) {
+        guard content.count > maxParsedTextLength else {
+            return (content, false)
+        }
+        let trimmed =
+            String(content.prefix(maxParsedTextLength))
+            + "\n\n[Document truncated — exceeded \(maxParsedTextLength) character limit]"
+        return (trimmed, true)
     }
 
     static func canParse(url: URL) -> Bool {
@@ -117,7 +142,11 @@ enum DocumentParser {
         }
 
         let uti = UTType(filenameExtension: ext)?.identifier
-        return DocumentFormatRegistry.shared.adapter(for: url, uti: uti) != nil
+        if DocumentFormatRegistry.shared.adapter(for: url, uti: uti) != nil {
+            return true
+        }
+
+        return sniffTextEncoding(url: url) != nil
     }
 
     static func isImageFile(url: URL) -> Bool {
@@ -126,52 +155,13 @@ enum DocumentParser {
     }
 
     /// UTTypes for the file picker's `allowedContentTypes`. Must stay in
-    /// parity with `canParse(url:)`, which matches on extension: NSOpenPanel
-    /// greys out any file whose bound UTI does not conform to one of these,
-    /// so every extension `canParse` accepts is also resolved here through
-    /// `UTType(filenameExtension:)`. That picks up whichever UTI the user's
-    /// Mac currently binds to the extension, which matters for `.md`: editors
-    /// like Obsidian or Typora register their own markdown UTI that does not
-    /// conform to `public.plain-text`, so a declared-type-only list left
-    /// markdown files unselectable.
+    /// parity with `canParse(url:)`. Because `canParse(url:)` accepts any
+    /// text file via content sniffing regardless of extension or UTI, that set
+    /// cannot be expressed as a `UTType` list — an empty list tells
+    /// `NSOpenPanel` to allow all files and lets `attachIfAllowed` decide.
     static var supportedDocumentTypes: [UTType] {
-        let declared: [UTType] = [
-            .plainText, .utf8PlainText,
-            .pdf,
-            .rtf, .rtfd,
-            .html,
-            UTType("org.openxmlformats.wordprocessingml.document") ?? .data,  // .docx
-            UTType("com.microsoft.word.doc") ?? .data,  // .doc
-            .commaSeparatedText,
-            .json, .xml, .yaml,
-            UTType("public.python-script") ?? .data,
-            UTType("public.swift-source") ?? .data,
-            UTType("com.netscape.javascript-source") ?? .data,
-            UTType("public.shell-script") ?? .data,
-        ]
-        let fromExtensions = plainTextExtensions.union(richDocumentExtensions)
-            .sorted()
-            .compactMap { UTType(filenameExtension: $0) }
-        var seen = Set<UTType>()
-        return (declared + markdownTypes + fromExtensions + structuredDocumentTypes)
-            .filter { seen.insert($0).inserted }
+        []
     }
-
-    /// Well-known markdown UTIs. Apple's `net.daringfireball.markdown` is the
-    /// system default; the others are what popular editors claim for `.md`.
-    /// Listed explicitly so the picker accepts markdown even when a file's
-    /// UTI was stamped by an app that no longer owns the extension.
-    private static let markdownTypes: [UTType] = [
-        "net.daringfireball.markdown",
-        "public.markdown",
-        "com.unknown.md",
-    ].compactMap { UTType($0) }
-
-    private static let structuredDocumentTypes: [UTType] = [
-        UTType(filenameExtension: "xlsx"),
-        UTType(filenameExtension: "pptx"),
-        UTType(filenameExtension: "potx"),
-    ].compactMap { $0 }
 
     // MARK: - Plain Text
 
@@ -207,18 +197,169 @@ enum DocumentParser {
         isPlainText(ext: ext.lowercased())
     }
 
-    private static func parsePlainText(url: URL) throws -> String {
+    /// Sniff a bounded prefix of `url` to decide whether a file with an
+    /// unknown extension is plain text (UTF-8 or UTF-16 with a BOM, no NULs).
+    static func sniffTextEncoding(url: URL) -> SniffedTextEncoding? {
+        guard url.isFileURL else { return nil }
+        let resolved = url.resolvingSymlinksInPath()
+        guard let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey]),
+            values.isRegularFile == true
+        else { return nil }
+
+        guard let handle = try? FileHandle(forReadingFrom: resolved) else { return nil }
+        defer { try? handle.close() }
+
+        let raw: Data
         do {
-            return try String(contentsOf: url, encoding: .utf8)
+            raw = try handle.read(upToCount: sniffPrefixByteLimit + 1) ?? Data()
         } catch {
-            // Retry with latin1 for binary-ish text files
-            if let data = try? Data(contentsOf: url) {
-                if let str = String(data: data, encoding: .isoLatin1) {
-                    return str
-                }
+            return nil
+        }
+
+        let truncatedToPrefix = raw.count > sniffPrefixByteLimit
+        let prefix = truncatedToPrefix ? Data(raw.prefix(sniffPrefixByteLimit)) : raw
+        return sniffTextEncoding(prefix: prefix, truncatedToPrefix: truncatedToPrefix)
+    }
+
+    static func sniffTextEncoding(prefix: Data, truncatedToPrefix: Bool) -> SniffedTextEncoding? {
+        if prefix.count >= 2 {
+            let b0 = prefix[prefix.startIndex]
+            let b1 = prefix[prefix.index(after: prefix.startIndex)]
+            if b0 == 0xFF && b1 == 0xFE {
+                return isValidUTF16Payload(
+                    prefix.dropFirst(2),
+                    littleEndian: true,
+                    truncatedToPrefix: truncatedToPrefix
+                ) ? .utf16LittleEndian : nil
             }
+            if b0 == 0xFE && b1 == 0xFF {
+                return isValidUTF16Payload(
+                    prefix.dropFirst(2),
+                    littleEndian: false,
+                    truncatedToPrefix: truncatedToPrefix
+                ) ? .utf16BigEndian : nil
+            }
+        }
+
+        if prefix.contains(0x00) {
+            return nil
+        }
+
+        let candidate = truncatedToPrefix ? trimmingIncompleteTrailingUTF8Sequence(prefix) : prefix
+        return String(bytes: candidate, encoding: .utf8) != nil ? .utf8 : nil
+    }
+
+    private static func isValidUTF16Payload(
+        _ payload: Data.SubSequence,
+        littleEndian: Bool,
+        truncatedToPrefix: Bool
+    ) -> Bool {
+        var byteCount = payload.count
+        if byteCount % 2 != 0 {
+            guard truncatedToPrefix else { return false }
+            byteCount -= 1
+        }
+        let unitCount = byteCount / 2
+        if unitCount == 0 { return true }
+
+        var units: [UInt16] = []
+        units.reserveCapacity(unitCount)
+        let base = payload.startIndex
+        for i in 0 ..< unitCount {
+            let lo = payload[base + i * 2]
+            let hi = payload[base + i * 2 + 1]
+            let unit: UInt16 =
+                littleEndian
+                ? UInt16(lo) | (UInt16(hi) << 8)
+                : (UInt16(lo) << 8) | UInt16(hi)
+            if unit == 0x0000 {
+                // Reject NUL scalars (also rejects UTF-32 LE BOM FF FE 00 00).
+                return false
+            }
+            units.append(unit)
+        }
+
+        var endIndex = units.count
+        if truncatedToPrefix, let last = units.last, (0xD800 ... 0xDBFF).contains(last) {
+            endIndex -= 1
+        }
+
+        var index = 0
+        while index < endIndex {
+            let unit = units[index]
+            if (0xD800 ... 0xDBFF).contains(unit) {
+                guard index + 1 < endIndex,
+                    (0xDC00 ... 0xDFFF).contains(units[index + 1])
+                else { return false }
+                index += 2
+            } else if (0xDC00 ... 0xDFFF).contains(unit) {
+                return false
+            } else {
+                index += 1
+            }
+        }
+        return true
+    }
+
+    private static func trimmingIncompleteTrailingUTF8Sequence(_ data: Data) -> Data {
+        guard !data.isEmpty else { return data }
+        let bytes = Array(data)
+        let count = bytes.count
+
+        var continuationCount = 0
+        while continuationCount < min(3, count),
+            (bytes[count - 1 - continuationCount] & 0xC0) == 0x80
+        {
+            continuationCount += 1
+        }
+
+        let leadIndex = count - 1 - continuationCount
+        guard leadIndex >= 0 else { return data }
+        let lead = bytes[leadIndex]
+
+        let expectedLength: Int?
+        switch lead {
+        case 0xC2 ... 0xDF: expectedLength = 2
+        case 0xE0 ... 0xEF: expectedLength = 3
+        case 0xF0 ... 0xF4: expectedLength = 4
+        default: expectedLength = nil
+        }
+
+        guard let expectedLength else { return data }
+        if continuationCount + 1 < expectedLength {
+            return Data(bytes[..<leadIndex])
+        }
+        return data
+    }
+
+    static func decodePlainText(_ data: Data) -> String? {
+        if data.count >= 2 {
+            let b0 = data[data.startIndex]
+            let b1 = data[data.index(after: data.startIndex)]
+            if b0 == 0xFF && b1 == 0xFE {
+                return String(data: data.dropFirst(2), encoding: .utf16LittleEndian)
+            }
+            if b0 == 0xFE && b1 == 0xFF {
+                return String(data: data.dropFirst(2), encoding: .utf16BigEndian)
+            }
+        }
+        if let utf8 = String(data: data, encoding: .utf8) {
+            return utf8
+        }
+        return String(data: data, encoding: .isoLatin1)
+    }
+
+    private static func parsePlainText(url: URL) throws -> String {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
             throw ParseError.readFailed(error.localizedDescription)
         }
+        if let decoded = decodePlainText(data) {
+            return decoded
+        }
+        throw ParseError.readFailed("Could not decode text file")
     }
 
     // MARK: - PDF
@@ -234,12 +375,8 @@ enum DocumentParser {
         // Try text extraction first
         let text = extractPDFText(from: document)
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let trimmed =
-                text.count > maxParsedTextLength
-                ? String(text.prefix(maxParsedTextLength))
-                    + "\n\n[Document truncated — exceeded \(maxParsedTextLength) character limit]"
-                : text
-            return [.document(filename: filename, content: trimmed, fileSize: fileSize)]
+            let (trimmed, isTruncated) = truncateIfNeeded(text)
+            return [.document(filename: filename, content: trimmed, fileSize: fileSize, isTruncated: isTruncated)]
         }
 
         // Text extraction yielded nothing — render pages as images
@@ -329,6 +466,12 @@ enum DocumentParser {
 
     // MARK: - Registry shim
 
+    private enum RegistryRouteOutcome {
+        case handled([Attachment])
+        case adapterDeclined
+        case noAdapter
+    }
+
     /// Tries the document format registry before the legacy switch. The
     /// registry runs async; we block on a dedicated dispatch queue so the
     /// synchronous `parseAll` contract is preserved during the migration
@@ -336,26 +479,27 @@ enum DocumentParser {
     /// away.
     ///
     /// Return value conventions:
-    /// - `nil` — no adapter is registered, or an adapter declined the file
-    ///   via `.emptyContent` / `.unsupportedFormat`; legacy path handles it.
-    /// - non-nil — the adapter produced a text view; convert to
-    ///   `[Attachment]` by wrapping `textFallback`.
+    /// - `.noAdapter` — no adapter is registered; legacy path handles it.
+    /// - `.adapterDeclined` — a claiming adapter declined via `.emptyContent` /
+    ///   `.unsupportedFormat`; legacy known-extension handlers (e.g. image-only
+    ///   PDFs) still get a shot, without falling back to unknown-extension sniffing.
+    /// - `.handled` — the adapter produced a text view; convert to `[Attachment]`.
     /// - throws — adapter produced a non-recoverable error (size / read /
     ///   write); surface as `ParseError`.
-    private static func routeThroughRegistry(url: URL, fileSize: Int) throws -> [Attachment]? {
+    private static func routeThroughRegistry(url: URL, fileSize: Int) throws -> RegistryRouteOutcome {
         let registry = DocumentFormatRegistry.shared
-        guard let adapter = registry.adapter(for: url) else { return nil }
+        guard let adapter = registry.adapter(for: url) else { return .noAdapter }
 
         let sizeLimit = DocumentLimits.limit(forFormatId: adapter.formatId)
         do {
             let document = try runBlocking {
                 try await adapter.parse(url: url, sizeLimit: sizeLimit)
             }
-            return [.structuredDocument(document)]
+            return .handled([.structuredDocument(document)])
         } catch DocumentAdapterError.emptyContent, DocumentAdapterError.unsupportedFormat {
             // Fall through so the legacy switch (image-only PDFs, formats
             // without an adapter yet) still gets a shot.
-            return nil
+            return .adapterDeclined
         } catch DocumentAdapterError.sizeLimitExceeded {
             throw ParseError.fileTooLarge
         } catch let DocumentAdapterError.readFailed(reason) {
