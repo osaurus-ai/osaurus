@@ -96,7 +96,7 @@ struct WorkflowRegistryContractTests {
     @Test
     func theCanonicalHashPortReproducesTheRegistrysFixtureHashes() throws {
         let expected = try RegistryFixtures.expectedHashes()
-        #expect(expected.count == 6)
+        #expect(expected.count == 7)
         for (name, hash) in expected {
             #expect(try registryCanonicalHash(RegistryFixtures.data(name)) == hash, "\(name)")
         }
@@ -474,7 +474,7 @@ struct WorkflowShareServiceHTTPTests {
             + raw.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         return """
             {"id":"\(registryID)","slug":"client-intake","version":\(version),"content_hash":"sha256:00",\
-            "created":\(created),"url":"https://web.test/\(kind == "agent" ? "a" : "w")/client-intake",\
+            "created":\(created),"url":"https://web.test/\(kind.map { $0 == "workflow" ? "w" : String($0.prefix(1)) } ?? "w")/client-intake",\
             "raw_url":"\(raw)","deep_link":"\(deepLink)"\(kind.map { #","kind":"\#($0)""# } ?? "")}
             """
     }
@@ -1044,7 +1044,7 @@ struct WorkflowShareServiceHTTPTests {
                     message: WorkflowShareService.readMessage(
                         address: alice, registryID: Self.registryID, nonce: "o1", timestamp: 1_800_000_000)) == alice)
             let list = calls[calls.count - 1]
-            #expect(list.request.url?.query == "offset=0&limit=200")
+            #expect(list.request.url?.query == "offset=0&limit=200&include_kinds=theme")
             #expect(
                 try Self.signer(
                     of: list,
@@ -1092,6 +1092,132 @@ struct WorkflowShareServiceHTTPTests {
             #expect(records.liveRecords(registry: Self.base, kind: .workflow).isEmpty, "the Workflows page leaves agents out")
             #expect(WorkflowRegistryRecordStore().record(for: agent.id, registry: Self.base)?.kind == .agent)
         }
+    }
+
+    // MARK: Themes
+
+    private static let themeCreated = Date(timeIntervalSince1970: 1_790_000_000)
+
+    private static func theme(updated: Date = themeCreated) -> ThemeDocument {
+        ThemeDocument(
+            id: UUID(uuidString: "0E1C4B7A-5F3E-4D0B-9C51-2B7A0F6E8D21")!, name: "Reading Room",
+            createdAt: themeCreated, updatedAt: updated,
+            preferences: ThemePreferences(accent: .custom("#B4532A"), tone: .warm))
+    }
+
+    @Test
+    func aThemePublishesAsASignedThemeTemplate_andItsRecordKnowsItsKind() async throws {
+        RegistryStub.shared.reset { request, _ in
+            switch request.url?.path {
+            case "/auth/challenge": return (200, #"{"nonce":"t1","expires_in":60}"#)
+            case "/workflows": return (201, Self.publishedJSON(version: 1, created: true, kind: "theme"))
+            default: return (404, #"{"error":"not_found"}"#)
+            }
+        }
+        try await withService { service, records in
+            let document = Self.theme()
+            let outcome = try await service.shareTheme(document, summary: "Warm paper", authorName: "Alice")
+            let alice = try deriveOsaurusId(from: TestKeys.alicePrivateKey).lowercased()
+
+            let publish = try #require(RegistryStub.shared.calls.last)
+            let body = try #require(publish.body)
+            let message = WorkflowShareService.publishMessage(
+                address: alice, bodyHash: WorkflowShareService.sha256Hex(body), nonce: "t1", timestamp: 1_800_000_000)
+            #expect(try Self.signer(of: publish, message: message) == alice)
+
+            let uploaded = try Template.parse(String(decoding: body, as: UTF8.self))
+            #expect(uploaded.kind == .theme && uploaded.formatVersion == Template.themeFormatVersion)
+            #expect(uploaded.id == document.id, "one theme stays one listing")
+            #expect(uploaded.version == 1 && uploaded.summary == "Warm paper")
+            #expect(uploaded.themeDocument?.preferences == document.preferences)
+            #expect(uploaded.themeDocument?.author == "Alice", "the published theme credits its publisher")
+            #expect(uploaded.bundled.isEmpty && uploaded.requirements == TemplateRequirements())
+            #expect(try registryCanonicalHash(body) == uploaded.contentHash)
+            #expect(
+                TemplateSigner.status(of: uploaded, knownAgent: { _ in nil })
+                    == .signed(address: try deriveOsaurusId(from: TestKeys.alicePrivateKey), knownAgentID: nil))
+
+            #expect(outcome.published.kind == .theme)
+            let record = try #require(records.record(for: document.id, registry: Self.base))
+            #expect(record.kind == .theme && record.url.path == "/t/client-intake")
+            #expect(records.liveRecords(registry: Self.base, kind: .theme).map(\.templateID) == [document.id])
+            #expect(records.liveRecords(registry: Self.base, kind: .workflow).isEmpty)
+            #expect(records.liveRecords(registry: Self.base, kind: .agent).isEmpty)
+        }
+    }
+
+    @Test
+    func anUnchangedThemeRepublishesItsVersion_andAnEditedOneTheNext() async throws {
+        let versions = Locked<[Int]>([])
+        RegistryStub.shared.reset { request, body in
+            switch request.url?.path {
+            case "/auth/challenge": return (200, #"{"nonce":"t2","expires_in":60}"#)
+            case "/workflows":
+                let t = try Template.parse(String(decoding: body ?? Data(), as: UTF8.self))
+                versions.value.append(t.version)
+                return (201, Self.publishedJSON(version: t.version, created: true, kind: "theme"))
+            default: return (404, #"{"error":"not_found"}"#)
+            }
+        }
+        try await withService { service, records in
+            _ = try await service.shareTheme(Self.theme())
+            _ = try await service.shareTheme(Self.theme())
+            #expect(records.records(registry: Self.base).count == 1)
+            _ = try await service.shareTheme(Self.theme(updated: Self.now.addingTimeInterval(60)))
+            #expect(versions.value == [1, 1, 2])
+            #expect(records.records(registry: Self.base).count == 1, "every version is one listing")
+        }
+    }
+
+    @Test
+    func aThemeVersionTheRegistryAlreadyHasMovesToTheNextOne() async throws {
+        let versions = Locked<[Int]>([])
+        RegistryStub.shared.reset { request, body in
+            switch request.url?.path {
+            case "/auth/challenge": return (200, #"{"nonce":"t3","expires_in":60}"#)
+            case "/workflows":
+                let t = try Template.parse(String(decoding: body ?? Data(), as: UTF8.self))
+                versions.value.append(t.version)
+                return t.version <= 4
+                    ? (409, #"{"error":"version_not_newer","latest_version":4,"message":"Version 4 is not newer."}"#)
+                    : (201, Self.publishedJSON(version: t.version, created: false, kind: "theme"))
+            default: return (404, #"{"error":"not_found"}"#)
+            }
+        }
+        try await withService { service, records in
+            let document = Self.theme()
+            let outcome = try await service.shareTheme(document)
+            #expect(versions.value == [1, 5])
+            #expect(outcome.published.version == 5)
+            #expect(records.record(for: document.id, registry: Self.base)?.version == 5)
+        }
+    }
+
+    @Test
+    func aBuiltInThemeIsRefusedBeforeAnythingIsSent() async throws {
+        RegistryStub.shared.reset { _, _ in (500, "{}") }
+        try await withService(isBuiltIn: { ThemePresets.isPreset($0) }) { service, _ in
+            await #expect(throws: WorkflowShareError.builtInTheme) {
+                _ = try await service.shareTheme(ThemePresets.nord)
+            }
+            #expect(RegistryStub.shared.calls.isEmpty)
+        }
+    }
+
+    @Test
+    func aThemeCannotBeSharedToAWorkspace() {
+        #expect(!WorkflowVisibility.choices(for: .theme).contains(.workspace))
+        #expect(WorkflowVisibility.choices(for: .agent) == WorkflowVisibility.allCases)
+        #expect(WorkflowVisibility.choices(for: .workflow) == WorkflowVisibility.allCases)
+    }
+
+    @Test
+    func theReviewWatchAsksForThemes() async throws {
+        RegistryStub.shared.reset { _, _ in (200, #"{"cursor":"c1","changed":false,"items":[]}"#) }
+        _ = try? await Self.client().watchReviews(token: "tok", since: nil, wait: 0)
+        let watch = try #require(RegistryStub.shared.calls.last)
+        let items = URLComponents(url: try #require(watch.request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.contains(URLQueryItem(name: "include_kinds", value: "theme")))
     }
 
     // MARK: Agent cascade

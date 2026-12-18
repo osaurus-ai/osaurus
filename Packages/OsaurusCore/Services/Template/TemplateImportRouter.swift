@@ -3,7 +3,8 @@
 //  osaurus
 //
 //  Brings a template file from outside the app to the import sheet that
-//  owns its kind: a workflow to Workflows, an agent to Agents. Entry points
+//  owns its kind: a workflow to Workflows, an agent to Agents, a theme to
+//  General → Themes. Entry points
 //  are a file opened from Finder (double-click, Open With, a drop on the
 //  Dock icon), an `osaurus://templates-import?url=<registry URL>` link from
 //  store.osaurus.ai, and a file dropped on the wrong tab's import
@@ -108,7 +109,11 @@ public enum TemplateImportRouter {
     public static func present(text: String, sourceHost: String? = nil, registry: RegistryImportSource? = nil) {
         let kind = kind(of: text)
         let state = ManagementStateManager.shared
-        AppDelegate.shared?.showManagementWindow(initialTab: kind == .agent ? .agents : .workflows)
+        switch kind {
+        case .agent: AppDelegate.shared?.showManagementWindow(initialTab: .agents)
+        case .workflow: AppDelegate.shared?.showManagementWindow(initialTab: .workflows)
+        case .theme: ThemeManager.shared.showThemesPage()
+        }
         state.pendingTemplateImport = PendingTemplateImport(
             text: text, kind: kind, sourceHost: sourceHost, registry: registry)
     }

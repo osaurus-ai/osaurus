@@ -4,9 +4,9 @@
 //
 //  General → Appearance → Theme. The bundled presets and the user's themes
 //  as a card grid: pick one, make a new one, duplicate, edit (simple
-//  editor or JSON), import and export. Files live in
-//  `~/.osaurus/themes/library`; external edits are picked up when the
-//  window regains focus.
+//  editor or JSON), import and export, publish to store.osaurus.ai and
+//  install from it. Files live in `~/.osaurus/themes/library`; external
+//  edits are picked up when the window regains focus.
 //
 
 import AppKit
@@ -17,6 +17,8 @@ struct ThemesView: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var store = ThemeLibraryStore.shared
+    @ObservedObject private var registryRecords = WorkflowRegistryRecordStore.shared
+    @ObservedObject private var managementState = ManagementStateManager.shared
     @StateObject private var previews = ThemePreviewCache()
 
     let onBack: () -> Void
@@ -28,6 +30,9 @@ struct ThemesView: View {
     @State private var pendingDelete: ThemeDocument?
     @State private var errorMessage: String?
     @State private var hasAppeared = false
+    @State private var sharing: ThemeShareRequest?
+    @State private var installing: ThemeInstallRequest?
+    @State private var pendingTakeDown: ThemeDocument?
 
     private var activeId: UUID { themeManager.activeThemeId ?? ThemePresets.osaurusID }
 
@@ -48,6 +53,9 @@ struct ThemesView: View {
                     }
                     Button { export(themeManager.activeTheme) } label: {
                         Label(L("Export Active Theme…"), systemImage: "square.and.arrow.up")
+                    }
+                    Button { NSWorkspace.shared.open(ThemeStoreCopy.storeURL) } label: {
+                        Label(L("Browse Themes in Store"), systemImage: "bag")
                     }
                     Divider()
                     Button {
@@ -94,6 +102,26 @@ struct ThemesView: View {
         .sheet(item: $editingJSON) { document in
             ThemeJSONSheet(original: document, onClose: { editingJSON = nil })
         }
+        .sheet(item: $sharing) { request in
+            ShareWorkflowSheet(template: request.template, entry: request.entry, onDone: { sharing = nil })
+        }
+        .sheet(item: $installing) { request in
+            ThemeInstallSheet(
+                template: request.template, document: request.document, registry: request.registry,
+                onClose: { installing = nil })
+        }
+        .themedAlert(
+            WorkflowShareCopy.takeDownTitle(.theme),
+            isPresented: Binding(get: { pendingTakeDown != nil }, set: { if !$0 { pendingTakeDown = nil } }),
+            message: pendingTakeDown.map { WorkflowShareCopy.unpublishMessage($0.name) },
+            primaryButton: .destructive(L("Take Down")) {
+                if let document = pendingTakeDown { takeDown(document) }
+                pendingTakeDown = nil
+            },
+            secondaryButton: .cancel(L("Cancel")) { pendingTakeDown = nil }
+        )
+        .onPendingRequest(managementState.$pendingTemplateImport) { consumePendingImport() }
+        .onPendingRequest(managementState.$pendingThemeShare) { consumePendingShare() }
         .themedAlert(
             L("Delete Theme?"),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -133,9 +161,10 @@ struct ThemesView: View {
         let isPreset = store.isPreset(document.id)
         let isActive = document.id == activeId
         let entry = previews.entry(for: document)
+        let record = isPreset ? nil : registryRecords.record(for: document.id)
         return LibraryCard(
             title: document.name,
-            subtitle: summary(document),
+            subtitle: ThemeStoreCopy.summary(document),
             isSelected: isActive,
             minHeight: 0,
             help: L("Use this theme"),
@@ -153,6 +182,7 @@ struct ThemesView: View {
             badges: {
                 if isActive { StatusChip(L("Active"), tone: .accent) }
                 if isPreset { StatusChip(L("Built-in")) }
+                if let record { LiveBadge(record: record) { share(document, entry: .manage) } }
                 if let entry, !entry.contrastFindings.isEmpty {
                     StatusChip(
                         L("Low contrast"), tone: .warning, icon: "exclamationmark.triangle",
@@ -178,6 +208,11 @@ struct ThemesView: View {
                     Label(L("Export…"), systemImage: "square.and.arrow.up")
                 }
                 if !isPreset {
+                    PublishMenuItems(
+                        record: record, version: WorkflowShareService.themeVersion(for: document, record: record),
+                        onPublish: { share(document, entry: .publish) },
+                        onManage: { share(document, entry: .manage) },
+                        onTakeDown: { pendingTakeDown = document })
                     Button { store.revealInFinder(id: document.id) } label: {
                         Label(L("Reveal in Finder"), systemImage: "folder")
                     }
@@ -190,20 +225,46 @@ struct ThemesView: View {
         )
     }
 
-    private func summary(_ document: ThemeDocument) -> String {
-        var parts: [String] = []
-        switch document.appearance {
-        case .both: parts.append(L("Light and dark"))
-        case .light: parts.append(L("Light only"))
-        case .dark: parts.append(L("Dark only"))
+    // MARK: Store
+
+    private func share(_ document: ThemeDocument, entry: ShareWorkflowSheet.Entry) {
+        let author = OsaurusIDService.shared.claimedHandle.map { "@" + $0 }
+        sharing = ThemeShareRequest(
+            template: WorkflowShareService.shared.themeTemplate(for: document, authorName: author), entry: entry)
+    }
+
+    private func takeDown(_ document: ThemeDocument) {
+        Task { @MainActor in
+            do {
+                try await WorkflowShareService.shared.unpublish(templateID: document.id)
+                _ = ToastManager.shared.success(
+                    L("Took down \"\(document.name)\""), message: L("Its page no longer works. Publish again to bring it back."))
+            } catch {
+                _ = ToastManager.shared.error(L("Take Down"), message: error.localizedDescription)
+            }
         }
-        parts.append(document.preferences.tone.label)
-        switch document.preferences.accent {
-        case .swatch(let swatch): parts.append(swatch.label)
-        case .custom: parts.append(L("Custom accent"))
+    }
+
+    private func consumePendingShare() {
+        guard let id = managementState.pendingThemeShare else { return }
+        managementState.pendingThemeShare = nil
+        guard let document = store.themes.first(where: { $0.id == id }) else { return }
+        share(document, entry: .manage)
+    }
+
+    /// A theme template from a store link or a file opened in Finder.
+    private func consumePendingImport() {
+        guard let pending = managementState.pendingTemplateImport, pending.kind == .theme else { return }
+        managementState.pendingTemplateImport = nil
+        do {
+            let template = try Template.parse(pending.text)
+            guard let document = template.themeDocument else {
+                throw TemplateError.wrongKind(expected: .theme, got: template.kind)
+            }
+            installing = ThemeInstallRequest(template: template, document: document, registry: pending.registry)
+        } catch {
+            errorMessage = error.localizedDescription
         }
-        if document.preferences.contrast == .high { parts.append(L("High contrast")) }
-        return parts.joined(separator: " · ")
     }
 
     // MARK: Actions
@@ -227,11 +288,18 @@ struct ThemesView: View {
 
     private func importTheme() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
+        panel.allowedContentTypes = TemplateFileExport.importTypes
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.message = L("Choose Osaurus theme files to import")
         guard panel.runModal() == .OK else { return }
+        // A store file is signed; it goes through the same review sheet as a store link.
+        if panel.urls.count == 1, let text = try? TemplateFileExport.readFile(panel.urls[0]),
+            (try? Template.parse(text)) != nil
+        {
+            TemplateImportRouter.present(text: text)
+            return
+        }
         var failures: [String] = []
         var lastImported: ThemeDocument?
         for url in panel.urls {
@@ -264,6 +332,19 @@ struct ThemeEditorRequest: Identifiable {
     let document: ThemeDocument
     let isNew: Bool
     var id: UUID { document.id }
+}
+
+struct ThemeShareRequest: Identifiable {
+    let template: Template
+    let entry: ShareWorkflowSheet.Entry
+    var id: UUID { template.id }
+}
+
+struct ThemeInstallRequest: Identifiable {
+    let id = UUID()
+    let template: Template
+    let document: ThemeDocument
+    let registry: RegistryImportSource?
 }
 
 // MARK: - Preview Cache

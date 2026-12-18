@@ -137,6 +137,16 @@ struct ShareWorkflowSheet: View {
     private var canSign: Bool { MasterKey.exists() }
     private var signs: Bool { canSign && signPreferred }
     private var isAgent: Bool { template.kind == .agent }
+    private var isTheme: Bool { template.kind == .theme }
+
+    /// The search anchor for one part of the sheet, per kind.
+    private func anchor(workflow: String?, agent: String?, theme themeID: String? = nil) -> String? {
+        switch template.kind {
+        case .workflow: return workflow
+        case .agent: return agent
+        case .theme: return themeID
+        }
+    }
     private var record: WorkflowRegistryRecord? { registryRecords.record(for: template.id) }
     private var isLive: Bool { record?.isLive == true }
 
@@ -250,7 +260,7 @@ struct ShareWorkflowSheet: View {
                         isTakingDown: isTakingDown,
                         onTakeDownWorkflow: { workflowToTakeDown = $0 },
                         takingDownWorkflowID: takingDownWorkflowID,
-                        onRevise: isAgent
+                        onRevise: template.kind != .workflow
                             ? nil
                             : {
                                 onDone()
@@ -305,10 +315,11 @@ struct ShareWorkflowSheet: View {
             presentationStyle: .contained
         )
         .themedAlert(
-            ListingCopy.consentTitle(examples.count),
+            ListingCopy.consentTitle(examples.count, kind: template.kind),
             isPresented: $confirmExamples,
             message: ListingCopy.consentMessage(
-                images: examples.reduce(0) { $0 + $1.includedImages.count }, visibility: effectiveVisibility),
+                images: examples.reduce(0) { $0 + $1.includedImages.count }, visibility: effectiveVisibility,
+                kind: template.kind),
             primaryButton: .primary(L("Share and Publish"), action: { publish() }),
             secondaryButton: .cancel(L("Cancel")),
             presentationStyle: .contained
@@ -326,7 +337,7 @@ struct ShareWorkflowSheet: View {
 
     /// The workflow's name; while choosing how to share it, what sharing means.
     private var headerSubtitle: String {
-        guard !isAgent else { return template.name }
+        guard template.kind == .workflow else { return template.name }
         switch phase {
         case .choose, .file, .publish: return L("\(template.name) · You share the recipe, never your data.")
         default: return template.name
@@ -345,9 +356,20 @@ struct ShareWorkflowSheet: View {
 
     private var headerTitle: LocalizedStringKey {
         switch phase {
-        case .choose: return canPublish ? (isAgent ? "Share Template" : "Share Workflow") : "Export Template"
+        case .choose:
+            guard canPublish else { return "Export Template" }
+            switch template.kind {
+            case .agent: return "Share Template"
+            case .workflow: return "Share Workflow"
+            case .theme: return "Share Theme"
+            }
         case .file: return canPublish ? "Save as File" : "Export Template"
-        case .publish, .publishing, .failure: return isAgent ? "Publish Template" : "Publish Workflow"
+        case .publish, .publishing, .failure:
+            switch template.kind {
+            case .agent: return "Publish Template"
+            case .workflow: return "Publish Workflow"
+            case .theme: return "Publish Theme"
+            }
         case .live(let outcome):
             let record = registryRecords.record(for: outcome.record.templateID) ?? outcome.record
             return outcome.published.review != nil && PublishReviewState(record: record).isUnderReview
@@ -418,10 +440,10 @@ struct ShareWorkflowSheet: View {
                         .assignedSettingsButtonStyle(.secondary, size: .compact)
                     }
                 }
-                .settingsLandingAnchor(isAgent ? nil : "workflows.publish")
+                .settingsLandingAnchor(anchor(workflow: "workflows.publish", agent: nil, theme: "themes.publish"))
             }
         }
-        .settingsLandingAnchor(isAgent ? "agents.templates.share" : "workflows.share")
+        .settingsLandingAnchor(anchor(workflow: "workflows.share", agent: "agents.templates.share", theme: "themes.share"))
     }
 
     private func liveSummary(_ record: WorkflowRegistryRecord) -> String {
@@ -440,7 +462,9 @@ struct ShareWorkflowSheet: View {
                 .font(SettingsFont.rowDescription)
                 .foregroundColor(theme.text.tertiary)
             if !models.isEmpty || !hints.isEmpty { suggestions }
-            if !isAgent { WorkflowSharePanels(summary: WorkflowShareSummary.make(outgoing, includesExampleRuns: false)) }
+            if template.kind == .workflow {
+                WorkflowSharePanels(summary: WorkflowShareSummary.make(outgoing, includesExampleRuns: false))
+            }
             if canSign { signing }
             review(L("What they'll review"))
             failureLine
@@ -454,7 +478,7 @@ struct ShareWorkflowSheet: View {
             if !canSign { needsIdentity }
             listingSection
             if !models.isEmpty || !hints.isEmpty { suggestions }
-            if !isAgent {
+            if template.kind == .workflow {
                 WorkflowSharePanels(
                     summary: WorkflowShareSummary.make(
                         outgoing, includesExampleRuns: (editsExamplesHere && !examples.isEmpty) || (record?.exampleCount ?? 0) > 0))
@@ -475,36 +499,41 @@ struct ShareWorkflowSheet: View {
                     name: $listingName, summary: $listingSummary, kind: template.kind,
                     templateName: templateDetails.name, templateSummary: templateDetails.summary)
             }
-            .settingsLandingAnchor(isAgent ? "agents.templates.listingDetails" : "workflows.listingDetails")
+            .settingsLandingAnchor(
+                anchor(
+                    workflow: "workflows.listingDetails", agent: "agents.templates.listingDetails",
+                    theme: "themes.listingDetails"))
             VStack(alignment: .leading, spacing: theme.space.s10) {
                 SettingsFieldLabel("Topics")
                 ListingTopicPicker(selection: $topics)
             }
-            .settingsLandingAnchor(isAgent ? "agents.templates.topics" : "workflows.topics")
+            .settingsLandingAnchor(anchor(workflow: "workflows.topics", agent: "agents.templates.topics"))
             VStack(alignment: .leading, spacing: theme.space.s10) {
-                SettingsFieldLabel("Example Runs")
+                SettingsFieldLabel(ListingCopy.examplesLabel(template.kind))
                 if editsExamplesHere {
                     ListingExamplesEditor(
                         template: savedForShare ?? current, examples: $examples, latestVersion: shareVersion)
                 } else {
                     let count = record?.exampleCount ?? 0
                     Text(
-                        verbatim: count == 1
-                            ? L("1 example run is on its page. Change it from its dashboard.")
-                            : L("\(count) example runs are on its page. Change them from its dashboard."))
+                        verbatim: isTheme
+                            ? L("Its screenshots are on its page. Change them from its dashboard.")
+                            : count == 1
+                                ? L("1 example run is on its page. Change it from its dashboard.")
+                                : L("\(count) example runs are on its page. Change them from its dashboard."))
                         .font(SettingsFont.rowDescription)
                         .foregroundColor(theme.text.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .settingsLandingAnchor(isAgent ? "agents.templates.exampleRuns" : "workflows.exampleRuns")
+            .settingsLandingAnchor(anchor(workflow: "workflows.exampleRuns", agent: "agents.templates.exampleRuns"))
         }
     }
 
     private var whoCanSeeIt: some View {
         VStack(alignment: .leading, spacing: theme.space.s10) {
             SettingsFieldLabel("Who can see it")
-            ForEach(WorkflowVisibility.allCases, id: \.self) { option in
+            ForEach(WorkflowVisibility.choices(for: template.kind), id: \.self) { option in
                 ShareOptionRow(
                     icon: option.symbol, title: option.title, detail: option.detail,
                     isSelected: visibility == option,
@@ -527,7 +556,8 @@ struct ShareWorkflowSheet: View {
             if visibility == .workspace, !isLive {
                 WorkspaceShareChooser(selection: $workspaceIDs)
                     .transition(.opacity)
-                    .settingsLandingAnchor(isAgent ? "agents.templates.workspaces" : "workflows.shareWorkspaces")
+                    .settingsLandingAnchor(
+                        anchor(workflow: "workflows.shareWorkspaces", agent: "agents.templates.workspaces"))
             }
             if effectiveVisibility == .public { publicReviewNote }
             if let record, record.isLive, record.visibility != visibility {
@@ -539,7 +569,8 @@ struct ShareWorkflowSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .settingsLandingAnchor(isAgent ? "agents.templates.visibility" : "workflows.visibility")
+        .settingsLandingAnchor(
+            anchor(workflow: "workflows.visibility", agent: "agents.templates.visibility", theme: "themes.visibility"))
     }
 
     /// Public goes through store review; say what that means before Submit.
@@ -768,7 +799,7 @@ struct ShareWorkflowSheet: View {
                 .padding(theme.space.s16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .settingsChrome(.card)
-                .settingsLandingAnchor(isAgent ? "agents.templates.review" : "workflows.review")
+                .settingsLandingAnchor(anchor(workflow: "workflows.review", agent: "agents.templates.review"))
             }
 
             if let error = outcome.visibilityError {
@@ -916,6 +947,7 @@ struct ShareWorkflowSheet: View {
     }
 
     private func liveFootnote(_ visibility: WorkflowVisibility) -> String {
+        if isTheme { return ThemeStoreCopy.liveFootnote(visibility) }
         if visibility == .workspace {
             return isAgent
                 ? L("Members of its workspaces can see its instructions and tools and install it from the workspace's Workflows page. Secret values and local paths were left out.")
@@ -1134,7 +1166,14 @@ struct ShareWorkflowSheet: View {
         Task { @MainActor in
             do {
                 var final = savedForShare ?? outgoing
-                if let asVersion {
+                if isTheme {
+                    // A theme has no library versions; only the published number moves.
+                    if let asVersion {
+                        final.version = asVersion
+                        final = final.sealed()
+                        savedForShare = final
+                    }
+                } else if let asVersion {
                     final = try saveVersion(final, as: asVersion, changelog: L("Published update"))
                     savedForShare = final
                 } else if savedForShare == nil && savesNewVersion {

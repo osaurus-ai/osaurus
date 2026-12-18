@@ -26,7 +26,9 @@ struct TemplateImportReviewView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if template.kind == .agent { agentDetail(template) }
-            if let def = template.workflow {
+            if let document = template.themeDocument {
+                ThemeTemplateDetail(document: document)
+            } else if let def = template.workflow {
                 let reach = Self.reach(def)
                 workflowDetail(def, requirements: template.requirements, subworkflows: reach.subworkflows)
                 requirementsList(reach.requirements)
@@ -62,7 +64,7 @@ struct TemplateImportReviewView: View {
         HStack(alignment: .top, spacing: theme.space.s12) {
             ZStack {
                 Circle().fill(theme.dataWash(seed: t.name)).frame(width: 36, height: 36)
-                Image(systemName: t.kind == .workflow ? "flowchart" : "square.on.square.dashed")
+                Image(systemName: Self.kindIcon(t.kind))
                     .glyphSize(.body, weight: .semibold)
                     .foregroundColor(theme.dataInk(seed: t.name))
             }
@@ -71,7 +73,7 @@ struct TemplateImportReviewView: View {
                     Text(t.name)
                         .font(SettingsFont.cardTitle)
                         .foregroundColor(theme.text.primary)
-                    chip(t.kind == .workflow ? L("Workflow") : L("Agent"), color: theme.status.info.foreground)
+                    chip(Self.kindLabel(t.kind), color: theme.status.info.foreground)
                     chip("v\(t.version)", color: theme.text.tertiary)
                 }
                 signatureRow(t)
@@ -83,6 +85,22 @@ struct TemplateImportReviewView: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    static func kindIcon(_ kind: TemplateKind) -> String {
+        switch kind {
+        case .workflow: return "flowchart"
+        case .agent: return "square.on.square.dashed"
+        case .theme: return "paintpalette"
+        }
+    }
+
+    static func kindLabel(_ kind: TemplateKind) -> String {
+        switch kind {
+        case .workflow: return L("Workflow")
+        case .agent: return L("Agent")
+        case .theme: return L("Theme")
         }
     }
 

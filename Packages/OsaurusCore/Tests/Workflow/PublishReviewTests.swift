@@ -342,7 +342,7 @@ struct RegistryReviewWatcherTests {
             #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer rwt_test" })
             #expect(requests.allSatisfy { $0.url?.path == "/me/reviews" })
             #expect(query(requests[0])["wait"] == "0", "the first read answers at once")
-            #expect(query(requests[1]) == ["since": "c1", "wait": "25"])
+            #expect(query(requests[1]) == ["since": "c1", "wait": "25", "include_kinds": "theme"])
         }
     }
 

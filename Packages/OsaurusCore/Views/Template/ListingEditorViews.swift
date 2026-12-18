@@ -12,6 +12,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Copy
 
@@ -19,27 +20,47 @@ enum ListingCopy {
     static let topicsHint = L("Pick up to 3. People browsing by topic find it here.")
 
     static func detailsHint(_ kind: TemplateKind) -> String {
-        kind == .agent
-            ? L("Shown on its page instead of the template's own. New versions keep it; the template people install doesn't change.")
-            : L("Shown on its page instead of the workflow's own. New versions keep it; the workflow people install doesn't change.")
+        switch kind {
+        case .agent:
+            return L("Shown on its page instead of the template's own. New versions keep it; the template people install doesn't change.")
+        case .workflow:
+            return L("Shown on its page instead of the workflow's own. New versions keep it; the workflow people install doesn't change.")
+        case .theme:
+            return L("Shown on its page instead of the theme's own name. New versions keep it; the theme people install doesn't change.")
+        }
     }
 
     static func examplesHint(_ kind: TemplateKind) -> String {
-        kind == .agent
-            ? L("Real conversations with an agent made from this template: what was asked, what it answered, and the images it shared. Up to \(ListingEdits.maxExamples).")
-            : L("Real runs: what went in, what came out, and the images it made. Up to \(ListingEdits.maxExamples).")
+        switch kind {
+        case .agent:
+            return L("Real conversations with an agent made from this template: what was asked, what it answered, and the images it shared. Up to \(ListingEdits.maxExamples).")
+        case .workflow:
+            return L("Real runs: what went in, what came out, and the images it made. Up to \(ListingEdits.maxExamples).")
+        case .theme:
+            return L("Screenshots of Osaurus in this theme, shown beside its color preview. Up to \(ListingEdits.maxImagesPerExample).")
+        }
     }
 
-    static func consentTitle(_ count: Int) -> String {
-        count == 1 ? L("Share 1 example run publicly?") : L("Share \(count) example runs publicly?")
+    /// The listing section's label for examples.
+    static func examplesLabel(_ kind: TemplateKind) -> LocalizedStringKey {
+        kind == .theme ? "Screenshots" : "Example Runs"
     }
 
-    static func consentMessage(images: Int, visibility: WorkflowVisibility) -> String {
+    static func consentTitle(_ count: Int, kind: TemplateKind = .workflow) -> String {
+        if kind == .theme { return L("Share screenshots publicly?") }
+        return count == 1 ? L("Share 1 example run publicly?") : L("Share \(count) example runs publicly?")
+    }
+
+    static func consentMessage(images: Int, visibility: WorkflowVisibility, kind: TemplateKind = .workflow) -> String {
         let who: String
         switch visibility {
         case .public: who = L("Anyone can see them on its page.")
         case .workspace: who = L("Members of the workspaces it's shared with can see them.")
         case .hidden, .password: who = L("Anyone who can open its page can see them.")
+        }
+        if kind == .theme {
+            return L("The screenshots you picked leave this Mac, without their location or camera details.") + " " + who
+                + " " + L("Check they show nothing private. You can remove them any time.")
         }
         let pictures =
             images == 0
@@ -166,17 +187,29 @@ struct ListingExamplesEditor: View {
                     onMoveUp: examples.first?.id == id ? nil : { moveUp(id) },
                     onRemove: { remove(id) })
             }
-            Button {
-                picking = true
-            } label: {
-                Label {
-                    Text("Add Example Runs…", bundle: .module)
-                } icon: {
-                    Image(systemName: "plus")
+            if template.kind == .theme {
+                Button(action: addScreenshots) {
+                    Label {
+                        Text("Add Screenshots…", bundle: .module)
+                    } icon: {
+                        Image(systemName: "plus")
+                    }
                 }
+                .assignedSettingsButtonStyle(.secondary, size: .compact)
+                .disabled(screenshotCount >= ListingEdits.maxImagesPerExample)
+            } else {
+                Button {
+                    picking = true
+                } label: {
+                    Label {
+                        Text("Add Example Runs…", bundle: .module)
+                    } icon: {
+                        Image(systemName: "plus")
+                    }
+                }
+                .assignedSettingsButtonStyle(.secondary, size: .compact)
+                .disabled(examples.count >= ListingEdits.maxExamples)
             }
-            .assignedSettingsButtonStyle(.secondary, size: .compact)
-            .disabled(examples.count >= ListingEdits.maxExamples)
         }
         .sheet(isPresented: $picking) {
             ListingExamplesPickerSheet(
@@ -203,6 +236,36 @@ struct ListingExamplesEditor: View {
             })
     }
 
+    private var screenshotCount: Int { examples.reduce(0) { $0 + $1.includedImages.count } }
+
+    /// A theme's screenshots ride as one example: a title and its images.
+    /// New picks join the first example so the page shows one gallery.
+    private func addScreenshots() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .heic]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = L("Choose screenshots of Osaurus in this theme")
+        guard panel.runModal() == .OK else { return }
+        let room = ListingEdits.maxImagesPerExample - screenshotCount
+        let picked = panel.urls.prefix(max(0, room)).map {
+            ListingExampleDraft.ImageDraft(id: $0.path, filename: $0.lastPathComponent, fileURL: $0)
+        }
+        guard !picked.isEmpty else { return }
+        withAnimation(theme.motion.quick) {
+            if examples.isEmpty {
+                examples = [
+                    ListingExampleDraft(
+                        source: .screenshots(template.id), title: L("Screenshots"), templateVersion: latestVersion,
+                        status: .succeeded, durationMs: nil, input: .string(template.name), output: nil, error: nil,
+                        images: [], date: Date())
+                ]
+            }
+            let known = Set(examples[0].images.map(\.id))
+            examples[0].images += picked.filter { !known.contains($0.id) }
+        }
+    }
+
     private func moveUp(_ id: String) {
         guard let index = examples.firstIndex(where: { $0.id == id }), index > 0 else { return }
         withAnimation(theme.motion.quick) { examples.swapAt(index, index - 1) }
@@ -224,6 +287,11 @@ struct ListingExampleRow: View {
     let onRemove: () -> Void
 
     private static let thumbnail: CGFloat = 56
+
+    private var isScreenshots: Bool {
+        if case .screenshots = draft.source { return true }
+        return false
+    }
 
     private var isStale: Bool {
         guard let latestVersion, let version = draft.templateVersion else { return false }
@@ -254,15 +322,17 @@ struct ListingExampleRow: View {
                 }
             }
             if !draft.images.isEmpty { images }
-            DisclosureGroup {
-                ListingExamplePayloadPreview(draft: draft)
-                    .padding(.top, theme.space.s6)
-            } label: {
-                Text("What leaves this Mac", bundle: .module)
-                    .font(SettingsFont.compactLabel)
-                    .foregroundColor(theme.text.secondary)
+            if !isScreenshots {
+                DisclosureGroup {
+                    ListingExamplePayloadPreview(draft: draft)
+                        .padding(.top, theme.space.s6)
+                } label: {
+                    Text("What leaves this Mac", bundle: .module)
+                        .font(SettingsFont.compactLabel)
+                        .foregroundColor(theme.text.secondary)
+                }
+                .tint(theme.text.secondary)
             }
-            .tint(theme.text.secondary)
         }
         .padding(theme.space.s12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -275,6 +345,7 @@ struct ListingExampleRow: View {
         case .run: parts.append(L("Run"))
         case .chat: parts.append(L("Conversation"))
         case .published: parts.append(L("On its page"))
+        case .screenshots: parts.append(L("Screenshots"))
         }
         parts.append(draft.date.formatted(date: .abbreviated, time: .shortened))
         if let ms = draft.durationMs { parts.append(Self.duration(ms)) }

@@ -641,6 +641,10 @@ public actor WorkflowsRegistryAPIClient {
     /// Matches the registry's body cap and the importer's.
     public static let maxBodyBytes = 2 * 1024 * 1024
 
+    /// Builds before themes read an unknown listing kind as a workflow, so
+    /// the owner list leaves themes out unless the client asks for them.
+    static let includeThemesQuery = URLQueryItem(name: "include_kinds", value: TemplateKind.theme.rawValue)
+
     /// The registry API origin. Publishing is master-key-signed and the
     /// deep link trusts this host, so the override that points a
     /// development build at staging or a local registry is DEBUG-only;
@@ -957,7 +961,7 @@ public actor WorkflowsRegistryAPIClient {
     public func watchReviews(token: String, since: String?, wait: Int) async throws -> WorkflowsRegistryReviewWatch {
         var components = URLComponents(
             url: baseURL.appendingPathComponent("me").appendingPathComponent("reviews"), resolvingAgainstBaseURL: false)!
-        var query = [URLQueryItem(name: "wait", value: String(max(0, wait)))]
+        var query = [URLQueryItem(name: "wait", value: String(max(0, wait))), Self.includeThemesQuery]
         if let since { query.append(URLQueryItem(name: "since", value: since)) }
         components.queryItems = query
         var request = URLRequest(url: components.url!)
@@ -1126,6 +1130,7 @@ public actor WorkflowsRegistryAPIClient {
             resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: String(limit)),
+            Self.includeThemesQuery,
         ]
         var request = URLRequest(url: components.url!)
         request.httpMethod = "GET"

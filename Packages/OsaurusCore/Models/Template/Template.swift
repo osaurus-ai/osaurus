@@ -27,6 +27,10 @@ import Yams
 public enum TemplateKind: String, Codable, Sendable, CaseIterable {
     case agent
     case workflow
+    /// A custom theme (`ThemeDocument`). Travels through the store like
+    /// the other kinds but installs into the theme library, never the
+    /// template library.
+    case theme
 }
 
 /// Optional authorship. `address` is the author agent's secp256k1 address;
@@ -79,11 +83,13 @@ public struct WorkflowReference: Codable, Equatable, Sendable, Hashable {
 public enum TemplatePayload: Equatable, Sendable {
     case agent(AgentTemplatePayload)
     case workflow(WorkflowDefinition)
+    case theme(ThemeDocument)
 
     public var kind: TemplateKind {
         switch self {
         case .agent: return .agent
         case .workflow: return .workflow
+        case .theme: return .theme
         }
     }
 }
@@ -96,17 +102,25 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     /// step and bypassed steps (`WorkflowDefinition.usesFormat3Features`);
     /// format 4 added the `agent` step; format 5 added tool steps that run
     /// as a named agent (`tool.agent`); format 6 added declared Mac apps
-    /// (`apps`); format 7 added Home widgets (`widgets`).
-    public static let currentFormatVersion = 7
+    /// (`apps`); format 7 added Home widgets (`widgets`); format 8 added
+    /// theme templates (`kind: theme`).
+    public static let currentFormatVersion = 8
     /// The format every build understands.
     public static let baselineFormatVersion = 1
+    /// Builds before themes read an unknown `kind` as an agent, so a theme
+    /// must carry a format they refuse.
+    public static let themeFormatVersion = 8
 
     /// The lowest format that can carry this payload and every bundled
     /// template. Keeping old-style templates at the lowest format lets
     /// older builds keep importing them.
     public static func requiredFormatVersion(payload: TemplatePayload, bundled: [Template]) -> Int {
         var version = baselineFormatVersion
-        if case .workflow(let def) = payload { version = def.requiredFormatVersion }
+        switch payload {
+        case .workflow(let def): version = def.requiredFormatVersion
+        case .theme: version = themeFormatVersion
+        case .agent: break
+        }
         return max(version, bundled.map(\.formatVersion).max() ?? baselineFormatVersion)
     }
 
@@ -172,7 +186,7 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         case formatVersion = "format_version"
         case createdAt = "created_at"
         case availableToOrchestrator = "available_to_orchestrator"
-        case requirements, agent, actions, workflows, workflow, bundled
+        case requirements, agent, actions, workflows, workflow, theme, bundled
         case contentHash = "content_hash"
         case serverHints = "mcp_server_hints"
     }
@@ -208,6 +222,8 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
                     workflows: try c.decodeIfPresent([WorkflowReference].self, forKey: .workflows) ?? []))
         case .workflow:
             payload = .workflow(try c.decode(WorkflowDefinition.self, forKey: .workflow))
+        case .theme:
+            payload = .theme(try c.decode(ThemeDocument.self, forKey: .theme))
         }
     }
 
@@ -232,6 +248,8 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
             if !p.workflows.isEmpty { try c.encode(p.workflows, forKey: .workflows) }
         case .workflow(let def):
             try c.encode(def, forKey: .workflow)
+        case .theme(let document):
+            try c.encode(document, forKey: .theme)
         }
         if !bundled.isEmpty { try c.encode(bundled, forKey: .bundled) }
         if !serverHints.isEmpty { try c.encode(serverHints, forKey: .serverHints) }
@@ -248,6 +266,11 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
 
     public var agentPayload: AgentTemplatePayload? {
         if case .agent(let p) = payload { return p }
+        return nil
+    }
+
+    public var themeDocument: ThemeDocument? {
+        if case .theme(let document) = payload { return document }
         return nil
     }
 
@@ -343,6 +366,8 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
             return WorkflowRequirementsDeriver.derive(def)
         case .agent(let p):
             return Self.agentRequirements(entry: p.agent, carried: requirements)
+        case .theme:
+            return TemplateRequirements()
         }
     }
 
@@ -415,7 +440,13 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         guard !trimmed.isEmpty else { return self }
         var copy = self
         copy.name = trimmed
-        if case .agent = payload { copy.agent.name = trimmed }
+        switch payload {
+        case .agent: copy.agent.name = trimmed
+        case .theme(var document):
+            document.name = trimmed
+            copy.payload = .theme(document)
+        case .workflow: break
+        }
         return copy
     }
 
@@ -464,6 +495,7 @@ public enum TemplateError: Error, LocalizedError, Equatable {
     case invalidAgent([String])
     case wrongAgentCount(Int)
     case invalidWorkflow([String])
+    case invalidTheme([String])
     case wrongKind(expected: TemplateKind, got: TemplateKind)
 
     public var errorDescription: String? {
@@ -484,6 +516,8 @@ public enum TemplateError: Error, LocalizedError, Equatable {
                 : L("The document declares \(n) agents. A template holds exactly one.")
         case .invalidWorkflow(let issues):
             return L("The template's workflow is invalid:") + "\n" + issues.map { "• \($0)" }.joined(separator: "\n")
+        case .invalidTheme(let issues):
+            return L("The template's theme is invalid:") + "\n" + issues.map { "• \($0)" }.joined(separator: "\n")
         case .wrongKind(let expected, let got):
             return L("Expected a \(expected.rawValue) template, got a \(got.rawValue) template.")
         }
@@ -573,7 +607,12 @@ extension Template {
         var envelope = root
         let kind = (root["kind"] as? String).flatMap(TemplateKind.init(rawValue:)) ?? .agent
         var strictEntry: AgentEntry?
-        if kind == .agent {
+        if kind != .theme, root["theme"] != nil {
+            throw TemplateError.malformed("`theme` belongs to theme templates only.")
+        }
+        if kind == .theme {
+            try validateThemeEnvelope(root)
+        } else if kind == .agent {
             guard let agentNode = root["agent"] as? [String: Any] else {
                 throw TemplateError.malformed("Template is missing its `agent` object.")
             }
@@ -617,6 +656,36 @@ extension Template {
         template.requirements = template.derivedRequirements()
         template.contentHash = carriedHash.isEmpty ? template.computedContentHash() : carriedHash
         return template
+    }
+
+    /// A theme template carries one `theme` document and nothing that
+    /// belongs to the other kinds. The document goes through the same
+    /// policy check as Import Theme so unknown keys and protected tokens
+    /// are refused before anything is installed. Clamping is left to the
+    /// library save so the signed bytes stay untouched.
+    private static func validateThemeEnvelope(_ root: [String: Any]) throws {
+        for key in ["agent", "actions", "workflows", "workflow", "bundled"] where root[key] != nil {
+            throw TemplateError.malformed("`\(key)` does not belong in a theme template.")
+        }
+        guard let node = root["theme"] as? [String: Any] else {
+            throw TemplateError.malformed("Template is missing its `theme` object.")
+        }
+        let data = try JSONSerialization.data(withJSONObject: node)
+        let validation = ThemeTokenPolicy.validateJSON(String(decoding: data, as: UTF8.self), base: ThemeCompiler.library)
+        let errors = validation.findings.filter { $0.severity == .error }.map(\.message)
+        if validation.document == nil || !errors.isEmpty {
+            throw TemplateError.invalidTheme(errors.isEmpty ? [L("The theme could not be read.")] : errors)
+        }
+    }
+
+    /// A theme ready to publish. The template shares the theme's id so
+    /// every published version of one theme stays one listing.
+    public static func theme(
+        from document: ThemeDocument, version: Int = 1, summary: String? = nil, author: TemplateAuthor? = nil
+    ) -> Template {
+        Template(
+            id: document.id, version: max(1, version), name: document.name, summary: summary, author: author,
+            createdAt: document.createdAt, availableToOrchestrator: false, payload: .theme(document))
     }
 
     static func straighteningQuotes(_ text: String) -> String {

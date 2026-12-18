@@ -86,6 +86,11 @@ struct PublishedWorkflowDashboard: View {
 
     private var record: WorkflowRegistryRecord? { registryRecords.record(for: template.id) }
     private var isAgent: Bool { template.kind == .agent }
+    private var isTheme: Bool { template.kind == .theme }
+
+    /// The newest version on this Mac. A theme has no library versions:
+    /// the sheet hands over the one a publish would make live.
+    private var localLatest: Template? { isTheme ? template : templates.latest(id: template.id) }
 
     var body: some View {
         ScrollView {
@@ -154,7 +159,7 @@ struct PublishedWorkflowDashboard: View {
     /// The library's latest version when it's ahead of the registry's.
     private func localAhead(_ record: WorkflowRegistryRecord) -> Template? {
         let publishedLatest = detail?.latestVersion ?? record.registryLatestVersion ?? record.version
-        guard let local = templates.latest(id: template.id), local.version > publishedLatest else { return nil }
+        guard let local = localLatest, local.version > publishedLatest else { return nil }
         return local
     }
 
@@ -411,7 +416,7 @@ struct PublishedWorkflowDashboard: View {
 
     private func versions(_ record: WorkflowRegistryRecord) -> some View {
         let publishedLatest = detail?.latestVersion ?? record.registryLatestVersion ?? record.version
-        let local = templates.latest(id: template.id)
+        let local = localLatest
         let localAhead = local.map { $0.version > publishedLatest } ?? false
         let rows: [WorkflowsRegistryVersion] = detail?.versions ?? []
         return VStack(alignment: .leading, spacing: theme.space.s10) {
@@ -591,14 +596,15 @@ struct PublishedWorkflowDashboard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .settingsLandingAnchor(isAgent ? "agents.templates.visibility" : "workflows.visibility")
+        .settingsLandingAnchor(
+            isTheme ? "themes.visibility" : isAgent ? "agents.templates.visibility" : "workflows.visibility")
     }
 
     /// Public | Unlisted | Password | Workspace as one control; the detail line below
     /// says what the chosen one means.
     private func visibilitySegments(selected: WorkflowVisibility) -> some View {
         HStack(spacing: theme.space.s2) {
-            ForEach(WorkflowVisibility.allCases, id: \.self) { option in
+            ForEach(WorkflowVisibility.choices(for: template.kind), id: \.self) { option in
                 let isSelected = option == selected
                 Button {
                     withAnimation(theme.motion.quick) {
@@ -720,10 +726,10 @@ struct PublishedWorkflowDashboard: View {
             }
             .settingsLandingAnchor(isAgent ? "agents.templates.topics" : "workflows.topics")
             VStack(alignment: .leading, spacing: theme.space.s10) {
-                SettingsFieldLabel("Example Runs")
+                SettingsFieldLabel(ListingCopy.examplesLabel(template.kind))
                 if examplesLoaded {
                     ListingExamplesEditor(
-                        template: templates.latest(id: template.id) ?? template, examples: $examples,
+                        template: localLatest ?? template, examples: $examples,
                         latestVersion: detail?.latestVersion ?? record.registryLatestVersion ?? record.version)
                 } else {
                     Text(
@@ -899,13 +905,16 @@ struct PublishedWorkflowDashboard: View {
 
     private func bottomActions(_ record: WorkflowRegistryRecord) -> some View {
         HStack(spacing: theme.space.s14) {
-            Button(action: onSaveAsFile) {
-                Label { Text("Save as File…", bundle: .module) } icon: { Image(systemName: "doc.badge.arrow.up") }
-                    .font(SettingsFont.compactLabel)
+            // A theme exports from its card (Export…), as the theme file itself.
+            if !isTheme {
+                Button(action: onSaveAsFile) {
+                    Label { Text("Save as File…", bundle: .module) } icon: { Image(systemName: "doc.badge.arrow.up") }
+                        .font(SettingsFont.compactLabel)
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(theme.text.secondary)
+                .pointingHandCursor()
             }
-            .buttonStyle(.plain)
-            .foregroundColor(theme.text.secondary)
-            .pointingHandCursor()
             Spacer()
             if record.isLive {
                 Button {

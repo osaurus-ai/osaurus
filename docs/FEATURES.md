@@ -509,6 +509,8 @@ This command bridge is for external clients connecting to Osaurus. If Server > N
 - `Views/Settings/ConfigurationView.swift` — General → Appearance (**Theme**, **Appearance**, **Text Size**)
 - `Views/Settings/ThemesView.swift`, `ThemeEditorSheet.swift` — The Themes page, editor and JSON editor
 - `Views/DesignSystem/SettingsThemeKit.swift` — Swatch picker, font picker, theme preview, card hero and JSON editor kit pieces
+- `Views/Settings/ThemeStoreViews.swift` — Theme preview in the store review, and the Install Theme sheet with live preview
+- `Services/Template/WorkflowShareService.swift` — `shareTheme`: signs a theme as a `kind: "theme"` template and publishes it to store.osaurus.ai
 
 **Features:**
 
@@ -518,6 +520,7 @@ This command bridge is for external clients connecting to Osaurus. If Server > N
 - Editor: accent swatches or any custom color (solved for contrast), tone, contrast, corners, and readability (reading size, line spacing, interface and code fonts, stronger outlines, larger controls) with a live preview
 - JSON editing for per-token overrides, validated against safe ranges with line-numbered findings
 - Classic custom themes convert once on upgrade and the active one stays active
+- Publish a theme to store.osaurus.ai (signed with an Osaurus ID, Public / Unlisted / Password, screenshots, review, versions, take down); install one from the store with a live preview first
 
 ---
 
