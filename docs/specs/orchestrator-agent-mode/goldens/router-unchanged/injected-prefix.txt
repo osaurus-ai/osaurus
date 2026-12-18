@@ -1,0 +1,37 @@
+== all
+Screen: Calendar is open.
+
+[Memory]
+Memory line one.
+Memory line two.
+[/Memory]
+
+[Current Time]
+2026-12-17 22:00
+
+
+== memory-only
+[Memory]
+Memory only.
+[/Memory]
+
+
+== time-only
+[Current Time]
+2026-12-17 22:00
+
+
+== none
+<nil>
+== session-state
+[Session state (stale: not updated last turn)]
+goal: Plan the trip
+decisions:
+- Fly on Friday
+facts:
+- Budget is $2,000
+open_items:
+- Book the hotel
+== empty-session-state
+[Session state]
+goal: none

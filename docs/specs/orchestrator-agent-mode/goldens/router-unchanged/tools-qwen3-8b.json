@@ -1,0 +1,102 @@
+{
+  "description" : "Ask one critical question ONLY when the request is genuinely ambiguous or under-specified (e.g.",
+  "name" : "clarify",
+  "parameters" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "allowMultiple" : {
+        "description" : "Allow picking more than one option. Defaults to false.",
+        "type" : "boolean"
+      },
+      "options" : {
+        "description" : "≤6 short answer choices (≤80 chars each), shown as one-tap buttons; omit for free-form answers.",
+        "items" : {
+          "type" : "string"
+        },
+        "type" : "array"
+      },
+      "question" : {
+        "description" : "The concrete decision to ask (\"Use Postgres or SQLite?\") — not open-ended \"what would you like?\" style.",
+        "type" : "string"
+      }
+    },
+    "required" : [
+      "question"
+    ],
+    "type" : "object"
+  }
+}
+{
+  "description" : "Build and run a small workflow now, for a request needing several steps or tools together.",
+  "name" : "architect_handoff",
+  "parameters" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "brief" : {
+        "type" : "string"
+      },
+      "keep_draft" : {
+        "type" : "string"
+      },
+      "user_message" : {
+        "type" : "string"
+      }
+    },
+    "required" : [
+      "user_message",
+      "brief"
+    ],
+    "type" : "object"
+  }
+}
+{
+  "description" : "Hand a request about Osaurus itself to Osaurus's settings helper: how a feature works, where a setting is, what is configured, or a change to models (including downloading one, ...",
+  "name" : "configurator_handoff",
+  "parameters" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "brief" : {
+        "type" : "string"
+      },
+      "user_message" : {
+        "type" : "string"
+      }
+    },
+    "required" : [
+      "user_message",
+      "brief"
+    ],
+    "type" : "object"
+  }
+}
+{
+  "description" : "Run a workflow by name and return its output.",
+  "name" : "run_workflow",
+  "parameters" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "input" : {
+        "additionalProperties" : true,
+        "type" : "object"
+      },
+      "workflow" : {
+        "type" : "string"
+      }
+    },
+    "required" : [
+      "workflow"
+    ],
+    "type" : "object"
+  }
+}
+{
+  "description" : "What Osaurus is doing now: loaded model, workflow runs running or waiting on the user, pending approvals, workflows `run_workflow` can run, shadowed workers, config version.",
+  "name" : "status",
+  "parameters" : {
+    "additionalProperties" : false,
+    "properties" : {
+
+    },
+    "type" : "object"
+  }
+}
