@@ -752,6 +752,18 @@ public enum EvalRunner {
             return await runAgentCreationCase(testCase, modelId: modelId)
         case "chat_import_reader":
             return await runChatImportReaderCase(testCase, modelId: modelId)
+        case "orchestrator_agent":
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: [
+                    "orchestrator_agent cases are scored by the agent-mode arm runner (Stage 0.6, not built yet); "
+                        + "`osaurus-evals signal-replay` reads them for the probability replay."
+                ],
+                modelId: modelId
+            )
         case "tools", "streaming", "contract":
             // Retired scaffolds: the live HTTP lane (`http_api`) covers
             // what these placeholders were reserved for. Kept as an
