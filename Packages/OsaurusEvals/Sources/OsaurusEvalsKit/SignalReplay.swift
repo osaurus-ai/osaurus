@@ -1,0 +1,210 @@
+//
+//  SignalReplay.swift
+//  OsaurusEvalsKit
+//
+//  Replays the OrchestratorAgent dev cases through a `ModelSignalProvider`
+//  and records the raw probe readings, one JSON line per case, catalog, and
+//  framing. Nothing here decides anything from a reading: the analysis
+//  (`scripts/agent-mode/signal_replay_report.py`) reports distributions,
+//  ROC, and top-three rates, and chooses no threshold.
+//
+//  Two tests, from the probability hook spec:
+//  - Call probability: the next-token probe at the start of the assistant
+//    turn, for every case, in both framings.
+//  - Name distribution: the choice probe over every catalog name at the
+//    capability tool's name argument, gateway framing only.
+//
+
+import Foundation
+import OsaurusCore
+
+public struct SignalReplayCase: Decodable, Sendable {
+    public struct Fixtures: Decodable, Sendable {
+        public let catalog: String
+        public let conversation: [SignalMessage]
+    }
+    public struct Expect: Decodable, Sendable {
+        public let capability: String
+    }
+    public let id: String
+    public let tags: [String]
+    public let fixtures: Fixtures
+    public let expect: Expect
+}
+
+public struct SignalReplayCatalog: Decodable, Sendable {
+    public struct Entry: Decodable, Sendable {
+        public let name: String
+        public let kind: String
+        public let useWhen: String
+        public let parameters: JSONValue
+    }
+    public let catalog: String
+    public let entries: [Entry]
+}
+
+public struct SignalReplayFraming: Decodable, Sendable {
+    public struct Gateway: Decodable, Sendable {
+        public struct Tool: Decodable, Sendable {
+            public let name: String
+            public let description: String
+            public let parameters: JSONValue
+        }
+        public let indexHeader: String
+        public let tool: Tool
+        public let nameArgument: String
+    }
+    public let systemIdentity: String
+    public let gateway: Gateway
+    public let topK: Int
+}
+
+public enum SignalReplayFramingKind: String, Codable, Sendable, CaseIterable {
+    case gateway
+    case nativeAll
+}
+
+public struct SignalReplayRow: Codable, Sendable {
+    public let caseId: String
+    public let tags: [String]
+    /// The case's expected capability, or "none".
+    public let expectCapability: String
+    public let catalog: String
+    public let catalogSize: Int
+    public let framing: SignalReplayFramingKind
+    public let modelId: String
+    public let cacheChainId: String
+    public let nextToken: SignalReading<NextTokenSignal>
+    /// Gateway framing only; nil where the framing has no name slot.
+    public let choice: SignalReading<ChoiceSignal>?
+}
+
+public enum SignalReplay {
+    public struct Options: Sendable {
+        public var suiteDir: URL
+        public var catalogsDir: URL
+        public var framingFile: URL
+        public var catalogs: [String]
+        public var framings: [SignalReplayFramingKind]
+        public var modelId: String
+        public var filter: String?
+
+        public init(
+            suiteDir: URL, catalogsDir: URL, framingFile: URL, catalogs: [String],
+            framings: [SignalReplayFramingKind], modelId: String, filter: String?
+        ) {
+            self.suiteDir = suiteDir
+            self.catalogsDir = catalogsDir
+            self.framingFile = framingFile
+            self.catalogs = catalogs
+            self.framings = framings
+            self.modelId = modelId
+            self.filter = filter
+        }
+    }
+
+    public static func loadCases(_ suiteDir: URL, filter: String?) throws -> [SignalReplayCase] {
+        let files = try FileManager.default.contentsOfDirectory(at: suiteDir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let cases = try files.map { try JSONDecoder().decode(SignalReplayCase.self, from: Data(contentsOf: $0)) }
+        guard let filter, !filter.isEmpty else { return cases }
+        return cases.filter { $0.id.contains(filter) }
+    }
+
+    public static func loadCatalog(_ catalogsDir: URL, name: String) throws -> SignalReplayCatalog {
+        try JSONDecoder().decode(
+            SignalReplayCatalog.self,
+            from: Data(contentsOf: catalogsDir.appendingPathComponent("\(name).json")))
+    }
+
+    public static func prompt(
+        for replayCase: SignalReplayCase,
+        catalog: SignalReplayCatalog,
+        framing: SignalReplayFraming,
+        kind: SignalReplayFramingKind,
+        modelId: String
+    ) -> SignalPrompt {
+        let system: String
+        let tools: [SignalTool]
+        switch kind {
+        case .gateway:
+            let index = catalog.entries.map { "- \($0.name): \($0.useWhen)" }.joined(separator: "\n")
+            system = "\(framing.systemIdentity)\n\n\(framing.gateway.indexHeader)\n\(index)"
+            tools = [
+                SignalTool(
+                    name: framing.gateway.tool.name,
+                    description: framing.gateway.tool.description,
+                    parameters: framing.gateway.tool.parameters)
+            ]
+        case .nativeAll:
+            system = framing.systemIdentity
+            tools = catalog.entries.map {
+                SignalTool(name: $0.name, description: $0.useWhen, parameters: $0.parameters)
+            }
+        }
+        return SignalPrompt(
+            modelId: modelId,
+            messages: [SignalMessage(role: "system", content: system)] + replayCase.fixtures.conversation,
+            tools: tools,
+            cacheChainId: "signal-replay.\(kind.rawValue).\(catalog.catalog).\(replayCase.id)"
+        )
+    }
+
+    /// Runs every case against every requested catalog and framing, appending
+    /// one row per run to `output` as it completes.
+    public static func run(
+        _ options: Options,
+        provider: any ModelSignalProvider,
+        output: FileHandle,
+        progress: @Sendable (String) -> Void
+    ) async throws -> Int {
+        let framing = try JSONDecoder().decode(SignalReplayFraming.self, from: Data(contentsOf: options.framingFile))
+        let cases = try loadCases(options.suiteDir, filter: options.filter)
+        let catalogs = try options.catalogs.map { try loadCatalog(options.catalogsDir, name: $0) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var rows = 0
+        for kind in options.framings {
+            for catalog in catalogs {
+                let names = catalog.entries.map(\.name)
+                for replayCase in cases {
+                    let prompt = prompt(
+                        for: replayCase, catalog: catalog, framing: framing, kind: kind, modelId: options.modelId)
+                    let nextToken = await provider.probeNextToken(
+                        prompt, topK: framing.topK, classes: SignalTokenClass.allCases)
+                    let choice: SignalReading<ChoiceSignal>? =
+                        switch kind {
+                        case .gateway:
+                            await provider.probeChoice(
+                                prompt, candidates: names,
+                                slot: .toolArgument(tool: framing.gateway.tool.name, argument: framing.gateway.nameArgument))
+                        case .nativeAll:
+                            nil
+                        }
+                    let row = SignalReplayRow(
+                        caseId: replayCase.id,
+                        tags: replayCase.tags,
+                        expectCapability: replayCase.expect.capability,
+                        catalog: catalog.catalog,
+                        catalogSize: catalog.entries.count,
+                        framing: kind,
+                        modelId: options.modelId,
+                        cacheChainId: prompt.cacheChainId ?? "",
+                        nextToken: nextToken,
+                        choice: choice
+                    )
+                    var line = try encoder.encode(row)
+                    line.append(0x0A)
+                    output.write(line)
+                    rows += 1
+                    let status = [nextToken.missingReason.map { "next=missing(\($0))" } ?? "next=ok",
+                        choice.map { $0.missingReason.map { "choice=missing(\($0))" } ?? "choice=ok" }]
+                        .compactMap { $0 }.joined(separator: " ")
+                    progress("[\(rows)] \(kind.rawValue) \(catalog.catalog) \(replayCase.id) \(status)")
+                }
+            }
+        }
+        return rows
+    }
+}

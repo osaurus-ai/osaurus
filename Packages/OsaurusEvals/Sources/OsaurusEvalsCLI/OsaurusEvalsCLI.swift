@@ -119,6 +119,9 @@ struct OsaurusEvalsCLI {
         case "isolation-probe":
             // The strict-isolation canary. No model load, so a plain exit.
             exit(runIsolationProbe(Array(args.dropFirst())))
+        case "signal-replay":
+            let replayExit = await runSignalReplay(Array(args.dropFirst()))
+            await shutdownAndExit(replayExit)
         case "--help", "-h":
             printUsage()
             exit(0)
@@ -1136,6 +1139,8 @@ struct OsaurusEvalsCLI {
                                               [--context-budget <tok>]
                                               [--resume] [--census-only]
                 osaurus-evals serve [--port <n>] [--model <provider/name>]
+                osaurus-evals signal-replay --model <local id> --out <rows.jsonl> [--catalog small,medium,large]
+                                      [--framings gateway,nativeAll] [--filter <case id substring>]
                 osaurus-evals capture-screen [--app <name>] [--out <path>]
                 osaurus-evals agent-loop-lab --baseline <path> [--suite <dir> ...] [--model <id>]
                 osaurus-evals report [--suite <dir> ...] [--local-model <id>] [--frontier-model <id>]

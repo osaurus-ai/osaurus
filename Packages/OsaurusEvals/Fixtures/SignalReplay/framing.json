@@ -1,0 +1,28 @@
+{
+  "_comment": "Stage 0 signal-replay framing, written by the coding agent and provisional in every field. Stage 1 builds the real agent-mode prompt and capability tool; the replay reruns on that prompt then. 'gateway' lists the catalog as a one-line-per-entry index in the system prompt behind one capability tool, so the choice probe scores the tool's name argument over the catalog names. 'nativeAll' exposes every catalog entry as its own native tool; vmlx-swift's choice probe scores argument values, not tool names, so that framing runs the next-token probe only.",
+  "provisional": true,
+  "systemIdentity": "You are Osaurus, an assistant running on the user's Mac. Answer directly when you can. Use a tool only when the request needs one.",
+  "gateway": {
+    "indexHeader": "Installed capabilities. To use one, call the capability tool with its exact name.",
+    "tool": {
+      "name": "capability",
+      "description": "Run one installed capability by its exact name from the list of installed capabilities.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Exact name of the installed capability."
+          },
+          "arguments": {
+            "type": "object",
+            "description": "Arguments for the capability."
+          }
+        },
+        "required": ["name"]
+      }
+    },
+    "nameArgument": "name"
+  },
+  "topK": 16
+}
