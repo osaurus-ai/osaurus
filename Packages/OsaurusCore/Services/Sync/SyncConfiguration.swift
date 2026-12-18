@@ -19,7 +19,13 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
 
     /// Bring the sync network up. Off keeps every conversation on this Mac.
     public var networkEnabled: Bool
+    /// Anywhere unless the user picks Same Network: it needs no macOS permission, and it reaches
+    /// a device on cellular. Same Network relies on Local Network access, which macOS can deny.
     public var networkMode: NetworkMode
+    /// The user picked `networkMode` (Find Devices, or a Use Anywhere button), rather than
+    /// keeping the default. A settings file without it predates the Anywhere default
+    /// (`SyncConfigurationStore.migrated`).
+    public var networkModeChosen: Bool
     /// Let the user's other devices chat with this Mac's agents, which run here.
     public var hostAgentsForOtherDevices: Bool
     /// The sync identity is the one the Osaurus wallet derives
@@ -33,7 +39,8 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
 
     public init(
         networkEnabled: Bool = true,
-        networkMode: NetworkMode = .localNetworkOnly,
+        networkMode: NetworkMode = .anywhere,
+        networkModeChosen: Bool = false,
         hostAgentsForOtherDevices: Bool = true,
         walletLinked: Bool = false,
         walletUserKey: String? = nil,
@@ -41,6 +48,7 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
     ) {
         self.networkEnabled = networkEnabled
         self.networkMode = networkMode
+        self.networkModeChosen = networkModeChosen
         self.hostAgentsForOtherDevices = hostAgentsForOtherDevices
         self.walletLinked = walletLinked
         self.walletUserKey = walletUserKey
@@ -51,7 +59,8 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         networkEnabled = try container.decodeIfPresent(Bool.self, forKey: .networkEnabled) ?? true
         networkMode =
-            (try? container.decodeIfPresent(NetworkMode.self, forKey: .networkMode)) ?? .localNetworkOnly
+            (try? container.decodeIfPresent(NetworkMode.self, forKey: .networkMode)) ?? .anywhere
+        networkModeChosen = try container.decodeIfPresent(Bool.self, forKey: .networkModeChosen) ?? false
         hostAgentsForOtherDevices =
             try container.decodeIfPresent(Bool.self, forKey: .hostAgentsForOtherDevices) ?? true
         walletLinked = try container.decodeIfPresent(Bool.self, forKey: .walletLinked) ?? false
@@ -60,9 +69,15 @@ public struct SyncConfiguration: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case networkEnabled, networkMode, hostAgentsForOtherDevices, walletLinked, walletUserKey
+        case networkEnabled, networkMode, networkModeChosen, hostAgentsForOtherDevices, walletLinked, walletUserKey
         case offersAccountVersion2
     }
+}
+
+/// Whether a settings file says if its `networkMode` was picked: absent in files from before the
+/// Anywhere default.
+private struct NetworkModeChoiceMarker: Decodable {
+    var networkModeChosen: Bool?
 }
 
 public enum SyncConfigurationStore {
@@ -74,14 +89,49 @@ public enum SyncConfigurationStore {
         defer { lock.unlock() }
         if let cached { return cached }
         let url = OsaurusPaths.syncConfigFile()
-        let loaded =
-            (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(SyncConfiguration.self, from: $0) }
-            ?? SyncConfiguration()
+        let data = try? Data(contentsOf: url)
+        let decoded = data.flatMap { try? JSONDecoder().decode(SyncConfiguration.self, from: $0) }
+        var loaded = decoded ?? SyncConfiguration()
+        if let data, let decoded, let marker = try? JSONDecoder().decode(NetworkModeChoiceMarker.self, from: data),
+            marker.networkModeChosen == nil
+        {
+            loaded = migrated(
+                decoded, promptAnswered: UserDefaults.standard.bool(forKey: anywherePromptAnsweredKey))
+            write(loaded)
+        }
         cached = loaded
         return loaded
     }
 
+    /// Set once the retired "Reach this Mac from anywhere?" prompt was shown. A Mac still on Same
+    /// Network after it answered Not Now.
+    static let anywherePromptAnsweredKey = "syncAnywherePromptAsked"
+
+    /// A settings file from before the Anywhere default, brought forward once. Same Network was
+    /// the default then, so it moves to Anywhere unless the user turned down the prompt to switch.
+    /// Anywhere was always picked.
+    static func migrated(_ configuration: SyncConfiguration, promptAnswered: Bool) -> SyncConfiguration {
+        var next = configuration
+        switch configuration.networkMode {
+        case .anywhere:
+            next.networkModeChosen = true
+        case .localNetworkOnly where promptAnswered:
+            next.networkModeChosen = true
+        case .localNetworkOnly:
+            next.networkMode = .anywhere
+            next.networkModeChosen = false
+        }
+        return next
+    }
+
     public static func save(_ configuration: SyncConfiguration) {
+        write(configuration)
+        lock.lock()
+        cached = configuration
+        lock.unlock()
+    }
+
+    private static func write(_ configuration: SyncConfiguration) {
         let url = OsaurusPaths.syncConfigFile()
         do {
             try FileManager.default.createDirectory(
@@ -94,9 +144,6 @@ public enum SyncConfigurationStore {
         } catch {
             print("[SyncConfigurationStore] Failed to save sync settings: \(error)")
         }
-        lock.lock()
-        cached = configuration
-        lock.unlock()
     }
 
     static func resetCacheForTests() {

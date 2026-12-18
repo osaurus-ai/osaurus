@@ -107,6 +107,63 @@ struct PhonePairingLinkTests {
     func theAppLinkIsHTTPS() {
         #expect(PhonePairingLink.appURL.scheme == "https")
     }
+
+    // MARK: - Address hints
+
+    private static let device = String(repeating: "ab", count: 32)
+    private static let hexPayload = "osaurus-pair:3:\(device):K7Q2-M4XZ-9P0A"
+    private static let relay = "https://edag1kfpk3whvwgcf.use1.relay.iroh-svc.com/"
+    private static let hints = PhonePairingLink.AddressHints(
+        addresses: ["192.168.1.23:51719", "10.0.0.5:51719"], relay: relay)
+
+    @Test
+    func theHintsComeFromTheCoresAddressesOnWiFiAndEthernetOnly() {
+        let local =
+            "\(Self.device);192.168.64.1:51719;192.168.1.23:51719;[fe80::1]:51720;10.0.0.5:51719;172.16.0.9:51719"
+            + ";relay=\(Self.relay);relay=https://other.example/"
+        let hints = PhonePairingLink.hints(
+            fromLocalAddress: local, lanAddresses: ["192.168.1.23", "10.0.0.5", "172.16.0.9"])
+        #expect(hints == Self.hints)
+        #expect(PhonePairingLink.hints(fromLocalAddress: nil, lanAddresses: ["192.168.1.23"]).isEmpty)
+        #expect(PhonePairingLink.hints(fromLocalAddress: Self.device, lanAddresses: []).isEmpty)
+    }
+
+    @Test
+    func aVersion2LinkCarriesTheHintsAndStillReadsAsTheOffer() {
+        let text = PhonePairingLink.qrText(for: Self.hexPayload, hints: Self.hints)
+        #expect(text.hasPrefix("https://osaurus.ai/pair?a=192.168.1.23:51719&a=10.0.0.5:51719&r=https://"))
+        #expect(text.hasSuffix("#\(Self.hexPayload)"))
+        #expect(PhonePairingLink.payload(from: text) == Self.hexPayload)
+        #expect(PhonePairingLink.hints(from: text) == Self.hints)
+        // The QR code stays small enough to scan from a 168-point square.
+        #expect(text.utf8.count <= 271)
+    }
+
+    @Test
+    func aVersion1CodeStaysRawWhateverTheHints() {
+        #expect(PhonePairingLink.qrText(for: Self.payload, hints: Self.hints) == Self.payload)
+        #expect(PhonePairingLink.hints(from: Self.payload).isEmpty)
+    }
+
+    @Test
+    func hintsBecomeTheCoresPeerAddress() {
+        #expect(
+            PhonePairingLink.peerAddress(payload: Self.hexPayload, hints: Self.hints)
+                == "\(Self.device);192.168.1.23:51719;10.0.0.5:51719;relay=\(Self.relay)")
+        #expect(PhonePairingLink.peerAddress(payload: Self.hexPayload, hints: .init()) == nil)
+        #expect(PhonePairingLink.peerAddress(payload: "osaurus-pair:3::c", hints: Self.hints) == nil)
+        #expect(PhonePairingLink.peerAddress(payload: "nonsense", hints: Self.hints) == nil)
+    }
+
+    @Test
+    func hintsThatArentAddressesAreDropped() {
+        let link =
+            "https://osaurus.ai/pair?a=not-an-ip:1&a=192.168.1.23:0&a=192.168.1.23&a=[::1]:9&a=1.2.3.4:5&a=6.7.8.9:10"
+            + "&r=http://insecure.example/&r=https://relay.example/#\(Self.hexPayload)"
+        let hints = PhonePairingLink.hints(from: link)
+        #expect(hints.addresses == ["[::1]:9", "1.2.3.4:5"])
+        #expect(hints.relay == "https://relay.example/")
+    }
 }
 
 @MainActor

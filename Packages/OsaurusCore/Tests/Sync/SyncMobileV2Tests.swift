@@ -146,7 +146,7 @@ struct SyncMobileV2Tests {
             #expect(first.features == SyncDeviceFeedContract.features)
             #expect(first.build?.isEmpty == false)
             #expect(first.presence?.state == .awake)
-            #expect(first.presence?.networkMode == "localNetworkOnly")
+            #expect(first.presence?.networkMode == "anywhere")
 
             SyncAgentDirectory.writePresence(.sleeping, core: core)
             let asleep = try stored()
@@ -893,22 +893,11 @@ struct SyncMobileV2Tests {
 
     // MARK: - Reachability
 
-    @Test func theMacAsksOnceAboutAnywhereWhenAnIPhoneJoinsOnSameNetwork() {
-        let same = SyncConfiguration(networkMode: .localNetworkOnly)
-        #expect(SyncReachabilityPrompt.shouldAsk(hasPhone: true, configuration: same, asked: false))
-        #expect(!SyncReachabilityPrompt.shouldAsk(hasPhone: true, configuration: same, asked: true))
-        #expect(!SyncReachabilityPrompt.shouldAsk(hasPhone: false, configuration: same, asked: false))
-        #expect(!SyncReachabilityPrompt.shouldAsk(
-            hasPhone: true, configuration: SyncConfiguration(networkMode: .anywhere), asked: false))
-        #expect(!SyncReachabilityPrompt.shouldAsk(
-            hasPhone: true, configuration: SyncConfiguration(networkEnabled: false), asked: false))
-    }
-
-    @Test func theAnywhereQuestionOpensInTheWindowTheUserIsIn() {
+    @Test func aMacConfirmationOpensInTheWindowTheUserIsIn() {
         let chat = UUID()
-        #expect(SyncReachabilityPrompt.scope(focusedChat: chat, chatVisible: { _ in true }) == .chat(chat))
-        #expect(SyncReachabilityPrompt.scope(focusedChat: chat, chatVisible: { _ in false }) == .toastOverlay)
-        #expect(SyncReachabilityPrompt.scope(focusedChat: nil, chatVisible: { _ in true }) == .toastOverlay)
+        #expect(SyncMacConfirmation.scope(focusedChat: chat, chatVisible: { _ in true }) == .chat(chat))
+        #expect(SyncMacConfirmation.scope(focusedChat: chat, chatVisible: { _ in false }) == .toastOverlay)
+        #expect(SyncMacConfirmation.scope(focusedChat: nil, chatVisible: { _ in true }) == .toastOverlay)
     }
 
     @Test func anOlderDirectoryWithoutTheNewFieldsStillDecodes() throws {

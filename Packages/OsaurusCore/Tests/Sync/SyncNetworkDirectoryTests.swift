@@ -198,4 +198,60 @@ struct SyncNetworkDirectoryTests {
         let encoded = String(decoding: try JSONEncoder().encode(decoded), as: UTF8.self)
         #expect(encoded.contains("developmentServers"))
     }
+
+    // MARK: - The Anywhere default
+
+    @Test
+    func findDevicesDefaultsToAnywhere() throws {
+        #expect(SyncConfiguration().networkMode == .anywhere)
+        #expect(!SyncConfiguration().networkModeChosen)
+        let empty = try JSONDecoder().decode(SyncConfiguration.self, from: Data("{}".utf8))
+        #expect(empty.networkMode == .anywhere)
+        #expect(!empty.networkModeChosen)
+    }
+
+    @Test
+    func aSettingsFileFromBeforeTheDefaultMovesToAnywhereUnlessTheUserSaidNotNow() {
+        let same = SyncConfiguration(networkMode: .localNetworkOnly)
+        let moved = SyncConfigurationStore.migrated(same, promptAnswered: false)
+        #expect(moved.networkMode == .anywhere)
+        #expect(!moved.networkModeChosen)
+
+        let kept = SyncConfigurationStore.migrated(same, promptAnswered: true)
+        #expect(kept.networkMode == .localNetworkOnly)
+        #expect(kept.networkModeChosen)
+
+        for answered in [false, true] {
+            let anywhere = SyncConfigurationStore.migrated(
+                SyncConfiguration(networkMode: .anywhere), promptAnswered: answered)
+            #expect(anywhere.networkMode == .anywhere)
+            #expect(anywhere.networkModeChosen)
+        }
+    }
+
+    @Test
+    func theStoreMigratesAnOldFileOnceAndKeepsAPickedSameNetwork() async throws {
+        try await withRoot {
+            SyncConfigurationStore.resetCacheForTests()
+            defer { SyncConfigurationStore.resetCacheForTests() }
+            let url = OsaurusPaths.syncConfigFile()
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let asked = UserDefaults.standard.object(forKey: SyncConfigurationStore.anywherePromptAnsweredKey)
+            UserDefaults.standard.removeObject(forKey: SyncConfigurationStore.anywherePromptAnsweredKey)
+            defer { UserDefaults.standard.set(asked, forKey: SyncConfigurationStore.anywherePromptAnsweredKey) }
+
+            try Data(#"{"networkEnabled":true,"networkMode":"localNetworkOnly"}"#.utf8).write(to: url)
+            #expect(SyncConfigurationStore.load().networkMode == .anywhere)
+            let written = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+            #expect(written.contains("networkModeChosen"))
+            #expect(written.contains("developmentServers"))
+
+            var picked = SyncConfigurationStore.load()
+            picked.networkMode = .localNetworkOnly
+            picked.networkModeChosen = true
+            SyncConfigurationStore.save(picked)
+            SyncConfigurationStore.resetCacheForTests()
+            #expect(SyncConfigurationStore.load().networkMode == .localNetworkOnly)
+        }
+    }
 }

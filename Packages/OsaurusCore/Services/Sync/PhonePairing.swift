@@ -24,10 +24,125 @@ enum PhonePairingLink {
     /// What the QR code shows for `payload`. A version 1 offer (`osaurus-pair:2:`) stays raw: iPhone builds
     /// before iOSaurus #23 (TestFlight 1.0 (17)) read only text that starts with `osaurus-pair:` and ignore the
     /// link. A version 2 offer (`osaurus-pair:3:`) is the link, which the Camera opens in the app: every
-    /// iPhone build that can join a version 2 account reads it.
-    static func qrText(for payload: String) -> String {
+    /// iPhone build that can join a version 2 account reads it. The link carries `hints`.
+    static func qrText(for payload: String, hints: AddressHints = AddressHints()) -> String {
         guard let version = offerVersion(payload), version >= accountVersion2Offer else { return payload }
-        return url(for: payload).absoluteString
+        return url(for: payload, hints: hints).absoluteString
+    }
+
+    // MARK: Address hints
+
+    /// Where the device that shows the code listens, so the one that scans it dials it at once
+    /// instead of waiting on mDNS (which macOS can block, and an iPhone can't send) or the discovery
+    /// server. In the link's query (`a=<ip:port>`, `r=<relay url>`); the core still checks the device
+    /// key when it connects, so a wrong hint only fails the dial. Readers that predate them ignore
+    /// the query.
+    struct AddressHints: Equatable, Sendable {
+        /// `ip:port`, at most `maxAddresses`.
+        var addresses: [String] = []
+        var relay: String?
+
+        var isEmpty: Bool { addresses.isEmpty && relay == nil }
+    }
+
+    static let addressQueryName = "a"
+    static let relayQueryName = "r"
+    /// Keeps the QR code small enough to scan from the screen.
+    static let maxAddresses = 2
+
+    /// The hints in the core's `localAddress()` (`<device>;<ip:port>…;relay=<url>…`): its IPv4
+    /// addresses on `lanAddresses` (this Mac's Wi-Fi and Ethernet, not VPN, bridge or link-local
+    /// ones), and its first relay.
+    static func hints(fromLocalAddress address: String?, lanAddresses: Set<String>) -> AddressHints {
+        guard let address else { return AddressHints() }
+        var hints = AddressHints()
+        for part in address.split(separator: ";").dropFirst() {
+            if let relay = part.wholeMatch(of: /relay=(.+)/)?.1 {
+                if hints.relay == nil { hints.relay = String(relay) }
+                continue
+            }
+            guard hints.addresses.count < maxAddresses,
+                let colon = part.lastIndex(of: ":"),
+                lanAddresses.contains(String(part[..<colon])),
+                !hints.addresses.contains(String(part))
+            else { continue }
+            hints.addresses.append(String(part))
+        }
+        return hints
+    }
+
+    /// This Mac's hints now: the running core's addresses on Wi-Fi and Ethernet, and its relay.
+    @MainActor
+    static func currentHints() -> AddressHints {
+        hints(fromLocalAddress: SyncService.shared.core?.localAddress(), lanAddresses: lanIPv4Addresses())
+    }
+
+    /// The IPv4 addresses of this Mac's `en` interfaces that are up, without link-local ones.
+    static func lanIPv4Addresses() -> Set<String> {
+        var result: Set<String> = []
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return result }
+        defer { freeifaddrs(list) }
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let flags = Int32(entry.pointee.ifa_flags)
+            guard let sockaddr = entry.pointee.ifa_addr, sockaddr.pointee.sa_family == UInt8(AF_INET),
+                flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0,
+                String(cString: entry.pointee.ifa_name).hasPrefix("en")
+            else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(sockaddr, socklen_t(sockaddr.pointee.sa_len), &host, socklen_t(host.count), nil, 0,
+                NI_NUMERICHOST) == 0
+            else { continue }
+            let ip = String(cString: host)
+            if !ip.hasPrefix("169.254.") { result.insert(ip) }
+        }
+        return result
+    }
+
+    /// The hints a pairing link carries. Empty for raw payloads and links without them; anything
+    /// that isn't an IP address and port, or an https relay URL, is dropped.
+    static func hints(from text: String) -> AddressHints {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.hasPrefix(SyncStatusModel.pairingPayloadPrefix), let components = URLComponents(string: text)
+        else { return AddressHints() }
+        var hints = AddressHints()
+        for item in components.queryItems ?? [] {
+            guard let value = item.value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { continue }
+            switch item.name {
+            case addressQueryName where hints.addresses.count < maxAddresses && isSocketAddress(value):
+                hints.addresses.append(value)
+            case relayQueryName where hints.relay == nil:
+                if let url = URL(string: value), url.scheme?.lowercased() == "https", url.host != nil {
+                    hints.relay = value
+                }
+            default:
+                break
+            }
+        }
+        return hints
+    }
+
+    /// `hints` for the core's `addPeerAddress`, naming the device in `payload`. Nil without hints or a device.
+    static func peerAddress(payload: String, hints: AddressHints) -> String? {
+        guard !hints.isEmpty else { return nil }
+        let fields = payload.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false)
+        guard fields.count >= 4, fields[2].allSatisfy(\.isHexDigit), !fields[2].isEmpty else { return nil }
+        return ([String(fields[2])] + hints.addresses + (hints.relay.map { ["relay=\($0)"] } ?? []))
+            .joined(separator: ";")
+    }
+
+    /// An IPv4 `a.b.c.d:port`, or an IPv6 `[addr]:port`.
+    private static func isSocketAddress(_ value: String) -> Bool {
+        guard let colon = value.lastIndex(of: ":"), let port = UInt16(value[value.index(after: colon)...]), port > 0
+        else { return false }
+        var host = String(value[..<colon])
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+            var address = in6_addr()
+            return inet_pton(AF_INET6, host, &address) == 1
+        }
+        var address = in_addr()
+        return inet_pton(AF_INET, host, &address) == 1
     }
 
     /// The `osaurus-pair:<version>:` of a version 2 account's offer.
@@ -43,9 +158,13 @@ enum PhonePairingLink {
         return Int(field)
     }
 
-    /// The https link for `payload`; the payload rides in the fragment.
-    static func url(for payload: String) -> URL {
+    /// The https link for `payload`; the payload rides in the fragment, `hints` in the query.
+    static func url(for payload: String, hints: AddressHints = AddressHints()) -> URL {
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+        let items =
+            hints.addresses.prefix(maxAddresses).map { URLQueryItem(name: addressQueryName, value: $0) }
+            + (hints.relay.map { [URLQueryItem(name: relayQueryName, value: $0)] } ?? [])
+        if !items.isEmpty { components.queryItems = items }
         components.percentEncodedFragment = payload.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed)
         return components.url ?? base
     }

@@ -6,7 +6,7 @@ order: 172
 
 # Sync Between Your Devices
 
-Sync (Settings… (⌘,) → Sharing → **Devices**, also the laptop-and-iPhone button on the main window's rail; its advanced settings are in Developer Tools → Sync) keeps your chats on all your Macs and lets your iPhone use your Macs' agents. It is end-to-end encrypted and needs no account: your devices form one sync account when you add them, and only they can read it. Devices find each other on the same network with **Same Network** (the default), or anywhere with **Anywhere (Beta)**, which also connects through Osaurus servers.
+Sync (Settings… (⌘,) → Sharing → **Devices**, also the laptop-and-iPhone button on the main window's rail; its advanced settings are in Developer Tools → Sync) keeps your chats on all your Macs and lets your iPhone use your Macs' agents. It is end-to-end encrypted and needs no account: your devices form one sync account when you add them, and only they can read it. Devices find each other anywhere with **Anywhere (Beta)** (the default), which connects directly on the same network and otherwise through Osaurus servers, or only on the same network with **Same Network**.
 
 ## What syncs
 
@@ -48,7 +48,7 @@ Nightly builds offer an upgrade for your sync account; release builds don't yet.
 ## Your iPhone
 
 - Your iPhone chats with an agent on one of your Macs while that Mac is awake and **Run Agents for My Other Devices** is on. **Keep Mac Awake for iPhone** (Developer Tools → Sync) stops idle sleep while an iPhone is in the account.
-- With **Same Network**, your iPhone reaches your Mac only on the same Wi-Fi. The first time an iPhone joins, the Mac asks once whether to turn on **Anywhere (Beta)**; **Not Now** keeps Same Network, and **Find Devices** (Developer Tools → Sync) changes it later. When it can't reach a Mac, the iPhone says whether that Mac is asleep, only on the same network, or out of reach.
+- With **Anywhere (Beta)**, the default, your iPhone reaches your Mac on any network, cellular included. With **Same Network** it reaches your Mac only on the same Wi-Fi; **Find Devices** (Developer Tools → Sync) changes it. A Mac that kept Same Network from an earlier version moves to Anywhere once, unless you answered **Not Now** when it asked. When it can't reach a Mac, the iPhone says whether that Mac is asleep, only on the same network, or out of reach.
 - When an agent run from your iPhone needs approval, the approval card appears in that chat on the iPhone, with **Allow**, **Allow for This Conversation**, **Always Allow** and **Deny**. When it needs a secret, the iPhone asks for it and sends it encrypted to that Mac only; it is never written into your synced chats.
 - Your iPhone can create agents, edit their settings and tools, change the default model and delete agents on a Mac; the Mac applies each change the same way as its own Agents page.
 - The 6-digit code is retired: this Mac only adds devices with Sync. An iPhone paired with a 6-digit code before keeps working, and shows on the Devices page marked **Old Pairing**, with **Move to Sync** and **Unpair…** in its ⋯ menu. Its approvals, questions and secret requests show on that iPhone and on this Mac; the first answer wins. When it joins with Sync, this Mac undoes the old pairing: it revokes the old iPhone key and turns off the Remote Access that pairing turned on (Remote Access you turned on for a workspace, a guest link or a webhook stays on). An iPhone app that still asks for a 6-digit code is told to update.
@@ -61,6 +61,8 @@ Nightly builds offer an upgrade for your sync account; release builds don't yet.
 
 **Why aren't my devices connecting, or why is history slow?**
 - With **Same Network**, devices on different networks never meet. After a while Devices shows **Your Devices Aren't Connecting**; **Use Anywhere** switches this Mac, and each other device needs the same setting.
+- Same Network also needs macOS to let Osaurus use the local network (System Settings → Privacy & Security → **Local Network**). When it doesn't, Devices, the pairing code and Developer Tools → Sync show **Local Network Access Is Off**, with **Use Anywhere** and **Open System Settings**. With Anywhere, devices nearby still sync, through Osaurus servers instead of directly, and Developer Tools → Sync says **Devices Connect Through Osaurus Servers**.
+- If your iPhone's camera does nothing when it scans the code, update Osaurus on the iPhone: older iPhone versions don't read the code an upgraded account shows.
 - **Older Messages** shows how many chats are still downloading their history. New messages sync first; older ones wait while the network is metered or in Low Data Mode, or Low Power Mode is on.
 - A device **Connected through a relay server** syncs normally, just with more delay than one **Connected directly**.
 

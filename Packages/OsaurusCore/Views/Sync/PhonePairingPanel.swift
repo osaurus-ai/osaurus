@@ -55,7 +55,7 @@ struct PhonePairingPanel: View {
     private func codeArea(_ phase: PhonePairingFlow.Phase) -> some View {
         switch phase {
         case let .showingCode(offer):
-            ShareQRCardView(text: PhonePairingLink.qrText(for: offer.payload))
+            ShareQRCardView(text: PhonePairingLink.qrText(for: offer.payload, hints: PhonePairingLink.currentHints()))
                 .frame(width: qrSide, height: qrSide)
                 .accessibilityLabel(Text("Pairing code for the Osaurus app on your iPhone", bundle: .module))
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -122,6 +122,9 @@ struct PhonePairingPanel: View {
             .id(Self.key(phase))
             .transition(.opacity)
             actions(phase)
+            if case .showingCode = phase {
+                SyncLocalNetworkCallout(model: flow.model, sameNetworkOnly: true)
+            }
         }
     }
 
@@ -153,6 +156,9 @@ struct PhonePairingPanel: View {
             return L("Show a code here, then scan it with the Osaurus app on your iPhone. Chats and agents follow, end-to-end encrypted.")
         case .preparing:
             return L("This takes a moment the first time.")
+        case let .showingCode(offer)
+        where (PhonePairingLink.offerVersion(offer.payload) ?? 0) >= PhonePairingLink.accountVersion2Offer:
+            return L("Open Osaurus on your iPhone and scan this code on its pairing screen. If nothing happens, update Osaurus on your iPhone. No app yet? Get the iPhone App first.")
         case .showingCode:
             return L("Open Osaurus on your iPhone and scan this code on its pairing screen. No app yet? Get the iPhone App first.")
         case let .checkNumber(confirmation) where confirmation.otherTypesCode:
