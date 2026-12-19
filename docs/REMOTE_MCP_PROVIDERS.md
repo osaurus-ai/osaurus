@@ -95,7 +95,7 @@ The Client Secret is stored in your macOS Keychain alongside access/refresh toke
 
 #### API Key (bearer token)
 
-Used by GitHub Copilot MCP.
+Used by GitHub Copilot MCP and Floo.
 
 - A secure text field labeled **API Key**.
 - A **Where do I get my key?** link that opens the vendor's docs.
@@ -240,6 +240,7 @@ Workflow and agent template files name MCP servers by name and may carry `mcp_se
 | **Cloudflare** | Developer | OAuth |  | `https://mcp.cloudflare.com/mcp` |
 | **Cloudinary** | Developer | OAuth |  | `https://asset-management.mcp.cloudinary.com/mcp` |
 | **DeepWiki** | Developer | None |  | `https://mcp.deepwiki.com/mcp` |
+| **Floo** | Developer | API Key |  | `https://api.getfloo.com/mcp` |
 | **GitHub** | Developer | API Key |  | `https://api.githubcopilot.com/mcp/` |
 | **Hugging Face** | Developer | OAuth |  | `https://huggingface.co/mcp` |
 | **Linear** | Developer | OAuth |  | `https://mcp.linear.app/mcp` |
