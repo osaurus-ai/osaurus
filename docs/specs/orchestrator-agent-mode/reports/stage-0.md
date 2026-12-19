@@ -2,6 +2,25 @@
 
 **Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
 
+## Local smoke on the pin: complete, every isolation check passed (Dec 18, 20:43 PST)
+
+`build/agent-mode/smoke-pin-local-3` (`summary.json` sha256 `5f8beb39…f587`) holds one case per (suite, domain), 49 pairs across 48 suites, with `OsaurusAI/Qwen3.8-27B-JANGH2` and the evals binary at 383e25690. It was assembled from three passes over the same deterministic selection, with the two failed suites rerun after the fifth and sixth stops. All 48 per-suite isolation checks passed.
+
+Dev-set result: **34 passed, 4 failed, 3 errored, 8 skipped** of 49.
+
+| Suite | Case | Outcome | Attribution |
+| --- | --- | --- | --- |
+| Architect | chrome-tabs-declares-app | errored | 1,800 s watchdog, as in every local pass; the cloud lane passed it earlier |
+| CacheProof | cross-session-longest-disk-prefix | failed | not yet investigated |
+| FirstRun | ask-builder-explain | failed | the code runtime exited with status 71 under the sandbox; the cloud smoke skipped it (helper unreachable) |
+| Workflow | code-node-transform | failed | same exit 71 as FirstRun |
+| HTTPAPI | cache-stats-contract | errored | loopback request refused with `EPERM`; the sandbox denies loopback by design; also errored in the Dec 17 cloud smoke |
+| Vision | image-runtime-history | errored | same loopback `EPERM`; also errored in the Dec 17 cloud smoke |
+| PromptSurface | baseline-census | failed | `grounding` section missing (have: platform, persona, folderContext, untrustedContent). It failed identically in the Dec 17 cloud smoke, before any Stage 0 OsaurusCore change, and the router-unchanged goldens (which contain `## Grounding`) still pass, so it isn't a regression from this branch |
+| 8 skipped | | skipped | strict-isolation exclusions (WebKit, three computer-use suites, FirstRun Apple apps), `OrchestratorAgent` (scored by `arm-run`), `SandboxFrontier` (sandbox setup incomplete on this host), `Subagent` image edit (lane unavailable) |
+
+Orchestrator, AgentLoop, and AgentLoopFrontier passed their smoke cases in router mode. The `OrchestratorAgent` skip note in the main runner still says the arm runner isn't built; it now is, and the note will be updated.
+
 ## Sixth stop (Dec 18, 20:28 PST): Claude reopened and launched the real Osaurus app again
 
 The smoke resumed at 19:07 from `AgentLoopRAMControls` (`SMOKE_FROM`) into `build/agent-mode/smoke-pin-local-3`. Osaurus, Claude, and `osaurus mcp` were all closed at the start. Twenty-seven suites ran with clean isolation checks, through `PrefixHash` (check at 20:25:47). `PromptInjection`'s check (20:28:22) then failed in the strict `instance-roots` group: 14 created, 173 changed, and 15 removed entries under `~/.osaurus-spaces/d0c3bc83-…/data/` (sync blobs, `PluginSpecs/central`, the tool index). This is the same pattern as the fifth stop.
