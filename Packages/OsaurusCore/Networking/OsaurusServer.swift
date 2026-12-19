@@ -40,23 +40,30 @@ public actor OsaurusServer: Sendable {
 
     public struct Config: Sendable {
         public var host: String
+        /// More addresses to listen on, on the same port as `host`. Used to
+        /// serve one network adapter plus 127.0.0.1 without opening 0.0.0.0.
+        public var additionalHosts: [String]
         public var port: Int
         /// Restrict the validator to a single agent's derived identity
         /// (single-agent server config). Nil accepts every local agent.
         public var agentKeyPath: AgentKeyPath?
         public var trustLoopback: Bool
         public init(
-            host: String = "127.0.0.1", port: Int = 1337, agentKeyPath: AgentKeyPath? = nil,
-            trustLoopback: Bool = true
+            host: String = "127.0.0.1", additionalHosts: [String] = [], port: Int = 1337,
+            agentKeyPath: AgentKeyPath? = nil, trustLoopback: Bool = true
         ) {
             self.host = host
+            self.additionalHosts = additionalHosts
             self.port = port
             self.agentKeyPath = agentKeyPath
             self.trustLoopback = trustLoopback
         }
+
+        public var hosts: [String] { [host] + additionalHosts }
     }
 
-    private var channel: Channel?
+    /// Listening channels, one per host. The first is `Config.host`.
+    private var channels: [Channel] = []
     /// Live child (per-connection) channels, tracked so `stop` can close
     /// them explicitly. The event-loop group is process-shared
     /// (`SharedEventLoopGroups.server`) and never shut down, so "stop the
@@ -72,14 +79,19 @@ public actor OsaurusServer: Sendable {
     /// harness does this so an in-process contract suite can never
     /// collide with a user's running Osaurus on 1337.
     public func boundPort() -> Int? {
-        channel?.localAddress?.port
+        channels.first?.localAddress?.port
+    }
+
+    /// The addresses currently listened on, in bind order.
+    public func boundHosts() -> [String] {
+        channels.compactMap { $0.localAddress?.ipAddress }
     }
 
     public func start(
         _ config: Config = .init(),
         serverConfiguration: ServerConfiguration = .default
     ) async throws {
-        guard channel == nil else { return }
+        guard channels.isEmpty else { return }
 
         let group = SharedEventLoopGroups.server
         let childChannels = self.childChannels
@@ -126,9 +138,21 @@ public actor OsaurusServer: Sendable {
             .childChannelOption(ChannelOptions.maxMessagesPerRead, value: 16)
             .childChannelOption(ChannelOptions.recvAllocator, value: AdaptiveRecvByteBufferAllocator())
 
-        let ch = try await bootstrap.bind(host: config.host, port: config.port).get()
-        self.channel = ch
-        print("[Osaurus] OsaurusServer started on http://\(config.host):\(config.port)")
+        let primary = try await bootstrap.bind(host: config.host, port: config.port).get()
+        var bound = [primary]
+        // Port 0 asks for an ephemeral port; the other hosts share whichever
+        // one the first bind got.
+        let port = primary.localAddress?.port ?? config.port
+        for host in config.additionalHosts {
+            do {
+                bound.append(try await bootstrap.bind(host: host, port: port).get())
+            } catch {
+                for channel in bound { _ = try? await channel.close() }
+                throw error
+            }
+        }
+        self.channels = bound
+        print("[Osaurus] OsaurusServer started on \(config.hosts.map { "http://\($0):\(port)" }.joined(separator: ", "))")
     }
 
     /// Stop the server: close the listener, then close the per-connection
@@ -145,9 +169,10 @@ public actor OsaurusServer: Sendable {
     ///   that requires keeping the actor rooted).
     @discardableResult
     public func stop(gracefully: Bool = true) async -> Bool {
-        if let ch = self.channel {
-            _ = try? await ch.close()
-            self.channel = nil
+        let listeners = channels
+        channels = []
+        for channel in listeners {
+            _ = try? await channel.close()
         }
         // Give in-flight connections a bounded window to complete on their
         // own (an SSE stream mid-generation, a response mid-flush), then

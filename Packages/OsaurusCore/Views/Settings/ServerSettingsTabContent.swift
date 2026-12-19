@@ -236,6 +236,10 @@ struct ServerSettingsTabContent: View {
             || draftLegacy.modelEvictionPolicy != server.configuration.modelEvictionPolicy
             || draftLegacy.maxRequestBodyBytes != server.configuration.maxRequestBodyBytes
             || draftLegacy.maxPairingBodyBytes != server.configuration.maxPairingBodyBytes
+            || ServerController.networkAdapterChangeRequiresRestart(
+                previous: server.configuration,
+                next: draftAdapterConfiguration
+            )
             // Compiled decode is exported to vmlx via `setenv` at model load
             // and latched into a process-lifetime constant on first read —
             // a mid-session flip saves cleanly but cannot take effect until
@@ -256,6 +260,19 @@ struct ServerSettingsTabContent: View {
             || draftLegacy.loadModelWhileTyping != server.configuration.loadModelWhileTyping
             || draftLegacy.maxRequestBodyBytes != server.configuration.maxRequestBodyBytes
             || draftLegacy.maxPairingBodyBytes != server.configuration.maxPairingBodyBytes
+            || draftLegacy.networkInterface != server.configuration.networkInterface
+            || draftLegacy.bindToNetworkInterface != server.configuration.bindToNetworkInterface
+    }
+
+    /// The saved configuration with the draft's exposure and adapter, so the
+    /// restart chip judges a single-adapter change against the exposure the
+    /// save will apply.
+    private var draftAdapterConfiguration: ServerConfiguration {
+        var next = server.configuration
+        next.exposeToNetwork = draft.network.host == "0.0.0.0"
+        next.networkInterface = draftLegacy.networkInterface
+        next.bindToNetworkInterface = draftLegacy.bindToNetworkInterface
+        return next
     }
 
     private var validationIssues: [VMLXServerSettingsIssue] {
@@ -443,7 +460,7 @@ struct ServerSettingsTabContent: View {
 
     @ViewBuilder
     private var settingsSections: some View {
-        ConnectionSection(draft: $draft)
+        ConnectionSection(draft: $draft, legacy: $draftLegacy)
             .id(ServerSettingsSection.connection)
             .settingsSearchHighlight(landedSection == .connection)
         GlobalProxySection(draft: $draftLegacy)
@@ -516,6 +533,8 @@ struct ServerSettingsTabContent: View {
         reset.globalProxyURL = defaults.globalProxyURL
         reset.maxRequestBodyBytes = defaults.maxRequestBodyBytes
         reset.maxPairingBodyBytes = defaults.maxPairingBodyBytes
+        reset.networkInterface = defaults.networkInterface
+        reset.bindToNetworkInterface = defaults.bindToNetworkInterface
         draftLegacy = reset
     }
 
@@ -531,7 +550,10 @@ struct ServerSettingsTabContent: View {
 
         // Persist legacy fields first so projection inside
         // `saveRuntimeSettings` reads the latest base.
+        let previousConfig = server.configuration
         var updatedConfig = server.configuration
+        updatedConfig.networkInterface = draftLegacy.networkInterface
+        updatedConfig.bindToNetworkInterface = draftLegacy.bindToNetworkInterface
         updatedConfig.modelEvictionPolicy = draftLegacy.modelEvictionPolicy
         updatedConfig.modelIdleResidencyPolicy = draftLegacy.modelIdleResidencyPolicy
         updatedConfig.modelAutomaticIdleLimitSeconds = draftLegacy.modelAutomaticIdleLimitSeconds
@@ -556,6 +578,10 @@ struct ServerSettingsTabContent: View {
         }
 
         let effects = await server.saveRuntimeSettings(draft)
+        await server.applyNetworkAdapterChange(
+            from: previousConfig,
+            serverAlreadyRestarted: effects.restartedServer
+        )
         // The controller canonicalizes legacy ownership before persisting
         // (including old Memory Safety KV overrides). Re-read its published
         // value so the form cannot remain dirty against a canonical save.
