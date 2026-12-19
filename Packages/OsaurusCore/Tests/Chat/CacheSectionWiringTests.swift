@@ -83,7 +83,15 @@ final class CacheSectionWiringTests: XCTestCase {
     func testPurgeUsesSerializedIndexedOwnership() throws {
         let src = try source("Services/ModelRuntime.swift")
         XCTAssertTrue(src.contains("MLXCacheIOLock.withSerializedMLXCacheIO"), "does not use the locked path")
-        XCTAssertTrue(src.contains("SafeDiskCachePurge.clear(directory: root)"), "does not use indexed ownership")
+        XCTAssertTrue(
+            src.contains("SafeDiskCachePurge.stageClear(directory: root)")
+                || src.contains("SafeDiskCachePurge.clear(directory: root)"),
+            "does not use indexed ownership"
+        )
+        XCTAssertTrue(
+            src.contains("SafeDiskCachePurge.unlinkStaged"),
+            "staged .evict.rm payloads must be unlinked off-lock after MLXCacheIOLock releases"
+        )
         XCTAssertTrue(
             src.contains("clearedWithoutResidentModel"),
             "the no-resident-model case is not reported back to the caller"

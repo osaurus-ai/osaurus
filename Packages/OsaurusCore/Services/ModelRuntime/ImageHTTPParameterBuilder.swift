@@ -89,7 +89,8 @@ enum ImageHTTPParameterBuilder {
             guidance: request.guidance.map(Float.init), seed: request.seed,
             numImages: request.n ?? 1, seeds: request.seeds, batchSize: request.batch_size ?? 1, outputFormat: try outputFormat(request.output_format, isQwen21: policy.isDual),
             sampler: request.sampler, scheduler: request.scheduler, shift: request.shift,
-            previewInterval: request.preview_interval, previewMaxPixel: request.preview_max_pixel ?? 256, adapters: request.adapters ?? [])
+            previewInterval: request.preview_interval, previewMaxPixel: request.preview_max_pixel ?? 256, adapters: request.adapters ?? [],
+            turbo: request.turbo)
     }
 
     static func edit(_ request: ImageEditRequestDTO, info: ImageModelInfo, decodedSources: [Data?]) throws
@@ -124,7 +125,8 @@ enum ImageHTTPParameterBuilder {
             guidance: request.guidance.map(Float.init), seed: request.seed,
             outputFormat: try outputFormat(request.output_format, isQwen21: policy.isDual),
             sampler: request.sampler, scheduler: request.scheduler, shift: request.shift,
-            previewInterval: request.preview_interval, previewMaxPixel: request.preview_max_pixel ?? 256, adapters: request.adapters ?? [])
+            previewInterval: request.preview_interval, previewMaxPixel: request.preview_max_pixel ?? 256, adapters: request.adapters ?? [],
+            turbo: request.turbo)
     }
 
     static func dimensions(size: String?, width: Int?, height: Int?, isQwen21: Bool) throws -> (Int?, Int?) {

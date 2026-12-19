@@ -60,6 +60,7 @@ extension ProviderPreset {
         case .fireworks: return [Color(red: 0.42, green: 0.16, blue: 0.94), Color(red: 0.56, green: 0.31, blue: 0.98)]
         case .mistral: return [Color(red: 0.98, green: 0.42, blue: 0.11), Color(red: 0.87, green: 0.24, blue: 0.09)]
         case .minimax: return [Color(red: 0.93, green: 0.27, blue: 0.23), Color(red: 0.83, green: 0.15, blue: 0.18)]
+        case .krea: return [Color(red: 0.14, green: 0.14, blue: 0.18), Color(red: 0.35, green: 0.32, blue: 0.92)]
         case .openrouter: return [Color(red: 0.95, green: 0.55, blue: 0.25), Color(red: 0.85, green: 0.4, blue: 0.2)]
         case .ollama: return [Color(red: 0.36, green: 0.36, blue: 0.4), Color(red: 0.22, green: 0.22, blue: 0.26)]
         case .custom: return [Color(red: 0.55, green: 0.55, blue: 0.6), Color(red: 0.4, green: 0.4, blue: 0.45)]

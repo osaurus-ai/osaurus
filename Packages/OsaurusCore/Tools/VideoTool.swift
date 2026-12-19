@@ -8,12 +8,15 @@ import Foundation
 struct VideoJobParams: Sendable {
     var prompt: String
     var sourcePath: String?
+    var lastFramePath: String? = nil
     var model: String?
     var negativePrompt: String?
     var duration: String
     var resolution: String?
     var aspectRatio: String?
     var audio: Bool?
+    var turbo: Bool? = nil
+    var promptOptimizer: Bool? = nil
     var width: Int? = nil
     var height: Int? = nil
     var frameCount: Int? = nil
@@ -48,6 +51,12 @@ public final class VideoTool: OsaurusTool, @unchecked Sendable {
                     "Optional local PNG/JPEG/WebP source image. Providing it selects image-to-video."
                 ),
             ]),
+            "last_frame_path": .object([
+                "type": .string("string"),
+                "description": .string(
+                    "Optional local end-frame image for first-to-last frame video interpolation (e.g. MiniMax H3)."
+                ),
+            ]),
             "model": .object([
                 "type": .string("string"),
                 "description": .string("Optional configured media model id."),
@@ -71,6 +80,14 @@ public final class VideoTool: OsaurusTool, @unchecked Sendable {
             "audio": .object([
                 "type": .string("boolean"),
                 "description": .string("Optional audio generation setting when the model supports it."),
+            ]),
+            "turbo": .object([
+                "type": .string("boolean"),
+                "description": .string("Optional fast/turbo tier toggle (e.g. MiniMax H3 Max Turbo / Highspeed, Krea Video Turbo)."),
+            ]),
+            "prompt_optimizer": .object([
+                "type": .string("boolean"),
+                "description": .string("Optional provider prompt optimization (MiniMax H3)."),
             ]),
             "width": .object(["type": .string("integer"), "description": .string("Local video width, a multiple of 16.")]),
             "height": .object(["type": .string("integer"), "description": .string("Local video height, a multiple of 16.")]),
@@ -105,12 +122,15 @@ public final class VideoTool: OsaurusTool, @unchecked Sendable {
         let params = VideoJobParams(
             prompt: prompt,
             sourcePath: Self.optionalString(args["source_path"]),
+            lastFramePath: Self.optionalString(args["last_frame_path"]),
             model: Self.optionalString(args["model"]),
             negativePrompt: Self.optionalString(args["negative_prompt"]),
             duration: duration,
             resolution: Self.optionalString(args["resolution"]),
             aspectRatio: Self.optionalString(args["aspect_ratio"]),
             audio: args["audio"] as? Bool,
+            turbo: args["turbo"] as? Bool,
+            promptOptimizer: args["prompt_optimizer"] as? Bool,
             width: local.width, height: local.height, frameCount: local.frame_count,
             fps: local.fps, steps: local.steps, guidance: local.guidance, seed: local.seed
         )

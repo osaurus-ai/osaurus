@@ -7008,6 +7008,17 @@ extension RemoteProviderService {
         provider.host.lowercased() == "api.venice.ai"
     }
 
+    static func isMiniMaxProvider(_ provider: RemoteProvider) -> Bool {
+        let host = provider.host.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return host == "api.minimax.io" || host.hasSuffix(".minimax.io")
+            || host == "api.minimaxi.com" || host.hasSuffix(".minimaxi.com")
+    }
+
+    static func isKreaProvider(_ provider: RemoteProvider) -> Bool {
+        let host = provider.host.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return host == "api.krea.ai" || host.hasSuffix(".krea.ai")
+    }
+
     /// Venice's OpenAI-compatible `/models` response also includes billable
     /// image/video entries. Decode those into a separate media catalog and
     /// return only `type=text` ids to chat/spawn consumers.

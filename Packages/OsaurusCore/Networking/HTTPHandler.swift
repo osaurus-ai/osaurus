@@ -1580,6 +1580,10 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 handleImageUpscale(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/images/cancel" {
                 handleImageCancel(head: head, context: context, startTime: startTime, userAgent: userAgent)
+            } else if head.method == .GET, path == "/videos/models" {
+                handleVideoModels(head: head, context: context, startTime: startTime, userAgent: userAgent)
+            } else if head.method == .POST, path == "/videos/cancel" {
+                handleVideoCancel(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/videos/quote" {
                 handleVideoQuote(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/videos/generations" {
@@ -14415,11 +14419,22 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             aspectRatio: req.aspect_ratio,
             resolution: req.resolution,
             quality: req.quality,
+            background: req.background,
+            task: req.task,
+            thinkingLevel: req.thinking_level,
             steps: req.steps,
             guidance: req.guidance,
             seed: req.seed.flatMap(Int.init(exactly:)),
             count: min(4, max(1, req.n ?? 1)),
-            format: Self.imageOutputFormat(req.output_format)
+            format: Self.imageOutputFormat(req.output_format),
+            turbo: req.turbo,
+            promptOptimizer: req.prompt_optimizer,
+            aigcWatermark: req.aigc_watermark,
+            creativity: req.creativity,
+            intensity: req.intensity,
+            complexity: req.complexity,
+            movement: req.movement,
+            styleReferences: req.style_references ?? []
         )
         let cors = stateRef.value.corsHeaders
         let loop = context.eventLoop
@@ -14567,6 +14582,118 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     )
                 }
             }
+        }
+    }
+
+    func handleVideoModels(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        startTime: Date,
+        userAgent: String?
+    ) {
+        let cors = stateRef.value.corsHeaders
+        let loop = context.eventLoop
+        let ctx = NIOLoopBound(context, eventLoop: loop)
+        let hop = Self.makeHop(channel: context.channel, loop: loop)
+        runRequestTask(priority: .userInitiated) {
+            let models = await MediaGenerationCoordinator.shared.allVideoModels()
+            let response = VideoModelsResponseDTO(
+                object: "list",
+                data: models.map(VideoModelDTO.init)
+            )
+            let json =
+                (try? JSONEncoder.osaurusCanonical().encode(response))
+                .map { String(decoding: $0, as: UTF8.self) } ?? #"{"object":"list","data":[]}"#
+            hop {
+                var headers = [("Content-Type", "application/json; charset=utf-8")]
+                headers.append(contentsOf: cors)
+                self.sendResponse(
+                    context: ctx.value,
+                    version: head.version,
+                    status: .ok,
+                    headers: headers,
+                    body: json
+                )
+            }
+            self.logRequest(
+                method: "GET",
+                path: "/videos/models",
+                userAgent: userAgent,
+                requestBody: nil,
+                responseBody: json,
+                responseStatus: 200,
+                startTime: startTime
+            )
+        }
+    }
+
+    func handleVideoCancel(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        startTime: Date,
+        userAgent: String?
+    ) {
+        let (data, bodyString) = requestBodyData()
+        guard let dto = try? JSONDecoder().decode(VideoCancelRequestDTO.self, from: data),
+            let jobID = UUID(uuidString: dto.job_id.trimmingCharacters(in: .whitespacesAndNewlines))
+        else {
+            sendImageError(
+                head: head,
+                context: context,
+                status: .badRequest,
+                message: "A valid video job_id UUID is required",
+                path: "/videos/cancel",
+                startTime: startTime,
+                userAgent: userAgent,
+                requestBody: bodyString
+            )
+            return
+        }
+        let cors = stateRef.value.corsHeaders
+        let loop = context.eventLoop
+        let ctx = NIOLoopBound(context, eventLoop: loop)
+        let hop = Self.makeHop(channel: context.channel, loop: loop)
+        runRequestTask(priority: .userInitiated) {
+            let cancelled = await MediaGenerationCoordinator.shared.cancelVideoJob(id: jobID)
+            guard cancelled else {
+                hop {
+                    self.sendImageError(
+                        head: head,
+                        context: ctx.value,
+                        status: .notFound,
+                        message: "Video job not found",
+                        path: "/videos/cancel",
+                        startTime: startTime,
+                        userAgent: userAgent,
+                        requestBody: bodyString
+                    )
+                }
+                return
+            }
+            let response = VideoCancelResponseDTO(job_id: jobID.uuidString.lowercased(), cancelled: true)
+            let json =
+                (try? JSONEncoder.osaurusCanonical().encode(response))
+                .map { String(decoding: $0, as: UTF8.self) } ?? #"{"cancelled":true}"#
+            hop {
+                var headers = [("Content-Type", "application/json; charset=utf-8")]
+                headers.append(contentsOf: cors)
+                self.sendResponse(
+                    context: ctx.value,
+                    version: head.version,
+                    status: .ok,
+                    headers: headers,
+                    body: json
+                )
+            }
+            self.logRequest(
+                method: "POST",
+                path: "/videos/cancel",
+                userAgent: userAgent,
+                requestBody: bodyString,
+                responseBody: json,
+                responseStatus: 200,
+                startTime: startTime
+            )
         }
     }
 
@@ -14980,6 +15107,131 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 userAgent: userAgent,
                 requestBody: bodyString
             )
+            return
+        }
+        // If the caller explicitly targeted a remote provider (MiniMax H3, Krea,
+        // Gemini, Venice, Osaurus Cloud), route through MediaGenerationCoordinator
+        // with the decoded source reference images instead of the local-only edit path.
+        if let remoteTarget = req.target?.target(), remoteTarget.backend != .local {
+            guard req.allow_remote_media_spend == true else {
+                sendImageError(
+                    head: head,
+                    context: context,
+                    status: .forbidden,
+                    message: "Remote image editing requires allow_remote_media_spend=true.",
+                    path: "/images/edits",
+                    startTime: startTime,
+                    userAgent: userAgent,
+                    requestBody: bodyString
+                )
+                return
+            }
+            let (width, height) = Self.resolveImageSize(size: req.size, width: req.width, height: req.height)
+            let mediaSources: [MediaSourceImage] = sources.map { bytes in
+                let format = (try? MediaFileValidation.detectImageFormat(bytes)) ?? .png
+                return MediaSourceImage(data: bytes, mimeType: "image/\(format.rawValue)")
+            }
+            let editRequest = MediaImageGenerationRequest(
+                target: remoteTarget,
+                prompt: req.prompt,
+                negativePrompt: req.negative_prompt,
+                width: width,
+                height: height,
+                aspectRatio: req.aspect_ratio,
+                resolution: req.resolution,
+                quality: req.quality,
+                background: req.background,
+                task: req.task,
+                thinkingLevel: req.thinking_level,
+                sourceImages: mediaSources,
+                steps: req.steps,
+                guidance: req.guidance,
+                seed: req.seed.flatMap(Int.init(exactly:)),
+                count: 1,
+                format: Self.imageOutputFormat(req.output_format),
+                turbo: req.turbo,
+                strength: req.strength,
+                promptOptimizer: req.prompt_optimizer,
+                aigcWatermark: req.aigc_watermark,
+                creativity: req.creativity,
+                intensity: req.intensity,
+                complexity: req.complexity,
+                movement: req.movement,
+                styleReferences: req.style_references ?? []
+            )
+            let cors = stateRef.value.corsHeaders
+            let loop = context.eventLoop
+            let ctx = NIOLoopBound(context, eventLoop: loop)
+            let hop = Self.makeHop(channel: context.channel, loop: loop)
+            runRequestTask(priority: .userInitiated) {
+                do {
+                    let generated = try await MediaGenerationCoordinator.shared.generateImage(editRequest)
+                    guard !generated.isEmpty else { throw MediaGenerationError.invalidResponse }
+                    let results = try generated.map { media -> ImageResultDTO in
+                        if req.response_format == "b64_json" {
+                            let bytes = try Data(contentsOf: media.url)
+                            return ImageResultDTO(
+                                url: nil,
+                                b64_json: bytes.base64EncodedString(),
+                                seed: req.seed ?? 0
+                            )
+                        }
+                        return ImageResultDTO(
+                            url: media.url.absoluteString,
+                            b64_json: nil,
+                            seed: req.seed ?? 0
+                        )
+                    }
+                    let response = ImagesResponseDTO(
+                        created: Int(Date().timeIntervalSince1970),
+                        data: results
+                    )
+                    let json = String(
+                        decoding: try JSONEncoder.osaurusCanonical().encode(response),
+                        as: UTF8.self
+                    )
+                    hop {
+                        var headers = [("Content-Type", "application/json; charset=utf-8")]
+                        headers.append(contentsOf: cors)
+                        self.sendResponse(
+                            context: ctx.value,
+                            version: head.version,
+                            status: .ok,
+                            headers: headers,
+                            body: json
+                        )
+                    }
+                    self.logRequest(
+                        method: "POST",
+                        path: "/images/edits",
+                        userAgent: userAgent,
+                        requestBody: bodyString,
+                        responseBody: json,
+                        responseStatus: 200,
+                        startTime: startTime,
+                        model: remoteTarget.modelID,
+                        details: Self.mediaActivityDetails(
+                            kind: "image", operation: "edit", backend: remoteTarget.backend,
+                            count: generated.count, width: width, height: height,
+                            aspect: req.aspect_ratio, resolution: req.resolution,
+                            extra: ["source_images": String(mediaSources.count)])
+                    )
+                } catch {
+                    let status = Self.mediaErrorStatus(error)
+                    hop {
+                        self.sendImageError(
+                            head: head,
+                            context: ctx.value,
+                            status: status,
+                            message: error.localizedDescription,
+                            path: "/images/edits",
+                            startTime: startTime,
+                            userAgent: userAgent,
+                            requestBody: bodyString
+                        )
+                    }
+                }
+            }
             return
         }
         // Resolve the model: explicit request value wins; otherwise fall back to
