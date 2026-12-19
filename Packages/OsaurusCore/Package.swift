@@ -435,9 +435,12 @@ let package = Package(
         // vmlx-swift#898/#899: 16-issue cache/spec-dec/VLM cleanup batch + ByteFallback streaming
         // (#890), Slim v2 Muse Glimmer 1.5 JANGH2/JANG_4M/JANG_6M + DFlash2 + VL runtime, and
         // 100K multiturn dense/KV/prefill/cache/batch optimizations across M1-M5.
+        // vmlx-swift#900: Fused Q8-KV matrix-core verify/prefill (1.51x-1.85x verify at 16K-100K,
+        // +61% to +79% 100K decode), no AR re-probe stall on long-context DFlash2 buckets,
+        // lossless topK=0 GPU speculative acceptance, and single-dispatch DFlash2 lattice edges.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "9cdd0dca5297694fa40ad1b542516682b04e95df"
+            revision: "e9cbf9076bdf1ffdbfc4525897768dce2993918a"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
