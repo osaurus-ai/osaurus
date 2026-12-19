@@ -1,6 +1,35 @@
-# Stage 0 report: STOPPED a fourth time, the write-outside-root check failed during the local smoke pass
+# Stage 0 report: STOPPED a fifth time, the write-outside-root check failed during the local smoke pass
 
 **Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
+
+## Fifth stop (Dec 18, 16:42 PST): Claude's `osaurus mcp` server launched the real Osaurus app mid-run
+
+After the fourth stop the user chose to rerun the local smoke with one isolated process per suite, and to delete the four lock files. Before the rerun, `test-isolation.sh` passed all five checks on source 7b90c3fc9 (`build/agent-mode/isolation-test-383e.log`). The smoke (`build/agent-mode/smoke-pin-local-3`, `OsaurusAI/Qwen3.8-27B-JANGH2`, evals binary built at 383e25690) started at 15:56. The first six suites passed with clean isolation checks. The seventh, `AgentLoopRAMControls`, ran from about 16:38 to 16:42, and its check failed in the strict `instance-roots` group: 70 created, 173 changed, and 4 removed entries, all under the real instance `~/.osaurus-spaces/d0c3bc83-…/data/` (runtime configuration, sync blobs, the tool index, `PluginSpecs/central`, `last-exit.json`). The wrapper exited 90 and the smoke stopped.
+
+Evidence: `build/agent-mode/smoke-pin-local-3/AgentLoopRAMControls/ISOLATION-FAILURE.json` (sha256 `b564c4df…b0ba`), `app-watch.log` in the same folder, and `summary.json` (`99a79457…8775`).
+
+**Cause: the real Osaurus app was launched during the run, by the user's Claude desktop app.** I checked process metadata only. I didn't read the instance's data or the app's logs.
+
+- `app-watch.log` first saw `/Applications/osaurus.app/Contents/MacOS/osaurus --launched-by-cli` (PID 85122, parent launchd) at 16:41:10. Its start time is 16:41:06. No app was running at the start of the suite (`app_running: false`).
+- The two `osaurus mcp` CLI processes seen at the fourth stop, running since Dec 17, are gone. Two new ones (PIDs 85107 and 85194) run under `/Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- /opt/homebrew/bin/osaurus mcp`. So Claude restarted its MCP servers about then, and `osaurus mcp` started the app it bridges to (`--launched-by-cli`).
+- The changes are the launched app's own startup and sync work in its instance folder. The eval runs under the sandbox, which denies writes outside the run root.
+
+The check was not relaxed. The app is still running; I didn't quit it, so the wrapper would now refuse to start (exit 92). As long as Claude's `osaurus mcp` server is configured, Claude can relaunch the app at any time.
+
+| Suite | Case | Outcome | Isolation |
+| --- | --- | --- | --- |
+| AgentChannels | external-mcp-denial | passed | passed |
+| AgentCreation | describe-and-draft | passed | passed |
+| AgentDB | aggregate-join | passed | passed |
+| AgentLoop | answer-direct-no-complete | passed | passed |
+| AgentLoopFrontier | agent-db-workflow | passed | passed |
+| AgentLoopRAMAdmission | ram-admission-sequential-children | passed | passed |
+| AgentLoopRAMControls | ram-control-coexistence-on-same-model | passed | failed (app launched by `osaurus mcp`) |
+| 41 other suites | | not run | |
+
+That's 7 passed and 42 not run, out of 49 (suite, domain) pairs, on the dev set. The `AgentLoopRAMControls` pass doesn't count while its isolation check failed.
+
+**Built while stopped** (committed locally): 7b90c3fc9 per-suite smoke and the app-only start flag; fcd3b48b0 the `evals-agent-mode-dev`, `-heldout`, and `-baselines` Makefile lanes (`scripts/agent-mode/lane.sh`, argument and lock guards checked); ca11e36e7 the plan's 0.6 notes; 547fc99b5 the wrapper passes `OSAURUS_EVALS_HELDOUT_DIR`.
 
 ## Fourth stop (Dec 18, 15:45 PST): my own side build left eval-named lock files in the per-user temp folder
 
