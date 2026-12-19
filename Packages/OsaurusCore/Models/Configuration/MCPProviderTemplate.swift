@@ -115,6 +115,9 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
     /// `registration_endpoint` (no RFC 7591 DCR) and instead requires the
     /// user to register an OAuth app in a developer portal.
     public let requiresManualOAuthCredentials: Bool
+    /// Optional OAuth scopes requested during initial sign-in instead of
+    /// requesting every scope advertised by the server's discovery document.
+    public let oauthScopes: [String]?
     /// Where to send the user to create the OAuth app for vendors with
     /// `requiresManualOAuthCredentials == true`. Rendered as an "Open … docs"
     /// button next to the Client ID / Secret fields.
@@ -153,7 +156,8 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
         apiKeyHelpURL: URL? = nil,
         requiresManualOAuthCredentials: Bool = false,
         oauthSetupHelpURL: URL? = nil,
-        oauthFixedLoopbackPort: UInt16? = nil
+        oauthFixedLoopbackPort: UInt16? = nil,
+        oauthScopes: [String]? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -168,6 +172,7 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
         self.requiresManualOAuthCredentials = requiresManualOAuthCredentials
         self.oauthSetupHelpURL = oauthSetupHelpURL
         self.oauthFixedLoopbackPort = oauthFixedLoopbackPort
+        self.oauthScopes = oauthScopes
     }
 
     /// One-tap OAuth template.
@@ -179,7 +184,8 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
         icon: String,
         tagline: String,
         subscription: Bool = false,
-        metadataDocumentOnly: Bool = false
+        metadataDocumentOnly: Bool = false,
+        oauthScopes: [String]? = nil
     ) -> MCPProviderTemplate {
         MCPProviderTemplate(
             id: id,
@@ -190,7 +196,8 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             iconSystemName: icon,
             tagline: tagline,
             requiresSubscription: subscription,
-            requiresClientMetadataDocument: metadataDocumentOnly
+            requiresClientMetadataDocument: metadataDocumentOnly,
+            oauthScopes: oauthScopes
         )
     }
 
@@ -739,6 +746,12 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
         .oauth(
             "intercom", "Intercom", "https://mcp.intercom.com/mcp", .sales,
             icon: "bubble.left.and.bubble.right.fill", tagline: "Customer conversations and contacts"
+        ),
+        .oauth(
+            "revenue_scout", "Revenue Scout", "https://revenuescout.ai/api/mcp", .sales,
+            icon: "person.wave.2.fill", tagline: "Find buying conversations and qualified leads in public posts",
+            subscription: true,
+            oauthScopes: ["leads:read"]
         ),
         .oauth(
             "salesforce", "Salesforce", "https://api.salesforce.com/platform/mcp/v1/platform/headless-360", .sales,
