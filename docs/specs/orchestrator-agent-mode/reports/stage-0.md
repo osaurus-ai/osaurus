@@ -1,6 +1,18 @@
-# Stage 0 report: STOPPED a sixth time, the write-outside-root check failed during the local smoke pass
+# Stage 0 report: STOPPED a seventh time, the write-outside-root check failed after the full signal replay
 
 **Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
+
+## Seventh stop (Dec 19, 10:29 PST): a Finder `.DS_Store` in the real instance changed during the replay
+
+After the pause, the user said to resume, and the chain restarted at 23:24:50. The full signal replay ran on the local lane (`OsaurusAI/Qwen3.8-27B-JANGH2`, both framings, all three catalogs) until 10:29:39 and wrote all 414 rows. The isolation check then failed in the strict `instance-roots` group on exactly one changed entry:
+
+- `~/.osaurus-spaces/d0c3bc83-…/data/artifacts/.DS_Store`, 10,244 bytes, modified at 23:43:09, about 18 minutes into the run
+
+Nothing else in a strict group changed. `app-watch.log` is empty, and `app_running` was false. The wrapper exited 90, and the chain stopped before the baselines.
+
+Evidence: `build/agent-mode/long-21be/replay/ISOLATION-FAILURE.json` (sha256 `65541572…0b16f`). The rows are at `build/agent-mode/long-21be/replay/rows.jsonl` (`bb77abc3…87e5f1`, 414 rows). Under the rule they don't count, and I haven't run the report on them.
+
+**What is known, from metadata only.** `.DS_Store` is the Finder's per-folder view file. Finder (PID 724) writes it when a window on that folder changes its view state. The eval runs under the sandbox, which denies every write outside the run root and every Apple event. `signal-replay` only renders prompts and runs probes; it executes no tools and opens no folders. The likely cause is a Finder window on the instance's `artifacts` folder, but I can't prove which process wrote the file. The check was not relaxed.
 
 ## Local smoke on the pin: complete, every isolation check passed (Dec 18, 20:43 PST)
 
