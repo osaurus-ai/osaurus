@@ -432,9 +432,12 @@ let package = Package(
         // batched 4K block reassembly, proportional <=32 GiB residency), non-blocking O(1)
         // rename + off-lock SSD eviction with active-conversation protection and marginal 4K
         // block refcount accounting, and M1-M5 Metal3/NAX diffusion speedups + tiled VAE + turbo.
+        // vmlx-swift#898/#899: 16-issue cache/spec-dec/VLM cleanup batch + ByteFallback streaming
+        // (#890), Slim v2 Muse Glimmer 1.5 JANGH2/JANG_4M/JANG_6M + DFlash2 + VL runtime, and
+        // 100K multiturn dense/KV/prefill/cache/batch optimizations across M1-M5.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "0cff65b89e87b4d60be651d4b50b0c8c369627bb"
+            revision: "9cdd0dca5297694fa40ad1b542516682b04e95df"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

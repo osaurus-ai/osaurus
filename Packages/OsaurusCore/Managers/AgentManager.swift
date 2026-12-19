@@ -1780,7 +1780,7 @@ extension AgentManager {
             settings.enableThinking = enableThinking
             settings.reasoningEffort = effort
             if var kwargs = settings.templateKwargs {
-                for key in ["enable_thinking", "thinking", "reasoning_effort"] {
+                for key in ["enable_thinking", "thinking", "reasoning_effort", "reasoning_strength"] {
                     kwargs.removeValue(forKey: key)
                 }
                 settings.templateKwargs = kwargs.isEmpty ? nil : kwargs

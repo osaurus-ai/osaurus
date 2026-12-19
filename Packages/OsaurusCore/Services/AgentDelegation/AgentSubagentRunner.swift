@@ -308,8 +308,13 @@ enum AgentSubagentRunner {
                     sessionID: sessionId
                 )
                 // Target-agent defaults outrank the launcher's inherited
-                // reasoning choices. Omitted target fields retain inheritance
-                // or the model's native defaults on every tool iteration.
+                // reasoning choices as a unit so a parent's `enableThinking`
+                // cannot cross-contaminate a target agent's `reasoningEffort`
+                // (or vice versa). Omitted target fields retain inheritance.
+                if generationSettings?.hasReasoningOverride == true {
+                    request.generation.enableThinking = nil
+                    request.generation.reasoningEffort = nil
+                }
                 generationSettings?.apply(to: &request.generation)
                 request.context.agentReasoningDefaults = AgentReasoningDefaults(settings: generationSettings)
                 request.context.speculativeDecoding = generationSettings?.speculativeDecoding ?? speculativeDecoding

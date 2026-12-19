@@ -490,7 +490,10 @@ enum DeclaredReasoningEffort {
     }
 
     private static func parseControl(_ reasoning: [String: Any]) -> Control? {
-        guard let raw = reasoning["supported_reasoning_efforts"] as? [String] else {
+        let rawLevels =
+            (reasoning["supported_reasoning_efforts"] as? [String])
+            ?? (reasoning["levels"] as? [String])
+        guard let raw = rawLevels else {
             return .noEffortControl
         }
         let cleaned = raw
@@ -509,17 +512,28 @@ enum DeclaredReasoningEffort {
         let levels = cleaned.filter { !offTokens.contains($0) && $0 != offEffort }
         guard !levels.isEmpty else { return .noEffortControl }
 
-        let rawDefault = (reasoning["default_reasoning_effort"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rawDefault = (
+            (reasoning["default_reasoning_effort"] as? String)
+            ?? (reasoning["default_mode"] as? String)
+        )?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let defaultLevel: String? = {
             guard let rawDefault, !rawDefault.isEmpty else { return nil }
             if rawDefault == offEffort || offTokens.contains(rawDefault) { return "none" }
             return rawDefault
         }()
-        let supportsDisabling = reasoning["supports_disabling"] as? Bool
-        let templateKey = ((reasoning["reasoning_effort_template_key"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-            ?? "reasoning_effort"
+        let explicitDisabling = reasoning["supports_disabling"] as? Bool
+        let isLevelsNoOff =
+            reasoning["supported_reasoning_efforts"] == nil
+            && reasoning["levels"] != nil
+            && offEffort == nil
+        let isMuseGlimmerParser = (reasoning["parser"] as? String)?.lowercased() == "muse_glimmer"
+        let supportsDisabling: Bool? =
+            explicitDisabling ?? ((isLevelsNoOff || isMuseGlimmerParser) ? false : nil)
+        let rawTemplateKey = (
+            (reasoning["reasoning_effort_template_key"] as? String)
+            ?? (reasoning["template_key"] as? String)
+        )?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let templateKey = (rawTemplateKey?.isEmpty == false ? rawTemplateKey : nil) ?? "reasoning_effort"
 
         // When the bundle declares an explicit `off_effort` (e.g. Qwen4's `off_effort: "off"`),
         // an explicit `supports_disabling: false`, or a non-default template key, emit an exact
@@ -565,6 +579,16 @@ enum DeclaredReasoningEffort {
     /// reads `reasoning_effort` or has no closed-set guard — legacy verbatim
     /// forwarding stays in effect for those.
     static func templateDerivedDeclaration(template: String) -> Declaration? {
+        if template.contains("reasoning_strength"), !template.contains("reasoning_effort") {
+            let levels = ["low", "medium", "high", "xhigh"]
+            var kwargs: [String: [String: ReasoningModeValue]] = [:]
+            for level in levels {
+                kwargs[level] = ["reasoning_strength": .string(level)]
+            }
+            return Declaration(
+                control: .modeKwargs(levels, defaultLevel: "high", kwargs: kwargs),
+                preserveThinking: nil)
+        }
         guard template.contains("reasoning_effort") else { return nil }
         let ns = template as NSString
         let full = NSRange(location: 0, length: ns.length)

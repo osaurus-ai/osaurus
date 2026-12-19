@@ -2698,6 +2698,7 @@ extension FloatingInputCard {
                     candidateNames.append(raw)
                 }
             }
+            var drafterBackedIdentities = Set<String>()
             if !candidateNames.isEmpty {
                 let inspected: [ModelRuntime.LoadingModelMTPStatus] = await Task.detached(priority: .utility) {
                     candidateNames.compactMap { name in
@@ -2715,6 +2716,9 @@ extension FloatingInputCard {
                 capable.formUnion(inspected.map { Self.mtpIdentity($0.name) })
                 familyDefaultOn.formUnion(
                     inspected.filter { $0.familyDefaultOn }.map { Self.mtpIdentity($0.name) })
+                drafterBackedIdentities.formUnion(
+                    inspected.filter(\.hasCompatibleDrafter).map { Self.mtpIdentity($0.name) }
+                )
                 for status in inspected {
                     if let badge = status.speculationMethodBadge {
                         methodBadges[Self.mtpIdentity(status.name)] = badge
@@ -2732,7 +2736,9 @@ extension FloatingInputCard {
             blocked.subtract(residentIdentities)
             blocked.formUnion(
                 summaries.filter {
-                    $0.nativeMTPStatus?.contains("manual=blocked") == true
+                    let identity = Self.mtpIdentity($0.name)
+                    return !drafterBackedIdentities.contains(identity)
+                        && $0.nativeMTPStatus?.contains("manual=blocked") == true
                         && $0.dflash2BlockSize == nil
                         && $0.draftStrategyDescription == nil
                 }
