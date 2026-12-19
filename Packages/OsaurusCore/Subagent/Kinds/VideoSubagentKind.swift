@@ -13,6 +13,7 @@ final class VideoSubagentKind: SubagentKind, @unchecked Sendable {
     private var selectedModel: MediaModelInfo?
     private var approvedQuote: MediaVideoQuote?
     private var approvedSource: (Data, String)?
+    private var approvedLastFrame: (Data, String)?
 
     init(params: VideoJobParams, argumentsJSON: String) {
         self.params = params
@@ -85,7 +86,8 @@ final class VideoSubagentKind: SubagentKind, @unchecked Sendable {
         let quote: MediaVideoQuote
         do {
             approvedSource = try params.sourcePath.map(Self.loadSourceImage)
-            let request = makeRequest(model: model, source: approvedSource)
+            approvedLastFrame = try params.lastFramePath.map(Self.loadSourceImage)
+            let request = makeRequest(model: model, source: approvedSource, lastFrame: approvedLastFrame)
             quote = try await MediaGenerationCoordinator.shared.quoteVideo(request)
             approvedQuote = quote
         } catch {
@@ -140,7 +142,7 @@ final class VideoSubagentKind: SubagentKind, @unchecked Sendable {
                 retryable: true
             )
         }
-        let request = makeRequest(model: model, source: approvedSource)
+        let request = makeRequest(model: model, source: approvedSource, lastFrame: approvedLastFrame)
         feed.emitPhase("quoted", detail: OsaurusRouter.formatUSDAsCredits(quote.usd))
         do {
             let media = try await MediaGenerationCoordinator.shared.generateVideo(
@@ -209,7 +211,8 @@ final class VideoSubagentKind: SubagentKind, @unchecked Sendable {
 
     private func makeRequest(
         model: MediaModelInfo,
-        source: (Data, String)?
+        source: (Data, String)?,
+        lastFrame: (Data, String)? = nil
     ) -> MediaVideoGenerationRequest {
         MediaVideoGenerationRequest(
             target: model.target,
@@ -217,10 +220,14 @@ final class VideoSubagentKind: SubagentKind, @unchecked Sendable {
             negativePrompt: params.negativePrompt,
             sourceImage: source?.0,
             sourceImageMIMEType: source?.1,
+            lastFrameImage: lastFrame?.0,
+            lastFrameImageMIMEType: lastFrame?.1,
             duration: params.duration,
             aspectRatio: params.aspectRatio,
             resolution: params.resolution,
             audio: params.audio,
+            turbo: params.turbo,
+            promptOptimizer: params.promptOptimizer,
             width: params.width, height: params.height, frameCount: params.frameCount,
             fps: params.fps, steps: params.steps, guidance: params.guidance, seed: params.seed
         )

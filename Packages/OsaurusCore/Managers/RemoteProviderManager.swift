@@ -515,6 +515,9 @@ public final class RemoteProviderManager: ObservableObject {
                     }
                     discoveredModels = discovery.chatModelIDs
                     mediaModelCatalogs[provider.id] = discovery.mediaModels
+                } else if RemoteProviderService.isKreaProvider(provider) {
+                    discoveredModels = []
+                    mediaModelCatalogs[provider.id] = KreaMediaCatalog.mediaModels(for: provider)
                 } else {
                     let discovery = try await withRateLimitRetry {
                         try await RemoteProviderService.fetchModelsDiscovery(from: provider)
@@ -541,6 +544,9 @@ public final class RemoteProviderManager: ObservableObject {
                     mediaModelCatalogs[provider.id] = geminiMedia
                     models = GeminiMediaCatalog.chatModelIds(from: mergedModels)
                 }
+            } else if RemoteProviderService.isMiniMaxProvider(provider) {
+                mediaModelCatalogs[provider.id] = MiniMaxMediaCatalog.mediaModels(for: provider)
+                models = MiniMaxMediaCatalog.chatModelIds(from: mergedModels)
             } else {
                 models = mergedModels
             }
@@ -1320,6 +1326,11 @@ public final class RemoteProviderManager: ObservableObject {
                 discovered = discovery.chatModelIDs
                 mediaCatalogChanged = mediaModelCatalogs[providerId] != discovery.mediaModels
                 mediaModelCatalogs[providerId] = discovery.mediaModels
+            } else if RemoteProviderService.isKreaProvider(provider) {
+                discovered = []
+                let kreaMedia = KreaMediaCatalog.mediaModels(for: provider)
+                mediaCatalogChanged = (mediaModelCatalogs[providerId] ?? []) != kreaMedia
+                mediaModelCatalogs[providerId] = kreaMedia
             } else {
                 let discovery = try await RemoteProviderService.fetchModelsDiscovery(from: provider)
                 discovered = discovery.models
@@ -1345,6 +1356,11 @@ public final class RemoteProviderManager: ObservableObject {
                 mediaModelCatalogs[providerId] = geminiMedia
                 merged = GeminiMediaCatalog.chatModelIds(from: mergedModels)
             }
+        } else if RemoteProviderService.isMiniMaxProvider(provider) {
+            let miniMaxMedia = MiniMaxMediaCatalog.mediaModels(for: provider)
+            mediaCatalogChanged = (mediaModelCatalogs[providerId] ?? []) != miniMaxMedia
+            mediaModelCatalogs[providerId] = miniMaxMedia
+            merged = MiniMaxMediaCatalog.chatModelIds(from: mergedModels)
         } else {
             merged = mergedModels
         }

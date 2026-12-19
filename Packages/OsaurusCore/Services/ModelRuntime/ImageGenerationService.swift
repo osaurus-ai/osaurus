@@ -675,7 +675,8 @@ public actor ImageGenerationService {
             sampler: params.sampler, scheduler: params.scheduler, shift: params.shift,
             previewInterval: params.previewInterval, previewMaxPixel: params.previewMaxPixel,
             adapters: params.adapters.map { FluxAdapter(url: $0.url, scale: $0.scale,
-                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) }
+                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) },
+            turbo: params.turbo
         )
     }
 
@@ -757,7 +758,9 @@ public actor ImageGenerationService {
             sampler: params.sampler, scheduler: params.scheduler, shift: params.shift,
             previewInterval: params.previewInterval, previewMaxPixel: params.previewMaxPixel,
             adapters: params.adapters.map { FluxAdapter(url: $0.url, scale: $0.scale,
-                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) }, interrupt: interrupt
+                target: FluxAdapter.Target(rawValue: $0.target.rawValue)!) },
+            interrupt: interrupt,
+            turbo: params.turbo
             )
     }
 

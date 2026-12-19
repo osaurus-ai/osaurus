@@ -21,6 +21,7 @@
 //
 
 import CoreImage
+import CryptoKit
 import Foundation
 import MLX
 @preconcurrency import MLXLMCommon
@@ -1960,7 +1961,13 @@ struct MLXBatchAdapter {
         // row it stores with it, so the quota pass evicts OTHER chats' rows
         // first and reports when it had to take this chat's. Subagent runs
         // carry their own session id and so count as their own chats.
-        mlxParams.cacheChainId = generation.sessionId
+        // For stateless OpenAI/Anthropic API callers that omit `session_id`,
+        // derive a stable chain id from `(model, first system, first user)` so
+        // multi-turn chats share one protected chain instead of colliding with
+        // unrelated conversations or treating each turn as a brand-new chat.
+        mlxParams.cacheChainId =
+            generation.sessionId
+            ?? Self.derivedConversationChainId(modelName: modelName, messages: prepChat.messages)
 
         // The engine chooses greedy or exact-p/q speculation from the resolved
         // sampler. MTP eligibility may fall back to AR, never alter sampling.
@@ -2807,6 +2814,29 @@ struct MLXBatchAdapter {
             }
             return "\(key)=<\(type(of: value))>"
         }.joined(separator: ",")
+    }
+
+    /// Derives a deterministic conversation chain identifier for stateless API
+    /// requests that did not supply an explicit `session_id`, keyed on the model
+    /// plus the conversation's opening system and first user messages.
+    static func derivedConversationChainId(
+        modelName: String,
+        messages: [Chat.Message]
+    ) -> String? {
+        guard !messages.isEmpty else { return nil }
+        let firstSystem = messages.first(where: { $0.role == .system })?.content ?? ""
+        guard let firstUser = messages.first(where: { $0.role == .user })?.content,
+            !firstUser.isEmpty
+        else { return nil }
+        var hasher = SHA256()
+        hasher.update(data: Data(modelName.utf8))
+        hasher.update(data: Data([0x1F]))
+        hasher.update(data: Data(firstSystem.utf8))
+        hasher.update(data: Data([0x1F]))
+        hasher.update(data: Data(firstUser.utf8))
+        let digest = hasher.finalize()
+        let hex = digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "api-conv:\(hex)"
     }
 
 }

@@ -1583,13 +1583,20 @@ public actor ModelRuntime {
             freedBytes: before.flatMap { b in after.map { $0 - b } })
     }
 
-    /// Admission can run out of headroom before macOS sends a pressure
-    /// notification. Release the reusable allocator pool before making that
-    /// refusal final; never credit hypothetical bytes to the RAM estimate.
+    /// Releases lock-safe volatile caches immediately (even while a generation is active)
+    /// and drains the allocator freed-buffer pool once idle.
     private func trimFreedBufferCache(reason: String, waitForGenerationDrain: Bool = false) async -> Bool {
+        // Releasing SSD-backed resident copies, exact-boundary RAM copies, and stale SSM
+        // entries is lock-safe during active generation and immediately reclaims gigabytes
+        // without touching live KV tensors or hurting SSD prefix hit rates.
+        if !modelCache.isEmpty {
+            for holder in modelCache.values {
+                holder.container.cacheCoordinator?.releaseMemoryPressureCaches()
+            }
+        }
         guard !Task.isCancelled,
             waitForGenerationDrain || (activeGenerationTasks.isEmpty && Memory.cacheMemory > 0)
-        else { return false }
+        else { return !modelCache.isEmpty }
         // Unlike a committed model teardown, this optional recovery is
         // cancellable while waiting for an embedder/load/other GPU producer.
         let owner = "allocator-trim:\(reason)"
@@ -2047,13 +2054,15 @@ public actor ModelRuntime {
                 return (rootPath: directory.standardizedFileURL.path, coordinator: coordinator)
             }
         let result = await Task.detached(priority: .utility) { () -> SafeDiskCachePurge.Result in
-            let (combined, changedRootPaths): (SafeDiskCachePurge.Result, Set<String>) =
+            let (combined, changedRootPaths, stagedForUnlink): (SafeDiskCachePurge.Result, Set<String>, [URL]) =
                 MLXCacheIOLock.withSerializedMLXCacheIO {
                     var combined = SafeDiskCachePurge.Result()
                     var errors: [String] = []
                     var changedRootPaths = Set<String>()
+                    var stagedForUnlink: [URL] = []
                     for root in roots.sorted(by: { $0.path < $1.path }) {
-                        let result = SafeDiskCachePurge.clear(directory: root)
+                        let (result, staged) = SafeDiskCachePurge.stageClear(directory: root)
+                        stagedForUnlink.append(contentsOf: staged)
                         combined.reclaimedBytes += result.reclaimedBytes
                         combined.removedFiles += result.removedFiles
                         if let error = result.error { errors.append(error) }
@@ -2069,8 +2078,11 @@ public actor ModelRuntime {
                         }
                     }
                     combined.error = errors.isEmpty ? nil : errors.joined(separator: "\n")
-                    return (combined, changedRootPaths)
+                    return (combined, changedRootPaths, stagedForUnlink)
                 }
+            // Unlink renamed `.evict.rm` files off-lock so active chats never wait on
+            // APFS extent reclamation while holding `MLXCacheIOLock`.
+            SafeDiskCachePurge.unlinkStaged(stagedForUnlink)
             // Deliberately after the serialized closure has returned. The
             // runtime's store path takes its quota lock first and the cache-IO
             // lock second; reconciling takes the quota lock, so doing it while
@@ -3456,7 +3468,19 @@ public actor ModelRuntime {
         let totalWeights = Int(modelCache.values.reduce(Int64(0)) { $0 + $1.weightsSizeBytes })
         let byModel = max(totalWeights / 4, 1 * 1024 * 1024 * 1024)
         let bySystem = min(systemRAM / 8, 8 * 1024 * 1024 * 1024)
-        let dynamicLimit = min(byModel, bySystem)
+        var dynamicLimit = min(byModel, bySystem)
+        // On <= 24 GiB Macs with tight GPU working-set headroom (e.g., 9.5–10 GB model on
+        // a 16 GB Mac where recommendedMaxWorkingSetSize is ~10.67 GiB), bound the freed
+        // buffer pool to half the remaining working-set headroom (floored at 256 MiB —
+        // ample for B=1 decode intermediate reuse) so dead Metal buffers don't trigger swap.
+        // 32–192 GB Macs and small models with >= 4 GiB headroom keep full defaults verbatim.
+        if systemRAM <= 24 * 1024 * 1024 * 1024 {
+            let wsBytes = MLXLMCommon.MLXAllocatorPolicy.recommendedWorkingSetBytes
+            let wsHeadroom = max(0, wsBytes - totalWeights)
+            if wsHeadroom < 4 * 1024 * 1024 * 1024 {
+                dynamicLimit = min(dynamicLimit, max(256 * 1024 * 1024, wsHeadroom / 2))
+            }
+        }
         return Self.effectiveMLXCacheLimit(
             dynamicLimit: dynamicLimit,
             configuredLimits: allocatorCacheCaps()
@@ -3471,11 +3495,15 @@ public actor ModelRuntime {
         if let holder, !residents.contains(where: { $0 === holder }) {
             residents.append(holder)
         }
+        let totalWeights = Int(residents.reduce(Int64(0)) { $0 + $1.weightsSizeBytes })
+        let floorBytes = Self.effectiveAdmittedAllocatorScratchFloorBytes(residentWeightsBytes: totalWeights)
         return residents.map(\.allocatorCacheLimitBytes) + [Self.allocatorCacheCapFromHeadroom(
             Self.allocatorCacheBudgetHeadroom(
                 workingSets: residents.map(\.admittedWorkingSetBytes),
                 budgets: residents.map(\.admittedLoadBudgetBytes)
-            ))]
+            ),
+            floorBytes: floorBytes
+        )]
     }
 
     /// The admitted working set already prices a scratch floor
@@ -3490,8 +3518,25 @@ public actor ModelRuntime {
     /// target forward vs 21.6 ms with a working pool (same build, same prompt).
     nonisolated static let admittedAllocatorScratchFloorBytes = 2 << 30
 
-    nonisolated static func allocatorCacheCapFromHeadroom(_ headroom: Int?) -> Int? {
-        headroom.map { max($0, admittedAllocatorScratchFloorBytes) }
+    nonisolated static func effectiveAdmittedAllocatorScratchFloorBytes(
+        physicalMemoryBytes: UInt64 = MLXLMCommon.HostPhysicalMemory.bytes,
+        residentWeightsBytes: Int = 0
+    ) -> Int {
+        guard physicalMemoryBytes <= (24 << 30), residentWeightsBytes > 0 else {
+            return admittedAllocatorScratchFloorBytes
+        }
+        let hostEstimatedWS = Int(Double(physicalMemoryBytes) * 0.67)
+        let wsBytes = min(MLXLMCommon.MLXAllocatorPolicy.recommendedWorkingSetBytes, hostEstimatedWS)
+        let wsHeadroom = max(0, wsBytes - residentWeightsBytes)
+        guard wsHeadroom < (4 << 30) else { return admittedAllocatorScratchFloorBytes }
+        return min(admittedAllocatorScratchFloorBytes, max(256 << 20, wsHeadroom / 2))
+    }
+
+    nonisolated static func allocatorCacheCapFromHeadroom(
+        _ headroom: Int?,
+        floorBytes: Int = admittedAllocatorScratchFloorBytes
+    ) -> Int? {
+        headroom.map { max($0, floorBytes) }
     }
 
     nonisolated static func allocatorCacheBudgetHeadroom(
@@ -6484,7 +6529,8 @@ public actor ModelRuntime {
         diskCapBytes: Int? = nil
     ) -> Int {
         guard settings.cache.prefix.enabled, settings.cache.pagedKV.enabled else { return 0 }
-        let minimumBytes = 512 * 1_048_576
+        let isConstrainedHost = physicalMemoryBytes <= 24 * 1_073_741_824
+        let minimumBytes = isConstrainedHost ? 256 * 1_048_576 : 512 * 1_048_576
         var budgetBytes: Int
         if let explicitMB = explicitMemoryLimitMB, explicitMB > 0 {
             budgetBytes = max(minimumBytes, explicitMB * 1_048_576)
@@ -6492,9 +6538,20 @@ public actor ModelRuntime {
             let clampedPct = min(pct, 50.0)
             let scaled = UInt64(Double(physicalMemoryBytes) * clampedPct / 100.0)
             budgetBytes = max(minimumBytes, Int(clamping: scaled))
+            if isConstrainedHost {
+                // On 16-24 GB Macs, cap automatic RAM prefix cache at 1 GiB so enabling
+                // "Keep cache in RAM" alongside a 9.5-10 GB model stays below the Metal
+                // wired working-set limit without starving active decode scratch.
+                let constrainedCeiling = physicalMemoryBytes <= 18 * 1_073_741_824 ? 512 * 1_048_576 : 1_024 * 1_048_576
+                budgetBytes = min(budgetBytes, constrainedCeiling)
+            }
         } else {
             let fallbackMB = max(512, settings.cache.prefix.memoryLimitMB ?? 4096)
             budgetBytes = fallbackMB * 1_048_576
+            if isConstrainedHost {
+                let constrainedCeiling = physicalMemoryBytes <= 18 * 1_073_741_824 ? 512 * 1_048_576 : 1_024 * 1_048_576
+                budgetBytes = min(budgetBytes, constrainedCeiling)
+            }
         }
         if let diskCapBytes, diskCapBytes > 0 {
             budgetBytes = min(budgetBytes, diskCapBytes)

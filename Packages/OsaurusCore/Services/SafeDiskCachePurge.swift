@@ -11,7 +11,17 @@ enum SafeDiskCachePurge {
     }
 
     static func clear(directory: URL) -> Result {
+        let (result, staged) = stageClear(directory: directory)
+        unlinkStaged(staged)
+        return result
+    }
+
+    /// Performs SQLite metadata deletion and O(1) `.evict.rm` rename staging inside
+    /// the caller's serialized cache-IO window, returning renamed files so the caller
+    /// can unlink them after releasing `MLXCacheIOLock`.
+    static func stageClear(directory: URL) -> (result: Result, stagedForUnlink: [URL]) {
         var result = Result()
+        var stagedForUnlink: [URL] = []
         var db: OpaquePointer?
         defer { if let db { sqlite3_close(db) } }
         let fm = FileManager.default
@@ -22,7 +32,7 @@ enum SafeDiskCachePurge {
                 !fm.fileExists(atPath: root.appendingPathComponent("config.json").path),
                 !fm.fileExists(atPath: root.appendingPathComponent("jang_config.json").path)
             else { throw failure("Refusing to clear an ambiguous cache directory or model bundle.") }
-            guard fm.fileExists(atPath: root.path) else { return result }
+            guard fm.fileExists(atPath: root.path) else { return (result, stagedForUnlink) }
             let index = root.appendingPathComponent("cache_index.db")
             guard fm.fileExists(atPath: index.path) else {
                 throw failure("No cache index found. Unrecognized files were left untouched.")
@@ -130,9 +140,18 @@ enum SafeDiskCachePurge {
                     throw failure("A cache payload is linked or not a regular file. Nothing was cleared.")
                 }
             }
+            // Stage files via O(1) atomic rename before committing the SQLite clear, then
+            // unlink the renamed `.evict.rm` files off-lock after `COMMIT` + `sqlite3_close`
+            // so neither SQLite nor `MLXCacheIOLock` waits on slow APFS extent-freeing.
             for url in targets where fm.fileExists(atPath: url.path) {
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                try fm.removeItem(at: url)
+                let rmURL = url.deletingLastPathComponent()
+                    .appendingPathComponent("\(url.lastPathComponent).\(UUID().uuidString).evict.rm")
+                if rename(url.path, rmURL.path) == 0 {
+                    stagedForUnlink.append(rmURL)
+                } else {
+                    try fm.removeItem(at: url)
+                }
                 result.reclaimedBytes += size
                 result.removedFiles += 1
             }
@@ -143,10 +162,22 @@ enum SafeDiskCachePurge {
                 sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK
             else { throw failure("Cache index update failed; some payloads may already have been removed.") }
             committed = true
+            if let handle = db {
+                sqlite3_close(handle)
+                db = nil
+            }
         } catch {
             result.error = error.localizedDescription
         }
-        return result
+        return (result, stagedForUnlink)
+    }
+
+    static func unlinkStaged(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let fm = FileManager.default
+        for rmURL in urls {
+            try? fm.removeItem(at: rmURL)
+        }
     }
 
     private static func tableExists(_ db: OpaquePointer?, name: String) -> Bool {

@@ -963,10 +963,18 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     }
 
     /// Session IDs of the currently selected conversation in each open interactive
-    /// chat window. Hibernated or inactive tabs are excluded so closed/background
-    /// conversations remain reclaimable when the SSD cache fills.
+    /// chat window PLUS any live tab currently streaming a reply (so switching tabs
+    /// mid-turn never removes SSD cache protection while write-behind saves are finishing).
     func activeInteractiveSessionIds() -> Set<String> {
-        Set(windowStates.values.compactMap { $0.session.sessionId?.uuidString })
+        var ids = Set(windowStates.values.compactMap { $0.session.sessionId?.uuidString })
+        for state in windowStates.values {
+            for tabSession in state.liveTabSessions where tabSession.isStreaming {
+                if let id = tabSession.sessionId?.uuidString {
+                    ids.insert(id)
+                }
+            }
+        }
+        return ids
     }
 
     /// Syncs the active interactive main-chat session IDs into vMLX's disk-cache

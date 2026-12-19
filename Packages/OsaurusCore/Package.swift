@@ -427,9 +427,14 @@ let package = Package(
         // vmlx-swift#880 optimizes long-context prefix cache reuse & DeepSeek-V4.1 VL decode: BoundaryCacheIdentifiableTokenizer on TokenizerBridge/MetadataTokenizer + SHA256 prefixRender cache, 5-rung >=16k historyLadder, preFinalUserBoundary capture/fetch/store (25.6k dynamic reminder 0%->99.7%, 20.99s->0.95s), long-prompt HybridPoolCache shared root + interior checkpoints (subagent 0%->99.3%, 11.43s->0.30s), DeepSeek-V4.1 pre-media + MediaItemPrefixCacheModel + VL N-1 disk seed + post-media DSpark (Text->VL 0%->94.3% & 31.3->50.1 tok/s, multi-image VL 0%->89.8% & 31.4->42.3 tok/s), and O(N) streaming DiskCache.hashTokenPrefixes.
         // vmlx-swift#881 accelerates DSpark adaptive sustained decode & multi-turn prefill across M1-M5: zero-copy packed-Q4 poolView for DSpark verify (L=2..8), commitCapturedPrefix, M5 NAX prefill, and M1-M4 16k+ prefill; 1-dispatch fused Metal 3 Q4 pool quantize/dequantize kernels; multi-row L=1..8 MPP/Metal3 verify index scores + shared denseIndexK; VEC4 + inline Philox-4x32-10 Gumbel DSpark Markov kernel + fused SDPA draft attention; empirical affine DSparkPricedWidth + DSparkCrossTurnMemory + lossless sampled prompt lookup; fail-closed IncrementalBPEPrefixCache; and removal of cold-prefill mid-history interior cut.
         // vmlx-swift#883 rolls out register-fed 16x64x32 INT8xINT8->INT32 M5 NAX across JANGT/JANGH (DeepSeek-V4.1 JANGHT1.4 +25% live prefill & 50.8-56.2 tok/s VL/20k), Bonsai uint8xuint2b (+fused FWHT), Affine MoE SwitchLayers (4.09x routed), and mflux/ZImage/Wan diffusion via QuantizedLinear.acceleratedAffineMatmul (1.61x, eliminating bf16xf16->fp32 on M1-M5), plus M1-M4 Metal 3 LaneQMM 2/3-bit, gs=32, f16, and tiled prefill.
+        // vmlx-swift#897: 16 GB GPU wired-limit efficiency (headroom-aware MLXAllocatorPolicy,
+        // AppendOnlyRowsCache for default INT8 QuantizedKVCache, zero-copy prompt checkpoints,
+        // batched 4K block reassembly, proportional <=32 GiB residency), non-blocking O(1)
+        // rename + off-lock SSD eviction with active-conversation protection and marginal 4K
+        // block refcount accounting, and M1-M5 Metal3/NAX diffusion speedups + tiled VAE + turbo.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "f7227b9692a2d05c58ffe96094357b726c9b8980"
+            revision: "0cff65b89e87b4d60be651d4b50b0c8c369627bb"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
