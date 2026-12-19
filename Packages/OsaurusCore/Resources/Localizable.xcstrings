@@ -64108,6 +64108,12 @@
             "value" : "Agent aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントオフ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -64674,6 +64680,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arbeitsordner des Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントの作業フォルダ"
           }
         },
         "ko" : {
@@ -66703,6 +66715,12 @@
             "value" : "Alle Quellen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのソース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -66771,6 +66789,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "All Statuses"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのステータス"
           }
         },
         "ko" : {
@@ -77500,6 +77524,12 @@
             "value" : "Fragt, bevor eine Datei ersetzt wird"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを置き換える前に確認"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79756,6 +79786,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "„Alle Tool-Aufrufe automatisch erlauben“ ist aktiviert."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「すべてのツール呼び出しを自動許可」はオンです。"
           }
         },
         "ko" : {
@@ -90033,6 +90069,12 @@
             "value" : "Sieht die von dir gewählten Ordner nicht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択したフォルダは見えません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -99719,6 +99761,12 @@
             "value" : "Für diesen Lauf gewählt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この実行用に選択済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -105455,6 +105503,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Konfiguration erforderlich"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定が必要"
           }
         },
         "ko" : {
@@ -156371,6 +156425,12 @@
             "value" : "Für den Rest dieser Antwort"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この返信の残り"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -156403,6 +156463,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Für den Rest dieses Durchlaufs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この実行の残り"
           }
         },
         "ko" : {
@@ -157556,6 +157622,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コピー元"
           }
         },
         "ko" : {
@@ -176504,6 +176576,12 @@
             "value" : "Im Osaurus-Datenordner."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus データフォルダ内です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -176536,6 +176614,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur innerhalb der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス内のみ"
           }
         },
         "ko" : {
@@ -180146,6 +180230,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Internet auf erlaubte Websites beschränkt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インターネットは承認済みサイトのみに制限"
           }
         },
         "ko" : {
@@ -190407,6 +190497,12 @@
             "value" : "Ladbar"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み込み可能"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -190439,6 +190535,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Geladen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み込み済み"
           }
         },
         "ko" : {
@@ -203466,6 +203568,12 @@
             "value" : "Modus ausgeblendet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モード非表示"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -209320,6 +209428,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Benötigt Berechtigung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "許可が必要"
           }
         },
         "ko" : {
@@ -216739,6 +216853,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Internetzugang"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インターネットアクセスなし"
           }
         },
         "ko" : {
@@ -225173,6 +225293,12 @@
             "value" : "Nicht ausgewählt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未選択"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -231795,6 +231921,12 @@
             "value" : "Nur der Arbeitsbereich dieses Laufs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この実行のワークスペースのみ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -237559,6 +237691,12 @@
             "value" : "Osaurus · Arbeitsbereich des Laufs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus · 実行ワークスペース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -238431,6 +238569,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus-Daten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus データ"
           }
         },
         "ko" : {
@@ -241109,6 +241253,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Außerhalb der Ordner dieses Laufs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この実行のフォルダ外"
           }
         },
         "ko" : {
@@ -294981,6 +295131,12 @@
             "value" : "Läuft auf einem entfernten Server"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートサーバーで実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -338401,6 +338557,12 @@
             "value" : "Der Agent wartet auf deine Freigabe."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントがあなたの承認を待っています。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -343477,6 +343639,12 @@
             "value" : "Das Maximum für die gesamte Sandbox."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス全体で使用できる上限です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345524,6 +345692,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Sandbox kann das Internet nicht erreichen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスはインターネットに接続できません。"
           }
         },
         "ko" : {
@@ -350156,6 +350330,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Richtlinie dieses Agenten für dieses Tool ist „Auto“."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このツールに対するこのエージェントのポリシーは「自動」です。"
           }
         },
         "ko" : {
@@ -358085,6 +358265,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nach"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コピー先"
           }
         },
         "ko" : {
@@ -370582,6 +370768,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Globale Einstellung verwenden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "グローバル設定を使用"
           }
         },
         "ko" : {
