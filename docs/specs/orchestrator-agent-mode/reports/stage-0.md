@@ -6,7 +6,7 @@
 
 The smoke resumed at 19:07 from `AgentLoopRAMControls` (`SMOKE_FROM`) into `build/agent-mode/smoke-pin-local-3`. Osaurus, Claude, and `osaurus mcp` were all closed at the start. Twenty-seven suites ran with clean isolation checks, through `PrefixHash` (check at 20:25:47). `PromptInjection`'s check (20:28:22) then failed in the strict `instance-roots` group: 14 created, 173 changed, and 15 removed entries under `~/.osaurus-spaces/d0c3bc83-…/data/` (sync blobs, `PluginSpecs/central`, the tool index). This is the same pattern as the fifth stop.
 
-Evidence: `build/agent-mode/smoke-pin-local-3/PromptInjection/ISOLATION-FAILURE.json` (sha256 `90f5f366…c927`), `app-watch.log` in the same folder, and `summary.json` (`d75d075d…490f`).
+Evidence, moved aside for the resumed pass: `build/agent-mode/smoke-pin-local-3/superseded-sixth-stop/PromptInjection/ISOLATION-FAILURE.json` (sha256 `90f5f366…c927`), `app-watch.log` in the same folder, and `superseded-sixth-stop/summary.json` (`d75d075d…490f`). The user quit both apps again, and the smoke resumed from `PromptInjection`.
 
 **Cause, from process metadata only:** Claude (`/Applications/Claude.app/Contents/MacOS/Claude`, PID 30690) started at 20:27:16. The Osaurus app (PID 30837, `--launched-by-cli`) was first seen by the watcher at 20:27:23. Both are still running, and I didn't quit either. The check was not relaxed.
 
