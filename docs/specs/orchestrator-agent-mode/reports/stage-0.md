@@ -21,6 +21,17 @@ Dev-set result: **34 passed, 4 failed, 3 errored, 8 skipped** of 49.
 
 Orchestrator, AgentLoop, and AgentLoopFrontier passed their smoke cases in router mode. The `OrchestratorAgent` skip note in the main runner still says the arm runner isn't built; it now is, and the note will be updated.
 
+## Cloud smoke on the pin: complete, every isolation check passed (Dec 18, 21:12 PST)
+
+`build/agent-mode/smoke-pin-cloud` (`summary.json` sha256 `4a0bcae6…758c`), `nearai/Qwen/Qwen3.8-27B`, same selection and binary, one isolated process per suite, 20:46 to 21:12. All 48 isolation checks passed. Spend after the run: $1.10 of the $10 cap.
+
+Dev-set result: **34 passed, 3 failed, 3 errored, 9 skipped** of 49. Unlike the local lane, Architect `chrome-tabs-declares-app` passed. The differences from the local lane:
+
+- `CacheProof` cross-session-longest-disk-prefix errored: it needs an installed local model for the disk-session reload.
+- `MicroPerf` cancel-cold-load was skipped: there's no local model to load or cancel.
+- The same sandbox-caused rows as local: `FirstRun` ask-builder-explain and `Workflow` code-node-transform (code runtime exit 71), and `HTTPAPI` and `Vision` (loopback `EPERM`).
+- The same `PromptSurface` baseline-census failure, with `grounding` missing.
+
 ## Sixth stop (Dec 18, 20:28 PST): Claude reopened and launched the real Osaurus app again
 
 The smoke resumed at 19:07 from `AgentLoopRAMControls` (`SMOKE_FROM`) into `build/agent-mode/smoke-pin-local-3`. Osaurus, Claude, and `osaurus mcp` were all closed at the start. Twenty-seven suites ran with clean isolation checks, through `PrefixHash` (check at 20:25:47). `PromptInjection`'s check (20:28:22) then failed in the strict `instance-roots` group: 14 created, 173 changed, and 15 removed entries under `~/.osaurus-spaces/d0c3bc83-…/data/` (sync blobs, `PluginSpecs/central`, the tool index). This is the same pattern as the fifth stop.
