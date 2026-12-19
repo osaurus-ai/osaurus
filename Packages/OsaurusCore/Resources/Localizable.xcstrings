@@ -48271,6 +48271,12 @@
             "value" : "+1 more finding in copied report"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コピーしたレポートにあと1件の検出結果"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -65115,6 +65121,12 @@
             "value" : "Agenten führen Shell-Befehle sicher aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントがシェルコマンドを安全に実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81695,6 +81707,12 @@
             "value" : "Autonome Agenten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自律型エージェント"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81727,6 +81745,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autonome Ausführung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自律実行"
           }
         },
         "ko" : {
@@ -106305,6 +106329,12 @@
             "value" : "Begrenzte Schreibzugriffe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "書き込み制限"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -116149,6 +116179,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start fehlgeschlagen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "起動できませんでした"
           }
         },
         "ko" : {
@@ -141488,6 +141524,12 @@
             "value" : "Prozesse beenden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロセスを終了"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -153634,6 +153676,12 @@
             "value" : "Pro Agent gefiltert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントごとにフィルタ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -158430,6 +158478,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vollständige Isolation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "完全な分離"
           }
         },
         "ko" : {
@@ -178382,6 +178436,12 @@
             "value" : "Tools installieren, die in der Sandbox laufen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスで実行されるツールをインストール"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -178414,6 +178474,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tools installieren, die in der VM laufen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "VM内で実行されるツールをインストール"
           }
         },
         "ko" : {
@@ -181451,6 +181517,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Isolierte Ausführung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "分離された実行"
           }
         },
         "ko" : {
@@ -185828,6 +185900,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mehr erfahren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "詳しく見る"
           }
         },
         "ko" : {
@@ -209887,6 +209965,12 @@
             "value" : "Netzwerk aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ネットワーク: オフ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -209919,6 +210003,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Netzwerk an"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ネットワーク: オン"
           }
         },
         "ko" : {
@@ -210059,6 +210149,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Netzwerk: 1 Domain"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ネットワーク: 1ドメイン"
           }
         },
         "ko" : {
@@ -224583,6 +224679,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht bereitgestellt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未プロビジョニング"
           }
         },
         "ko" : {
@@ -249955,6 +250057,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plugin-Laufzeitumgebung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグインランタイム"
           }
         },
         "ko" : {
@@ -286909,6 +287017,12 @@
             "value" : "Jetzt erneut versuchen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今すぐ再試行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291764,6 +291878,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code in einer isolierten Sandbox ausführen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "分離されたサンドボックスでコードを実行"
           }
         },
         "ko" : {
@@ -297054,6 +297174,12 @@
             "value" : "Sandbox-Plugins"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスプラグイン"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -297128,6 +297254,12 @@
             "value" : "Sandbox läuft"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス実行中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -297200,6 +297332,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox startet..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスを起動中..."
           }
         },
         "ko" : {
@@ -297310,6 +297448,12 @@
             "value" : "Sandbox gestoppt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス停止済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -297342,6 +297486,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox mit einem Fehler gestoppt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスがエラーのため停止"
           }
         },
         "ko" : {
@@ -309294,6 +309444,12 @@
             "value" : "Separates Dateisystem pro Agent"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントごとに独立したファイルシステム"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -310799,6 +310955,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sandbox einrichten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスをセットアップ"
           }
         },
         "ko" : {
@@ -345469,6 +345631,12 @@
             "value" : "Die Sandbox wird von übrig gebliebenen Prozessen belegt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスは残存プロセスに占有されています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345535,6 +345703,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Sandbox wird von einem anderen Prozess verwendet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスは別のプロセスが使用中です"
           }
         },
         "ko" : {
@@ -352447,6 +352621,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Mac, eingeschränkt durch ein Sandbox-Profil"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスプロファイルにより制限されたこのMac"
           }
         },
         "ko" : {
@@ -367441,6 +367621,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht verwendete Umgebung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未使用の環境"
           }
         },
         "ko" : {
@@ -385685,6 +385871,12 @@
             "value" : "Workflow-Umgebung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフロー環境"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388254,6 +388446,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schreibzugriffe auf den Sandbox-Arbeitsbereich beschränkt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "書き込みはサンドボックスのワークスペース内に制限"
           }
         },
         "ko" : {
