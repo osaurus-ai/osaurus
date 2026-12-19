@@ -3,6 +3,49 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>1.0.24</title>
+            <pubDate>Sat, 19 Dec 2026 11:31:44 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>1.0.24</sparkle:version>
+            <sparkle:shortVersionString>1.0.24</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.24/Osaurus-1.0.24.dmg" length="141285811" type="application/octet-stream" sparkle:edSignature="T1Jsa8DFyc84sm+5YPbuUoGRfBqYmGSFdaltuWm+ph9hN66tko4KZ9+7y7X9sL2gqNlRtp1GSYjqIhQVXuPqCw=="/>
+            <description sparkle:format="markdown"><![CDATA[
+## What's Changed
+* chore(deps): pin vmlx-swift to f2114fbda (DSpark verify/commit/draft speedups) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3811
+* Fix Google MCP OAuth offline refresh token issuance and auth failure probing by @tpae in https://github.com/osaurus-ai/osaurus/pull/3813
+* Keep a running chat's working folder through tab switches and sandbox changes by @tpae in https://github.com/osaurus-ai/osaurus/pull/3814
+* Stop asking before every shell command in repos too large to snapshot by @tpae in https://github.com/osaurus-ai/osaurus/pull/3816
+* feat(runtime,ui): pin vmlx-swift#883 (INT8 NAX + Metal 3 rollout) and surface detected speculative method in Model Picker by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3815
+* Make bare http(s) URLs clickable across chat text surfaces by @tpae in https://github.com/osaurus-ai/osaurus/pull/3817
+* feat(runtime,cache): default INT8 KV cache + pin vmlx-swift#885/#886 (M1–M5 extreme fusions & Sentry fixes) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3818
+* Redesign the DMG install window by @tpae in https://github.com/osaurus-ai/osaurus/pull/3819
+* feat(runtime,settings): pin vmlx-swift#887 (Wave 21 M1-M5 speedups & in-app parity) + live KV codec wiring by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3820
+* Bring down schedule, folder watcher and delegation failures by @tpae in https://github.com/osaurus-ai/osaurus/pull/3822
+* Sync: default Find Devices to Anywhere and say when macOS blocks the local network by @tpae in https://github.com/osaurus-ai/osaurus/pull/3824
+* chore(deps): pin vmlx-swift#888 (INT8 KV per-tool-call SSD terminal-wait & prompt-boundary persistence) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3823
+* Fix: accept unknown text file attachments via content sniffing and fix rejection message by @tpae in https://github.com/osaurus-ai/osaurus/pull/3826
+* chore(deps): pin vmlx-swift 3f7f5f18a (M1-M5 speedups + Part 1 NextTokenProbe) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3827
+* feat(runtime): pin vmlx-swift 58c9e2303 (Part 2 ChoiceProbe + M1-M5 fusions) and prevent macOS App Nap during inference by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3828
+* Fix: mail_reply sends empty messages by @tpae in https://github.com/osaurus-ai/osaurus/pull/3831
+* fix(runtime,cache): pin vmlx-swift#896 (kernel/cache/probe hardening), clear 4K KV blocks on purge, and harden App Nap coverage by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3832
+* Suggest Action Bar starters from chat (#3725) by @universenz in https://github.com/osaurus-ai/osaurus/pull/3825
+* Publish custom themes to the Osaurus Store by @tpae in https://github.com/osaurus-ai/osaurus/pull/3834
+* feat(media,cache,runtime): MiniMax H3 & Krea media + turbo, 16GB wired-limit efficiency, and non-blocking SSD eviction (pin vmlx-swift#897) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3835
+* feat(runtime,chat,agents): Muse Glimmer 1.5 selector/agent controls and pin vmlx-swift#899 by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3836
+* i18n(ja): continue Japanese localization (Sandbox views, batch 22) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3806
+* i18n(ja): continue Japanese localization (Tool models, batch 24) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3833
+* i18n(zh-Hans): rewrite 89 literal and robotic AI-translated strings by @YspritanHyzygy in https://github.com/osaurus-ai/osaurus/pull/3807
+* i18n: disambiguate Computer Use Type and Key labels by @YspritanHyzygy in https://github.com/osaurus-ai/osaurus/pull/2530
+* i18n: close the indirect-localization gap for 20 missing strings by @YspritanHyzygy in https://github.com/osaurus-ai/osaurus/pull/2326
+* perf(runtime): pin vmlx-swift#900 (fused Q8-KV matrix-core verify, 100K DFlash2, lossless topK=0) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3837
+
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.23...1.0.24
+]]></description>
+        </item>
+        <item>
             <title>1.0.23</title>
             <pubDate>Thu, 17 Dec 2026 09:41:11 +0000</pubDate>
             <sparkle:channel>release</sparkle:channel>
