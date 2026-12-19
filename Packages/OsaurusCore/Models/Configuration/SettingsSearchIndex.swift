@@ -1832,6 +1832,47 @@ public enum SettingsSearchIndex {
             subTab: "connection"
         ),
         .init(
+            id: "server.connection.port",
+            tab: .server,
+            section: "Connection",
+            title: "Listening Port",
+            keywords: ["port", "server port", "1337", "11434", "change port"],
+            subTab: "connection"
+        ),
+        .init(
+            id: "server.connection.expose",
+            tab: .server,
+            section: "Connection",
+            title: "Expose to Network",
+            keywords: ["lan", "0.0.0.0", "local network", "other devices", "phone", "remote access"],
+            subTab: "connection",
+            disambiguation:
+                "Serves other devices on your network. Not Sharing → Access → Remote Access, which reaches agents from outside your network."
+        ),
+        .init(
+            id: "server.connection.networkAdapter",
+            tab: .server,
+            section: "Connection",
+            title: "Network Adapter",
+            keywords: [
+                "network interface", "adapter", "ip address", "wifi", "wi-fi", "ethernet", "tailscale", "vpn", "en0",
+                "lan address",
+            ],
+            subTab: "connection",
+            disambiguation:
+                "Picks which adapter's address Osaurus shows and shares. Shown only while Expose to Network is on."
+        ),
+        .init(
+            id: "server.connection.listenOnlyOnAdapter",
+            tab: .server,
+            section: "Connection",
+            title: "Only Listen on This Adapter",
+            keywords: ["bind interface", "bind address", "restrict network", "single adapter", "listen address"],
+            subTab: "connection",
+            disambiguation:
+                "Stops other adapters reaching the server; this Mac still connects through 127.0.0.1. Needs a Network Adapter other than Automatic."
+        ),
+        .init(
             id: "server.cors",
             tab: .server,
             section: "Connection",

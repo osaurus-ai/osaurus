@@ -14,6 +14,7 @@ Osaurus runs a local HTTP server so other apps, scripts, and SDKs can use your m
 - List models: `GET /v1/models` — the models exposed in Server → Exposed Models: downloaded local models, connected remote provider models, and `foundation` (Apple's on-device model) when available.
 - Chat: `POST /v1/chat/completions` (SSE streaming with `stream: true`). Also `POST /v1/responses` (Open Responses), Anthropic's `POST /v1/messages`, and Ollama's `/api/chat`.
 - OpenAI SDK: set `base_url="http://127.0.0.1:1337/v1"` and any placeholder key (e.g. `"osaurus"`) on loopback; use a real access key from the Server tab if network exposure is on, or to reach anything beyond inference.
+- **Expose to Network** (Server → Server Settings → Connection) lets other devices reach the API on every network adapter. To serve through one adapter only, choose it under **Network Adapter** and turn on **Only Listen on This Adapter**; `127.0.0.1` keeps working on this Mac.
 
 ## Local access
 

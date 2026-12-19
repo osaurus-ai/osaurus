@@ -28,6 +28,37 @@ struct ServerConfigurationStoreTests {
         #expect(decoded.modelIdleResidencyPolicy == defaults.modelIdleResidencyPolicy)
         #expect(decoded.modelLoadRAMSoftThreshold == defaults.modelLoadRAMSoftThreshold)
         #expect(decoded.modelLoadRAMHardThreshold == defaults.modelLoadRAMHardThreshold)
+        #expect(decoded.networkInterface == nil)
+        #expect(decoded.bindToNetworkInterface == false)
+    }
+
+    @Test func networkAdapterFieldsRoundTripAndBlankMeansAutomatic() throws {
+        var config = ServerConfiguration.default
+        config.exposeToNetwork = true
+        config.networkInterface = "utun4"
+        config.bindToNetworkInterface = true
+        let decoded = try JSONDecoder().decode(ServerConfiguration.self, from: JSONEncoder().encode(config))
+        #expect(decoded == config)
+        #expect(decoded.restrictsToNetworkInterface)
+
+        let blank = try JSONSerialization.data(withJSONObject: ["networkInterface": "  ", "bindToNetworkInterface": true])
+        let automatic = try JSONDecoder().decode(ServerConfiguration.self, from: blank)
+        #expect(automatic.networkInterface == nil)
+        #expect(!automatic.restrictsToNetworkInterface)
+    }
+
+    @Test func runtimeSettingsProjectionKeepsNetworkAdapter() {
+        var base = ServerConfiguration.default
+        base.networkInterface = "en1"
+        base.bindToNetworkInterface = true
+        var settings = ServerRuntimeSettingsStore.resetDefaults(serverConfiguration: base)
+        settings.network.host = "0.0.0.0"
+        settings.network.port = 4242
+        let projected = ServerRuntimeSettingsStore.projectIntoLegacy(settings, base: base)
+        #expect(projected.port == 4242)
+        #expect(projected.exposeToNetwork)
+        #expect(projected.networkInterface == "en1")
+        #expect(projected.bindToNetworkInterface)
     }
 
     @Test @MainActor func storeRoundTrip_readsWhatWasWritten() async throws {
