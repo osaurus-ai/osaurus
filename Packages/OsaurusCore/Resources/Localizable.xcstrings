@@ -58918,6 +58918,41 @@
         }
       }
     },
+    "Add a Collection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sammlung hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "컬렉션 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавить коллекцию"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加集合"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "加入集合"
+          }
+        }
+      }
+    },
     "Add a Device" : {
       "localizations" : {
         "de" : {
@@ -60169,6 +60204,41 @@
     },
     "Add header" : {
 
+    },
+    "Add from Link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Über Link hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "링크로 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавить по ссылке"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通过链接添加"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "從連結加入"
+          }
+        }
+      }
     },
     "Add Header" : {
       "localizations" : {
@@ -61787,6 +61857,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "加入你的 iPhone"
+          }
+        }
+      }
+    },
+    "Add Your First Provider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ersten Anbieter hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "첫 AI 제공사 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавить первого провайдера"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加第一个提供商"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "加入第一個提供商"
           }
         }
       }
@@ -64136,6 +64241,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "代理關閉"
+          }
+        }
+      }
+    },
+    "Agent questions and approvals show up here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hier erscheinen Fragen und Genehmigungsanfragen von Agenten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트의 질문과 승인 요청이 여기에 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Здесь появятся вопросы и запросы на одобрение от агентов."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "智能体的问题和审批请求会显示在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代理的問題和核准要求會顯示在這裡。"
           }
         }
       }
@@ -68355,6 +68495,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "允許傳送（選用）"
+          }
+        }
+      }
+    },
+    "Allow Sending Email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "E-Mail-Versand erlauben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이메일 전송 허용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешить отправку почты"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "允许发送邮件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "允許傳送郵件"
           }
         }
       }
@@ -82117,6 +82292,41 @@
         }
       }
     },
+    "Available engine slots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verfügbare Engine-Slots"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용 가능한 엔진 슬롯"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Доступные слоты движка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用引擎槽位"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用引擎槽位"
+          }
+        }
+      }
+    },
     "Available Models" : {
       "localizations" : {
         "de" : {
@@ -84654,6 +84864,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "由工作空間額度池計費"
+          }
+        }
+      }
+    },
+    "Bill Workspace Credits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vom Workspace-Guthaben abbuchen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "작업 공간 크레딧에서 차감"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Списывать кредиты рабочей области"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "从工作区额度中扣费"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "從工作空間點數扣款"
           }
         }
       }
@@ -91944,6 +92189,41 @@
     "Change App" : {
       "comment" : "Label for a button that changes the selected macOS app.",
       "isCommentAutoGenerated" : true
+    },
+    "Change Avatar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Avatar ändern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아바타 변경"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Изменить аватар"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更换头像"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更換頭像"
+          }
+        }
+      }
     },
     "Change Folder" : {
       "localizations" : {
@@ -106325,6 +106605,41 @@
         }
       }
     },
+    "Configured engine capacity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konfigurierte Engine-Kapazität"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "구성된 엔진 용량"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Настроенная ёмкость движка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已配置的引擎容量"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已設定的引擎容量"
+          }
+        }
+      }
+    },
     "Configured Osaurus" : {
       "comment" : "Label for the action of configuring Osaurus.",
       "isCommentAutoGenerated" : true
@@ -106571,6 +106886,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "確認操作"
+          }
+        }
+      }
+    },
+    "Confirm Before Delegating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vor dem Delegieren bestätigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "위임 전 확인"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подтверждать перед делегированием"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "委派前确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "委派前確認"
           }
         }
       }
@@ -116080,6 +116430,41 @@
     },
     "Couldn’t read %@: %@" : {
 
+    },
+    "Couldn't read the database" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Datenbank konnte nicht gelesen werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "데이터베이스를 읽을 수 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не удалось прочитать базу данных"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法读取数据库"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無法讀取資料庫"
+          }
+        }
+      }
     },
     "Couldn't read the example runs on its page. Close and open this again to retry." : {
 
@@ -130578,6 +130963,76 @@
         }
       }
     },
+    "Disk L2 evictions / evicted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "L2-Festplattencache – Verdrängungen / Datenmenge"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "디스크 L2 제거 횟수 / 제거된 용량"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Дисковый кэш L2 — вытеснения / объём"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁盘 L2 逐出次数 / 逐出数据量"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁碟 L2 逐出次數 / 逐出資料量"
+          }
+        }
+      }
+    },
+    "Disk L2 failed writes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fehlgeschlagene Schreibvorgänge im L2-Festplattencache"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "디스크 L2 쓰기 실패 횟수"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ошибки записи в дисковый кэш L2"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁盘 L2 写入失败次数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁碟 L2 寫入失敗次數"
+          }
+        }
+      }
+    },
     "Disk L2 hits / misses / stores" : {
       "localizations" : {
         "de" : {
@@ -130608,6 +131063,111 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "磁盤 L2 命中 / 未命中 / 寫入"
+          }
+        }
+      }
+    },
+    "Disk L2 pressure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Belastung des L2-Festplattencaches"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "디스크 L2 부하"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нагрузка на дисковый кэш L2"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁盘 L2 缓存压力"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁碟 L2 快取壓力"
+          }
+        }
+      }
+    },
+    "Disk L2 quota passes / last pass" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "L2-Festplattencache – Quotenprüfungen / Dauer der letzten Prüfung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "디스크 L2 할당량 검사 횟수 / 최근 소요 시간"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Проверки квоты дискового кэша L2 / время последней"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁盘 L2 配额检查次数 / 上次耗时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁碟 L2 配額檢查次數 / 上次耗時"
+          }
+        }
+      }
+    },
+    "Disk L2 used / cap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "L2-Festplattencache – belegt / Limit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "디스크 L2 사용량 / 한도"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Дисковый кэш L2 — занято / лимит"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁盘 L2 已用容量 / 上限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "磁碟 L2 已用容量 / 上限"
           }
         }
       }
@@ -139830,6 +140390,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "啟用自動頻道回覆前，請先啟用 iMessage 傳送。"
+          }
+        }
+      }
+    },
+    "Enable In-RAM Cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "RAM-Cache aktivieren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "RAM 캐시 활성화"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Включить кэш в оперативной памяти"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "启用内存缓存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "啟用記憶體快取"
           }
         }
       }
@@ -159176,6 +159771,41 @@
         }
       }
     },
+    "Generate a cryptographic identity stored securely in your iCloud Keychain and Secure Enclave." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erstelle eine kryptografische Identität, die sicher in deinem iCloud-Schlüsselbund und in der Secure Enclave gespeichert wird."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "암호화 ID를 생성하여 iCloud 키체인과 Secure Enclave에 안전하게 저장합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создайте криптографический идентификатор. Он будет надёжно храниться в Связке ключей iCloud и в Secure Enclave."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "生成一个加密身份，安全存储在 iCloud 钥匙串和安全隔区中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "產生加密身分，安全儲存在 iCloud 鑰匙圈與安全隔離區中。"
+          }
+        }
+      }
+    },
     "Generate a fresh AI greeting and quick actions on your Core Model each time you open an empty chat. Off uses your custom greeting. The first generation can feel slow on small models like Foundation." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -175417,6 +176047,41 @@
         }
       }
     },
+    "Include the Message Text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichtentext einschließen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메일 본문 포함"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Включать текст письма"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "包含邮件正文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "包含郵件內文"
+          }
+        }
+      }
+    },
     "Include Workflows" : {
 
     },
@@ -184118,6 +184783,41 @@
         }
       }
     },
+    "Keep this collection in Browse" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Sammlung unter „Durchsuchen“ behalten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "‘찾아보기’에 이 컬렉션 유지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оставить коллекцию в разделе «Просматривать»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“浏览”中保留此集合"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在「瀏覽」中保留此集合"
+          }
+        }
+      }
+    },
     "Keep Using %@" : {
       "comment" : "Primary button on the model-switch advisory. Switches back to the model the conversation was using. The argument is that model's name.",
       "localizations" : {
@@ -185139,6 +185839,41 @@
     "Larger" : {
 
     },
+    "Larger Controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Größere Bedienelemente"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "더 큰 제어 항목"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Крупные элементы управления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "放大控件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "放大控制項目"
+          }
+        }
+      }
+    },
     "Larger incoming media is skipped (the message still arrives with a placeholder) and larger outgoing files are refused." : {
       "comment" : "Tooltip for the max attachment size setting.",
       "isCommentAutoGenerated" : true,
@@ -185244,6 +185979,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上次自動重連：%@。"
+          }
+        }
+      }
+    },
+    "Last Boot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letzter Start"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "마지막 부팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Последняя загрузка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次启动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次啟動"
           }
         }
       }
@@ -185390,6 +186160,41 @@
         }
       }
     },
+    "Last Failure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letzter Fehler"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "최근 오류"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Последний сбой"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次失敗"
+          }
+        }
+      }
+    },
     "Last probe" : {
       "localizations" : {
         "de" : {
@@ -185460,6 +186265,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最後手段"
+          }
+        }
+      }
+    },
+    "Last request cache restore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cache-Wiederherstellung bei der letzten Anfrage"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "마지막 요청의 캐시 복원"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Восстановление из кэша при последнем запросе"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次请求的缓存恢复情况"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次請求的快取還原情況"
           }
         }
       }
@@ -187494,6 +188334,41 @@
     },
     "Let agents reply in the thread of mail they received, from the account it arrived on. Mail app accounts send through Mail; IMAP accounts need a reply server. The global Sending switch in Channels must also be on." : {
 
+    },
+    "Let Agents Suggest Skills" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Agenten erlauben, Skills vorzuschlagen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트의 스킬 추천 허용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешить агентам предлагать навыки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "允许智能体推荐技能"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "允許代理推薦技能"
+          }
+        }
+      }
     },
     "Let Agents Use This in Code" : {
       "comment" : "Keys (credentials) UI.",
@@ -197090,37 +197965,37 @@
         }
       }
     },
-    "Masking runs on-device using OCR + the Privacy Filter (your configured rules plus an on-device model for names/addresses/dates/secrets). Detection isn't perfect — it can miss text OCR can't read or the model doesn't recognize — so \\\"mask only sensitive text\\\" trades some privacy for the model seeing more context. Screenshots also require Screen Recording permission; without it the agent stays on accessibility text only." : {
+    "Masking runs on-device using OCR + the Privacy Filter (your configured rules plus an on-device model for names/addresses/dates/secrets). Detection isn't perfect — it can miss text OCR can't read or the model doesn't recognize — so \"mask only sensitive text\" trades some privacy for the model seeing more context. Screenshots also require Screen Recording permission; without it the agent stays on accessibility text only." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Masking runs on-device using OCR + the Privacy Filter (your configured rules plus an on-device model for names/addresses/dates/secrets). Detection isn't perfect — it can miss text OCR can't read or the model doesn't recognize — so \\\"mask only sensitive text\\\" trades some privacy for the model seeing more context. Screenshots also require Screen Recording permission; without it the agent stays on accessibility text only."
+            "value" : "Die Maskierung erfolgt auf diesem Gerät mithilfe von Texterkennung (OCR) und Datenschutzfilter. Der Filter nutzt deine Regeln und ein lokales Modell für Namen, Adressen, Datumsangaben und geheime Daten. Text, den die OCR nicht lesen oder das Modell nicht erkennen kann, bleibt unter Umständen sichtbar. Wenn du nur sensiblen Text maskierst, erhält das Modell mehr Kontext, aber deine Daten sind weniger geschützt. Für Screenshots ist außerdem die Berechtigung zur Bildschirmaufnahme erforderlich. Ohne sie nutzt der Agent nur Text, der über die Bedienungshilfen zugänglich ist."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Masking runs on-device using OCR + the Privacy Filter (your configured rules plus an on-device model for names/addresses/dates/secrets). Detection isn't perfect — it can miss text OCR can't read or the model doesn't recognize — so \\\"mask only sensitive text\\\" trades some privacy for the model seeing more context. Screenshots also require Screen Recording permission; without it the agent stays on accessibility text only."
+            "value" : "이 기기에서 문자 인식(OCR)과 개인정보 필터를 사용해 텍스트를 가립니다. 필터는 사용자가 설정한 규칙과 이름, 주소, 날짜, 비밀 정보를 감지하는 기기 내 모델을 사용합니다. OCR이 읽지 못하거나 모델이 인식하지 못한 텍스트는 가려지지 않을 수 있습니다. 따라서 민감한 텍스트만 가리면 모델이 더 많은 맥락을 파악할 수 있지만 개인정보 보호 수준은 낮아집니다. 스크린샷을 찍으려면 화면 기록 권한도 필요합니다. 이 권한이 없으면 에이전트는 손쉬운 사용을 통해 제공되는 텍스트만 사용합니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Masking runs on-device using OCR + the Privacy Filter (your configured rules plus an on-device model for names/addresses/dates/secrets). Detection isn't perfect — it can miss text OCR can't read or the model doesn't recognize — so \\\"mask only sensitive text\\\" trades some privacy for the model seeing more context. Screenshots also require Screen Recording permission; without it the agent stays on accessibility text only."
+            "value" : "Текст скрывается на устройстве с помощью оптического распознавания символов (OCR) и фильтра конфиденциальности. Фильтр использует ваши правила и локальную модель для выявления имён, адресов, дат и секретных данных. Если OCR не сможет прочитать текст или модель его не распознает, он может остаться видимым. Если скрывать только конфиденциальные данные, модель получит больше контекста, но уровень защиты данных снизится. Для снимков экрана также нужно разрешение на запись экрана. Без него агент использует только текст, доступный через функции универсального доступа."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "遮蔽功能在设备上运行，使用 OCR + 隐私过滤器（你配置的规则加上设备上的姓名/地址/日期/密钥识别模型）。检测并不完美 — 可能会遗漏 OCR 无法读取或模型无法识别的文本 — 因此「仅遮蔽敏感文本」在隐私和模型获取更多上下文之间做了权衡。截图还需要屏幕录制权限；没有该权限智能体只能使用辅助功能文本。"
+            "value" : "脱敏在设备本地运行，结合 OCR 与隐私过滤器（你配置的规则，以及用于识别姓名、地址、日期和密钥的本地模型）。检测并非万无一失——可能会漏掉 OCR 无法读取或模型无法识别的文字——因此“仅对检测到的敏感文本脱敏”是在隐私保护与让模型获取更多上下文之间做出的权衡。截图还需要屏幕录制权限；未授权时，智能体只能读取辅助功能文本。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "遮蔽功能在裝置上運行，使用 OCR + 隱私過濾器（您配置的規則加上裝置上的姓名/地址/日期/金鑰識別模型）。檢測並不完美 — 可能會遺漏 OCR 無法讀取或模型無法識別的文本 — 因此「僅遮蔽敏感文字」在隱私和模型取得更多上下文之間做了權衡。螢幕截圖還需要螢幕錄製權限；沒有該權限代理只能使用輔助功能文字。"
+            "value" : "遮蔽功能在裝置本機執行，結合 OCR 與隱私過濾器（你設定的規則，以及用來辨識姓名、地址、日期與金鑰的本機模型）。偵測並非萬無一失——可能會遺漏 OCR 無法讀取或模型無法辨識的文字——因此「僅遮蔽敏感文字」是在隱私與讓模型取得更多上下文之間所做的權衡。螢幕截圖還需要螢幕錄製權限；若未授權，代理只能使用輔助使用文字。"
           }
         }
       }
@@ -197807,6 +198682,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最大配對請求體（KB）"
+          }
+        }
+      }
+    },
+    "Max per-model high-water" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Höchststand pro Modell"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델당 최고 사용량"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пиковое значение на модель"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单模型峰值上限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "單模型峰值上限"
           }
         }
       }
@@ -213054,6 +213964,41 @@
         }
       }
     },
+    "No accounts match." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine passenden Konten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "일치하는 계정이 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нет подходящих учётных записей."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有匹配的账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有符合條件的帳戶。"
+          }
+        }
+      }
+    },
     "No accounts or device profiles" : {
       "localizations" : {
         "de" : {
@@ -213084,6 +214029,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無賬戶或設備標識"
+          }
+        }
+      }
+    },
+    "No Accounts Yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Konten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 계정이 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Учётных записей пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暂无账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無帳戶"
           }
         }
       }
@@ -213386,6 +214366,41 @@
     "No agent answers or posts on a channel yet. Open a channel and add a routing rule." : {
 
     },
+    "No agent environments yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Agentenumgebungen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 에이전트 환경이 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сред для агентов пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暂无智能体环境"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無代理環境"
+          }
+        }
+      }
+    },
     "No agent has this collection yet. Grant it to one in Features → Knowledge." : {
 
     },
@@ -213671,6 +214686,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚無可共享的代理"
+          }
+        }
+      }
+    },
+    "No agents use Computer Use yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch kein Agent nutzt Computer Use"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 컴퓨터 제어를 사용하는 에이전트가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Функция «Использование компьютера» пока не включена ни у одного агента"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "还没有智能体使用“电脑操控”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無代理使用「電腦操作」"
           }
         }
       }
@@ -214813,6 +215863,41 @@
         }
       }
     },
+    "No chats match" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine passenden Chats"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "일치하는 채팅이 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нет подходящих чатов"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有匹配的对话"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有符合條件的對話"
+          }
+        }
+      }
+    },
     "No chats yet" : {
       "localizations" : {
         "de" : {
@@ -215193,6 +216278,41 @@
         }
       }
     },
+    "No custom agents yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine benutzerdefinierten Agenten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 사용자 정의 에이전트가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пользовательских агентов пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暂无自定义智能体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無自訂代理"
+          }
+        }
+      }
+    },
     "No custom headers configured" : {
       "localizations" : {
         "de" : {
@@ -215223,6 +216343,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未配置自定義標頭"
+          }
+        }
+      }
+    },
+    "No custom providers yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine benutzerdefinierten Anbieter"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 사용자 정의 제공자가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пользовательских провайдеров пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暂无自定义提供商"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無自訂提供商"
           }
         }
       }
@@ -217021,6 +218176,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No keys match."
+          }
+        }
+      }
+    },
+    "No Keys Yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Schlüssel"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 키가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ключей пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暂无密钥"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無密鑰"
           }
         }
       }
@@ -219860,6 +221050,41 @@
         }
       }
     },
+    "No providers match this filter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine Anbieter entsprechen diesem Filter"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 필터와 일치하는 AI 제공사가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нет провайдеров, соответствующих фильтру"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有符合筛选条件的提供商"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有符合篩選條件的提供商"
+          }
+        }
+      }
+    },
     "No providers to reorder." : {
       "localizations" : {
         "de" : {
@@ -220727,6 +221952,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暫無運行誌錄。當代理按排程或自動運行時，每次運行都會顯示在此處。"
+          }
+        }
+      }
+    },
+    "No runtimes yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Laufzeitumgebungen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 런타임이 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сред запуска пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暂无运行时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無執行環境"
           }
         }
       }
@@ -221872,6 +223132,41 @@
         }
       }
     },
+    "No spending yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Ausgaben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 지출 내역이 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Расходов пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暂无支出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚無支出"
+          }
+        }
+      }
+    },
     "No steps" : {
 
     },
@@ -222884,6 +224179,41 @@
     },
     "No workflows match “%@”" : {
       "comment" : "Shown on an agent's Workflows tab when the search text matches no workflow. The argument is the search text."
+    },
+    "No workflows on yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Workflows aktiviert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 활성화된 워크플로가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пока ни один рабочий процесс не включён"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚未启用任何工作流"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚未啟用任何工作流"
+          }
+        }
+      }
     },
     "No workflows shared yet" : {
       "extractionState" : "manual",
@@ -224832,6 +226162,41 @@
       "comment" : "Label for the state when the user is not on any agent.",
       "isCommentAutoGenerated" : true
     },
+    "Not on any channel yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keinem Kanal hinzugefügt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 어떤 채널에도 추가되지 않았습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Агент пока не добавлен ни в один канал"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚未加入任何频道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚未加入任何頻道"
+          }
+        }
+      }
+    },
     "Not on this Mac" : {
 
     },
@@ -226486,6 +227851,41 @@
         }
       }
     },
+    "Nothing shareable detected on screen right now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Derzeit nichts Teilbares auf dem Bildschirm erkannt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "현재 화면에서 공유할 만한 내용을 찾지 못했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сейчас на экране не найдено ничего, чем можно поделиться."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前屏幕上未检测到可共享的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前螢幕上未偵測到可共享的內容。"
+          }
+        }
+      }
+    },
     "Nothing shared in %@ yet." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -226557,6 +227957,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "還沒有與你共享的內容"
+          }
+        }
+      }
+    },
+    "Nothing stored yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch nichts gespeichert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 저장된 항목이 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пока ничего не сохранено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚未存储任何数据"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚未儲存任何資料"
           }
         }
       }
@@ -232038,6 +233473,41 @@
     "Only unfiltered" : {
 
     },
+    "Only Unread Mail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur ungelesene E-Mails"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "읽지 않은 메일만"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Только непрочитанные письма"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅接收未读邮件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只接收未讀郵件"
+          }
+        }
+      }
+    },
     "Only use this on trusted hardware for long-running work" : {
       "localizations" : {
         "de" : {
@@ -233983,6 +235453,41 @@
         }
       }
     },
+    "Open Insights" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einblicke öffnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "인사이트 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открыть раздел «Информация»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开“洞察”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開啟「洞察」"
+          }
+        }
+      }
+    },
     "Open its form, filled with the example" : {
       "comment" : "Button label for opening a workflow's form, pre-filled with the workflow's example data.",
       "isCommentAutoGenerated" : true
@@ -234480,6 +235985,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開啟專案"
+          }
+        }
+      }
+    },
+    "Open Providers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Anbieter öffnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "AI 제공사 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открыть раздел «Провайдеры»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开“提供商”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開啟「提供商」"
           }
         }
       }
@@ -235094,6 +236634,41 @@
         }
       }
     },
+    "Open Setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einrichtung öffnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "설정 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открыть раздел «Настройка»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开“设置”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開啟「設定」"
+          }
+        }
+      }
+    },
     "Open signup page" : {
       "comment" : "A button label that opens a provider's signup page.",
       "isCommentAutoGenerated" : true,
@@ -235126,6 +236701,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開啟註冊頁面"
+          }
+        }
+      }
+    },
+    "Open Skills" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Skills öffnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "스킬 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открыть раздел «Навыки»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开“技能”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開啟「技能」"
           }
         }
       }
@@ -235635,6 +237245,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在瀏覽器中開啟此 URL 並選擇您的伺服器。"
+          }
+        }
+      }
+    },
+    "Open Unsent Replies as Drafts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht gesendete Antworten als Entwürfe öffnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내지 않은 답장을 임시 메시지로 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открывать неотправленные ответы как черновики"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "将未发送的回复作为草稿打开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "將未傳送的回覆以草稿開啟"
           }
         }
       }
@@ -242126,6 +243771,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "主頁、Instagram 和 WhatsApp Cloud 事件"
+          }
+        }
+      }
+    },
+    "Paged evictions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ausgelagerte Verdrängungen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "페이지 축출 횟수"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вытеснения страниц"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分页逐出次数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分頁逐出次數"
           }
         }
       }
@@ -270271,6 +271951,41 @@
         }
       }
     },
+    "Reading the screen…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bildschirm wird gelesen …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "화면을 읽는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтение экрана…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取屏幕…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在讀取螢幕…"
+          }
+        }
+      }
+    },
     "README" : {
       "comment" : "A section header for the README content in the view.",
       "isCommentAutoGenerated" : true,
@@ -271206,6 +272921,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "接收"
+          }
+        }
+      }
+    },
+    "Receive Mail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "E-Mails empfangen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메일 수신"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Получать почту"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接收邮件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接收郵件"
           }
         }
       }
@@ -285537,6 +287287,41 @@
         }
       }
     },
+    "Restart to Apply" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zum Anwenden neu starten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "적용하려면 재시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перезапустить для применения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新启动以应用"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新啟動以套用"
+          }
+        }
+      }
+    },
     "Restarting" : {
       "localizations" : {
         "de" : {
@@ -287721,6 +289506,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "將此檔案恢復到此對話之前的狀態"
+          }
+        }
+      }
+    },
+    "Reusable instructions agents load when a task calls for them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wiederverwendbare Anweisungen, die Agenten bei Bedarf für eine Aufgabe laden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트가 작업에 필요할 때 불러오는 재사용 가능한 지침"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Инструкции для повторного использования, которые агенты загружают по мере необходимости"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "智能体根据任务需要加载的可复用指令"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代理會依任務需求載入可重複使用的指示"
           }
         }
       }
@@ -298607,6 +300427,41 @@
         }
       }
     },
+    "Save File History" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dateiverlauf speichern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "파일 기록 저장"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сохранять историю файлов"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存文件历史记录"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "儲存檔案歷史記錄"
+          }
+        }
+      }
+    },
     "Save first, then trigger the n8n workflow (or POST an envelope with curl) and watch each stage appear here." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -298826,6 +300681,41 @@
     },
     "Save Listing" : {
 
+    },
+    "Save My Decisions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Meine Entscheidungen speichern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "내 결정 저장"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сохранять мои решения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "记住我的决定"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "記住我的決定"
+          }
+        }
+      }
     },
     "Save New Version" : {
 
@@ -299393,6 +301283,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved before the Vault"
+          }
+        }
+      }
+    },
+    "Saved context window cap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gespeicherte Kontextfenster-Obergrenze"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "저장된 컨텍스트 창 상한"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сохранённый предел контекстного окна"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存的上下文窗口上限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已儲存的上下文窗口上限"
           }
         }
       }
@@ -311284,6 +313209,41 @@
       "comment" : "Button label.",
       "isCommentAutoGenerated" : true
     },
+    "Set up your Osaurus ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus-ID einrichten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 아이디 설정"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Настроить ID Osaurus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "设置你的 Osaurus ID"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定你的 Osaurus ID"
+          }
+        }
+      }
+    },
     "Set up your Osaurus ID to get help here" : {
       "localizations" : {
         "de" : {
@@ -315192,6 +317152,41 @@
         }
       }
     },
+    "Show Action Bar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Action Bar anzeigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "작업 표시줄 표시"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Показывать панель действий"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示操作栏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示操作欄"
+          }
+        }
+      }
+    },
     "Show advanced settings" : {
       "localizations" : {
         "de" : {
@@ -315785,6 +317780,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "顯示檔案更改"
+          }
+        }
+      }
+    },
+    "Show Follow-Up Suggestions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorschläge für Folgefragen anzeigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "후속 질문 제안 표시"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предлагать уточняющие вопросы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示后续提问建议"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示後續提問建議"
           }
         }
       }
@@ -317669,6 +319699,41 @@
         }
       }
     },
+    "Sign in to an MCP server, a model provider, or a workflow connection, and it shows up here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Melde dich bei einem MCP-Server, einem Modellanbieter oder über eine Workflow-Verbindung an. Das Konto erscheint dann hier."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP 서버, 모델 제공사 또는 워크플로 연결에 로그인하면 해당 계정이 여기에 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Войдите в учётную запись MCP-сервера, провайдера моделей или подключения рабочего процесса. Она появится здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "登录 MCP 服务器、模型提供商或工作流连接后，相应账户会显示在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "登入 MCP 伺服器、模型提供商或工作流連線後，對應的帳戶會顯示在這裡。"
+          }
+        }
+      }
+    },
     "Sign in to Osaurus Router to use workspace workflows." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -317928,6 +319993,41 @@
     "Sign in with a ChatGPT account" : {
       "comment" : "Title of a row in the provider drill-in that lets you sign in with your OpenAI account.",
       "isCommentAutoGenerated" : true
+    },
+    "Sign in with a subscription you already have, or paste an API key. Its models show up in chat right away." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Melde dich mit einem bestehenden Abo an oder füge einen API-Schlüssel ein. Die Modelle sind sofort im Chat verfügbar."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기존 구독 계정으로 로그인하거나 API 키를 붙여넣으세요. 해당 모델이 채팅에 바로 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Войдите в учётную запись с действующей подпиской или вставьте ключ API. Модели сразу появятся в чате."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用已有的订阅账户登录，或粘贴 API 密钥。可用模型会立即显示在对话中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用現有的訂閱帳戶登入，或貼上 API 密鑰。可用模型會立即顯示在對話中。"
+          }
+        }
+      }
     },
     "Sign in with ChatGPT" : {
       "localizations" : {
@@ -324995,7 +327095,38 @@
       }
     },
     "Start" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Starten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Запустить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "啟動"
+          }
+        }
+      }
     },
     "Start a chat by saying an agent's wake phrase." : {
       "extractionState" : "manual",
@@ -330115,6 +332246,41 @@
         }
       }
     },
+    "Stronger Outlines" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kräftigere Konturen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "더 뚜렷한 윤곽선"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Более чёткие контуры"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "加深轮廓线"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "加深外框線"
+          }
+        }
+      }
+    },
     "Subagents" : {
       "comment" : "Label for the \"Subagents\" tab in the detail view.",
       "isCommentAutoGenerated" : true,
@@ -333466,6 +335632,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "會花更多時間來思考複雜問題。"
+          }
+        }
+      }
+    },
+    "Tap Refresh to see what would be shared." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf „Aktualisieren“ tippen, um zu sehen, was geteilt würde."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새로 고침을 누르면 무엇이 공유될지 확인할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нажмите «Обновить», чтобы увидеть, что будет передано."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点击“刷新”即可查看将要共享的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點按「重新整理」即可查看將要共享的內容。"
           }
         }
       }
@@ -339978,6 +342179,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你使用的信用卡會儲存到工作空間訂閱中，之後即可開啟自動儲值。"
+          }
+        }
+      }
+    },
+    "The catalog could not be loaded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Katalog konnte nicht geladen werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "카탈로그를 불러올 수 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не удалось загрузить каталог"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法加载技能目录"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無法載入技能目錄"
           }
         }
       }
@@ -378936,6 +381172,41 @@
     "Watch a mail account to see its mailbox checks here." : {
 
     },
+    "Watch Live" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Live ansehen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "실시간으로 보기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Смотреть в реальном времени"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "实时查看"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "即時查看"
+          }
+        }
+      }
+    },
     "Watch This Folder" : {
 
     },
@@ -379082,7 +381353,38 @@
       }
     },
     "Watching" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Überwacht"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "감시 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Наблюдение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "监视中"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "監看中"
+          }
+        }
+      }
     },
     "Watching." : {
 
@@ -383236,6 +385538,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "關閉時，ALICE、Alice 和 alice 都匹配。"
+          }
+        }
+      }
+    },
+    "When off, Osaurus pins each local model to one active job even if Concurrent Sessions is higher. Remote jobs can still overlap, and jobs targeting different local models remain serialized by model residency." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ist dies aus, bindet Osaurus jedes lokale Modell an genau einen aktiven Auftrag, auch wenn „Gleichzeitige Sitzungen“ höher steht. Remote-Aufträge können sich weiterhin überlappen, und Aufträge für verschiedene lokale Modelle bleiben durch die Modellresidenz serialisiert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "끄면 동시 세션 수가 더 높더라도 Osaurus는 각 로컬 모델을 하나의 활성 작업으로 고정합니다. 원격 작업은 여전히 겹칠 수 있으며, 서로 다른 로컬 모델을 대상으로 하는 작업은 모델 상주 방식에 따라 순차 실행됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Когда выключено, Osaurus привязывает каждую локальную модель к одной активной задаче, даже если «Одновременные сессии» больше. Удалённые задачи по-прежнему могут выполняться параллельно, а задачи к разным локальным моделям остаются последовательными из-за резидентности модели."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭时，即使“并发会话数”设得更高，Osaurus 也会将每个本地模型限制为同时只执行一个任务。远程任务仍可并发，不同本地模型的任务则受模型驻留策略限制，仍会串行执行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉時，即使「並行工作階段數」設得更高，Osaurus 也會將每個本機模型限制為同時只執行一項工作。遠端工作仍可並行，不同本機模型的工作則受模型駐留原則限制，仍會循序執行。"
           }
         }
       }
@@ -391685,6 +394022,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你是檢視者"
+          }
+        }
+      }
+    },
+    "You're all caught up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alles erledigt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모두 처리했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Всё готово"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有待处理的事项"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有待處理的事項"
           }
         }
       }
