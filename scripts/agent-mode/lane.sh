@@ -68,6 +68,8 @@ trap 'rmdir "${lock}" 2>/dev/null || true' EXIT
 mkdir -p "${out}"
 out="$(cd "${out}" && pwd -P)"
 export OSAURUS_EVALS_BIN_DIR="${OSAURUS_EVALS_BIN_DIR:-$(swift build --package-path "${EVALS_PKG}" --show-bin-path)}"
+js_host="$(swift build --package-path "${REPO_ROOT}/Packages/OsaurusCore" --show-bin-path)/osaurus-js-host"
+if [[ -z "${OSAURUS_JS_HOST_PATH:-}" && -x "${js_host}" ]]; then export OSAURUS_JS_HOST_PATH="${js_host}"; fi
 
 isolated() {
   local dest="$1"; shift
