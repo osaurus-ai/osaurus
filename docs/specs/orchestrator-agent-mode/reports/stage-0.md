@@ -21,6 +21,12 @@ Dev-set result: **34 passed, 4 failed, 3 errored, 8 skipped** of 49.
 
 Orchestrator, AgentLoop, and AgentLoopFrontier passed their smoke cases in router mode. The `OrchestratorAgent` skip note in the main runner still says the arm runner isn't built; it now is, and the note will be updated.
 
+## Long runs: paused at the user's request (Dec 18, 22:30 PST)
+
+After both smokes, the user approved the long runs (replay, then baselines, back to back) and asked that the four sandbox-caused smoke rows be recorded without adding exclusions. The chain started at 21:40:55. Its steps were the full signal replay on the local lane (`build/agent-mode/long-7f1b/replay`, both framings, all three catalogs), then `lane.sh baselines local`, then `lane.sh dev cloud`.
+
+At 22:30 the user asked to pause. The replay had written 132 of 414 rows: gateway framing, the small catalog, and part of medium. Every reading in `replay.log` was `ok`. To stop the chain, I sent TERM to the chain shell, and that also ended the isolation wrapper. The wrapper's exit cleanup detached and removed the run directory, which held the partial rows and the before-fingerprint, so no isolation check ran for this partial run. **None of its output counts, and the replay restarts from the beginning.** No mount or run directory was left behind. Only `replay.log` (progress lines) survives. Next time, to pause a run, I'll stop only the eval process, so the wrapper still copies the output and runs its check.
+
 ## Cloud smoke on the pin: complete, every isolation check passed (Dec 18, 21:12 PST)
 
 `build/agent-mode/smoke-pin-cloud` (`summary.json` sha256 `4a0bcae6…758c`), `nearai/Qwen/Qwen3.8-27B`, same selection and binary, one isolated process per suite, 20:46 to 21:12. All 48 isolation checks passed. Spend after the run: $1.10 of the $10 cap.
