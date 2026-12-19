@@ -1562,7 +1562,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ · 上次出现于%2$@。如果不再使用，请将其移除。"
+            "value" : "%1$@ · 上次在线：%2$@。如果不再使用，请移除。"
           }
         },
         "zh-Hant" : {
@@ -1596,7 +1596,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ · 上次出现于%2$@。请在该设备上更新 Osaurus，然后打开它。"
+            "value" : "%1$@ · 上次在线：%2$@。请在该设备上更新并打开 Osaurus。"
           }
         },
         "zh-Hant" : {
@@ -1630,7 +1630,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%@ · 尚未出现。如果不再使用，请将其移除。"
+            "value" : "%@ · 尚未上线。如果不再使用，请移除。"
           }
         },
         "zh-Hant" : {
@@ -2106,7 +2106,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "它将立即收到你的聊天和代理，而无需等待。只允许你认得的设备。"
+            "value" : "它将立即获取你的聊天和智能体，无需等待。请只允许你认识的设备。"
           }
         },
         "zh-Hant" : {
@@ -2310,7 +2310,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "只有管理员设备可以添加设备。请从作为管理员的 Mac 或 PC 添加。"
+            "value" : "只有管理员设备可以添加设备。请在管理员设备（Mac 或 PC）上添加。"
           }
         },
         "zh-Hant" : {
@@ -4075,7 +4075,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "每台设备将获得自己的密钥，而不再共用一个，并且只有管理员设备可以添加或移除设备。你会获得一个需要写下的新同步恢复短语；你的 Osaurus 恢复短语也能恢复同步。无需重新配对，聊天也不会移动。"
+            "value" : "每台设备使用独立密钥，不再共用，只有管理员设备可以添加或移除设备。系统会生成新的同步恢复短语，请记下保存；你的 Osaurus 恢复短语也能恢复同步。无需重新配对，聊天记录也不会变动。"
           }
         },
         "zh-Hant" : {
@@ -4109,7 +4109,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "每台设备将获得自己的密钥，而不再共用一个，并且只有管理员设备可以添加或移除设备。你会获得一个需要写下的新同步恢复短语，旧短语将失效。无需重新配对，聊天也不会移动。"
+            "value" : "每台设备使用独立密钥，不再共用，只有管理员设备可以添加或移除设备。系统会生成新的同步恢复短语，请记下保存，旧短语将失效。无需重新配对，聊天记录也不会变动。"
           }
         },
         "zh-Hant" : {
@@ -4211,7 +4211,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果是你的设备，请允许它。如果你不认得它，说明有人知道你的恢复短语：请移除该设备，然后在高级同步设置中更改你的短语。"
+            "value" : "如果是你的设备，请允许。如果不认识该设备，说明有人知道你的恢复短语：请移除该设备，然后在“高级同步设置”中更换恢复短语。"
           }
         },
         "zh-Hant" : {
@@ -4245,7 +4245,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果是你的设备，请在管理员设备上允许它。如果你不认得它，说明有人知道你的恢复短语：请从管理员设备将其移除并更改你的短语。"
+            "value" : "如果是你的设备，请在管理员设备上允许。如果不认识该设备，说明有人知道你的恢复短语：请在管理员设备上将其移除，并更换恢复短语。"
           }
         },
         "zh-Hant" : {
@@ -7055,7 +7055,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 次工具调用。你每发一条消息就有 %2$@ 次。你的 AI 不相信一次只做一件事。"
+            "value" : "%1$@ 次工具调用，平均每条消息 %2$@ 次。你的 AI 从不一次只做一件事。"
           }
         },
         "zh-Hant" : {
@@ -10731,7 +10731,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "请打开“邮件”应用；Osaurus 仅在其打开时检查邮件。"
+            "value" : "请打开“邮件”应用；Osaurus 仅在“邮件”打开时检查邮件。"
           }
         }
       }
@@ -10821,7 +10821,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为计费积分，Osaurus 仍会看到消息已发送及其大小。"
+            "value" : "为按额度计费，Osaurus 仍能看到消息已发送及其大小。"
           }
         },
         "zh-Hant" : {
@@ -11874,7 +11874,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "给机器人发送一条消息并允许它，以继续。"
+            "value" : "给机器人发送一条消息并允许后即可继续。"
           }
         }
       }
@@ -12417,7 +12417,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "回复留在了 Osaurus 中，因为规则的“回复”未设为“自动”。在“路由”中更改后即可把回复发回去。"
+            "value" : "由于规则的“回复”未设为“自动”，回复保留在 Osaurus 中。在“路由”中更改设置即可发回。"
           }
         }
       }
@@ -12473,7 +12473,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "规则的工作流已不再安装。请在“路由”中编辑规则并选择其他工作流。"
+            "value" : "规则的工作流已卸载。请在“路由”中编辑规则并选择其他工作流。"
           }
         }
       }
@@ -12687,7 +12687,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "此频道已不再设置。"
+            "value" : "此频道已取消配置。"
           }
         }
       }
@@ -12833,7 +12833,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此小组件使用这些输入运行，并只显示用它们进行的运行。留空的字段匹配任何值。"
+            "value" : "此小组件会使用以下输入运行，并只显示使用这些输入的运行记录。留空的字段匹配任意值。"
           }
         },
         "zh-Hant" : {
@@ -17424,7 +17424,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "模型在你使用时保持加载，并在有原因时卸载，例如关闭聊天或内存不足。你之前的设置显示在下方。"
+            "value" : "模型在使用时保持加载，仅在必要时（例如关闭聊天或内存不足）卸载。你之前的设置显示在下方。"
           }
         },
         "zh-Hant" : {
@@ -19235,7 +19235,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "隐私过滤器会暂扣后台请求以待审核。请在“设置”→“隐私与安全”→“隐私过滤器”中关闭“后台请求需要审核”，或为此步骤选择本地模型。"
+            "value" : "隐私过滤器会暂缓后台请求，等待审核。请在“设置 → 隐私与安全 → 隐私过滤器”中关闭“后台请求需要审核”，或为此步骤选择本地模型。"
           }
         }
       }
@@ -21900,7 +21900,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "插件的 `osr_host_api` 镜像结构体与宿主的 v6 布局不匹配——最常见的是跳过了 v5 的 `log_structured` 槽位，导致之后的每个槽位都偏移了 8 个字节。随后插件会将 `host->free_string` 分派到错误的宿主跳板，`libc free()` 在一个非 malloc 指针上中止，从而导致宿主崩溃。"
+            "value" : "插件的 `osr_host_api` 镜像结构体与宿主的 v6 布局不匹配——最常见的原因是漏掉了 v5 的 `log_structured` 槽位，导致后续每个槽位偏移 8 字节。随后插件会将 `host->free_string` 分派到错误的宿主跳板函数，`libc free()` 因释放非 malloc 指针而中止，导致宿主进程崩溃。"
           }
         },
         "zh-Hant" : {
@@ -22208,7 +22208,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为代理正在使用的窗口加上色调，并在运行结束前阻止你对它的点击和按键。按 Esc 或状态胶囊上的“停止”即可收回控制。"
+            "value" : "为智能体正在使用的窗口添加着色，并在运行结束前阻止你对该窗口的点击和按键。按 Esc 或状态条上的“停止”即可收回控制权。"
           }
         },
         "zh-Hant" : {
@@ -30441,7 +30441,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@”共享在你不是成员的工作区中。请加入该工作区，或在工作流设置中选择其他智能体。"
+            "value" : "“%@”共享在你尚未加入的工作区中。请加入该工作区，或在工作流设置中选择其他智能体。"
           }
         },
         "zh-Hant" : {
@@ -33595,7 +33595,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 会让源图像动起来；请将 `sources` 设为一张图像。"
+            "value" : "%@ 用于根据源图像生成视频；请将 `sources` 设为一张图像。"
           }
         },
         "zh-Hant" : {
@@ -35189,7 +35189,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 有错误的类型"
+            "value" : "%@ 的类型不正确"
           }
         },
         "zh-Hant" : {
@@ -41695,7 +41695,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "必须先修复 %lld 个阻塞发现才能进行配置。"
+            "value" : "必须先修复 %lld 个阻塞问题才能进行配置。"
           }
         },
         "zh-Hant" : {
@@ -46059,7 +46059,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有 %lld 个设置发现需要关注，工具才能完全就绪。"
+            "value" : "有 %lld 个配置问题需要处理，工具才能完全就绪。"
           }
         },
         "zh-Hant" : {
@@ -49300,7 +49300,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "必须先修复 1 个阻塞发现才能进行配置。"
+            "value" : "必须先修复 1 个阻塞问题才能进行配置。"
           }
         },
         "zh-Hant" : {
@@ -50938,7 +50938,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有 1 个设置发现需要关注，工具才能完全就绪。"
+            "value" : "有 1 个配置问题需要处理，工具才能完全就绪。"
           }
         },
         "zh-Hant" : {
@@ -52277,7 +52277,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "401 质询以内联登录或令牌提示的形式出现，并保留最后的错误。"
+            "value" : "遇到 401 认证时，会内联显示登录或令牌提示，并保留上次的错误。"
           }
         },
         "zh-Hant" : {
@@ -53901,7 +53901,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你在频道列表中能认出的名称。下方的 ID 会跟随它，并出现在 Webhook URL 中。"
+            "value" : "便于在频道列表中识别的名称。下方的 ID 会随之更新，并出现在 Webhook URL 中。"
           }
         },
         "zh-Hant" : {
@@ -54529,7 +54529,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "“回复”步骤已在对话中作答。"
+            "value" : "“回复”步骤已在对话中回复。"
           }
         },
         "zh-Hant" : {
@@ -64475,7 +64475,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "智能体工作区根"
+            "value" : "智能体工作区根目录"
           }
         },
         "zh-Hant" : {
@@ -70893,7 +70893,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "始终聆听智能体名称"
+            "value" : "持续监听智能体名称"
           }
         },
         "zh-Hant" : {
@@ -91321,7 +91321,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将当前屏幕捕获为聊天工件"
+            "value" : "截取当前屏幕作为聊天附件"
           }
         },
         "zh-Hant" : {
@@ -100472,7 +100472,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除所有打开的对话中每一个已内部存储的占位符。后续发送将生成新的占位符。"
+            "value" : "清除所有已打开对话中缓存的占位符。后续发送将生成新的占位符。"
           }
         },
         "zh-Hant" : {
@@ -102280,7 +102280,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未付款就关闭了浏览器标签页？直接关闭此窗口即可——没有创建或扣费任何内容。"
+            "value" : "未付款就关闭了浏览器标签页？直接关闭此窗口即可——未创建任何内容，也未扣费。"
           }
         },
         "zh-Hant" : {
@@ -103054,7 +103054,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Codex OAuth 令牌在模型发现之前存在并刷新。"
+            "value" : "已有 Codex OAuth 令牌，将在获取模型列表前刷新。"
           }
         },
         "zh-Hant" : {
@@ -110170,7 +110170,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有后果"
+            "value" : "高风险"
           }
         },
         "zh-Hant" : {
@@ -131325,7 +131325,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提炼已被静默停用。请在“模型 → 模型默认值”中选择核心模型。"
+            "value" : "蒸馏已静默停用。请在“模型 → 模型默认值”中选择核心模型。"
           }
         },
         "zh-Hant" : {
@@ -134019,7 +134019,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用快速辅助模型生成草案 Token，并由主模型在单步中校验。模型支持时按请求启用。"
+            "value" : "使用快速辅助模型生成候选 Token，并由主模型单步校验。模型支持时按请求启用。"
           }
         },
         "zh-Hant" : {
@@ -134480,7 +134480,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "丢弃概率低于（顶部 Token 概率 × P）的 Token。"
+            "value" : "丢弃概率低于（P × 最高 Token 概率）的 Token。"
           }
         },
         "zh-Hant" : {
@@ -135371,7 +135371,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "例如：分诊这个 GitHub 问题：{{webhook.body.issue.title}}"
+            "value" : "例如：分类处理这个 GitHub 问题：{{webhook.body.issue.title}}"
           }
         },
         "zh-Hant" : {
@@ -146972,7 +146972,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "驱逐策略"
+            "value" : "卸载策略"
           }
         },
         "zh-Hant" : {
@@ -147810,7 +147810,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "实验性功能：从每个智能体自己的基础镜像写时复制克隆启动，使系统包按智能体独立保留"
+            "value" : "实验性功能：每个智能体从各自的基础镜像写时复制副本启动，使系统包按智能体独立保留"
           }
         },
         "zh-Hant" : {
@@ -148876,7 +148876,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "导出可安全提供给报告方的暴露报告"
+            "value" : "导出脱敏后的暴露报告"
           }
         },
         "zh-Hant" : {
@@ -159224,7 +159224,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "生成一个新的 256 位密钥，并重新加密所有制品。旧密钥将被销毁。"
+            "value" : "生成新的 256 位密钥并重新加密所有数据。旧密钥将被销毁。"
           }
         },
         "zh-Hant" : {
@@ -159259,7 +159259,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "生成新的 256 位密钥并重新加密所有制品。旧密钥将被销毁。仅在已启用加密时可用。"
+            "value" : "生成新的 256 位密钥并重新加密所有数据。旧密钥将被销毁。仅在已启用加密时可用。"
           }
         },
         "zh-Hant" : {
@@ -161660,7 +161660,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "全局智能体通道的写入已被写入终止开关禁用（第 %lld 代）。"
+            "value" : "智能体频道的全局写入已被总开关禁用（版本 %lld）。"
           }
         },
         "zh-Hant" : {
@@ -174765,7 +174765,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未激活——在所有者恢复正常之前，邀请、共享和工作区额度均已暂停"
+            "value" : "未激活——在所有者的订阅恢复正常之前，邀请、共享和工作区额度均已暂停"
           }
         },
         "zh-Hant" : {
@@ -187363,7 +187363,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "让智能体在你团队已经交谈的地方阅读和回复。"
+            "value" : "让智能体在团队常用的沟通工具中阅读和回复消息。"
           }
         },
         "zh-Hant" : {
@@ -187399,7 +187399,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "让智能体在你团队已经交谈的地方阅读和回复。每个引导设置都以传入消息的实时验证结束。"
+            "value" : "让智能体在团队常用的沟通工具中阅读和回复消息。每次引导设置最后都会实时验证一条收到的消息。"
           }
         },
         "zh-Hant" : {
@@ -187599,7 +187599,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许智能体为你控制 macOS 应用 — 点击、输入与读取屏幕内容。读取与导航操作自动执行；编辑及其它有后果的操作将暂停并等待你批准。"
+            "value" : "允许智能体为你操控 macOS 应用——点击、输入和读取屏幕内容。读取和导航自动执行；编辑及其他高风险操作会暂停并等待你批准。"
           }
         },
         "zh-Hant" : {
@@ -192703,7 +192703,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本地编排移交已关闭（设置 → 子智能体）。尝试生成/启动模型与当前对话模型不同的本地智能体或模型将被拒绝 — 仅允许运行远程目标和已加载的模型。"
+            "value" : "“本地协调器交接”已关闭（设置 → 子智能体）。启动与当前对话模型不同的本地智能体或模型将被拒绝——仅允许运行远程目标和当前已加载的模型。"
           }
         },
         "zh-Hant" : {
@@ -209991,7 +209991,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "网络和中继呼叫者在你创建访问密钥之前是受限的。"
+            "value" : "在你创建访问密钥前，网络和中继调用方会受到限制。"
           }
         },
         "zh-Hant" : {
@@ -229672,7 +229672,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在个人数据离开你的 Mac 之前将其找出的本地模型"
+            "value" : "在个人数据离开你的 Mac 前识别它们的本地模型"
           }
         },
         "zh-Hant" : {
@@ -230436,7 +230436,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一个或多个检查无法被证明；复制报告以供支持或 CI 证明。"
+            "value" : "一项或多项检查未能验证；请复制报告用于技术支持或 CI 验证。"
           }
         },
         "zh-Hant" : {
@@ -236768,7 +236768,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可选：一张要动起来的图像。绑定前一个媒体步骤的图像，或运行输入中的文件。"
+            "value" : "可选：一张用于生成视频的图像。绑定前一个媒体步骤的图像，或运行输入中的文件。"
           }
         },
         "zh-Hant" : {
@@ -238478,7 +238478,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 无法从钥匙串读取同步密钥，因此保留了你的对话原样。请解锁或恢复钥匙串，然后重试。"
+            "value" : "Osaurus 无法从钥匙串读取同步密钥，因此未改动你的对话。请解锁或恢复钥匙串后重试。"
           }
         },
         "zh-Hant" : {
@@ -247139,7 +247139,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前仅做持久化；缓存协调器尚未消费这些设置。将在后续版本提供。"
+            "value" : "目前仅保存这些设置；缓存协调器尚未读取，将在后续版本中支持。"
           }
         },
         "zh-Hant" : {
@@ -253101,7 +253101,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在不实际执行的前提下，用当前策略预览一次拟进行的应用操作。"
+            "value" : "不实际执行，按当前策略预览应用操作。"
           }
         },
         "zh-Hant" : {
@@ -265931,7 +265931,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查询 HubSpot 联系人、交易和管道"
+            "value" : "查询 HubSpot 联系人、交易和销售流程"
           }
         },
         "zh-Hant" : {
@@ -275457,7 +275457,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请记住，设置后的第一次轮询仅使游标就绪；保存后请发送一条新消息。"
+            "value" : "注意：设置后的首次轮询只会记录起始位置，保存后请发送一条新消息。"
           }
         },
         "zh-Hant" : {
@@ -283195,7 +283195,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接收消息所需。在你的 Slack 应用中，打开“基本信息” → “应用级令牌”，生成具有 connections:write 范围的令牌，然后粘贴到此处。这为 Socket Mode 提供动力 — 不涉及 webhook。"
+            "value" : "接收消息必需。在 Slack 应用中打开“Basic Information” → “App-Level Tokens”，生成带有 connections:write 权限的令牌并粘贴到此处。Socket Mode 依赖此令牌运行，无需 Webhook。"
           }
         },
         "zh-Hant" : {
@@ -295240,7 +295240,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在这台 Mac 上免费运行。停止会在下一步结束它。"
+            "value" : "在这台 Mac 上免费运行。点击“停止”会在下一步结束。"
           }
         },
         "zh-Hant" : {
@@ -300017,7 +300017,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "已保存。配对码尚未就绪 — 请查看“配对”了解如何解除阻塞。"
+            "value" : "已保存。配对码尚未就绪，请查看“配对”了解还缺少什么。"
           }
         },
         "zh-Hant" : {
@@ -302902,7 +302902,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "专为 AI 智能体打造的搜索 — 最佳回答质量用于语境锚定。"
+            "value" : "专为 AI 智能体打造的搜索——回答质量最佳，适合作为事实依据。"
           }
         },
         "zh-Hant" : {
@@ -309700,7 +309700,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "正由使用你身份的另一台设备提供。"
+            "value" : "由使用你身份的另一台设备提供服务。"
           }
         },
         "zh-Hant" : {
@@ -339265,7 +339265,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此频道上的智能体决定已验证的信封运行什么。此处的本地智能体还会使配对码端到端加密，并且通过 Relay，它就是远程 n8n 所到达的对象。"
+            "value" : "此频道上的智能体决定已验证请求执行的内容。此处的本地智能体还会为配对码启用端到端加密；使用中继时，远程 n8n 也会连接到该智能体。"
           }
         },
         "zh-Hant" : {
@@ -339439,7 +339439,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此自动化的工作流已不再安装。请在“自动化”中选择其他工作流。"
+            "value" : "此自动化的工作流已卸载。请在“自动化”中选择其他工作流。"
           }
         },
         "zh-Hant" : {
@@ -340613,7 +340613,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 无法打开你的同步对话，因此保留了它们原样。如果这台 Mac 上运行过更新版本的 Osaurus，请更新 Osaurus；否则请联系 Osaurus 支持。你的其他设备仍保有已同步的内容。"
+            "value" : "Osaurus 无法打开你的同步对话，因此未做改动。如果这台 Mac 上运行过更新版本的 Osaurus，请更新 Osaurus；否则请联系 Osaurus 支持。你的其他设备仍保留已同步的内容。"
           }
         },
         "zh-Hant" : {
@@ -343073,7 +343073,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "记忆数据库未打开。它可能仍在初始化，或者已静默失败——请尝试重试。"
+            "value" : "记忆数据库未打开。可能仍在初始化，或已静默失败——请点击“重试”。"
           }
         },
         "zh-Hant" : {
@@ -344391,7 +344391,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "预览应用命中了强制确认护栏。"
+            "value" : "预览应用触发了强制确认规则。"
           }
         },
         "zh-Hant" : {
@@ -345172,7 +345172,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "回复保留在 Osaurus 中，因为此自动化的“自动回复”已关闭。在自动化的“回复”步骤中开启它即可回发回复。"
+            "value" : "由于此自动化的“自动回复”已关闭，回复保留在 Osaurus 中。在自动化的“回复”步骤中开启即可发回。"
           }
         },
         "zh-Hant" : {
@@ -345206,7 +345206,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "由于发送已暂停，回复留在了 Osaurus 中。在“频道”中开启“允许智能体发送消息”即可将回复发回。"
+            "value" : "由于发送已暂停，回复保留在 Osaurus 中。在“频道”中开启“允许智能体发送消息”即可发回。"
           }
         },
         "zh-Hant" : {
@@ -350561,7 +350561,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此包声明了 DFlash/推测解码元数据，但本地生成尚无目标/草稿接受契约或基准证明。请在原生运行时支持落地后再使用。"
+            "value" : "此模型包声明了 DFlash / 推测解码元数据，但本地生成尚未支持主模型与草稿模型的校验机制，也暂无基准验证。请等待原生运行时支持后再使用。"
           }
         },
         "zh-Hant" : {
@@ -351019,7 +351019,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此聊天运行在远程智能体自带的模型上——该模型由智能体的所有者选定，在此处不可更改。"
+            "value" : "此聊天使用远程智能体自带的模型，由智能体所有者选定，无法在此更改。"
           }
         },
         "zh-Hant" : {
@@ -355523,7 +355523,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此模板共享给了你不是成员的工作区。"
+            "value" : "此模板共享在你尚未加入的工作区中。"
           }
         },
         "zh-Hant" : {
@@ -356322,7 +356322,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此工作流已不再安装。"
+            "value" : "此工作流已卸载。"
           }
         },
         "zh-Hant" : {
@@ -356369,7 +356369,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此工作流共享给了你不是成员的工作区。"
+            "value" : "此工作流共享在你尚未加入的工作区中。"
           }
         },
         "zh-Hant" : {
@@ -356731,7 +356731,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此工作区已暂停。其方案恢复后，共享的工作流会回来。"
+            "value" : "此工作区已暂停。方案重新启用后，共享的工作流会恢复可用。"
           }
         },
         "zh-Hant" : {
@@ -371208,7 +371208,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用“测试”来启动 initialize/listTools，并记录健康快照。"
+            "value" : "点击“测试”运行 initialize/listTools 并记录状态快照。"
           }
         },
         "zh-Hant" : {
@@ -371242,7 +371242,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用“测试”运行 HTTP/SSE initialize/listTools 并记录健康快照。"
+            "value" : "点击“测试”通过 HTTP/SSE 运行 initialize/listTools 并记录状态快照。"
           }
         },
         "zh-Hant" : {
@@ -375430,7 +375430,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "语音检测：正在聆听 — 点击禁用"
+            "value" : "语音检测：正在监听——点击禁用"
           }
         },
         "zh-Hant" : {
@@ -381877,7 +381877,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "版本 %lld 更改了什么"
+            "value" : "版本 %lld 的变更内容"
           }
         },
         "zh-Hant" : {
@@ -383400,7 +383400,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当主聊天模型本身是本地模型时，卸载它以运行辅助模型，然后重新加载。默认开启，以便本地智能体可以运行本地辅助模型；关闭以保持本地到本地交接禁用并避免双重驻留。（云端协调器不需要此功能。）"
+            "value" : "当主聊天模型为本地模型时，先卸载主模型运行辅助模型，结束后再重新加载。默认开启，让本地智能体可以运行本地辅助模型；关闭则禁用本地模型间的切换，避免同时驻留两个模型。（云端编排器不需要此设置。）"
           }
         },
         "zh-Hant" : {
@@ -383478,7 +383478,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "何时将已加载模型从内存中驱逐，以及在最后一次请求后保温多久。"
+            "value" : "何时从内存中卸载已加载的模型，以及最后一次请求后保持热加载多久。"
           }
         },
         "zh-Hant" : {
@@ -384008,7 +384008,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其运行等待空闲槽位的位置"
+            "value" : "任务等待空闲槽位的位置"
           }
         },
         "zh-Hant" : {
@@ -385916,7 +385916,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "工作了 %@"
+            "value" : "耗时 %@"
           }
         },
         "zh-Hant" : {
@@ -389061,7 +389061,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "xAI OAuth 令牌存在，并在模型发现之前进行刷新。"
+            "value" : "已有 xAI OAuth 令牌，将在获取模型列表前刷新。"
           }
         },
         "zh-Hant" : {
