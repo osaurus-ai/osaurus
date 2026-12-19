@@ -354,6 +354,12 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
 
         feed.emitPhase(target.workingPhase, detail: nil)
         let wallClockSeconds = target.timeBudget?.seconds(model: resolved.name) ?? target.wallClockSeconds
+        let (agentGenerationSettings, agentMaxTokens) = await MainActor.run {
+            (
+                AgentManager.shared.effectiveGenerationSettings(for: target.agentId),
+                AgentManager.shared.effectiveMaxTokens(for: target.agentId)
+            )
+        }
         let result = try await AgentSubagentRunner.run(
             modelName: resolved.name,
             seedMessages: seedMessages,
@@ -363,9 +369,8 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
             deadline: Date().addingTimeInterval(wallClockSeconds),
             sessionId: "handoff-\(target.capability.id)-\(UUID().uuidString)",
             temperature: resolvedTemperature,
-            generationSettings: await MainActor.run {
-                AgentManager.shared.effectiveGenerationSettings(for: target.agentId)
-            },
+            agentMaxTokens: agentMaxTokens,
+            generationSettings: agentGenerationSettings,
             enableThinking: scope.enableThinking(forDelegatedModel: resolved.name),
             reasoningEffort: scope.reasoningEffort(forDelegatedModel: resolved.name),
             speculativeDecoding: scope.speculativeDecoding(forDelegatedModel: resolved.name),

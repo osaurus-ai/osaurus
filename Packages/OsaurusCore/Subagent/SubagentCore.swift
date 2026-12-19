@@ -115,35 +115,34 @@ public struct SubagentScope: Sendable, Equatable {
     /// reconstructed-step contract); any other child resolves its own
     /// persisted per-model options + bundle default through ChatEngine's
     /// agent-options path, exactly like the visible picker.
+    private static func matchesModel(_ lhs: String, _ rhs: String) -> Bool {
+        if lhs.caseInsensitiveCompare(rhs) == .orderedSame { return true }
+        let lTail = lhs.split(separator: "/").last.map(String.init) ?? lhs
+        let rTail = rhs.split(separator: "/").last.map(String.init) ?? rhs
+        return lTail.caseInsensitiveCompare(rTail) == .orderedSame
+    }
+
     public func enableThinking(forDelegatedModel model: String?) -> Bool? {
-        guard let parent = parentModelName, let model,
-            model.caseInsensitiveCompare(parent) == .orderedSame
-        else { return nil }
+        guard let parent = parentModelName, let model, Self.matchesModel(model, parent) else { return nil }
         return enableThinking
     }
 
     /// The same model scope applies to effort Off/Low/etc. A different child
     /// must use its own choices, not the parent's possibly unsupported levels.
     public func reasoningEffort(forDelegatedModel model: String?) -> String? {
-        guard let parent = parentModelName, let model,
-            model.caseInsensitiveCompare(parent) == .orderedSame
-        else { return nil }
+        guard let parent = parentModelName, let model, Self.matchesModel(model, parent) else { return nil }
         return reasoningEffort
     }
 
     /// Same-model speculative-decoding preference (adaptive MTP/DFlash/DSpark/DFly2 on/off).
     public func speculativeDecoding(forDelegatedModel model: String?) -> Bool? {
-        guard let parent = parentModelName, let model,
-            model.caseInsensitiveCompare(parent) == .orderedSame
-        else { return nil }
+        guard let parent = parentModelName, let model, Self.matchesModel(model, parent) else { return nil }
         return speculativeDecoding
     }
 
     /// Same-model keep-cache-in-RAM preference.
     public func keepCacheInRAM(forDelegatedModel model: String?) -> Bool? {
-        guard let parent = parentModelName, let model,
-            model.caseInsensitiveCompare(parent) == .orderedSame
-        else { return nil }
+        guard let parent = parentModelName, let model, Self.matchesModel(model, parent) else { return nil }
         return keepCacheInRAM
     }
 }

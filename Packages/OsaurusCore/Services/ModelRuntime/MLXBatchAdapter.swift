@@ -1493,8 +1493,17 @@ struct MLXBatchAdapter {
                     context.removeValue(forKey: "reasoning_effort")
                 }
             } else if level == "none" {
-                context["enable_thinking"] = false
-                context.removeValue(forKey: "reasoning_effort")
+                if let floorLevel = kwargs["low"] ?? levels.first.flatMap({ kwargs[$0] }),
+                    kwargs["none"] == nil
+                {
+                    // Non-disabling effort ladder (e.g. Muse Glimmer 1.5): map off/disable to the
+                    // lowest declared level instead of injecting `enable_thinking: false`.
+                    for (key, value) in floorLevel { context[key] = value.sendable }
+                    context.removeValue(forKey: "enable_thinking")
+                } else {
+                    context["enable_thinking"] = false
+                    context.removeValue(forKey: "reasoning_effort")
+                }
             }
             return context
         }
@@ -1580,20 +1589,27 @@ struct MLXBatchAdapter {
         // no way to disable reasoning on this family; omitting it would silently
         // restore `high`, i.e. the opposite of what the user asked for.
         if ModelFamilyNames.isMuseGlimmerFamily(modelName) {
-            let strength: String
+            guard disableThinking != nil || normalizedReasoningEffort != nil else {
+                // Leave unset so Muse Glimmer 1.0 uses its native `high` default and
+                // Muse Glimmer 1.5 uses its native `xhigh` default from the bundle template.
+                return context
+            }
+            let level: String
             if disableThinking == true {
-                strength = "low"
+                level = "low"
             } else {
                 switch normalizedReasoningEffort?.lowercased() {
-                case "none", "off", "minimal", "no_think", "low": strength = "low"
-                case "medium": strength = "medium"
-                case "xhigh", "max", "highest": strength = "xhigh"
-                case "high": strength = "high"
-                case .some(let other) where !other.isEmpty: strength = other
-                default: strength = "high"
+                case "none", "off", "minimal", "no_think", "low": level = "low"
+                case "medium": level = "medium"
+                case "xhigh", "max", "highest": level = "xhigh"
+                case "high": level = "high"
+                case .some(let other) where !other.isEmpty: level = other
+                default: level = "high"
                 }
             }
-            context["reasoning_strength"] = strength
+            context["reasoning_strength"] = level
+            context["reasoning_effort"] = level
+            context.removeValue(forKey: "enable_thinking")
             return context
         }
 
