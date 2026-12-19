@@ -66,6 +66,30 @@ opens it. Files edited in another app reload when Osaurus regains focus.
 **Import Theme…** and **Export…** read and write the same format; an imported
 theme whose id is already taken gets a new one.
 
+## Store
+
+**Publish…** in a theme card's ⋯ menu puts the theme on store.osaurus.ai.
+The theme travels as a signed `osaurus.template` with `kind: "theme"` and the
+theme file above under `theme`, at format version 8 so older Osaurus builds
+refuse it instead of misreading it. Signing needs an Osaurus ID, and your
+handle is written into the theme's `author`. Built-in themes can't be
+published; duplicate one first.
+
+- **Who can see it**: Public (reviewed by the Osaurus team before it's
+  listed), Unlisted or Password. Themes can't be shared to a workspace.
+- **Listing Details**: the Name, Description and Topics on its store page.
+- **Screenshots**: optional images beside the color preview the store draws
+  from the theme's preferences.
+- Versions follow edits: publishing an unchanged theme updates its listing,
+  and editing it offers **Publish Version N…**. **Take Down…** removes it.
+
+**Browse Themes in Store** in the header's ⋯ menu opens
+store.osaurus.ai/themes. A theme's Install button there opens **Install
+Theme**, which shows the theme's colors and names any fonts this Mac lacks.
+**Preview in Osaurus** tries it across the app before installing,
+**Replace "name"** updates a copy you already have (otherwise it installs as a
+new theme), and **Use It Now** switches to it.
+
 ```json
 {
   "appearance": "both",

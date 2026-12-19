@@ -54,6 +54,9 @@ public enum TemplateExportSanitizer {
                 return n
             }
             copy.payload = .workflow(def)
+        case .theme:
+            // Names, enums and colors only: nothing machine-local to strip.
+            break
         }
         copy.serverHints = copy.serverHints.map(sanitized)
         copy.bundled = copy.bundled.map(sanitized)

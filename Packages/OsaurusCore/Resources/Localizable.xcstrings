@@ -405471,6 +405471,75 @@
     },
     "Themes…" : {
 
+    },
+    "Anyone can find it, preview its colors, and install it. Themes hold colors, type and layout choices only." : {
+      "comment" : "Publish sheet: what the Public visibility means for a theme."
+    },
+    "Anyone with the link can preview its colors and install it. Themes hold colors, type and layout choices only." : {
+      "comment" : "Publish sheet: what the Unlisted visibility means for a theme."
+    },
+    "Browse Themes in Store" : {
+      "comment" : "Themes page overflow menu item that opens the store's themes page."
+    },
+    "Bundled themes can't be published. Duplicate it to make your own, then publish that." : {
+      "comment" : "Error when publishing a built-in theme."
+    },
+    "Check they show nothing private. You can remove them any time." : {
+      "comment" : "Listing editor: note under the theme screenshot sharing confirmation."
+    },
+    "Choose screenshots of Osaurus in this theme" : {
+      "comment" : "Open panel message for picking theme screenshots."
+    },
+    "Includes %lld expert color and type overrides." : {
+      "comment" : "Theme install review: count of expert token overrides."
+    },
+    "Installed \"%@\"" : {
+      "comment" : "Toast after installing a theme from the store; the theme's name."
+    },
+    "Its screenshots are on its page. Change them from its dashboard." : {
+      "comment" : "Share sheet note for a published theme's screenshots."
+    },
+    "Off adds it as a separate theme and leaves yours as it is." : {
+      "comment" : "Theme install review: explains turning off Replace."
+    },
+    "Paints every window with it until you install or cancel." : {
+      "comment" : "Theme install review: explains Preview in Osaurus."
+    },
+    "Preview in Osaurus" : {
+      "comment" : "Theme install review toggle that applies the theme while reviewing."
+    },
+    "Replace \"%@\"" : {
+      "comment" : "Theme install review toggle; the installed theme's name."
+    },
+    "Screenshots" : {
+      "comment" : "Listing editor section title for a theme's screenshots."
+    },
+    "Screenshots of Osaurus in this theme, shown beside its color preview. Up to %lld." : {
+      "comment" : "Listing editor: help for theme screenshots; the most images allowed."
+    },
+    "Share screenshots publicly?" : {
+      "comment" : "Listing editor confirmation title before uploading theme screenshots."
+    },
+    "Shown on its page instead of the theme's own name. New versions keep it; the theme people install doesn't change." : {
+      "comment" : "Listing editor: help for a theme's store display name."
+    },
+    "Take Down Theme" : {
+      "comment" : "Menu item that removes a published theme from the store."
+    },
+    "The screenshots you picked leave this Mac, without their location or camera details." : {
+      "comment" : "Listing editor confirmation body before uploading theme screenshots."
+    },
+    "The template's theme is invalid:" : {
+      "comment" : "Import error header followed by the theme's issues."
+    },
+    "The theme could not be read." : {
+      "comment" : "Import error when a template's theme can't be decoded."
+    },
+    "Use It Now" : {
+      "comment" : "Theme install review toggle that switches to the theme after installing."
+    },
+    "Uses %@, which this Mac doesn't have. The system font is used instead." : {
+      "comment" : "Theme install review: fonts the theme names that aren't installed."
     }
   },
   "version" : "1.1"

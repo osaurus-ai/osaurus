@@ -475,10 +475,68 @@ public enum SettingsSearchIndex {
             title: "Themes",
             keywords: [
                 "new theme", "import theme", "export theme", "export active theme", "duplicate theme",
-                "delete theme", "theme file", "show themes folder", "classic themes",
+                "delete theme", "theme file", "show themes folder", "classic themes", "browse themes in store",
+                "theme store", "store themes", "download theme", "install theme", "get more themes",
+                "preview in osaurus", "use it now",
             ],
             subTab: GeneralSubPage.themes.rawValue,
-            disambiguation: "The theme library: built-in themes and your own. Pick, create, import or export."
+            disambiguation:
+                "The theme library: built-in themes and your own. Pick, create, import, export or publish. "
+                + "Browse Themes in Store (header ⋯ menu) opens store.osaurus.ai/themes; a theme's Install button there "
+                + "opens Install Theme here, with Preview in Osaurus, Replace and Use It Now."
+        ),
+        .init(
+            id: "themes.publish",
+            tab: .settings,
+            section: "Themes",
+            title: "Publish Theme",
+            keywords: [
+                "publish theme", "share theme", "share theme online", "theme page", "theme link", "live badge",
+                "copy link", "open page", "publish version", "take down theme", "manage published", "store review",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "Publish… is in your theme card's ⋯ menu (built-in themes can't be published; Duplicate one first). "
+                + "Needs an Osaurus ID, which signs the theme. Public themes are reviewed before the store lists them. "
+                + "Afterward the card shows a Live badge, and Manage Published…, Copy Link, Open Page, "
+                + "Publish Version N… (after you edit it) and Take Down… are in its ⋯ menu."
+        ),
+        .init(
+            id: "themes.share",
+            tab: .settings,
+            section: "Themes",
+            title: "Share Theme",
+            keywords: ["share theme", "theme share sheet", "send theme", "theme screenshots"],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "The sheet behind a theme's Publish… and Manage Published…. To send a file instead, use Export… in the "
+                + "card's ⋯ menu."
+        ),
+        .init(
+            id: "themes.visibility",
+            tab: .settings,
+            section: "Themes",
+            title: "Who can see it",
+            keywords: ["theme visibility", "public theme", "unlisted theme", "password theme", "private theme"],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "Chosen when publishing a theme and changeable in its published dashboard: Public (reviewed first), "
+                + "Unlisted (link only) or Password. Themes can't be shared to a workspace."
+        ),
+        .init(
+            id: "themes.listingDetails",
+            tab: .settings,
+            section: "Themes",
+            title: "Listing Details",
+            keywords: [
+                "theme listing", "theme description", "theme store name", "screenshots", "add screenshots",
+                "theme screenshots", "theme topics",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "In a theme's publish step and published dashboard: the Name, Description and Topics its store page "
+                + "shows, plus Screenshots (Add Screenshots…) shown beside the color preview the store draws from the "
+                + "theme itself."
         ),
         .init(
             id: "settings.general.themes.accent",

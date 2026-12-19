@@ -204,6 +204,9 @@ enum PublishReviewRouter {
         case .agent:
             AppDelegate.shared?.showManagementWindow(initialTab: .agents)
             ManagementStateManager.shared.pendingTemplateShare = templateID
+        case .theme:
+            ThemeManager.shared.showThemesPage()
+            ManagementStateManager.shared.pendingThemeShare = templateID
         }
     }
 
@@ -226,6 +229,9 @@ enum PublishReviewRouter {
         if let name = record.listingName, !name.isEmpty { return name }
         if record.kind == .workflow, let installed = InstalledWorkflowStore.shared.workflow(templateID: record.templateID) {
             return installed.name
+        }
+        if record.kind == .theme, let theme = ThemeLibraryStore.shared.themes.first(where: { $0.id == record.templateID }) {
+            return theme.name
         }
         if let template = TemplateStore.shared.allTemplates(kind: record.kind).first(where: { $0.id == record.templateID }) {
             return template.name

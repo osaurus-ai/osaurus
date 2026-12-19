@@ -473,7 +473,7 @@ struct WidgetFormatTests {
     }
 
     @Test func widgetsNeedFormatSeven() throws {
-        #expect(Template.currentFormatVersion == 7)
+        #expect(Template.currentFormatVersion >= 7)
         #expect(try WidgetFixtures.definition("stat-unpaid-invoices").requiredFormatVersion == 7)
         #expect(WorkflowDefinition().requiredFormatVersion < 7)
     }

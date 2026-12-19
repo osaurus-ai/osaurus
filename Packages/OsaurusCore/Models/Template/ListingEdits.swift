@@ -141,6 +141,8 @@ public struct ListingExampleDraft: Identifiable, Equatable, Sendable {
         case chat(UUID)
         /// An example already on the listing.
         case published(String)
+        /// Screenshots of a theme, picked from files.
+        case screenshots(UUID)
     }
 
     public struct ImageDraft: Identifiable, Equatable, Sendable {

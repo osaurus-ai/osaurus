@@ -137,7 +137,23 @@ struct PublishReviewPanel: View {
             .settingsChrome(.card)
             if state.phase == .changesRequested { changesRequested }
         }
-        .settingsLandingAnchor(record.kind == .agent ? "agents.templates.review" : "workflows.review")
+        .settingsLandingAnchor(Self.reviewAnchor(record.kind))
+    }
+
+    static func reviewAnchor(_ kind: TemplateKind) -> String {
+        switch kind {
+        case .agent: "agents.templates.review"
+        case .workflow: "workflows.review"
+        case .theme: "themes.publish"
+        }
+    }
+
+    static func revisionHint(_ kind: TemplateKind) -> String {
+        switch kind {
+        case .agent: "Change the agent, save it as a template with the same name, then resubmit it here."
+        case .workflow: "Fix it, save a new version, then resubmit it here."
+        case .theme: "Edit the theme, then resubmit it here."
+        }
     }
 
     private var headlineTint: Color {
@@ -167,9 +183,7 @@ struct PublishReviewPanel: View {
             title: "What the Osaurus team asked for",
             message: localAhead != nil
                 ? "A newer version is on this Mac. Resubmit it when it addresses the note."
-                : record.kind == .agent
-                    ? "Change the agent, save it as a template with the same name, then resubmit it here."
-                    : "Fix it, save a new version, then resubmit it here.",
+                : Self.revisionHint(record.kind),
             tone: .warning,
             quote: state.review?.note ?? L("No note was left for version \(version).")
         ) {
