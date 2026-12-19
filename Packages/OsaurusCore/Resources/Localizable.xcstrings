@@ -51435,6 +51435,12 @@
             "value" : "1 transaction"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1件のトランザクション"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -57558,6 +57564,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Account Status"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アカウントの状態"
           }
         },
         "ko" : {
@@ -83655,6 +83667,12 @@
             "value" : "Balance"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "残高"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -84985,6 +85003,12 @@
             "value" : "Abrechnung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請求"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -85017,6 +85041,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Billing Ledger"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請求台帳"
           }
         },
         "ko" : {
@@ -85981,6 +86011,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Body SHA-256"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "本文 SHA-256"
           }
         },
         "ko" : {
@@ -89603,6 +89639,12 @@
             "value" : "Bytes"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バイト数"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -89861,6 +89903,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Gecachte Eingabe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キャッシュされた入力"
           }
         },
         "ko" : {
@@ -119764,6 +119812,12 @@
             "value" : "Credits Activity"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "クレジット履歴"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -149572,6 +149626,12 @@
             "value" : "Router-Supportpaket exportieren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Routerサポートバンドルをエクスポート"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -149645,6 +149705,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Export support"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サポート情報をエクスポート"
           }
         },
         "ko" : {
@@ -171063,6 +171129,12 @@
             "value" : "Identität erforderlich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus Identity の設定が必要"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -187593,6 +187665,12 @@
             "value" : "Ledger cost"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "台帳コスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -193677,6 +193755,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Local rows"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ローカル行"
           }
         },
         "ko" : {
@@ -202945,6 +203029,12 @@
             "value" : "Metadata only"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メタデータのみ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -210857,6 +210947,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Net credits"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正味クレジット"
           }
         },
         "ko" : {
@@ -221288,6 +221384,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "No reply"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返信なし"
           }
         },
         "ko" : {
@@ -241496,6 +241598,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Osaurus Router ist aus."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus Router はオフです。"
           }
         },
         "ko" : {
@@ -272756,6 +272864,12 @@
             "value" : "Reasoning only"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推論のみ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -280879,6 +280993,12 @@
             "value" : "Ausgegeben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "レンダリング済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -284365,6 +284485,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Requests"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リクエスト"
           }
         },
         "ko" : {
@@ -292731,6 +292857,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Router aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Routerオフ"
           }
         },
         "ko" : {
@@ -303531,6 +303663,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スキーマ"
           }
         },
         "ko" : {
@@ -321131,6 +321269,12 @@
             "value" : "Signature"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "署名"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -321548,6 +321692,12 @@
             "value" : "Signed Request Diagnostics"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "署名付きリクエスト診断"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -321580,6 +321730,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Signed request diagnostics refreshed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "署名付きリクエスト診断を更新しました。"
           }
         },
         "ko" : {
@@ -333561,6 +333717,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Support Export"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サポートエクスポート"
           }
         },
         "ko" : {
@@ -363044,6 +363206,12 @@
             "value" : "Tools only"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツールのみ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -363621,6 +363789,12 @@
             "value" : "Top-ups"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャージ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -363861,6 +364035,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Transaction rows"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "トランザクション行"
           }
         },
         "ko" : {
@@ -372441,6 +372621,12 @@
             "value" : "Usage cost"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用コスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -372473,6 +372659,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Usage rows"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用行"
           }
         },
         "ko" : {
@@ -380660,6 +380852,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wallet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ウォレット"
           }
         },
         "ko" : {
