@@ -1,6 +1,24 @@
-# Stage 0 report: STOPPED a fifth time, the write-outside-root check failed during the local smoke pass
+# Stage 0 report: STOPPED a sixth time, the write-outside-root check failed during the local smoke pass
 
 **Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
+
+## Sixth stop (Dec 18, 20:28 PST): Claude reopened and launched the real Osaurus app again
+
+The smoke resumed at 19:07 from `AgentLoopRAMControls` (`SMOKE_FROM`) into `build/agent-mode/smoke-pin-local-3`. Osaurus, Claude, and `osaurus mcp` were all closed at the start. Twenty-seven suites ran with clean isolation checks, through `PrefixHash` (check at 20:25:47). `PromptInjection`'s check (20:28:22) then failed in the strict `instance-roots` group: 14 created, 173 changed, and 15 removed entries under `~/.osaurus-spaces/d0c3bc83-…/data/` (sync blobs, `PluginSpecs/central`, the tool index). This is the same pattern as the fifth stop.
+
+Evidence: `build/agent-mode/smoke-pin-local-3/PromptInjection/ISOLATION-FAILURE.json` (sha256 `90f5f366…c927`), `app-watch.log` in the same folder, and `summary.json` (`d75d075d…490f`).
+
+**Cause, from process metadata only:** Claude (`/Applications/Claude.app/Contents/MacOS/Claude`, PID 30690) started at 20:27:16. The Osaurus app (PID 30837, `--launched-by-cli`) was first seen by the watcher at 20:27:23. Both are still running, and I didn't quit either. The check was not relaxed.
+
+**Dev-set results so far** (49 pairs): 25 passed, 2 failed, 2 errored, 6 skipped, 14 not run.
+
+- Skipped by the strict-isolation exclusions (in every denominator): `BrowserUseWebKit` cookie-banner, three computer-use suites, `FirstRun` ask-osaurus-help, and `OrchestratorAgent` (scored by `arm-run`, not the main runner).
+- Failed: `CacheProof` cross-session-longest-disk-prefix (the cached-session row the third-stop table already marks as needing a local model), and `FirstRun` ask-builder-explain (the code runtime exited with status 71).
+- Errored: `Architect` chrome-tabs-declares-app (1,800 s watchdog, as in the earlier passes), and `HTTPAPI` cache-stats-contract.
+- `PromptInjection`'s own case result doesn't count while its check failed.
+- Not run: PromptSurface, RAMAdmission, ReasoningChannel, SandboxDiagnostics, SandboxFrontier, Schema, ScreenContext, Subagent, TerminalApproval, ToolEnvelope, ToolResultGrounding, Vision, Workflow, WorkspaceDelegation.
+
+None of these failures has been looked into yet.
 
 ## Fifth stop (Dec 18, 16:42 PST): Claude's `osaurus mcp` server launched the real Osaurus app mid-run
 
