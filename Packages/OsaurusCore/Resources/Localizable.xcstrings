@@ -63304,6 +63304,12 @@
             "value" : "Agent-Adresse"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントアドレス"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -64798,6 +64804,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Besitzer des Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントの所有者"
           }
         },
         "ko" : {
@@ -71362,6 +71374,12 @@
             "value" : "Ein Agent braucht deine Eingabe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントがあなたの入力を待っています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75538,6 +75556,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Genehmigung für einen freigegebenen Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有エージェントの承認"
           }
         },
         "ko" : {
@@ -93909,6 +93933,12 @@
             "value" : "Kanal-Absender"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャンネルの送信者"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -105506,6 +105536,12 @@
             "value" : "Computer-Use-Bestätigung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンピュータ操作の確認"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -106168,6 +106204,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konfigurationsänderung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定変更"
           }
         },
         "ko" : {
@@ -164555,6 +164597,12 @@
             "value" : "Gast"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ゲスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -165373,6 +165421,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Handle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ハンドル"
           }
         },
         "ko" : {
@@ -175679,6 +175733,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eingehende Nachricht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信メッセージ"
           }
         },
         "ko" : {
@@ -199497,6 +199557,12 @@
             "value" : "MCP-Formular"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP フォーム"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -212658,6 +212724,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neue Nachricht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいメッセージ"
           }
         },
         "ko" : {
@@ -243683,6 +243755,12 @@
             "value" : "Besitzer (anderes Gerät)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "所有者（別のデバイス）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -256096,6 +256174,12 @@
             "value" : "Datenschutzprüfung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プライバシーレビュー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -267934,6 +268018,12 @@
             "value" : "Frage von einem Agenten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントからの質問"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -277753,6 +277843,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entfernter Agent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートエージェント"
           }
         },
         "ko" : {
@@ -307334,6 +307430,12 @@
             "value" : "Geheimnis-Anfrage"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレットのリクエスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -315357,6 +315459,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gespräch mit freigegebenem Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有エージェントの会話"
           }
         },
         "ko" : {
@@ -324857,6 +324965,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jemand verwendet deinen freigegebenen Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "誰かがあなたの共有エージェントを使用しています"
           }
         },
         "ko" : {
@@ -356969,6 +357083,12 @@
             "value" : "Diese Anfrage ist beendet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このリクエストは終了しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362270,6 +362390,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tool-Genehmigung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツールの承認"
           }
         },
         "ko" : {
@@ -370347,6 +370473,12 @@
             "value" : "nicht verifiziert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未検証"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -374708,6 +374840,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Benutzername"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ユーザー名"
           }
         },
         "ko" : {
@@ -388720,6 +388858,12 @@
             "value" : "Workflow-Formular"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフローフォーム"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390269,6 +390413,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Workspace-Teammitglied"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークスペースのチームメンバー"
           }
         },
         "ko" : {
