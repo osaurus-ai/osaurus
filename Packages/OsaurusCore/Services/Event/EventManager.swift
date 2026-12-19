@@ -668,6 +668,11 @@ public final class EventManager {
     /// the run settles later (see `submitAndWait`).
     @discardableResult
     func submit(_ occurrence: EventOccurrence) -> EventFireResult {
+        #if DEBUG
+            if occurrence.trigger == .source, WorkflowSeedLibrary.holdsAutomations {
+                return EventFireResult(runId: UUID(), status: .suppressed, reason: "held_for_seeded_library")
+            }
+        #endif
         guard let event = event(for: occurrence.eventId) else {
             return EventFireResult(runId: UUID(), status: .suppressed, reason: "event_not_found")
         }
