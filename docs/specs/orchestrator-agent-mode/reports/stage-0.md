@@ -14,6 +14,8 @@ Evidence: `build/agent-mode/long-21be/replay/ISOLATION-FAILURE.json` (sha256 `65
 
 **What is known, from metadata only.** `.DS_Store` is the Finder's per-folder view file. Finder (PID 724) writes it when a window on that folder changes its view state. The eval runs under the sandbox, which denies every write outside the run root and every Apple event. `signal-replay` only renders prompts and runs probes; it executes no tools and opens no folders. The likely cause is a Finder window on the instance's `artifacts` folder, but I can't prove which process wrote the file. The check was not relaxed.
 
+The user wasn't sure whether a Finder window was open on that folder. They chose to run the baselines next (`lane.sh baselines local`, then `lane.sh dev cloud`) and rerun the replay afterwards.
+
 ## Local smoke on the pin: complete, every isolation check passed (Dec 18, 20:43 PST)
 
 `build/agent-mode/smoke-pin-local-3` (`summary.json` sha256 `5f8beb39…f587`) holds one case per (suite, domain), 49 pairs across 48 suites, with `OsaurusAI/Qwen3.8-27B-JANGH2` and the evals binary at 383e25690. It was assembled from three passes over the same deterministic selection, with the two failed suites rerun after the fifth and sixth stops. All 48 per-suite isolation checks passed.
