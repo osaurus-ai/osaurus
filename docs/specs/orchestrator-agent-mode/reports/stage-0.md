@@ -6,7 +6,9 @@
 
 After the fourth stop the user chose to rerun the local smoke with one isolated process per suite, and to delete the four lock files. Before the rerun, `test-isolation.sh` passed all five checks on source 7b90c3fc9 (`build/agent-mode/isolation-test-383e.log`). The smoke (`build/agent-mode/smoke-pin-local-3`, `OsaurusAI/Qwen3.8-27B-JANGH2`, evals binary built at 383e25690) started at 15:56. The first six suites passed with clean isolation checks. The seventh, `AgentLoopRAMControls`, ran from about 16:38 to 16:42, and its check failed in the strict `instance-roots` group: 70 created, 173 changed, and 4 removed entries, all under the real instance `~/.osaurus-spaces/d0c3bc83-…/data/` (runtime configuration, sync blobs, the tool index, `PluginSpecs/central`, `last-exit.json`). The wrapper exited 90 and the smoke stopped.
 
-Evidence: `build/agent-mode/smoke-pin-local-3/AgentLoopRAMControls/ISOLATION-FAILURE.json` (sha256 `b564c4df…b0ba`), `app-watch.log` in the same folder, and `summary.json` (`99a79457…8775`).
+Evidence, moved aside for the resumed pass: `build/agent-mode/smoke-pin-local-3/superseded-fifth-stop/AgentLoopRAMControls/ISOLATION-FAILURE.json` (sha256 `b564c4df…b0ba`), `app-watch.log` in the same folder, and `superseded-fifth-stop/summary.json` (`99a79457…8775`).
+
+The user will quit Osaurus and Claude for the local runs and chose to resume the smoke from `AgentLoopRAMControls` (`SMOKE_FROM`), keeping the six clean suites. The case selection is deterministic; a fresh selection matched the stored one byte for byte.
 
 **Cause: the real Osaurus app was launched during the run, by the user's Claude desktop app.** I checked process metadata only. I didn't read the instance's data or the app's logs.
 

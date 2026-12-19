@@ -15,6 +15,9 @@
 # watchdog); when it runs out the eval process is killed and the wrapper still
 # takes its after-snapshot. OUT_DIR/summary.json collects each chosen case's
 # outcome and every isolation check.
+#
+# SMOKE_FROM=<suite> resumes into an existing OUT_DIR: suites before it keep
+# their results, and that suite's earlier results must be moved out first.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -75,8 +78,20 @@ case "${lane}" in
   *) echo "smoke: unknown lane ${lane}" >&2; exit 2 ;;
 esac
 
+resume_from="${SMOKE_FROM:-}"
+if [[ -n "${resume_from}" ]]; then
+  found=0
+  for suite in "${suites[@]}"; do [[ "${suite}" == "${resume_from}" ]] && found=1; done
+  [[ "${found}" == "1" ]] || { echo "smoke: SMOKE_FROM ${resume_from} is not a selected suite" >&2; exit 2; }
+  [[ ! -e "${out}/${resume_from}" ]] || { echo "smoke: move ${out}/${resume_from} aside before resuming" >&2; exit 2; }
+fi
+
 status=0
 for suite in "${suites[@]}"; do
+  if [[ -n "${resume_from}" ]]; then
+    [[ "${suite}" == "${resume_from}" ]] || { echo "smoke: ${suite} kept from the earlier pass"; continue; }
+    resume_from=""
+  fi
   set +e
   run_with_budget "${per_suite_timeout}" "${out}/${suite}.log" \
     "${SCRIPT_DIR}/run-isolated.sh" ${wrapper_flags[@]+"${wrapper_flags[@]}"} --out "${out}/${suite}" -- \
