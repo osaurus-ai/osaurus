@@ -50915,6 +50915,12 @@
             "value" : "1 stdio provider"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stdio プロバイダ 1件"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -83329,6 +83335,12 @@
             "value" : "Background capture is not allowed."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バックグラウンドでのキャプチャは許可されていません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -91369,6 +91381,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Aufnahmerichtlinie"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キャプチャポリシー"
           }
         },
         "ko" : {
@@ -99779,6 +99797,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wählen Sie Ja oder Nein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「はい」か「いいえ」を選択してください。"
           }
         },
         "ko" : {
@@ -110439,6 +110463,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anfrage des Connectors"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コネクタのリクエスト"
           }
         },
         "ko" : {
@@ -138308,6 +138338,12 @@
             "value" : "Edit the endpoint URL and test again."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エンドポイント URL を編集して、もう一度テストしてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -142861,6 +142897,12 @@
             "value" : "Enter a command before testing."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テストの前にコマンドを入力してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -142927,6 +142969,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geben Sie ein Datum als YYYY-MM-DD ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "日付を YYYY-MM-DD 形式で入力してください。"
           }
         },
         "ko" : {
@@ -143122,6 +143170,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geben Sie eine Zahl ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "数値を入力してください。"
           }
         },
         "ko" : {
@@ -143386,6 +143440,12 @@
             "value" : "Geben Sie eine gültige E-Mail-Adresse ein."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有効なメールアドレスを入力してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -143445,6 +143505,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geben Sie eine ganze Zahl ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "整数を入力してください。"
           }
         },
         "ko" : {
@@ -169301,6 +169367,12 @@
             "value" : "HTTP"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTP"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -169458,6 +169530,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "HTTP MCP probe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTP MCP プローブ"
           }
         },
         "ko" : {
@@ -199529,6 +199607,12 @@
             "value" : "MCP Server Hub-Diagnose"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP Server Hub の診断"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -226388,6 +226472,12 @@
             "value" : "Not run"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -249544,6 +249634,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wählen Sie eine der Optionen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択肢から1つ選んでください。"
           }
         },
         "ko" : {
@@ -303590,6 +303686,12 @@
             "value" : "Bildschirmaufnahme"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画面キャプチャ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -319459,6 +319561,12 @@
             "value" : "Sign in or save a token, then test again."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サインインするかトークンを保存してから、もう一度テストしてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -329166,6 +329274,12 @@
     "Stdio" : {
       "localizations" : {
         "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stdio"
+          }
+        },
+        "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Stdio"
@@ -345156,6 +345270,12 @@
             "value" : "The MCP endpoint URL could not be parsed."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP エンドポイント URL を解析できませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -346347,6 +346467,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The owning plugin is disabled."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "所有元のプラグインが無効になっています。"
           }
         },
         "ko" : {
@@ -349225,6 +349351,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The stdio provider is missing a command."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stdio プロバイダにコマンドが設定されていません。"
           }
         },
         "ko" : {
@@ -353759,6 +353891,12 @@
             "value" : "Dieses Feld ist erforderlich."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この項目は必須です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -357198,6 +357336,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Dienst"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このサービス"
           }
         },
         "ko" : {
@@ -380050,6 +380194,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet auf deine Eingabe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたの入力を待っています"
           }
         },
         "ko" : {
