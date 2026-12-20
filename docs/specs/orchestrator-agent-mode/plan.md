@@ -293,6 +293,17 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
   - Record the soak and failure rows.
   - Every metric's tolerance is provisional and comes from the config file.
 
+## Cloud-first from Dec 20 (owner decision)
+
+Local resources are scarce, so the cloud lane does most of the work: the router-unchanged check (this branch and `main`, 3 trials each), then Stage 1 development and its arm runs. Local confirmation of every gate is **deferred, not waived**. The spec says a cloud pass is necessary but not sufficient, so until the local lane confirms a gate, it reads `PARTIAL`. The signal replay, the local arm baselines, and the local router reference wait for local time. The spend cap is $25, with the notice at $20.
+
+**Cloud signals (spec open decision 8), checked Dec 20.** Three synthetic requests to NEAR AI's `chat/completions` for `Qwen/Qwen3.8-27B`, with `logprobs: true` and `top_logprobs: 5`, all returned per-token log-probabilities.
+
+- With thinking on, the first token is reasoning text.
+- With `chat_template_kwargs.enable_thinking: false` and one tool in the request, the first token was the whole `<tool_call>` marker at log-probability −0.0008, and the rest of the top five were text tokens.
+
+So the next-token class reading is available on the cloud lane, but only as a top-k view. A class outside the top five has no exact value, so it would be `.missing` ("outside top-k"), never a bound or a guess. The choice reading (a normalized distribution over catalog names) needs forced scoring of each candidate, and the chat API doesn't offer that, so it stays `.missing` on the cloud lane. No cloud provider is built yet, and nothing changes until the owner decides whether to add one.
+
 ## Inputs still needed
 
 - Whether the local lane may read downloaded model weights, read-only, through `OSU_MODELS_DIR`. If not, the local lane is blocked.
