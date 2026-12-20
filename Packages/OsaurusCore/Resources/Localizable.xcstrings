@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Hide Wrapped" : {
+      "comment" : "Tooltip and accessibility label for the X beside the Your Wrapped chip on the new-chat greeting; hides the chip and the seasonal snow for this year."
+    },
     "The agent made no progress for %lld minutes, so the run was stopped." : {
       "localizations" : {
         "de" : {
