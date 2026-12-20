@@ -253,7 +253,8 @@ private struct SettingsThemePreviewBody: View {
                         .fill(theme.action.primary.default.background)
                         .frame(width: theme.space.s8, height: theme.space.s8)
                         .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.knockout))
-                        .offset(x: theme.space.s4, y: -theme.space.s2)
+                        .alignmentGuide(.trailing) { $0[.trailing] - theme.space.s4 }
+                        .alignmentGuide(.top) { $0[.top] + theme.space.s2 }
                 }
             CountBadge(3, prominence: .attention)
             StatusChip(L("New"), tone: .accent)
