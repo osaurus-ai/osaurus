@@ -329,6 +329,7 @@ struct WorkflowsView: View {
                         setupSubject = .update(workflow, to: update)
                     }
                 },
+                menuActions: { workflowMenu($0, onOwnPage: true).actions },
                 actionMenu: { detailMenu($0) }
             )
             .id("workflow-\(id)")

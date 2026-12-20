@@ -880,10 +880,15 @@ struct WorkflowsWindowRenderTests {
             }
             try await renderLooks("41-workflow-page-run-long-form", width: 1200, height: 1100, page)
             SettingsHighlightCoordinator.shared.pending = "workflows.whatItDoes"
-            try await renderLooks("42-workflow-page-how-it-works", width: 1200, height: 1300, page)
+            try await renderLooks("42-workflow-page-steps", width: 1200, height: 1300, page)
             SettingsHighlightCoordinator.shared.pending = "workflows.teammatesCanRun"
-            try await renderLooks("43-workflow-page-settings-1200", width: 1200, height: 1100, page)
-            try await renderLooks("43-workflow-page-settings-860", width: 860, height: 1500, page)
+            try await renderLooks("43-workflow-page-automations-1200", width: 1200, height: 1000, page)
+            try await renderLooks("43-workflow-page-automations-860", width: 860, height: 1300, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.pageSharing"
+            try await renderLooks("44-workflow-page-sharing", width: 1200, height: 900, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.tags"
+            try await renderLooks("45-workflow-page-details-1200", width: 1200, height: 1000, page)
+            try await renderLooks("45-workflow-page-details-860", width: 860, height: 1300, page)
         }
     }
 
@@ -928,14 +933,29 @@ struct WorkflowsWindowRenderTests {
                     name: "Digest \(UUID().uuidString.prefix(6))", isEnabled: false,
                     source: .schedule(ScheduleSourceConfig(frequency: .daily(hour: 9, minute: 0))),
                     action: .workflow(WorkflowEventAction(workflowID: workflow.id))))
+            var published = WorkflowRegistryRecord(
+                templateID: workflow.templateID, registryID: "reg-digest", slug: "github-to-slack-digest", version: 1,
+                contentHash: "sha256:00", url: URL(string: "https://web.test/w/github-to-slack-digest")!,
+                rawURL: URL(string: "https://registry.test/raw")!, deepLink: URL(string: "osaurus://templates-import")!,
+                address: "0xabc", registry: WorkflowRegistryRecordStore.registryKey(WorkflowsRegistryAPIClient.defaultBaseURL),
+                sharedAt: Date().addingTimeInterval(-86_400 * 3))
+            published.registryLatestVersion = 1
+            published.liveVersion = 1
+            published.installCount = 214
+            published.review = WorkflowsRegistryReview(
+                status: .rejected, version: 1, message: "Add an example run so people can see what it posts.",
+                submittedAt: Date().addingTimeInterval(-86_400 * 2), decidedAt: Date().addingTimeInterval(-86_400))
+            WorkflowRegistryRecordStore.shared.set(published)
             defer {
                 _ = EventManager.shared.delete(id: event.id)
+                WorkflowRegistryRecordStore.shared.remove(templateID: workflow.templateID)
                 SettingsHighlightCoordinator.shared.pending = nil
                 Self.tearDown(nil)
                 window.cleanup()
             }
-            WorkflowRunStore.shared.record(Self.run(workflow, .failed, ago: 3600, took: 60))
-            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 86_400, took: 60))
+            let automation = WorkflowCaller(kind: .event, eventID: event.id, eventName: event.name)
+            WorkflowRunStore.shared.record(Self.run(workflow, .failed, ago: 3600, took: 60, caller: automation))
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 86_400, took: 60, caller: automation))
             let page = {
                 WorkflowDetailPage(
                     windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
@@ -947,6 +967,8 @@ struct WorkflowsWindowRenderTests {
                 try await renderLooks("29-workflow-page-when-it-runs-\(Int(width))", width: width, height: 900, page)
                 SettingsHighlightCoordinator.shared.pending = "workflows.tags"
                 try await renderLooks("30-workflow-page-collection-\(Int(width))", width: width, height: 900, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.pageSharing"
+                try await renderLooks("31-workflow-page-sharing-published-\(Int(width))", width: width, height: 900, page)
             }
         }
     }
