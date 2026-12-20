@@ -1,6 +1,36 @@
-# Stage 0 report: STOPPED an eighth time, the router arm ran real workflows that started WebKit
+# Stage 0 report: PARTIAL, stopped by the user after the cloud arm baselines
 
-**Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
+**Status: PARTIAL.** On Dec 20 the user chose to stop after the cloud arm baselines and have the stage report written. The local arm baselines and a clean signal replay were never completed, so Stage 0 isn't finished. Nothing was pushed, and Stages 1 to 4 weren't started. All scores here are dev-set scores. The sections below run newest first and keep every stop as it was written.
+
+## Where Stage 0 stands
+
+Branch `agent-mode/stage-0` (local only), on `main` e22745cc9, with vmlx-swift 58c9e2303. The last source change is e6a58ee6b.
+
+| Step | State | Proof |
+| --- | --- | --- |
+| Isolation (sandbox, sparse-image run root, write-outside-root check) | Built | `test-isolation.sh` passed all five checks on 7b90c3fc9. Eight stops recorded below, each written up and none relaxed. |
+| 0.1 `OrchestratorMode` flag (router default) and per-case fixture | Built | `OrchestratorModeFixtureTests` |
+| 0.2 Native-all variant | Built | `OrchestratorAgentModeComposeTests` and `RouterUnchangedGoldenTests` (goldens from `main`) pass |
+| 0.3 Signal interface, probe-backed local provider, cloud `.missing` | Built | `ModelSignalsTests` 7 of 7; replay smoke measured every reading |
+| 0.3a Signal replay, both framings, three catalogs | **Not proven** | The full local pass wrote 414 rows, but its isolation check failed (seventh stop), so it doesn't count. It needs a rerun. |
+| 0.4 Turn telemetry | Built | `EvalTurnTelemetryTests` |
+| 0.5 Dev cases (69) and catalogs (10, 50, 300) | Built | Agent-written; no usage logs read |
+| 0.6 Arm runner, scorer, held-out mode, Makefile lanes | Built | `AgentModeArmsTests`; held-out mode tested only on a synthetic temp folder |
+| Smoke pass, local and cloud | Done | Every per-suite isolation check passed on both lanes |
+| Router reference baselines (Orchestrator, AgentLoop, AgentLoopFrontier, 3 trials, local) | Ran, **unscored** | All three isolation checks passed; Orchestrator exited 1. The reports were lost before scoring (see below). |
+| Arm baselines, cloud (3 runs) | Done | 1,242 rows; all three isolation checks passed; summary below |
+| Arm baselines, local | **Not run** | 127 rows were discarded at the eighth stop; the user stopped before a rerun |
+
+**Open items, not investigated:**
+
+- `PromptSurface` baseline-census is missing its `grounding` section. This existed before this branch.
+- The local Architect `chrome-tabs-declares-app` hits the 1,800 s watchdog.
+- `CacheProof` cross-session disk prefix failed on the local lane.
+- The main runner's skip note for `orchestrator_agent` still says the arm runner isn't built.
+
+Four smoke rows fail only because of the sandbox, which the user chose to record rather than exclude: HTTPAPI and Vision (loopback refused with `EPERM`), and FirstRun builder-explain and Workflow code-node (code runtime exit 71).
+
+**Evidence was deleted.** At about 08:26 on Dec 20, after the cloud arms finished at 07:49 and the report commit at 08:06, every git-ignored build output in the repository was removed, including `build/` and `Packages/OsaurusEvals/.build`. It looked like a clean, and it didn't come from this session. All the raw artifacts this report cites under `build/agent-mode/` are gone: smoke summaries, isolation-check files, arm rows and reports, replay rows, and logs. The counts and hashes recorded here are what remain, and they can't be re-verified against files. The evals binary also has to be rebuilt before any further run.
 
 ## Eighth stop (Dec 20, 01:20 PST): the router arm executed `run_workflow`, and Research started WebKit
 
