@@ -292,11 +292,20 @@ struct WorkflowFlowViewer: View {
             SettingsIconButton("minus.magnifyingglass", help: L("Zoom Out (−)"), size: .compact) {
                 zoom(by: 1 / Self.zoomStep, selected: selected)
             }
-            Text(verbatim: "\(Int((effectiveZoom * 100).rounded()))%")
-                .textStyle(.footnote, weight: 500)
-                .foregroundColor(theme.text.secondary)
-                .monospacedDigit()
-                .frame(minWidth: Self.zoomReadoutWidth)
+            Button {
+                zoom(by: 1 / zoom, selected: selected)
+            } label: {
+                Text(verbatim: "\(Int((effectiveZoom * 100).rounded()))%")
+                    .textStyle(.footnote, weight: 500)
+                    .foregroundColor(theme.text.secondary)
+                    .monospacedDigit()
+                    .frame(minWidth: Self.zoomReadoutWidth)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .help(L("Actual Size"))
+            .accessibilityLabel(Text(verbatim: L("Zoom \(Int((effectiveZoom * 100).rounded()))%, Actual Size")))
             SettingsIconButton("plus.magnifyingglass", help: L("Zoom In (+)"), size: .compact) {
                 zoom(by: Self.zoomStep, selected: selected)
             }
@@ -431,6 +440,8 @@ struct WorkflowFlowViewer: View {
         model.given = WorkflowFlowStory.given(def, run: snapshot.run)
         model.gotten = WorkflowFlowStory.gotten(def, run: snapshot.run)
         model.endNote = WorkflowFlowStory.endNote(def, run: snapshot.run)
+        model.numbers = WorkflowFlowStory.numbers(def)
+        model.time = WorkflowFlowStory.timeShare(snapshot.run)
         for node in def.nodes where snapshot.nestedWorkflow(node) != nil {
             model.openable.insert(node.id)
         }

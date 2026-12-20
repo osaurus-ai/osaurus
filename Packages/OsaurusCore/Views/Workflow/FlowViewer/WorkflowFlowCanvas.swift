@@ -40,6 +40,8 @@ struct WorkflowFlowCanvas: View {
         var given: [WorkflowFlowStory.Entry] = []
         var gotten: [WorkflowFlowStory.Entry] = []
         var endNote: String?
+        var numbers: [String: Int] = [:]
+        var time = WorkflowFlowStory.TimeShare()
     }
 
     static let space = "workflowFlowCanvas"
@@ -62,6 +64,10 @@ struct WorkflowFlowCanvas: View {
     /// Off for the first layout: the canvas is intrinsically sized, so a
     /// spring there resizes the sheet while it is still appearing.
     @State private var animatesRows = false
+    @State private var hovered: String?
+
+    /// The steps whose lines stand out and whose results show on them.
+    private var lit: Set<String> { Set([hovered, model.selected].compactMap { $0 }) }
 
     var body: some View {
         let parents = WorkflowFlowLayout.parentMap(model.definition)
@@ -123,6 +129,9 @@ struct WorkflowFlowCanvas: View {
             isDimmed: model.dimmed.contains(node.id),
             badges: model.badges[node.id] ?? [],
             thumbnail: model.thumbnails[node.id],
+            number: model.numbers[node.id],
+            timeShare: model.time.shares[node.id],
+            isLongest: model.time.longest == node.id,
             canOpenNested: model.openable.contains(node.id),
             isMapOpen: Binding(
                 get: { expandedMaps.contains(node.id) },
@@ -132,6 +141,13 @@ struct WorkflowFlowCanvas: View {
             onSelect: { onSelect(model.selected == node.id ? nil : node.id) },
             onOpenNested: { onOpenNested(node.id) }
         )
+        .onHover { inside in
+            if inside {
+                hovered = node.id
+            } else if hovered == node.id {
+                hovered = nil
+            }
+        }
         .background(framed(node.id))
     }
 
@@ -226,13 +242,17 @@ struct WorkflowFlowCanvas: View {
             .help(L("Only if \(WorkflowSummary.condition(condition))"))
     }
 
-    /// What a finished step made, sitting on its line just past its out port.
+    /// What a finished step made, sitting on its line just past its out
+    /// port: a picture always, words only while the step is hovered or
+    /// selected.
     @ViewBuilder
     private func dataChip(_ id: String, frame: CGRect) -> some View {
         let record = model.run?.node(id)
         let finished = record?.status == .done || record?.status == .pinned
         let thumbnail = model.thumbnails[id]
-        if finished, let peek = thumbnail == nil ? WorkflowFlowStory.peek(record?.output) : "" {
+        if finished, thumbnail != nil || lit.contains(id),
+            let peek = thumbnail == nil ? WorkflowFlowStory.peek(record?.output) : ""
+        {
             Button {
                 onSelect(id)
             } label: {
@@ -298,24 +318,32 @@ struct WorkflowFlowCanvas: View {
                     dashPhase: phase))
         }
 
-        for edge in model.definition.edges {
+        let lit = lit
+        // Lit lines draw last, over the rest.
+        func touchesLit(_ edge: WorkflowEdge) -> Bool { lit.contains(edge.from) || lit.contains(edge.to) }
+        let all = model.definition.edges
+        for edge in all.filter({ !touchesLit($0) }) + all.filter(touchesLit) {
             guard let from = frames[edge.from], let to = frames[edge.to] else { continue }
             let fromStatus = status(edge.from), toStatus = status(edge.to)
             let active = isDone(fromStatus) && isWorking(toStatus)
             let passed = isDone(fromStatus) && toStatus != nil && toStatus != .pending && toStatus != .skipped
             let type = types["\(edge.from)→\(edge.to)"]
+            let isLit = touchesLit(edge)
+            let color = active ? info : passed ? success : isLit ? theme.text.primary : edgeColor(type)
             stroke(
-                from, to, color: active ? info : passed ? success : edgeColor(type), active: active,
-                dashed: edge.when != nil, bold: type != nil, opacity: lineOpacity(edge.from, edge.to))
+                from, to, color: color, active: active, dashed: edge.when != nil, bold: type != nil || isLit,
+                opacity: lineOpacity(edge.from, edge.to))
         }
 
         if let give = frames[Self.giveID] {
             for id in ends.first {
                 guard let to = frames[id] else { continue }
                 let s = status(id)
-                let color = isWorking(s) ? info : s != nil && s != .pending ? success : theme.text.tertiary
+                let color =
+                    isWorking(s)
+                    ? info : s != nil && s != .pending ? success : lit.contains(id) ? theme.text.primary : theme.text.tertiary
                 stroke(
-                    give, to, color: color, active: isWorking(s), dashed: false, bold: false,
+                    give, to, color: color, active: isWorking(s), dashed: false, bold: lit.contains(id),
                     opacity: lineOpacity(id, id))
             }
         }
@@ -323,9 +351,11 @@ struct WorkflowFlowCanvas: View {
             let finished = model.run?.status == .completed
             for id in ends.last {
                 guard let from = frames[id] else { continue }
-                let color = finished && isDone(status(id)) ? success : theme.text.tertiary
+                let color =
+                    finished && isDone(status(id)) ? success : lit.contains(id) ? theme.text.primary : theme.text.tertiary
                 stroke(
-                    from, get, color: color, active: false, dashed: false, bold: false, opacity: lineOpacity(id, id))
+                    from, get, color: color, active: false, dashed: false, bold: lit.contains(id),
+                    opacity: lineOpacity(id, id))
             }
         }
 
@@ -478,6 +508,11 @@ struct WorkflowFlowStepCard: View {
     let isDimmed: Bool
     let badges: [WorkflowStepBadge]
     let thumbnail: String?
+    /// Its place in the order the steps run, from 1.
+    var number: Int?
+    /// Its share of the time the run's finished steps took.
+    var timeShare: Double?
+    var isLongest = false
     let canOpenNested: Bool
     @Binding var isMapOpen: Bool
     var onSelect: () -> Void
@@ -584,6 +619,7 @@ struct WorkflowFlowStepCard: View {
     private var pill: some View {
         HStack(spacing: theme.space.s8) {
             glyph(side: theme.space.s24)
+            numberText
             Text(verbatim: node.name)
                 .textStyle(.caption, weight: 600)
                 .foregroundColor(isBypassed ? theme.text.tertiary : theme.text.primary)
@@ -603,12 +639,15 @@ struct WorkflowFlowStepCard: View {
             HStack(alignment: .top, spacing: theme.space.s8) {
                 glyph(side: theme.space.s32)
                 VStack(alignment: .leading, spacing: theme.space.s2) {
-                    Text(verbatim: node.name)
-                        .textStyle(.label, weight: 600)
-                        .foregroundColor(isBypassed ? theme.text.tertiary : theme.text.primary)
-                        .strikethrough(isBypassed)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: theme.space.s4) {
+                        numberText
+                        Text(verbatim: node.name)
+                            .textStyle(.label, weight: 600)
+                            .foregroundColor(isBypassed ? theme.text.tertiary : theme.text.primary)
+                            .strikethrough(isBypassed)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     let line = line
                     Text(verbatim: line.text)
                         .textStyle(.caption)
@@ -651,13 +690,41 @@ struct WorkflowFlowStepCard: View {
                         .accessibilityLabel(Text(verbatim: badge.label))
                 }
                 Spacer(minLength: 0)
+                if let timeShare { timeBar(timeShare) }
                 if let took {
-                    Text(verbatim: took)
-                        .textStyle(.micro, weight: 500)
-                        .foregroundColor(theme.text.tertiary)
+                    Text(verbatim: isLongest ? L("Longest · \(took)") : took)
+                        .textStyle(.micro, weight: isLongest ? 600 : 500)
+                        .foregroundColor(isLongest ? theme.text.primary : theme.text.tertiary)
                         .monospacedDigit()
                 }
             }
+            .help(timeShare.map { L("\(Int(($0 * 100).rounded()))% of the time this run's steps took") } ?? "")
+        }
+    }
+
+    private static let timeBarWidth: CGFloat = 40
+
+    /// The step's share of the run's time, so the slow steps stand out.
+    private func timeBar(_ share: Double) -> some View {
+        Capsule()
+            .fill(theme.border.subtle)
+            .frame(width: Self.timeBarWidth, height: theme.space.s4)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(isLongest ? theme.statusInk(.warning) : theme.text.tertiary)
+                    .frame(width: max(theme.space.s4, Self.timeBarWidth * share))
+            }
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var numberText: some View {
+        if let number {
+            Text(verbatim: "\(number)")
+                .textStyle(.micro, weight: 600)
+                .foregroundColor(theme.text.tertiary)
+                .monospacedDigit()
+                .accessibilityHidden(true)
         }
     }
 

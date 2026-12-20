@@ -220,6 +220,48 @@ struct WorkflowFlowLayoutTests {
         #expect(WorkflowFlowLayout.branchLines(def.node("onboard")!, in: def).isEmpty)
     }
 
+    // MARK: - Numbers, sources, and time
+
+    @Test func numbers_followTheOrderTheStepsRun() {
+        let def = WF.intake()
+        let numbers = WorkflowFlowStory.numbers(def)
+        #expect(numbers["classify"] == 1)
+        #expect(numbers["notify"] == 4)
+        #expect(Set(numbers.values) == [1, 2, 3, 4])
+    }
+
+    @Test func sources_nameTheFormAndTheStepsAStepReads() {
+        let def = WF.intake()
+        let classify = WorkflowFlowStory.sources(of: def.node("classify")!, in: def)
+        #expect(classify.form)
+        #expect(classify.steps.isEmpty)
+        let notify = WorkflowFlowStory.sources(of: def.node("notify")!, in: def)
+        #expect(!notify.form)
+        #expect(notify.steps == ["onboard"])
+    }
+
+    @Test func timeShare_splitsTheFinishedStepsTimeAndNamesTheLongest() {
+        let def = Self.graph(["a", "b", "c"], [("a", "b"), ("b", "c")])
+        var run = Self.run(def, status: .completed, ["a": .done, "b": .done, "c": .pending])
+        let start = Date(timeIntervalSince1970: 0)
+        run.update("a") {
+            $0.startedAt = start
+            $0.finishedAt = start.addingTimeInterval(1)
+        }
+        run.update("b") {
+            $0.startedAt = start
+            $0.finishedAt = start.addingTimeInterval(3)
+        }
+        let time = WorkflowFlowStory.timeShare(run)
+        #expect(time.longest == "b")
+        #expect(time.shares["a"] == 0.25)
+        #expect(time.shares["b"] == 0.75)
+        #expect(time.shares["c"] == nil)
+
+        let one = Self.run(def, status: .running, ["a": .done])
+        #expect(WorkflowFlowStory.timeShare(one) == WorkflowFlowStory.TimeShare())
+    }
+
     @Test func matches_findStepsByNameInRowOrderIgnoringCase() {
         let def = WF.intake()
         let rows = WorkflowFlowLayout.rows(def)

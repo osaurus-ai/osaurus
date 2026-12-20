@@ -4,9 +4,10 @@
 //
 //  The full view's right pane for the selected step, in plain words: what
 //  it does, what went wrong and what to do about it, what it got and what
-//  it made, where its data goes, and where the flow goes next. Model,
-//  tokens, tools, and raw data wait under More Details. For an Architect
-//  draft it also offers the actions the Steps list does.
+//  it made, where its data goes, where its input comes from and where the
+//  flow goes next. Model, tokens, tools, and raw data wait under More
+//  Details. For an Architect draft it also offers the actions the Steps
+//  list does.
 //
 
 import SwiftUI
@@ -42,6 +43,7 @@ struct WorkflowFlowInspector: View {
                     if let record { problem(record) }
                     if let record { values(record) }
                     privacy
+                    sources
                     next
                     if case .workflow(let spec) = node.kind { nested(spec) }
                     more
@@ -85,12 +87,16 @@ struct WorkflowFlowInspector: View {
         }
     }
 
-    /// "Done in 2.4 s", "Working…", "Not run yet".
+    /// "Done in 2.4 s", "Done in 14 s · 65% of the run's time", "Working…",
+    /// "Not run yet".
     private var statusLine: String {
         guard let record else { return snapshot.run == nil ? L("Not run yet") : L("Waiting to start") }
         let took = record.durationMs.map { WorkflowRunView.duration(Double($0) / 1000) }
+        let share = WorkflowFlowStory.timeShare(snapshot.run).shares[node.id].map { Int(($0 * 100).rounded()) }
         switch record.status {
-        case .done: return took.map { L("Done in \($0)") } ?? L("Done")
+        case .done:
+            guard let took else { return L("Done") }
+            return share.map { L("Done in \(took) · \($0)% of the run's time") } ?? L("Done in \(took)")
         case .pinned: return L("Reused from an earlier run")
         case .failed: return took.map { L("Failed after \($0)") } ?? L("Failed")
         case .running: return L("Working…")
@@ -104,7 +110,7 @@ struct WorkflowFlowInspector: View {
 
     @ViewBuilder
     private var about: some View {
-        let text = DraftStepDetail.description(node) ?? WorkflowSummary.kind(node)
+        let text = DraftStepDetail.description(node) ?? Self.does(node)
         VStack(alignment: .leading, spacing: theme.space.s8) {
             Text(verbatim: text)
                 .textStyle(.body)
@@ -114,6 +120,67 @@ struct WorkflowFlowInspector: View {
                 StatusChip(L("Turned off, so runs skip it"), tone: .neutral, icon: "forward")
             }
         }
+    }
+
+    /// What a step with no description of its own does, in a sentence.
+    static func does(_ node: WorkflowNode) -> String {
+        guard case .wait(let spec) = node.kind else { return WorkflowSummary.kind(node) }
+        if let seconds = spec.seconds.flatMap(Double.init), seconds > 0 {
+            return L("Pauses for \(WorkflowRunView.duration(seconds)), then carries on.")
+        }
+        if let until = spec.until, !until.isEmpty {
+            let shown = WorkflowValueShape.scalar(.string(until))
+            return L("Pauses until \(shown), then carries on.")
+        }
+        return L("Pauses, then carries on.")
+    }
+
+    // MARK: - Sources
+
+    /// The starting form and the steps whose results this one reads; else
+    /// the steps it comes after.
+    @ViewBuilder
+    private var sources: some View {
+        let found = WorkflowFlowStory.sources(of: node, in: snapshot.definition)
+        let before = snapshot.definition.edges.filter { $0.to == node.id }.map(\.from)
+        if !found.isEmpty {
+            section(L("Gets its input from")) {
+                if found.form {
+                    HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
+                        Image(systemName: "list.bullet.rectangle")
+                            .glyphSize(.micro)
+                            .foregroundColor(theme.text.tertiary)
+                        Text(verbatim: L("What you fill in to start it"))
+                            .textStyle(.caption)
+                            .foregroundColor(theme.text.primary)
+                    }
+                }
+                ForEach(found.steps, id: \.self) { stepLink($0, icon: "arrow.turn.up.right") }
+            }
+        } else if !before.isEmpty {
+            section(L("Comes after")) {
+                ForEach(before, id: \.self) { stepLink($0, icon: "arrow.turn.up.right") }
+            }
+        }
+    }
+
+    private func stepLink(_ id: String, icon: String) -> some View {
+        Button {
+            onSelect(id)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
+                Image(systemName: icon)
+                    .glyphSize(.micro)
+                    .foregroundColor(theme.text.tertiary)
+                Text(verbatim: snapshot.definition.node(id)?.name ?? id)
+                    .textStyle(.caption)
+                    .foregroundColor(theme.text.link)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .buttonStyle(.plain)
+        .pointingHandCursor()
     }
 
     // MARK: - Problem

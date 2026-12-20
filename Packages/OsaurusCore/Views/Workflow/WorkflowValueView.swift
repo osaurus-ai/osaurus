@@ -57,8 +57,7 @@ indirect enum WorkflowValueShape: Equatable {
         switch value {
         case .null: return .empty
         case .string(let text):
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? .empty : .text(trimmed)
+            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .empty : .text(scalar(value))
         case .number, .bool: return .text(scalar(value))
         case .array(let items): return array(items, depth: depth, rowLimit: rowLimit, full: full)
         case .object(let fields): return object(fields, depth: depth, rowLimit: rowLimit, full: full)
@@ -106,6 +105,7 @@ indirect enum WorkflowValueShape: Equatable {
         let keys = ordered(Array(fields.keys))
         let shown = keys.prefix(fieldLimit).compactMap { key -> Field? in
             guard let value = fields[key] else { return nil }
+            if let field = duration(key, value) { return field }
             let shape = make(value, depth: depth + 1, rowLimit: rowLimit, full: full)
             return shape == .empty ? nil : Field(label: WorkflowOutputLayout.humanize(key), shape: shape)
         }
@@ -113,6 +113,18 @@ indirect enum WorkflowValueShape: Equatable {
         let simple = shown.filter { if case .text = $0.shape { true } else { false } }
         let rest = shown.filter { if case .text = $0.shape { false } else { true } }
         return shown.isEmpty ? .empty : .fields(simple + rest)
+    }
+
+    /// A number whose key names its unit, as a duration: `waited_seconds: 2`
+    /// reads "Waited 2.0 s".
+    private static func duration(_ key: String, _ value: JSONValue) -> Field? {
+        guard let number = value.numberValue, number >= 0 else { return nil }
+        let units: [(suffix: String, seconds: Double)] = [("_seconds", 1), ("_secs", 1), ("_ms", 0.001)]
+        guard let unit = units.first(where: { key.hasSuffix($0.suffix) && key.count > $0.suffix.count }) else {
+            return nil
+        }
+        let label = WorkflowOutputLayout.humanize(String(key.dropLast(unit.suffix.count)))
+        return Field(label: label, shape: .text(WorkflowRunView.duration(number * unit.seconds)))
     }
 
     /// Records with exactly one date field and a number field: the first

@@ -919,6 +919,60 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
+    @Test func flowView_numbersTimeAndSelectedStep() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            defer { Self.tearDown(nil) }
+            let workflow = try installed.install(
+                WF.template(
+                    Self.noInput(["Ask about the character", "Roll the stats", "Write the backstory", "Choose a class"]),
+                    name: "D&D Character Forge"),
+                bindings: InstallBindings())
+            let ids = workflow.definition.nodes.map(\.id)
+            var run = Self.run(workflow, .completed, ago: 60, took: 22)
+            for id in ids {
+                run.update(id) {
+                    $0.output = .object(["resumed_at": .string("2026-12-20T06:11:29Z"), "waited_seconds": .number(2)])
+                }
+            }
+            run.update(ids[3]) { $0.finishedAt = $0.startedAt?.addingTimeInterval(14.4) }
+            WorkflowRunStore.shared.record(run)
+            defer { WorkflowRunStore.shared.deleteRuns(ids: [run.id]) }
+
+            try await renderLooks("60-flow-view", width: 1200, height: 560) {
+                WorkflowFlowViewer(root: .run(runID: run.id, workflowID: workflow.id))
+            }
+            let snapshot = try #require(WorkflowFlowSnapshot.resolve(.run(runID: run.id, workflowID: workflow.id)))
+            var model = WorkflowFlowCanvas.Model(
+                definition: workflow.definition, rows: WorkflowFlowLayout.rows(workflow.definition), run: run,
+                compact: false, selected: ids[1])
+            model.numbers = WorkflowFlowStory.numbers(workflow.definition)
+            model.time = WorkflowFlowStory.timeShare(run)
+            try await renderLooks("61-flow-canvas-selected", width: 1500, height: 360) {
+                FlowCanvasHost(model: model)
+            }
+            try await renderLooks("62-flow-inspector", width: WorkflowFlowInspector.width, height: 620) {
+                WorkflowFlowInspector(
+                    snapshot: snapshot, node: workflow.definition.nodes[3], badges: [], modelName: nil,
+                    canOpenNested: false, onEdit: { _ in }, onAsk: nil, onOpenNested: {}, onSelect: { _ in },
+                    onClose: {})
+            }
+        }
+    }
+
+    /// The canvas with the frames it reports, so its lines draw.
+    private struct FlowCanvasHost: View {
+        let model: WorkflowFlowCanvas.Model
+        @State private var frames: [String: CGRect] = [:]
+
+        var body: some View {
+            WorkflowFlowCanvas(
+                model: model, frames: $frames, expandedMaps: .constant([]), openEdge: .constant(nil),
+                onSelect: { _ in }, onOpenNested: { _ in })
+        }
+    }
+
     @Test func forms_runSheetTestInputAndFollowUps() async throws {
         try await ChatHistoryTestStorage.run {
             let installed = InstalledWorkflowStore.shared

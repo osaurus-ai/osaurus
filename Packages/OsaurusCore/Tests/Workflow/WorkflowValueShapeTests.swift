@@ -44,6 +44,23 @@ struct WorkflowValueShapeTests {
         #expect(points.allSatisfy { $0.date != nil })
     }
 
+    @Test func timestampsAndUnitNumbers_readAsDatesAndDurations() throws {
+        let value = try Self.json(#"{"resumed_at": "2026-12-20T09:17:20Z", "waited_seconds": 2, "took_ms": 450}"#)
+        guard case .fields(let fields) = WorkflowValueShape.make(value) else {
+            Issue.record("not fields")
+            return
+        }
+        let byLabel = Dictionary(uniqueKeysWithValues: fields.map { ($0.label, $0.shape) })
+        #expect(byLabel["Waited"] == .text("2.0 s"))
+        #expect(byLabel["Took"] == .text("450 ms"))
+        guard case .text(let resumed)? = byLabel["Resumed at"] ?? byLabel["Resumed At"] else {
+            Issue.record("no resumed field: \(fields.map(\.label))")
+            return
+        }
+        #expect(!resumed.contains("T09"))
+        #expect(resumed.contains("2026"))
+    }
+
     @Test func fewPoints_orTwoDates_areATable() throws {
         let short = try Self.json(#"[{"date": "2026-06-03", "close": 1}, {"date": "2026-06-04", "close": 2}]"#)
         guard case .table(let headers, let rows, 0) = WorkflowValueShape.make(short) else {
