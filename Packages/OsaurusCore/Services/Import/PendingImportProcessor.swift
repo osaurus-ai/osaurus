@@ -443,6 +443,9 @@ public final class PendingImportProcessor {
         _ op: ImportOperation, setting: BundleSetting, wanted: BundleSettingValue, bundle: OsaurusBundle,
         bundleVersion: String?, receipts: [ImportReceipt]
     ) -> Decision {
+        if setting.kind == .alwaysOn, wanted == .bool(false) {
+            return .skip("\(setting.title) is always on in this version of Osaurus; this line has no effect.")
+        }
         let current = settings.value(of: setting)
         let own = receipts.first { $0.bundleId == bundle.id && $0.matches(kind: .setting, name: setting.key) }
         guard let own else { return setting.isSatisfied(wanted, by: current) ? .unchanged : .create }

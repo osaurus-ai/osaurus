@@ -632,16 +632,25 @@ struct PendingImportProcessorTests {
         }
     }
 
+    /// Older bundles may say `require_local_access_key: false`. The line is
+    /// skipped and the rest of the bundle installs.
     @Test
-    func aBundleThatTurnsTheAccessKeyOffIsRefused() throws {
-        let (root, _) = try makeSettingsBundle(["require_local_access_key": false])
-        defer { try? FileManager.default.removeItem(at: root) }
+    func aBundleThatTurnsTheAccessKeyOffSkipsOnlyThatLine() async throws {
+        try await exclusive {
+            let (root, id) = try makeSettingsBundle([
+                "require_local_access_key": false, "allowed_origins": ["https://app.example.com"],
+            ])
+            defer { try? FileManager.default.removeItem(at: root) }
+            let settings = FakeSettings()
 
-        do {
-            _ = try OsaurusBundle.load(from: root)
-            Issue.record("expected the bundle to be refused")
-        } catch let error as OsaurusBundleError {
-            #expect(error.issues.contains { $0.contains("cannot be turned off") }, "\(error.issues)")
+            let result = try await apply(.install, bundleAt: root, bundleId: id, settings: settings, yes: true)
+            let key = try #require(result.items.first { $0.name == "require_local_access_key" })
+            #expect(key.status == .skipped, "\(result.items)")
+            #expect(key.message?.contains("no effect") == true, "\(key.message ?? "")")
+            #expect(result.items.first { $0.name == "allowed_origins" }?.status == .done, "\(result.items)")
+            #expect(result.exitCode == 0)
+            #expect(settings.values[.requireLocalAccessKey] == .bool(true))
+            #expect(settingReceipt(id, "require_local_access_key") == nil)
         }
     }
 

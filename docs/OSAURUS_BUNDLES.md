@@ -158,7 +158,7 @@ The `settings` object changes Osaurus settings while the bundle installs. Only t
 | Key | Value | The control in Osaurus | What installing does |
 | --- | --- | --- | --- |
 | `allowed_origins` | list of origins, like `["https://app.acme.example"]` | Server → Settings → Connection → **Allowed Origins (CORS)** | Adds your origins to the user's list. It never removes one. Osaurus restarts its server to use the new list. |
-| `require_local_access_key` | `true` | None: always on | Nothing. Routes beyond inference take an access key or the `osaurus` command's approval, and browser pages need their origin in Allowed Origins. Older bundles that say `true` still install; `false` fails `validate`. |
+| `require_local_access_key` | `true` | None: always on | Nothing. Routes beyond inference take an access key or the `osaurus` command's approval, and browser pages need their origin in Allowed Origins. Older bundles that name it still install; `false` is skipped with a note. |
 
 ```json
 "settings": {

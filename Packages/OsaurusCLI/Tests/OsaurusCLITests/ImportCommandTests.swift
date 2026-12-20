@@ -188,11 +188,10 @@ final class ImportCommandTests: XCTestCase {
         XCTAssertTrue(ImportQueue.pending().isEmpty)
 
         try writeBundle(settings: ["require_local_access_key": false])
-        let off = try ImportCommand.parse(["install", "--from", bundleURL.path, "settings", "--yes"])
-        let invalid = await ImportCommand.run(off, environment: environment())
-        XCTAssertNotEqual(invalid.state, "queued")
-        XCTAssertTrue(invalid.issues.contains { $0.contains("cannot be turned off") }, "\(invalid.issues)")
-        XCTAssertTrue(ImportQueue.pending().isEmpty)
+        let off = try ImportCommand.parse(["install", "--from", bundleURL.path, "settings"])
+        let ignored = await ImportCommand.run(off, environment: environment())
+        XCTAssertEqual(ignored.state, "queued", "\(ignored.issues)")
+        XCTAssertTrue(ignored.risks.isEmpty, "\(ignored.risks)")
 
         try writeBundle(settings: ["require_local_access_key": true])
         let tighten = try ImportCommand.parse(["install", "--from", bundleURL.path, "settings"])

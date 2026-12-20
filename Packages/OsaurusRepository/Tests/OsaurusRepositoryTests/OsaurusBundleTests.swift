@@ -299,7 +299,8 @@ final class OsaurusBundleTests: XCTestCase {
 
         try manifest(["settings": ["require_local_access_key": ["yes"], "allowed_origins": true]])
         found = issues { _ = try OsaurusBundle.load(from: root) }
-        XCTAssertTrue(found.contains { $0.contains("settings.require_local_access_key: must be true.") }, "\(found)")
+        XCTAssertTrue(
+            found.contains { $0.contains("settings.require_local_access_key: must be true or false.") }, "\(found)")
         XCTAssertTrue(found.contains { $0.contains("settings.allowed_origins: must be a list of origins") }, "\(found)")
 
         try manifest([
@@ -329,8 +330,7 @@ final class OsaurusBundleTests: XCTestCase {
         XCTAssertFalse(found.isEmpty)
 
         try manifest(["settings": ["require_local_access_key": false]])
-        found = issues { _ = try OsaurusBundle.load(from: root) }
-        XCTAssertTrue(found.contains { $0.contains("cannot be turned off") }, "\(found)")
+        XCTAssertNoThrow(try OsaurusBundle.load(from: root))
     }
 
     func testOnlySettingsThatLoosenSecurityAreRisks() throws {

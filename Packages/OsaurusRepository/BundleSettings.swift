@@ -98,12 +98,10 @@ public struct BundleSetting: Sendable, Equatable {
     public func problems(with value: BundleSettingValue) -> [String] {
         let label = "settings.\(key)"
         switch (kind, value) {
-        case (.alwaysOn, .bool(true)):
+        case (.alwaysOn, .bool):
             return []
-        case (.alwaysOn, .bool(false)):
-            return ["\(label): Osaurus always requires this now, so it cannot be turned off. Remove the line."]
         case (.alwaysOn, .strings):
-            return ["\(label): must be true."]
+            return ["\(label): must be true or false."]
         case (.origins, .bool):
             return ["\(label): must be a list of origins, like [\"https://app.example.com\"]."]
         case (.origins, .strings(let list)):
