@@ -62,6 +62,11 @@ Answers to the follow-up questions:
 - cap: "Raise the cap to $25 (notice at $20)"
 - logprobs: "Yes, check it" (whether NEAR AI's API returns token log-probabilities, spec open decision 8)
 
+## After the ninth stop (answered Dec 20, about 13:00 UTC-8)
+
+- resume: "I'll keep Osaurus closed; you delete the stale ~/Library/Caches/osaurus-evals folder, then rerun AgentLoopFrontier on the branch, the main reference, and the comparison"
+- stage1: "Commit it now to a local agent-mode/stage-1 branch on top of stage-0, without pushing or opening a PR"
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
