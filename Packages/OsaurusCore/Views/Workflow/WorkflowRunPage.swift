@@ -178,8 +178,15 @@ struct WorkflowRunInputBody: View {
     let workflow: InstalledWorkflow
     let windowAgent: UUID
     @ObservedObject var form: WorkflowRunForm
+    /// Required fields first, the optional ones under More Details when
+    /// there are enough of them to bury the required ones.
+    var foldsOptional = false
     let onSubmit: () -> Void
     let onSetUp: (InstalledWorkflow) -> Void
+
+    @State private var showsOptional = false
+
+    private static var foldMinimum: Int { 3 }
 
     private var runAgentId: UUID? { WorkflowRunLauncher.runAgent(for: workflow.id, windowAgent: windowAgent) }
 
@@ -204,9 +211,7 @@ struct WorkflowRunInputBody: View {
                         .foregroundStyle(theme.text.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    WorkflowFormView(
-                        fields: form.shownFields, values: $form.values, issues: form.issues, onSubmit: onSubmit,
-                        accessCaptions: WorkflowAccessScope.derive(workflow.definition).inputCaptions)
+                    fields(form.shownFields)
                 }
                 if let issue = form.generalIssue {
                     Text(verbatim: issue)
@@ -215,6 +220,48 @@ struct WorkflowRunInputBody: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+
+    /// A problem under an optional field keeps More Details open.
+    @ViewBuilder
+    private func fields(_ shown: [DialogField]) -> some View {
+        let captions = WorkflowAccessScope.derive(workflow.definition).inputCaptions
+        let optional = foldsOptional ? shown.filter { !$0.required } : []
+        if optional.count >= Self.foldMinimum, optional.count < shown.count {
+            let opens = showsOptional || optional.contains { form.issues[$0.key] != nil }
+            WorkflowFormView(
+                fields: shown.filter(\.required), values: $form.values, issues: form.issues, onSubmit: onSubmit,
+                accessCaptions: captions)
+            Button {
+                withAnimation(theme.motion.quick) { showsOptional.toggle() }
+            } label: {
+                HStack(spacing: theme.space.s6) {
+                    Image(systemName: "chevron.right")
+                        .glyphSize(.tiny, weight: .semibold)
+                        .rotationEffect(.degrees(opens ? 90 : 0))
+                    Text("More Details", bundle: .module)
+                        .textStyle(.bodySmall, weight: 500)
+                        .foregroundStyle(theme.text.secondary)
+                    Text(verbatim: L("\(optional.count) optional"))
+                        .textStyle(.caption)
+                }
+                .foregroundStyle(theme.text.tertiary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .accessibilityAddTraits(opens ? .isSelected : [])
+            if opens {
+                WorkflowFormView(
+                    fields: optional, values: $form.values, issues: form.issues, onSubmit: onSubmit,
+                    accessCaptions: captions)
+                .transition(.opacity)
+            }
+        } else {
+            WorkflowFormView(
+                fields: shown, values: $form.values, issues: form.issues, onSubmit: onSubmit,
+                accessCaptions: captions)
         }
     }
 
@@ -345,6 +392,7 @@ struct WorkflowRunFormCard: View {
     let windowAgent: UUID
     @ObservedObject var form: WorkflowRunForm
     var chrome: Chrome = .card
+    var foldsOptional = false
     let onStarted: (UUID) -> Void
     let onSetUp: (InstalledWorkflow) -> Void
 
@@ -358,7 +406,8 @@ struct WorkflowRunFormCard: View {
             }
             grouped(
                 WorkflowRunInputBody(
-                    workflow: workflow, windowAgent: windowAgent, form: form, onSubmit: run, onSetUp: onSetUp))
+                    workflow: workflow, windowAgent: windowAgent, form: form, foldsOptional: foldsOptional,
+                    onSubmit: run, onSetUp: onSetUp))
             if !blocked {
                 HStack(spacing: theme.space.s8) {
                     WorkflowRunKeysCaption(workflow: workflow, windowAgent: windowAgent)

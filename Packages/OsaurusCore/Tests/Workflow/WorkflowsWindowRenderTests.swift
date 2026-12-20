@@ -843,6 +843,75 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
+    /// A long workflow on each tab: Run with an 18-field form, required
+    /// fields first and the rest under More Details; How It Works with 20
+    /// numbered steps; Settings with every group open, wide and narrow.
+    @Test func workflowPage_tabsWithLongFormAndSteps() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer {
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            let steps = [
+                "Ask about the character", "Roll the stats", "Pick a race", "Pick a class", "Choose a background",
+                "Choose skills", "Choose spells", "Pick equipment", "Work out armour class", "Work out hit points",
+                "Write the backstory", "Write personality traits", "Write ideals and bonds", "Name the character",
+                "Describe the look", "Make the portrait", "Check the portrait", "Lay out the sheet",
+                "Export the PDF", "Save to Characters",
+            ]
+            var definition = Self.noInput(steps)
+            definition.inputSchema = Self.characterInput
+            let workflow = try installed.install(
+                Template(
+                    name: "D&D Character Forge", summary: "Builds a character sheet and portrait from a few choices.",
+                    payload: .workflow(definition)),
+                bindings: InstallBindings())
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 3600, took: 23))
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 86_400 * 2, took: 180))
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            try await renderLooks("41-workflow-page-run-long-form", width: 1200, height: 1100, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.whatItDoes"
+            try await renderLooks("42-workflow-page-how-it-works", width: 1200, height: 1300, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.teammatesCanRun"
+            try await renderLooks("43-workflow-page-settings-1200", width: 1200, height: 1100, page)
+            try await renderLooks("43-workflow-page-settings-860", width: 860, height: 1500, page)
+        }
+    }
+
+    private static let characterInput = JSONValue.parse(
+        #"""
+        {"type": "object", "required": ["name", "race", "class", "level"],
+         "properties": {
+          "name": {"type": "string", "title": "Character name"},
+          "race": {"type": "string", "title": "Race", "enum": ["Human", "Elf", "Dwarf", "Halfling", "Tiefling"]},
+          "class": {"type": "string", "title": "Class", "enum": ["Fighter", "Wizard", "Rogue", "Cleric", "Bard"]},
+          "level": {"type": "integer", "title": "Level", "default": 1},
+          "background": {"type": "string", "title": "Background"},
+          "alignment": {"type": "string", "title": "Alignment"},
+          "age": {"type": "integer", "title": "Age"},
+          "height": {"type": "string", "title": "Height"},
+          "eyes": {"type": "string", "title": "Eyes"},
+          "hair": {"type": "string", "title": "Hair"},
+          "homeland": {"type": "string", "title": "Homeland"},
+          "deity": {"type": "string", "title": "Deity"},
+          "traits": {"type": "string", "title": "Personality traits"},
+          "ideals": {"type": "string", "title": "Ideals"},
+          "bonds": {"type": "string", "title": "Bonds"},
+          "flaws": {"type": "string", "title": "Flaws"},
+          "art_style": {"type": "string", "title": "Portrait style"},
+          "notes": {"type": "string", "title": "Anything else"}
+         }}
+        """#)!
+
     /// The side column with When It Runs and Collection and Tags open, at
     /// the narrowest width that still shows it beside the reading column.
     @Test func workflowPage_openSettingsStayInTheirColumn() async throws {
