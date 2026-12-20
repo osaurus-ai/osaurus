@@ -59,7 +59,7 @@ struct WorkflowsSidebar: View {
     @AppStorage("workflowsSidebar.libraryCollapsed") private var libraryCollapsed = false
     @AppStorage("workflowsSidebar.collectionsCollapsed") private var collectionsCollapsed = false
     @AppStorage("workflowsSidebar.workspacesCollapsed") private var workspacesCollapsed = false
-    @State private var showsOlderDrafts = false
+    @State private var showsMoreDrafts = false
     /// The collection a drag is over.
     @State private var dropTarget: UUID?
 
@@ -177,26 +177,26 @@ struct WorkflowsSidebar: View {
     @ViewBuilder
     private func list(_ model: WorkflowsSidebarModel) -> some View {
         let searching = !query.isEmpty
-        if !model.drafts.isEmpty || !model.olderDrafts.isEmpty {
+        if !model.drafts.isEmpty || !model.moreDrafts.isEmpty {
             WorkflowsSidebarGroupHeader(
                 title: L("Drafts"), isCollapsed: $draftsCollapsed, isSearching: searching,
                 help: (show: L("Show drafts"), hide: L("Hide drafts")))
                 .id(WorkflowsSidebarSection.drafts)
                 .settingsLandingAnchor("workflows.drafts")
             if !draftsCollapsed || searching {
-                ForEach(model.drafts) { draftRow($0, isOlder: false) }
-                if !model.olderDrafts.isEmpty {
-                    let showsOlder = showsOlderDrafts || searching
+                ForEach(model.drafts) { draftRow($0, isFolded: false) }
+                if !model.moreDrafts.isEmpty {
+                    let showsMore = showsMoreDrafts || searching
                     if !searching {
                         WorkflowsSidebarFoldRow(
-                            title: showsOlder
-                                ? L("Hide Older Drafts") : L("Older Drafts (\(model.olderDrafts.count))"),
-                            help: L("Drafts untouched for 30 days")
+                            title: showsMore
+                                ? L("Show Fewer Drafts") : L("More Drafts (\(model.moreDrafts.count))"),
+                            help: L("Older drafts")
                         ) {
-                            withAnimation(theme.motion.quick) { showsOlderDrafts.toggle() }
+                            withAnimation(theme.motion.quick) { showsMoreDrafts.toggle() }
                         }
                     }
-                    if showsOlder { ForEach(model.olderDrafts) { draftRow($0, isOlder: true) } }
+                    if showsMore { ForEach(model.moreDrafts) { draftRow($0, isFolded: true) } }
                 }
             }
         }
@@ -341,7 +341,7 @@ struct WorkflowsSidebar: View {
         }
     }
 
-    private func draftRow(_ draft: WorkflowsSidebarModel.DraftRow, isOlder: Bool) -> some View {
+    private func draftRow(_ draft: WorkflowsSidebarModel.DraftRow, isFolded: Bool) -> some View {
         let resume = {
             if let stored = drafts.draft(id: draft.id) {
                 windowState.isWorkflowsDrawerPresented = false
@@ -351,7 +351,7 @@ struct WorkflowsSidebar: View {
         let delete = {
             if let stored = drafts.draft(id: draft.id) { onDeleteDraft(stored) }
         }
-        return WorkflowsSidebarDraftRow(draft: draft, isOlder: isOlder, onOpen: resume, onDelete: delete) {
+        return WorkflowsSidebarDraftRow(draft: draft, isFolded: isFolded, onOpen: resume, onDelete: delete) {
             Button(action: resume) { Label(L("Continue Editing"), systemImage: "pencil.and.outline") }
             Divider()
             Button(role: .destructive, action: delete) {
@@ -632,7 +632,7 @@ private struct WorkflowsSidebarPlaceRow: View {
     }
 }
 
-/// Shows or hides the drafts nobody touched in 30 days.
+/// Shows or hides the drafts past the newest few.
 private struct WorkflowsSidebarFoldRow: View {
     @Environment(\.theme) private var theme
     let title: String
@@ -668,7 +668,7 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
     @ObservedObject private var runs = WorkflowRunStore.shared
     @ObservedObject private var activity = SessionActivityMonitor.shared
     let draft: WorkflowsSidebarModel.DraftRow
-    let isOlder: Bool
+    let isFolded: Bool
     let onOpen: () -> Void
     let onDelete: () -> Void
     @ViewBuilder let menu: () -> Menu
@@ -686,9 +686,9 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
             isEditing: draft.isEditing)
     }
 
-    /// What hovering says: the name, where it stands, and when an older one was last touched.
+    /// What hovering says: the name, where it stands, and when a folded one was last touched.
     private func hoverText(_ state: WorkflowsSidebarModel.DraftState) -> String {
-        guard isOlder else { return "\(draft.name) · \(state.label)" }
+        guard isFolded else { return "\(draft.name) · \(state.label)" }
         let day = WorkflowRunWords.day(draft.updatedAt, now: Date(), style: .current)
         return "\(draft.name) · \(state.label) · \(L("Last changed \(day)"))"
     }
@@ -704,7 +704,7 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
                     .padding(.trailing, NavigatorRowMetrics.iconGap)
                 Text(verbatim: draft.name)
                     .textStyle(.label)
-                    .foregroundStyle(isOlder ? theme.text.secondary : theme.text.primary)
+                    .foregroundStyle(isFolded ? theme.text.secondary : theme.text.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)

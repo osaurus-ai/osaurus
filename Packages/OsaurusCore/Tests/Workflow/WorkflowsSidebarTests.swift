@@ -171,7 +171,7 @@ struct WorkflowsSidebarModelTests {
     }
 
     @Test
-    func drafts_newestFirst_untouchedFor30DaysFoldAway() {
+    func drafts_newestFirst_pastTheNewestThreeFoldAway() {
         let now = Date()
         func draft(_ name: String, daysAgo: Double, editing: Bool = false) -> WorkflowDraft {
             var d = WorkflowDraft(
@@ -188,7 +188,7 @@ struct WorkflowsSidebarModelTests {
             ],
             now: now)
         #expect(model.drafts.map(\.name) == ["Price tracker", "Untitled Workflow", "Morning brief"])
-        #expect(model.olderDrafts.map(\.name) == ["Old idea", "Ancient"])
+        #expect(model.moreDrafts.map(\.name) == ["Old idea", "Ancient"])
         #expect(model.drafts.map(\.isEditing) == [false, false, true])
         #expect(!model.isEmpty)
     }

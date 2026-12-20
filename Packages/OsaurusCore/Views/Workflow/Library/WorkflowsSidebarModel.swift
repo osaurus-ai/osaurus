@@ -131,8 +131,8 @@ struct WorkflowsSidebarModel: Equatable {
         }
     }
 
-    /// Drafts untouched this long fold into Older Drafts.
-    static let olderDraftAge: TimeInterval = 30 * 86_400
+    /// The newest drafts the sidebar lists; the rest fold into More Drafts.
+    static let shownDraftCount = 3
     /// How long a workflow just kept or installed wears its New mark.
     static let newMarkDuration: TimeInterval = 10 * 60
 
@@ -153,13 +153,13 @@ struct WorkflowsSidebarModel: Equatable {
 
     var pinned: [Row] = []
     var all: [Row] = []
-    /// Newest first; what was touched in the last `olderDraftAge`.
+    /// Newest first: the `shownDraftCount` newest, then the rest.
     var drafts: [DraftRow] = []
-    var olderDrafts: [DraftRow] = []
+    var moreDrafts: [DraftRow] = []
     var workspaces: [WorkspaceRow] = []
 
     var isEmpty: Bool {
-        pinned.isEmpty && all.isEmpty && drafts.isEmpty && olderDrafts.isEmpty && workspaces.isEmpty
+        pinned.isEmpty && all.isEmpty && drafts.isEmpty && moreDrafts.isEmpty && workspaces.isEmpty
     }
 
     /// `automations` maps a workflow id to its workflow-action automations,
@@ -214,9 +214,8 @@ struct WorkflowsSidebarModel: Equatable {
                 id: draft.id, name: name, updatedAt: draft.updatedAt, isEditing: draft.templateID != nil,
                 sessionID: draft.sessionID.flatMap(UUID.init(uuidString:)))
         }
-        let cutoff = now.addingTimeInterval(-olderDraftAge)
-        model.drafts = draftRows.filter { $0.updatedAt >= cutoff }
-        model.olderDrafts = draftRows.filter { $0.updatedAt < cutoff }
+        model.drafts = Array(draftRows.prefix(shownDraftCount))
+        model.moreDrafts = Array(draftRows.dropFirst(shownDraftCount))
         model.workspaces = workspaces.filter { matches($0.name) }
         return model
     }
