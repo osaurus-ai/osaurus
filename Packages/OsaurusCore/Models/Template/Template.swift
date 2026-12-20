@@ -103,13 +103,17 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     /// format 4 added the `agent` step; format 5 added tool steps that run
     /// as a named agent (`tool.agent`); format 6 added declared Mac apps
     /// (`apps`); format 7 added Home widgets (`widgets`); format 8 added
-    /// theme templates (`kind: theme`).
-    public static let currentFormatVersion = 8
+    /// theme templates (`kind: theme`); format 9 added theme outlines and
+    /// activity hover (`ThemePreferences.usesFormat9Keys`).
+    public static let currentFormatVersion = 9
     /// The format every build understands.
     public static let baselineFormatVersion = 1
     /// Builds before themes read an unknown `kind` as an agent, so a theme
     /// must carry a format they refuse.
     public static let themeFormatVersion = 8
+    /// A theme that sets `outlines` or `activityHover`; builds that only
+    /// read format 8 refuse it instead of dropping the keys.
+    public static let themeOutlinesFormatVersion = 9
 
     /// The lowest format that can carry this payload and every bundled
     /// template. Keeping old-style templates at the lowest format lets
@@ -118,7 +122,8 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
         var version = baselineFormatVersion
         switch payload {
         case .workflow(let def): version = def.requiredFormatVersion
-        case .theme: version = themeFormatVersion
+        case .theme(let document):
+            version = document.preferences.usesFormat9Keys ? themeOutlinesFormatVersion : themeFormatVersion
         case .agent: break
         }
         return max(version, bundled.map(\.formatVersion).max() ?? baselineFormatVersion)

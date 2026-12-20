@@ -260,6 +260,139 @@ public struct ThemeReadability: Codable, Equatable, Hashable, Sendable {
     public static var `default`: ThemeReadability { ThemeReadability() }
 }
 
+/// A color a theme control follows: the tone's own ink, the accent, or a
+/// `#RRGGBB` the user picked. Encoded as a plain string.
+public enum ThemeInkChoice: Equatable, Hashable, Sendable {
+    case base
+    case accent
+    case custom(String)
+
+    init?(_ raw: String, base keyword: String) {
+        switch raw {
+        case keyword: self = .base
+        case "accent": self = .accent
+        default:
+            guard ThemeColorMath.rgb(hex: raw) != nil else { return nil }
+            self = .custom(raw)
+        }
+    }
+
+    func raw(base keyword: String) -> String {
+        switch self {
+        case .base: return keyword
+        case .accent: return "accent"
+        case .custom(let hex): return hex
+        }
+    }
+}
+
+/// `{ "width": 0.5…3, "color": "tone" | "accent" | "#RRGGBB", "opacity": 0…1 }`.
+/// Decorative container outlines; control and focus boundaries keep their
+/// contrast floors.
+public struct ThemeOutlines: Codable, Equatable, Hashable, Sendable {
+    public static let widthRange: ClosedRange<Double> = 0.5 ... 3
+    public static let opacityRange: ClosedRange<Double> = 0 ... 1
+    static let colorKeyword = "tone"
+
+    public var width: Double { didSet { width = Self.normalizedWidth(width) } }
+    public var color: ThemeInkChoice
+    public var opacity: Double { didSet { opacity = Self.normalizedOpacity(opacity) } }
+
+    public init(width: Double = 1, color: ThemeInkChoice = .base, opacity: Double = 1) {
+        self.width = Self.normalizedWidth(width)
+        self.color = color
+        self.opacity = Self.normalizedOpacity(opacity)
+    }
+
+    public static let `default` = ThemeOutlines()
+    /// What a file that only says `readability.strongerOutlines` renders.
+    static func legacy(stronger: Bool) -> ThemeOutlines { ThemeOutlines(width: stronger ? 1.5 : 1) }
+
+    static func normalizedWidth(_ value: Double) -> Double {
+        guard value.isFinite else { return 1 }
+        return (min(max(value, widthRange.lowerBound), widthRange.upperBound) * 2).rounded() / 2
+    }
+
+    static func normalizedOpacity(_ value: Double) -> Double {
+        guard value.isFinite else { return 1 }
+        return (min(max(value, opacityRange.lowerBound), opacityRange.upperBound) * 100).rounded() / 100
+    }
+
+    private enum CodingKeys: String, CodingKey { case width, color, opacity }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var color = ThemeInkChoice.base
+        if let raw = try c.decodeIfPresent(String.self, forKey: .color) {
+            guard let choice = ThemeInkChoice(raw, base: Self.colorKeyword) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .color, in: c, debugDescription: "outline color must be \"tone\", \"accent\" or a #RRGGBB color"
+                )
+            }
+            color = choice
+        }
+        self.init(
+            width: try c.decodeIfPresent(Double.self, forKey: .width) ?? 1,
+            color: color,
+            opacity: try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(width, forKey: .width)
+        try c.encode(color.raw(base: Self.colorKeyword), forKey: .color)
+        try c.encode(opacity, forKey: .opacity)
+    }
+}
+
+/// `{ "color": "neutral" | "accent" | "#RRGGBB", "opacity": 0…1 }`: the
+/// hover fill of the Working group, tool call and thought headers in chat.
+public struct ThemeActivityHover: Codable, Equatable, Hashable, Sendable {
+    public static let opacityRange: ClosedRange<Double> = 0 ... 1
+    static let colorKeyword = "neutral"
+
+    public var color: ThemeInkChoice
+    /// 0 leaves the header unfilled on hover.
+    public var opacity: Double { didSet { opacity = Self.normalizedOpacity(opacity) } }
+
+    public init(color: ThemeInkChoice = .base, opacity: Double = 0.08) {
+        self.color = color
+        self.opacity = Self.normalizedOpacity(opacity)
+    }
+
+    /// The built-in hover wash (8% Light, 10% Dark); a document that holds
+    /// it stores nothing.
+    public static let `default` = ThemeActivityHover()
+
+    static func normalizedOpacity(_ value: Double) -> Double {
+        guard value.isFinite else { return 0.08 }
+        return (min(max(value, opacityRange.lowerBound), opacityRange.upperBound) * 100).rounded() / 100
+    }
+
+    private enum CodingKeys: String, CodingKey { case color, opacity }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var color = ThemeInkChoice.base
+        if let raw = try c.decodeIfPresent(String.self, forKey: .color) {
+            guard let choice = ThemeInkChoice(raw, base: Self.colorKeyword) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .color, in: c, debugDescription: "activity hover color must be \"neutral\", \"accent\" or a #RRGGBB color"
+                )
+            }
+            color = choice
+        }
+        self.init(color: color, opacity: try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 0.08)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(color.raw(base: Self.colorKeyword), forKey: .color)
+        try c.encode(opacity, forKey: .opacity)
+    }
+}
+
 public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
     public var accent: ThemeAccentChoice
     public var tone: ThemeTone
@@ -270,6 +403,13 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
     /// The message ticks at a chat's right edge that open into a jump list.
     public var chatMinimap: Bool
     public var readability: ThemeReadability
+    /// Set only when it differs from what `readability.strongerOutlines`
+    /// alone renders, so themes that don't use it encode as older builds
+    /// wrote them. Edit through `resolvedOutlines`.
+    public private(set) var outlines: ThemeOutlines?
+    /// Set only when it differs from the built-in wash. Edit through
+    /// `resolvedActivityHover`.
+    public private(set) var activityHover: ThemeActivityHover?
 
     public init(
         accent: ThemeAccentChoice = .swatch(.teal),
@@ -279,7 +419,9 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
         transparency: ThemeTransparency = .frosted,
         scrollBars: ThemeScrollBars = .whenScrolling,
         chatMinimap: Bool = true,
-        readability: ThemeReadability = .default
+        readability: ThemeReadability = .default,
+        outlines: ThemeOutlines? = nil,
+        activityHover: ThemeActivityHover? = nil
     ) {
         self.accent = accent
         self.tone = tone
@@ -289,10 +431,33 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
         self.scrollBars = scrollBars
         self.chatMinimap = chatMinimap
         self.readability = readability
+        if let outlines { resolvedOutlines = outlines }
+        if let activityHover { resolvedActivityHover = activityHover }
     }
+
+    /// The outlines this theme renders. Older files only carry
+    /// `readability.strongerOutlines`, which is width 1.5; setting keeps
+    /// that flag in step (on from 1.5) so older builds come close.
+    public var resolvedOutlines: ThemeOutlines {
+        get { outlines ?? .legacy(stronger: readability.strongerOutlines) }
+        set {
+            readability.strongerOutlines = newValue.width >= 1.5
+            outlines = newValue == .legacy(stronger: readability.strongerOutlines) ? nil : newValue
+        }
+    }
+
+    public var resolvedActivityHover: ThemeActivityHover {
+        get { activityHover ?? .default }
+        set { activityHover = newValue == .default ? nil : newValue }
+    }
+
+    /// Whether the theme needs a build that understands `outlines` or
+    /// `activityHover` (store template format 9).
+    public var usesFormat9Keys: Bool { outlines != nil || activityHover != nil }
 
     private enum CodingKeys: String, CodingKey {
         case accent, tone, contrast, corners, transparency, scrollBars, chatMinimap, readability
+        case outlines, activityHover
     }
 
     public init(from decoder: Decoder) throws {
@@ -305,6 +470,22 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
         scrollBars = try c.decodeIfPresent(ThemeScrollBars.self, forKey: .scrollBars) ?? .whenScrolling
         chatMinimap = try c.decodeIfPresent(Bool.self, forKey: .chatMinimap) ?? true
         readability = try c.decodeIfPresent(ThemeReadability.self, forKey: .readability) ?? .default
+        if let outlines = try c.decodeIfPresent(ThemeOutlines.self, forKey: .outlines) { resolvedOutlines = outlines }
+        if let hover = try c.decodeIfPresent(ThemeActivityHover.self, forKey: .activityHover) { resolvedActivityHover = hover }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(accent, forKey: .accent)
+        try c.encode(tone, forKey: .tone)
+        try c.encode(contrast, forKey: .contrast)
+        try c.encode(corners, forKey: .corners)
+        try c.encode(transparency, forKey: .transparency)
+        try c.encode(scrollBars, forKey: .scrollBars)
+        try c.encode(chatMinimap, forKey: .chatMinimap)
+        try c.encode(readability, forKey: .readability)
+        try c.encodeIfPresent(outlines, forKey: .outlines)
+        try c.encodeIfPresent(activityHover, forKey: .activityHover)
     }
 
     public static var `default`: ThemePreferences { ThemePreferences() }

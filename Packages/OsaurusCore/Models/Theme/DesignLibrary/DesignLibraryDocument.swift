@@ -54,10 +54,34 @@ final class DesignThemeOverlay: @unchecked Sendable {
     private var snapshot: DesignThemeSnapshot? = DesignLibraryRuntime.bundledSnapshot()
     private var revision = 0
     private var memo: [MemoKey: Any] = [:]
+    /// Memoized reads for preview snapshots, by snapshot generation.
+    private var previewMemo: [String: [MemoKey: Any]] = [:]
+    private static let previewMemoLimit = 8
     func install(_ value: DesignThemeSnapshot) {
         lock.lock(); snapshot = value; revision += 1; memo.removeAll(); lock.unlock()
     }
     func current() -> DesignThemeSnapshot? { lock.lock(); defer { lock.unlock() }; return snapshot }
+    /// The snapshot `theme` paints from: its own compile when it carries
+    /// one (a theme preview), otherwise the installed one.
+    func snapshot(for theme: any ThemeProtocol) -> DesignThemeSnapshot? { theme.designSnapshot ?? current() }
+    /// `memoized`, but computed from the snapshot `theme` paints from. A
+    /// preview of a theme the app hasn't installed keeps its own entries.
+    func memoized<Value>(_ key: MemoKey, for theme: any ThemeProtocol, _ compute: (DesignThemeSnapshot?) -> Value) -> Value {
+        guard let own = theme.designSnapshot else { return memoized(key, compute) }
+        lock.lock()
+        if snapshot?.generation == own.generation {
+            lock.unlock()
+            return memoized(key, compute)
+        }
+        if let entry = previewMemo[own.generation]?[key], let hit = entry as? Value { lock.unlock(); return hit }
+        lock.unlock()
+        let value = compute(own)
+        lock.lock()
+        if previewMemo[own.generation] == nil, previewMemo.count >= Self.previewMemoLimit { previewMemo.removeAll() }
+        previewMemo[own.generation, default: [:]][key] = value
+        lock.unlock()
+        return value
+    }
     /// A value derived only from the installed snapshot, computed once per
     /// snapshot. Scoped theme reads run in every view body, so resolving
     /// them afresh each time costs whole frames.
@@ -157,7 +181,8 @@ enum DesignLibraryDefinition {
             ("color.status.urgentWarning.border", "amber/200", "amber/200", "Border of the urgent warning surface."),
             ("color.border.controlHover", "neutral/500", "neutral/600", "Hovered input boundary, distinct from its resting stroke and keyboard focus."),
             ("color.border.controlCheck", "neutral/500", "neutral/300", "Checkbox boundary; preserves its independent Dark-mode outline."),
-            ("color.control.offIndicator", "neutral/700", "neutral/50", "Off-state switch thumb; independent of the on-state indicator.")
+            ("color.control.offIndicator", "neutral/700", "neutral/50", "Off-state switch thumb; independent of the on-state indicator."),
+            ("color.surface.activityHover", "@color.surface.hover", "@color.surface.hover", "color.surface.activityHover — Hovered header of the Working group, tool calls and thoughts in a chat. Set apart from color.surface.hover so a theme can tune it alone.")
         ] {
             baseline.tokens[name] = DesignToken(type: "color", light: .string("#000000FF"), dark: .string("#000000FF"), use: use)
             baseline.colorAliases?[name] = DesignColorAlias(light: light, dark: dark)

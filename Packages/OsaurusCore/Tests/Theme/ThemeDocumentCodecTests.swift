@@ -50,6 +50,70 @@ struct ThemeDocumentCodecTests {
         #expect(decoded.lockedAppearance == .dark)
     }
 
+    private func preferencesJSON(_ preferences: ThemePreferences) throws -> [String: Any] {
+        let data = try ThemeDocumentCodec.encoder().encode(preferences)
+        return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    @Test func defaultOutlinesAndHoverAreOmitted() throws {
+        var preferences = ThemePreferences()
+        preferences.resolvedOutlines = .default
+        preferences.resolvedActivityHover = .default
+        let json = try preferencesJSON(preferences)
+        #expect(json["outlines"] == nil && json["activityHover"] == nil)
+        #expect((json["readability"] as? [String: Any])?["strongerOutlines"] as? Bool == false)
+        #expect(!preferences.usesFormat9Keys)
+    }
+
+    @Test func legacyStrongerOutlinesReadsAsOneAndAHalfAndStaysLegacy() throws {
+        let data = Data(#"{"readability":{"strongerOutlines":true}}"#.utf8)
+        let preferences = try JSONDecoder().decode(ThemePreferences.self, from: data)
+        #expect(preferences.resolvedOutlines == ThemeOutlines(width: 1.5))
+        #expect(preferences.outlines == nil)
+        let json = try preferencesJSON(preferences)
+        #expect(json["outlines"] == nil)
+        #expect((json["readability"] as? [String: Any])?["strongerOutlines"] as? Bool == true)
+
+        var thin = preferences
+        thin.resolvedOutlines.width = 1
+        #expect(!thin.readability.strongerOutlines && thin.outlines == nil)
+    }
+
+    @Test func outlinesAndHoverRoundTripAndKeepTheLegacyFlag() throws {
+        var preferences = ThemePreferences()
+        preferences.resolvedOutlines = ThemeOutlines(width: 2, color: .accent, opacity: 0.456)
+        preferences.resolvedActivityHover = ThemeActivityHover(color: .custom("#3A7BD5"), opacity: 0.1234)
+        #expect(preferences.readability.strongerOutlines)
+        #expect(preferences.resolvedOutlines.opacity == 0.46)
+        #expect(preferences.resolvedActivityHover.opacity == 0.12)
+        #expect(preferences.usesFormat9Keys)
+
+        let json = try preferencesJSON(preferences)
+        let outlines = try #require(json["outlines"] as? [String: Any])
+        #expect(outlines["width"] as? Double == 2 && outlines["color"] as? String == "accent")
+        #expect(outlines["opacity"] as? Double == 0.46)
+        let hover = try #require(json["activityHover"] as? [String: Any])
+        #expect(hover["color"] as? String == "#3A7BD5" && hover["opacity"] as? Double == 0.12)
+
+        let document = ThemeDocument(name: "Lines", preferences: preferences)
+        #expect(try roundTrip(document).preferences == preferences)
+        let first = try ThemeDocumentCodec.encode(document)
+        #expect(try ThemeDocumentCodec.encode(roundTrip(document)) == first, "re-encoding is byte-stable")
+    }
+
+    @Test func outlineValuesAreClampedToTheirSteps() throws {
+        let data = Data(#"{"outlines":{"width":7.2,"color":"tone","opacity":-0.3}}"#.utf8)
+        let preferences = try JSONDecoder().decode(ThemePreferences.self, from: data)
+        #expect(preferences.resolvedOutlines.width == 3)
+        #expect(preferences.resolvedOutlines.opacity == 0)
+        #expect(ThemeOutlines(width: 1.3).width == 1.5)
+    }
+
+    @Test func malformedOutlineColorIsRejected() {
+        let data = Data(#"{"outlines":{"color":"purple"}}"#.utf8)
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(ThemePreferences.self, from: data) }
+    }
+
     @Test func accentEncodesAsATaggedObject() throws {
         let swatch = String(decoding: try JSONEncoder().encode(ThemeAccentChoice.swatch(.violet)), as: UTF8.self)
         let custom = String(decoding: try JSONEncoder().encode(ThemeAccentChoice.custom("#123456")), as: UTF8.self)

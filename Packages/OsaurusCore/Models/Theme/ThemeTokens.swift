@@ -420,6 +420,11 @@ public struct ThemeStrokes: Codable, Equatable, Hashable, Sendable {
 
     public static var `default`: ThemeStrokes { ThemeStrokes() }
 
+    /// The ring that cuts a badge or status dot out of the icon or avatar
+    /// under it. It is a gap in the background color, not an outline, so
+    /// Outline Thickness leaves it alone.
+    public var knockout: Double { 1 }
+
     /// One physical pixel on the destination display, for callers without a theme.
     public static func hairline(forBackingScale scale: CGFloat) -> CGFloat {
         ThemeHairlineRule().width(forBackingScale: scale)

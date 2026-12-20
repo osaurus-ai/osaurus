@@ -257,7 +257,10 @@ enum ThemeTokenPolicy {
     ]
     private static let preferenceKeys: Set<String> = [
         "accent", "tone", "contrast", "corners", "transparency", "scrollBars", "chatMinimap", "readability",
+        "outlines", "activityHover",
     ]
+    private static let outlineKeys: Set<String> = ["width", "color", "opacity"]
+    private static let activityHoverKeys: Set<String> = ["color", "opacity"]
     private static let readabilityKeys: Set<String> = [
         "uiFont", "codeFont", "readingSize", "lineSpacing", "strongerOutlines", "largerControls",
     ]
@@ -296,6 +299,27 @@ enum ThemeTokenPolicy {
             unknown(preferences.keys, allowed: preferenceKeys, scope: "preferences")
             if let readability = preferences["readability"] as? [String: Any] {
                 unknown(readability.keys, allowed: readabilityKeys, scope: "readability")
+            }
+            func rangeWarning(_ object: [String: Any], _ field: String, scope: String, range: ClosedRange<Double>, step: Double) {
+                guard let n = (object[field] as? NSNumber)?.doubleValue else { return }
+                let kept = (min(max(n, range.lowerBound), range.upperBound) / step).rounded() * step
+                guard abs(kept - n) > 1e-9 else { return }
+                findings.append(
+                    ThemePolicyFinding(
+                        severity: .warning,
+                        message: L("\"\(scope).\(field)\" was \(format(n)); uses \(format(kept)) (allowed \(format(range.lowerBound))–\(format(range.upperBound)) in steps of \(format(step)))."),
+                        key: field, line: lineNumber(of: "\"\(scope)\"", in: text)
+                    )
+                )
+            }
+            if let outlines = preferences["outlines"] as? [String: Any] {
+                unknown(outlines.keys, allowed: outlineKeys, scope: "outlines")
+                rangeWarning(outlines, "width", scope: "outlines", range: ThemeOutlines.widthRange, step: 0.5)
+                rangeWarning(outlines, "opacity", scope: "outlines", range: ThemeOutlines.opacityRange, step: 0.01)
+            }
+            if let hover = preferences["activityHover"] as? [String: Any] {
+                unknown(hover.keys, allowed: activityHoverKeys, scope: "activityHover")
+                rangeWarning(hover, "opacity", scope: "activityHover", range: ThemeActivityHover.opacityRange, step: 0.01)
             }
         }
         if let overrides = root["overrides"] as? [String: Any] {

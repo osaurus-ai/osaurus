@@ -151,13 +151,20 @@ private struct SettingsThemePreviewBody: View {
     var caption: String?
     @State private var text = ""
     @State private var isOn = true
+    @State private var hoveredRow: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
             if let caption {
-                Text(verbatim: caption)
-                    .font(SettingsFont.chip)
-                    .foregroundColor(theme.text.tertiary)
+                HStack(spacing: theme.space.s8) {
+                    Text(verbatim: caption)
+                        .font(SettingsFont.chip)
+                        .foregroundColor(theme.text.tertiary)
+                    Spacer(minLength: 0)
+                    Text("Hover the rows to test", bundle: .module)
+                        .font(SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.tertiary)
+                }
             }
             VStack(alignment: .leading, spacing: theme.space.s4) {
                 Text("Good evening", bundle: .module)
@@ -185,22 +192,29 @@ private struct SettingsThemePreviewBody: View {
                 .padding(.horizontal, theme.space.s12)
                 .padding(.vertical, theme.space.s8)
                 .background(theme.chat.assistantBackground, in: RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous))
-            HStack(spacing: theme.space.s8) {
-                NavigatorActivityIndicator(status: .working)
-                Text("Planning a trip", bundle: .module)
-                    .font(SettingsFont.rowDescription)
-                    .foregroundColor(theme.text.secondary)
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                hoverRow("activity", fill: AgentContentSurfaceAssignments.color(34, "activityHeader", theme, state: "hover")) {
+                    Image(systemName: "chevron.right")
+                    Text("Worked for 12s", bundle: .module)
+                }
+                hoverRow("list", fill: theme.surface.hover) {
+                    NavigatorActivityIndicator(status: .working)
+                    Text("Planning a trip", bundle: .module)
+                }
             }
-            SettingsTextField(placeholder: L("Message"), text: $text)
-            SettingsGroup {
-                SettingsToggle(title: "Notifications", isOn: $isOn)
+            Group {
+                SettingsTextField(placeholder: L("Message"), text: $text)
+                SettingsGroup {
+                    SettingsToggle(title: "Notifications", isOn: $isOn)
+                }
+                HStack(spacing: theme.settingsControlGap) {
+                    SettingsButton(.secondary, "Cancel") {}
+                    SettingsButton(.primary, "Save") {}
+                    Spacer(minLength: 0)
+                    notificationSamples
+                }
             }
-            HStack(spacing: theme.settingsControlGap) {
-                SettingsButton(.secondary, "Cancel") {}
-                SettingsButton(.primary, "Save") {}
-                Spacer(minLength: 0)
-                StatusChip(L("New"), tone: .accent)
-            }
+            .allowsHitTesting(false)
         }
         .padding(theme.settingsCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -209,8 +223,42 @@ private struct SettingsThemePreviewBody: View {
             RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
                 .strokeBorder(theme.border.default, lineWidth: theme.stroke.default)
         )
-        .allowsHitTesting(false)
         .accessibilityElement(children: .contain)
+    }
+
+    /// A row that fills while the pointer is over it, as in the app.
+    private func hoverRow<Label: View>(_ id: String, fill: Color, @ViewBuilder label: () -> Label) -> some View {
+        HStack(spacing: theme.space.s6) { label() }
+            .font(SettingsFont.rowDescription)
+            .foregroundColor(theme.text.secondary)
+            .padding(.horizontal, theme.space.s8)
+            .padding(.vertical, theme.space.s4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(hoveredRow == id ? fill : .clear, in: RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
+            .contentShape(Rectangle())
+            .onHover { hovering in
+                if hovering { hoveredRow = id } else if hoveredRow == id { hoveredRow = nil }
+            }
+    }
+
+    /// The rail's status dot, an unread count and a chip, as notifications
+    /// draw them.
+    private var notificationSamples: some View {
+        HStack(spacing: theme.space.s12) {
+            Image(systemName: "laptopcomputer.and.iphone")
+                .glyphSize(.medium)
+                .foregroundColor(theme.text.secondary)
+                .overlay(alignment: .topTrailing) {
+                    Circle()
+                        .fill(theme.action.primary.default.background)
+                        .frame(width: theme.space.s8, height: theme.space.s8)
+                        .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.knockout))
+                        .offset(x: theme.space.s4, y: -theme.space.s2)
+                }
+            CountBadge(3, prominence: .attention)
+            StatusChip(L("New"), tone: .accent)
+        }
+        .accessibilityHidden(true)
     }
 }
 

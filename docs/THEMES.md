@@ -25,7 +25,12 @@ Built-in themes are read-only. **Duplicate** one to make it your own.
 ## The editor
 
 **New Theme**, **Edit…** and **Duplicate** open the editor. Changes preview
-across Osaurus while it is open; **Cancel** puts the saved theme back.
+across Osaurus while it is open; **Cancel** puts the saved theme back. The
+light and dark previews and the tabs (**Theme**, **Window**, **Chat**,
+**Readability**, **Outlines**, **Advanced**) stay at the top while the
+choices scroll. Hover the preview's rows to test hover fills; it also shows a
+notification dot, a count badge and a status chip. Badge and dot rings are
+cut-outs, not outlines, so Outline Thickness leaves them alone.
 
 - **Accent**: buttons, links and focus. Seven swatches, or any custom color.
   A custom color keeps its hue. Chroma is capped and lightness is solved
@@ -50,9 +55,20 @@ across Osaurus while it is open; **Cancel** puts the saved theme back.
   from the next launch.
 - **Chat Minimap**: the markers at a chat's right edge, one per message you
   sent. Hover them to open a list and jump to a message. On by default.
+- **Activity Hover**: the fill behind the Working group, tool calls and
+  thoughts in a chat while the pointer is over them. **Default** is the
+  shared hover wash; pick **Accent** or a custom color, and set **Activity
+  Hover Opacity** (0% leaves them unfilled).
 - **Readability**: **Reading Size** (Default, Large, Larger; stacks with
   Text Size), **Line Spacing** (Default, Relaxed), **Interface Font** and
-  **Code Font**, **Stronger Outlines** and **Larger Controls**.
+  **Code Font**, and **Larger Controls**.
+- **Outlines**: **Outline Thickness** (0.5 to 3 pt in half-point steps; focus
+  rings stay twice as thick, up to 4 pt), **Outline Color** (Tone, Accent or a
+  custom color) and **Outline Opacity** (0% to 100%; 0% hides them) for the
+  borders around cards, dividers and containers. Field, switch and focus outlines keep their
+  contrast whatever you pick. Contrast → High and macOS Increase Contrast keep
+  their own border colors and at least 1.5 pt. This replaces the Stronger
+  Outlines switch, which was 1.5 pt.
 
 The font menus list System, then readable families that are installed:
 Atkinson Hyperlegible, Lexend, OpenDyslexic, Inter and IBM Plex Sans for the
@@ -71,7 +87,10 @@ theme whose id is already taken gets a new one.
 **Publish…** in a theme card's ⋯ menu puts the theme on store.osaurus.ai.
 The theme travels as a signed `osaurus.template` with `kind: "theme"` and the
 theme file above under `theme`, at format version 8 so older Osaurus builds
-refuse it instead of misreading it. Signing needs an Osaurus ID, and your
+refuse it instead of misreading it. A theme that sets `preferences.outlines`
+or `preferences.activityHover` travels at format version 9, so builds that
+only read format 8 refuse it with their unsupported-version message instead
+of dropping those keys; every other theme stays at 8. Signing needs an Osaurus ID, and your
 handle is written into the theme's `author`. Built-in themes can't be
 published; duplicate one first.
 
@@ -130,10 +149,63 @@ new theme), and **Use It Now** switches to it.
 - `preferences.scrollBars` is `"system"`, `"whenScrolling"` (the default when
   left out) or `"minimal"`.
 - `preferences.chatMinimap` is `true` (the default when left out) or `false`.
+- `preferences.outlines` (optional) is
+  `{ "width": 0.5–3, "color": "tone" | "accent" | "#RRGGBB", "opacity": 0–1 }`.
+  Width moves in 0.5 steps and opacity is kept to two decimals; values outside
+  the range are clamped with a warning. It is written only when it differs
+  from what `readability.strongerOutlines` alone renders (width 1.5 when true,
+  1 when false), and `strongerOutlines` is always written (true from 1.5), so
+  themes that don't use it stay byte-identical and older builds come close.
+- `preferences.activityHover` (optional) is
+  `{ "color": "neutral" | "accent" | "#RRGGBB", "opacity": 0–1 }`. Left out
+  means the shared hover wash. The color is also the
+  `color.surface.activityHover` token, so a JSON override works too.
 - `codeHighlightTheme` (optional) names the syntax highlighting theme for code
   blocks. `messages` (optional) has `showInlineAvatar` and `showAgentName`.
 - Unknown keys are rejected so typos surface instead of silently doing
   nothing. A file with a newer `schemaVersion` is refused.
+
+Example, with both:
+
+```json
+"preferences": {
+  "activityHover": { "color": "accent", "opacity": 0.12 },
+  "outlines": { "color": "#3A7BD5", "opacity": 0.6, "width": 2 },
+  "readability": { "strongerOutlines": true }
+}
+```
+
+## Compatibility
+
+- `schemaVersion` stays 1: older builds drop library files with a newer
+  schema, so the new keys are additive instead. Older builds read a theme
+  with `outlines` or `activityHover` and ignore those keys, rendering Stronger
+  Outlines from the flag.
+- Store themes that use either key need format 9 (see Store).
+
+### Store (workflows-registry) changes for format 9
+
+The registry (`osaurus-ai/workflows-registry`) must accept format 9 themes
+before any are published:
+
+- `src/template.ts`: set `CURRENT_FORMAT_VERSION` to 9 and accept format 8 or
+  9 for themes; require 9 when `preferences.outlines` or
+  `preferences.activityHover` is present, as the app does.
+- Add `outlines` and `activityHover` to `THEME_PREFERENCE_KEYS`, but not to
+  `requireKeys`: the app omits them at their defaults and older apps never send
+  them. Keep `readability.strongerOutlines` required.
+- Validate `outlines.width` (0.5–3 in 0.5 steps), `outlines.color` (`tone`,
+  `accent` or `#RRGGBB`), `outlines.opacity` (0–1), `activityHover.color`
+  (`neutral`, `accent` or `#RRGGBB`) and `activityHover.opacity` (0–1).
+- `themePreview()`: copy `outlines` and `activityHover` into the card preview;
+  `apps/web/src/lib/theme-preview.ts` and `types.ts` draw the card border with
+  the theme's width, color and opacity.
+- Listings: show "Requires a newer Osaurus" on format 9 themes (optionally let
+  clients send the highest format they read so older builds don't list them).
+- Fixtures: Reading Room (format 8) must verify unchanged. Add the app's
+  `theme-template-harbor-lines.json` (format 9) from
+  `Packages/OsaurusCore/Tests/Workflow/RegistryFixtures/` with its hash from
+  `expected_hashes.json`, and update `docs/API.md`.
 
 ## JSON overrides
 

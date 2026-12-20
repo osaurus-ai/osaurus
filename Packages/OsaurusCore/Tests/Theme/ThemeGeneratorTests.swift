@@ -227,4 +227,120 @@ struct ThemeGeneratorTests {
         let compiled = try ThemeCompiler.compile(document, highContrast: false)
         #expect(compiled.contrastFindings.contains { $0.foreground == "color.text.primary" && $0.mode == "light" })
     }
+
+    // MARK: Outlines and activity hover
+
+    private func compile(_ edit: (inout ThemePreferences) -> Void, high: Bool = false) throws -> DesignThemeSnapshot {
+        var preferences = ThemePreferences()
+        edit(&preferences)
+        return try ThemeCompiler.compile(ThemeDocument(name: "probe", preferences: preferences), highContrast: high).snapshot
+    }
+
+    private func token(_ snapshot: DesignThemeSnapshot, _ name: String, _ mode: String) -> String? {
+        snapshot.document.tokens[name]?[mode].designString?.uppercased()
+    }
+
+    @Test
+    func defaultOutlinesAndHoverMatchTheLibrary() throws {
+        let plain = try compile { _ in }
+        let explicit = try compile {
+            $0.resolvedOutlines = .default
+            $0.resolvedActivityHover = .default
+        }
+        for name in ["color.border.default", "color.border.subtle", "color.border.strong", "color.surface.activityHover",
+                     "stroke.default", "stroke.focus"] {
+            for mode in ThemeGenerator.modes {
+                #expect(explicit.document.tokens[name]?[mode] == plain.document.tokens[name]?[mode], "\(name) \(mode)")
+            }
+        }
+        // The activity hover starts as the shared hover wash.
+        for mode in ThemeGenerator.modes {
+            #expect(token(plain, "color.surface.activityHover", mode) == token(plain, "color.surface.hover", mode))
+        }
+    }
+
+    @Test(arguments: [0.5, 1.0, 1.5, 2.0, 3.0])
+    func outlineWidthSetsStrokeAndTheFocusRingFollows(width: Double) throws {
+        let snapshot = try compile { $0.resolvedOutlines.width = width }
+        #expect(snapshot.light.stroke.default == width)
+        #expect(snapshot.light.stroke.focus == min(max(width * 2, 2), 4))
+        let high = try compile({ $0.resolvedOutlines.width = width }, high: true)
+        #expect(high.light.stroke.default == max(width, 1.5), "High Contrast keeps at least the old stronger width")
+        #expect(snapshot.light.stroke.knockout == 1, "Badge and dot rings are cut-outs, not outlines")
+    }
+
+    @Test
+    func zeroOutlineOpacityHidesDecorativeBordersOnly() throws {
+        let plain = try compile { _ in }
+        let hidden = try compile { $0.resolvedOutlines.opacity = 0 }
+        for mode in ThemeGenerator.modes {
+            for role in ["color.border.subtle", "color.border.default", "color.border.strong"] {
+                let rgb = try #require(token(hidden, role, mode).flatMap(ThemeColorMath.rgb(hex:)))
+                #expect(rgb.a == 0, "\(role) \(mode)")
+            }
+            #expect(token(hidden, "color.border.control", mode) == token(plain, "color.border.control", mode))
+            #expect(token(hidden, "color.border.focus", mode) == token(plain, "color.border.focus", mode))
+        }
+    }
+
+    @Test(arguments: [ThemeInkChoice.base, .accent, .custom("#C0392B")])
+    func outlineColorKeepsTheLadderAndTheControlFloors(color: ThemeInkChoice) throws {
+        let plain = try compile { _ in }
+        let snapshot = try compile {
+            $0.accent = .swatch(.rose)
+            $0.resolvedOutlines = ThemeOutlines(width: 1, color: color, opacity: 0.6)
+        }
+        for mode in ThemeGenerator.modes {
+            let canvas = try #require(token(snapshot, "color.surface.canvas", mode).flatMap(ThemeColorMath.rgb(hex:)))
+            func ratio(_ role: String) throws -> Double {
+                let rgb = try #require(token(snapshot, role, mode).flatMap(ThemeColorMath.rgb(hex:)))
+                #expect(abs(rgb.a - 0.6) < 0.01, "\(role) \(mode) alpha")
+                return ThemeColorMath.contrast(rgb, canvas, backdrop: canvas)
+            }
+            let subtle = try ratio("color.border.subtle"), base = try ratio("color.border.default"), strong = try ratio("color.border.strong")
+            #expect(subtle <= base && base <= strong, "\(mode): \(subtle) ≤ \(base) ≤ \(strong)")
+            #expect(token(snapshot, "color.border.control", mode) == token(plain, "color.border.control", mode))
+            #expect(token(snapshot, "color.border.focus", mode) != nil)
+        }
+    }
+
+    @Test
+    func highContrastKeepsItsBordersAndJSONOverridesWin() throws {
+        let high = try compile({ $0.resolvedOutlines = ThemeOutlines(color: .accent, opacity: 0.3) }, high: true)
+        let plainHigh = try compile({ _ in }, high: true)
+        #expect(token(high, "color.border.default", "light") == token(plainHigh, "color.border.default", "light"))
+
+        var preferences = ThemePreferences()
+        preferences.resolvedOutlines = ThemeOutlines(color: .accent, opacity: 0.3)
+        preferences.resolvedActivityHover = ThemeActivityHover(color: .accent, opacity: 0.5)
+        let document = ThemeDocument(
+            name: "Override", preferences: preferences,
+            overrides: ThemeOverrides(tokens: [
+                "color.border.default": .both(.string("#123456")),
+                "color.surface.activityHover": .both(.string("#65432180")),
+            ]))
+        let snapshot = try ThemeCompiler.compile(document, highContrast: false).snapshot
+        #expect(token(snapshot, "color.border.default", "dark")?.hasPrefix("#123456") == true)
+        #expect(token(snapshot, "color.surface.activityHover", "dark") == "#65432180")
+    }
+
+    @Test
+    func activityHoverPaintsItsColorAtItsOpacity() throws {
+        let accent = ThemeGenerator.accentPrimitives(.swatch(.green), tone: .warm, highContrast: false)
+        let snapshot = try compile {
+            $0.accent = .swatch(.green)
+            $0.resolvedActivityHover = ThemeActivityHover(color: .accent, opacity: 0.25)
+        }
+        for mode in ThemeGenerator.modes {
+            let hover = try #require(token(snapshot, "color.surface.activityHover", mode))
+            #expect(hover.prefix(7) == (accent["accent/background"]?[mode].uppercased().prefix(7) ?? ""))
+            #expect(hover.hasSuffix("40"), "25% alpha")
+            // Only the activity headers change; other hovers keep the wash.
+            #expect(token(snapshot, "color.surface.hover", mode) != hover)
+        }
+        let none = try compile { $0.resolvedActivityHover = ThemeActivityHover(opacity: 0) }
+        #expect(token(none, "color.surface.activityHover", "light")?.hasSuffix("00") == true)
+        let mapped = snapshot.document.mappings[AgentContentSurfaceAssignments.key(34, "activityHeader", "hover")]
+        #expect(mapped == "color.surface.activityHover")
+    }
 }

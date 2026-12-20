@@ -2,7 +2,7 @@
 //  ThemeEditorSheet.swift
 //  osaurus
 //
-//  The simple theme editor (accent, tone, contrast, corners, transparency, readability)
+//  The simple theme editor (accent, tone, contrast, corners, transparency, readability, outlines)
 //  and the JSON editor for everything else. Both paint the draft app-wide
 //  while open, and Cancel puts the saved theme back.
 //
@@ -24,8 +24,27 @@ struct ThemeEditorSheet: View {
 
     @State private var draft: ThemeDocument
     @State private var customAccent: String
+    @State private var customOutline: String
+    @State private var customHover: String
     @State private var preview: ThemePreviewCache.Entry?
     @State private var errorMessage: String?
+    @State private var tab: EditorTab = .theme
+
+    /// One group of choices at a time, so the pinned preview stays in view.
+    enum EditorTab: String, AnimatedTabItem {
+        case theme, window, chat, readability, outlines, advanced
+
+        var title: String {
+            switch self {
+            case .theme: return L("Theme")
+            case .window: return L("Window")
+            case .chat: return L("Chat")
+            case .readability: return L("Readability")
+            case .outlines: return L("Outlines")
+            case .advanced: return L("Advanced")
+            }
+        }
+    }
 
     init(original: ThemeDocument, isNew: Bool, onEditJSON: @escaping (ThemeDocument) -> Void, onClose: @escaping () -> Void) {
         self.original = original
@@ -38,6 +57,13 @@ struct ThemeEditorSheet: View {
         } else {
             _customAccent = State(initialValue: ThemeGenerator.previewAccent(original.preferences.accent).light)
         }
+        let accent = String(ThemeGenerator.previewAccent(original.preferences.accent).light.prefix(7))
+        func custom(_ choice: ThemeInkChoice) -> String {
+            if case .custom(let hex) = choice { return hex }
+            return accent
+        }
+        _customOutline = State(initialValue: custom(original.preferences.resolvedOutlines.color))
+        _customHover = State(initialValue: custom(original.preferences.resolvedActivityHover.color))
     }
 
     private var trimmedName: String { draft.name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -60,71 +86,19 @@ struct ThemeEditorSheet: View {
             warning: errorMessage ?? (nameConflict ? L("A theme with this name already exists.") : nil),
             onClose: cancel
         ) {
-            previewSection
-            SettingsSection(title: "Theme") {
-                SettingsTextFieldRow(label: "Name", text: $draft.name, placeholder: L("My Theme"))
-                SettingsRow(
-                    title: "Accent",
-                    description: "Buttons, links and focus. Any color is adjusted to stay readable.",
-                    anchorId: "settings.general.themes.accent"
-                ) {
-                    SettingsSwatchPicker(
-                        swatches: swatches,
-                        selection: accentSelection,
-                        customColor: customAccentBinding,
-                        customPreview: customPreview
-                    )
-                }
-                SettingsPickerRow(
-                    title: "Tone",
-                    description: "The tint of backgrounds and borders",
-                    anchorId: "settings.general.themes.tone",
-                    selection: $draft.preferences.tone,
-                    options: ThemeTone.allCases.map { .init($0, $0.label, verbatim: true) }
-                )
-                SettingsPickerRow(
-                    title: "Appearance",
-                    description: "Lock this theme to light or dark, or follow the Appearance setting",
-                    anchorId: "settings.general.themes.appearance",
-                    selection: $draft.appearance,
-                    options: ThemeAppearance.allCases.map { .init($0, $0.label, verbatim: true) }
-                )
-                SettingsPickerRow(
-                    title: "Contrast",
-                    description: "High raises text and border contrast to 7:1",
-                    anchorId: "settings.general.themes.contrast",
-                    selection: $draft.preferences.contrast,
-                    options: ThemeContrastLevel.allCases.map { .init($0, $0.label, verbatim: true) }
-                )
-                SettingsPickerRow(
-                    title: "Corners",
-                    anchorId: "settings.general.themes.corners",
-                    selection: $draft.preferences.corners,
-                    options: ThemeCorners.allCases.map { .init($0, $0.label, verbatim: true) }
-                )
-                SettingsPickerRow(
-                    title: "Transparency",
-                    description: "How much of the desktop shows through the icon rail and title bar",
-                    anchorId: "settings.general.themes.transparency",
-                    selection: $draft.preferences.transparency,
-                    options: ThemeTransparency.allCases.map { .init($0, $0.label, verbatim: true) }
-                )
-                SettingsPickerRow(
-                    title: "Scroll Bars",
-                    description: "When Scrolling hides them until you scroll. macOS's Always setting still wins.",
-                    anchorId: "settings.general.themes.scrollBars",
-                    selection: $draft.preferences.scrollBars,
-                    options: ThemeScrollBars.allCases.map { .init($0, $0.label, verbatim: true) }
-                )
-                SettingsToggle(
-                    title: "Chat Minimap",
-                    description: "Message markers at the right edge of a chat. Hover them to jump to any message.",
-                    anchorId: "settings.general.themes.chatMinimap",
-                    isOn: $draft.preferences.chatMinimap
-                )
+            contrastFindings
+            switch tab {
+            case .theme: themeSection
+            case .window: windowSection
+            case .chat: chatSection
+            case .readability: readabilitySection
+            case .outlines: outlinesSection
+            case .advanced: advancedSection
             }
-            readabilitySection
-            advancedSection
+        }
+        .pinned {
+            previewSection
+            AnimatedTabSelector(selection: $tab)
         }
         .onAppear { themeManager.applyLiveDraft(draft) }
         .onChange(of: draft) { _, newValue in themeManager.applyLiveDraft(newValue) }
@@ -136,6 +110,88 @@ struct ThemeEditorSheet: View {
             let result = try? await ThemeCompiler.compileDetached(document, highContrast: themeManager.systemIncreaseContrast)
             guard !Task.isCancelled else { return }
             preview = result.map { ThemePreviewCache.entry(document, $0) }
+        }
+    }
+
+    // MARK: Theme
+
+    private var themeSection: some View {
+        SettingsSection(title: "Theme") {
+            SettingsTextFieldRow(label: "Name", text: $draft.name, placeholder: L("My Theme"))
+            SettingsRow(
+                title: "Accent",
+                description: "Buttons, links and focus. Any color is adjusted to stay readable.",
+                anchorId: "settings.general.themes.accent"
+            ) {
+                SettingsSwatchPicker(
+                    swatches: swatches,
+                    selection: accentSelection,
+                    customColor: customAccentBinding,
+                    customPreview: customPreview
+                )
+            }
+            SettingsPickerRow(
+                title: "Tone",
+                description: "The tint of backgrounds and borders",
+                anchorId: "settings.general.themes.tone",
+                selection: $draft.preferences.tone,
+                options: ThemeTone.allCases.map { .init($0, $0.label, verbatim: true) }
+            )
+            SettingsPickerRow(
+                title: "Appearance",
+                description: "Lock this theme to light or dark, or follow the Appearance setting",
+                anchorId: "settings.general.themes.appearance",
+                selection: $draft.appearance,
+                options: ThemeAppearance.allCases.map { .init($0, $0.label, verbatim: true) }
+            )
+            SettingsPickerRow(
+                title: "Contrast",
+                description: "High raises text and border contrast to 7:1",
+                anchorId: "settings.general.themes.contrast",
+                selection: $draft.preferences.contrast,
+                options: ThemeContrastLevel.allCases.map { .init($0, $0.label, verbatim: true) }
+            )
+        }
+    }
+
+    // MARK: Window
+
+    private var windowSection: some View {
+        SettingsSection(title: "Window") {
+            SettingsPickerRow(
+                title: "Corners",
+                anchorId: "settings.general.themes.corners",
+                selection: $draft.preferences.corners,
+                options: ThemeCorners.allCases.map { .init($0, $0.label, verbatim: true) }
+            )
+            SettingsPickerRow(
+                title: "Transparency",
+                description: "How much of the desktop shows through the icon rail and title bar",
+                anchorId: "settings.general.themes.transparency",
+                selection: $draft.preferences.transparency,
+                options: ThemeTransparency.allCases.map { .init($0, $0.label, verbatim: true) }
+            )
+            SettingsPickerRow(
+                title: "Scroll Bars",
+                description: "When Scrolling hides them until you scroll. macOS's Always setting still wins.",
+                anchorId: "settings.general.themes.scrollBars",
+                selection: $draft.preferences.scrollBars,
+                options: ThemeScrollBars.allCases.map { .init($0, $0.label, verbatim: true) }
+            )
+        }
+    }
+
+    // MARK: Chat
+
+    private var chatSection: some View {
+        SettingsSection(title: "Chat") {
+            SettingsToggle(
+                title: "Chat Minimap",
+                description: "Message markers at the right edge of a chat. Hover them to jump to any message.",
+                anchorId: "settings.general.themes.chatMinimap",
+                isOn: $draft.preferences.chatMinimap
+            )
+            activityHoverRows
         }
     }
 
@@ -156,6 +212,9 @@ struct ThemeEditorSheet: View {
                 SettingsThemePreview(theme: theme)
             }
         }
+    }
+
+    @ViewBuilder private var contrastFindings: some View {
         if let findings = preview?.contrastFindings, !findings.isEmpty {
             VStack(alignment: .leading, spacing: theme.space.s4) {
                 ForEach(findings.prefix(4)) { finding in
@@ -193,18 +252,127 @@ struct ThemeEditorSheet: View {
                 SettingsFontPicker(kind: .code, selection: $draft.preferences.readability.codeFont)
             }
             SettingsToggle(
-                title: "Stronger Outlines",
-                description: "Thicker borders and focus rings",
-                anchorId: "settings.general.themes.strongerOutlines",
-                isOn: $draft.preferences.readability.strongerOutlines
-            )
-            SettingsToggle(
                 title: "Larger Controls",
                 description: "Taller buttons, fields and rows",
                 anchorId: "settings.general.themes.largerControls",
                 isOn: $draft.preferences.readability.largerControls
             )
         }
+    }
+
+    // MARK: Outlines
+
+    private var outlinesSection: some View {
+        SettingsSection(title: "Outlines") {
+            SettingsSlider(
+                title: "Outline Thickness",
+                valueText: Self.points(draft.preferences.resolvedOutlines.width),
+                description: "Borders around cards and fields. Focus rings follow.",
+                value: $draft.preferences.resolvedOutlines.width,
+                range: ThemeOutlines.widthRange,
+                step: 0.5,
+                anchorId: "settings.general.themes.outlines"
+            )
+            SettingsRow(
+                title: "Outline Color",
+                description: "Field and focus outlines stay readable whatever you pick",
+                anchorId: "settings.general.themes.outlineColor"
+            ) {
+                SettingsSwatchPicker(
+                    swatches: inkSwatches(baseLabel: L("Tone"), base: toneInk),
+                    selection: inkSelection($draft.preferences.resolvedOutlines.color),
+                    customColor: customInkBinding($customOutline, into: $draft.preferences.resolvedOutlines.color),
+                    customPreview: Color(themeHex: customOutline)
+                )
+            }
+            SettingsSlider(
+                title: "Outline Opacity",
+                valueText: Self.percent(draft.preferences.resolvedOutlines.opacity),
+                value: $draft.preferences.resolvedOutlines.opacity,
+                range: ThemeOutlines.opacityRange,
+                step: 0.05,
+                anchorId: "settings.general.themes.outlineOpacity"
+            )
+        }
+    }
+
+    // MARK: Activity Hover
+
+    @ViewBuilder private var activityHoverRows: some View {
+        SettingsRow(
+            title: "Activity Hover",
+            description: "The Working group, tool calls and thoughts in a chat while the pointer is over them",
+            anchorId: "settings.general.themes.activityHover"
+        ) {
+            SettingsSwatchPicker(
+                swatches: inkSwatches(baseLabel: L("Default"), base: hoverInk),
+                selection: inkSelection($draft.preferences.resolvedActivityHover.color),
+                customColor: customInkBinding($customHover, into: $draft.preferences.resolvedActivityHover.color),
+                customPreview: Color(themeHex: customHover)
+            )
+        }
+        SettingsSlider(
+            title: "Activity Hover Opacity",
+            valueText: Self.percent(draft.preferences.resolvedActivityHover.opacity),
+            description: "0% leaves the row unfilled",
+            value: $draft.preferences.resolvedActivityHover.opacity,
+            range: ThemeActivityHover.opacityRange,
+            step: 0.01,
+            anchorId: "settings.general.themes.activityHoverOpacity"
+        )
+    }
+
+    // MARK: Ink choices
+
+    private var toneInk: Color {
+        Color(themeHex: draft.preferences.tone.primitives["neutral/500"]?[theme.isDark ? "dark" : "light"] ?? "#898681")
+    }
+
+    /// The built-in wash's ink, shown opaque so the swatch reads.
+    private var hoverInk: Color {
+        let wash = draft.preferences.tone.primitives["alpha/contrast-8"]?[theme.isDark ? "dark" : "light"] ?? "#423E3A"
+        return Color(themeHex: String(wash.prefix(7)))
+    }
+
+    private func inkSwatches(baseLabel: String, base: Color) -> [SettingsSwatchPicker.Swatch] {
+        let accent = ThemeGenerator.previewAccent(draft.preferences.accent, tone: draft.preferences.tone)
+        return [
+            .init(id: "base", label: baseLabel, color: base),
+            .init(id: "accent", label: L("Accent"), color: Color(themeHex: theme.isDark ? accent.dark : accent.light)),
+        ]
+    }
+
+    private func inkSelection(_ choice: Binding<ThemeInkChoice>) -> Binding<String?> {
+        Binding(
+            get: {
+                switch choice.wrappedValue {
+                case .base: return "base"
+                case .accent: return "accent"
+                case .custom: return nil
+                }
+            },
+            set: { id in
+                if id == "base" { choice.wrappedValue = .base } else if id == "accent" { choice.wrappedValue = .accent }
+            }
+        )
+    }
+
+    private func customInkBinding(_ hex: Binding<String>, into choice: Binding<ThemeInkChoice>) -> Binding<String> {
+        Binding(
+            get: { hex.wrappedValue },
+            set: { newValue in
+                hex.wrappedValue = newValue
+                choice.wrappedValue = .custom(newValue)
+            }
+        )
+    }
+
+    private static func points(_ value: Double) -> String {
+        String(format: "%g pt", value)
+    }
+
+    private static func percent(_ value: Double) -> String {
+        "\(Int((value * 100).rounded()))%"
     }
 
     // MARK: Advanced
