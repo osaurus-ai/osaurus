@@ -79,7 +79,7 @@ extension WorkflowsView {
             WorkflowMenuModel.Facts(
                 onOwnPage: onOwnPage, origin: installed.origin(of: workflow), needsSetup: workflow.needsSetup,
                 latestRunFailed: latest?.status == .failed, updateVersion: update?.version,
-                isPinned: workflow.isPinned, hasHistory: templates.latest(id: workflow.templateID) != nil,
+                isPinned: workflow.isPinned,
                 orchestratorVisible: workflow.orchestratorVisible, hasPublishedRecord: published != nil))
         let kind = WorkflowLibraryItem.Kind.installed(workflow.id)
         let actions = WorkflowMenuActions(

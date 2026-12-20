@@ -5904,7 +5904,7 @@ public enum SettingsSearchIndex {
                 "right-click a workflow", "workflow actions",
             ],
             subTab: "workflows.library.all",
-            disambiguation: "A group in the Workflows sidebar, under Pinned: All Workflows and Runs on Its Own always, then Needs Attention (its count in red), Shared by Me and From the Store only while they hold something. Each opens a page of cards (or a list) with its count and a line saying what's on it, New Workflow, a ⋯ menu (Import from File…, Select All), Search, Sort, Grid and List, and filter chips. Hover a card for Run… (opens the run form; Set Up first when needed) and ⋯; right-click it, or a sidebar row, for the same workflow menu: Open, Run…, Fix It, Set Up…, Edit with the Architect…, Design a Widget…, Pin, Move To, Rename…, Version History, Let Osaurus Run This, Save as File…, Publish… and Uninstall…. Teammates' workflows show here too, marked Runs on a teammate's Mac. Click Library to fold it."
+            disambiguation: "A group in the Workflows sidebar, under Pinned: All Workflows and Runs on Its Own always, then Needs Attention (its count in red), Shared by Me and From the Store only while they hold something. Each opens a page of cards (or a list) with its count and a line saying what's on it, New Workflow, a ⋯ menu (Import from File…, Select All), Search, Sort, Grid and List, and filter chips. Hover a card for Run… (opens the run form; Set Up first when needed) and ⋯; right-click it, or a sidebar row, for the same workflow menu: Open, Run…, Fix It, Set Up…, Edit with the Architect…, Design a Widget…, Pin, Move To, Rename…, Let Osaurus Run This, Save as File…, Publish… and Uninstall…. Teammates' workflows show here too, marked Runs on a teammate's Mac. Click Library to fold it."
         ),
         .init(
             id: "workflows.library.all",
@@ -6116,7 +6116,7 @@ public enum SettingsSearchIndex {
             title: "Pinned",
             keywords: ["pin", "unpin", "pin workflow", "favorite workflows", "keep at the top", "one click to run", "pinned tiles"],
             subTab: "workflows",
-            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page, or turn on Pinned under Details → Collection and Tags on its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin takes it off Pinned. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
+            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin takes it off Pinned. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
         ),
         .init(
             id: "workflows.store",
@@ -6545,8 +6545,8 @@ public enum SettingsSearchIndex {
             tab: .workflows,
             section: "Workflow Details",
             title: "Saved Answers",
-            keywords: ["remembered answers", "clear answers", "workflow form answers", "saved answers and data"],
-            disambiguation: "Per workflow, under Details → Saved Answers and Data on its page, shown when the workflow remembers form answers: each remembered answer with Edit or Set and Clear, and Clear All. Kept on this Mac and never exported."
+            keywords: ["remembered answers", "clear answers", "workflow form answers", "what it remembers"],
+            disambiguation: "Per workflow, under Steps → What It Remembers on its page, shown when the workflow remembers form answers: each remembered answer with Edit or Set and Clear, and Clear All. Kept on this Mac and never exported."
         ),
         .init(
             id: "workflows.tags",
@@ -6555,9 +6555,9 @@ public enum SettingsSearchIndex {
             title: "Tags",
             keywords: [
                 "tag a workflow", "label", "labels", "folders", "organize workflows", "group workflows", "categories",
-                "add tags", "edit tags", "collection and tags",
+                "add tags", "edit tags", "collection", "move to collection", "workflow collection",
             ],
-            disambiguation: "Per workflow, under Details → Collection and Tags on its page (Add Tags, then Save): comma-separated labels (\"finance, weekly\") kept on this Mac and never exported. Search workflows in the Workflows sidebar finds a workflow by its tags."
+            disambiguation: "Per workflow, in the line under the name at the top of its page, beside its collection: click its tags (or Add Tags) to edit them in a small panel as comma-separated labels (\"finance, weekly\"), then Save. Tags stay on this Mac and are never exported. Search workflows in the Workflows sidebar finds a workflow by its tags. Click the collection beside them to move it to another collection (also Move To in the ⋯ menu)."
         ),
         .init(
             id: "workflows.rename",
@@ -6568,7 +6568,7 @@ public enum SettingsSearchIndex {
                 "rename workflow", "workflow name", "change name", "tool name", "workflow_", "name differs",
                 "old name", "keep name", "use new name",
             ],
-            disambiguation: "Per installed workflow: in the … menu at the top of its page and on its sidebar row. The name is what Settings shows and what agents call (workflow_<name>; Details → Technical Details on its page shows it as Technical name), separate from the template. Saving a renamed draft in the Architect renames it too; an update never does on its own, so a version with another name shows a notice offering Use or Keep. Old names keep working for steps that call it. Renaming a workflow template that is not installed is the template card's Rename…."
+            disambiguation: "Per installed workflow: in the … menu at the top of its page and on its sidebar row. The name is what Settings shows and what agents call (workflow_<name>; Steps → Technical Details on its page shows it as Technical name), separate from the template. Saving a renamed draft in the Architect renames it too; an update never does on its own, so a version with another name shows a notice offering Use or Keep. Old names keep working for steps that call it. Renaming a workflow template that is not installed is the template card's Rename…."
         ),
         .init(
             id: "workflows.edit",
@@ -6603,7 +6603,7 @@ public enum SettingsSearchIndex {
                 "workflow runs", "run history", "last runs", "did it work", "health", "failed runs", "see all runs",
                 "open a run", "try it now", "all in activity", "at a glance",
             ],
-            disambiguation: "Per installed workflow, on its page's Run tab, beside Run With (under it in a narrow window, and in its place when the workflow takes no inputs and has no result yet): one sentence about how the last runs went (2 of the last 10 runs failed.), then the last five, each opening its run page. All in Activity opens Activity for this workflow; with no runs yet, Try It Now runs it. At a Glance under them sums up When It Runs, Before It Runs and Sharing; click a line to open its tab. A run going now shows in the card under the page's header instead, with its step, a progress bar, and Open or Answer…."
+            disambiguation: "Per installed workflow, on its page's Run tab, beside Run With (under it in a narrow window, and in its place when the workflow takes no inputs and has no result yet): the last five, each opening its run page, under one line about how the last runs went (2 of the last 10 runs failed.). All in Activity opens Activity for this workflow; with no runs yet, Try It Now runs it. At a Glance under them sums up When It Runs, Before It Runs and Version; click a line to open its tab. A run going now shows in the card under the page's header instead, with its step, a progress bar, and Open or Answer…."
         ),
         .init(
             id: "workflows.storedData",
@@ -6614,18 +6614,7 @@ public enum SettingsSearchIndex {
                 "workflow state", "state step", "variables", "data table", "tables", "counter", "remembers between runs",
                 "already handled", "seen items", "cache", "clear stored data", "persistent state", "kv",
             ],
-            disambiguation: "Per workflow, under Details → Saved Answers and Data on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as Saved Answers (remembered form answers) or agent memory."
-        ),
-        .init(
-            id: "workflows.pageSettings",
-            tab: .workflows,
-            section: "Workflow Details",
-            title: "Details",
-            keywords: [
-                "collection and tags", "technical details", "technical name", "tool name", "workflow settings",
-                "details tab", "settings tab", "more options", "uninstall workflow", "workflow version",
-            ],
-            disambiguation: "On a workflow's page, the Details tab (the last tab, after Run, Automations, Steps and Sharing): Collection and Tags (collection, Pinned, Tags), Saved Answers and Data when the workflow has them, and Technical Details (its Technical name, version and the tools it calls), two columns in a wide window, with Uninstall… at the foot. What starts it is on Automations; what it needs on this Mac is on Steps; publishing is on Sharing."
+            disambiguation: "Per workflow, under Steps → What It Remembers on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as Saved Answers (remembered form answers) or agent memory."
         ),
         .init(
             id: "workflows.pageAutomations",
@@ -6639,15 +6628,17 @@ public enum SettingsSearchIndex {
             disambiguation: "On a workflow's page, the Automations tab (after Run; its count is how many automations it has, and a badge means they can't start it until this Mac has what it needs): When It Runs (each automation that starts it, with Add Another Way), Who Can Start It (Osaurus in chat, agents, teammates) and If It Fails. Beside them, Coming Up lists its next three scheduled runs and Started on Its Own its last automatic runs. Every automation also lists in Settings → Automations."
         ),
         .init(
-            id: "workflows.pageSharing",
+            id: "workflows.pageVersions",
             tab: .workflows,
             section: "Workflow Details",
-            title: "Sharing",
+            title: "Versions",
             keywords: [
-                "sharing tab", "share a copy", "share workflow", "publish workflow", "store listing",
-                "on the osaurus store", "installs", "who can see it", "take down", "copy link", "save as a file",
+                "versions tab", "this version", "change notes", "changelog", "what changed", "version history",
+                "earlier versions", "restore version", "workflow version", "share this version", "sharing",
+                "share workflow", "publish workflow", "store listing", "on the osaurus store", "installs",
+                "who can see it", "take down", "copy link", "save as a file", "update workflow", "new version",
             ],
-            disambiguation: "On a workflow's page, the Sharing tab (a badge means its store review asks for a change): once published, On the Osaurus Store shows who can see it, installs and the live version, with Manage…, Copy Link, Open Page and Take Down…. For one from the Store, a file or a workspace, who made it and its version. Then Share It (Save as a file, Publish to store.osaurus.ai) or, once published or not yours, Share a Copy, beside What gets shared and What stays on your Mac. The same actions are in the page's ⋯ menu."
+            disambiguation: "On a workflow's page, the Versions tab (the last tab; a badge means a new version is available or its store review asks for a change): This Version shows its version number, when it was saved, who made it and its change notes, with Update… when a newer version is available, Share This Version… and Version History… (every saved version, to compare or restore). Under it, once published, On the Osaurus Store shows who can see it, installs and the live version, with Manage…, Copy Link, Open Page and Take Down…, and Publish Version N… when this version isn't live yet; for your own unpublished workflow, Share It (Save as a file, Publish to store.osaurus.ai); for one from the Store, a file or a workspace, who made it. Beside them, Earlier Versions (the three before it, See All opens Version History) and What Gets Shared. Pin, Move To, Rename and Uninstall are in the page's ⋯ menu; its collection and tags are under its name."
         ),
         .init(
             id: "workflows.runWith",
@@ -6680,8 +6671,9 @@ public enum SettingsSearchIndex {
                 "workflow steps", "what it does", "step list", "files it reads", "sites it connects to",
                 "runs on this mac", "uses the cloud", "where your data goes", "numbered steps", "how it works",
                 "steps tab", "before it runs", "what it needs", "models and keys", "folders always allowed",
+                "technical details", "technical name", "tool name", "tools it calls", "what it remembers",
             ],
-            disambiguation: "On a workflow's page, the Steps tab (its count is the number of steps; a badge means this Mac is missing something it needs): what starts it, each step numbered as Flow View numbers it, with its kind's icon and the kind in words, and what it gives back. Beside them, Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), The Full View with View Flow for the full graph, and Where Your Data Goes: the files it reads or saves, the sites it connects to, and whether it runs on this Mac or uses the cloud. The Architect's preview card has its own How it works for drafts."
+            disambiguation: "On a workflow's page, the Steps tab (its count is the number of steps; a badge means this Mac is missing something it needs): what starts it, each step numbered as Flow View numbers it, with its kind's icon and the kind in words, and what it gives back. Beside them, Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), The Full View with View Flow for the full graph, and Where Your Data Goes: the files it reads or saves, the sites it connects to, and whether it runs on this Mac or uses the cloud. Then What It Remembers (saved answers and stored data, when it has any) and Technical Details (its Technical name, the name agents call, and the tools it calls). The Architect's preview card has its own How it works for drafts."
         ),
         .init(
             id: "sandbox.overview",

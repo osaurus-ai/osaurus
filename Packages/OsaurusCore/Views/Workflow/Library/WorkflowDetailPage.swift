@@ -26,6 +26,7 @@ struct WorkflowDetailPage<Actions: View>: View {
     @ObservedObject private var store = InstalledWorkflowStore.shared
     @ObservedObject private var registryRecords = WorkflowRegistryRecordStore.shared
     @ObservedObject private var collections = WorkflowCollectionStore.shared
+    @ObservedObject private var templates = TemplateStore.shared
     @ObservedObject private var highlight = SettingsHighlightCoordinator.shared
     @StateObject private var model: WorkflowDetailModel
     /// Whether it needs attention, and its automations' refused fires.
@@ -64,22 +65,23 @@ struct WorkflowDetailPage<Actions: View>: View {
     @State private var pendingIntent: WorkflowAutomationIntent?
     @State private var resultHeight: CGFloat = 0
 
-    /// One tab per part every workflow has: running it, what starts it,
-    /// what it does, who else has it, and the rest.
+    /// The tabs hold the workflow itself, each answering one question:
+    /// use it now, when it runs without you, what it does and needs, and
+    /// which version this is and who else has it. Where it sits in your
+    /// library (collection, tags, pin) is in the header and ⋯.
     enum PageTab: String, CaseIterable, AnimatedTabItem {
-        case run, automations, steps, sharing, details
+        case run, automations, steps, versions
 
         var title: String {
             switch self {
             case .run: return L("Run")
             case .automations: return L("Automations")
             case .steps: return L("Steps")
-            case .sharing: return L("Sharing")
-            case .details: return L("Details")
+            case .versions: return L("Versions")
             }
         }
 
-        /// The tab a settings-search result lands on.
+        /// The tab a settings-search result lands on; nil for the header.
         static func landing(_ anchor: String) -> PageTab? {
             switch anchor {
             case "workflows.runWith", "workflows.latestResult", "workflows.recentRuns": return .run
@@ -87,10 +89,8 @@ struct WorkflowDetailPage<Actions: View>: View {
                 "workflows.selfHeal":
                 return .automations
             case let anchor where anchor.hasPrefix("workflows.automate"): return .automations
-            case "workflows.whatItDoes": return .steps
-            case "workflows.pageSharing": return .sharing
-            case "workflows.tags", "workflows.savedAnswers", "workflows.storedData", "workflows.pageSettings":
-                return .details
+            case "workflows.whatItDoes", "workflows.savedAnswers", "workflows.storedData": return .steps
+            case "workflows.pageVersions": return .versions
             default: return nil
             }
         }
@@ -133,8 +133,6 @@ struct WorkflowDetailPage<Actions: View>: View {
     private static var resultPreviewHeight: CGFloat { 320 }
     /// From this many fields, Run Now shows under the form too.
     private static var longFormFields: Int { 5 }
-    /// Each column of settings gets at least this much.
-    private static var settingsColumnMinimum: CGFloat { 460 }
 
     private var contentWidth: CGFloat { pageWidth - 2 * MainPageLayout.horizontalInset(theme) }
 
@@ -142,10 +140,6 @@ struct WorkflowDetailPage<Actions: View>: View {
     private var isWide: Bool {
         contentWidth >= HomeLayout.leftLaneMinimumWidth + Self.sideColumnWidth + theme.space.s32
     }
-
-    /// Room for the settings groups side by side.
-    private var settingsSideBySide: Bool { contentWidth >= 2 * Self.settingsColumnMinimum + theme.space.s32 }
-
     var body: some View {
         VStack(spacing: theme.space.s0) {
             if let workflow = store.workflow(id: workflowID) {
@@ -162,8 +156,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                                 case .run: runTab(workflow, needsSetup: needsSetup)
                                 case .automations: automationsTab(workflow, needsSetup: needsSetup)
                                 case .steps: stepsTab(workflow)
-                                case .sharing: sharingTab(workflow)
-                                case .details: detailsTab(workflow)
+                                case .versions: versionsTab(workflow)
                                 }
                             }
                             .id(tab)
@@ -226,7 +219,8 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     /// Automations counts its automations and Steps its steps. A badge
     /// marks the tab that needs you: an automation that can't start it,
-    /// something this Mac is missing, or a store review asking for a change.
+    /// something this Mac is missing, or a new version or a store review
+    /// asking for a change.
     private func tabBar(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
         let automations = EventManager.shared.events(forWorkflowID: workflow.id)
         var counts: [PageTab: Int] = [.steps: WorkflowSummary.steps(workflow.definition).count]
@@ -240,7 +234,7 @@ struct WorkflowDetailPage<Actions: View>: View {
             badges: [
                 .automations: blockedAutomations ? 1 : 0,
                 .steps: beforeItRunsHasProblem(workflow, needsSetup: needsSetup) ? 1 : 0,
-                .sharing: reviewWantsChange ? 1 : 0,
+                .versions: reviewWantsChange || store.availableUpdate(for: workflow) != nil ? 1 : 0,
             ]
         )
     }
@@ -266,14 +260,94 @@ struct WorkflowDetailPage<Actions: View>: View {
                     workflow: workflow, needsSetup: needsSetup, needsAttention: needsAttention,
                     lastRun: model.recordedRuns.first)
                 metaText(store.origin(of: workflow).label)
-                if let id = workflow.collectionID, let collection = collections.collection(id: id) {
-                    metaText(collection.name, icon: collection.face.glyph)
-                }
+                libraryChips(workflow)
                 if let published = registryRecords.record(for: workflow.templateID) {
                     publishedChip(published, workflow: workflow)
                 }
             }
         }
+    }
+
+    /// Where it sits in your library: its collection (click to move it)
+    /// and its tags (click to edit them).
+    private func libraryChips(_ workflow: InstalledWorkflow) -> some View {
+        let current = workflow.collectionID.flatMap { collections.collection(id: $0) }
+        return HStack(spacing: theme.space.s6) {
+            Menu {
+                ForEach(collections.collections) { collection in
+                    Button { onMove(collection.id) } label: {
+                        Label(collection.name, systemImage: current?.id == collection.id ? "checkmark" : collection.face.glyph)
+                    }
+                }
+                if !collections.collections.isEmpty { Divider() }
+                Button { onMove(nil) } label: {
+                    Label(L("No Collection"), systemImage: current == nil ? "checkmark" : "tray")
+                }
+            } label: {
+                libraryChip(current?.name ?? L("No Collection"), icon: current?.face.glyph ?? "tray")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .pointingHandCursor()
+            .help(L("Move it to another collection"))
+            .accessibilityLabel(Text("Collection", bundle: .module))
+            Button {
+                tagText = workflow.tags.joined(separator: ", ")
+                editingTags = true
+            } label: {
+                HStack(spacing: theme.space.s6) {
+                    ForEach(workflow.tags, id: \.self) { tag in libraryChip("#\(tag)") }
+                    libraryChip(workflow.tags.isEmpty ? L("Add Tags") : nil, icon: workflow.tags.isEmpty ? "tag" : "pencil")
+                }
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .help(workflow.tags.isEmpty ? L("Add tags to find it in the sidebar's search") : L("Edit its tags"))
+            .popover(isPresented: $editingTags, arrowEdge: .bottom) { tagEditor(workflow) }
+        }
+        .settingsLandingAnchor("workflows.tags")
+    }
+
+    private func libraryChip(_ text: String?, icon: String? = nil) -> some View {
+        HStack(spacing: theme.space.s4) {
+            if let icon {
+                Image(systemName: icon)
+                    .glyphSize(.tiny, weight: .semibold)
+                    .accessibilityHidden(true)
+            }
+            if let text {
+                Text(verbatim: text)
+                    .font(SettingsFont.rowDescription)
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(theme.text.secondary)
+        .padding(.horizontal, theme.space.s6)
+        .frame(minHeight: theme.space.s20)
+        .settingsChrome(.inset, radius: theme.radius.small)
+        .contentShape(Rectangle())
+    }
+
+    /// The person's labels for finding the workflow in the sidebar, as one
+    /// comma-separated line; saved on Return or Save.
+    private func tagEditor(_ workflow: InstalledWorkflow) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            Text("Tags", bundle: .module)
+                .font(SettingsFont.compactLabel)
+                .foregroundStyle(theme.text.primary)
+            SettingsTextField(placeholder: L("finance, weekly, reports"), text: $tagText, autofocus: true)
+                .onSubmit { commitTags(workflow) }
+            note(L("Separate tags with commas, up to \(InstalledWorkflow.maximumTags). They stay on this Mac."))
+            HStack(spacing: theme.space.s8) {
+                Spacer()
+                SettingsButton(.secondary, "Cancel", size: .compact) { editingTags = false }
+                SettingsButton(.primary, "Save", size: .compact) { commitTags(workflow) }
+            }
+        }
+        .padding(theme.space.s16)
+        .frame(width: 300)
     }
 
     private func metaText(_ text: String, icon: String? = nil) -> some View {
@@ -321,22 +395,13 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     // MARK: - Status
 
-    /// At most one: a run going now, what needs attention, an update, or a
-    /// name to pick.
+    /// At most one: a run going now, what needs attention, or a name to
+    /// pick. A new version shows on Versions.
     private func statusBlock(_ workflow: InstalledWorkflow, attention: WorkflowAttention?) -> some View {
         WorkflowDetailStatusBlock(workflow: workflow, onOpenRun: onOpenRun) {
             if let attention {
                 WorkflowAttentionCard(
                     item: attention, actions: WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp))
-            } else if let update = store.availableUpdate(for: workflow) {
-                SettingsCallout(
-                    icon: "arrow.down.circle",
-                    title: L("Version \(update.version) is available"),
-                    message: L("Its author published a new version. Update to get the changes."),
-                    tone: .info
-                ) {
-                    SettingsButton(.secondary, "Update…") { onUpdate(workflow) }
-                }
             } else {
                 nameNotice(workflow)
             }
@@ -410,7 +475,7 @@ struct WorkflowDetailPage<Actions: View>: View {
     private func atAGlance(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
         let automations = EventManager.shared.events(forWorkflowID: workflow.id)
         let before = beforeSummary(workflow)
-        let sharing = shareSummary(workflow)
+        let version = versionSummary(workflow)
         let show = { (tab: PageTab) in withAnimation(theme.motion.quick) { self.tab = tab } }
         return SettingsSection(title: "At a Glance", layout: .plain) {
             VStack(spacing: theme.space.s0) {
@@ -425,8 +490,8 @@ struct WorkflowDetailPage<Actions: View>: View {
                     }
                 }
                 ThemeHairlineDivider(color: theme.border.subtle)
-                WorkflowGlanceRow(title: L("Sharing"), value: sharing.text, isProblem: sharing.isProblem) {
-                    show(.sharing)
+                WorkflowGlanceRow(title: L("Version"), value: version.text, isProblem: version.isProblem) {
+                    show(.versions)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous))
@@ -685,6 +750,17 @@ struct WorkflowDetailPage<Actions: View>: View {
                     .settingsChrome(.card)
                 }
             }
+            if SavedAnswersSection.remembers(workflow.definition)
+                || WorkflowStoredDataSection.shows(workflowID: workflow.id, definition: workflow.definition)
+            {
+                settingsCard("What It Remembers") {
+                    VStack(alignment: .leading, spacing: theme.space.s16) {
+                        SavedAnswersSection(workflowID: workflow.id, definition: workflow.definition)
+                        WorkflowStoredDataSection(workflowID: workflow.id, definition: workflow.definition)
+                    }
+                }
+            }
+            settingsCard("Technical Details") { technicalDetails(workflow) }
         }
     }
 
@@ -873,34 +949,158 @@ struct WorkflowDetailPage<Actions: View>: View {
         return Array(dates.sorted().prefix(3))
     }
 
-    // MARK: - Sharing Tab
+    // MARK: - Versions Tab
 
-    /// How it is shared now (its store listing, or where it came from),
-    /// then the ways to share a copy, beside what sharing sends and keeps.
+    /// Which version this is (its notes, when it was saved, who made it),
+    /// then who else has it: its store listing, the ways to share it, or
+    /// where it came from. Earlier versions and what sharing sends sit
+    /// beside them.
     @ViewBuilder
-    private func sharingTab(_ workflow: InstalledWorkflow) -> some View {
+    private func versionsTab(_ workflow: InstalledWorkflow) -> some View {
         let main = VStack(alignment: .leading, spacing: theme.space.s32) {
+            thisVersion(workflow)
             if let published = registryRecords.record(for: workflow.templateID) {
                 storeListing(published, workflow: workflow)
-            } else if store.origin(of: workflow) != .mine {
+            } else if store.origin(of: workflow) == .mine {
+                shareIt(workflow)
+            } else {
                 cameFrom(workflow)
             }
-            shareCopy(workflow)
+        }
+        let rail = VStack(alignment: .leading, spacing: theme.space.s32) {
+            earlierVersions(workflow)
+            settingsCard("What Gets Shared") { whatGetsShared(workflow) }
         }
         Group {
             if isWide {
                 HStack(alignment: .top, spacing: theme.space.s32) {
                     main.pageColumn()
-                    whatGetsShared(workflow).pageColumn(width: Self.sideColumnWidth)
+                    rail.pageColumn(width: Self.sideColumnWidth)
                 }
             } else {
                 VStack(alignment: .leading, spacing: theme.space.s32) {
                     main
-                    whatGetsShared(workflow)
+                    rail
                 }
             }
         }
-        .settingsLandingAnchor("workflows.pageSharing")
+        .settingsLandingAnchor("workflows.pageVersions")
+    }
+
+    /// The installed version: its number, when it was saved, who made it
+    /// and its change notes; a newer one to update to; Share This Version…
+    /// and Version History….
+    private func thisVersion(_ workflow: InstalledWorkflow) -> some View {
+        let template = workflow.template
+        let notes = Self.noteLines(template.changelog)
+        let update = store.availableUpdate(for: workflow)
+        let origin = store.origin(of: workflow)
+        let author = template.author?.name.flatMap { $0.isEmpty ? nil : $0 }
+        let madeBy = author.map { L("Made by \($0)") } ?? (origin == .mine ? L("Made by you") : origin.label)
+        return SettingsSection(
+            title: "This Version",
+            caption: L("Version \(template.version) · \(WorkflowRunWords.when(template.createdAt))"),
+            layout: .plain
+        ) {
+            VStack(alignment: .leading, spacing: theme.space.s0) {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    label(madeBy)
+                    if notes.isEmpty {
+                        note(L("No notes for this version."))
+                    } else {
+                        ForEach(notes, id: \.self) { line in
+                            HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+                                Circle()
+                                    .fill(theme.text.tertiary)
+                                    .frame(width: theme.space.s4, height: theme.space.s4)
+                                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                                    .accessibilityHidden(true)
+                                Text(verbatim: line)
+                                    .font(SettingsFont.compactLabel)
+                                    .foregroundStyle(theme.text.primary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .padding(theme.space.s16)
+                if let update {
+                    ThemeHairlineDivider(color: theme.border.subtle)
+                    HStack(spacing: theme.space.s12) {
+                        VStack(alignment: .leading, spacing: theme.space.s2) {
+                            Text(verbatim: L("Version \(update.version) is available"))
+                                .font(SettingsFont.compactLabel)
+                                .foregroundStyle(theme.text.primary)
+                            note(Self.noteLines(update.changelog).first ?? L("Its author published a new version."))
+                        }
+                        Spacer(minLength: theme.space.s8)
+                        SettingsButton(.primary, "Update…", size: .compact) { onUpdate(workflow) }
+                    }
+                    .padding(theme.space.s16)
+                }
+                ThemeHairlineDivider(color: theme.border.subtle)
+                HStack(spacing: theme.space.s8) {
+                    SettingsButton(.secondary, "Share This Version…", size: .compact) { onShare(workflow) }
+                    if templates.latest(id: workflow.templateID) != nil {
+                        SettingsButton(.secondary, "Version History…", icon: "clock.arrow.circlepath", size: .compact) {
+                            menuActions(workflow).versionHistory()
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, theme.space.s16)
+                .padding(.vertical, theme.space.s12)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsChrome(.card)
+        }
+    }
+
+    /// A changelog as lines, without list markers.
+    static func noteLines(_ changelog: String) -> [String] {
+        changelog.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces).trimmingPrefix(while: { "-•*".contains($0) })
+                .trimmingCharacters(in: .whitespaces)
+        }
+        .filter { !$0.isEmpty }
+    }
+
+    /// The three versions before this one, each with its first note.
+    @ViewBuilder
+    private func earlierVersions(_ workflow: InstalledWorkflow) -> some View {
+        let earlier = Array(templates.versions(of: workflow.templateID).filter { $0.version < workflow.templateVersion }.prefix(3))
+        let live = registryRecords.record(for: workflow.templateID).flatMap { $0.isLive ? $0.liveVersion ?? $0.version : nil }
+        if !earlier.isEmpty {
+            SettingsSection(title: "Earlier Versions", layout: .plain) {
+                WorkflowTextLink(title: L("See All"), action: menuActions(workflow).versionHistory)
+            } content: {
+                VStack(alignment: .leading, spacing: theme.space.s0) {
+                    ForEach(Array(earlier.enumerated()), id: \.element.version) { index, version in
+                        if index > 0 {
+                            ThemeHairlineDivider(color: theme.border.subtle).padding(.horizontal, theme.space.s16)
+                        }
+                        VStack(alignment: .leading, spacing: theme.space.s2) {
+                            HStack(spacing: theme.space.s8) {
+                                Text(verbatim: L("Version \(version.version)"))
+                                    .font(SettingsFont.compactLabel)
+                                    .foregroundStyle(theme.text.primary)
+                                Text(verbatim: WorkflowRunWords.when(version.createdAt))
+                                    .font(SettingsFont.caption)
+                                    .foregroundStyle(theme.text.tertiary)
+                                if version.version == live { StatusChip(L("On the Store"), tone: .success) }
+                            }
+                            if let first = Self.noteLines(version.changelog).first {
+                                note(first).lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, theme.space.s16)
+                        .padding(.vertical, theme.space.s10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .settingsChrome(.card)
+            }
+        }
     }
 
     private func storeListing(_ published: WorkflowRegistryRecord, workflow: InstalledWorkflow) -> some View {
@@ -924,6 +1124,15 @@ struct WorkflowDetailPage<Actions: View>: View {
                     detailLine(L("Installs"), installs.formatted())
                 }
                 detailLine(L("Live version"), "\(live)")
+                if published.isLive, workflow.templateVersion > live {
+                    HStack(spacing: theme.space.s8) {
+                        note(L("Version \(workflow.templateVersion) isn't on the Store yet."))
+                        Spacer(minLength: theme.space.s8)
+                        SettingsButton(.secondary, L("Publish Version \(workflow.templateVersion)…"), size: .compact, verbatim: true) {
+                            actions.manage()
+                        }
+                    }
+                }
                 HStack(spacing: theme.space.s8) {
                     if !reviewWantsChange {
                         SettingsButton(.secondary, "Manage…", size: .compact) { actions.manage() }
@@ -945,39 +1154,32 @@ struct WorkflowDetailPage<Actions: View>: View {
         }
     }
 
-    /// Someone else's: who made it and which version this is.
+    /// Someone else's: where it came from and its listing's author.
     private func cameFrom(_ workflow: InstalledWorkflow) -> some View {
         let origin = store.origin(of: workflow)
-        let update = store.availableUpdate(for: workflow)
         return settingsCard(origin.label) {
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 if let author = workflow.template.author?.name, !author.isEmpty {
                     detailLine(L("Made by"), author)
                 }
-                detailLine(
-                    L("Version"),
-                    update.map { L("\(workflow.templateVersion), version \($0.version) is available") }
-                        ?? "\(workflow.templateVersion)")
+                note(L("Share This Version… saves a copy as a file. Only its author can publish it."))
             }
         }
     }
 
-    /// Save as a File, and Publish for your own.
-    private func shareCopy(_ workflow: InstalledWorkflow) -> some View {
+    /// Never shared yet: Save as a File and Publish.
+    private func shareIt(_ workflow: InstalledWorkflow) -> some View {
         let actions = menuActions(workflow)
-        let canPublish = store.origin(of: workflow) == .mine && registryRecords.record(for: workflow.templateID) == nil
-        return settingsCard(canPublish ? "Share It" : "Share a Copy", caption: L("You share the recipe, never your data.")) {
+        return settingsCard("Share It", caption: L("You share the recipe, never your data.")) {
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 shareWay(
                     icon: "doc.badge.arrow.up", title: L("Save as a file"),
                     detail: L("A file anyone with Osaurus can import."), button: "Save as File…", action: actions.saveAsFile)
-                if canPublish {
-                    ThemeHairlineDivider(color: theme.border.subtle)
-                    shareWay(
-                        icon: "globe", title: L("Publish to store.osaurus.ai"),
-                        detail: L("Public, unlisted, behind a password, or for a workspace."), button: "Publish…",
-                        action: actions.publish)
-                }
+                ThemeHairlineDivider(color: theme.border.subtle)
+                shareWay(
+                    icon: "globe", title: L("Publish to store.osaurus.ai"),
+                    detail: L("Public, unlisted, behind a password, or for a workspace."), button: "Publish…",
+                    action: actions.publish)
             }
         }
     }
@@ -1004,16 +1206,14 @@ struct WorkflowDetailPage<Actions: View>: View {
     }
 
     /// The share sheet's own lines, one list over the other.
+    /// The share sheet's own lines, one list over the other.
     private func whatGetsShared(_ workflow: InstalledWorkflow) -> some View {
         let examples = registryRecords.record(for: workflow.templateID)?.exampleCount ?? 0
         let summary = WorkflowShareSummary.make(workflow.template, includesExampleRuns: examples > 0)
         return VStack(alignment: .leading, spacing: theme.space.s16) {
-            sharedList(L("What gets shared"), summary.shared, icon: "checkmark", tint: theme.statusInk(.success))
-            sharedList(L("What stays on your Mac"), summary.staysOnMac, icon: "lock", tint: theme.text.tertiary)
+            sharedList(L("Shared"), summary.shared, icon: "checkmark", tint: theme.statusInk(.success))
+            sharedList(L("Stays on your Mac"), summary.staysOnMac, icon: "lock", tint: theme.text.tertiary)
         }
-        .padding(theme.space.s16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .settingsChrome(.card)
     }
 
     private func sharedList(_ title: String, _ lines: [String], icon: String, tint: Color) -> some View {
@@ -1047,66 +1247,20 @@ struct WorkflowDetailPage<Actions: View>: View {
         }
     }
 
-    /// "Only on this Mac", "Public · 214 installs", "From the Store".
-    private func shareSummary(_ workflow: InstalledWorkflow) -> (text: String, isProblem: Bool) {
+    /// "3", "3, version 4 is available", "4 · 3 is on the Store".
+    private func versionSummary(_ workflow: InstalledWorkflow) -> (text: String, isProblem: Bool) {
+        let version = workflow.templateVersion
+        if let update = store.availableUpdate(for: workflow) {
+            return (L("\(version), version \(update.version) is available"), true)
+        }
         if let published = registryRecords.record(for: workflow.templateID) {
             let review = PublishReviewState(record: published)
-            if published.isLive, let chip = review.chipText { return (chip, true) }
-            return (WorkflowShareCopy.status(published, includesReview: false), false)
-        }
-        let origin = store.origin(of: workflow)
-        return origin == .mine ? (L("Only on this Mac"), false) : (origin.label, false)
-    }
-
-    // MARK: - Details Tab
-
-    /// Where it sits in the library, what it remembers, and its technical
-    /// details, side by side when there is room; Uninstall at the foot.
-    private func detailsTab(_ workflow: InstalledWorkflow) -> some View {
-        let remembers = SavedAnswersSection.remembers(workflow.definition)
-            || WorkflowStoredDataSection.shows(workflowID: workflow.id, definition: workflow.definition)
-        let library = settingsCard("Collection and Tags") { collectionAndTags(workflow) }
-        let memory = settingsCard("Saved Answers and Data") {
-            VStack(alignment: .leading, spacing: theme.space.s16) {
-                SavedAnswersSection(workflowID: workflow.id, definition: workflow.definition)
-                WorkflowStoredDataSection(workflowID: workflow.id, definition: workflow.definition)
+            if published.isLive, let chip = review.chipText { return (L("\(version) · \(chip)"), true) }
+            if published.isLive {
+                return (L("\(version) · \(published.liveVersion ?? published.version) is on the Store"), false)
             }
         }
-        let technical = settingsCard("Technical Details") { technicalDetails(workflow) }
-        return VStack(alignment: .leading, spacing: theme.space.s32) {
-            if settingsSideBySide {
-                HStack(alignment: .top, spacing: theme.space.s32) {
-                    VStack(alignment: .leading, spacing: theme.space.s32) {
-                        library
-                        if remembers { memory }
-                    }
-                    .pageColumn()
-                    technical.pageColumn()
-                }
-            } else {
-                library
-                if remembers { memory }
-                technical
-            }
-            uninstallRow(workflow)
-        }
-        .settingsLandingAnchor("workflows.pageSettings")
-    }
-
-    private func uninstallRow(_ workflow: InstalledWorkflow) -> some View {
-        HStack(spacing: theme.space.s12) {
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                Text("Uninstall", bundle: .module)
-                    .font(SettingsFont.compactLabel)
-                    .foregroundStyle(theme.text.primary)
-                note(L("Removes it and its automations. Its runs stay in Activity."))
-            }
-            Spacer(minLength: theme.space.s8)
-            SettingsButton(.destructive, "Uninstall…", size: .compact) { menuActions(workflow).uninstall() }
-        }
-        .padding(theme.space.s16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .settingsChrome(.card)
+        return (store.origin(of: workflow) == .mine ? L("\(version) · only on this Mac") : "\(version)", false)
     }
 
     private func settingsCard<Content: View>(
@@ -1434,80 +1588,6 @@ struct WorkflowDetailPage<Actions: View>: View {
         WorkflowAgentsUsingIt(workflowID: workflow.id)
     }
 
-    // MARK: Collection and Tags
-
-    private func collectionAndTags(_ workflow: InstalledWorkflow) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s16) {
-            HStack(spacing: theme.space.s8) {
-                label(L("Collection"))
-                Spacer(minLength: theme.space.s8)
-                let current = workflow.collectionID.flatMap { collections.collection(id: $0) }
-                SettingsMenuButton(
-                    .secondary, current?.name ?? L("No Collection"), icon: current?.face.glyph ?? "tray", size: .compact,
-                    verbatim: true
-                ) {
-                    ForEach(collections.collections) { collection in
-                        Button { onMove(collection.id) } label: {
-                            Label(collection.name, systemImage: current?.id == collection.id ? "checkmark" : collection.face.glyph)
-                        }
-                    }
-                    if !collections.collections.isEmpty { Divider() }
-                    Button { onMove(nil) } label: {
-                        Label(L("No Collection"), systemImage: current == nil ? "checkmark" : "tray")
-                    }
-                }
-                .fixedSize()
-                .accessibilityLabel(Text("Collection", bundle: .module))
-            }
-            SettingsToggle(
-                title: L("Pinned"),
-                description: L("Keeps it under Pinned in the sidebar and on Home."),
-                verbatim: true,
-                isOn: Binding(
-                    get: { workflow.isPinned },
-                    set: { on in
-                        WorkflowErrorText.saving(L("Couldn’t save the setting")) { try store.setPinned(on, id: workflow.id) }
-                    }
-                )
-            )
-            tags(workflow)
-        }
-    }
-
-    /// The person's labels for finding the workflow in the sidebar. Edited
-    /// as one comma-separated line; saved on Return or Save.
-    private func tags(_ workflow: InstalledWorkflow) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            HStack(spacing: theme.space.s8) {
-                label(L("Tags"))
-                Spacer(minLength: theme.space.s8)
-                if editingTags {
-                    SettingsButton(.secondary, "Cancel", size: .compact) { editingTags = false }
-                    SettingsButton(.primary, "Save", size: .compact) { commitTags(workflow) }
-                } else {
-                    SettingsButton(.secondary, workflow.tags.isEmpty ? "Add Tags" : "Edit", size: .compact) {
-                        tagText = workflow.tags.joined(separator: ", ")
-                        editingTags = true
-                    }
-                }
-            }
-            if editingTags {
-                SettingsTextField(placeholder: L("finance, weekly, reports"), text: $tagText, autofocus: true)
-                    .onSubmit { commitTags(workflow) }
-                note(L("Separate tags with commas, up to \(InstalledWorkflow.maximumTags). They stay on this Mac."))
-            } else if workflow.tags.isEmpty {
-                note(L("Tags help you find it in the sidebar's search."))
-            } else {
-                FlowLayout(spacing: theme.space.s6) {
-                    ForEach(workflow.tags, id: \.self) { tag in
-                        StatusChip(tag)
-                    }
-                }
-            }
-        }
-        .settingsLandingAnchor("workflows.tags")
-    }
-
     private func commitTags(_ workflow: InstalledWorkflow) {
         WorkflowErrorText.saving(L("Couldn’t save the tags")) { try store.setTags(InstalledWorkflow.parseTags(tagText), id: workflow.id) }
         editingTags = false
@@ -1525,12 +1605,6 @@ struct WorkflowDetailPage<Actions: View>: View {
                     .foregroundColor(theme.text.secondary)
                     .textSelection(.enabled)
                     .help(L("The name agents use to call it."))
-            }
-            GridRow {
-                label(L("Version"))
-                Text(verbatim: "\(workflow.templateVersion)")
-                    .font(SettingsFont.caption)
-                    .foregroundColor(theme.text.secondary)
             }
             GridRow {
                 label(L("Tools it calls"))
@@ -1637,13 +1711,7 @@ private struct WorkflowRecentRuns: View {
             if items.isEmpty {
                 empty
             } else {
-                if let headline = WorkflowHealth.headline(bars, running: 0) {
-                    Text(verbatim: headline)
-                        .font(SettingsFont.rowDescription)
-                        .foregroundStyle(theme.text.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                WorkflowRowList(items: items) { item in
+                WorkflowRowList(items: items, summary: WorkflowHealth.headline(bars, running: 0)) { item in
                     switch item {
                     case .settled(let run):
                         let event = run.caller.eventID.flatMap { EventManager.shared.event(for: $0) }

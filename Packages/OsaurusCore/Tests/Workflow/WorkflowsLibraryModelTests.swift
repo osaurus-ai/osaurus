@@ -161,12 +161,12 @@ struct WorkflowMenuModelTests {
     func yourOwnWorkflow_getsEveryItem_inOneOrder() {
         let model = WorkflowMenuModel(
             .init(
-                origin: .mine, latestRunFailed: true, updateVersion: 3, isPinned: true, hasHistory: true,
+                origin: .mine, latestRunFailed: true, updateVersion: 3, isPinned: true,
                 orchestratorVisible: true))
         #expect(
             model.sections == [
                 [.open, .run, .fixIt, .edit, .designWidget, .update(version: 3)],
-                [.pin(isPinned: true), .moveTo, .rename, .setUp, .versionHistory, .orchestrator(isVisible: true)],
+                [.pin(isPinned: true), .moveTo, .rename, .setUp, .orchestrator(isVisible: true)],
                 [.saveAsFile, .publishing],
                 [.uninstall],
             ])

@@ -117,10 +117,23 @@ extension WorkflowRunRow where Trailing == EmptyView {
 struct WorkflowRowList<Item: Identifiable, Row: View>: View {
     @Environment(\.theme) private var theme
     let items: [Item]
+    /// A sentence about the rows as a whole, as the card's first line, so
+    /// the card starts level with its neighbours.
+    var summary: String? = nil
     @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
         VStack(spacing: theme.space.s0) {
+            if let summary {
+                Text(verbatim: summary)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundStyle(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, theme.space.s16)
+                    .padding(.vertical, theme.space.s10)
+                ThemeHairlineDivider(color: theme.border.subtle)
+            }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 {
                     ThemeHairlineDivider(color: theme.border.subtle)

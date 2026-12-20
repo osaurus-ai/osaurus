@@ -844,8 +844,8 @@ struct WorkflowsWindowRenderTests {
     }
 
     /// A long workflow on each tab: Run with an 18-field form, required
-    /// fields first and the rest under More Details; How It Works with 20
-    /// numbered steps; Settings with every group open, wide and narrow.
+    /// fields first and the rest under More Details; Steps with 20
+    /// numbered steps; Automations; Versions with three saved versions.
     @Test func workflowPage_tabsWithLongFormAndSteps() async throws {
         try await ChatHistoryTestStorage.run {
             let installed = InstalledWorkflowStore.shared
@@ -865,11 +865,15 @@ struct WorkflowsWindowRenderTests {
             ]
             var definition = Self.noInput(steps)
             definition.inputSchema = Self.characterInput
-            let workflow = try installed.install(
-                Template(
-                    name: "D&D Character Forge", summary: "Builds a character sheet and portrait from a few choices.",
-                    payload: .workflow(definition)),
-                bindings: InstallBindings())
+            let base = Template(
+                name: "D&D Character Forge", summary: "Builds a character sheet and portrait from a few choices.",
+                payload: .workflow(definition))
+            try TemplateStore.shared.save(base, changelog: "First version.")
+            try TemplateStore.shared.save(base, changelog: "Adds a portrait step.\n- Asks for a portrait style")
+            let latest = try TemplateStore.shared.save(
+                base,
+                changelog: "- Exports the sheet as a PDF\n- Saves it to Characters\n- Asks fewer questions up front")
+            let workflow = try installed.install(latest, bindings: InstallBindings())
             WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 3600, took: 23))
             WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 86_400 * 2, took: 180))
             let page = {
@@ -884,11 +888,11 @@ struct WorkflowsWindowRenderTests {
             SettingsHighlightCoordinator.shared.pending = "workflows.teammatesCanRun"
             try await renderLooks("43-workflow-page-automations-1200", width: 1200, height: 1000, page)
             try await renderLooks("43-workflow-page-automations-860", width: 860, height: 1300, page)
-            SettingsHighlightCoordinator.shared.pending = "workflows.pageSharing"
-            try await renderLooks("44-workflow-page-sharing", width: 1200, height: 900, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.pageVersions"
+            try await renderLooks("44-workflow-page-versions-1200", width: 1200, height: 900, page)
+            try await renderLooks("44-workflow-page-versions-860", width: 860, height: 1300, page)
             SettingsHighlightCoordinator.shared.pending = "workflows.tags"
-            try await renderLooks("45-workflow-page-details-1200", width: 1200, height: 1000, page)
-            try await renderLooks("45-workflow-page-details-860", width: 860, height: 1300, page)
+            try await renderLooks("45-workflow-page-tags", width: 1200, height: 500, page)
         }
     }
 
@@ -917,7 +921,8 @@ struct WorkflowsWindowRenderTests {
          }}
         """#)!
 
-    /// The side column with When It Runs and Collection and Tags open, at
+    /// The side column with When It Runs, the header's collection and tags,
+    /// and Versions with its store listing, at
     /// the narrowest width that still shows it beside the reading column.
     @Test func workflowPage_openSettingsStayInTheirColumn() async throws {
         try await ChatHistoryTestStorage.run {
@@ -967,8 +972,8 @@ struct WorkflowsWindowRenderTests {
                 try await renderLooks("29-workflow-page-when-it-runs-\(Int(width))", width: width, height: 900, page)
                 SettingsHighlightCoordinator.shared.pending = "workflows.tags"
                 try await renderLooks("30-workflow-page-collection-\(Int(width))", width: width, height: 900, page)
-                SettingsHighlightCoordinator.shared.pending = "workflows.pageSharing"
-                try await renderLooks("31-workflow-page-sharing-published-\(Int(width))", width: width, height: 900, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.pageVersions"
+                try await renderLooks("31-workflow-page-versions-published-\(Int(width))", width: width, height: 900, page)
             }
         }
     }

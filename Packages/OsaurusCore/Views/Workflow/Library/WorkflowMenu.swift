@@ -18,7 +18,7 @@ struct WorkflowMenuModel: Equatable {
         case update(version: Int)
         case pin(isPinned: Bool)
         case moveTo
-        case rename, versionHistory
+        case rename
         case orchestrator(isVisible: Bool)
         case saveAsFile
         /// Publish…, or Manage Published… with Copy Link, Open Page and
@@ -36,7 +36,6 @@ struct WorkflowMenuModel: Equatable {
         var latestRunFailed = false
         var updateVersion: Int?
         var isPinned = false
-        var hasHistory = false
         var orchestratorVisible = false
         /// A registry record exists for it (live, taken down, or removed).
         var hasPublishedRecord = false
@@ -58,7 +57,6 @@ struct WorkflowMenuModel: Equatable {
 
         var organize: [Item] = [.pin(isPinned: facts.isPinned), .moveTo, .rename]
         if !facts.needsSetup { organize.append(.setUp) }
-        if facts.hasHistory { organize.append(.versionHistory) }
         organize.append(.orchestrator(isVisible: facts.orchestratorVisible))
 
         var share: [Item] = [.saveAsFile]
@@ -135,8 +133,6 @@ struct WorkflowMenuItems: View {
                 onNewCollection: actions.moveToNewCollection)
         case .rename:
             Button(action: actions.rename) { Label(L("Rename…"), systemImage: "pencil") }
-        case .versionHistory:
-            Button(action: actions.versionHistory) { Label(L("Version History"), systemImage: "clock.arrow.circlepath") }
         case .orchestrator(let isVisible):
             Button(action: actions.toggleOrchestrator) {
                 Label(

@@ -250,7 +250,7 @@ struct SettingsSectionHeader<Accessory: View>: View {
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
         .padding(.leading, theme.space.s2)
-        .frame(minHeight: theme.catalogMetric("height", fallback: 22))
+        .frame(minHeight: max(theme.catalogMetric("height", fallback: 22), theme.controlSize.compactHeight))
     }
 
     private func measuredAccessory(collapsed: Bool) -> some View {
