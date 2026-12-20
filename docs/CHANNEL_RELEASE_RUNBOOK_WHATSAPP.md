@@ -24,10 +24,27 @@ no build lane stages a copy there today; accepted by digest pin or same-team
 code signature) → the downloaded directory (digest pin only, since it is
 user-writable). Every spawn re-verifies; a swapped binary fails closed.
 
-Digests are pinned to the `wa-helper-v0.2.3` release archive. If the pins
+Digests are pinned to the `wa-helper-v0.2.4` release archive. If the pins
 were ever reset to all-zero (unpinned), the Download button would stay
 hidden, the installer would refuse up front, and the only spawnable helper
 would be a dev build (`make wa-helper` + `OSAURUS_WA_PATH`).
+
+## WhatsApp Web Version
+
+The helper builds against upstream whatsmeow (`go.mau.fi/whatsmeow`, no fork),
+which compiles in the WhatsApp Web client version it announces. WhatsApp
+retires old versions every few months; the server then refuses every connect
+with a 405 (`events.ClientOutdated`), and both pairing and linked sessions stop
+working.
+
+On the first 405 in a helper process, the helper fetches the current version
+from `https://web.whatsapp.com` (one HTTPS GET, no credentials or session data,
+`whatsmeow.GetLatestVersion`), applies it if it is newer, and reconnects. The
+refresh is not persisted and runs at most once per process. If no newer
+version is available or WhatsApp rejects it again, pairing ends with
+`err-client-outdated: ...`, the watch stream reports `client_outdated`, and
+later sends fail immediately with the same error. The fix is then a new helper
+release with a current whatsmeow.
 
 ## Publishing / Rotating the Pinned Helper
 
@@ -39,7 +56,10 @@ from it — a rotation must update both, and CI proves they match.
 
 To publish a new `osaurus-wa` release:
 
-1. Bump `helperVersion` in `helpers/osaurus-wa/main.go` and `version` in
+1. In `helpers/osaurus-wa/`, update whatsmeow to upstream HEAD
+   (`go get go.mau.fi/whatsmeow@main && go mod tidy`), then
+   `go vet ./... && go test ./...`. Bump `helperVersion` in
+   `helpers/osaurus-wa/main.go` and `version` in
    `WhatsAppRuntimeAssets.swift` + the manifest (they must agree).
 2. Run `make wa-helper-release`. It builds `build/osaurus-wa`, packages
    `build/osaurus-wa-macos.zip` with `ditto`, and prints both SHA-256
