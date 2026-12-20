@@ -223,7 +223,7 @@ struct SyncMobileV2Tests {
         }
         #expect(try control(signedBy: "P1") == stop)
         #expect(try control(signedBy: "mac") == stop)
-        #expect(try control(signedBy: nil) == stop, "unsigned values from builds before beta.6 still count")
+        #expect(try control(signedBy: nil) == nil, "an unsigned value names no device to check")
         #expect(try control(signedBy: "old") == nil)
         #expect(try control(signedBy: "stranger") == nil)
     }

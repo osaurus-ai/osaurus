@@ -3,9 +3,11 @@
 //  OsaurusCoreTests
 //
 //  Answers from the user's other devices that steer this Mac when they're
-//  read (attention answers, owner approvals in served chats, call answers):
-//  each counts only from its device's own namespace, signed by that device,
-//  while that device is still in the account.
+//  read. Attention answers, owner approvals in served chats and call answers
+//  count only from their device's own namespace, signed by that device, while
+//  it's still in the account. A hosted run's stop, tool approvals and secret
+//  answers count only signed by a current device on this Mac's list, and only
+//  for the run, approval or prompt they name.
 //
 
 import Foundation
@@ -111,5 +113,141 @@ struct SyncLiveAnswerTests {
             answers, rang: ["active", "removed", "member", "unsigned"], me: "mac", devices: devices)
         #expect(counted == ["active": "answered"], "a device removed while it rang, or not the user's, doesn't answer")
         #expect(SyncAgentCalls.counted(answers, rang: ["other"], me: "mac", devices: devices).isEmpty)
+    }
+
+    // MARK: - Hosted runs
+
+    /// The account for hosted runs: `active` and `offList` are in it, only `active` and `removed` are on this Mac's list.
+    private var hostDevices: [Device] { [device("active"), device("removed", revoked: true), device("offList")] }
+    private var hostAllowed: SyncControlList { SyncControlList(allowed: ["active", "removed"]) }
+    /// Every signer an answer can have, and whether it counts: unsigned, a removed device, one off the list,
+    /// another user's device, and an active device on the list.
+    private let signers: [(String?, Bool)] = [(nil, false), ("removed", false), ("offList", false), ("member", false), ("active", true)]
+
+    @Test func aRunStopCountsOnlySignedByAnActiveDeviceOnTheListForThatRun() throws {
+        func stops(_ stop: String, signedBy signer: String?, turn: String) throws -> Bool {
+            let value = SyncHostedRunContract.RunControl(stop: stop, stopMs: 1)
+            let control = SyncHostedRunContract.readFromAllowedDevice(
+                SyncHostedRunContract.RunControl.self, SyncHostedRunContract.runNamespace,
+                from: conversation([try entry(SyncHostedRunContract.runNamespace, value, signedBy: signer)]),
+                me: "mac", devices: hostDevices, allowed: hostAllowed)
+            return SyncHostRunner.stops(control, turnId: turn)
+        }
+        for (signer, counts) in signers {
+            #expect(try stops("turn-1", signedBy: signer, turn: "turn-1") == counts, "signed by \(signer ?? "nobody")")
+        }
+        #expect(try !stops("turn-1", signedBy: "active", turn: "turn-2"), "an earlier run's stop, read for a later run")
+    }
+
+    @Test func aSecretAnswerCountsOnlySignedByAnActiveDeviceOnTheListForThatPrompt() async throws {
+        let queue = SyncSecretPromptQueue.shared
+        let scope = "scope-\(UUID().uuidString)"
+        func ask() async throws -> (SyncSecretPromptQueue.Request, Task<String?, Never>) {
+            let waiting = Task { @MainActor in
+                await queue.request(scope: scope, key: "TOKEN", description: "", instructions: "")
+            }
+            let deadline = Date().addingTimeInterval(20)
+            while queue.pending(scope: scope).isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            return (try #require(queue.pending(scope: scope).first), waiting)
+        }
+        func answer(_ prompt: SyncSecretPromptQueue.Request, signedBy signer: String?) throws -> Conversation {
+            let id = prompt.id.uuidString.lowercased()
+            let sealed = try PairingKeyEnvelope.seal(
+                secret: "sk-\(id)", recipientPublicKeyBase64url: prompt.sealKey,
+                info: SyncHostedRunContract.promptSealInfo(id))
+            let answers = SyncHostedRunContract.PromptAnswers(answers: [id: .init(sealed: sealed)])
+            return conversation([try entry(SyncHostedRunContract.promptAnswerNamespace, answers, signedBy: signer)])
+        }
+        func apply(_ conversation: Conversation) {
+            SyncHostRunner.applyAnswers(
+                scope: scope, conversation: conversation, me: "mac", devices: hostDevices, allowed: hostAllowed,
+                deviceLabel: "Your iPhone")
+        }
+
+        let (first, firstValue) = try await ask()
+        for (signer, counts) in signers where !counts {
+            apply(try answer(first, signedBy: signer))
+            #expect(queue.pending(scope: scope).map(\.id) == [first.id], "signed by \(signer ?? "nobody")")
+        }
+        let earlier = try answer(first, signedBy: "active")
+        apply(earlier)
+        #expect(await firstValue.value == "sk-\(first.id.uuidString.lowercased())")
+
+        let (second, secondValue) = try await ask()
+        apply(earlier)
+        #expect(queue.pending(scope: scope).map(\.id) == [second.id], "the earlier prompt's answer, read for a later one")
+        apply(try answer(second, signedBy: "active"))
+        #expect(await secondValue.value == "sk-\(second.id.uuidString.lowercased())")
+    }
+}
+
+// Held approvals live in the process-wide prompt state that the queue suite resets, so this joins that
+// serialized suite.
+extension ToolPermissionPromptQueueTests {
+    @Test("a tool approval counts only signed by an active device on the list, for that approval")
+    @MainActor
+    func aToolApprovalCountsOnlySignedByAnActiveDeviceOnTheListForThatApproval() async throws {
+        ToolPermissionPromptService.resetForTesting()
+        defer { ToolPermissionPromptService.resetForTesting() }
+        let scope = "scope-\(UUID().uuidString)"
+        let devices = [
+            Device(
+                id: "active", user: "u", name: "active", platform: "ios", lastSeenMs: nil, revoked: false, isSelf: false,
+                role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false),
+            Device(
+                id: "removed", user: "u", name: "removed", platform: "ios", lastSeenMs: nil, revoked: true,
+                isSelf: false, role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false),
+            Device(
+                id: "offList", user: "u", name: "offList", platform: "ios", lastSeenMs: nil, revoked: false,
+                isSelf: false, role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false),
+        ]
+        let allowed = SyncControlList(allowed: ["active", "removed"])
+        func ask() async throws -> (String, Task<ToolPermissionPromptService.ApprovalOutcome, Never>) {
+            let waiting = Task { @MainActor in
+                await ToolPermissionPromptService.$presentationOverrideForTests.withValue({ _, _, _ in }) {
+                    await ChatExecutionContext.$syncReviewerScope.withValue(scope) {
+                        await ToolPermissionPromptService.requestApprovalOutcome(
+                            toolName: "sandbox_exec", description: "Run a shell command", argumentsJSON: #"{"cmd":"ls"}"#)
+                    }
+                }
+            }
+            let deadline = Date().addingTimeInterval(20)
+            while ToolPermissionPromptService.syncedPrompts(scope: scope).isEmpty, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let held = try #require(ToolPermissionPromptService.syncedPrompts(scope: scope).first)
+            return (held.id.uuidString.lowercased(), waiting)
+        }
+        func answer(_ id: String, signedBy signer: String?) throws -> Conversation {
+            var entry = AppDataEntry(
+                namespace: SyncHostedRunContract.approvalAnswerNamespace,
+                bytes: try SyncHostedRunContract.encode(SyncHostedRunContract.ApprovalAnswers(answers: [id: .allowOnce])))
+            entry.authorDevice = signer
+            return Conversation(
+                scope: scope, kind: .conversation, title: "t", pinned: false, sortOrder: nil, archived: false,
+                lastActivityHlc: 0, lastPreview: nil, unread: 0, myRole: nil, members: [], replication: .synced,
+                createdMs: 0, messageCount: 0, tags: [], appData: [entry])
+        }
+        func apply(_ conversation: Conversation) {
+            SyncHostRunner.applyAnswers(
+                scope: scope, conversation: conversation, me: "mac", devices: devices, allowed: allowed,
+                deviceLabel: "Your iPhone")
+        }
+        func held() -> [String] { ToolPermissionPromptService.syncedPrompts(scope: scope).map { $0.id.uuidString.lowercased() } }
+
+        let (first, firstOutcome) = try await ask()
+        for signer in [nil, "removed", "offList", "member"] as [String?] {
+            apply(try answer(first, signedBy: signer))
+            #expect(held() == [first], "signed by \(signer ?? "nobody")")
+        }
+        let earlier = try answer(first, signedBy: "active")
+        apply(earlier)
+        #expect(await firstOutcome.value == .allowOnce)
+
+        let (second, secondOutcome) = try await ask()
+        apply(earlier)
+        #expect(held() == [second], "the earlier approval's answer, read for a later one")
+        apply(try answer(second, signedBy: "active"))
+        #expect(await secondOutcome.value == .allowOnce)
     }
 }
