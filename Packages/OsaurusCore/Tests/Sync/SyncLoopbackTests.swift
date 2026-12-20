@@ -250,7 +250,11 @@ struct SyncLoopbackTests {
                 let macManage = try SyncDeviceFeedContract.conversation(
                     kind: SyncDeviceFeedContract.manageKind, device: mac.deviceKey(), core: mac)
                 labeled = macAttention.map { SyncAttentionFeed.answers(in: $0, deviceNames: names) } ?? []
-                sources = macManage.map { SyncManageFeed.sources(in: $0, deviceNames: names) } ?? []
+                let allowed = SyncControlList.seeded(from: devices)
+                sources =
+                    macManage.map {
+                        SyncManageFeed.sources(in: $0, me: mac.deviceKey(), devices: devices, allowed: allowed)
+                    } ?? []
                 return !labeled.isEmpty && !sources.isEmpty
             }
             #expect(labeled.map(\.id) == ["item-1"])

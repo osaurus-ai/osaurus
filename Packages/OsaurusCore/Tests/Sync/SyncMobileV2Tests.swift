@@ -90,13 +90,15 @@ struct SyncMobileV2Tests {
         let now = SyncHostedRunContract.nowMs()
         let one = SyncDeviceFeedContract.ManageRequests(requests: [.init(id: "r1", op: .createAgent, name: "A", requestedMs: now)])
         let two = SyncDeviceFeedContract.ManageRequests(requests: [.init(id: "r1", op: .createAgent, name: "B", requestedMs: now)])
-        let stored = conversation([
-            try appData(SyncDeviceFeedContract.manageRequestNamespace(device: "p1"), one),
-            try appData(SyncDeviceFeedContract.manageRequestNamespace(device: "p2"), two),
-            try appData(SyncDeviceFeedContract.manageRequestNamespace(device: "stranger"), two),
-        ])
+        func signed(_ device: String, _ requests: SyncDeviceFeedContract.ManageRequests) throws -> AppDataEntry {
+            var entry = try appData(SyncDeviceFeedContract.manageRequestNamespace(device: device), requests)
+            entry.authorDevice = device
+            return entry
+        }
+        let stored = conversation([try signed("p1", one), try signed("p2", two), try signed("stranger", two)])
         let sources = SyncManageFeed.sources(
-            in: stored, deviceNames: ["p1": "One", "p2": "Two"])
+            in: stored, me: "mac", devices: [device("p1", "One"), device("p2", "Two")],
+            allowed: SyncControlList(allowed: ["p1", "p2"]))
         #expect(sources.map(\.device) == ["p1", "p2"])
         #expect(sources.map(\.resultNamespace) == [
             SyncDeviceFeedContract.manageResultNamespace(device: "p1"),

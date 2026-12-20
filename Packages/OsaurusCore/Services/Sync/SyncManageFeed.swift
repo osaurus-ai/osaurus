@@ -482,77 +482,51 @@ final class SyncManageFeed {
         } while reapply
     }
 
-    /// One requester's list: an iPhone's own namespace, or the shared one
-    /// older iPhone builds write (`device` nil).
+    /// One requester's list, in its iPhone's own namespace.
     struct RequestSource: Equatable, Sendable {
-        var device: String?
+        var device: String
         var requests: [SyncDeviceFeedContract.ManageRequest]
         var results: [String: SyncDeviceFeedContract.ManageResult]
 
         /// Ledger keys for this source, so two iPhones' `r1` never collide.
-        var keyPrefix: String { device.map { "\($0)/" } ?? "" }
+        var keyPrefix: String { "\(device)/" }
 
-        var resultNamespace: String {
-            device.map(SyncDeviceFeedContract.manageResultNamespace(device:))
-                ?? SyncDeviceFeedContract.manageResultNamespace
-        }
+        var resultNamespace: String { SyncDeviceFeedContract.manageResultNamespace(device: device) }
     }
 
-    nonisolated static func sources(in conversation: Conversation, deviceNames: [String: String]) -> [RequestSource] {
-        var sources: [RequestSource] = []
+    /// The lists this Mac takes requests from: each signed by the device its namespace names, a current device on
+    /// this Mac's list (`SyncControlList`). A request may change settings, start work or touch files, so an unsigned
+    /// list names no device to check and never counts.
+    nonisolated static func sources(
+        in conversation: Conversation,
+        me: String,
+        devices: [Device],
+        allowed: SyncControlList
+    ) -> [RequestSource] {
         let lists = SyncDeviceFeedContract.perDevice(
             SyncDeviceFeedContract.ManageRequests.self,
             prefix: SyncDeviceFeedContract.manageRequestNamespacePrefix,
             in: conversation,
-            writtenByThatDevice: true
+            writtenByThatDevice: true,
+            signedOnly: true
         )
-        // Unsigned (written before 0.1.0-beta.6): kept for what a request could do then, as the shared list
-        // below is. Starting a workflow, or sending a run's files, needs a request its device signed.
-        let signed = Set(
-            SyncDeviceFeedContract.perDevice(
-                SyncDeviceFeedContract.ManageRequests.self,
-                prefix: SyncDeviceFeedContract.manageRequestNamespacePrefix,
-                in: conversation,
-                writtenByThatDevice: true,
-                signedOnly: true
-            ).keys)
-        for (device, list) in lists.sorted(by: { $0.key < $1.key }) where deviceNames[device] != nil {
-            let requests =
-                signed.contains(device)
-                ? list.requests
-                : list.requests.filter { !Self.needsSignedRequest($0.op) }
+        return lists.sorted(by: { $0.key < $1.key }).compactMap { device, list in
+            guard SyncHostRunner.mayControl(device, me: me, devices: devices, allowed: allowed) else { return nil }
             let results =
                 SyncHostedRunContract.read(
                     SyncDeviceFeedContract.ManageResults.self,
                     SyncDeviceFeedContract.manageResultNamespace(device: device),
                     from: conversation
                 )?.results ?? [:]
-            sources.append(RequestSource(device: device, requests: requests, results: results))
+            return RequestSource(device: device, requests: list.requests, results: results)
         }
-        // The shared list from before per-device ones has no signer to check, so it keeps only what it
-        // could ask for then: starting a workflow, or sending a run's files, needs a request this
-        // user's own device signed.
-        let legacy = (SyncHostedRunContract.read(
-            SyncDeviceFeedContract.ManageRequests.self,
-            SyncDeviceFeedContract.manageRequestNamespace,
-            from: conversation
-        )?.requests ?? []).filter { !Self.needsSignedRequest($0.op) }
-        let legacyResults =
-            SyncHostedRunContract.read(
-                SyncDeviceFeedContract.ManageResults.self,
-                SyncDeviceFeedContract.manageResultNamespace,
-                from: conversation
-            )?.results ?? [:]
-        if !legacy.isEmpty || !legacyResults.isEmpty {
-            sources.append(RequestSource(device: nil, requests: legacy, results: legacyResults))
-        }
-        return sources
     }
 
     private func applyOnce() async {
         guard let core = SyncService.shared.core else { return }
         let devices = SyncService.shared.devices
         let names = SyncDeviceFeedContract.deviceNames(devices)
+        let allowed = SyncControlStore.current(seedingFrom: devices)
         let sources = await Task.detached(priority: .userInitiated) { () -> [RequestSource]? in
             guard
                 let conversation = try? SyncDeviceFeedContract.conversation(
@@ -561,14 +535,13 @@ final class SyncManageFeed {
                     core: core
                 )
             else { return nil }
-            return Self.sources(in: conversation, deviceNames: names)
+            return Self.sources(in: conversation, me: core.deviceKey(), devices: devices, allowed: allowed)
         }.value
         guard let sources else { return }
         var ledger = self.ledger ?? LedgerStore.load()
-        let legacyLabel = SyncAttentionFeed.answerLabel(devices: devices)
         var applied = 0
         for source in sources {
-            let deviceLabel = source.device.flatMap { names[$0] } ?? legacyLabel
+            let deviceLabel = names[source.device] ?? L("Your iPhone")
             let outcome = await Self.apply(
                 source: source,
                 ledger: &ledger,
@@ -736,8 +709,7 @@ final class SyncManageFeed {
         )
     }
 
-    /// Applies one request as the Mac's own editor would. `device`: the device that signed it, nil for the
-    /// shared list from before per-device ones.
+    /// Applies one request as the Mac's own editor would. `device`: the device that signed it.
     static func perform(
         _ request: SyncDeviceFeedContract.ManageRequest,
         device: String? = nil

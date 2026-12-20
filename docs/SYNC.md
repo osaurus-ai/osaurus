@@ -435,8 +435,9 @@ revoke requests.
 ## Devices that can use this Mac
 
 Syncing chats and steering a Mac are different rights. Each Mac keeps its own list of the devices
-that may ask it to run an agent (hosted runs), answer its tool approvals and answer its secret
-prompts (`SyncControlList`, `SyncControlStore`, in `config/sync-control.json`). The list never
+that may ask it to run an agent (hosted runs), answer its tool approvals, answer its secret
+prompts and send it management requests (`SyncControlList`, `SyncControlStore`, in
+`config/sync-control.json`). The list never
 syncs. This Mac itself is always allowed.
 
 - **Hosted runs.** `SyncHostRunner` declines a request from a device off the list with the usual
@@ -444,6 +445,9 @@ syncs. This Mac itself is always allowed.
 - **Answers.** Run control (Stop), approval answers and secret prompt answers
   (`SyncHostedRunContract.readFromAllowedDevice`), served-chat owner approval answers and
   attention answers count only from a device on the list.
+- **Management requests** (`SyncManageFeed.sources`) count only from a device on the list, read
+  from that device's own namespace and signed by it. The shared request list older iPhone builds
+  wrote isn't read.
 - **Seeding.** The first device list a build with the list sees (`SyncService.refreshDevices`)
   seeds it with every current device, so nothing that worked stops. A Mac that hasn't loaded
   its device list yet saves nothing.
@@ -452,12 +456,11 @@ syncs. This Mac itself is always allowed.
   user turns on **Can Use This Mac** in its ⋯ menu on the Devices page, where a device off the
   list reads **Can't use this Mac**. Asking on this Mac the first time such a device makes a
   request isn't built yet.
-- **Not covered.** Management requests (`SyncManageFeed`) and owner turns in served chats still
-  take any current device of the account, with the two exceptions below.
+- **Not covered.** Owner turns in served chats still take any current device of the account.
 
 ### What a phone can't do alone
 
-Two management requests depend on the role of the device that signed them (`SyncRequester`, from
+On top of the list, two management requests depend on the role of the device that signed them (`SyncRequester`, from
 the account's device list: Admin or Member on version 2; version 1 has no roles and every device
 counts as an Admin here). A device that isn't a current one (removed, or still waiting for
 approval) counts as neither and is refused.
@@ -540,8 +543,8 @@ From osaurus-sync 0.1.0-beta.6:
   a beta.5-or-older device writes over a signed one keeps the old signature and is ignored as
   invalid. Unsigned doesn't
   prove an old writer, since any member device can delete a signature. From 0.2.0-beta.7 Stop,
-  tool approval answers, secret prompt answers, attention answers and served-chat answers are
-  refused unsigned.
+  tool approval answers, secret prompt answers, attention answers, served-chat answers and
+  management requests are refused unsigned.
 - **Live state** (`setLiveState`) isn't used yet. Run progress is still stored app data, so the
   iPhone app reads it unchanged. Moving progress to live state needs the iPhone app to read it
   first, since devices before beta.6 neither send nor receive it.
@@ -632,8 +635,9 @@ From osaurus-sync 0.2.0-beta.7:
 - **Security hardening.** API (5), protocol (1), store (8) and view (4) versions are unchanged,
   so beta.3 through beta.7 open each other's data and sync together.
 - **Older iPhones.** An iPhone on a sync core older than 0.1.0-beta.6 doesn't sign what it
-  writes, so it can no longer stop runs, approve tools or answer prompts on a Mac with this
-  build until it updates.
+  writes, so it can no longer stop runs, approve tools, answer prompts or send management
+  requests (editing agents, models and workflows, running workflows, picking folders) to a Mac
+  with this build until it updates.
 
 ## Recovery phrase
 

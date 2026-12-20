@@ -795,7 +795,7 @@ public enum SettingsSearchIndex {
                 "can use this mac", "allow device", "control this mac",
             ],
             disambiguation:
-                "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here and answer this Mac's approvals and secret prompts; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
+                "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here, answer this Mac's approvals and secret prompts, and manage its agents and workflows; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
         ),
         .init(
             id: "settings.sync.addDevice",
