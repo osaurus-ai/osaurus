@@ -4,6 +4,18 @@
     "Hide Wrapped" : {
       "comment" : "Tooltip and accessibility label for the X beside the Your Wrapped chip on the new-chat greeting; hides the chip and the seasonal snow for this year."
     },
+    "Only Listen on This Adapter" : {
+      "comment" : "Settings and server UI text (ConnectionSection.swift)."
+    },
+    "%@ (Not connected)" : {
+      "comment" : "Settings and server UI text (ConnectionSection.swift)."
+    },
+    "Network adapter %@ isn't connected, so Osaurus is serving this Mac only. It listens on the adapter again when it reconnects." : {
+      "comment" : "Settings and server UI text (ServerController.swift)."
+    },
+    "VPN" : {
+      "comment" : "Settings and server UI text (NetworkInterfaces.swift)."
+    },
     "The agent made no progress for %lld minutes, so the run was stopped." : {
       "localizations" : {
         "de" : {
