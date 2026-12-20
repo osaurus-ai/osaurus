@@ -2,27 +2,28 @@
 //  WorkflowDetailPage.swift
 //  osaurus
 //
-//  Workflows → one workflow. It answers four questions and keeps the rest
-//  out of the way: how do I run it (the header's one button), did it work
-//  (its widgets drawn from the latest run, then Recent Runs), when does it run (When It Runs, each automation as a
-//  sentence you change in place) and what does it do (its steps). Setup,
-//  who can start it, saved answers, stored data, tags and its technical
-//  name sit under More Options, closed until asked for or until a search
-//  lands there. Recent Runs sits in a column beside the rest when the
-//  window is wide. Everything else (Edit, Pin, Share, Rename, Uninstall)
-//  is in the header's ⋯ menu.
+//  Workflows → one workflow, ordered by why people open it. The header
+//  names it with the one thing to do (Run Now, Stop while it runs, Set Up…
+//  while setup blocks it) and one line of where it stands. Under it, at
+//  most one status block: a run going now, else what needs attention, an
+//  update, or a name to pick. Then, on the left, what to run it with, what
+//  the last run made, and its recent runs; on the right, how it works and
+//  its settings, each a line until opened. Everything else (Edit, Pin,
+//  Share, Rename, Uninstall) is in the header's ⋯ menu.
 //
 //  The page body never watches the run store: what it shows of runs going
 //  now comes from `WorkflowLiveRuns`, and the slow facts (setup, where it
 //  runs, recorded runs) from `WorkflowDetailModel`.
 //
 
+import AppKit
 import SwiftUI
 
 struct WorkflowDetailPage<Actions: View>: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var store = InstalledWorkflowStore.shared
     @ObservedObject private var registryRecords = WorkflowRegistryRecordStore.shared
+    @ObservedObject private var collections = WorkflowCollectionStore.shared
     @ObservedObject private var highlight = SettingsHighlightCoordinator.shared
     @StateObject private var model: WorkflowDetailModel
     /// Whether it needs attention, and its automations' refused fires.
@@ -39,18 +40,40 @@ struct WorkflowDetailPage<Actions: View>: View {
     let onSeeAllRuns: (InstalledWorkflow) -> Void
     /// What the page was opened to do (the automate popover, Home), once.
     var takeIntent: () -> WorkflowAutomationIntent? = { nil }
+    /// A run started from Run With.
+    var onStarted: (UUID) -> Void = { _ in }
+    /// Files it in a collection; nil for No Collection.
+    var onMove: (UUID?) -> Void = { _ in }
+    var onUpdate: (InstalledWorkflow) -> Void = { _ in }
     let actionMenu: (InstalledWorkflow) -> Actions
 
     @State private var tagText = ""
     @State private var editingTags = false
     @State private var pageWidth: CGFloat = 0
+    @State private var openSetting: Setting?
+    @State private var runForm: WorkflowRunForm?
+    @State private var runFormWorkflowID: UUID?
+    /// Bumped when Run found a field to fix: Run With scrolls into view.
+    @State private var runWithProblem = 0
+    /// What the page was opened to do, held until When It Runs opens.
+    @State private var pendingIntent: WorkflowAutomationIntent?
+    @State private var resultHeight: CGFloat = 0
 
-    /// Settings-search results that open More Options.
-    static var moreOptionsAnchors: Set<String> {
-        [
-            "workflows.orchestratorVisible", "workflows.teammatesCanRun", "workflows.selfHeal",
-            "workflows.savedAnswers", "workflows.storedData", "workflows.tags", "workflows.moreOptions",
-        ]
+    /// The settings, in the order they are listed.
+    enum Setting: String, CaseIterable {
+        case whenItRuns, whoCanStart, beforeItRuns, ifItFails, collection, remembers, store, technical
+
+        /// The row a settings-search result opens.
+        static func landing(_ anchor: String) -> Setting? {
+            switch anchor {
+            case "workflows.orchestratorVisible", "workflows.teammatesCanRun": return .whoCanStart
+            case "workflows.selfHeal": return .ifItFails
+            case "workflows.tags": return .collection
+            case "workflows.savedAnswers", "workflows.storedData": return .remembers
+            case let anchor where anchor.hasPrefix("workflows.automate"): return .whenItRuns
+            default: return nil
+            }
+        }
     }
 
     init(
@@ -62,6 +85,9 @@ struct WorkflowDetailPage<Actions: View>: View {
         onShare: @escaping (InstalledWorkflow) -> Void,
         onSeeAllRuns: @escaping (InstalledWorkflow) -> Void,
         takeIntent: @escaping () -> WorkflowAutomationIntent? = { nil },
+        onStarted: @escaping (UUID) -> Void = { _ in },
+        onMove: @escaping (UUID?) -> Void = { _ in },
+        onUpdate: @escaping (InstalledWorkflow) -> Void = { _ in },
         actionMenu: @escaping (InstalledWorkflow) -> Actions
     ) {
         self.windowState = windowState
@@ -72,16 +98,20 @@ struct WorkflowDetailPage<Actions: View>: View {
         self.onShare = onShare
         self.onSeeAllRuns = onSeeAllRuns
         self.takeIntent = takeIntent
+        self.onStarted = onStarted
+        self.onMove = onMove
+        self.onUpdate = onUpdate
         self.actionMenu = actionMenu
         _model = StateObject(wrappedValue: WorkflowDetailModel(workflowID: workflowID))
         overview = windowState.workflowsOverview
     }
 
-    private static var runsColumnWidth: CGFloat { 300 }
+    private static var sideColumnWidth: CGFloat { 340 }
+    private static var resultPreviewHeight: CGFloat { 320 }
 
-    /// Room for the reading column and the runs column beside it.
+    /// Room for the reading column and the side column beside it.
     private var isWide: Bool {
-        pageWidth >= HomeLayout.leftLaneMinimumWidth + Self.runsColumnWidth + theme.space.s32
+        pageWidth >= HomeLayout.leftLaneMinimumWidth + Self.sideColumnWidth + theme.space.s32
             + 2 * MainPageLayout.horizontalInset(theme)
     }
 
@@ -92,36 +122,42 @@ struct WorkflowDetailPage<Actions: View>: View {
                 let attention = overview.attention([workflow]).first
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(alignment: .leading, spacing: theme.space.s32) {
+                        VStack(alignment: .leading, spacing: theme.space.s24) {
                             header(workflow, needsSetup: needsSetup, needsAttention: attention != nil)
-                            if let attention {
-                                WorkflowAttentionCard(
-                                    item: attention, actions: WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp))
-                            }
-                            nameNotice(workflow)
-                            HStack(alignment: .top, spacing: theme.space.s32) {
-                                VStack(alignment: .leading, spacing: theme.space.s32) {
-                                    latestResult(workflow)
-                                    if !isWide { recentRuns(workflow, needsSetup: needsSetup) }
-                                    WorkflowAutomationsSection(
-                                        workflow: workflow, needsSetup: needsSetup, takeIntent: takeIntent,
-                                        overview: overview)
-                                    whatItDoes(workflow)
-                                    moreOptions(workflow)
+                            statusBlock(workflow, attention: attention)
+                            if isWide {
+                                HStack(alignment: .top, spacing: theme.space.s32) {
+                                    mainColumn(workflow, needsSetup: needsSetup)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    sideColumn(workflow, needsSetup: needsSetup)
+                                        .frame(width: Self.sideColumnWidth)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                if isWide {
-                                    recentRuns(workflow, needsSetup: needsSetup)
-                                        .frame(width: Self.runsColumnWidth)
-                                }
+                            } else {
+                                mainColumn(workflow, needsSetup: needsSetup)
+                                sideColumn(workflow, needsSetup: needsSetup)
                             }
                         }
+                        .animation(theme.motion.quick, value: openSetting)
                         .mainPageColumn(theme)
                     }
                     .mainPageScroll()
                     .onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }
-                    .onAppear { scrollToLanding(highlight.pending, proxy: proxy) }
-                    .onChange(of: highlight.pending) { _, id in scrollToLanding(id, proxy: proxy) }
+                    .onAppear {
+                        prepareRunForm(workflow)
+                        takePendingIntent()
+                        land(highlight.pending, proxy: proxy)
+                    }
+                    .onChange(of: highlight.pending) { _, id in land(id, proxy: proxy) }
+                    .onChange(of: highlight.held, initial: true) { _, id in
+                        if let setting = id.flatMap(Setting.landing) { openSetting = setting }
+                    }
+                    .onChange(of: runWithProblem) { _, _ in
+                        withAnimation(theme.motion.standard) { proxy.scrollTo(Self.runWithID, anchor: .center) }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .workflowAutomationIntent)) { note in
+                        guard note.object as? UUID == workflowID else { return }
+                        takePendingIntent()
+                    }
                 }
                 .environment(\.settingsLandingPending, highlight.pending)
                 .environment(\.lessonHeldAnchor, highlight.held)
@@ -137,46 +173,68 @@ struct WorkflowDetailPage<Actions: View>: View {
         .background(theme.surface.canvas)
     }
 
-    /// A search landed on a control of this page: scroll to it once More
-    /// Options has had a moment to open.
-    private func scrollToLanding(_ id: String?, proxy: ScrollViewProxy) {
+    private static var runWithID: String { "workflows.runWith" }
+
+    /// A search landed on a control of this page: open the setting that
+    /// holds it, then scroll to it once it has had a moment to open.
+    private func land(_ id: String?, proxy: ScrollViewProxy) {
         guard let id, id.hasPrefix("workflows.") else { return }
+        if let setting = Setting.landing(id) { openSetting = setting }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             withAnimation(theme.motion.standard) { proxy.scrollTo(id, anchor: .center) }
         }
     }
 
+    /// The automate popover or Home sent the person here to add or change
+    /// an automation: When It Runs opens and acts on it.
+    private func takePendingIntent() {
+        if pendingIntent == nil { pendingIntent = takeIntent() }
+        if pendingIntent != nil { openSetting = .whenItRuns }
+    }
+
     // MARK: - Header
 
-    /// Name, one-line summary, and the one thing to do: Run now, or Set Up…
-    /// while something blocks the run. Everything else is in ⋯.
+    /// Face, name, one-line summary, and the one thing to do. Everything
+    /// else is in ⋯. Under it, one line of where it stands.
     private func header(_ workflow: InstalledWorkflow, needsSetup: Bool, needsAttention: Bool) -> some View {
-        WorkflowPageHeader(title: workflow.name, subtitle: workflow.summary) {
-            if let published = registryRecords.record(for: workflow.templateID) {
-                publishedChip(published, workflow: workflow)
-            }
+        WorkflowPageHeader(title: workflow.name, subtitle: workflow.summary, face: workflow.face) {
+            EmptyView()
         } actions: {
-            if needsSetup {
-                SettingsButton(.primary, "Set Up…", icon: "wrench.and.screwdriver", help: "Finish setup so it can run") {
-                    onSetUp(workflow)
-                }
-            } else {
-                SettingsButton(
-                    .primary, "Run Now", icon: "play.fill", help: AppShortcut.runWorkflow.help(L("Run now"))
-                ) { onRun(workflow) }
-                    .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
-                    .allowsWindowActivationEvents(false)
-            }
+            WorkflowDetailRunButton(
+                workflow: workflow, needsSetup: needsSetup, onRun: { run(workflow) }, onSetUp: { onSetUp(workflow) })
             HStack(spacing: theme.space.s0) {
                 actionMenu(workflow)
                     .settingsLandingAnchor("workflows.edit")
             }
             .settingsLandingAnchor("workflows.rename")
         } status: {
-            WorkflowDetailStatusLine(
-                workflow: workflow, needsSetup: needsSetup, needsAttention: needsAttention,
-                lastRun: model.recordedRuns.first)
+            FlowLayout(spacing: theme.space.s12) {
+                WorkflowDetailStatusLine(
+                    workflow: workflow, needsSetup: needsSetup, needsAttention: needsAttention,
+                    lastRun: model.recordedRuns.first)
+                metaText(store.origin(of: workflow).label)
+                if let id = workflow.collectionID, let collection = collections.collection(id: id) {
+                    metaText(collection.name, icon: collection.face.glyph)
+                }
+                if let published = registryRecords.record(for: workflow.templateID) {
+                    publishedChip(published, workflow: workflow)
+                }
+            }
         }
+    }
+
+    private func metaText(_ text: String, icon: String? = nil) -> some View {
+        HStack(spacing: theme.space.s4) {
+            if let icon {
+                Image(systemName: icon)
+                    .glyphSize(.tiny, weight: .semibold)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: text)
+                .font(SettingsFont.rowDescription)
+        }
+        .foregroundStyle(theme.text.tertiary)
+        .frame(minHeight: theme.space.s16)
     }
 
     /// Only once it is published: who can see it, and whether the store's
@@ -205,6 +263,30 @@ struct WorkflowDetailPage<Actions: View>: View {
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
+        }
+    }
+
+    // MARK: - Status
+
+    /// At most one: a run going now, what needs attention, an update, or a
+    /// name to pick.
+    private func statusBlock(_ workflow: InstalledWorkflow, attention: WorkflowAttention?) -> some View {
+        WorkflowDetailStatusBlock(workflow: workflow, onOpenRun: onOpenRun) {
+            if let attention {
+                WorkflowAttentionCard(
+                    item: attention, actions: WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp))
+            } else if let update = store.availableUpdate(for: workflow) {
+                SettingsCallout(
+                    icon: "arrow.down.circle",
+                    title: L("Version \(update.version) is available"),
+                    message: L("Its author published a new version. Update to get the changes."),
+                    tone: .info
+                ) {
+                    SettingsButton(.secondary, "Update…") { onUpdate(workflow) }
+                }
+            } else {
+                nameNotice(workflow)
+            }
         }
     }
 
@@ -237,10 +319,71 @@ struct WorkflowDetailPage<Actions: View>: View {
         }
     }
 
+    // MARK: - Columns
+
+    /// Run it, see what it made, check its runs.
+    private func mainColumn(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s32) {
+            runWith(workflow, needsSetup: needsSetup)
+            latestResult(workflow)
+            recentRuns(workflow, needsSetup: needsSetup)
+        }
+    }
+
+    /// How it works, then its settings.
+    private func sideColumn(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s32) {
+            howItWorks(workflow)
+            settings(workflow, needsSetup: needsSetup)
+        }
+    }
+
+    // MARK: - Run With
+
+    /// Its form, when it takes anything; the header's Run Now starts it
+    /// with what is filled in here.
+    @ViewBuilder
+    private func runWith(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
+        if !needsSetup, let runForm, runFormWorkflowID == workflow.id, !runForm.fields.isEmpty {
+            SettingsSection(title: "Run With", layout: .plain) {
+                WorkflowRunFormCard(
+                    workflow: workflow, windowAgent: windowState.agentId, form: runForm, chrome: .sheet,
+                    onStarted: onStarted, onSetUp: onSetUp
+                )
+                .padding(theme.space.s16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .settingsChrome(.card)
+            }
+            .id(Self.runWithID)
+            .settingsLandingAnchor(Self.runWithID)
+        }
+    }
+
+    private func prepareRunForm(_ workflow: InstalledWorkflow) {
+        guard runForm == nil || runFormWorkflowID != workflow.id else { return }
+        runForm = WorkflowRunForm(workflow: workflow)
+        runFormWorkflowID = workflow.id
+    }
+
+    /// Run Now: with Run With's answers when it has a form, else as Play.
+    private func run(_ workflow: InstalledWorkflow) {
+        guard let runForm, runFormWorkflowID == workflow.id, !runForm.fields.isEmpty else {
+            onRun(workflow)
+            return
+        }
+        WorkflowAccessPrompt.runWhenReady(workflow) { [windowState, onStarted] in
+            if let runID = runForm.start(workflow, windowAgent: windowState.agentId) {
+                onStarted(runID)
+            } else {
+                runWithProblem += 1
+            }
+        }
+    }
+
     // MARK: - Latest Result
 
-    /// Its widgets as Home draws them, from the latest run, one per row at
-    /// the column's width. Nothing when it has no widget.
+    /// What the last run that worked made: its widgets as Home draws them,
+    /// else its result, cut to a preview that Open shows whole.
     @ViewBuilder
     private func latestResult(_ workflow: InstalledWorkflow) -> some View {
         let widgets = workflow.definition.widgets
@@ -256,6 +399,105 @@ struct WorkflowDetailPage<Actions: View>: View {
                 }
             }
             .task(id: workflow.id) { HomeWidgetModel.shared.track([workflow.id]) }
+        } else if let run = Self.latestResultRun(model.recordedRuns) {
+            let isNew = run.id == windowState.workflowsSpotlightRunID
+            let lastFailed = model.recordedRuns.first.map { $0.id != run.id && $0.status != .completed } ?? false
+            SettingsSection(
+                title: isNew ? "New Result" : "Latest Result", caption: Self.resultCaption(run), layout: .plain
+            ) {
+                resultActions(run, workflow: workflow)
+            } content: {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    if lastFailed {
+                        note(L("The last run didn’t finish, so this is the one before it."))
+                    }
+                    resultPreview(run, workflow: workflow)
+                        .padding(theme.space.s16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .settingsChrome(.card)
+                        .overlay {
+                            if isNew {
+                                RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
+                                    .strokeBorder(theme.statusInk(.success), lineWidth: 1)
+                            }
+                        }
+                }
+            }
+            .settingsLandingAnchor("workflows.latestResult")
+        }
+    }
+
+    /// The newest settled run that worked and left something to show.
+    static func latestResultRun(_ recorded: [WorkflowRun]) -> WorkflowRun? {
+        recorded.first { run in
+            run.status == .completed
+                && (run.output.map(WorkflowRunPage.hasResult) == true || !run.artifacts.isEmpty)
+        }
+    }
+
+    /// "Today, 8:01 AM · took 1 min".
+    static func resultCaption(_ run: WorkflowRun) -> String {
+        let when = WorkflowRunWords.when(run.startedAt)
+        guard let finished = run.finishedAt else { return when }
+        return "\(when) · \(WorkflowRunWords.took(finished.timeIntervalSince(run.startedAt)))"
+    }
+
+    private func resultPreview(_ run: WorkflowRun, workflow: InstalledWorkflow) -> some View {
+        Group {
+            if let output = run.output, WorkflowRunPage.hasResult(output) {
+                WorkflowResultCard(
+                    output: output, schema: workflow.definition.outputSchema, showsTitle: false, files: run.artifacts)
+            } else {
+                WorkflowRunFiles(files: run.artifacts)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resultHeight = $0 }
+        .frame(maxHeight: Self.resultPreviewHeight, alignment: .top)
+        .clipped()
+        .mask {
+            if resultHeight > Self.resultPreviewHeight {
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                    startPoint: .top, endPoint: .bottom)
+            } else {
+                Rectangle()
+            }
+        }
+    }
+
+    private func resultActions(_ run: WorkflowRun, workflow: InstalledWorkflow) -> some View {
+        let files = run.artifacts.filter { $0.problem == nil && !$0.path.isEmpty }
+        return HStack(spacing: theme.space.s4) {
+            SettingsButton(.secondary, "Open", size: .extraSmall, help: "The whole result, with its inputs and steps") {
+                onOpenRun(run.id)
+            }
+            SettingsActionMenu(accessibilityLabel: L("Result actions")) {
+                if let output = run.output, WorkflowRunPage.hasResult(output) {
+                    Button {
+                        let text = WorkflowResultCard.plainText(output, schema: workflow.definition.outputSchema)
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    } label: {
+                        Label(L("Copy"), systemImage: "doc.on.doc")
+                    }
+                }
+                if !files.isEmpty {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting(files.map { URL(fileURLWithPath: $0.path) })
+                    } label: {
+                        Label(L("Show in Finder"), systemImage: "folder")
+                    }
+                }
+                Button { onOpenRun(run.id) } label: {
+                    Label(L("Open the Run"), systemImage: "arrow.up.right.square")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .buttonStyle(SettingsIconButtonStyle(size: .small, role: .tertiary))
+            .fixedSize()
+            .help(L("Result actions"))
         }
     }
 
@@ -264,69 +506,202 @@ struct WorkflowDetailPage<Actions: View>: View {
     private func recentRuns(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
         WorkflowRecentRuns(
             workflow: workflow, recorded: model.recordedRuns, refused: overview.refusedFires(ofWorkflow: workflow.id),
-            needsSetup: needsSetup, onRun: { onRun(workflow) },
+            needsSetup: needsSetup, onRun: { run(workflow) },
             onOpenRun: onOpenRun,
             onOpenRefused: { windowState.showWorkflowsActivity(.init(focusItemID: WorkflowActivityItem.id(refused: $0))) },
             onSeeAll: { onSeeAllRuns(workflow) })
     }
 
-    // MARK: - What It Does
+    // MARK: - How It Works
 
-    /// Its steps in run order, what it needs from you and gives back, and
-    /// what it touches on this Mac, when it touches anything.
-    private func whatItDoes(_ workflow: InstalledWorkflow) -> some View {
+    /// What starts it, its steps, what it gives back; then where it runs
+    /// and what it touches.
+    private func howItWorks(_ workflow: InstalledWorkflow) -> some View {
         let definition = workflow.definition
         let inputs = WorkflowSummary.inputs(definition)
         let outputs = WorkflowSummary.outputs(definition)
         let steps = WorkflowSummary.steps(definition)
+        let automations = EventManager.shared.events(forWorkflowID: workflow.id).sorted { $0.createdAt < $1.createdAt }
         let access = WorkflowAccessScope.derive(definition)
         let touchesFiles =
             !access.sources.isEmpty || access.asksToRead || access.asksToWrite || access.runsInSandbox
             || !access.hostReach.isEmpty
         let hosts = workflow.template.requirements.network
+        let start =
+            !inputs.isEmpty
+            ? L("You give it \(WorkflowSummary.list(inputs))")
+            : automations.first.map { AutomationSentence.short($0) } ?? L("You start it")
+        let end = outputs.isEmpty ? L("Its result") : L("You get \(WorkflowSummary.list(outputs))")
+        let facts = [
+            touchesFiles ? (icon: "folder", text: access.architectSentence) : nil,
+            hosts.isEmpty ? nil : (icon: "network", text: L("It connects to \(WorkflowSummary.list(hosts)).")),
+            model.locality.map { (icon: $0.icon, text: $0.text + ".") },
+        ].compactMap { $0 }
         return SettingsSection(
-            title: "What It Does", caption: WorkflowCardFacts.steps(definition), layout: .plain
+            title: "How It Works", caption: WorkflowCardFacts.steps(definition), layout: .plain
         ) {
             if !steps.isEmpty { WorkflowFlowViewerButton(source: .workflow(workflow.id)) }
         } content: {
-            if steps.isEmpty {
-                Text("No steps yet. Edit it to add some.", bundle: .module)
-                    .font(SettingsFont.rowDescription)
-                    .foregroundStyle(theme.text.secondary)
+            VStack(alignment: .leading, spacing: theme.space.s12) {
+                if steps.isEmpty {
+                    note(L("No steps yet. Edit it to add some."))
+                } else {
+                    WorkflowDetailStepLine(start: start, steps: steps, end: end)
+                }
+                if !facts.isEmpty {
+                    VStack(alignment: .leading, spacing: theme.space.s6) {
+                        ForEach(facts, id: \.text) { fact in
+                            Label {
+                                Text(verbatim: fact.text)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } icon: {
+                                Image(systemName: fact.icon)
+                                    .glyphSize(.tiny, weight: .semibold)
+                            }
+                            .font(SettingsFont.caption)
+                            .foregroundStyle(theme.text.tertiary)
+                        }
+                    }
+                }
             }
-            let facts = [
-                inputs.isEmpty ? nil : WorkflowStepList.Fact(icon: "arrow.right.circle", text: L("You give it: \(WorkflowSummary.list(inputs)).")),
-                outputs.isEmpty ? nil : WorkflowStepList.Fact(icon: "arrow.down.circle", text: L("You get: \(WorkflowSummary.list(outputs)).")),
-                touchesFiles ? WorkflowStepList.Fact(icon: "folder", text: access.architectSentence) : nil,
-                hosts.isEmpty ? nil : WorkflowStepList.Fact(icon: "network", text: L("It connects to \(WorkflowSummary.list(hosts)).")),
-                model.locality.map { WorkflowStepList.Fact(icon: $0.icon, text: $0.text + ".") },
-            ].compactMap { $0 }
-            if !steps.isEmpty || !facts.isEmpty {
-                WorkflowStepList(steps: steps, facts: facts)
+            .padding(theme.space.s16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsChrome(.card)
+        }
+        .settingsLandingAnchor("workflows.whatItDoes")
+    }
+
+    // MARK: - Settings
+
+    /// Each setting as one line saying how it is set; click one to change
+    /// it in place. A search result opens the one it lands on.
+    private func settings(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
+        let shown = Setting.allCases.filter { setting in
+            switch setting {
+            case .remembers:
+                return SavedAnswersSection.remembers(workflow.definition)
+                    || WorkflowStoredDataSection.shows(workflowID: workflow.id, definition: workflow.definition)
+            case .store: return registryRecords.record(for: workflow.templateID) != nil
+            default: return true
+            }
+        }
+        return SettingsSection(title: "Settings", layout: .plain) {
+            VStack(spacing: theme.space.s0) {
+                ForEach(Array(shown.enumerated()), id: \.element) { index, setting in
+                    if index > 0 { ThemeHairlineDivider(color: theme.border.subtle) }
+                    settingRow(setting, workflow: workflow, needsSetup: needsSetup)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous))
+            .settingsChrome(.card)
+        }
+        .settingsLandingAnchor("workflows.pageSettings")
+    }
+
+    @ViewBuilder
+    private func settingRow(_ setting: Setting, workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
+        let isOpen = openSetting == setting
+        let toggle = { openSetting = isOpen ? nil : setting }
+        switch setting {
+        case .whenItRuns:
+            let automations = EventManager.shared.events(forWorkflowID: workflow.id).sorted { $0.createdAt < $1.createdAt }
+            WorkflowSettingRow(
+                title: L("When It Runs"), value: WorkflowAutomationsSection.summary(automations),
+                isProblem: needsSetup && !automations.isEmpty, isOpen: isOpen, onToggle: toggle
+            ) {
+                WorkflowAutomationsSection(
+                    workflow: workflow, needsSetup: needsSetup,
+                    takeIntent: {
+                        defer { pendingIntent = nil }
+                        return pendingIntent ?? takeIntent()
+                    },
+                    overview: overview, showsTitle: false)
+            }
+        case .whoCanStart:
+            WorkflowSettingRow(
+                title: L("Who Can Start It"), value: whoSummary(workflow), isOpen: isOpen, onToggle: toggle
+            ) {
+                whoCanStart(workflow)
+            }
+        case .beforeItRuns:
+            let summary = beforeSummary(workflow)
+            WorkflowSettingRow(
+                title: L("Before It Runs"), value: summary.text, isProblem: summary.isProblem, isOpen: isOpen,
+                onToggle: toggle
+            ) {
+                beforeItRuns(workflow)
+            }
+        case .ifItFails:
+            WorkflowSettingRow(
+                title: L("If It Fails"),
+                value: workflow.selfHeal
+                    ? L("Drafts a fix after \(WorkflowSelfHealMonitor.threshold) failures") : L("Off"),
+                isOpen: isOpen, onToggle: toggle
+            ) {
+                ifItFails(workflow)
+            }
+        case .collection:
+            WorkflowSettingRow(
+                title: L("Collection and Tags"), value: collectionSummary(workflow), isOpen: isOpen, onToggle: toggle
+            ) {
+                collectionAndTags(workflow)
+            }
+        case .remembers:
+            WorkflowSettingRow(title: L("Saved Answers and Data"), value: "", isOpen: isOpen, onToggle: toggle) {
+                VStack(alignment: .leading, spacing: theme.space.s16) {
+                    SavedAnswersSection(workflowID: workflow.id, definition: workflow.definition)
+                    WorkflowStoredDataSection(workflowID: workflow.id, definition: workflow.definition)
+                }
+            }
+        case .store:
+            if let published = registryRecords.record(for: workflow.templateID) {
+                let review = PublishReviewState(record: published)
+                WorkflowSettingRow(
+                    title: L("On the Osaurus Store"),
+                    value: WorkflowShareCopy.status(published, includesReview: false),
+                    isProblem: published.isLive && review.chipText != nil, isOpen: isOpen, onToggle: toggle
+                ) {
+                    HStack(alignment: .top, spacing: theme.space.s8) {
+                        note(
+                            !published.isLive
+                                ? L("Taken down. Publish it again to list it.")
+                                : review.chipText != nil ? review.detail() : L("Listed on the Osaurus Store."))
+                        Spacer(minLength: theme.space.s8)
+                        SettingsButton(.secondary, "Manage…", size: .compact) { onShare(workflow) }
+                    }
+                }
+            }
+        case .technical:
+            WorkflowSettingRow(title: L("Technical Details"), value: "", isOpen: isOpen, onToggle: toggle) {
+                technicalDetails(workflow)
             }
         }
     }
 
-    // MARK: - More Options
-
-    /// What only some people change: closed until asked for.
-    private func moreOptions(_ workflow: InstalledWorkflow) -> some View {
-        SettingsAdvancedDisclosure(title: "More Options", anchorIds: Self.moreOptionsAnchors) {
-            beforeItRuns(workflow)
-            whoCanStart(workflow)
-            SavedAnswersSection(workflowID: workflow.id, definition: workflow.definition)
-            WorkflowStoredDataSection(workflowID: workflow.id, definition: workflow.definition)
-            tags(workflow)
-            technicalName(workflow)
-        }
-        .settingsLandingAnchor("workflows.moreOptions")
+    /// "Only you", "You, Osaurus and 2 agents".
+    private func whoSummary(_ workflow: InstalledWorkflow) -> String {
+        let agents = AgentManager.shared.agents.filter { $0.settings.enabledWorkflowIDs.contains(workflow.id) }.count
+        var who: [String] = []
+        if workflow.orchestratorVisible { who.append(L("Osaurus")) }
+        if workflow.teammatesCanRun { who.append(L("teammates")) }
+        if agents > 0 { who.append(agents == 1 ? L("1 agent") : L("\(agents) agents")) }
+        guard !who.isEmpty else { return L("Only you") }
+        return ListFormatter.localizedString(byJoining: [L("You")] + who)
     }
 
-    private func subheading(_ title: LocalizedStringKey) -> some View {
-        Text(title, bundle: .module)
-            .textStyle(.body, weight: 600)
-            .foregroundStyle(theme.text.primary)
-            .accessibilityAddTraits(.isHeader)
+    /// "Needs setup", "Ready on this Mac", "Needs nothing else".
+    private func beforeSummary(_ workflow: InstalledWorkflow) -> (text: String, isProblem: Bool) {
+        guard let report = model.report else { return ("", false) }
+        if report.hasBlockers { return (L("Needs setup"), true) }
+        if !SetupChecker.missingKeys(report).isEmpty { return (L("A shared key is missing"), true) }
+        return usesNothing(workflow) ? (L("Needs nothing else"), false) : (L("Ready on this Mac"), false)
+    }
+
+    /// "Finance · Pinned · #daily".
+    private func collectionSummary(_ workflow: InstalledWorkflow) -> String {
+        let place = workflow.collectionID.flatMap { collections.collection(id: $0)?.name } ?? L("No collection")
+        return ([place] + (workflow.isPinned ? [L("Pinned")] : []) + workflow.tags.map { "#\($0)" })
+            .joined(separator: " · ")
     }
 
     private func note(_ text: String) -> some View {
@@ -334,6 +709,12 @@ struct WorkflowDetailPage<Actions: View>: View {
             .font(SettingsFont.caption)
             .foregroundColor(theme.isDark ? theme.text.tertiary : theme.text.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func label(_ title: String) -> some View {
+        Text(verbatim: title)
+            .font(SettingsFont.smallLabel)
+            .foregroundColor(theme.text.secondary)
     }
 
     // MARK: Before It Runs
@@ -345,17 +726,12 @@ struct WorkflowDetailPage<Actions: View>: View {
         let reach = WorkflowRequirementsDeriver.reach(workflow.definition) { store.workflow(named: $0)?.definition }
         let reqs = reach.requirements
         let tools = workflow.definition.calledTools
-        let usesNothing =
-            reqs.models.isEmpty && reqs.secrets.isEmpty && reqs.network.isEmpty && tools.isEmpty
-            && reqs.dependencies.isEmpty && reqs.folders.isEmpty && reqs.apps.isEmpty
-            && workflow.bindings.folderGrants.isEmpty
-            && workflow.bindings.folderReadGrants.isEmpty && workflow.bindings.replaceGrants.isEmpty
-            && reach.subworkflows.isEmpty
+        let usesNothing = usesNothing(workflow)
         let report = model.report
         let missingKeys = report.map(SetupChecker.missingKeys) ?? []
         return VStack(alignment: .leading, spacing: theme.space.s10) {
             HStack(spacing: theme.space.s8) {
-                subheading("Before It Runs")
+                note(L("What it needs and uses on this Mac."))
                 Spacer(minLength: theme.space.s8)
                 if report?.hasBlockers == true || !usesNothing {
                     SettingsButton(
@@ -456,6 +832,18 @@ struct WorkflowDetailPage<Actions: View>: View {
         }
     }
 
+    /// Nothing to set up and nothing it uses beyond its steps.
+    private func usesNothing(_ workflow: InstalledWorkflow) -> Bool {
+        let reach = WorkflowRequirementsDeriver.reach(workflow.definition) { store.workflow(named: $0)?.definition }
+        let reqs = reach.requirements
+        return reqs.models.isEmpty && reqs.secrets.isEmpty && reqs.network.isEmpty
+            && workflow.definition.calledTools.isEmpty
+            && reqs.dependencies.isEmpty && reqs.folders.isEmpty && reqs.apps.isEmpty
+            && workflow.bindings.folderGrants.isEmpty
+            && workflow.bindings.folderReadGrants.isEmpty && workflow.bindings.replaceGrants.isEmpty
+            && reach.subworkflows.isEmpty
+    }
+
     /// A folder the person chose "Always allow" for from a run's card.
     private func folderGrantRow(
         _ path: String, title: String, symbol: String = "folder.badge.checkmark", remove: @escaping () -> Void
@@ -554,7 +942,6 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     private func whoCanStart(_ workflow: InstalledWorkflow) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
-            subheading("Who Can Start It")
             SettingsToggle(
                 title: "Osaurus can run this for you",
                 description: "When you ask in chat, Osaurus may start it.",
@@ -577,36 +964,75 @@ struct WorkflowDetailPage<Actions: View>: View {
                     }
                 )
             )
-            SettingsToggle(
-                title: L("Fix repeated failures automatically"),
-                description: L(
-                    "After the same step fails \(WorkflowSelfHealMonitor.threshold) runs in a row, Osaurus drafts a fix for you to review."
-                ),
-                anchorId: "workflows.selfHeal",
-                verbatim: true,
-                isOn: Binding(
-                    get: { workflow.selfHeal },
-                    set: { on in
-                        WorkflowErrorText.saving(L("Couldn’t save the setting")) { try store.setSelfHeal(on, id: workflow.id) }
-                    }
-                )
-            )
             agentsUsingIt(workflow)
+            note(L("Moving it to a collection never changes who can start it."))
         }
+    }
+
+    // MARK: If It Fails
+
+    private func ifItFails(_ workflow: InstalledWorkflow) -> some View {
+        SettingsToggle(
+            title: L("Fix repeated failures automatically"),
+            description: L(
+                "After the same step fails \(WorkflowSelfHealMonitor.threshold) runs in a row, Osaurus drafts a fix for you to review."
+            ),
+            anchorId: "workflows.selfHeal",
+            verbatim: true,
+            isOn: Binding(
+                get: { workflow.selfHeal },
+                set: { on in
+                    WorkflowErrorText.saving(L("Couldn’t save the setting")) { try store.setSelfHeal(on, id: workflow.id) }
+                }
+            )
+        )
     }
 
     private func agentsUsingIt(_ workflow: InstalledWorkflow) -> some View {
         WorkflowAgentsUsingIt(workflowID: workflow.id)
     }
 
-    // MARK: Tags
+    // MARK: Collection and Tags
+
+    private func collectionAndTags(_ workflow: InstalledWorkflow) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s16) {
+            HStack(spacing: theme.space.s8) {
+                label(L("Collection"))
+                Spacer(minLength: theme.space.s8)
+                SettingsMenuPicker(
+                    selection: Binding(
+                        get: { workflow.collectionID?.uuidString ?? "" },
+                        set: { onMove(UUID(uuidString: $0)) })
+                ) {
+                    Text("No Collection", bundle: .module).tag("")
+                    ForEach(collections.collections) { collection in
+                        Text(verbatim: collection.name).tag(collection.id.uuidString)
+                    }
+                }
+                .settingsPickerHugging()
+                .accessibilityLabel(Text("Collection", bundle: .module))
+            }
+            SettingsToggle(
+                title: L("Pinned"),
+                description: L("Keeps it under Pinned in the sidebar and on Home."),
+                verbatim: true,
+                isOn: Binding(
+                    get: { workflow.isPinned },
+                    set: { on in
+                        WorkflowErrorText.saving(L("Couldn’t save the setting")) { try store.setPinned(on, id: workflow.id) }
+                    }
+                )
+            )
+            tags(workflow)
+        }
+    }
 
     /// The person's labels for finding the workflow in the sidebar. Edited
     /// as one comma-separated line; saved on Return or Save.
     private func tags(_ workflow: InstalledWorkflow) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s8) {
             HStack(spacing: theme.space.s8) {
-                subheading("Tags")
+                label(L("Tags"))
                 Spacer(minLength: theme.space.s8)
                 if editingTags {
                     SettingsButton(.secondary, "Cancel", size: .compact) { editingTags = false }
@@ -640,54 +1066,59 @@ struct WorkflowDetailPage<Actions: View>: View {
         editingTags = false
     }
 
-    // MARK: Technical name
+    // MARK: Technical Details
 
-    private func technicalName(_ workflow: InstalledWorkflow) -> some View {
-        HStack(spacing: theme.space.s8) {
-            Text("Technical name", bundle: .module)
-                .font(SettingsFont.rowDescription)
-                .foregroundColor(theme.text.secondary)
-            Spacer(minLength: theme.space.s8)
-            Text(workflow.toolName)
-                .font(SettingsFont.monoSmall)
-                .foregroundColor(theme.text.secondary)
-                .textSelection(.enabled)
+    private func technicalDetails(_ workflow: InstalledWorkflow) -> some View {
+        let tools = workflow.definition.calledTools.map(\.name)
+        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: theme.space.s12, verticalSpacing: theme.space.s6) {
+            GridRow {
+                label(L("Technical name"))
+                Text(workflow.toolName)
+                    .font(SettingsFont.monoSmall)
+                    .foregroundColor(theme.text.secondary)
+                    .textSelection(.enabled)
+                    .help(L("The name agents use to call it."))
+            }
+            GridRow {
+                label(L("Version"))
+                Text(verbatim: "\(workflow.templateVersion)")
+                    .font(SettingsFont.caption)
+                    .foregroundColor(theme.text.secondary)
+            }
+            GridRow {
+                label(L("Tools it calls"))
+                Text(verbatim: tools.isEmpty ? L("None") : tools.joined(separator: ", "))
+                    .font(SettingsFont.monoSmall)
+                    .foregroundColor(theme.text.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .help(L("The name agents use to call it."))
     }
 }
 
 // MARK: - Live parts
 
-/// The line under the header: where a run going now is, else whether it
-/// runs on its own, else how the last run went. The only part of the
-/// header that watches runs.
+/// The line under the header: whether it runs on its own, else how the
+/// last run went. A run going now has the status block instead.
 private struct WorkflowDetailStatusLine: View {
     @Environment(\.theme) private var theme
-    @ObservedObject private var live = WorkflowLiveRuns.shared
     let workflow: InstalledWorkflow
     let needsSetup: Bool
     let needsAttention: Bool
     let lastRun: WorkflowRun?
 
     var body: some View {
-        let going = live.going(of: workflow.id).first
         let line = WorkflowStatusLine.line(
-            needsSetup: needsSetup, liveRun: going, liveStepName: going?.stepName(in: workflow.definition),
+            needsSetup: needsSetup, liveRun: nil, liveStepName: nil,
             needsAttention: needsAttention, automations: EventManager.shared.events(forWorkflowID: workflow.id),
             lastRun: lastRun)
         HStack(spacing: theme.space.s6) {
-            Group {
-                if let going, !going.isWaitingOnYou {
-                    SettingsSpinner(size: .mini)
-                } else {
-                    Circle()
-                        .fill(line.tone.map(theme.statusInk) ?? theme.text.tertiary)
-                        .frame(width: theme.space.s6, height: theme.space.s6)
-                }
-            }
-            .frame(width: theme.space.s12, height: theme.space.s12)
-            .accessibilityHidden(true)
+            Circle()
+                .fill(line.tone.map(theme.statusInk) ?? theme.text.tertiary)
+                .frame(width: theme.space.s6, height: theme.space.s6)
+                .frame(width: theme.space.s12, height: theme.space.s12)
+                .accessibilityHidden(true)
             Text(verbatim: line.text)
                 .font(SettingsFont.rowDescription)
                 .foregroundStyle(
@@ -700,8 +1131,8 @@ private struct WorkflowDetailStatusLine: View {
     }
 }
 
-/// Did it work: one sentence about the last runs, the runs going now on
-/// top, then the last few, each opening its run page.
+/// Did it work: one sentence about the last runs, then the last few, each
+/// opening its run page. Runs going now are in the page's status block.
 private struct WorkflowRecentRuns: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var live = WorkflowLiveRuns.shared
@@ -722,14 +1153,12 @@ private struct WorkflowRecentRuns: View {
     private static var summaryRunCount: Int { 10 }
 
     private enum Item: Identifiable {
-        case going(WorkflowLiveRuns.Summary)
         case settled(WorkflowRun)
         /// An automation fired and could not start it.
         case refused(EventRun)
 
         var id: UUID {
             switch self {
-            case .going(let summary): return summary.id
             case .settled(let run): return run.id
             case .refused(let fire): return fire.id
             }
@@ -737,7 +1166,6 @@ private struct WorkflowRecentRuns: View {
 
         var date: Date {
             switch self {
-            case .going(let summary): return summary.startedAt
             case .settled(let run): return run.startedAt
             case .refused(let fire): return fire.firedAt
             }
@@ -749,19 +1177,20 @@ private struct WorkflowRecentRuns: View {
         let goingIDs = Set(going.map(\.id))
         let settled = recorded.filter { !goingIDs.contains($0.id) }
         let past = (settled.map(Item.settled) + refused.map(Item.refused)).sorted { $0.date > $1.date }
-        let items = going.map(Item.going) + past.prefix(Self.shownRunCount)
+        let items = Array(past.prefix(Self.shownRunCount))
         let bars = WorkflowHealth.bars(
             newestFirst: WorkflowHealth.outcomes(settled, refused: refused), count: Self.summaryRunCount)
+        if !(items.isEmpty && !going.isEmpty) {
         SettingsSection(title: "Recent Runs", layout: .plain) {
             if !items.isEmpty {
-                WorkflowTextLink(title: L("See all"), action: onSeeAll)
+                WorkflowTextLink(title: L("All in Activity"), action: onSeeAll)
                     .help(L("Every run of this workflow"))
             }
         } content: {
             if items.isEmpty {
                 empty
             } else {
-                if let headline = WorkflowHealth.headline(bars, running: going.count) {
+                if let headline = WorkflowHealth.headline(bars, running: 0) {
                     Text(verbatim: headline)
                         .font(SettingsFont.rowDescription)
                         .foregroundStyle(theme.text.secondary)
@@ -769,12 +1198,6 @@ private struct WorkflowRecentRuns: View {
                 }
                 WorkflowRowList(items: items) { item in
                     switch item {
-                    case .going(let summary):
-                        WorkflowRunRow(
-                            status: summary.status, title: WorkflowRunPresentation.shortStatus(summary.status),
-                            line: summary.progress(stepName: summary.stepName(in: workflow.definition)),
-                            time: .elapsed(since: summary.startedAt)
-                        ) { onOpenRun(summary.id) }
                     case .settled(let run):
                         let event = run.caller.eventID.flatMap { EventManager.shared.event(for: $0) }
                         WorkflowRunRow(
@@ -796,6 +1219,7 @@ private struct WorkflowRecentRuns: View {
             }
         }
         .settingsLandingAnchor("workflows.recentRuns")
+        }
     }
 
     /// One quiet row in the runs' place. Until setup is done the header's

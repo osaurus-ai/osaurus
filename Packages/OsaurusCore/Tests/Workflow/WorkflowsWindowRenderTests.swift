@@ -790,6 +790,48 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
+    /// A workflow's page with its form under Run With, the last run's
+    /// result, and a settings search opening Who Can Start It.
+    @Test func workflowPage_runWithResultAndOpenSetting() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer {
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            var definition = Self.noInput(["Lay out both sides", "Export the PDF"])
+            definition.inputSchema = Self.businessCardInput
+            definition.outputSchema = JSONValue.parse(
+                #"{"type": "object", "properties": {"summary": {"type": "string", "title": "Summary"}}}"#)!
+            let workflow = try installed.install(
+                Template(
+                    name: "Business Card Maker",
+                    summary: "Designs a two-sided business card and exports a print-ready PDF with bleed.",
+                    payload: .workflow(definition)),
+                bindings: InstallBindings())
+            var done = Self.run(workflow, .completed, ago: 3600, took: 72)
+            done.input = .object(Self.businessCardPrefill)
+            done.output = .object([
+                "summary": .string(
+                    "A standard card for Maya Chen, Landscape Architect: name and title on the front, contact details on the back, 250 copies with bleed."
+                )
+            ])
+            WorkflowRunStore.shared.record(done)
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            try await renderLooks("27-workflow-page-run-with-result", width: 1200, height: 1100, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.teammatesCanRun"
+            try await renderLooks("28-workflow-page-open-setting", width: 1200, height: 1100, page)
+        }
+    }
+
     @Test func forms_runSheetTestInputAndFollowUps() async throws {
         try await ChatHistoryTestStorage.run {
             let installed = InstalledWorkflowStore.shared

@@ -42,6 +42,8 @@ struct WorkflowAutomationsSection: View {
     var takeIntent: () -> WorkflowAutomationIntent? = { nil }
     /// How each automation last went; the page watches it.
     var overview: WorkflowsOverviewModel? = nil
+    /// Off inside a row that already names it.
+    var showsTitle = true
 
     /// An automation just added or asked for, marked for a moment.
     @State private var highlighted: UUID?
@@ -56,8 +58,57 @@ struct WorkflowAutomationsSection: View {
     }
 
     var body: some View {
+        titled(list)
+            .settingsLandingAnchor("workflows.automate.schedule")
+            .onAppear { apply(takeIntent()) }
+            .onReceive(NotificationCenter.default.publisher(for: .workflowAutomationIntent)) { note in
+                guard note.object as? UUID == workflow.id else { return }
+                apply(takeIntent())
+            }
+            .sheet(item: $editorRequest) { request in
+                EventEditorSheet(
+                    request: request,
+                    onSave: { event in
+                        save(event, isNew: request.existing == nil)
+                        editorRequest = nil
+                    },
+                    onCancel: { editorRequest = nil })
+            }
+            .themedAlert(
+                L("Remove this automation?"),
+                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                message: removing.map { L("\(workflow.name) will stop running \(AutomationSentence.short($0).lowercasedFirst).") },
+                primaryButton: .destructive(L("Remove")) {
+                    if let event = removing {
+                        manager.delete(id: event.id)
+                        if highlighted == event.id { highlighted = nil }
+                    }
+                    removing = nil
+                },
+                secondaryButton: .cancel(L("Cancel")) { removing = nil })
+    }
+
+    /// "Every weekday at 9:00 AM", "+ 1 more" after the first; how it runs
+    /// when nothing starts it on its own.
+    static func summary(_ automations: [OsaurusEvent]) -> String {
+        guard let first = automations.first else { return L("When you start it") }
+        let sentence = AutomationSentence.short(first)
+        return automations.count == 1 ? sentence : L("\(sentence) + \(automations.count - 1) more")
+    }
+
+    @ViewBuilder
+    private func titled(_ content: some View) -> some View {
+        if showsTitle {
+            SettingsSection(title: "When It Runs", layout: .plain) { content }
+        } else {
+            VStack(alignment: .leading, spacing: theme.space.s12) { content }
+        }
+    }
+
+    @ViewBuilder
+    private var list: some View {
         let automations = automations
-        SettingsSection(title: "When It Runs", layout: .plain) {
+        Group {
             if automations.isEmpty && !addingFeed {
                 emptyState
             } else {
@@ -89,33 +140,6 @@ struct WorkflowAutomationsSection: View {
                 alsoRunIt(automations)
             }
         }
-        .settingsLandingAnchor("workflows.automate.schedule")
-        .onAppear { apply(takeIntent()) }
-        .onReceive(NotificationCenter.default.publisher(for: .workflowAutomationIntent)) { note in
-            guard note.object as? UUID == workflow.id else { return }
-            apply(takeIntent())
-        }
-        .sheet(item: $editorRequest) { request in
-            EventEditorSheet(
-                request: request,
-                onSave: { event in
-                    save(event, isNew: request.existing == nil)
-                    editorRequest = nil
-                },
-                onCancel: { editorRequest = nil })
-        }
-        .themedAlert(
-            L("Remove this automation?"),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            message: removing.map { L("\(workflow.name) will stop running \(AutomationSentence.short($0).lowercasedFirst).") },
-            primaryButton: .destructive(L("Remove")) {
-                if let event = removing {
-                    manager.delete(id: event.id)
-                    if highlighted == event.id { highlighted = nil }
-                }
-                removing = nil
-            },
-            secondaryButton: .cancel(L("Cancel")) { removing = nil })
     }
 
     // MARK: Empty

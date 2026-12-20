@@ -6064,7 +6064,7 @@ public enum SettingsSearchIndex {
             title: "Pinned",
             keywords: ["pin", "unpin", "pin workflow", "favorite workflows", "keep at the top", "one click to run", "pinned tiles"],
             subTab: "workflows",
-            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin takes it off Pinned. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
+            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page, or turn on Pinned under Settings → Collection and Tags on its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin takes it off Pinned. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
         ),
         .init(
             id: "workflows.store",
@@ -6193,7 +6193,7 @@ public enum SettingsSearchIndex {
                 "replaces files", "folder access", "your mac", "sandbox", "access summary", "least access",
                 "write scope", "read only folder",
             ],
-            disambiguation: "A row at the foot of the Architect's preview card (click it to open): what the draft reads, writes, deletes, and replaces on your Mac, read from its steps, and whether it works in the sandbox. Runs enforce it: file steps save only where it says, read-only folders stay read-only, and replacing an existing file asks first. The same rows show in the import review, and as one line under What It Does on a saved workflow's page, in the save card, starter previews, and the publish review. Not a setting. Folders always allowed for a saved workflow are on its page under More Options → Before It Runs."
+            disambiguation: "A row at the foot of the Architect's preview card (click it to open): what the draft reads, writes, deletes, and replaces on your Mac, read from its steps, and whether it works in the sandbox. Runs enforce it: file steps save only where it says, read-only folders stay read-only, and replacing an existing file asks first. The same rows show in the import review, and as one line under How It Works on a saved workflow's page, in the save card, starter previews, and the publish review. Not a setting. Folders always allowed for a saved workflow are on its page under Settings → Before It Runs."
         ),
         .init(
             id: "workflows.draftChanges",
@@ -6271,7 +6271,7 @@ public enum SettingsSearchIndex {
                 "open full view", "flow graph", "flow chart", "flowchart", "diagram", "expand", "see the whole workflow",
                 "graph", "steps graph", "map",
             ],
-            disambiguation: "Beside Steps on a run's page and What It Does on a workflow's page (an icon beside How it works in the Architect): opens the whole flow as a graph on its own sheet, with what you give on the left, the steps in the middle, and what you get on the right. On a run, it shows that run's inputs, progress and result."
+            disambiguation: "Beside Steps on a run's page and How It Works on a workflow's page (an icon beside How it works in the Architect): opens the whole flow as a graph on its own sheet, with what you give on the left, the steps in the middle, and what you get on the right. On a run, it shows that run's inputs, progress and result."
         ),
         .init(
             id: "workflows.runOpenWorkflow",
@@ -6282,7 +6282,7 @@ public enum SettingsSearchIndex {
                 "workflow details", "workflow page", "back to workflow", "parent workflow", "workflow settings",
                 "breadcrumb", "which workflow",
             ],
-            disambiguation: "A run's page is titled with when it ran (Run · Today, 12:39 PM), with the workflow's name above the title; click it to open the workflow's page (Back, when that page is the one under the run). The run's … menu has Open Workflow too. Setup, automations, saved answers and More Options live on the workflow's page."
+            disambiguation: "A run's page is titled with when it ran (Run · Today, 12:39 PM), with the workflow's name above the title; click it to open the workflow's page (Back, when that page is the one under the run). The run's … menu has Open Workflow too. Setup, automations, saved answers and the rest of its Settings live on the workflow's page."
         ),
         .init(
             id: "workflows.share",
@@ -6461,10 +6461,10 @@ public enum SettingsSearchIndex {
             section: "Workflow Details",
             title: "Osaurus can run this for you",
             keywords: [
-                "visible to the orchestrator", "run_workflow", "orchestrator workflows", "who can start it", "more options", "hide workflow",
+                "visible to the orchestrator", "run_workflow", "orchestrator workflows", "who can start it", "workflow settings", "hide workflow",
                 "let osaurus run",
             ],
-            disambiguation: "Per workflow, on its page under More Options (closed until you open it; a search result opens it): when you ask in chat, Osaurus may start it. Which agents get a workflow as a tool is set on each agent. For a workflow added from a workspace that runs on a teammate's Mac, it's in that row's right-click menu in the Workflows sidebar."
+            disambiguation: "Per workflow, on its page under Settings → Who Can Start It (a one-line row until you open it; a search result opens it): when you ask in chat, Osaurus may start it. Which agents get a workflow as a tool is set on each agent. For a workflow added from a workspace that runs on a teammate's Mac, it's in that row's right-click menu in the Workflows sidebar."
         ),
         .init(
             id: "workflows.teammatesCanRun",
@@ -6475,7 +6475,7 @@ public enum SettingsSearchIndex {
                 "share workflow with workspace", "teammate workflow", "workspace workflow", "guest workflow",
                 "shared agent workflow", "let teammates run", "remote workflow run",
             ],
-            disambiguation: "Per workflow, off by default, under More Options → Who Can Start It on its page. Lets people chatting with one of your shared agents start this workflow through that agent's workflow tool; it runs on this Mac with your keys, connections and folders. Each call needs your approval, so the agent also needs Require Approval for Teammate Tool Calls (Workspaces → workspace → Shared Agents). To give teammates their own copy instead, use Share → Workspace."
+            disambiguation: "Per workflow, off by default, under Settings → Who Can Start It on its page. Lets people chatting with one of your shared agents start this workflow through that agent's workflow tool; it runs on this Mac with your keys, connections and folders. Each call needs your approval, so the agent also needs Require Approval for Teammate Tool Calls (Workspaces → workspace → Shared Agents). To give teammates their own copy instead, use Share → Workspace."
         ),
         .init(
             id: "workflows.selfHeal",
@@ -6484,17 +6484,17 @@ public enum SettingsSearchIndex {
             title: "Fix repeated failures automatically",
             keywords: [
                 "self heal", "self-heal", "auto fix", "auto-repair", "repeated failures", "architect fixes",
-                "fix with the architect", "failing workflow", "keeps failing",
+                "fix with the architect", "failing workflow", "keeps failing", "if it fails",
             ],
-            disambiguation: "Per workflow, off by default, under More Options → Who Can Start It on its page. After the same step fails three runs in a row, Osaurus drafts a fix in a background chat and a notification offers it; nothing is saved without your review. Ask Osaurus to Fix It on a failed run does the same for one run, right away."
+            disambiguation: "Per workflow, off by default, under Settings → If It Fails on its page. After the same step fails three runs in a row, Osaurus drafts a fix in a background chat and a notification offers it; nothing is saved without your review. Ask Osaurus to Fix It on a failed run does the same for one run, right away."
         ),
         .init(
             id: "workflows.savedAnswers",
             tab: .workflows,
             section: "Workflow Details",
             title: "Saved Answers",
-            keywords: ["remembered answers", "clear answers", "workflow form answers"],
-            disambiguation: "Per workflow, under More Options on its page, shown when the workflow remembers form answers: each remembered answer with Edit or Set and Clear, and Clear All. Kept on this Mac and never exported."
+            keywords: ["remembered answers", "clear answers", "workflow form answers", "saved answers and data"],
+            disambiguation: "Per workflow, under Settings → Saved Answers and Data on its page, shown when the workflow remembers form answers: each remembered answer with Edit or Set and Clear, and Clear All. Kept on this Mac and never exported."
         ),
         .init(
             id: "workflows.tags",
@@ -6503,9 +6503,9 @@ public enum SettingsSearchIndex {
             title: "Tags",
             keywords: [
                 "tag a workflow", "label", "labels", "folders", "organize workflows", "group workflows", "categories",
-                "add tags", "edit tags",
+                "add tags", "edit tags", "collection and tags",
             ],
-            disambiguation: "Per workflow, under More Options on its page (Add Tags, then Save): comma-separated labels (\"finance, weekly\") kept on this Mac and never exported. Search workflows in the Workflows sidebar finds a workflow by its tags."
+            disambiguation: "Per workflow, under Settings → Collection and Tags on its page (Add Tags, then Save): comma-separated labels (\"finance, weekly\") kept on this Mac and never exported. Search workflows in the Workflows sidebar finds a workflow by its tags."
         ),
         .init(
             id: "workflows.rename",
@@ -6516,7 +6516,7 @@ public enum SettingsSearchIndex {
                 "rename workflow", "workflow name", "change name", "tool name", "workflow_", "name differs",
                 "old name", "keep name", "use new name",
             ],
-            disambiguation: "Per installed workflow: in the … menu at the top of its page and on its sidebar row. The name is what Settings shows and what agents call (workflow_<name>; More Options shows it as Technical name), separate from the template. Saving a renamed draft in the Architect renames it too; an update never does on its own, so a version with another name shows a notice offering Use or Keep. Old names keep working for steps that call it. Renaming a workflow template that is not installed is the template card's Rename…."
+            disambiguation: "Per installed workflow: in the … menu at the top of its page and on its sidebar row. The name is what Settings shows and what agents call (workflow_<name>; Settings → Technical Details on its page shows it as Technical name), separate from the template. Saving a renamed draft in the Architect renames it too; an update never does on its own, so a version with another name shows a notice offering Use or Keep. Old names keep working for steps that call it. Renaming a workflow template that is not installed is the template card's Rename…."
         ),
         .init(
             id: "workflows.edit",
@@ -6540,7 +6540,7 @@ public enum SettingsSearchIndex {
                 "when a site posts", "feed", "also run it", "more ways", "add another way", "stop an automation", "remove automation",
                 "what should it use each time", "workflow inputs for automation",
             ],
-            disambiguation: "Per installed workflow, on its page: each automation that starts it, as a sentence with its switch (Remove appears on hover). Click the day or time of a schedule, the folder, or the site to change it in place; Custom… and Change… open the full editor from Settings → Automations. Add Another Way under them adds another. An automation whose workflow needs an input with no default stays off and shows What should it use each time? until it is filled. The bolt beside a workflow in the sidebar opens the same choices in a small panel (Run <name>…): a suggestion is made in one click with Undo, and See all ways to automate opens the workflow's page. Every automation also lists in Settings → Automations."
+            disambiguation: "Per installed workflow, on its page under Settings → When It Runs (one line saying how it runs, such as When you start it or Every weekday at 9:00 AM; click it to open): each automation that starts it, as a sentence with its switch (Remove appears on hover). Click the day or time of a schedule, the folder, or the site to change it in place; Custom… and Change… open the full editor from Settings → Automations. Add Another Way under them adds another. An automation whose workflow needs an input with no default stays off and shows What should it use each time? until it is filled. The bolt beside a workflow in the sidebar opens the same choices in a small panel (Run <name>…): a suggestion is made in one click with Undo, and See all ways to automate opens the workflow's page. Every automation also lists in Settings → Automations."
         ),
         .init(
             id: "workflows.recentRuns",
@@ -6549,9 +6549,9 @@ public enum SettingsSearchIndex {
             title: "Recent Runs",
             keywords: [
                 "workflow runs", "run history", "last runs", "did it work", "health", "failed runs", "see all runs",
-                "open a run", "try it now", "running now",
+                "open a run", "try it now", "all in activity",
             ],
-            disambiguation: "Per installed workflow, on its page (beside the rest when the window is wide): one sentence about how the last runs went (Running now. while one is going), runs going now with their step, then the last five, each opening its run page. See all opens Activity for this workflow; with no runs yet, Try it now runs it."
+            disambiguation: "Per installed workflow, on its page under Latest Result: one sentence about how the last runs went (2 of the last 10 runs failed.), then the last five, each opening its run page. All in Activity opens Activity for this workflow; with no runs yet, Try It Now runs it. A run going now shows in the card under the page's header instead, with its step, a progress bar, and Open or Answer…."
         ),
         .init(
             id: "workflows.storedData",
@@ -6562,18 +6562,52 @@ public enum SettingsSearchIndex {
                 "workflow state", "state step", "variables", "data table", "tables", "counter", "remembers between runs",
                 "already handled", "seen items", "cache", "clear stored data", "persistent state", "kv",
             ],
-            disambiguation: "Per workflow, under More Options on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as Saved Answers (remembered form answers) or agent memory."
+            disambiguation: "Per workflow, under Settings → Saved Answers and Data on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as Saved Answers (remembered form answers) or agent memory."
         ),
         .init(
-            id: "workflows.moreOptions",
+            id: "workflows.pageSettings",
             tab: .workflows,
             section: "Workflow Details",
-            title: "More Options",
+            title: "Settings",
             keywords: [
-                "before it runs", "who can start it", "technical name", "tool name", "workflow settings",
-                "what it needs", "models and keys", "folders always allowed", "agents that can use it",
+                "before it runs", "who can start it", "if it fails", "collection and tags", "technical details",
+                "technical name", "tool name", "workflow settings", "what it needs", "models and keys",
+                "folders always allowed", "agents that can use it", "more options",
             ],
-            disambiguation: "At the foot of a workflow's page, closed until you open it: Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), Who Can Start It, Saved Answers and Stored Data when the workflow has them, Tags, and its Technical name (what agents call). A settings search for any of these opens it."
+            disambiguation: "On a workflow's page, under How It Works: one line per setting saying how it is set; click a line to open it in place. When It Runs, Who Can Start It, Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), If It Fails, Collection and Tags (collection, Pinned, Tags), Saved Answers and Data when the workflow has them, On the Osaurus Store once published, and Technical Details (its Technical name, version and the tools it calls). A settings search for any of these opens its line."
+        ),
+        .init(
+            id: "workflows.runWith",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Run With",
+            keywords: [
+                "workflow inputs", "run form", "what to run it with", "last answers", "fill in inputs",
+                "run with values", "change inputs",
+            ],
+            disambiguation: "On the page of a workflow that takes inputs, at the top of the left column: its form, filled in with the last run's answers. Run Now in the header (or Return in a field) starts it with them; a field that needs fixing says so under it. Run… in its menu asks in a sheet instead."
+        ),
+        .init(
+            id: "workflows.latestResult",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Latest Result",
+            keywords: [
+                "last result", "workflow output", "what it made", "new result", "copy result", "show in finder",
+                "open the run",
+            ],
+            disambiguation: "On a workflow's page, under Run With: its widgets when it has them, else what the last run that worked made, cut to a preview, with Open and a ⋯ menu (Copy, Show in Finder for files, Open the Run). It reads New Result right after you run it from the page; when the last run failed it says this one is from the run before."
+        ),
+        .init(
+            id: "workflows.whatItDoes",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "How It Works",
+            keywords: [
+                "workflow steps", "what it does", "step list", "files it reads", "sites it connects to",
+                "runs on this mac", "uses the cloud",
+            ],
+            disambiguation: "On a workflow's page, at the top of the right column: what starts it, each step with its kind's icon, and what it gives back, with View Flow for the full graph; under it, the files it reads or saves, the sites it connects to, and whether it runs on this Mac or uses the cloud. The Architect's preview card has its own How it works for drafts."
         ),
         .init(
             id: "sandbox.overview",

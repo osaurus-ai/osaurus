@@ -322,6 +322,13 @@ struct WorkflowsView: View {
                 onShare: { share($0.template, entry: shareEntry(for: $0.templateID)) },
                 onSeeAllRuns: { windowState.showWorkflowsActivity(.init(workflowID: $0.id)) },
                 takeIntent: { windowState.takeWorkflowsAutomationIntent() },
+                onStarted: { reveal($0, of: id) },
+                onMove: { move([.installed(id)], to: $0) },
+                onUpdate: { workflow in
+                    if let update = installed.availableUpdate(for: workflow) {
+                        setupSubject = .update(workflow, to: update)
+                    }
+                },
                 actionMenu: { detailMenu($0) }
             )
             .id("workflow-\(id)")

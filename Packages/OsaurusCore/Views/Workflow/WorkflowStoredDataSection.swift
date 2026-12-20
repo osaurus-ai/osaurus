@@ -18,7 +18,14 @@ struct WorkflowStoredDataSection: View {
 
     @Environment(\.theme) private var theme
 
-    private var usesState: Bool {
+    private var usesState: Bool { Self.usesState(definition) }
+
+    /// Whether the section shows: a state step, or tables already kept.
+    static func shows(workflowID: UUID, definition: WorkflowDefinition) -> Bool {
+        usesState(definition) || !WorkflowStateStore.shared.tables(workflow: workflowID).isEmpty
+    }
+
+    private static func usesState(_ definition: WorkflowDefinition) -> Bool {
         definition.nodes.contains { node in
             if case .state = node.kind { return true }
             if case .map(let spec) = node.kind, case .state = spec.body(parentID: node.id).kind { return true }

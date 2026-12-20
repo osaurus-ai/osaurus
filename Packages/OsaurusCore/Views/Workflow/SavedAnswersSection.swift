@@ -24,9 +24,16 @@ struct SavedAnswersSection: View {
         var id: String { SavedAnswersStore.key(nodeID: nodeID, fieldKey: field.key) }
     }
 
+    /// Whether the workflow asks for anything it remembers.
+    static func remembers(_ definition: WorkflowDefinition) -> Bool {
+        !rememberedFields(definition).isEmpty
+    }
+
+    private var rememberedFields: [Entry] { Self.rememberedFields(definition) }
+
     /// Every remembered or prefill-last field the workflow asks for, with
     /// the node that asks it.
-    private var rememberedFields: [Entry] {
+    private static func rememberedFields(_ definition: WorkflowDefinition) -> [Entry] {
         definition.nodes.flatMap { node -> [Entry] in
             guard case .dialog(let spec) = node.kind else { return [] }
             return spec.fields.compactMap { field in

@@ -452,6 +452,8 @@ struct WorkflowPageHeader<Chips: View, Actions: View, Status: View>: View {
     let title: String
     var subtitle: String?
     var parent: WorkflowPageParent?
+    /// Its tile before the name, as the library shows it.
+    var face: WorkflowFace?
     @ViewBuilder var chips: () -> Chips
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var status: () -> Status
@@ -462,6 +464,20 @@ struct WorkflowPageHeader<Chips: View, Actions: View, Status: View>: View {
                 WorkflowPageParentLink(parent: parent)
                     .settingsLandingAnchor(parent.anchorId)
             }
+            if let face {
+                HStack(alignment: .top, spacing: theme.space.s14) {
+                    WorkflowFaceTile(face: face, size: theme.space.s40)
+                    details
+                }
+            } else {
+                details
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
             HStack(alignment: .center, spacing: theme.space.s12) {
                 Text(verbatim: title)
                     .textStyle(.title)
