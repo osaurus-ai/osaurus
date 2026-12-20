@@ -1,26 +1,35 @@
 # Run summary: Orchestrator agent mode, unattended run
 
-**The run stopped in Stage 0 for the third time.** The branch is rebased onto `main` e22745cc9, which has the vmlx-swift probes. The local smoke pass failed the write-outside-root check. Eight files in a real Osaurus instance (`~/.osaurus-spaces/d0c3bc83-…/data`: activity, the announcements cache, and sync files) changed within six seconds, about four minutes into the run. The installed Osaurus app had been running since before the run started. The timing and the sandbox denials point to that app's own periodic work, not the eval, but the strict `instance-roots` group fails on any change, and the check was not relaxed. See `stage-0.md`, "Third stop". Nothing was pushed, and no long run started. All scores are dev-set scores.
+**Stage 0 is PARTIAL, and the user stopped the run after the cloud arm baselines.** The branch `agent-mode/stage-0` sits on `main` e22745cc9 with vmlx-swift 58c9e2303 and is local only. Nothing was pushed, and Stages 1 to 4 weren't started. All scores are dev-set scores. Details and every isolation stop are in `stage-0.md`.
 
-**Done on the new pin:**
+**Done:**
 
-- The signal interface, with a probe-backed local provider. The cloud lane stays `.missing`.
-- The signal-replay CLI and report script.
-- The OrchestratorAgent dev suite and catalogs.
-- Router-unchanged goldens: pass.
-- `test-isolation.sh`: pass.
-- An isolated replay smoke of 16 rows: every reading measured, no inexact class.
+- Steps 0.1 to 0.6 are built and unit-tested:
+  - the mode flag and per-case fixture
+  - the native-all variant (router-unchanged goldens pass)
+  - the signal interface with a probe-backed local provider (cloud stays `.missing`)
+  - turn telemetry
+  - 69 agent-written dev cases with catalogs of 10, 50, and 300 entries
+  - the arm runner and scorer
+  - held-out mode, tested on a synthetic folder only
+  - the three Makefile lanes
+- The smoke pass ran on both lanes, and every per-suite isolation check passed.
+- Cloud arm baselines: 1,242 rows, 3 runs. Native-all missed use goes 2.3%, then 4.5%, then 6.8% as the catalog grows, with no unneeded use. The router arm misses about 55% and never names a catalog entry. Run-to-run spread is at most 4.9%, inside the provisional 5% tolerance. Spend is $3.40 of $10.
 
-The two replay tests have not run on the full dev set. No local baseline was taken on this pin, and the smoke run's timings don't count, because other heavy builds were running on the machine.
+**Not done:**
+
+- The signal replay doesn't count. The full pass failed its isolation check on a Finder `.DS_Store` in the real instance.
+- The local arm baselines weren't run.
+- The local router reference baselines ran with clean isolation checks but were never scored.
+- Every git-ignored build output, including `build/` and `Packages/OsaurusEvals/.build`, was deleted at about 08:26 on Dec 20, outside this session. The raw artifacts the reports cite are gone.
 
 ## What you must decide or supply, in order
 
-1. **The running Osaurus app during strict runs.** The installed app writes its own instance data while it runs, and any such write fails the check. One option is to quit Osaurus for the duration of local runs. The other is for you to decide how `instance-roots` treats writes by the app itself.
-2. **Smoke pass.** With 1 settled, rerun the local smoke on a quiet machine (no other builds), then the cloud smoke on this pin, and show you the result.
-3. **Replay scope.** Estimated from the replay smoke, the full replay is about 4 hours without the native-all framing on the large catalog. That part alone is about 7 hours more: 300 native tools, about 23,000 prompt tokens per case, paid cold each time. Decide whether to include it.
-4. **Router reference.** Rerun `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier` on this pin under strict isolation, then decide whether the provisional router-unchanged tolerance (0.05) stands.
-5. **Spec open decisions** 3 (budgets) and 8 (cloud signals).
-6. **Held-out set** built by someone other than the coding agent and stored outside the repository. Without it, no stage gate can be evaluated.
-7. **Hand review** of a sample of the dev cases.
-8. **Live proof** for every stage PR is `BLOCKED` until Stage 5 (UI).
-9. **A separate macOS user or a VM** before hostile-input stress.
+1. **Machine quiet during local runs.** Osaurus must stay closed. So must Claude, while its `osaurus mcp` server can relaunch Osaurus. No Finder window may be open on Osaurus folders. Each of these has stopped a run.
+2. **Remaining local runs.** The replay rerun takes about 11 hours, and the local arm baselines about 60 hours at 3 runs (about 20 hours at 1 run). The evals binary has to be rebuilt first.
+3. **Router reference.** Rerun and score `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier`. Then decide whether the provisional router-unchanged tolerance (0.05) stands.
+4. **Spec open decisions** 3 (budgets) and 8 (cloud signals).
+5. **A held-out set** built by someone other than the coding agent and stored outside the repository. Without it, no stage gate can be evaluated.
+6. **Hand review** of a sample of the dev cases.
+7. **Live proof** for every stage PR is `BLOCKED` until Stage 5 (UI).
+8. **A separate macOS user or a VM** before hostile-input stress.
