@@ -2,351 +2,465 @@
 //  WorkflowsHomeSections.swift
 //  osaurus
 //
-//  Home's sections under Running Now: what needs you, the pinned
-//  workflows as tiles with Run, every other workflow the same way, and
-//  every automation that runs a workflow with its switch. Until the person
-//  has an automation, a few ways to start one instead. Each hides when it
-//  has nothing to show.
+//  Home's sections under the header, each only when it has something:
+//  drafts to continue, what needs you (an automation that failed or can't
+//  start, a run waiting on you, a run you started that failed today),
+//  what is running now, pinned and recently used workflows, and the
+//  collections. Every row puts its main button just left of ⋯.
 //
 
-import AppKit
 import SwiftUI
-
-/// "1 running now. 4 workflows run on their own." under Home's title.
-struct WorkflowsHomeSubtitle: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject var overview: WorkflowsOverviewModel
-    @ObservedObject private var installed = InstalledWorkflowStore.shared
-    @ObservedObject private var live = WorkflowLiveRuns.shared
-
-    var body: some View {
-        let model = WorkflowsHomeModel.make(workflows: installed.workflows, automations: overview.automationFacts)
-        Text(
-            verbatim:             WorkflowsHomeModel.subtitle(
-                runOnOwn: model.runOnOwnCount, attention: model.attentionCount, running: live.going.count,
-                ready: model.readyCount)
-        )
-        .font(SettingsFont.rowDescription)
-        .foregroundStyle(theme.text.secondary)
-        .animation(theme.motion.quick, value: live.going.count)
-    }
-}
 
 struct WorkflowsHomeSections: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
     @ObservedObject var overview: WorkflowsOverviewModel
     @ObservedObject private var installed = InstalledWorkflowStore.shared
+    @ObservedObject private var hostedLinks = HostedWorkflowLinkStore.shared
+    @ObservedObject private var collections = WorkflowCollectionStore.shared
+    @ObservedObject private var drafts = WorkflowDraftStore.shared
     /// Redraws when a run starts, moves a step or ends, never per streamed word.
     @ObservedObject private var live = WorkflowLiveRuns.shared
 
-    let onRun: (InstalledWorkflow) -> Void
+    let menu: (WorkflowLibraryItem.Kind) -> AnyView
+    let open: (WorkflowLibraryItem.Kind) -> Void
     let onSetUp: (InstalledWorkflow) -> Void
-    let onAllActivity: () -> Void
+    let onOpenRun: (WorkflowLiveRuns.Summary) -> Void
 
-    @State private var editorRequest: EventEditorRequest?
-    /// Bumps once the recorded runs load, so the tiles read them.
+    /// Bumps once the recorded runs load, so Needs You reads them.
     @State private var recordedCount = -1
-    @State private var showsAllWorkflows = false
 
-    private static var wayLimit: Int { 4 }
-    private static var workflowLimit: Int { 6 }
+    /// Home's model from the shared stores; the header's stats read it too.
+    @MainActor
+    static func model(
+        overview: WorkflowsOverviewModel, installed: InstalledWorkflowStore, hostedLinks: HostedWorkflowLinkStore,
+        live: WorkflowLiveRuns
+    ) -> WorkflowsHomeModel {
+        let items = WorkflowsLibraryModel.items(
+            workflows: installed.workflows, hostedLinks: hostedLinks.links, automations: overview.automationFacts,
+            lastRunAt: overview.lastRunAt, origin: { installed.origin(of: $0) })
+        return WorkflowsHomeModel.make(
+            items: items, attention: overview.attention(installed.workflows), going: Array(live.byRun.values),
+            recorded: WorkflowRunStore.shared.recentRuns(),
+            definitions: Dictionary(installed.workflows.map { ($0.id, $0.definition) }, uniquingKeysWith: { first, _ in first }),
+            pinnedAt: Dictionary(
+                installed.workflows.compactMap { w in w.pinnedAt.map { (w.id, $0) } }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    private var attentionActions: WorkflowAttentionActions {
+        WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp)
+    }
 
     var body: some View {
         let _ = recordedCount
-        let runs = WorkflowRunStore.shared
-        let model = WorkflowsHomeModel.make(
-            workflows: installed.workflows, automations: overview.automationFacts,
-            eventRuns: overview.recentRuns, workflowRuns: runs.recentRuns(),
-            otherAutomationCount: overview.otherAutomationCount)
-        let attention = overview.attention(installed.workflows)
+        let model = Self.model(overview: overview, installed: installed, hostedLinks: hostedLinks, live: live)
+        let continuing = Array(drafts.libraryDrafts.prefix(WorkflowsHomeModel.draftLimit))
         VStack(alignment: .leading, spacing: theme.space.s32) {
-            if !attention.isEmpty { needsAttention(attention) }
-            if !model.pinned.isEmpty { pinned(model.pinned) }
-            if !model.unpinned.isEmpty { yourWorkflows(model) }
-            if !model.groups.isEmpty { automations(model) }
-            if model.groups.isEmpty, model.otherAutomationCount == 0, !installed.workflows.isEmpty {
-                ways(Array(model.ways.prefix(Self.wayLimit)))
+            if !continuing.isEmpty { continueSection(continuing) }
+            if !model.needsYou.isEmpty { needsYou(model.needsYou) }
+            WorkflowsRunningNow(
+                onAllActivity: { windowState.showWorkflowsActivity(.init(focusRunning: true)) }, onOpen: onOpenRun)
+            if !model.pinned.isEmpty {
+                tiles(model.pinned, title: "Pinned")
             }
+            if !model.recent.isEmpty {
+                tiles(model.recent, title: "Recently Used").settingsLandingAnchor("workflows.yourWorkflows")
+            }
+            if !collections.collections.isEmpty { collectionsSection(count: model.stats.library) }
         }
-        .task { await runs.loadRecentRunsIfNeeded() }
+        .task { await WorkflowRunStore.shared.loadRecentRunsIfNeeded() }
         .onReceive(WorkflowRunStore.shared.$recentPersisted.map { $0?.count ?? -1 }.removeDuplicates()) {
             recordedCount = $0
         }
-        .sheet(item: $editorRequest) { request in
-            EventEditorSheet(
-                request: request,
-                onSave: { event in
-                    let created = EventManager.shared.create(event, telemetryOrigin: "user")
-                    editorRequest = nil
-                    if created.sourceKind == .webhook { WorkflowAutomationLinks.openInSettings(created.id) }
-                },
-                onCancel: { editorRequest = nil })
-        }
     }
 
-    // MARK: Needs attention
+    // MARK: Continue
 
-    private func needsAttention(_ all: [WorkflowAttention]) -> some View {
-        SettingsSection(title: "Needs Attention", layout: .plain) {
-            if all.count > WorkflowActivityFeed.attentionLimit {
-                WorkflowTextLink(title: L("See all")) {
-                    windowState.showWorkflowsActivity(.init(filter: .needsAttention))
+    private func continueSection(_ drafts: [WorkflowDraft]) -> some View {
+        SettingsSection(title: "Continue Where You Left Off", layout: .plain) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 220), spacing: theme.space.s12, alignment: .top)],
+                alignment: .leading, spacing: theme.space.s12
+            ) {
+                ForEach(drafts) { draft in
+                    WorkflowsHomeDraftCard(draft: draft) {
+                        windowState.isWorkflowsDrawerPresented = false
+                        ArchitectLauncher.resume(draft, in: windowState)
+                    }
                 }
             }
-        } content: {
-            ForEach(all.prefix(WorkflowActivityFeed.attentionLimit)) { item in
-                WorkflowAttentionCard(item: item, actions: WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp))
+        }
+        .settingsLandingAnchor("workflows.continue")
+    }
+
+    // MARK: Needs you
+
+    private func needsYou(_ rows: [WorkflowsHomeModel.NeedsYou]) -> some View {
+        SettingsSection(title: "Needs You", layout: .plain) {
+            WorkflowRowList(items: rows) { row in
+                WorkflowsNeedsYouRow(
+                    row: row, face: installed.workflow(id: row.workflowID)?.face,
+                    secondary: secondary(row), primary: primary(row),
+                    onOpen: { windowState.pushWorkflowsPage(.workflow(row.workflowID)) },
+                    menu: { menuContent(row) })
             }
         }
+        .id(WorkflowsHomeSection.needsYou)
         .settingsLandingAnchor("workflows.needsAttention")
     }
 
-    // MARK: Pinned
-
-    private func pinned(_ tiles: [WorkflowsHomeModel.Tile]) -> some View {
-        SettingsSection(title: "Pinned", layout: .plain) {
-            tileGrid(tiles)
-        }
-    }
-
-    // MARK: Your workflows
-
-    /// Every workflow not pinned, so a new setup sees what it can run.
-    private func yourWorkflows(_ model: WorkflowsHomeModel) -> some View {
-        let all = model.unpinned
-        let shown = showsAllWorkflows ? all : Array(all.prefix(Self.workflowLimit))
-        return SettingsSection(
-            title: "Your Workflows",
-            subtitle: "Run one now, or open it to see what it does.", layout: .plain
-        ) {
-            if all.count > Self.workflowLimit {
-                WorkflowTextLink(title: showsAllWorkflows ? L("Show fewer") : L("Show all \(all.count)")) {
-                    withAnimation(theme.motion.standard) { showsAllWorkflows.toggle() }
-                }
+    private func secondary(_ row: WorkflowsHomeModel.NeedsYou) -> WorkflowsNeedsYouAction? {
+        switch row.kind {
+        case .attention(let attention):
+            guard !attention.isTargetProblem, attention.explanation.remedy != nil || canFix(attention.runID, row) else {
+                return nil
             }
-        } content: {
-            tileGrid(shown)
-        }
-        .settingsLandingAnchor("workflows.yourWorkflows")
-    }
-
-    private func tileGrid(_ tiles: [WorkflowsHomeModel.Tile]) -> some View {
-        WorkflowCardGrid(items: tiles) { tile in
-            WorkflowsHomeTile(
-                tile: tile,
-                onOpen: { windowState.pushWorkflowsPage(.workflow(tile.id)) },
-                onRun: { if let workflow = installed.workflow(id: tile.id) { onRun(workflow) } })
+            return .init(title: L("Try Again")) { attentionActions.runAgain(attention) }
+        case .failedRun(let runID, _):
+            return .init(title: L("Try Again")) { attentionActions.runAgain(retry(row, runID: runID)) }
+        case .waiting:
+            return nil
         }
     }
 
-    // MARK: Your automations
-
-    private func automations(_ model: WorkflowsHomeModel) -> some View {
-        SettingsSection(title: "Your Automations", layout: .plain) {
-            WorkflowTextLink(title: L("See all"), action: onAllActivity)
-                .help(L("What your automations ran"))
-        } content: {
-            WorkflowRowList(items: model.groups.flatMap(\.rows)) { row in
-                WorkflowsHomeAutomationRow(row: row) {
-                    windowState.showWorkflowAutomation(workflowID: row.workflowID, intent: .highlight(row.id))
-                }
+    private func primary(_ row: WorkflowsHomeModel.NeedsYou) -> WorkflowsNeedsYouAction? {
+        switch row.kind {
+        case .attention(let attention):
+            if let remedy = attention.explanation.remedy {
+                return .init(title: remedy.title) { attentionActions.perform(remedy, for: attention) }
+            }
+            if let runID = attention.runID, canFix(runID, row) { return fixIt(runID, row) }
+            return .init(title: L("Try Again")) { attentionActions.runAgain(attention) }
+        case .failedRun(let runID, let explanation):
+            if let remedy = explanation.remedy {
+                return .init(title: remedy.title) { attentionActions.perform(remedy, for: retry(row, runID: runID)) }
+            }
+            return canFix(runID, row) ? fixIt(runID, row) : nil
+        case .waiting(let runID):
+            return .init(title: L("Answer…")) {
+                windowState.showWorkflowRun(workflowID: row.workflowID, runID: runID, agentId: windowState.agentId)
             }
         }
-        .id(WorkflowsHomeSection.runningOnTheirOwn)
-        .settingsLandingAnchor("workflows.runningOnTheirOwn")
     }
 
-    // MARK: Ways to automate
+    /// Fix It hands a failed run to the Architect, for workflows you made.
+    private func canFix(_ runID: UUID?, _ row: WorkflowsHomeModel.NeedsYou) -> Bool {
+        guard runID != nil, let workflow = installed.workflow(id: row.workflowID) else { return false }
+        return installed.origin(of: workflow) == .mine
+    }
 
-    /// Until the person has an automation: a few moments to start one at,
-    /// each asking which workflow next.
-    private func ways(_ ways: [WorkflowsHomeModel.Way]) -> some View {
-        SettingsSection(title: "Ways to Automate", subtitle: "Pick a moment, then a workflow.", layout: .plain) {
-            WorkflowCardGrid(items: ways) { way in
-                Menu {
-                    workflowPicker(for: way.item.entry)
-                } label: {
-                    WorkflowsWayCard(way: way)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-            }
+    private func fixIt(_ runID: UUID, _ row: WorkflowsHomeModel.NeedsYou) -> WorkflowsNeedsYouAction {
+        .init(title: L("Fix It"), icon: "wand.and.stars") {
+            guard let run = WorkflowRunStore.shared.run(id: runID), let workflow = installed.workflow(id: row.workflowID)
+            else { return }
+            ArchitectLauncher.repair(run, of: workflow, in: windowState)
         }
-        .id(WorkflowsHomeSection.ways)
-        .settingsLandingAnchor("workflows.waysToAutomate")
     }
 
-    /// The workflows to start this way, by name; an app's news picks the app next.
+    /// A failed run you started, as Try Again and the fixes take it.
+    private func retry(_ row: WorkflowsHomeModel.NeedsYou, runID: UUID) -> WorkflowAttention {
+        let explanation: WorkflowFailureExplanation
+        if case .failedRun(_, let found) = row.kind { explanation = found } else {
+            explanation = WorkflowFailureExplanation(sentence: row.reason, failedStep: nil, shortReason: nil, remedy: nil)
+        }
+        return WorkflowAttention(
+            workflowID: row.workflowID, workflowName: row.workflowName, date: Date(), explanation: explanation,
+            runID: runID, itemID: WorkflowActivityItem.id(run: runID), started: true)
+    }
+
     @ViewBuilder
-    private func workflowPicker(for entry: AutomationCatalog.Entry) -> some View {
-        Text(verbatim: L("Pick a workflow"))
-        ForEach(installed.workflows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { workflow in
-            if entry == .appNews {
-                Menu(workflow.name) {
-                    ForEach(WebhookProvider.services, id: \.self) { provider in
-                        Button(provider.shortName) {
-                            editorRequest = EventEditorRequest(template: .providerWebhook(provider), initialWorkflowId: workflow.id)
+    private func menuContent(_ row: WorkflowsHomeModel.NeedsYou) -> some View {
+        if case .attention(let attention) = row.kind, attention.eventID != nil {
+            Button { attentionActions.dismiss(attention) } label: {
+                Label(L("Dismiss"), systemImage: "xmark.circle")
+            }
+            Divider()
+        }
+        menu(.installed(row.workflowID))
+    }
+
+    // MARK: Tiles
+
+    private func tiles(_ items: [WorkflowLibraryItem], title: String) -> some View {
+        SettingsSection(title: title, layout: .plain) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 200), spacing: theme.space.s12, alignment: .top)],
+                alignment: .leading, spacing: theme.space.s12
+            ) {
+                ForEach(items) { item in
+                    WorkflowsHomeTile(item: item, onOpen: { open(item.kind) }, menu: { menu(item.kind) })
+                }
+            }
+        }
+    }
+
+    // MARK: Collections
+
+    private func collectionsSection(count: Int) -> some View {
+        SettingsSection(title: "Collections", layout: .plain) {
+            WorkflowTextLink(title: L("Show All \(count) Workflows")) {
+                windowState.selectWorkflowsPage(.library(.all), fromSidebar: true)
+            }
+        } content: {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 180), spacing: theme.space.s12, alignment: .top)],
+                alignment: .leading, spacing: theme.space.s12
+            ) {
+                ForEach(collections.collections) { collection in
+                    let faces = installed.workflows.filter { $0.collectionID == collection.id }.map(\.face)
+                        + hostedLinks.links.filter { $0.collectionID == collection.id }.map {
+                            WorkflowFace.derived(name: $0.name, summary: $0.summary)
                         }
+                    WorkflowsHomeCollectionCard(collection: collection, faces: faces) {
+                        windowState.selectWorkflowsPage(.library(.collection(collection.id)), fromSidebar: true)
                     }
                 }
-            } else {
-                Button(workflow.name) { start(entry, for: workflow) }
             }
         }
-    }
-
-    private func start(_ entry: AutomationCatalog.Entry, for workflow: InstalledWorkflow) {
-        let source: EventSource
-        switch entry {
-        case .kind(.schedule): source = AutomationDefaults.schedule
-        case .kind(.app): source = AutomationDefaults.appLaunch
-        case .kind(.runFailed): source = AutomationDefaults.runFailed
-        case .kind(.rss):
-            windowState.showWorkflowAutomation(workflowID: workflow.id, intent: .addFeed)
-            return
-        case .kind(.folder):
-            Task { @MainActor in
-                guard let picked = await WorkflowAutomationFolderPicker.pick(startingAt: nil) else { return }
-                let created = EventManager.shared.create(
-                    AutomationDefaults.event(for: workflow, source: AutomationDefaults.folder(path: picked.path, bookmark: picked.bookmark)),
-                    telemetryOrigin: "user")
-                windowState.showWorkflowAutomation(workflowID: workflow.id, intent: .highlight(created.id))
-            }
-            return
-        case .kind(let kind):
-            windowState.showWorkflowAutomation(workflowID: workflow.id, intent: .openEditor(.source(kind)))
-            return
-        case .appNews:
-            return
-        }
-        let created = EventManager.shared.create(AutomationDefaults.event(for: workflow, source: source), telemetryOrigin: "user")
-        windowState.showWorkflowAutomation(workflowID: workflow.id, intent: .highlight(created.id))
     }
 }
 
-// MARK: - Tiles and rows
+// MARK: - Rows and cards
 
-/// A workflow on Home: its name, what it does, how it last went, and Run.
-private struct WorkflowsHomeTile: View {
+/// Something that needs you: the workflow, why in one sentence, then the
+/// right buttons and ⋯.
+struct WorkflowsNeedsYouAction {
+    /// Already localized.
+    let title: String
+    var icon: String? = nil
+    let perform: () -> Void
+}
+
+struct WorkflowsNeedsYouRow<Menu: View>: View {
+    typealias Action = WorkflowsNeedsYouAction
+
     @Environment(\.theme) private var theme
-    let tile: WorkflowsHomeModel.Tile
+    let row: WorkflowsHomeModel.NeedsYou
+    let face: WorkflowFace?
+    let secondary: Action?
+    let primary: Action?
     let onOpen: () -> Void
-    let onRun: () -> Void
+    @ViewBuilder let menu: () -> Menu
     @State private var isHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            Text(verbatim: tile.name)
-                .textStyle(.body, weight: 500)
-                .foregroundStyle(theme.text.primary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            if let summary = tile.summary, !summary.isEmpty {
-                Text(verbatim: summary)
-                    .font(SettingsFont.footnote)
+        WorkflowRowFit {
+            WorkflowFaceTile(face: face ?? WorkflowFace.derived(name: row.workflowName), size: (theme.space.s24 + theme.space.s4))
+        } info: {
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text(verbatim: row.workflowName)
+                    .textStyle(.label, weight: 500)
+                    .foregroundStyle(theme.text.primary)
+                    .lineLimit(1)
+                Text(verbatim: row.reason)
+                    .textStyle(.caption)
                     .foregroundStyle(theme.text.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: theme.space.s0)
-            HStack(spacing: theme.space.s8) {
-                Text(verbatim: tile.needsSetup ? L("Finish setup to run") : tile.lastRun)
-                    .font(SettingsFont.footnote)
-                    .foregroundStyle(
-                        tile.needsSetup ? theme.statusInk(.warning) : tile.lastRunFailed ? theme.statusInk(.error) : theme.text.tertiary)
-                    .lineLimit(1)
-                Spacer(minLength: theme.space.s4)
-                SettingsButton(.secondary, tile.needsSetup ? "Set Up" : "Run", icon: tile.needsSetup ? nil : "play.fill", size: .extraSmall, action: onRun)
+        } actions: {
+            if let secondary {
+                SettingsButton(.tertiary, secondary.title, icon: secondary.icon, size: .compact, verbatim: true, action: secondary.perform)
             }
-        }
-        .padding(theme.space.s12)
-        .frame(maxWidth: .infinity, minHeight: theme.space.s64 + theme.space.s32, maxHeight: .infinity, alignment: .topLeading)
-        .settingsChrome(isHovered ? .cardHover : .card)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
-        .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
-        .pointingHandCursor()
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: Text("Open", bundle: .module), onOpen)
-    }
-}
-
-/// "Mail Triage runs every weekday at 8:00 AM", how it last went, and its switch.
-private struct WorkflowsHomeAutomationRow: View {
-    @Environment(\.theme) private var theme
-    let row: WorkflowsHomeModel.AutomationRow
-    let onOpen: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack(alignment: .center, spacing: theme.space.s12) {
-            Image(systemName: EventSourceTemplate.icon(for: row.event))
-                .glyphSize(.footnote, weight: .semibold)
-                .foregroundStyle(row.event.isEnabled ? theme.text.secondary : theme.text.tertiary)
-                .frame(width: theme.space.s16)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                (Text(verbatim: row.workflowName).fontWeight(.medium) + Text(verbatim: " " + row.sentence))
-                    .font(SettingsFont.compactLabel)
-                    .foregroundStyle(theme.text.primary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: row.state)
-                    .font(SettingsFont.footnote)
-                    .foregroundStyle(row.stateTone.map(theme.statusInk) ?? theme.text.secondary)
-                    .lineLimit(1)
+            if let primary {
+                SettingsButton(.secondary, primary.title, icon: primary.icon, size: .compact, verbatim: true, action: primary.perform)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Toggle(
-                L("\(row.workflowName) automation"),
-                isOn: Binding(
-                    get: { row.event.isEnabled },
-                    set: { EventManager.shared.setEnabled(row.event.id, enabled: $0) })
-            )
-            .settingsSwitch()
+            AssignedActionMenu(accessibilityLabel: L("Workflow actions")) {
+                menu()
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .buttonStyle(SettingsIconButtonStyle(size: .compact, role: .tertiary))
+            .fixedSize()
+            .help(L("Workflow actions"))
         }
         .padding(.horizontal, theme.space.s16)
         .padding(.vertical, theme.space.s12)
         .background { if isHovered { theme.surface.hover } }
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
-        .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
-        .pointingHandCursor()
+        .onHover { isHovered = $0 }
+        .assignedContextMenu { menu() }
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: Text("Open the workflow", bundle: .module), onOpen)
+        .accessibilityAction(named: Text("Open", bundle: .module), onOpen)
     }
 }
 
-private struct WorkflowsWayCard: View {
+/// A pinned or recently used workflow on Home: its face, name, and how it
+/// stands. Click opens its page; right-click has its menu.
+struct WorkflowsHomeTile: View {
     @Environment(\.theme) private var theme
-    let way: WorkflowsHomeModel.Way
+    let item: WorkflowLibraryItem
+    let onOpen: () -> Void
+    let menu: () -> AnyView
     @State private var isHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s6) {
-            Image(systemName: way.item.icon)
-                .glyphSize(.body, weight: .semibold)
-                .foregroundStyle(theme.text.secondary)
-                .accessibilityHidden(true)
-            Text(verbatim: way.item.title)
-                .textStyle(.body, weight: 500)
-                .foregroundStyle(theme.text.primary)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: way.item.example)
-                .font(SettingsFont.footnote)
-                .foregroundStyle(theme.text.secondary)
-                .multilineTextAlignment(.leading)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: theme.space.s10) {
+            WorkflowFaceTile(face: item.face, size: theme.space.s32)
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text(verbatim: item.name)
+                    .textStyle(.label, weight: 500)
+                    .foregroundStyle(theme.text.primary)
+                    .lineLimit(1)
+                HStack(spacing: theme.space.s6) {
+                    WorkflowStatusMark(status: item.status)
+                    Text(verbatim: item.statusLine)
+                        .textStyle(.caption)
+                        .foregroundStyle(item.status == .problem ? theme.statusInk(.error) : theme.text.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(theme.space.s10)
+        .homeCardChrome(isHovered: isHovered)
+        .onTapGesture(perform: onOpen)
+        .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
+        .assignedContextMenu { menu() }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: item.statusLine))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen() }
+    }
+}
+
+/// A collection on Home: its face, name, how many it holds, and a few of
+/// their faces.
+struct WorkflowsHomeCollectionCard: View {
+    @Environment(\.theme) private var theme
+    let collection: WorkflowCollection
+    let faces: [WorkflowFace]
+    let onOpen: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.s10) {
+            HStack(spacing: theme.space.s8) {
+                WorkflowFaceTile(face: collection.face, size: theme.space.s24)
+                Text(verbatim: collection.name)
+                    .textStyle(.label, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: "\(faces.count)")
+                    .textStyle(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.text.tertiary)
+            }
+            HStack(spacing: theme.space.s4) {
+                ForEach(Array(faces.prefix(4).enumerated()), id: \.offset) { _, face in
+                    WorkflowFaceTile(face: face, size: theme.space.s20)
+                }
+                if faces.isEmpty {
+                    Text("Empty", bundle: .module)
+                        .textStyle(.caption)
+                        .foregroundStyle(theme.text.tertiary)
+                }
+            }
+            .frame(height: theme.space.s20)
         }
         .padding(theme.space.s12)
-        .frame(maxWidth: .infinity, minHeight: theme.space.s64 + theme.space.s32, maxHeight: .infinity, alignment: .topLeading)
-        .settingsChrome(isHovered ? .cardHover : .card)
-        .contentShape(Rectangle())
+        .homeCardChrome(isHovered: isHovered)
+        .onTapGesture(perform: onOpen)
         .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
-        .pointingHandCursor()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen() }
+    }
+}
+
+/// A draft on Home: where it stands, when it last changed, what it does,
+/// and Resume. Reads its chat and its test itself, as the sidebar does.
+struct WorkflowsHomeDraftCard: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject private var runs = WorkflowRunStore.shared
+    @ObservedObject private var activity = SessionActivityMonitor.shared
+    let draft: WorkflowDraft
+    let onResume: () -> Void
+    @State private var isHovered = false
+
+    private var state: WorkflowsSidebarModel.DraftState {
+        let latest = draft.testRunIDs.last.flatMap { runs.run(id: $0) }
+        return WorkflowsSidebarModel.DraftState.derive(
+            kind: DraftRevisionCache.status(draft, latest: latest).kind,
+            chat: draft.sessionID.flatMap(UUID.init(uuidString:)).flatMap { activity.status(for: $0) },
+            isEditing: draft.templateID != nil)
+    }
+
+    private var detail: String {
+        if !draft.summary.isEmpty { return draft.summary }
+        let steps = draft.definition.nodes.count
+        switch steps {
+        case 0: return L("Not started yet")
+        case 1: return L("1 step so far")
+        default: return L("\(steps) steps so far")
+        }
+    }
+
+    var body: some View {
+        let state = state
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            HStack(spacing: theme.space.s6) {
+                WorkflowDraftStateMark(state: state)
+                Text(verbatim: state.label)
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                Spacer(minLength: theme.space.s4)
+                Text(verbatim: L("Changed \(WorkflowRunWords.day(draft.updatedAt))"))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.tertiary)
+                    .lineLimit(1)
+            }
+            Text(verbatim: draft.name.isEmpty ? L("Untitled Workflow") : draft.name)
+                .textStyle(.label, weight: 600)
+                .foregroundStyle(theme.text.primary)
+                .lineLimit(1)
+            Text(verbatim: detail)
+                .textStyle(.caption)
+                .foregroundStyle(theme.text.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            Spacer(minLength: theme.space.s0)
+            HStack {
+                Spacer()
+                SettingsButton(.secondary, "Resume", size: .compact, action: onResume)
+            }
+        }
+        .padding(theme.space.s12)
+        .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+        .homeCardChrome(isHovered: isHovered)
+        .onTapGesture(perform: onResume)
+        .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text("Resume", bundle: .module), onResume)
+    }
+}
+
+extension View {
+    /// The card look Home's tiles share with the library's cards.
+    fileprivate func homeCardChrome(isHovered: Bool) -> some View {
+        modifier(HomeCardChrome(isHovered: isHovered))
+    }
+}
+
+private struct HomeCardChrome: ViewModifier {
+    @Environment(\.theme) private var theme
+    let isHovered: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                    .fill(isHovered ? theme.surface.hover : theme.surface.canvas)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                    .strokeBorder(theme.border.subtle, lineWidth: theme.stroke.default)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
+            .pointingHandCursor()
     }
 }

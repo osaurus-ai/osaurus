@@ -5,30 +5,90 @@
 //  What Activity lists: every run of an installed workflow (test runs and
 //  steps nested in another workflow left out), plus automations that could
 //  not start their workflow at all, newest first. Filters, day groups, and
-//  the one list of workflows that need attention, which Home's Needs you,
-//  Workflows Home, the sidebar, a workflow's page and Activity all show.
+//  the one list of workflows that need attention, which Workflows Home's
+//  Needs You, the sidebar, a workflow's page and Activity all show.
 //
 
 import Foundation
 
-enum WorkflowActivityFilter: String, Hashable, CaseIterable, Sendable {
-    case needsAttention, ranOnTheirOwn, runByMe
+/// The outcome pills under Activity's filters; none chosen is All.
+enum WorkflowActivityOutcome: String, CaseIterable, Hashable, Sendable {
+    case failed, waiting, stopped, worked
 
     var title: String {
         switch self {
-        case .needsAttention: return L("Needs attention")
-        case .ranOnTheirOwn: return L("Ran on their own")
-        case .runByMe: return L("Run by me")
+        case .failed: return L("Failed")
+        case .waiting: return L("Waiting for You")
+        case .stopped: return L("Stopped")
+        case .worked: return L("Worked")
         }
     }
 }
 
-/// How Activity was asked to open: a filter, one workflow, and an item to
-/// scroll to and expand.
+/// How far back Activity looks.
+enum WorkflowActivityTimeFrame: String, CaseIterable, Hashable, Sendable {
+    case today, week, month, all
+
+    var title: String {
+        switch self {
+        case .today: return L("Today")
+        case .week: return L("Last 7 Days")
+        case .month: return L("Last 30 Days")
+        case .all: return L("All Time")
+        }
+    }
+
+    func includes(_ date: Date, now: Date, calendar: Calendar) -> Bool {
+        switch self {
+        case .today: return calendar.isDate(date, inSameDayAs: now)
+        case .week: return date >= now.addingTimeInterval(-7 * 86_400)
+        case .month: return date >= now.addingTimeInterval(-30 * 86_400)
+        case .all: return true
+        }
+    }
+}
+
+/// Who started a run, as Activity filters it.
+enum WorkflowActivityStarter: String, CaseIterable, Hashable, Sendable {
+    case anyone, you, automations, orchestrator, agents
+
+    var title: String {
+        switch self {
+        case .anyone: return L("Started by Anyone")
+        case .you: return L("Started by You")
+        case .automations: return L("Automations")
+        case .orchestrator: return L("Osaurus")
+        case .agents: return L("Agents")
+        }
+    }
+}
+
+/// Activity's collection filter.
+enum WorkflowActivityCollection: Hashable, Sendable {
+    case any, none
+    case collection(UUID)
+}
+
+/// Everything Activity's filter bar holds. The defaults show the last 7
+/// days of every run.
+struct WorkflowActivityFilters: Equatable, Sendable {
+    var query = ""
+    var collection: WorkflowActivityCollection = .any
+    var timeFrame: WorkflowActivityTimeFrame = .week
+    var startedBy: WorkflowActivityStarter = .anyone
+    var outcome: WorkflowActivityOutcome?
+
+    var isDefault: Bool { self == WorkflowActivityFilters() }
+}
+
+/// How Activity was asked to open: an outcome, one workflow, an item to
+/// scroll to, or Running Now.
 struct WorkflowActivityRequest: Equatable, Sendable {
-    var filter: WorkflowActivityFilter?
+    var outcome: WorkflowActivityOutcome?
     var workflowID: UUID?
     var focusItemID: String?
+    /// Scroll to Running Now and mark it for a moment.
+    var focusRunning = false
 }
 
 extension Notification.Name {
@@ -92,6 +152,34 @@ struct WorkflowActivityItem: Identifiable, Equatable {
     }
 
     var ranByMe: Bool { run?.caller.kind == .user }
+
+    /// Its outcome pill; nil while it runs.
+    var outcome: WorkflowActivityOutcome? {
+        switch source {
+        case .refused: return .failed
+        case .run(let run):
+            switch run.status {
+            case .completed: return .worked
+            case .failed, .needsSetup: return .failed
+            case .cancelled: return .stopped
+            case .awaitingUser: return .waiting
+            case .running: return nil
+            }
+        }
+    }
+
+    var starter: WorkflowActivityStarter {
+        switch source {
+        case .refused: return .automations
+        case .run(let run):
+            switch run.caller.kind {
+            case .user: return .you
+            case .event: return .automations
+            case .orchestrator: return .orchestrator
+            case .agent, .workflow, .test: return .agents
+            }
+        }
+    }
 
     /// The automation behind it, when one started it.
     var eventID: UUID? {
@@ -175,18 +263,38 @@ enum WorkflowActivityFeed {
         return attention.filter { $0.itemID.map { !ids.contains($0) } ?? true }
     }
 
+    /// The items `filters` keep, newest first. Runs going now are left out:
+    /// Running Now shows them. `collection` reads a workflow's collection;
+    /// `text` is what search reads for an item.
     static func filter(
-        _ items: [WorkflowActivityItem], by filter: WorkflowActivityFilter?, workflowID: UUID?, attention: Set<String>
+        _ items: [WorkflowActivityItem], _ filters: WorkflowActivityFilters, workflowID: UUID? = nil,
+        collection: (UUID) -> UUID? = { _ in nil }, text: (WorkflowActivityItem) -> String = { $0.workflowName },
+        ignoringOutcome: Bool = false, now: Date = Date(), calendar: Calendar = .current
     ) -> [WorkflowActivityItem] {
-        items.filter { item in
+        let words = filters.query.lowercased().split(whereSeparator: \.isWhitespace)
+        return items.filter { item in
+            guard let outcome = item.outcome else { return false }
             if let workflowID, item.workflowID != workflowID { return false }
-            switch filter {
-            case nil: return true
-            case .needsAttention?: return attention.contains(item.id)
-            case .ranOnTheirOwn?: return item.ranOnItsOwn
-            case .runByMe?: return item.ranByMe
+            if !ignoringOutcome, let wanted = filters.outcome, wanted != outcome { return false }
+            guard filters.timeFrame.includes(item.date, now: now, calendar: calendar) else { return false }
+            if filters.startedBy != .anyone, item.starter != filters.startedBy { return false }
+            switch filters.collection {
+            case .any: break
+            case .none: if item.workflowID.flatMap(collection) != nil { return false }
+            case .collection(let id): if item.workflowID.flatMap(collection) != id { return false }
             }
+            guard !words.isEmpty else { return true }
+            let haystack = text(item).lowercased()
+            return words.allSatisfy { haystack.contains($0) }
         }
+    }
+
+    /// How many items each outcome pill would show under the other filters;
+    /// nil is All.
+    static func counts(_ kept: [WorkflowActivityItem]) -> [WorkflowActivityOutcome?: Int] {
+        var counts: [WorkflowActivityOutcome?: Int] = [nil: kept.count]
+        for item in kept { if let outcome = item.outcome { counts[outcome, default: 0] += 1 } }
+        return counts
     }
 
     /// The first `pages` pages.

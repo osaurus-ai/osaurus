@@ -2,12 +2,12 @@
 //  WorkflowsRunHome.swift
 //  osaurus
 //
-//  The Workflows window's home: the title with New Workflow (everything
-//  else in ⋯), Get Started while it has steps left, workflows being added
-//  in the background, what is running now,
-//  from here, from an agent, or from an automation, then what needs you,
-//  your workflows, and the Store. Drafts and workspaces list in the
-//  sidebar, not here.
+//  The Workflows window's home, a fixed size whatever the library holds:
+//  the title with four stats that are always there (the library, what
+//  runs on its own, what needs you, what is running), New Workflow and
+//  ⋯; then workflows being added, drafts to continue, what needs you,
+//  what is running now, pinned and recently used workflows, collections,
+//  Get Started while it has steps left, and a quiet link to the Store.
 //
 
 import SwiftUI
@@ -16,40 +16,51 @@ extension WorkflowsView {
     var workflowsHome: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             homeHeader
-            WorkflowsGetStarted(windowState: windowState, overview: windowState.workflowsOverview, onRun: runOrSetUp)
             WorkflowsInstalling()
-            WorkflowsRunningNow(onOpen: openRun)
             WorkflowsHomeSections(
                 windowState: windowState, overview: windowState.workflowsOverview,
-                onRun: runOrSetUp,
+                menu: { libraryMenu($0) },
+                open: { openItem($0) },
                 onSetUp: { setupSubject = .setup($0) },
-                onAllActivity: { windowState.showWorkflowsActivity(.init(filter: .ranOnTheirOwn)) })
-            WorkflowsStoreCard()
-            PublishedByYouLine(kind: .workflow, anchor: "workflows.publishedByYou")
+                onOpenRun: openRun)
+            WorkflowsGetStarted(windowState: windowState, overview: windowState.workflowsOverview, onRun: runOrSetUp)
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                WorkflowsStoreLink()
+                PublishedByYouLine(kind: .workflow, anchor: "workflows.publishedByYou")
+            }
         }
     }
 
-    /// The title, New Workflow, and ⋯ for the rest; one line under it
-    /// says what is going on.
+    /// The title, its four stats, New Workflow, and ⋯ for the rest.
     private var homeHeader: some View {
         VStack(alignment: .leading, spacing: theme.space.s8) {
-            homeTitle(L("Workflows")) {
-                SettingsButton(
-                    .primary, "New Workflow", icon: "plus",
-                    help: AppShortcut.newWorkflow.help(L("Describe a task and Osaurus builds it"))
-                ) {
-                    withAnimation(theme.motion.quick) { windowState.showNewWorkflow() }
+            HStack(alignment: .center, spacing: theme.space.s12) {
+                Text("Workflows", bundle: .module)
+                    .textStyle(.title)
+                    .foregroundStyle(theme.text.primary)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: theme.space.s12)
+                HStack(spacing: theme.space.s8) {
+                    SettingsButton(.secondary, "New Workflow", icon: "plus") {
+                        withAnimation(theme.motion.quick) { windowState.showNewWorkflow() }
+                    }
+                    .help(L("Describe a task and Osaurus builds it"))
+                    .settingsLandingAnchor("workflows.architect")
+                    homeMenu
                 }
-                .settingsLandingAnchor("workflows.architect")
-                homeMenu
+                .fixedSize()
             }
-            WorkflowsHomeSubtitle(overview: windowState.workflowsOverview)
+            WorkflowsHomeStats(windowState: windowState, overview: windowState.workflowsOverview)
         }
     }
 
     private var homeMenu: some View {
-        SettingsActionMenu(accessibilityLabel: L("More")) {
-            Button(action: chooseFile) { Label(L("Import a Workflow File…"), systemImage: "square.and.arrow.down") }
+        SettingsOverflowMenu(help: "More") {
+            Button(action: chooseFile) { Label(L("Import from File…"), systemImage: "doc.badge.plus") }
+            Button { WorkflowsSidebar.openStore() } label: {
+                Label(L("Browse the Store"), systemImage: "storefront")
+            }
             Divider()
             Button { showingConnections = true } label: { Label(L("Connections"), systemImage: "link") }
             Button {
@@ -58,48 +69,128 @@ extension WorkflowsView {
             } label: {
                 Label(L("All Automations"), systemImage: "bolt")
             }
-            Divider()
-            Button { WorkflowsSidebar.openStore() } label: {
-                Label(L("Browse the Store"), systemImage: "storefront")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
         }
-        .buttonStyle(SettingsIconButtonStyle(size: .standard, role: .tertiary))
-        .fixedSize()
-        .help(L("More"))
         .background(Color.clear.settingsLandingAnchor("workflows.importExport"))
         .background(Color.clear.settingsLandingAnchor("workflows.connections"))
         .background(Color.clear.settingsLandingAnchor("workflows.automations"))
     }
 }
 
+// MARK: - Stats
+
+/// Home's four stats, always in this order and always there, so nothing
+/// shifts as counts change. Each one opens what it counts.
+struct WorkflowsHomeStats: View {
+    @Environment(\.theme) private var theme
+    let windowState: ChatWindowState
+    @ObservedObject var overview: WorkflowsOverviewModel
+    @ObservedObject private var installed = InstalledWorkflowStore.shared
+    @ObservedObject private var hostedLinks = HostedWorkflowLinkStore.shared
+    @ObservedObject private var live = WorkflowLiveRuns.shared
+
+    var body: some View {
+        let stats = WorkflowsHomeSections.model(overview: overview, installed: installed, hostedLinks: hostedLinks, live: live).stats
+        FlowLayout(spacing: theme.space.s16) {
+            WorkflowsHomeStat(label: WorkflowsHomeModel.libraryStat(stats.library), lead: .icon("square.grid.2x2")) {
+                windowState.selectWorkflowsPage(.library(.all), fromSidebar: true)
+            }
+            WorkflowsHomeStat(label: WorkflowsHomeModel.runOnOwnStat(stats.runOnOwn), lead: .icon("repeat")) {
+                windowState.selectWorkflowsPage(.library(.runsOnItsOwn), fromSidebar: true)
+            }
+            WorkflowsHomeStat(
+                label: WorkflowsHomeModel.needYouStat(stats.needYou),
+                lead: .dot(stats.needYou > 0 ? theme.statusInk(.warning) : nil, pulses: false),
+                isStrong: stats.needYou > 0
+            ) {
+                windowState.showWorkflowsHome(scrolledTo: WorkflowsHomeSection.needsYou)
+            }
+            .disabled(stats.needYou == 0)
+            WorkflowsHomeStat(
+                label: WorkflowsHomeModel.runningStat(stats.running),
+                lead: .dot(stats.running > 0 ? theme.statusInk(.info) : nil, pulses: stats.running > 0),
+                isStrong: stats.running > 0
+            ) {
+                windowState.showWorkflowsActivity(.init(focusRunning: true))
+            }
+        }
+        .settingsLandingAnchor("workflows.homeStats")
+        .animation(theme.motion.quick, value: stats)
+    }
+}
+
+/// One stat: a small mark and its words, a link that opens what it counts.
+struct WorkflowsHomeStat: View {
+    enum Lead {
+        case icon(String)
+        /// Muted when nil; pulses while something is going.
+        case dot(Color?, pulses: Bool)
+    }
+
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let label: String
+    let lead: Lead
+    var isStrong = false
+    let action: () -> Void
+    @State private var isHovered = false
+    @State private var pulse = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.space.s6) {
+                switch lead {
+                case .icon(let name):
+                    Image(systemName: name)
+                        .glyphSize(.footnote, weight: .medium)
+                        .foregroundStyle(theme.text.tertiary)
+                case .dot(let color, let pulses):
+                    Circle()
+                        .fill(color ?? theme.text.tertiary.opacity(0.5))
+                        .frame(width: 7, height: 7)
+                        .opacity(pulses && pulse ? 0.35 : 1)
+                        .onAppear { if pulses && !reduceMotion { startPulse() } }
+                        .onChange(of: pulses) { _, on in on && !reduceMotion ? startPulse() : stopPulse() }
+                }
+                Text(verbatim: label)
+                    .font(SettingsFont.rowDescription)
+                    .fontWeight(isStrong ? .medium : .regular)
+                    .foregroundStyle(
+                        !isEnabled ? theme.text.tertiary
+                            : isHovered ? theme.text.primary : isStrong ? theme.text.primary : theme.text.secondary)
+                    .underline(isHovered && isEnabled)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .pointingHandCursor()
+        .accessibilityLabel(Text(verbatim: label))
+    }
+
+    private func startPulse() {
+        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+    }
+
+    private func stopPulse() {
+        withAnimation(.default) { pulse = false }
+    }
+}
+
 // MARK: - Store
 
-/// The foot of Home: workflows other people made, on store.osaurus.ai.
-struct WorkflowsStoreCard: View {
+/// The foot of Home: a quiet way to the workflows other people made.
+struct WorkflowsStoreLink: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(alignment: .center, spacing: theme.space.s12) {
-            LibraryIcon(symbol: "storefront", tint: theme.text.secondary, size: theme.space.s32)
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                Text("Find more in the Osaurus Store", bundle: .module)
-                    .textStyle(.body, weight: 500)
-                    .foregroundStyle(theme.text.primary)
-                Text("Workflows other people made for mail, meetings, research and more, ready to add.", bundle: .module)
-                    .font(SettingsFont.footnote)
-                    .foregroundStyle(theme.text.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            SettingsButton(.secondary, "Browse the Store", icon: "arrow.up.right", size: .small) {
-                WorkflowsSidebar.openStore()
-            }
+        HStack(spacing: theme.space.s4) {
+            Text("Looking for more?", bundle: .module)
+                .font(SettingsFont.footnote)
+                .foregroundStyle(theme.text.tertiary)
+            WorkflowTextLink(title: L("Browse the Osaurus Store")) { WorkflowsSidebar.openStore() }
         }
-        .padding(theme.space.s16)
-        .settingsChrome(.card)
-        .accessibilityElement(children: .contain)
         .settingsLandingAnchor("workflows.storeCard")
     }
 }
@@ -193,26 +284,27 @@ struct WorkflowsInstalling: View {
 // MARK: - Running now
 
 /// Runs going right now, whoever started them (you, an agent, an
-/// automation), plus ones that ended moments ago. Waiting on you comes
-/// first. Hidden when nothing is going.
+/// automation), plus ones that ended moments ago, newest first. A run
+/// waiting on you is under Needs You on Home and in Activity's list
+/// instead. Hidden when nothing is going. Home and Activity share it.
 struct WorkflowsRunningNow: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var live = WorkflowLiveRuns.shared
     @ObservedObject private var installed = InstalledWorkflowStore.shared
+    /// Marks the card for a moment, when a link asked for it.
+    var isHighlighted = false
+    /// Home's link to the whole list.
+    var onAllActivity: (() -> Void)? = nil
     let onOpen: (WorkflowLiveRuns.Summary) -> Void
 
     @State private var now = Date()
 
     static func shown(_ runs: some Sequence<WorkflowLiveRuns.Summary>, now: Date) -> [WorkflowLiveRuns.Summary] {
         runs.filter { run in
-            guard let finished = run.finishedAt, !run.isGoing else { return run.isGoing }
+            guard let finished = run.finishedAt, !run.isGoing else { return run.status == .running }
             return now.timeIntervalSince(finished) < WorkflowRunPresentation.lingerInterval
         }
-        .sorted { lhs, rhs in
-            lhs.isWaitingOnYou != rhs.isWaitingOnYou
-                ? lhs.isWaitingOnYou
-                : lhs.isGoing != rhs.isGoing ? lhs.isGoing : lhs.startedAt > rhs.startedAt
-        }
+        .sorted { lhs, rhs in lhs.isGoing != rhs.isGoing ? lhs.isGoing : lhs.startedAt > rhs.startedAt }
     }
 
     var body: some View {
@@ -220,13 +312,22 @@ struct WorkflowsRunningNow: View {
         Group {
             if !shown.isEmpty {
                 SettingsSection(title: "Running Now", layout: .plain) {
+                    if let onAllActivity { WorkflowTextLink(title: L("Open Activity"), action: onAllActivity) }
+                } content: {
                     WorkflowRowList(items: shown) { run in
-                        row(run)
+                        WorkflowRunningRow(
+                            run: run, workflow: installed.workflow(id: run.workflowID), onOpen: { onOpen(run) })
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                            .strokeBorder(theme.border.focus, lineWidth: theme.stroke.focus)
+                            .opacity(isHighlighted ? 1 : 0)
                     }
                     .animation(theme.motion.standard, value: shown.map(\.id))
+                    .animation(.easeOut(duration: 0.6), value: isHighlighted)
                 }
                 .settingsLandingAnchor("workflows.runningNow")
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
             }
         }
         .animation(theme.motion.standard, value: shown.isEmpty)
@@ -240,35 +341,101 @@ struct WorkflowsRunningNow: View {
         .onChange(of: live.byRun.count) { _, _ in now = Date() }
     }
 
-    private func row(_ run: WorkflowLiveRuns.Summary) -> some View {
-        let definition = installed.workflow(id: run.workflowID)?.definition
-        return WorkflowRunRow(
-            status: run.status, title: run.workflowName,
-            line: run.isGoing
-                ? run.progress(stepName: run.stepName(in: definition))
-                : WorkflowRunPresentation.shortStatus(run.status),
-            lineIsProblem: run.status == .failed,
-            time: run.isGoing ? .elapsed(since: run.startedAt) : .none,
-            onOpen: { onOpen(run) }
-        ) {
-            switch run.status {
-            case .awaitingUser:
-                SettingsButton(.primary, "Answer", size: .extraSmall) { onOpen(run) }
-            case .running:
-                SettingsButton(.secondary, "Stop", icon: "stop.fill", size: .extraSmall, help: "Stop this run") {
-                    WorkflowRunService.shared.cancel(run.id)
-                }
-            default:
-                EmptyView()
-            }
-        }
-        .transition(.opacity.combined(with: .move(edge: .top)))
-    }
-
     /// When the soonest-ending linger runs out, so the list drops it.
     private func nextExpiry(_ shown: [WorkflowLiveRuns.Summary]) -> Date? {
         shown.compactMap { run in
             run.isGoing ? nil : run.finishedAt?.addingTimeInterval(WorkflowRunPresentation.lingerInterval)
         }.min()
+    }
+}
+
+/// A run going now: its workflow, who started it, the step it is on over
+/// a plain bar, then Stop and Open. One that just ended says how.
+struct WorkflowRunningRow: View {
+    @Environment(\.theme) private var theme
+    let run: WorkflowLiveRuns.Summary
+    let workflow: InstalledWorkflow?
+    let onOpen: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        WorkflowRowFit {
+            WorkflowFaceTile(
+                face: workflow?.face ?? WorkflowFace.derived(name: run.workflowName, tags: [], summary: nil),
+                size: (theme.space.s24 + theme.space.s4))
+        } info: {
+            VStack(alignment: .leading, spacing: theme.space.s4) {
+                HStack(spacing: theme.space.s8) {
+                    Text(verbatim: workflow?.name ?? run.workflowName)
+                        .textStyle(.label, weight: 500)
+                        .foregroundStyle(theme.text.primary)
+                        .lineLimit(1)
+                    WorkflowStartedByLabel(caller: run.caller)
+                }
+                Text(verbatim: line)
+                    .textStyle(.caption)
+                    .foregroundStyle(run.status == .failed ? theme.statusInk(.error) : theme.text.secondary)
+                    .lineLimit(1)
+                if run.isGoing {
+                    SettingsProgressBar(
+                        value: Double(max(0, run.step - 1)) / Double(max(1, run.stepCount)),
+                        tint: WorkflowRunStyle.color(run.status, theme: theme))
+                        .accessibilityLabel(Text("Progress", bundle: .module))
+                }
+            }
+        } actions: {
+            if run.status == .running {
+                SettingsButton(.tertiary, "Stop", icon: "stop.fill", size: .compact, help: "Stop this run") {
+                    WorkflowRunService.shared.cancel(run.id)
+                }
+            }
+            SettingsButton(.secondary, "Open", size: .compact, action: onOpen)
+        }
+        .padding(.horizontal, theme.space.s16)
+        .padding(.vertical, theme.space.s12)
+        .background { if isHovered { theme.surface.hover } }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text("Open", bundle: .module), onOpen)
+        .transition(.opacity)
+    }
+
+    private var line: String {
+        run.isGoing
+            ? run.progress(stepName: run.stepName(in: workflow?.definition))
+            : WorkflowRunPresentation.shortStatus(run.status)
+    }
+}
+
+/// A row's face, words, and buttons on one line; where the words would
+/// get squeezed, the buttons drop under them.
+struct WorkflowRowFit<Face: View, Info: View, Actions: View>: View {
+    @Environment(\.theme) private var theme
+    @ViewBuilder let face: () -> Face
+    @ViewBuilder let info: () -> Info
+    @ViewBuilder let actions: () -> Actions
+
+    private static var minInfoWidth: CGFloat { 220 }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: theme.space.s12) {
+                face()
+                info().frame(minWidth: Self.minInfoWidth, maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: theme.space.s6) { actions() }.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                HStack(alignment: .top, spacing: theme.space.s12) {
+                    face()
+                    info().frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack(spacing: theme.space.s6) {
+                    Spacer(minLength: 0)
+                    actions()
+                }
+            }
+        }
     }
 }

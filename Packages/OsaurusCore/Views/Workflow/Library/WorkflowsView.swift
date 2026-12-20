@@ -352,7 +352,9 @@ struct WorkflowsView: View {
         case .activity?:
             WorkflowsActivityPage(
                 windowState: windowState, overview: windowState.workflowsOverview,
-                onSetUp: { setupSubject = .setup($0) })
+                menu: { libraryMenu($0) },
+                onSetUp: { setupSubject = .setup($0) },
+                onOpenRun: openRun)
             .id("activity")
             .transition(.opacity)
         case .library(let scope)?:

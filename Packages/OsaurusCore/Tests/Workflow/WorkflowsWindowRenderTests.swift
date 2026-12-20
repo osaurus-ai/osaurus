@@ -260,6 +260,10 @@ struct WorkflowsWindowRenderTests {
         published.listed = true
         WorkflowRegistryRecordStore.shared.set(published)
 
+        let daily = WorkflowCollectionStore.shared.create(name: "Daily")
+        installed.setCollection(daily.id, ids: [inbox.id, digest.id])
+        try installed.setPinned(true, id: digest.id)
+
         let drafts = WorkflowDraftStore.shared
         let draftSession = UUID()
         _ = drafts.create(
@@ -280,6 +284,7 @@ struct WorkflowsWindowRenderTests {
             WorkflowRegistryRecordStore.shared.remove(templateID: digest.templateID)
         }
         WorkflowDraftStore.shared.resetForTesting()
+        for collection in WorkflowCollectionStore.shared.collections { WorkflowCollectionStore.shared.delete(collection.id) }
         // The run database outlives the test root: open runs left in it
         // would read as abandoned to later tests.
         for workflow in InstalledWorkflowStore.shared.workflows {
@@ -327,6 +332,12 @@ struct WorkflowsWindowRenderTests {
                 WindowFrame(windowState: window, content: WorkflowsWithSidebar(window: window))
             }
 
+            window.showWorkflowsActivity(.init(focusRunning: true))
+            try await renderEverywhere("02-workflows-activity", height: 1100) {
+                WindowFrame(windowState: window, content: WorkflowsWithSidebar(window: window))
+            }
+
+            window.showWorkflowsHome()
             try Self.installed(seeded.inbox.id).map { try InstalledWorkflowStore.shared.setPinned(true, id: $0.id) }
             window.showWorkflowsHome(tab: .drafts)
             try await renderEverywhere("03-workflows-sidebar-pinned-and-drafts") {
