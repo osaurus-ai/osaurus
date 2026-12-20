@@ -15,7 +15,7 @@ private final class ImageRunApprovalProbe {
             Task { @MainActor in
                 count += 1
                 ids.append(id)
-                offers.append(ToolPermissionPromptService.remotePrompts.first { $0.id == id }?.offersRunLease == true)
+                offers.append(ToolPermissionPromptService.offersRunLeaseForTesting(id: id) == true)
                 ToolPermissionPromptService.resolveForTesting(id: id, outcome: resolution)
             }
         }

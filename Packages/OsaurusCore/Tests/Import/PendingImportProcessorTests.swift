@@ -525,9 +525,8 @@ struct PendingImportProcessorTests {
     @MainActor
     private final class FakeSettings: ImportSettingsAccess {
         var values: [BundleSetting.ID: BundleSettingValue] = [
-            .requireLocalAccessKey: .bool(false), .allowedOrigins: .strings([]),
+            .requireLocalAccessKey: .bool(true), .allowedOrigins: .strings([]),
         ]
-        var accessKeys = false
         var restartPending = false
         var restarts = 0
 
@@ -537,8 +536,6 @@ struct PendingImportProcessorTests {
             values[setting.id] = value
             if setting.id == .allowedOrigins { restartPending = true }
         }
-
-        func hasAccessKeys() -> Bool { accessKeys }
 
         func applyDeferredChanges() async {
             guard restartPending else { return }
@@ -593,72 +590,67 @@ struct PendingImportProcessorTests {
     }
 
     /// Bundle settings name the control by its catalog id and on-screen
-    /// title, so messages and the author guide match Settings.
+    /// title, so messages and the author guide match Settings. An always-on
+    /// setting has no control to name.
     @Test
     func everyBundleSettingIsACatalogedControl() {
         for setting in BundleSetting.all {
-            let entry = SettingsSearchIndex.entries.first { $0.id == setting.catalogId }
-            #expect(entry?.title == setting.title, "\(setting.key) -> \(setting.catalogId)")
+            guard let catalogId = setting.catalogId else {
+                #expect(setting.kind == .alwaysOn, "\(setting.key)")
+                #expect(!SettingsSearchIndex.entries.contains { $0.title == setting.title }, "\(setting.key)")
+                continue
+            }
+            let entry = SettingsSearchIndex.entries.first { $0.id == catalogId }
+            #expect(entry?.title == setting.title, "\(setting.key) -> \(catalogId)")
         }
     }
 
+    /// Older bundles may still say `require_local_access_key: true`. It is
+    /// always on now: installing records it and changes nothing.
     @Test
-    func accessKeySetting_installs_updateRespectsTheUser_removeLeavesIt() async throws {
+    func accessKeySettingIsAlwaysOn() async throws {
         try await exclusive {
             let (root, id) = try makeSettingsBundle(["require_local_access_key": true])
             defer { try? FileManager.default.removeItem(at: root) }
             let settings = FakeSettings()
-            let key = BundleSetting.ID.requireLocalAccessKey
 
             let first = try await apply(.install, bundleAt: root, bundleId: id, settings: settings)
             let row = try #require(first.items.first)
             #expect(row.kind == .setting && row.name == "require_local_access_key")
-            #expect(row.status == .needsUserAction, "\(first.items)")
-            #expect(row.message?.contains("No access key exists yet") == true, "\(row.message ?? "")")
-            #expect(first.exitCode == 3)
-            #expect(settings.values[key] == .bool(true))
+            #expect(row.status == .unchanged, "\(first.items)")
+            #expect(row.message?.contains("always on") == true, "\(row.message ?? "")")
+            #expect(first.exitCode == 0)
             #expect(settingReceipt(id, "require_local_access_key")?.settingValue == .bool(true))
 
-            settings.accessKeys = true
-            let again = try await apply(.install, bundleAt: root, bundleId: id, settings: settings)
-            #expect(again.items.first?.status == .unchanged, "\(again.items)")
-
-            settings.values[key] = .bool(false)
             let update = try await apply(.update, bundleAt: root, bundleId: id, settings: settings)
-            #expect(update.items.first?.status == .skipped, "\(update.items)")
-            #expect(update.items.first?.message?.contains("Changed in") == true)
-            #expect(settings.values[key] == .bool(false))
-
-            let reinstall = try await apply(.install, bundleAt: root, bundleId: id, settings: settings)
-            #expect(reinstall.items.first?.status == .done, "\(reinstall.items)")
-            #expect(settings.values[key] == .bool(true))
+            #expect(update.items.first?.status == .unchanged, "\(update.items)")
 
             let removed = try await apply(.remove, bundleAt: root, bundleId: id, settings: settings)
             #expect(removed.items.first?.status == .done, "\(removed.items)")
-            #expect(removed.items.first?.message?.contains("stays on") == true, "\(removed.items)")
-            #expect(settings.values[key] == .bool(true))
+            #expect(settings.values[.requireLocalAccessKey] == .bool(true))
             #expect(settingReceipt(id, "require_local_access_key") == nil)
         }
     }
 
+    /// Older bundles may say `require_local_access_key: false`. The line is
+    /// skipped and the rest of the bundle installs.
     @Test
-    func turningTheAccessKeyOffNeedsConfirmation() async throws {
+    func aBundleThatTurnsTheAccessKeyOffSkipsOnlyThatLine() async throws {
         try await exclusive {
-            let (root, id) = try makeSettingsBundle(["require_local_access_key": false])
+            let (root, id) = try makeSettingsBundle([
+                "require_local_access_key": false, "allowed_origins": ["https://app.example.com"],
+            ])
             defer { try? FileManager.default.removeItem(at: root) }
             let settings = FakeSettings()
-            settings.values[.requireLocalAccessKey] = .bool(true)
 
-            let refused = try await apply(.install, bundleAt: root, bundleId: id, settings: settings)
-            #expect(refused.items.first?.status == .failed)
-            #expect(refused.items.first?.message?.contains("--yes") == true)
+            let result = try await apply(.install, bundleAt: root, bundleId: id, settings: settings, yes: true)
+            let key = try #require(result.items.first { $0.name == "require_local_access_key" })
+            #expect(key.status == .skipped, "\(result.items)")
+            #expect(key.message?.contains("no effect") == true, "\(key.message ?? "")")
+            #expect(result.items.first { $0.name == "allowed_origins" }?.status == .done, "\(result.items)")
+            #expect(result.exitCode == 0)
             #expect(settings.values[.requireLocalAccessKey] == .bool(true))
-
-            let confirmed = try await apply(.install, bundleAt: root, bundleId: id, settings: settings, yes: true)
-            #expect(confirmed.items.first?.status == .done, "\(confirmed.items)")
-            #expect(settings.values[.requireLocalAccessKey] == .bool(false))
-
-            _ = try await apply(.remove, bundleAt: root, bundleId: id, settings: settings)
+            #expect(settingReceipt(id, "require_local_access_key") == nil)
         }
     }
 
@@ -694,49 +686,23 @@ struct PendingImportProcessorTests {
     @Test
     func aSettingAlreadyInPlaceIsRecorded_soUpdateStillRespectsTheUser() async throws {
         try await exclusive {
-            let (root, id) = try makeSettingsBundle(["require_local_access_key": true])
+            let origin = "https://app.example.com"
+            let (root, id) = try makeSettingsBundle(["allowed_origins": [origin]])
             defer { try? FileManager.default.removeItem(at: root) }
             let settings = FakeSettings()
-            settings.values[.requireLocalAccessKey] = .bool(true)
-            settings.accessKeys = true
+            settings.values[.allowedOrigins] = .strings([origin])
 
             let first = try await apply(.install, bundleAt: root, bundleId: id, settings: settings)
             #expect(first.items.first?.status == .unchanged, "\(first.items)")
-            #expect(first.items.first?.message?.contains("already on") == true, "\(first.items)")
-            #expect(settingReceipt(id, "require_local_access_key")?.settingValue == .bool(true))
+            #expect(first.items.first?.message?.contains("already") == true, "\(first.items)")
+            #expect(settingReceipt(id, "allowed_origins")?.settingValue == .strings([origin]))
 
-            settings.values[.requireLocalAccessKey] = .bool(false)
-            let update = try await apply(.update, bundleAt: root, bundleId: id, settings: settings)
+            settings.values[.allowedOrigins] = .strings([])
+            let update = try await apply(.update, bundleAt: root, bundleId: id, settings: settings, yes: true)
             #expect(update.items.first?.status == .skipped, "\(update.items)")
-            #expect(settings.values[.requireLocalAccessKey] == .bool(false))
+            #expect(settings.values[.allowedOrigins] == .strings([]))
 
             _ = try await apply(.remove, bundleAt: root, bundleId: id, settings: settings)
-        }
-    }
-
-    @Test
-    func twoBundlesMayNotAskForOppositeValues() async throws {
-        try await exclusive {
-            let (onRoot, onId) = try makeSettingsBundle(["require_local_access_key": true])
-            let (offRoot, offId) = try makeSettingsBundle(["require_local_access_key": false])
-            defer {
-                try? FileManager.default.removeItem(at: onRoot)
-                try? FileManager.default.removeItem(at: offRoot)
-            }
-            let settings = FakeSettings()
-            settings.accessKeys = true
-            _ = try await apply(.install, bundleAt: onRoot, bundleId: onId, settings: settings)
-
-            let other = try await apply(.install, bundleAt: offRoot, bundleId: offId, settings: settings, yes: true)
-            let row = try #require(other.items.first)
-            #expect(row.status == .failed)
-            #expect(row.message?.contains(onId) == true, "\(row.message ?? "")")
-            #expect(settings.values[.requireLocalAccessKey] == .bool(true))
-
-            _ = try await apply(.remove, bundleAt: onRoot, bundleId: onId, settings: settings)
-            let afterRemoval = try await apply(.install, bundleAt: offRoot, bundleId: offId, settings: settings, yes: true)
-            #expect(afterRemoval.items.first?.status == .done, "\(afterRemoval.items)")
-            _ = try await apply(.remove, bundleAt: offRoot, bundleId: offId, settings: settings)
         }
     }
 

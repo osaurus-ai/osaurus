@@ -771,13 +771,12 @@ builds, and to be removed once those are gone:
 - Resumable owner runs (`osaurus_run_id`, `GET /runs/{id}/events`, `POST /runs/{id}/stop`,
   `DetachedPhoneRuns`). They were built for the iPhone's HTTP client, which Sync replaced; they
   stay while other owner HTTP clients may name runs.
-- The iPhone's 6-digit pairing and its HTTP routes (`docs/MOBILE_PROTOCOL.md`), for the App
-  Store iPhone 1.0(11). Deprecated: the Mac can no longer make a 6-digit code, and while no
-  phone is paired that way `/pair/*` answers `410 update_required` and the Bonjour advertiser
-  stays off. A phone already paired that way keeps working at parity with upstream `main`
-  (`PhoneLegacyRouteParityTests`) until it joins over Sync, when `MobileConnectMigration`
-  retires its pairing (`SYNC_MOBILE_CONTRACT.md` §8). `MobilePairingService` and the routes
-  go once no such phones remain.
+- What is left of the iPhone's 6-digit pairing (`docs/MOBILE_PROTOCOL.md`), for the App Store
+  iPhone 1.0(11). The pairing routes always answer `410 update_required`, the Bonjour
+  advertiser is off, and the routes only that phone called are gone. `MobilePairingService`
+  keeps a phone already paired that way on the Devices page as **Old Pairing** until it joins
+  over Sync, when `MobileConnectMigration` retires its keys and relay tunnels
+  (`SYNC_MOBILE_CONTRACT.md` §8).
 
 ## FAQ
 
@@ -828,8 +827,8 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
    - Older builds can no longer pair over the LAN: `/pair` and `/pair/challenge` return an
      error. Agents they already paired that way stay as providers and keep working until the
      key expires (90 days by default) or is revoked. The relay still works. The iPhone's
-     `/pair/code` and its phone-only routes keep working for iPhone apps without Sync until an
-     iPhone joins Sync; from then on they answer `410` and the iPhone pairs through Sync.
+     `/pair/code` and its phone-only routes are gone: `/pair/*` answers `410` and the iPhone
+     pairs through Sync.
    - A downgrade to a pre-sync build shows the pre-sync chats from the untouched `chat-history`
      backup. Chats started after sync exist only in the sync store.
 
@@ -847,8 +846,8 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncMobileProtocolTests` | Sealed secrets, attention answers, management requests, the Default agent in the directory. |
 | `SyncMobileV2Tests` | Per-iPhone namespaces, presence, run options and their gate, progress cadence, turn detail and blobs, the manage ops, attention detail, image settings, workspace agents, where a Mac confirmation opens. |
 | `MobileToSyncMigrationTests` | Retiring the 6-digit pairing once an iPhone joins over Sync, and only then. |
-| `PhoneLegacyRouteParityTests` | Every iPhone 1.0(11) route and SSE event answers as on upstream `main` (`PhoneLegacyFixtures/`). |
-| `PhoneLegacyCrossSurfaceTests` | A card answered over HTTP settles the Sync attention item and the reverse. |
+| `PhoneLegacySSEParityTests` | The run stream's SSE extension events answer as on upstream `main` (`PhoneLegacyFixtures/upstream-sse.json`). |
+| `PhoneLegacyCrossSurfaceTests` | A card answered over Sync settles the Mac's card and the reverse. |
 | `SyncNetworkDirectoryTests` | Server list fetch, validation, cache and fallback; the Anywhere default and the one-time move of an old `sync.json`. |
 | `SyncLocalNetworkTests` | The Bonjour probe's denial mapping, which Local Network notice shows by Find Devices, the blocked join message. |
 | `PhonePairingLinkTests` | What the QR code shows by offer version, the link forms, address hints (from the core's address, in the link, back to `addPeerAddress`). |

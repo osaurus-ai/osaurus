@@ -15,7 +15,7 @@ else
 XCODEBUILD_RELEASE_FLAGS :=
 endif
 
-.PHONY: help cli app install-cli serve status test ci-test computer-use-evidence clean wa-helper wa-helper-release bench-setup bench-ingest bench-ingest-chunks bench-run bench bench-lme-setup bench-lme-dev bench-lme-full bench-lme-report evals-prep evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic evals-capture-screen evals-loop evals-matrix evals-diff evals-contribute evals-compat evals-pr-report evals-pr-report-baseline evals-watcher-report evals-scoreboard
+.PHONY: help cli app install-cli serve status test ci-test computer-use-evidence clean wa-helper wa-helper-release bench-lme-setup bench-lme-dev bench-lme-full bench-lme-report evals-prep evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic evals-capture-screen evals-loop evals-matrix evals-diff evals-contribute evals-compat evals-pr-report evals-pr-report-baseline evals-watcher-report evals-scoreboard
 
 help:
 	@echo "Targets:"
@@ -24,11 +24,6 @@ help:
 	@echo "  install-cli    Install/update /usr/local/bin/osaurus symlink"
 	@echo "  serve          Build CLI and start server (use PORT=XXXX, EXPOSE=1)"
 	@echo "  status         Check if server is running"
-	@echo "  bench-setup         Clone EasyLocomo + apply patches + install deps"
-	@echo "  bench-ingest        Full LOCOMO ingestion (LLM extraction + chunks)"
-	@echo "  bench-ingest-chunks Fast chunk-only backfill (no LLM, ~minutes)"
-	@echo "  bench-run           Run LOCOMO benchmark only (skip ingestion)"
-	@echo "  bench               Full ingest + run LOCOMO benchmark"
 	@echo "  bench-lme-setup     Create the LongMemEval venv and download the dataset (LME_VARIANT=s|oracle)"
 	@echo "  bench-lme-dev       LongMemEval stratified dev subset (LME_PER_TYPE per type) + judge"
 	@echo "  bench-lme-full      LongMemEval all 500 questions + judge (milestone run)"
@@ -188,14 +183,9 @@ computer-use-evidence:
 	@OUT_DIR="$(OUT_DIR)" RUN_EVALS="$(RUN_EVALS)" MODEL="$(MODEL)" STRICT="$(STRICT)" \
 		bash scripts/evals/computer-use-evidence.sh
 
-## ── LOCOMO Benchmark ──────────────────────────────────────────────
+## ── Benchmarks ───────────────────────────────────────────────────
 
-BENCH_MODEL ?= openrouter/google/gemini-3.8-flash
 BENCH_BASE_URL ?= http://localhost:1337
-BENCH_BATCH ?= 20
-EASYLOCOMO_REPO ?= https://github.com/playeriv65/EasyLocomo.git
-EASYLOCOMO_DIR := benchmarks/EasyLocomo
-BENCH_PYTHON := $(EASYLOCOMO_DIR)/.venv/bin/python
 
 # Inference benchmark (TTFT / prefill / decode) against the running server.
 # Usage: make bench-mlx [BENCH_MLX_ARGS="--model <id> --runs 5"]
@@ -204,42 +194,12 @@ bench-mlx: install-cli
 	@echo "Running osaurus bench…"
 	osaurus bench $(BENCH_MLX_ARGS)
 
-bench-setup:
-	@echo "Setting up EasyLocomo benchmark…"
-	@if [ ! -d "$(EASYLOCOMO_DIR)/.git" ]; then \
-		mkdir -p benchmarks && \
-		git clone $(EASYLOCOMO_REPO) $(EASYLOCOMO_DIR); \
-	else \
-		echo "EasyLocomo already cloned."; \
-	fi
-	@echo "Applying Osaurus patches…"
-	cd $(EASYLOCOMO_DIR) && git checkout -- . && git apply ../../scripts/benchmark/easylocomo.patch
-	@echo "Installing Python dependencies…"
-	cd $(EASYLOCOMO_DIR) && python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
-	@echo "Done. Run 'make bench-ingest' then 'make bench-run'."
-
-bench-ingest:
-	@echo "Ingesting LOCOMO conversations into Osaurus memory…"
-	$(BENCH_PYTHON) scripts/benchmark/ingest_locomo.py --base-url $(BENCH_BASE_URL)
-
-bench-ingest-chunks:
-	@echo "Backfilling LOCOMO conversation chunks (no LLM, fast)…"
-	$(BENCH_PYTHON) scripts/benchmark/ingest_locomo.py --base-url $(BENCH_BASE_URL) --chunks-only --delay 0
-
-bench-run:
-	@echo "Running LOCOMO benchmark (model=$(BENCH_MODEL), no-context, batch=$(BENCH_BATCH))…"
-	cd $(EASYLOCOMO_DIR) && .venv/bin/python run_evaluation.py \
-		--model $(BENCH_MODEL) \
-		--no-context \
-		--overwrite \
-		--batch-size $(BENCH_BATCH)
-
-bench: bench-ingest bench-run
-
 ## ── LongMemEval Benchmark ────────────────────────────────────────
-# One throwaway agent per question: create, ingest its haystack through
-# /memory/ingest, ask through /agents/{id}/run, delete. Run against an
-# isolated Osaurus with episodeRetentionDays: 0 (sessions are dated 2023).
+# One throwaway agent per question: create through /admin/config/apply,
+# ingest its haystack through /memory/ingest, ask through /agents/{id}/run,
+# delete with a pruning apply. Run against an isolated Osaurus with
+# episodeRetentionDays: 0 (sessions are dated 2023). Needs OSAURUS_API_KEY
+# (a master key) or an approved osaurus CLI token (run `osaurus agent list` once).
 # The judge is any OpenAI-compatible endpoint (JUDGE_BASE_URL, JUDGE_API_KEY,
 # JUDGE_MODEL); `make bench-lme-report` grades nothing and reports metrics only.
 

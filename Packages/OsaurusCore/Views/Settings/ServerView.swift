@@ -340,7 +340,7 @@ private struct AccessKeysSection: View {
     private var accessKeySummaryKey: String {
         server.configuration.exposeToNetwork
             ? "Network and relay callers must present an access key. Local loopback bypass is disabled while network exposure is on; the osaurus command asks you to allow it instead."
-            : "Localhost clients can call the API without a real key. Create access keys for LAN, relay, or clients that require a Bearer value."
+            : "Apps on this Mac can use the models without a key. Create access keys for LAN, relay, or clients that need more."
     }
 
     private var emptyAccessKeyMessageKey: String {
@@ -737,6 +737,14 @@ private struct APIReferenceTabContent: View {
         "http://127.0.0.1:\(server.port)"
     }
 
+    /// A self-test request carrying the app's own token, which the auth gate
+    /// accepts over loopback in place of an access key on locked routes.
+    private func testRequest(_ path: String) -> URLRequest {
+        var request = URLRequest(url: URL(string: "\(testURL)\(path)")!)
+        request.setValue(LocalAPIKeyPolicy.appSessionToken, forHTTPHeaderField: LocalAPIKeyPolicy.appTokenHeaderName)
+        return request
+    }
+
     private var filteredGroups: [(category: APIEndpoint.EndpointCategory, endpoints: [APIEndpoint])] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else { return APIEndpoint.groupedEndpoints }
@@ -968,23 +976,13 @@ private struct APIReferenceTabContent: View {
         Task {
             let startTime = Date()
             do {
-                let url = URL(string: "\(testURL)\(endpoint.path)")!
-                let data: Data
-                let response: URLResponse
-
+                var request = testRequest(endpoint.path)
+                request.httpMethod = endpoint.method
                 if endpoint.method == "POST" {
-                    var request = URLRequest(url: url)
-                    request.httpMethod = "POST"
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     request.httpBody = payload.data(using: .utf8)
-                    (data, response) = try await URLSession.shared.data(for: request)
-                } else if endpoint.method == "DELETE" {
-                    var request = URLRequest(url: url)
-                    request.httpMethod = "DELETE"
-                    (data, response) = try await URLSession.shared.data(for: request)
-                } else {
-                    (data, response) = try await URLSession.shared.data(from: url)
                 }
+                let (data, response) = try await URLSession.shared.data(for: request)
 
                 await MainActor.run { recordResult(endpoint, startTime: startTime, data: data, response: response) }
             } catch {
@@ -1006,8 +1004,7 @@ private struct APIReferenceTabContent: View {
         Task {
             let startTime = Date()
             do {
-                let url = URL(string: "\(testURL)\(endpoint.path)")!
-                var request = URLRequest(url: url)
+                var request = testRequest(endpoint.path)
                 request.httpMethod = "POST"
 
                 let boundary = "Boundary-\(UUID().uuidString)"
@@ -1353,22 +1350,6 @@ struct APIEndpoint {
                 compatibility: "Osaurus",
                 category: .agents,
                 examplePayload: "{\n  \"response\": \"Yes, proceed with the changes\"\n}"
-            ),
-            APIEndpoint(
-                method: "GET",
-                path: "/approvals",
-                description: L("List tool approvals waiting for an answer"),
-                compatibility: "Osaurus",
-                category: .agents,
-                examplePayload: nil
-            ),
-            APIEndpoint(
-                method: "POST",
-                path: "/approvals/{id}",
-                description: L("Answer a waiting tool approval"),
-                compatibility: "Osaurus",
-                category: .agents,
-                examplePayload: "{\n  \"decision\": \"allow_once\"\n}"
             ),
             APIEndpoint(
                 method: "GET",

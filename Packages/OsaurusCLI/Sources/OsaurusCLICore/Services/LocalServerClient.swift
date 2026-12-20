@@ -5,7 +5,7 @@
 //  Every CLI command that calls the local server goes through this client.
 //  Credentials, in order: an access key from `--access-key` or the
 //  environment, the token Osaurus gave this CLI when the owner clicked
-//  Allow, or nothing (plain loopback trust). On a 401 from an interactive
+//  Allow, or nothing (enough for the inference routes). On a 401 from an interactive
 //  terminal it asks Osaurus for approval once, saves the token, and retries.
 //
 
@@ -203,7 +203,7 @@ public final class LocalServerClient: @unchecked Sendable {
     }
 
     public static let approvalHint =
-        "Osaurus needs to approve this command-line tool. Run an osaurus command such as `osaurus list` in "
+        "Osaurus needs to approve this command-line tool. Run an osaurus command such as `osaurus agent list` in "
         + "Terminal once and click Allow in Osaurus, or pass --access-key KEY (also OSAURUS_API_KEY)."
 
     // MARK: - Approval

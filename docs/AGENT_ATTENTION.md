@@ -76,10 +76,6 @@ Only the owner's devices see it.
   Mac's `ai.osaurus.attention/1` feed. Each iPhone answers in
   `ai.osaurus.attention-answer/1/<its device key>`, which resolves the item
   with `surface = phone`, decided by that iPhone's name.
-- **The 6-digit phone** (kept for one release): its HTTP routes answer the
-  same items, and either path settles both. Those routes are `/approvals`,
-  `/computer-use/prompts`, `/secrets/prompts`, `/privacy/reviews` and
-  `/config/approvals`.
 - **Push** (`push`): no transport ships yet for attention items. Workflow
   runs already notify the iPhone through the push service and Sync
   registrations (`SyncWorkflowPush`, docs/SYNC_MOBILE_CONTRACT.md §5.6);

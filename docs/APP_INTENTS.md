@@ -116,9 +116,12 @@ built-in is the active agent, the guard is **relaxed for loopback callers only**
 on `/agents/{id}/run` and `/agents/{id}/dispatch` (see `HTTPHandler.swift`).
 Remote callers remain blocked.
 
-> Security note: this exposes the built-in agent to any process on `localhost`
-> without authentication, consistent with Osaurus's existing no-auth-loopback
-> model. The plugin-host path that also consults the guard was **not** changed.
+`OsaurusLocalClient` presents the in-process app token
+(`X-Osaurus-App-Token`, `LocalAPIKeyPolicy.appSessionToken`) on run, dispatch
+and workflow start, since those routes take a credential. The token is random
+per launch, stays in the app's process, and counts only on a physical loopback
+connection. The plugin-host path that also
+consults the guard was **not** changed.
 
 ---
 
