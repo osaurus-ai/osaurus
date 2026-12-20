@@ -2,10 +2,10 @@
 //  CLIAccessStore.swift
 //  osaurus
 //
-//  Approvals for the `osaurus` command-line tool. When loopback trust is off
-//  (Expose to Network) or a route needs a key (Require Access Key for Local
-//  Admin Routes), the CLI asks once; the owner clicks Allow on this Mac and
-//  the CLI keeps the token it gets back. Only SHA-256 hashes are stored here.
+//  Approvals for the `osaurus` command-line tool. Every route beyond the
+//  open inference ones needs proof of ownership, so the CLI asks once; the
+//  owner clicks Allow on this Mac and the CLI keeps the token it gets back.
+//  Only SHA-256 hashes are stored here.
 //
 
 import CryptoKit

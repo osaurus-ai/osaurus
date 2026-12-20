@@ -554,12 +554,8 @@ Remote MCP tools work like any other tool. When a model decides to use a tool, O
 
 List all tools (including remote ones):
 
-```bash
-curl http://127.0.0.1:1337/mcp/tools
-```
-
-If Server > Network exposure is enabled, local loopback auth bypass is disabled.
-Use an access key from Settings > Server > Authentication:
+`/mcp/tools` and `/mcp/call` need an access key from Settings > Server >
+Authentication, even from this Mac:
 
 ```bash
 curl -H "Authorization: Bearer $OSAURUS_MCP_ACCESS_KEY" \

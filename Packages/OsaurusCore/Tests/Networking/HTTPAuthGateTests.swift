@@ -656,7 +656,7 @@ struct HTTPAuthGateTests {
         #expect(ownResult.status == 404)
     }
 
-    // MARK: - Local Access Key Policy (`LocalAPIKeyPolicy`)
+    // MARK: - Local callers (`LocalAPIKeyPolicy`)
 
     private struct LocalResult {
         let status: Int
@@ -696,53 +696,45 @@ struct HTTPAuthGateTests {
         )
     }
 
-    private static let protectedLocalRoutes: [(String, String)] = [
+    private static let lockedLocalRoutes: [(String, String)] = [
         ("GET", "/agents"),
         ("GET", "/v1/agents"),
         ("POST", "/agents/00000000-0000-0000-0000-000000000001/run"),
         ("GET", "/sessions"),
-        ("GET", "/v1/sessions/not-a-session"),
+        ("GET", "/attention"),
+        ("GET", "/workflows"),
+        ("POST", "/memory/ingest"),
         ("GET", "/mcp/tools"),
         ("POST", "/mcp/call"),
         ("GET", "/admin/config/schema"),
+        ("GET", "/admin/runtime-settings"),
         ("POST", "/admin/import/plan"),
         ("GET", "/conversations/00000000-0000-0000-0000-000000000001/events"),
+        ("DELETE", "/tasks/00000000-0000-0000-0000-000000000001"),
     ]
 
-    /// Setting off (every existing install): a key-less loopback caller and a
-    /// local browser page keep today's access and `*` CORS.
-    @Test func localKeyPolicyOff_keepsKeylessLoopbackAccess() async throws {
+    /// With loopback trusted, a caller on this Mac with no credentials keeps
+    /// the inference routes, with `*` CORS for a local web UI, and nothing else.
+    @Test func keylessLoopbackReachesOnlyTheOpenRoutes() async throws {
         let server = try await startAuthTestServer(validator: .forAlice(), trustLoopback: true)
         defer { Task { await server.shutdown() } }
 
-        for (method, path) in [("GET", "/agents"), ("GET", "/mcp/tools"), ("GET", "/admin/config/schema")] {
-            let result = try await Self.sendLocal(method, path, server: server)
-            #expect(result.status == 200, "\(method) \(path) returned \(result.status): \(result.body)")
-        }
-        let browser = try await Self.sendLocal("GET", "/agents", server: server, origin: "https://any.example")
-        #expect(browser.status == 200)
-        #expect(browser.allowOrigin == "*")
-    }
-
-    @Test func localKeyPolicyOn_keylessLoopbackGets401OnProtectedRoutesOnly() async throws {
-        let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true
-        )
-        defer { Task { await server.shutdown() } }
-
-        for (method, path) in Self.protectedLocalRoutes {
+        for (method, path) in Self.lockedLocalRoutes {
             let result = try await Self.sendLocal(method, path, server: server)
             #expect(result.status == 401, "\(method) \(path) returned \(result.status): \(result.body)")
             #expect(result.body.contains("authentication_error"), "\(method) \(path): \(result.body)")
         }
-        for path in ["/health", "/v1/models", "/api/tags"] {
+        for path in ["/health", "/v1/models", "/api/tags", "/mcp/health"] {
             let result = try await Self.sendLocal("GET", path, server: server)
             #expect(result.status == 200, "\(path) returned \(result.status)")
         }
+        let browser = try await Self.sendLocal("GET", "/v1/models", server: server, origin: "https://any.example")
+        #expect(browser.status == 200)
+        #expect(browser.allowOrigin == "*")
     }
 
-    @Test func localKeyPolicyOn_noKeysConfigured_explains401() async throws {
-        let server = try await startAuthTestServer(validator: .empty, trustLoopback: true, localKeyRequired: true)
+    @Test func noKeysConfigured_explains401() async throws {
+        let server = try await startAuthTestServer(validator: .empty, trustLoopback: true)
         defer { Task { await server.shutdown() } }
 
         let result = try await Self.sendLocal("GET", "/agents", server: server)
@@ -750,16 +742,14 @@ struct HTTPAuthGateTests {
         #expect(result.body.contains("No access keys configured"))
     }
 
-    /// An owner key keeps the full local surface, including owner-only
-    /// `/sessions` and plaintext `/agents/{id}/run` (no 426).
-    @Test func localKeyPolicyOn_ownerKeyKeepsLocalBehavior() async throws {
-        let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true
-        )
+    /// An owner key keeps the full local surface, including plaintext
+    /// `/agents/{id}/run` (no 426).
+    @Test func ownerKeyKeepsLocalBehavior() async throws {
+        let server = try await startAuthTestServer(validator: .forAlice(), trustLoopback: true)
         defer { Task { await server.shutdown() } }
         let token = try Self.aliceMasterToken()
 
-        for path in ["/agents", "/mcp/tools", "/admin/config/schema", "/sessions"] {
+        for path in ["/agents", "/mcp/tools", "/admin/config/schema"] {
             let result = try await Self.sendLocal("GET", path, server: server, token: token)
             #expect(result.status == 200, "\(path) returned \(result.status): \(result.body)")
         }
@@ -769,15 +759,31 @@ struct HTTPAuthGateTests {
         #expect(importPlan.body.contains("bundle_path"), "\(importPlan.body)")
     }
 
+    /// The routes only the 6-digit-paired iPhone called are gone: an owner
+    /// gets 404 for them, not chat history.
+    @Test func removedPhoneRoutesAreNotFoundForTheOwner() async throws {
+        let server = try await startAuthTestServer(validator: .forAlice(), trustLoopback: true)
+        defer { Task { await server.shutdown() } }
+        let token = try Self.aliceMasterToken()
+
+        for (method, path) in [
+            ("GET", "/sessions"), ("GET", "/sessions/00000000-0000-0000-0000-000000000001"),
+            ("DELETE", "/sessions/00000000-0000-0000-0000-000000000001"), ("GET", "/projects"),
+            ("GET", "/models/picker"), ("GET", "/privacy/reviews"), ("GET", "/config/approvals"),
+            ("GET", "/computer-use/prompts"), ("GET", "/secrets/prompts"), ("GET", "/workspaces/agents"),
+            ("POST", "/agents"), ("DELETE", "/agents/00000000-0000-0000-0000-000000000001"),
+        ] {
+            let result = try await Self.sendLocal(method, path, server: server, token: token)
+            #expect(result.status == 404 || result.status == 405, "\(method) \(path) returned \(result.status)")
+        }
+    }
+
     /// An agent-scoped key on loopback is confined exactly as it is remotely:
-    /// the workspace allowlist denies enumeration and tools, and owner-only
-    /// chat history is refused.
-    @Test func localKeyPolicyOn_agentScopedKeyIsConfinedLikeARemoteCaller() async throws {
+    /// the workspace allowlist denies enumeration, tools and import.
+    @Test func agentScopedKeyIsConfinedLikeARemoteCaller() async throws {
         let fixture = try Self.agentScopedFixture(workspaceMinted: true)
         defer { WorkspaceAgentAccessHost.shared.nonceIndex.remove(fixture.nonce) }
-        let server = try await startAuthTestServer(
-            validator: fixture.validator, trustLoopback: true, localKeyRequired: true
-        )
+        let server = try await startAuthTestServer(validator: fixture.validator, trustLoopback: true)
         defer { Task { await server.shutdown() } }
 
         for (method, path) in [("GET", "/agents"), ("GET", "/mcp/tools"), ("POST", "/mcp/call")] {
@@ -785,21 +791,18 @@ struct HTTPAuthGateTests {
             #expect(result.status == 403, "\(method) \(path) returned \(result.status)")
             #expect(result.body.contains("agent_scope_denied"), "\(method) \(path): \(result.body)")
         }
-        let sessions = try await Self.sendLocal("GET", "/sessions", server: server, token: fixture.token)
-        #expect(sessions.status == 403, "\(sessions.status): \(sessions.body)")
         let importPlan = try await Self.sendLocal("POST", "/admin/import/plan", server: server, token: fixture.token)
         #expect(importPlan.status == 403, "\(importPlan.status): \(importPlan.body)")
     }
 
-    @Test func localKeyPolicyOn_unlistedBrowserOriginIsRefusedEvenWithKey() async throws {
+    @Test func unlistedBrowserOriginIsRefusedEvenWithKey() async throws {
         let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true,
-            allowedOrigins: ["https://app.example.com"]
+            validator: .forAlice(), trustLoopback: true, allowedOrigins: ["https://app.example.com"]
         )
         defer { Task { await server.shutdown() } }
         let token = try Self.aliceMasterToken()
 
-        for (method, path) in Self.protectedLocalRoutes {
+        for (method, path) in Self.lockedLocalRoutes {
             let result = try await Self.sendLocal(
                 method, path, server: server, token: token, origin: "https://evil.example"
             )
@@ -807,16 +810,30 @@ struct HTTPAuthGateTests {
             #expect(result.body.contains("browser_origin_refused"), "\(method) \(path): \(result.body)")
             #expect(result.allowOrigin == nil, "\(method) \(path) leaked CORS: \(result.allowOrigin ?? "")")
         }
-        // Unprotected routes keep loopback CORS.
+        // Open routes keep loopback CORS.
         let models = try await Self.sendLocal("GET", "/v1/models", server: server, origin: "https://evil.example")
         #expect(models.status == 200)
         #expect(models.allowOrigin == "*")
     }
 
-    @Test func localKeyPolicyOn_listedOriginStillNeedsAKey() async throws {
+    /// The app token does not let a web page through either: the origin is
+    /// refused before any credential is looked at.
+    @Test func unlistedBrowserOriginIsRefusedEvenWithTheAppToken() async throws {
+        let server = try await startAuthTestServer(validator: .forAlice(), trustLoopback: true)
+        defer { Task { await server.shutdown() } }
+
+        let result = try await Self.sendLocal(
+            "GET", "/agents", server: server, origin: "https://evil.example",
+            headers: [LocalAPIKeyPolicy.appTokenHeaderName: LocalAPIKeyPolicy.appSessionToken]
+        )
+        #expect(result.status == 403, "\(result.status): \(result.body)")
+        #expect(result.body.contains("browser_origin_refused"))
+    }
+
+    @Test func listedOriginStillNeedsAKey() async throws {
         let listed = "https://app.example.com"
         let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true, allowedOrigins: [listed]
+            validator: .forAlice(), trustLoopback: true, allowedOrigins: [listed]
         )
         defer { Task { await server.shutdown() } }
 
@@ -831,9 +848,9 @@ struct HTTPAuthGateTests {
         #expect(keyed.allowOrigin == listed)
     }
 
-    @Test func localKeyPolicyOn_wildcardAllowedOriginsExemptsNothing() async throws {
+    @Test func wildcardAllowedOriginsExemptsNothing() async throws {
         let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true, allowedOrigins: ["*"]
+            validator: .forAlice(), trustLoopback: true, allowedOrigins: ["*"]
         )
         defer { Task { await server.shutdown() } }
         let token = try Self.aliceMasterToken()
@@ -849,10 +866,10 @@ struct HTTPAuthGateTests {
         #expect(script.allowOrigin == nil)
     }
 
-    @Test func localKeyPolicyOn_preflightOnlyAdmitsListedOrigins() async throws {
+    @Test func preflightOnlyAdmitsListedOrigins() async throws {
         let listed = "https://app.example.com"
         let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true, allowedOrigins: [listed, "*"]
+            validator: .forAlice(), trustLoopback: true, allowedOrigins: [listed, "*"]
         )
         defer { Task { await server.shutdown() } }
         let preflight = ["Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization"]
@@ -868,15 +885,20 @@ struct HTTPAuthGateTests {
         )
         #expect(admitted.status == 204)
         #expect(admitted.allowOrigin == listed)
+
+        // An open route's preflight keeps the loopback wildcard.
+        let open = try await Self.sendLocal(
+            "OPTIONS", "/v1/chat/completions", server: server, origin: "https://evil.example", headers: preflight
+        )
+        #expect(open.status == 204)
+        #expect(open.allowOrigin == "*")
     }
 
     /// App Intents (`OsaurusLocalClient`) present the in-process app token
     /// instead of a key; a wrong token, or one replayed through the relay,
     /// does not count.
-    @Test func localKeyPolicyOn_appSessionTokenStandsInForAKeyOverLoopbackOnly() async throws {
-        let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true
-        )
+    @Test func appSessionTokenStandsInForAKeyOverLoopbackOnly() async throws {
+        let server = try await startAuthTestServer(validator: .forAlice(), trustLoopback: true)
         defer { Task { await server.shutdown() } }
         let header = LocalAPIKeyPolicy.appTokenHeaderName
 
@@ -895,10 +917,8 @@ struct HTTPAuthGateTests {
         #expect(relayed.status == 401)
     }
 
-    @Test func localKeyPolicyOn_harnessTokenStillReachesMCP() async throws {
-        let server = try await startAuthTestServer(
-            validator: .forAlice(), trustLoopback: true, localKeyRequired: true
-        )
+    @Test func harnessTokenStillReachesMCP() async throws {
+        let server = try await startAuthTestServer(validator: .forAlice(), trustLoopback: true)
         defer { Task { await server.shutdown() } }
         let token = HarnessGrantStore.shared.mint(agentId: UUID(), allowsConfigWrites: false)
         defer { HarnessGrantStore.shared.revoke(token) }
@@ -912,18 +932,24 @@ struct HTTPAuthGateTests {
 }
 
 struct LocalAPIKeyPolicyTests {
-    @Test func protectedRoutesMatchOnlyTheFiveGroups() {
-        for path in [
-            "/sessions", "/sessions/abc", "/agents", "/agents/abc/run", "/mcp/tools", "/mcp/call",
-            "/admin/config/export", "/admin/config/apply", "/admin/import/plan", "/admin/import/apply",
+    @Test func onlyTheInferenceRoutesAreOpen() {
+        for (method, path) in [
+            (HTTPMethod.GET, "/"), (.GET, "/health"), (.HEAD, "/health"), (.GET, "/models"), (.GET, "/tags"),
+            (.GET, "/mcp/health"), (.GET, "/images/models"), (.GET, "/videos/jobs/abc"),
+            (.GET, "/admin/cache-stats"), (.POST, "/chat/completions"), (.POST, "/messages"),
+            (.POST, "/responses"), (.POST, "/embeddings"), (.POST, "/show"), (.POST, "/images/generations"),
+            (.POST, "/audio/transcriptions"),
         ] {
-            #expect(LocalAPIKeyPolicy.isProtectedRoute(path), "\(path)")
+            #expect(LocalAPIKeyPolicy.isOpenLocalRoute(method: method, path: path), "\(method) \(path)")
         }
-        for path in [
-            "/", "/health", "/models", "/chat/completions", "/sessionsx", "/agentsx", "/mcp",
-            "/admin/runtime-settings", "/admin/configx", "/admin/importx", "/plugins/x", "/channels/x",
+        for (method, path) in [
+            (HTTPMethod.GET, "/agents"), (.GET, "/sessions"), (.GET, "/mcp/tools"), (.POST, "/mcp/call"),
+            (.GET, "/attention"), (.GET, "/workflows"), (.POST, "/memory/ingest"), (.GET, "/admin/config/export"),
+            (.GET, "/admin/runtime-settings"), (.POST, "/admin/import/apply"), (.GET, "/videos/jobs/"),
+            (.GET, "/chat/completions"), (.DELETE, "/models"), (.PUT, "/show"), (.GET, "/healthx"),
+            (.OPTIONS, "/models"),
         ] {
-            #expect(!LocalAPIKeyPolicy.isProtectedRoute(path), "\(path)")
+            #expect(!LocalAPIKeyPolicy.isOpenLocalRoute(method: method, path: path), "\(method) \(path)")
         }
     }
 
@@ -932,18 +958,6 @@ struct LocalAPIKeyPolicyTests {
         #expect(!LocalAPIKeyPolicy.isExplicitlyAllowedOrigin("https://a.example", allowedOrigins: ["*"]))
         #expect(!LocalAPIKeyPolicy.isExplicitlyAllowedOrigin("*", allowedOrigins: ["*"]))
         #expect(!LocalAPIKeyPolicy.isExplicitlyAllowedOrigin("null", allowedOrigins: []))
-    }
-
-    @Test func absentDefaultIsOffAndToggleRoundTrips() throws {
-        let suite = "LocalAPIKeyPolicyTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        #expect(!LocalAPIKeyPolicy.isEnabled(defaults: defaults))
-        LocalAPIKeyPolicy.setEnabled(true, defaults: defaults)
-        #expect(LocalAPIKeyPolicy.isEnabled(defaults: defaults))
-        LocalAPIKeyPolicy.setEnabled(false, defaults: defaults)
-        #expect(defaults.object(forKey: LocalAPIKeyPolicy.defaultsKey) == nil)
     }
 
     @Test func appSessionTokenComparesExactly() {
@@ -1040,14 +1054,13 @@ struct CLIAccessGateTests {
         #expect(status == 401)
     }
 
-    @Test func tokenSatisfiesRequireAccessKeyForLocalAdminRoutes() async throws {
+    @Test func tokenOpensTheLockedRoutes() async throws {
         let store = makeTemporaryCLIAccessStore()
         let token = store.mint(label: "mcp")
-        let server = try await startAuthTestServer(
-            validator: .empty, trustLoopback: true, localKeyRequired: true, cliAccessStore: store)
+        let server = try await startAuthTestServer(validator: .empty, trustLoopback: true, cliAccessStore: store)
         defer { Task { await server.shutdown() } }
-        #expect(try await get(server, "/mcp/health") == 401)
-        let status = try await get(server, "/mcp/health", headers: [CLIAccessStore.headerName: token])
+        #expect(try await get(server, "/mcp/tools") == 401)
+        let status = try await get(server, "/mcp/tools", headers: [CLIAccessStore.headerName: token])
         #expect(status != 401 && status != 403)
     }
 
@@ -1122,7 +1135,10 @@ struct CLIAccessGateTests {
         let server = try await startAuthTestServer(validator: .empty, trustLoopback: true, cliAccessStore: store)
         defer { Task { await server.shutdown() } }
         let session = "cli-" + UUID().uuidString
-        #expect(try await get(server, "/approvals?session=\(session)") == 403, "loopback trust is not enough")
+        #expect(try await get(server, "/approvals?session=\(session)") == 401, "loopback trust is not enough")
+        #expect(
+            try await get(server, "/approvals?session=\(session)", headers: [LocalAPIKeyPolicy.appTokenHeaderName: LocalAPIKeyPolicy.appSessionToken]) == 403,
+            "the app's token is not the command's approval")
         #expect(
             try await get(server, "/approvals?session=bad id", headers: [CLIAccessStore.headerName: token]) == 403)
         var request = URLRequest(url: URL(string: "http://\(server.host):\(server.port)/approvals?session=\(session)")!)
@@ -1147,7 +1163,8 @@ struct CLIAccessGateTests {
             let (_, response) = try await URLSession.shared.data(for: request)
             return (response as? HTTPURLResponse)?.statusCode ?? -1
         }
-        #expect(try await answer([:]) == 403)
+        #expect(try await answer([:]) == 401)
+        #expect(try await answer([LocalAPIKeyPolicy.appTokenHeaderName: LocalAPIKeyPolicy.appSessionToken]) == 403)
         #expect(try await answer([CLIAccessStore.headerName: token]) == 404, "approved, but no such card")
     }
 }
@@ -1181,7 +1198,6 @@ private func startAuthTestServer(
     validator: APIKeyValidator,
     trustLoopback: Bool = false,
     peerInferenceSharing: Bool = false,
-    localKeyRequired: Bool = false,
     allowedOrigins: [String] = [],
     cliAccessStore: CLIAccessStore = makeTemporaryCLIAccessStore(),
     cliAccessPrompter: CLIAccessPrompter = CLIAccessPrompter { _, _, _ in .denied },
@@ -1205,7 +1221,6 @@ private func startAuthTestServer(
                             eventLoop: channel.eventLoop,
                             trustLoopback: trustLoopback,
                             peerInferenceSharingProvider: { peerInferenceSharing },
-                            localKeyRequiredProvider: { localKeyRequired },
                             cliAccessStore: cliAccessStore,
                             cliAccessPrompter: cliAccessPrompter,
                             agentAddressProvider: { id in

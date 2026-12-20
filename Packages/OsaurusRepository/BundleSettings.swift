@@ -46,8 +46,9 @@ public enum BundleSettingValue: Codable, Sendable, Equatable, Hashable, CustomSt
 
 public struct BundleSetting: Sendable, Equatable {
     public enum Kind: Sendable, Equatable {
-        /// An on/off switch. The bundle's value replaces the current one.
-        case toggle
+        /// A switch Osaurus now keeps on for good. `true` is accepted and
+        /// changes nothing; `false` is refused.
+        case alwaysOn
         /// A list of browser origins. The bundle's origins are added to the
         /// current list; a bundle never removes an origin.
         case origins
@@ -60,8 +61,9 @@ public struct BundleSetting: Sendable, Equatable {
     }
 
     public let id: ID
-    /// The settings-catalog id of the control (`SettingsSearchIndex`).
-    public let catalogId: String
+    /// The settings-catalog id of the control (`SettingsSearchIndex`). Nil
+    /// for an `alwaysOn` setting, which has no control.
+    public let catalogId: String?
     /// The control's on-screen title.
     public let title: String
     /// Where the control is, for messages.
@@ -70,12 +72,14 @@ public struct BundleSetting: Sendable, Equatable {
 
     public var key: String { id.rawValue }
 
+    /// Callers on this Mac always need the app's token, an approved
+    /// `osaurus` CLI or an access key for anything beyond inference.
     public static let requireLocalAccessKey = BundleSetting(
         id: .requireLocalAccessKey,
-        catalogId: "server.localAccessKey",
+        catalogId: nil,
         title: "Require Access Key for Local Admin Routes",
-        location: "Server → Settings → Authentication",
-        kind: .toggle)
+        location: "Osaurus (always on)",
+        kind: .alwaysOn)
 
     public static let allowedOrigins = BundleSetting(
         id: .allowedOrigins,
@@ -94,10 +98,12 @@ public struct BundleSetting: Sendable, Equatable {
     public func problems(with value: BundleSettingValue) -> [String] {
         let label = "settings.\(key)"
         switch (kind, value) {
-        case (.toggle, .bool):
+        case (.alwaysOn, .bool(true)):
             return []
-        case (.toggle, .strings):
-            return ["\(label): must be true or false."]
+        case (.alwaysOn, .bool(false)):
+            return ["\(label): Osaurus always requires this now, so it cannot be turned off. Remove the line."]
+        case (.alwaysOn, .strings):
+            return ["\(label): must be true."]
         case (.origins, .bool):
             return ["\(label): must be a list of origins, like [\"https://app.example.com\"]."]
         case (.origins, .strings(let list)):
@@ -110,8 +116,6 @@ public struct BundleSetting: Sendable, Equatable {
     /// them needs `--yes`.
     public func risks(of value: BundleSettingValue) -> [String] {
         switch (id, value) {
-        case (.requireLocalAccessKey, .bool(false)):
-            return ["Turns off \"\(title)\": apps on this Mac reach sessions, agents, MCP and config without a key"]
         case (.allowedOrigins, .strings(let list)):
             return list.map { "Lets web pages from \($0) call Osaurus on this Mac from a browser" }
         default:

@@ -13,26 +13,30 @@ Osaurus runs a local HTTP server so other apps, scripts, and SDKs can use your m
 - Default base URL: `http://127.0.0.1:1337`. The port and network exposure are changed only in the Server tab of the Settings UI (the chat assistant cannot change them); changing port/exposure restarts the server.
 - List models: `GET /v1/models` — the models exposed in Server → Exposed Models: downloaded local models, connected remote provider models, and `foundation` (Apple's on-device model) when available.
 - Chat: `POST /v1/chat/completions` (SSE streaming with `stream: true`). Also `POST /v1/responses` (Open Responses), Anthropic's `POST /v1/messages`, and Ollama's `/api/chat`.
-- OpenAI SDK: set `base_url="http://127.0.0.1:1337/v1"` and any placeholder key (e.g. `"osaurus"`) on loopback; use a real access key from the Server tab if network exposure is on.
+- OpenAI SDK: set `base_url="http://127.0.0.1:1337/v1"` and any placeholder key (e.g. `"osaurus"`) on loopback; use a real access key from the Server tab if network exposure is on, or to reach anything beyond inference.
 
-## Requiring a key from this Mac
+## What a caller on this Mac can reach
 
-By default, callers on this Mac need no key. Turning on Settings → Server → Server Settings → Authentication → **Require Access Key for Local Admin Routes** changes that for the routes that read chats, drive agents, run tools, or rewrite configuration: `/sessions`, `/agents` (and everything under them), `/attention`, `/conversations/*`, `/devices/*`, `/mcp/*`, `/admin/config/*` and `/admin/import/*`, with or without the `/v1` prefix.
+Callers on this Mac need no key for the inference routes only: listing models (`/v1/models`, `/api/tags`), chat and completions (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, Ollama's `/api/chat`, `/api/generate`, `/api/show`), embeddings, image and video generation, transcription, `/health`, `/mcp/health`, `/admin/cache-stats` and `/admin/generation-settings`. Everything else (agents and their runs, `/attention`, workflows, tasks, memory, `/mcp/tools` and `/mcp/call`, `/admin/config/*`, `/admin/import/*`, `/admin/runtime-settings`, and any route added later) needs one of:
 
-- Without a valid access key (`Authorization: Bearer osk-v1…`) these return `401`. Inference and model routes (`/v1/chat/completions`, `/v1/models`, …) are unaffected.
-- A request carrying a browser `Origin` header is refused with `403` (`browser_origin_refused`), key or not, unless that origin is listed by name in **Allowed Origins (CORS)**; `*` does not count. A listed origin still needs a key.
-- An all-agents key gets the same local behavior as before. An agent-scoped key is confined exactly as it is for a remote caller.
-- Siri / Shortcuts and local harness tokens keep working. The `osaurus` command asks for approval instead (next section); scripts can still pass `--access-key KEY` or `OSAURUS_API_KEY`. Without either, `osaurus import` still queues the bundle, and it applies the next time Osaurus opens.
-- An Osaurus bundle can switch this (and add to Allowed Origins) during `osaurus import`, through its `settings` object. Turning it off or adding an origin needs `--yes`.
+- an access key (`Authorization: Bearer osk-v1…`);
+- the `osaurus` command's approval (next section);
+- Osaurus's own token, which only Siri / Shortcuts inside the app hold.
+
+Without one these return `401`. There is no switch to turn this off.
+
+- A request carrying a browser `Origin` header is refused on those routes with `403` (`browser_origin_refused`), key or not, unless that origin is listed by name in **Allowed Origins (CORS)**; `*` does not count. A listed origin still needs a key. The inference routes keep answering any local page.
+- An all-agents key reaches everything. An agent-scoped key is confined exactly as it is for a remote caller.
+- Local harness tokens keep reaching the inference and MCP routes. Scripts can pass `--access-key KEY` or `OSAURUS_API_KEY` to the `osaurus` command. Without either, `osaurus import` still queues the bundle, and it applies the next time Osaurus opens.
+- The old 6-digit iPhone pairing (`/pair/hello`, `/pair/code`, `/pair/confirm`, `/pair/unpair`) answers `410 update_required`; the iPhone app connects through Sync instead.
 
 ## Approving the osaurus command
 
-With **Require Access Key for Local Admin Routes** or **Expose to Network** on, the `osaurus` command (`list`, `run`, `config`, `mcp`, `workflow`, `agent`, …) does not need an access key. The first time a command run from Terminal is refused, Osaurus shows **Allow the osaurus command-line tool?** on this Mac. **Allow** gives the command a token it keeps in `~/.osaurus/cli/access-token` (readable only by you); later commands send it as `X-Osaurus-CLI-Token` and work without a prompt.
+The `osaurus` command (`list`, `run`, `config`, `mcp`, `workflow`, `agent`, …) does not need an access key. The first time a command run from Terminal is refused, Osaurus shows **Allow the osaurus command-line tool?** on this Mac. **Allow** gives the command a token it keeps in `~/.osaurus/cli/access-token` (readable only by you); later commands send it as `X-Osaurus-CLI-Token` and work without a prompt.
 
 - The token works only from this Mac over loopback, never from the network, a relay, or a browser page. Osaurus stores only its hash.
 - **Don't Allow**, closing the prompt, or two minutes without an answer refuse the command. After **Don't Allow**, new requests are refused for 30 seconds.
 - A command with no terminal (an MCP host, a script) never raises the prompt; it fails with a hint to run any `osaurus` command in Terminal once.
-- Starting a workflow and answering an agent run's tool approvals need the approval even with both switches off, so `osaurus workflow run`, `osaurus agent run` and `osaurus mcp install` ask once in that case too.
 - Settings → Server → Overview → **Command-Line Tool Access** shows whether the command is approved and has **Revoke**.
 - The prompt is `POST /cli/access` (body `{"command": "list"}`); it answers `200` with `token`, `403 cli_access_denied`, `408 cli_access_timeout`, `409` while another prompt is open, or `429` during the cooldown.
 
@@ -71,7 +75,7 @@ Port, network exposure, Sampling Defaults (temperature / top-p / top-k / max tok
 
 ## MCP surface
 
-`GET /mcp/tools` and `POST /mcp/call` expose Osaurus tools over HTTP; `osaurus mcp` runs Osaurus as a stdio MCP server for other AI apps, and `osaurus mcp --workflows` adds your workflows as tools. `osaurus mcp install --client cursor|claude-code|claude-desktop|codex` registers it with an app and approves the command (see the MCP topic). With **Require Access Key for Local Admin Routes** or **Expose to Network** on, approve the command once (run `osaurus mcp install` or `osaurus list` in Terminal and click **Allow** in Osaurus); a host can also pass `--access-key KEY` or `OSAURUS_MCP_ACCESS_KEY`.
+`GET /mcp/tools` and `POST /mcp/call` expose Osaurus tools over HTTP; `osaurus mcp` runs Osaurus as a stdio MCP server for other AI apps, and `osaurus mcp --workflows` adds your workflows as tools. `osaurus mcp install --client cursor|claude-code|claude-desktop|codex` registers it with an app and approves the command (see the MCP topic). Approve the command once (run `osaurus mcp install` or `osaurus agent list` in Terminal and click **Allow** in Osaurus); a host can also pass `--access-key KEY` or `OSAURUS_MCP_ACCESS_KEY`.
 
 ## Configuration endpoints (loopback only)
 
@@ -81,4 +85,4 @@ The declarative configuration surface (see the Declarative Configuration topic) 
 - `POST /admin/config/plan` — body `{"yaml": "<document>"}` (or `{"template": "<name>"}`), optional `"prune": true`; returns the diff without changing anything.
 - `POST /admin/config/apply` — same body; high-risk changes return `409` with the risk list until re-sent with `"confirm_high_risk": true`.
 
-Unlike other admin routes, these are strictly restricted to local (loopback) callers — an access key never admits a remote caller, even with network exposure on. With **Require Access Key for Local Admin Routes** on, local callers also need a key. The `osaurus config` CLI wraps these endpoints; it uses its approval from Osaurus (see below), or `--access-key KEY` / `OSAURUS_API_KEY` when given.
+Unlike other admin routes, these are strictly restricted to local (loopback) callers — an access key never admits a remote caller, even with network exposure on. Local callers also need a key or the command's approval. The `osaurus config` CLI wraps these endpoints; it uses its approval from Osaurus (see below), or `--access-key KEY` / `OSAURUS_API_KEY` when given.

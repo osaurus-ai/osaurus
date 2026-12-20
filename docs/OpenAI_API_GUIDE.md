@@ -251,11 +251,13 @@ Notes and limitations:
 
 When you want Osaurus to execute tools on your behalf (manage the iteration budget, stream tool-execution hints, and only return when the model is done), use the agent run endpoint. This is the path the in-app chat UI uses.
 
+- It needs an access key (`Authorization: Bearer osk-v1…`) even from this Mac, like every route beyond inference; without one it answers `401`. The approved `osaurus` command and Osaurus's own Shortcuts actions stand in for a key.
+
 - Each pending `tool_call` is executed against the registered `ToolRegistry` (sandbox, folder, MCP, plugin tools — everything the agent has access to).
 - Independent tool calls within a single model turn run **in parallel**.
 - The loop runs up to 30 iterations by default (Chat → Advanced → **Max Tool Attempts**, clamped to 120); if the budget is exhausted while still requesting tools, a notice is appended to the stream so the client sees a clear reason rather than a silent stop.
 - Honors client-supplied `tools` (merged with the agent's always-loaded set) and `tool_choice` (defaults to `"auto"` when tools are present).
-- Tools whose policy is **Ask** are declined (with a `rejected` envelope the model can explain) because no one can click an approval card for an HTTP caller. Two exceptions answer the card instead: your iPhone, and the approved `osaurus` command on this Mac when it sends `X-Osaurus-CLI-Approval-Session: <id>` (8–64 letters, digits, `-` or `_`). Such a run's cards still show in the app, and are also returned by `GET /approvals?session=<id>` and answered with `POST /approvals/{id}` (body `{"decision": "allow_once" | "allow_for_run" | "always_allow" | "deny", "session": "<id>"}`). Both need the command's `X-Osaurus-CLI-Token`; without it they answer `403 cli_only`. `osaurus agent run` uses this.
+- Tools whose policy is **Ask** are declined (with a `rejected` envelope the model can explain) because no one can click an approval card for an HTTP caller. Two exceptions answer the card instead: your iPhone, and the approved `osaurus` command on this Mac when it sends `X-Osaurus-CLI-Approval-Session: <id>` (8–64 letters, digits, `-` or `_`). Such a run's cards still show in the app, and are also returned by `GET /approvals?session=<id>` and answered with `POST /approvals/{id}` (body `{"decision": "allow_once" | "allow_for_run" | "always_allow" | "deny", "session": "<id>"}`). Both need the command's `X-Osaurus-CLI-Token`; without any credential they answer `401`, and with a key instead of the token `403 cli_only`. `osaurus agent run` uses this.
 - **Authenticated remote callers** (Osaurus [Secure Channel](SECURE_CHANNEL.md), agent-scoped) that drive an agent whose owner granted a **host workspace folder** also get host file tools (`file_read` / `file_write` / `file_edit`) confined to that folder. `shell_run` / `git_commit` / `file_undo` stay denied (see the deny list below), and loopback callers never mount it.
 
 ### Aggregating Osaurus tools through MCP
@@ -283,7 +285,7 @@ Owner-only routes (this Mac, or the owner over the Secure Channel):
 
 #### External surface deny list
 
-Folder write and shell tools are **denied to external surfaces by default** — neither `/mcp/call` nor the `/agents/{id}/run` loop will execute `file_write`, `file_edit`, `file_undo`, `shell_run`, or `git_commit`, even while a working folder is open in the app and those tools are registered process-wide. `/mcp/call` returns `403` with `{"error": "tool_not_exposable"}`, the agent loop hands the model a structured `rejected` envelope, and the denied names are hidden from `GET /mcp/tools` listings. Rationale: loopback connections skip Bearer auth, so an external caller could otherwise rewrite the user's files or run arbitrary shell commands through the open folder session. Write access from outside the app otherwise goes through the sandbox (`sandbox_*` tools on sandboxed agents), which is isolated by construction.
+Folder write and shell tools are **denied to external surfaces by default** — neither `/mcp/call` nor the `/agents/{id}/run` loop will execute `file_write`, `file_edit`, `file_undo`, `shell_run`, or `git_commit`, even while a working folder is open in the app and those tools are registered process-wide. `/mcp/call` returns `403` with `{"error": "tool_not_exposable"}`, the agent loop hands the model a structured `rejected` envelope, and the denied names are hidden from `GET /mcp/tools` listings. Rationale: these routes are reachable by any credentialed caller (an access key, the approved `osaurus` CLI, a harness token), so an external caller could otherwise rewrite the user's files or run arbitrary shell commands through the open folder session. Write access from outside the app otherwise goes through the sandbox (`sandbox_*` tools on sandboxed agents), which is isolated by construction.
 
 The same deny list covers the knowledge/skill mutation tools (`write_knowledge`, `edit_knowledge`, `delete_knowledge`, `update_skill`), every `agent_channel_*` tool, and every built-in Apple app tool (`calendar_*`, `reminders_*`, `contacts_*`, `notes_*`, `mail_*`, `messages_*`, `location_*`, `maps_*`, `music_*`, `shortcuts_*`). The Apple tools are per-agent, approval-gated, and backed by the user's TCC grants, none of which an external caller can be shown; drive them through an agent in the app instead. See [APPLE_APPS.md](APPLE_APPS.md).
 
@@ -392,8 +394,9 @@ from openai import OpenAI
 # Point to your local Osaurus server
 client = OpenAI(
     base_url="http://127.0.0.1:1337/v1",  # Use /v1 for OpenAI client compatibility
-    # Local-only loopback accepts a placeholder. Use a real Settings access key
-    # when network exposure or relay access is enabled.
+    # Loopback inference accepts a placeholder. Use a real Settings access key
+    # when network exposure or relay access is enabled, or for routes beyond
+    # inference (agents, /mcp/*, /admin/config/*).
     api_key="osaurus-local"
 )
 
@@ -704,7 +707,7 @@ Response:
 
 ### Memory Context — `POST /memory/context`
 
-Returns the memory block a composed agent turn would inject for a message, without running inference. Use it to debug recall or to score retrieval in a benchmark. Owner-only: callable over loopback from this Mac or with the master key.
+Returns the memory block a composed agent turn would inject for a message, without running inference. Use it to debug recall or to score retrieval in a benchmark. Owner-only: needs the master key (or the approved `osaurus` CLI token) even from this Mac.
 
 ```bash
 curl http://127.0.0.1:1337/memory/context \

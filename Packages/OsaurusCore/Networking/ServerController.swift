@@ -252,16 +252,6 @@ final class ServerController: ObservableObject {
                     + "idleResidency=\(idleResidency)"
             )
 
-            // Only for an iPhone still paired with a 6-digit code: it finds this Mac this way until it joins Sync.
-            if !configuration.exposeToNetwork {
-                MobileConnectLog.write("server: not exposed to the network, nothing advertised")
-                MobileConnectAdvertiser.shared.stopAdvertising()
-            } else if !MobilePairingService.isLegacyPhonePaired() {
-                MobileConnectLog.write("server: no iPhone on the 6-digit pairing, nothing advertised")
-                MobileConnectAdvertiser.shared.stopAdvertising()
-            } else {
-                MobileConnectAdvertiser.shared.startAdvertising(port: configuration.port)
-            }
             RelayTunnelManager.shared.reconnectIfNeeded(port: configuration.port)
         } catch {
             handleServerError(error)
@@ -287,7 +277,6 @@ final class ServerController: ObservableObject {
         print("[Osaurus] Stopping NIO server...")
 
         RelayTunnelManager.shared.disconnectAll()
-        MobileConnectAdvertiser.shared.stopAdvertising()
         isRunning = false
 
         // Stop the actor-backed server if present. The event-loop group is
@@ -311,10 +300,6 @@ final class ServerController: ObservableObject {
 
         print("[Osaurus] Ensuring NIO server shutdown before app termination")
         RelayTunnelManager.shared.disconnectAll()
-        // Stop mDNS on the quit path too — `stopServer` does this, but
-        // `ensureShutdown` is the only teardown the AppDelegate calls, so
-        // without this an advertised service could linger past quit.
-        MobileConnectAdvertiser.shared.stopAdvertising()
         isRunning = false
         serverHealth = .stopping
 

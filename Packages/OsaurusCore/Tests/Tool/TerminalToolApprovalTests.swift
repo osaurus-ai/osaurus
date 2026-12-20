@@ -70,10 +70,8 @@ extension ToolPermissionPromptQueueTests {
             let card = try #require(ToolPermissionPromptService.terminalPrompts(session: session).first)
             #expect(card.toolName == tool.name)
             #expect(ToolPermissionPromptService.terminalPrompts(session: "cli-someone-else").isEmpty)
-            #expect(ToolPermissionPromptService.remotePrompts.isEmpty, "the phone does not see a terminal's card")
 
             #expect(!ToolPermissionPromptService.resolveFromTerminal(id: card.id, session: "cli-other-1", outcome: .allowOnce))
-            #expect(!ToolPermissionPromptService.resolveRemotely(id: card.id, outcome: .allowOnce))
             #expect(ToolPermissionPromptService.resolveFromTerminal(id: card.id, session: session, outcome: .allowOnce))
             _ = try await task.value
             #expect(tool.executions == 1)

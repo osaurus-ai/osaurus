@@ -245,6 +245,7 @@ struct SecureChannelE2ETests {
         )
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.presentOsaurusAppToken()
         request.httpBody = Data("not-json".utf8)
 
         let (_, resp) = try await URLSession.shared.data(for: request)
@@ -272,21 +273,20 @@ struct SecureChannelE2ETests {
         return request
     }
 
-    /// A leaked pairing key must not change an agent, its tools, an approval
-    /// or a chat over plaintext: each owner write is 426'd before it runs.
+    /// A leaked pairing key must not run an agent, answer an approval, stop
+    /// a run or touch a task over plaintext: each owner write is 426'd
+    /// before it runs.
     @Test func plaintextOwnerWrites_relayOrigin_return426() async throws {
         let server = try await startSecureTestServer(trustLoopback: true)
         defer { Task { await server.shutdown() } }
         let id = UUID().uuidString
         let writes: [(String, String, String?)] = [
-            ("POST", "/agents", #"{"name":"x"}"#),
-            ("PATCH", "/agents/\(id)", #"{"autonomous_exec_enabled":true}"#),
-            ("DELETE", "/agents/\(id)", nil),
-            ("POST", "/agents/\(id)/tools/preset", #"{"preset":"all"}"#),
-            ("POST", "/agents/\(id)/warm", #"{"model":"x"}"#),
-            ("PATCH", "/agents/\(id)/tools/shell", #"{"enabled":true}"#),
-            ("PATCH", "/sessions/\(id)", #"{"title":"x"}"#),
-            ("DELETE", "/sessions/\(id)", nil),
+            ("POST", "/agents/\(id)/run", #"{"messages":[]}"#),
+            ("POST", "/agents/\(id)/dispatch", #"{"prompt":"x"}"#),
+            ("POST", "/approvals/\(id)", #"{"decision":"allow_once"}"#),
+            ("POST", "/runs/\(id)/stop", nil),
+            ("DELETE", "/tasks/\(id)", nil),
+            ("POST", "/memory/ingest", #"{"turns":[]}"#),
         ]
         for (method, path, body) in writes {
             let request = plaintextOwnerRequest(server: server, method: method, path: path, body: body)
@@ -296,15 +296,15 @@ struct SecureChannelE2ETests {
         }
     }
 
-    /// Owner reads are as private as the writes: chat history, live runs,
-    /// review queues and secret prompts are 426'd over plaintext too.
+    /// Owner reads are as private as the writes: agents, live runs, tasks,
+    /// approvals, memory and credits are 426'd over plaintext too.
     @Test func plaintextOwnerReads_relayOrigin_return426() async throws {
         let server = try await startSecureTestServer(trustLoopback: true)
         defer { Task { await server.shutdown() } }
         let id = UUID().uuidString
         let reads = [
-            "/sessions", "/sessions/\(id)", "/runs/\(id)/events", "/privacy/reviews", "/secrets/prompts",
-            "/approvals", "/config/approvals", "/agents/\(id)", "/models/picker", "/sessions/\(id)/context?agent_id=\(id)",
+            "/agents/\(id)", "/runs/\(id)/events", "/tasks/\(id)", "/approvals", "/memory/context",
+            "/credits/balance",
         ]
         for path in reads {
             let request = plaintextOwnerRequest(server: server, method: "GET", path: path)
@@ -333,7 +333,8 @@ struct SecureChannelE2ETests {
     }
 
     @Test func ownerChannelRoutes_matchWholeSegments() {
-        #expect(HTTPHandler.isOwnerChannelRoute("/sessions"))
+        #expect(!HTTPHandler.isOwnerChannelRoute("/sessions"))
+        #expect(HTTPHandler.isOwnerChannelRoute("/approvals"))
         #expect(HTTPHandler.isOwnerChannelRoute("/agents/abc/run"))
         #expect(!HTTPHandler.isOwnerChannelRoute("/agentsx"))
         #expect(!HTTPHandler.isOwnerChannelRoute("/models"))
@@ -781,8 +782,8 @@ struct SecureChannelE2ETests {
     /// `osaurus_privacy` is honoured only for the owner's paired phone: a
     /// master-scoped key validated inside the Secure Channel. A local process
     /// can open its own session (the handshake does not authenticate the
-    /// client) and reaches us over loopback, which skips the Bearer check;
-    /// that must not let it turn the Privacy Filter off for its runs.
+    /// client) and reaches us over loopback; without a credential it is
+    /// refused, and the app's own token does not turn the Privacy Filter off.
     @Test func secureRun_loopbackOwnSession_ignoresPrivacyOff() async throws {
         let recorder = CallPrivacyRecorder()
         let server = try await startSecureTestServer(
@@ -798,11 +799,20 @@ struct SecureChannelE2ETests {
         let session = try establishSession()
 
         // No Bearer and no relay-origin header: a plain local caller.
-        let (data, status) = try await sendPrivacyOffRun(
+        _ = try await sendPrivacyOffRun(
             server: server,
             session: session,
             authorization: nil,
             relayOrigin: false
+        )
+        #expect(recorder.sawPrivacy.isEmpty, "a caller with no credential must not reach the run")
+
+        let (data, status) = try await sendPrivacyOffRun(
+            server: server,
+            session: session,
+            authorization: nil,
+            relayOrigin: false,
+            appToken: true
         )
         #expect(status == 200, "\(String(decoding: data, as: UTF8.self))")
         #expect(!recorder.sawPrivacy.isEmpty)
@@ -841,7 +851,8 @@ struct SecureChannelE2ETests {
         server: SecureTestServer,
         session: SecureChannelSession,
         authorization: String?,
-        relayOrigin: Bool
+        relayOrigin: Bool,
+        appToken: Bool = false
     ) async throws -> (Data, Int?) {
         let chatBody = Data(
             #"{"model":"fake","stream":true,"osaurus_privacy":"off","messages":[{"role":"user","content":"hi"}]}"#
@@ -853,7 +864,9 @@ struct SecureChannelE2ETests {
             authorization: authorization,
             accept: "text/event-stream",
             contentType: "application/json",
-            headers: ["X-Persist": "false"],
+            headers: ["X-Persist": "false"].merging(
+                appToken ? [LocalAPIKeyPolicy.appTokenHeaderName: LocalAPIKeyPolicy.appSessionToken] : [:]
+            ) { $1 },
             body: chatBody.base64urlEncoded
         )
         let (call, _) = try session.sealCall(innerRequest: JSONEncoder().encode(inner))

@@ -16,9 +16,8 @@
 //  updates and removals never touch anything else.
 //
 //  Settings are shared, so they follow their own rules: `update` leaves a
-//  setting the user changed since the bundle set it, two bundles may not
-//  ask for opposite values, and removing a bundle leaves its settings as
-//  they are.
+//  setting the user changed since the bundle set it, and removing a bundle
+//  leaves its settings as they are.
 //
 
 import Foundation
@@ -440,23 +439,12 @@ public final class PendingImportProcessor {
 
     /// Ownership rules for a shared setting. `install` always sets it;
     /// `update` leaves it once the user has changed what the bundle set.
-    /// A bundle may not ask for the opposite of what another bundle set.
     private func decideSetting(
         _ op: ImportOperation, setting: BundleSetting, wanted: BundleSettingValue, bundle: OsaurusBundle,
         bundleVersion: String?, receipts: [ImportReceipt]
     ) -> Decision {
         let current = settings.value(of: setting)
         let own = receipts.first { $0.bundleId == bundle.id && $0.matches(kind: .setting, name: setting.key) }
-        if setting.kind == .toggle,
-            let other = receipts.first(where: {
-                $0.bundleId != bundle.id && $0.matches(kind: .setting, name: setting.key)
-                    && $0.settingValue != nil && $0.settingValue != wanted
-            }), let theirs = other.settingValue
-        {
-            return .conflict(
-                "\(other.bundleId) turned it \(theirs). Change it in \(setting.location), or remove that "
-                    + "bundle's setting first.")
-        }
         guard let own else { return setting.isSatisfied(wanted, by: current) ? .unchanged : .create }
         if let installed = own.bundleVersion.flatMap(SemanticVersion.parse),
             let incoming = bundleVersion.flatMap(SemanticVersion.parse),
@@ -559,6 +547,9 @@ public final class PendingImportProcessor {
                 receipt.settingValue = value
                 receipt.updatedAt = Date()
                 upsert(receipt, into: &receipts)
+                if setting.kind == .alwaysOn {
+                    return result(.unchanged, "\(setting.title) is always on in this version of Osaurus.")
+                }
                 return result(.unchanged, "\(setting.title) is already \(settings.value(of: setting)).")
             }
             // Keep every item of a bundle on one version, so a later older
@@ -711,26 +702,13 @@ public final class PendingImportProcessor {
             let stored = setting.applying(value, to: settings.value(of: setting))
             settings.set(stored, for: setting)
             var notes = ["Set \(setting.title) to \(stored)."]
-            var needsUser = false
-            switch (setting.id, value) {
-            case (.requireLocalAccessKey, .bool(true)):
-                notes.append(
-                    "Apps and scripts on this Mac now need an access key for /sessions, /agents, /attention, "
-                        + "/conversations/*, /devices/*, /mcp/*, "
-                        + "/admin/config/* and /admin/import/*.")
-                if !settings.hasAccessKeys() {
-                    needsUser = true
-                    notes.append("No access key exists yet. Create one in Server → Overview.")
-                }
-            case (.allowedOrigins, _):
+            if setting.id == .allowedOrigins {
                 notes.append("The server restarts to use the new list.")
-            default:
-                break
             }
             receipt.settingValue = value
-            receipt.needsUserAction = needsUser ? true : nil
+            receipt.needsUserAction = nil
             upsert(receipt, into: &receipts)
-            return result(needsUser ? .needsUserAction : .done, notes.joined(separator: " "))
+            return result(.done, notes.joined(separator: " "))
         }
     }
 

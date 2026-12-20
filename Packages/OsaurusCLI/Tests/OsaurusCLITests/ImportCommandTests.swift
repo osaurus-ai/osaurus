@@ -178,13 +178,20 @@ final class ImportCommandTests: XCTestCase {
 
     func testOnlySettingsThatLoosenSecurityNeedYes() async throws {
         try writeBundle(settings: [
-            "require_local_access_key": false, "allowed_origins": ["https://app.example.com"],
+            "require_local_access_key": true, "allowed_origins": ["https://app.example.com"],
         ])
         let loosen = try ImportCommand.parse(["install", "--from", bundleURL.path, "settings"])
         let refused = await ImportCommand.run(loosen, environment: environment())
         XCTAssertEqual(refused.state, "refused")
-        XCTAssertTrue(refused.risks.contains { $0.contains("Turns off") }, "\(refused.risks)")
+        XCTAssertEqual(refused.risks.count, 1, "\(refused.risks)")
         XCTAssertTrue(refused.risks.contains { $0.contains("https://app.example.com") }, "\(refused.risks)")
+        XCTAssertTrue(ImportQueue.pending().isEmpty)
+
+        try writeBundle(settings: ["require_local_access_key": false])
+        let off = try ImportCommand.parse(["install", "--from", bundleURL.path, "settings", "--yes"])
+        let invalid = await ImportCommand.run(off, environment: environment())
+        XCTAssertNotEqual(invalid.state, "queued")
+        XCTAssertTrue(invalid.issues.contains { $0.contains("cannot be turned off") }, "\(invalid.issues)")
         XCTAssertTrue(ImportQueue.pending().isEmpty)
 
         try writeBundle(settings: ["require_local_access_key": true])

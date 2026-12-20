@@ -157,25 +157,22 @@ The `settings` object changes Osaurus settings while the bundle installs. Only t
 
 | Key | Value | The control in Osaurus | What installing does |
 | --- | --- | --- | --- |
-| `require_local_access_key` | `true` or `false` | Server → Settings → Authentication → **Require Access Key for Local Admin Routes** | Turns it on or off. On, apps and scripts on this Mac need an access key for `/sessions`, `/agents`, `/attention`, `/conversations/*`, `/devices/*`, `/mcp/*`, `/admin/config/*` and `/admin/import/*`, and browser pages are refused there unless their origin is in Allowed Origins. |
 | `allowed_origins` | list of origins, like `["https://app.acme.example"]` | Server → Settings → Connection → **Allowed Origins (CORS)** | Adds your origins to the user's list. It never removes one. Osaurus restarts its server to use the new list. |
+| `require_local_access_key` | `true` | None: always on | Nothing. Apps and scripts on this Mac always need an access key (or the `osaurus` command's approval) for anything beyond inference, and browser pages are refused there unless their origin is in Allowed Origins. Older bundles that say `true` still install; `false` fails `validate`. |
 
 ```json
 "settings": {
-  "require_local_access_key": true,
   "allowed_origins": ["https://app.acme.example"]
 }
 ```
 
 - **Origins** are written the way browsers send them: lowercase `https://host` or `http://host:port`, with no path, no trailing slash and no `*`.
-- **High risk.** Settings that loosen security need `--yes` and are listed under `risks`: `require_local_access_key: false`, and every origin in `allowed_origins`. Turning the access key on is not high risk, but it changes what apps on the user's Mac can reach. Ship it only when your setup needs it.
-- **No access key yet.** Bundles can't create access keys. If `require_local_access_key: true` applies when the user has no key, the item reports `needs_user_action` (exit code `3`): local apps lose access to those routes until the user creates a key in Server → Overview.
+- **High risk.** Every origin in `allowed_origins` loosens security, so it needs `--yes` and is listed under `risks`.
 - **Shared values.** Settings belong to the user, not to your bundle. Osaurus records what you asked for so later updates respect the user:
   - `install` always sets the value.
   - `update` leaves a setting the user changed since your bundle set it (`skipped`, "Changed in … since … set it").
-  - If another bundle turned `require_local_access_key` the other way, the item fails with a conflict.
   - `remove` leaves settings as they are.
-- **Live imports with the key on.** Once Require Access Key for Local Admin Routes is on, `osaurus import` needs `--access-key KEY` (or `OSAURUS_API_KEY`) to apply an import while Osaurus is running. Without one, the import is queued (exit code `0`, with a warning) and applies the next time Osaurus opens.
+- **Live imports.** To apply an import while Osaurus is running, `osaurus import` uses the command's approval (Osaurus asks once, from Terminal) or `--access-key KEY` (or `OSAURUS_API_KEY`). Without either, the import is queued (exit code `0`, with a warning) and applies the next time Osaurus opens.
 
 ### Onboarding
 
@@ -642,7 +639,7 @@ cat ~/.osaurus/import/results/<request-id>.json   # per-item result of an applie
 | `no Keychain item keychain:…` at install | The item doesn't exist for this user, or has a different service or account | Check with `security find-generic-password -s SERVICE -a ACCOUNT` (without `-w`, so it doesn't prompt). |
 | "A skill/agent named … already exists and was not installed by …" | The user, or another bundle, already has an item with that name | Rename your item, or ask the user to remove theirs. |
 | `refused` with risks listed | High-risk items without `--yes` | Review the risks, then pass `--yes`. |
-| `queued` with "did not accept the access key for /admin/import" while Osaurus is running | Require Access Key for Local Admin Routes is on | Pass `--access-key KEY` or set `OSAURUS_API_KEY`, or let the import apply when Osaurus next opens. |
+| `queued` with "did not accept this command-line tool for /admin/import" while Osaurus is running | The command isn't approved and no key was given | Run any `osaurus` command in Terminal once and click **Allow**, pass `--access-key KEY` or set `OSAURUS_API_KEY`, or let the import apply when Osaurus next opens. |
 | An agent is missing a tool | The server didn't connect (network, missing secret, `npx` not installed), or the tool name is wrong | Check Settings → Tools & MCP. Compare names with `osaurus config export`. |
 | `validate` warns that agent and server entries were "only checked for shape" | Osaurus wasn't running | Open Osaurus and re-run `validate` for the full schema check. |
 | "This bundle needs Osaurus X or newer" | The installed app is older than `min_osaurus_version` | Update Osaurus first. |
@@ -657,7 +654,7 @@ cat ~/.osaurus/import/results/<request-id>.json   # per-item result of an applie
 - **Handle secrets as in [section 7](#7-secrets-step-by-step)**: standard input, not arguments; `-T` for Osaurus only; deleted on uninstall.
 - **Send no telemetry** from your installer about the user's Osaurus setup without their consent.
 - **Pin your stdio packages** (`@scope/server@1.2.3`, not `@latest`) so an update to a package can't change what runs on the user's Mac.
-- **Don't loosen the user's server settings** unless your setup can't work otherwise. List only the origins you operate in `allowed_origins`, and never ship `require_local_access_key: false`.
+- **Don't loosen the user's server settings** unless your setup can't work otherwise. List only the origins you operate in `allowed_origins`.
 
 ## 13. Reference
 
@@ -673,7 +670,7 @@ osaurus import remove   --bundle <id> [agent|skill|mcp|runtime|setting] [<name> 
 osaurus import list     [--bundle <id>] [--json]
 ```
 
-Every command also takes `--access-key KEY` (or `OSAURUS_API_KEY` in the environment), needed to apply live when Require Access Key for Local Admin Routes is on.
+Every command also takes `--access-key KEY` (or `OSAURUS_API_KEY` in the environment), for applying live without the command's approval.
 
 - With no names, every item in the bundle (or everything the bundle installed, for `remove`) is processed.
 - Naming an agent also installs the skills, servers and harness runtime it uses from the same bundle.
@@ -716,7 +713,7 @@ Every command also takes `--access-key KEY` (or `OSAURUS_API_KEY` in the environ
 | Field | Values |
 | --- | --- |
 | `state` | `validated`, `applied`, `partial` (some items failed or need the user), `queued`, `failed`, `refused` (root, or high-risk without `--yes`), `listed`, `nothing_to_do` |
-| `items[].kind` | `agent`, `skill`, `mcp`, `harness_runtime`, `setting` (named by its key, like `require_local_access_key`) |
+| `items[].kind` | `agent`, `skill`, `mcp`, `harness_runtime`, `setting` (named by its key, like `allowed_origins`) |
 | `items[].action` | `install`, `update`, `remove` |
 | `items[].status` | `done`, `unchanged`, `needs_user_action`, `failed`, `skipped`, `queued` (not applied yet), `valid` (from `validate`) |
 | `issues` | Why the command failed. Empty on success. |

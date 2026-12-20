@@ -263,10 +263,13 @@ response = client.chat.completions.create(
 
 Bulk-ingest conversation turns. Useful for seeding memory from existing chat logs, migrating from another system, or running benchmarks.
 
+It needs a master access key even from this Mac (or the approved `osaurus` command's token); without one it answers `401`.
+
 Unless `skip_extraction` is set, the request **distills synchronously and waits for the result**: it forces an on-demand cold load of the core model if it isn't already resident, runs the single distillation LLM call, and reports the outcome in the response body. (A cold load can take tens of seconds for a larger core model — allow a long client timeout; the server has no idle cutoff on this path.) This replaces the old fire-and-forget behavior that returned `{"status":"ok"}` even when distillation was silently skipped because the core model wasn't resident.
 
 ```bash
 curl http://127.0.0.1:1337/memory/ingest \
+  -H "Authorization: Bearer $OSAURUS_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "agent_id": "my-agent",
@@ -364,7 +367,7 @@ make evals-report EVALS_SUITE=Packages/OsaurusEvals/Suites/Memory MODEL=foundati
   EVALS_OUT=build/evals/memory.json
 ```
 
-**LongMemEval-S** (`scripts/benchmark/ingest_longmemeval.py`, `make bench-lme-setup`, `make bench-lme-dev`, `make bench-lme-full`). Each question gets a throwaway agent, with memory switched on (`POST /agents` creates agents with it off). Its ~50 haystack sessions are ingested with their original dates through `POST /memory/ingest`, the injected block is captured through `POST /memory/context`, and the question is asked through `POST /agents/{id}/run`. The question date goes in the agent's system prompt rather than the question, so retrieval sees only the question, as in the reference protocol; the injected block's "Current date" line still shows the real date. The dev lane is a stratified sample (`LME_PER_TYPE` per question type); the full lane is all 500. Grade with `judge_longmemeval.py`, pointed at any OpenAI-compatible judge (`JUDGE_BASE_URL`, `JUDGE_MODEL`); a local Osaurus model keeps the run on-device. Always run it against an isolated app (`scripts/live-proof/launch-keychain-free-osaurus.sh`) whose `memory.json` sets `episodeRetentionDays: 0`, because the sessions are dated 2023 and ingesting them into your real profile would pollute it.
+**LongMemEval-S** (`scripts/benchmark/ingest_longmemeval.py`, `make bench-lme-setup`, `make bench-lme-dev`, `make bench-lme-full`). Each question gets a throwaway agent with memory on, created through `POST /admin/config/apply` and deleted afterwards by a pruning apply whose plan must delete only that agent. Its ~50 haystack sessions are ingested with their original dates through `POST /memory/ingest`, the injected block is captured through `POST /memory/context`, and the question is asked through `POST /agents/{id}/run`. The question date goes in the agent's system prompt rather than the question, so retrieval sees only the question, as in the reference protocol; the injected block's "Current date" line still shows the real date. The dev lane is a stratified sample (`LME_PER_TYPE` per question type); the full lane is all 500. Grade with `judge_longmemeval.py`, pointed at any OpenAI-compatible judge (`JUDGE_BASE_URL`, `JUDGE_MODEL`); a local Osaurus model keeps the run on-device. Always run it against an isolated app (`scripts/live-proof/launch-keychain-free-osaurus.sh`) whose `memory.json` sets `episodeRetentionDays: 0`, because the sessions are dated 2023 and ingesting them into your real profile would pollute it. These routes need proof that you own the Mac: set `OSAURUS_API_KEY` to a master access key, or run `osaurus agent list` once (with the same `OSAURUS_TEST_ROOT`) and click Allow so the script can use the command-line tool's token.
 
 ### Results
 

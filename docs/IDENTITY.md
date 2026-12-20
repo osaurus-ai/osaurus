@@ -530,7 +530,7 @@ Access keys bridge the gap between the hardware-bound internal identity and the 
 
 ### LAN pairing (retired)
 
-Osaurus no longer advertises agents over Bonjour (`_osaurus._tcp`), and the LAN `GET /pair/challenge` + `POST /pair` flow is gone: both routes now return `404` (or `401` from the auth gate for a non-loopback caller). The user's own Macs reach each other's agents through Sync (`docs/SYNC.md`), other people through relay invites and Workspaces, and the iPhone through Sync as well (`SYNC_MOBILE_CONTRACT.md`). The 6-digit iPhone flow (`_osaurus-mobile._tcp`, `/pair/hello`, `/pair/code`, `/pair/confirm`) still runs for iPhone apps without Sync until an iPhone joins Sync; after that those routes answer `410`. Keys the old flow minted stay valid until they expire (90 days) or are revoked under access keys; the `.osaurus` providers it created on connectors stay as ordinary model providers.
+Osaurus no longer advertises agents over Bonjour (`_osaurus._tcp`), and the LAN `GET /pair/challenge` + `POST /pair` flow is gone: both routes now return `404` (or `401` from the auth gate for a non-loopback caller). The user's own Macs reach each other's agents through Sync (`docs/SYNC.md`), other people through relay invites and Workspaces, and the iPhone through Sync as well (`SYNC_MOBILE_CONTRACT.md`). The 6-digit iPhone flow is retired too: `_osaurus-mobile._tcp` isn't advertised, and `/pair/hello`, `/pair/code`, `/pair/confirm` and `/pair/unpair` always answer `410 update_required`. Keys the old flow minted stay valid until they expire (90 days) or are revoked under access keys; the `.osaurus` providers it created on connectors stay as ordinary model providers.
 
 Pairings approved before the agent-scoping fix are master-scoped, never-expiring keys. The Settings → Server pane labels them as **Legacy** and explains: *"Pre-upgrade pairing — grants access to all agents and never expires."* Users can revoke and re-pair to scope them tighter.
 
@@ -613,8 +613,9 @@ First-party websites (store.osaurus.ai and other allowlisted origins) can sign a
 | Canonical encoding | Access key payloads use sorted-key JSON for deterministic signature verification |
 | Memory safety | Master key bytes and seed bytes are zeroed after use via `Data.zeroOut()` extension (calls `memset` over the underlying buffer) |
 | Invites scoped to one agent | `/pair-invite` mints agent-scoped keys, 90-day default expiry |
-| Minted keys sealed in transit | `/pair-invite` and `/pair/code` HPKE-seal the fresh `osk-v1` key (X25519 + HKDF-SHA256 + ChaCha20-Poly1305) to the connector's ephemeral public key, with agent address + nonce bound into the HPKE `info` |
-| Pairing endpoints rate-limited | `PairingRateLimiter.shared` caps `/pair/code`, `/pair/confirm` and `/pair-invite` per source IP, with a cooldown after a wrong code or denial; `/secure/session` has its own instance |
+| Minted keys sealed in transit | `/pair-invite` HPKE-seals the fresh `osk-v1` key (X25519 + HKDF-SHA256 + ChaCha20-Poly1305) to the connector's ephemeral public key, with agent address + nonce bound into the HPKE `info` |
+| Pairing endpoints rate-limited | `PairingRateLimiter.shared` caps `/pair-invite` per source IP, with a cooldown after a denial; `/secure/session` has its own instance |
+| Local callers prove ownership | Without an access key, the approved `osaurus` CLI token or the in-process app token, a caller on `127.0.0.1` reaches only the inference routes (`LocalAPIKeyPolicy.isOpenLocalRoute`); browser origins not listed by name are refused on every other route |
 | Relayed traffic never loopback-trusted | `RelayTunnelManager` marks proxied requests with an internal header; the auth gate, CORS rules, and remote blocks treat them as remote even though they arrive over `127.0.0.1` |
 | Agent traffic end-to-end encrypted | Secure Channel v1: signed-ephemeral X25519 handshake (forward secrecy), ChaCha20-Poly1305 framing, Bearer + body inside the ciphertext; relay carries only ciphertext |
 | Peer identity verified per session | The server signs the handshake transcript with its agent key; the client requires the recovered address to match the address pinned at pairing — MITM servers cannot complete a handshake |
@@ -623,7 +624,7 @@ First-party websites (store.osaurus.ai and other allowlisted origins) can sign a
 | No plaintext downgrade for agent routes | Non-loopback `/agents/{id}/run` and `/dispatch` requests outside the channel get `426 Upgrade Required` (`secure_channel_required`) |
 | Cross-agent key use rejected | Agent-scoped keys hitting another agent's `/agents/{id}/...` routes get `403 agent_scope_denied` (audience checked against `AgentIdentityRegistry`) |
 | Revocations apply immediately | `APIKeyValidatorEpoch` invalidates the cached validator on key/revocation/whitelist/agent changes; no server restart needed |
-| Issued credentials never logged | `/pair/code` and `/pair-invite` log redacted bodies; `InsightsService.redactCredentials` scrubs `osk-v1` values and `Bearer` headers everywhere as a backstop |
+| Issued credentials never logged | `/pair-invite` logs redacted bodies; `InsightsService.redactCredentials` scrubs `osk-v1` values and `Bearer` headers everywhere as a backstop |
 | Pre-auth body-size limits | Pairing routes capped at 64 KiB, other public routes at 32 MiB; rejected with `413` before the auth gate |
 | Drift between master and derivatives is surfaced | `IdentityHealthCheck.diagnose(...)` runs once per Identity view load; mismatched agents and stale osk-v1 keys are rendered in an `IdentityDriftBanner` with explicit Recover / Repair / Reset actions instead of failing silently at request time |
 

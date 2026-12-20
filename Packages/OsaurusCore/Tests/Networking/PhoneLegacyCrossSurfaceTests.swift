@@ -2,11 +2,9 @@
 //  PhoneLegacyCrossSurfaceTests.swift
 //  OsaurusCoreTests
 //
-//  For one release a run from the 6-digit-paired iPhone parks its cards
-//  where both that iPhone (over HTTP) and the owner's other devices (Sync's
-//  attention feed, the Mac) can answer them. Every card is one
-//  `AttentionCenter` item, so the first answer wins on every surface and a
-//  later one finds nothing pending.
+//  A run from the 6-digit-paired iPhone parks its cards in `AttentionCenter`,
+//  where the owner's other devices (Sync's attention feed, the Mac) answer
+//  them. That iPhone has no route to answer them itself any more.
 //
 
 import Foundation
@@ -59,56 +57,18 @@ struct PhoneLegacyCrossSurfaceTests {
         return (task, queue.pending.first { $0.toolCallId == toolCallId }?.id)
     }
 
-    @Test func computerUseAnsweredOverHTTPSettlesTheSyncItem() async throws {
-        let queue = ComputerUsePromptQueue.shared
-        let (task, parked) = await parkComputerUse("cu-http-\(UUID().uuidString)")
-        let id = try #require(parked)
-        #expect(String(decoding: queue.pairedPhoneListJSON(), as: UTF8.self).contains(id.uuidString))
-
-        #expect(queue.resolveFromPairedPhone(id: id, decision: "approve") == .answered)
-        #expect(await task.value)
-        #expect(surface(of: id) == .phone)
-
-        syncAnswer(id, action: "deny")
-        #expect(queue.resolveFromPairedPhone(id: id, decision: "deny") == .notPending)
-    }
-
-    @Test func computerUseAnsweredOverSyncLeavesNothingForHTTP() async throws {
+    @Test func computerUseAnsweredOverSyncSettlesTheCard() async throws {
         let queue = ComputerUsePromptQueue.shared
         let (task, parked) = await parkComputerUse("cu-sync-\(UUID().uuidString)")
         let id = try #require(parked)
 
         syncAnswer(id, action: "deny")
         #expect(await task.value == false)
-        #expect(queue.resolveFromPairedPhone(id: id, decision: "approve") == .notPending)
-        #expect(!String(decoding: queue.pairedPhoneListJSON(), as: UTF8.self).contains(id.uuidString))
-    }
-
-    @Test func aTypoIsRefusedAndTheCardStaysUp() async throws {
-        let queue = ComputerUsePromptQueue.shared
-        let (task, parked) = await parkComputerUse("cu-typo-\(UUID().uuidString)")
-        let id = try #require(parked)
-
-        #expect(queue.resolveFromPairedPhone(id: id, decision: "allow") == .invalidDecision)
-        #expect(AttentionCenter.shared.item(id: id)?.isPending == true)
-        #expect(queue.resolveFromPairedPhone(id: id, decision: "deny") == .answered)
-        #expect(await task.value == false)
-    }
-
-    @Test func secretSentOverHTTPSettlesTheItem() async throws {
-        let queue = RemoteSecretPromptQueue.shared
-        let key = "KEY_\(UUID().uuidString.prefix(6))"
-        let task = Task { @MainActor in await queue.request(key: key, description: "d", instructions: "i") }
-        await waitUntil { queue.pending.contains { $0.key == key } }
-        let id = try #require(queue.pending.first { $0.key == key }?.id)
-
-        #expect(queue.resolve(id: id, value: "s3cret"))
-        #expect(await task.value == "s3cret")
         #expect(surface(of: id) == .phone)
-        #expect(!queue.resolve(id: id, value: "again"))
+        #expect(!queue.pending.contains { $0.id == id })
     }
 
-    @Test func secretDismissedOnTheMacCancelsTheHTTPPrompt() async throws {
+    @Test func secretDismissedOnTheMacEndsThePrompt() async throws {
         let queue = RemoteSecretPromptQueue.shared
         let key = "KEY_\(UUID().uuidString.prefix(6))"
         let task = Task { @MainActor in await queue.request(key: key, description: "d", instructions: "i") }
@@ -117,9 +77,13 @@ struct PhoneLegacyCrossSurfaceTests {
 
         AttentionCenter.shared.resolve(id: id, with: AttentionResolution(outcome: .dismissed, surface: .desktop))
         #expect(await task.value == nil)
-        #expect(!queue.resolve(id: id, value: "late"))
-        #expect(!String(decoding: queue.listJSON(), as: UTF8.self).contains(id.uuidString))
+        #expect(!queue.pending.contains { $0.id == id })
     }
+}
+
+@MainActor
+private final class PresentedPromptIds {
+    var ids: [UUID] = []
 }
 
 // These drive the process-wide tool prompt queue, so they join its
@@ -127,7 +91,10 @@ struct PhoneLegacyCrossSurfaceTests {
 extension ToolPermissionPromptQueueTests {
     @MainActor
     private func parkPhoneApproval() async -> (Task<ToolPermissionPromptService.ApprovalOutcome, Never>, UUID?) {
-        let presenter: ToolPermissionPromptService.TestPresenter = { _, _, _ in }
+        let presented = PresentedPromptIds()
+        let presenter: ToolPermissionPromptService.TestPresenter = { id, _, _ in
+            Task { @MainActor in presented.ids.append(id) }
+        }
         let task = ToolPermissionPromptService.$presentationOverrideForTests.withValue(presenter) {
             ChatExecutionContext.$hasRemoteReviewer.withValue(true) {
                 Task { @MainActor in
@@ -136,26 +103,11 @@ extension ToolPermissionPromptQueueTests {
                 }
             }
         }
-        await waitUntil { !ToolPermissionPromptService.remotePrompts.isEmpty }
-        return (task, ToolPermissionPromptService.remotePrompts.first?.id)
+        await waitUntil { !presented.ids.isEmpty }
+        return (task, presented.ids.first)
     }
 
-    @Test("a paired-phone approval answered over HTTP settles the Sync item")
-    @MainActor
-    func phoneApprovalOverHTTP() async throws {
-        ToolPermissionPromptService.resetForTesting()
-        defer { ToolPermissionPromptService.resetForTesting() }
-        let (task, parked) = await parkPhoneApproval()
-        let id = try #require(parked)
-        let decision = try #require(HTTPHandler.promptResolution(for: "allow_once"))
-
-        #expect(ToolPermissionPromptService.resolveRemotely(id: id, outcome: decision))
-        #expect(await task.value == .allowOnce)
-        #expect(surface(of: id) == .phone)
-        #expect(!ToolPermissionPromptService.resolveRemotely(id: id, outcome: .denied))
-    }
-
-    @Test("a paired-phone approval answered over Sync leaves nothing for HTTP")
+    @Test("a paired-phone approval answered over Sync settles the card")
     @MainActor
     func phoneApprovalOverSync() async throws {
         ToolPermissionPromptService.resetForTesting()
@@ -165,7 +117,7 @@ extension ToolPermissionPromptQueueTests {
 
         syncAnswer(id, action: "deny")
         #expect(await task.value == .denied)
-        #expect(!ToolPermissionPromptService.resolveRemotely(id: id, outcome: .allowOnce))
-        #expect(ToolPermissionPromptService.remotePrompts.isEmpty)
+        #expect(surface(of: id) == .phone)
+        #expect(ToolPermissionPromptService.offersRunLeaseForTesting(id: id) == nil)
     }
 }

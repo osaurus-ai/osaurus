@@ -252,104 +252,42 @@ To file against osaurus-sync:
   `StreamUpdate {channel: text|reasoning|preview, …}`, that isn't written as durable events.
   Until then both rows stay PARTIAL.
 
-## 5. HTTP route inventory and compatibility
+## 5. HTTP routes
 
-The phone routes are kept for one release and compared with upstream `main` `eb0e968c3`
-(`Tests/Networking/PhoneLegacyRouteParityTests.swift`).
+The 6-digit pairing and the routes only its iPhone called are retired. iOSaurus 1.1(4) and
+later use only Sync; an App Store 1.0(11) phone stops working against this Mac until it is
+updated.
 
-- **Fixtures:** `Tests/Networking/PhoneLegacyFixtures/upstream-routes.json` and
-  `upstream-sse.json`. They were recorded from an upstream `main` build with
-  `OSAURUS_PHONE_PARITY_RECORD`.
-- **How the probes run:** on a loopback owner, which is the same handler the Secure Channel
-  reaches.
-- **What a probe compares:** status, whether the body is JSON, and the error code. Upstream's
-  top-level keys and first-element keys must be a subset of this branch's.
-- **Self-check:** `theComparisonCatchesADifference` proves a doctored response is caught.
-
-The 47 probes, with upstream `main`'s status:
-
-| Probe | Route | Upstream |
-| --- | --- | --- |
-| `health` | `GET /health` | 200 |
-| `agents.list` | `GET /agents` | 200 |
-| `agents.create.badBody` | `POST /agents` | 400 |
-| `agents.get.unknown` | `GET /agents/{agent}` | 404 |
-| `agents.patch.unknown` | `PATCH /agents/{agent}` | 403 |
-| `agents.delete.unknown` | `DELETE /agents/{agent}` | 403 |
-| `agents.avatar.unknown` | `GET /agents/{agent}/avatar` | 404 |
-| `agents.model.unknown` | `PUT /agents/{agent}/model` | 404 |
-| `agents.tools.unknown` | `GET /agents/{agent}/tools` | 200 |
-| `agents.tool.patch.unknown` | `PATCH /agents/{agent}/tools/web_fetch` | 404 |
-| `agents.tools.preset.unknown` | `POST /agents/{agent}/tools/preset` | 400 |
-| `agents.warm.unknown` | `POST /agents/{agent}/warm` | 404 |
-| `agents.run.badBody` | `POST /agents/{agent}/run` | 400 |
-| `models.picker` | `GET /models/picker` | 200 |
-| `models.favorites.badBody` | `PUT /models/favorites` | 400 |
-| `models.options.badBody` | `POST /models/options` | 400 |
-| `sessions.list` | `GET /sessions` | 200 |
-| `sessions.get.unknown` | `GET /sessions/{session}` | 404 |
-| `sessions.patch.unknown` | `PATCH /sessions/{session}` | 404 |
-| `sessions.delete.unknown` | `DELETE /sessions/{session}` | 404 |
-| `sessions.truncate.unknown` | `POST /sessions/{session}/truncate` | 404 |
-| `sessions.context.unknown` | `GET /sessions/{session}/context?agent_id={agent}` | 200 |
-| `sessions.image.unknown` | `GET /sessions/{session}/turns/{turn}/images/0` | 404 |
-| `runs.events.unknown` | `GET /runs/{id}/events?after=0` | 404 |
-| `runs.stop.unknown` | `POST /runs/{id}/stop` | 404 |
-| `projects` | `GET /projects` | 200 |
-| `privacy.reviews` | `GET /privacy/reviews` | 200 |
-| `privacy.answer.unknown` | `POST /privacy/reviews/{id}` | 404 |
-| `config.approvals` | `GET /config/approvals` | 200 |
-| `config.answer.unknown` | `POST /config/approvals/{id}` | 404 |
-| `computerUse.prompts` | `GET /computer-use/prompts` | 200 |
-| `computerUse.answer.unknown` | `POST /computer-use/prompts/{id}` | 404 |
-| `computerUse.answer.notUUID` | `POST /computer-use/prompts/nope` | 400 |
-| `secrets.prompts` | `GET /secrets/prompts` | 200 |
-| `secrets.answer.unknown` | `POST /secrets/prompts/{id}` | 404 |
-| `approvals` | `GET /approvals` | 200 |
-| `approvals.answer.unknown` | `POST /approvals/{id}` | 404 |
-| `approvals.answer.typo` | `POST /approvals/{id}` | 400 |
-| `workspaces.agents` | `GET /workspaces/agents` | 200 |
-| `workspaceAgent.run.badBody` | `POST /workspace-agents/w/0xabc/run` | 400 |
-| `images.events.unknown` | `GET /images/jobs/nope/events?after=0` | 404 |
-| `images.cancel.badBody` | `POST /images/cancel` | 400 |
-| `artifacts.unknown` | `GET /artifacts/nope/nope.txt` | 404 |
-| `pair.hello` | `GET /pair/hello` (iOSaurus `SubnetProbe`) | 200 |
-| `pair.code.empty` | `POST /pair/code` | 400 |
-| `pair.confirm.empty` | `POST /pair/confirm` | 400 |
-| `pair.unpair.owner` | `POST /pair/unpair` | 403 |
-
-Also covered:
-
-- **SSE extension events** (`upstream-sse.json`):
-  - `osaurus_agent_tool` (`agentTool.started.plain`, `agentTool.completed.detail`);
-  - `osaurus_prefill`;
-  - `osaurus_artifacts`.
-- **Secure Channel:** `/secure/session` and `/secure/call` are covered by
-  `SecureChannelE2ETests`. Its reads include `/secrets/prompts`, `/approvals` and
-  `/config/approvals`.
-- **Not probed:** `POST /images/generations` and `/images/edits`. A probe would start a real
-  job; their request and response shapes are unchanged from upstream.
+- **Pairing:** `/pair/hello`, `/pair/code`, `/pair/confirm` and `/pair/unpair` always answer
+  `410 {"error":"update_required","message":"…"}`, before the auth gate. `_osaurus-mobile._tcp`
+  isn't advertised. Upstream's agent pairing (`/pair`, `/pair/challenge`, the Bonjour
+  advertiser) stays retired and answers `404`.
+- **Removed, `404`:** `/sessions` and everything under it, `GET /projects`,
+  `GET /artifacts/{context}/{file}`, `POST /agents`, `PATCH`/`DELETE /agents/{id}`,
+  `PUT /agents/{id}/model`, `GET /agents/{id}/tools`, `PATCH /agents/{id}/tools/{name}`,
+  `POST /agents/{id}/tools/preset`, `POST /agents/{id}/warm`, `GET /agents/{id}/avatar`,
+  `GET /models/picker`, `PUT /models/favorites`, `POST`/`PUT /models/options`,
+  `/privacy/reviews`, `/config/approvals`, `/computer-use/prompts`, `/secrets/prompts`,
+  `GET /workspaces/agents`, `POST /workspace-agents/{ws}/{address}/run` and
+  `GET /images/jobs/{id}/events`. `/approvals` keeps only the `?session=` form the `osaurus`
+  command uses.
+- **Kept, for other clients:** `GET /agents`, `GET /agents/{id}`, `POST /agents/{id}/run` and
+  `/dispatch`, `/runs/*`, `/conversations/*`, `/tasks/*`, `/workflows*`, `POST /images/cancel`.
+  From this Mac they need an access key, the `osaurus` command's approval, or the app's own
+  token, like every route beyond inference.
+- **Run events:** the SSE extension events (`osaurus_agent_tool`, `osaurus_prefill`,
+  `osaurus_artifacts`) still match upstream `main` `eb0e968c3`
+  (`Tests/Networking/PhoneLegacySSEParityTests.swift`, fixture
+  `Tests/Networking/PhoneLegacyFixtures/upstream-sse.json`).
+- **Answers settle everywhere.** An approval, Computer Use step or secret answered over Sync
+  settles the Mac's card, and the reverse. `PhoneLegacyCrossSurfaceTests` covers this.
 
 Notes for the iOS team:
 
 - **No `/attention*` routes upstream.** Upstream `main` has none, and 1.0(11) doesn't call any.
   The attention feed exists only over Sync.
-- **Pairing routes.** Upstream's agent pairing (`/pair`, `/pair/challenge`, the Bonjour
-  advertiser) stays retired here. iOSaurus uses only `/pair/hello`, `/pair/code`,
-  `/pair/confirm` and `/pair/unpair`, which are all kept.
-- **Macs that already ran the v1 migration.** A Mac on an earlier `workflows` build ran the
-  launch-time migration and revoked the phone's key. On such a Mac the phone has to pair again
-  with a new code. The migration now waits for an iPhone to join over Sync (key
-  `mobileConnectRetiredToSync.v2`), and the earlier v1 key is ignored.
 - **`omitted_reason: "too_many"`.** It can appear on `osaurus_artifacts` rows from this build.
   iOSaurus decodes `omitted_reason` as `String?`, so it is safe.
-- **Changed message.** The `POST /pair/unpair` message is now "Only the iPhone that paired can
-  unpair itself." The error code, `not_paired_device`, is unchanged.
-- **Answers settle everywhere.** An approval, Computer Use step, privacy review or secret
-  answered over HTTP settles the Sync attention item and the Mac's card, and the reverse.
-  `PhoneLegacyCrossSurfaceTests` covers this.
-- **Retirement.** Once an `ios` device joins over Sync, the `/pair/*` routes answer
-  `410 update_required`, and the HTTP phone's key is revoked (contract §8).
 
 ## 6. Status
 
@@ -364,9 +302,7 @@ Status of each row, per the release-proof rules:
 | Voice-call note, privacy `off` | PARTIAL: accepted and run (one-sentence answer); the composed prompt wasn't inspected live |
 | Attention answers, stop, images, workspace agents | PARTIAL: unit and loopback tests only; not run against the Release app (no image model or workspace in the proof root) |
 | Find Devices over mDNS or relays | BLOCKED: the proof didn't grant the proof app macOS Local Network access, so the peer used a direct loopback address |
-| Kept HTTP routes against upstream `main` | Proven at the handler level (`PhoneLegacyRouteParityTests`, 47 probes plus 4 SSE events) |
-| Live 1.0(11) phone over HTTP against a Release build | BLOCKED: needs the physical phone |
-| Downgrade (upstream `main` build serving the same paired phone) | BLOCKED: needs the physical phone |
+| Run event stream against upstream `main` | Proven at the handler level (`PhoneLegacySSEParityTests`, 4 SSE events) |
 | Live iPhone over Sync | BLOCKED: no iOS Sync build yet |
 | Live thinking, image preview frames | PARTIAL: wait on the osaurus-sync stream channel |
 | Push | Not started: no transport, no Sync record |
