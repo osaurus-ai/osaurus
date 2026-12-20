@@ -307,14 +307,6 @@ struct WorkflowsView: View {
 
     // MARK: - Pages
 
-    private var pushTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(
-                insertion: .opacity.combined(with: .offset(x: theme.space.s24)),
-                removal: .opacity.combined(with: .offset(x: theme.space.s24)))
-    }
-
     @ViewBuilder
     private var page: some View {
         switch windowState.workflowsPath.last {
@@ -333,7 +325,7 @@ struct WorkflowsView: View {
                 actionMenu: { detailMenu($0) }
             )
             .id("workflow-\(id)")
-            .transition(pushTransition)
+            .transition(.opacity)
         case .run(let workflowID, let runID, let agentId)?:
             WorkflowRunPage(
                 windowState: windowState, workflowID: workflowID, runID: runID, agentId: agentId,
@@ -341,11 +333,11 @@ struct WorkflowsView: View {
                 onSetUp: { setupSubject = .setup($0) },
                 onSetUpStep: { setupSubject = WorkflowRunLauncher.setupSubject($0, focus: $1) })
             .id("run-\(workflowID)")
-            .transition(pushTransition)
+            .transition(.opacity)
         case .create?:
             newWorkflowPage()
                 .id("create")
-                .transition(pushTransition)
+                .transition(.opacity)
         case .workspace(let id)?:
             workspacePage(id)
                 .id("workspace-\(id)")

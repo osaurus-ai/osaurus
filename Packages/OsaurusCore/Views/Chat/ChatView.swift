@@ -12558,7 +12558,7 @@ struct ChatView: View {
                                     windowState.showWorkflowsHome()
                                 })
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .transition(.opacity.combined(with: .move(edge: .trailing)))
+                                .transition(.opacity)
                         }
                         }
                         .allowsHitTesting(!(promptPlacement == .centered && isPromptOverlayActive))
