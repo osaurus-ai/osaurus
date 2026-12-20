@@ -3,12 +3,12 @@
 //  osaurus
 //
 //  The Workflows destination's sidebar, in the column the chat sidebar
-//  uses: New Workflow and search, which never scroll away, then Home,
-//  Activity, Drafts (each saying where it stands, the untouched ones
-//  folded), Pinned, All Workflows and Workspaces, each folding like the
-//  chat sidebar's groups, with the Osaurus Store at the foot. Each
-//  workflow row says how it runs in a few words and has Automate and Run
-//  beside it.
+//  uses: search, Home, Activity and New Workflow, which never scroll away,
+//  then Drafts (the untouched ones folded), Pinned, All Workflows and
+//  Workspaces, each folding like the chat sidebar's groups, with the
+//  Osaurus Store at the foot. Rows are one line: a mark says where a
+//  draft stands or how a workflow runs, and hovering says it in words.
+//  Workflow rows have Automate and Run beside them on hover.
 //  What it lists comes from `WorkflowsSidebarModel`.
 //
 
@@ -87,15 +87,18 @@ struct WorkflowsSidebar: View {
             attachedEdge: .leading, topPadding: theme.space.s16, width: width, roundBottomCorners: false,
             showsBorder: false
         ) {
-            newWorkflowRow
             searchRow
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                destinationRow(L("Home"), icon: "house", isSelected: selection == .home) {
+                    windowState.selectWorkflowsPage(nil)
+                }
+                activityRow
+                newWorkflowRow
+            }
+            .padding(.horizontal, theme.space.s16)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: theme.space.s2) {
-                        destinationRow(L("Home"), icon: "house", isSelected: selection == .home) {
-                            windowState.selectWorkflowsPage(nil)
-                        }
-                        activityRow
                         list(model)
                     }
                     .padding(.horizontal, theme.space.s16)
@@ -111,29 +114,19 @@ struct WorkflowsSidebar: View {
         .accessibilityLabel(Text("Workflows", bundle: .module))
     }
 
-    // MARK: New Workflow and search
+    // MARK: Search and the fixed rows
 
-    /// Above the scroll, so it never scrolls away; ⌘N does the same from any Workflows page.
+    /// With Home and Activity above the scroll, so it never scrolls away;
+    /// ⌘N does the same from any Workflows page.
     private var newWorkflowRow: some View {
-        HStack(spacing: theme.space.s8) {
-            SettingsButton(
-                .primary, "New Workflow", icon: "plus",
-                help: AppShortcut.newWorkflow.help(L("Describe a task and Osaurus builds it"))
-            ) {
+        NavigatorLinkRow(
+            icon: "sparkles", title: L("New Workflow"), isSelected: selection == .create,
+            action: {
                 windowState.isWorkflowsDrawerPresented = false
                 withAnimation(theme.motion.quick) { windowState.showNewWorkflow() }
             }
-            .accessibilityHint(Text("Describe a task and Osaurus builds it", bundle: .module))
-            Spacer(minLength: 0)
-            if let keys = AppShortcut.newWorkflow.displayString() {
-                Text(verbatim: keys)
-                    .textStyle(.micro)
-                    .foregroundStyle(theme.text.tertiary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, theme.space.s16)
-        .padding(.bottom, theme.space.s12)
+        )
+        .help(AppShortcut.newWorkflow.help(L("Describe a task and Osaurus builds it")))
     }
 
     private var searchRow: some View {
@@ -523,33 +516,28 @@ struct WorkflowsSidebarWorkflowRow: View {
             }
             .frame(width: NavigatorRowMetrics.iconColumn, height: theme.space.s16)
             .help(going?.shortLine ?? WorkflowStatusMark.label(row.status))
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                HStack(spacing: theme.space.s4) {
-                    Text(verbatim: row.name)
-                        .componentInspectionText(41, role: .label, fallback: .caption, weight: 500, theme: theme)
-                        .foregroundStyle(theme.text.primary)
-                        .lineLimit(1)
-                    if row.isPublished {
-                        Image(systemName: "globe")
-                            .glyphSize(.micro, weight: .semibold)
-                            .foregroundStyle(theme.text.tertiary)
-                            .help(L("Published"))
-                            .accessibilityLabel(Text("Published", bundle: .module))
-                    }
-                    if row.isNew {
-                        Text("New", bundle: .module)
-                            .componentInspectionText(41, role: .caption, fallback: .micro, weight: 600, theme: theme)
-                            .foregroundStyle(theme.statusInk(.info))
-                            .help(L("Added in the last few minutes"))
-                    }
-                }
-                Text(verbatim: going?.shortLine ?? row.subtitle)
-                    .componentInspectionText(41, role: .caption, fallback: .micro, theme: theme)
-                    .foregroundStyle(subtitleInk(going))
+            HStack(spacing: theme.space.s4) {
+                Text(verbatim: row.name)
+                    .textStyle(.label)
+                    .foregroundStyle(theme.text.primary)
                     .lineLimit(1)
+                if row.isPublished {
+                    Image(systemName: "globe")
+                        .glyphSize(.micro, weight: .semibold)
+                        .foregroundStyle(theme.text.tertiary)
+                        .help(L("Published"))
+                        .accessibilityLabel(Text("Published", bundle: .module))
+                }
+                if row.isNew {
+                    Text("New", bundle: .module)
+                        .componentInspectionText(41, role: .caption, fallback: .micro, weight: 600, theme: theme)
+                        .foregroundStyle(theme.statusInk(.info))
+                        .help(L("Added in the last few minutes"))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .help(row.name)
+            .help(Text(verbatim: "\(row.name) · \(going?.shortLine ?? row.subtitle)"))
+            .accessibilityValue(Text(verbatim: going?.shortLine ?? row.subtitle))
             .navigatorKeyboardRow(activate: onOpen)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -559,18 +547,12 @@ struct WorkflowsSidebarWorkflowRow: View {
         }
         .padding(.leading, NavigatorRowMetrics.leadingInset)
         .padding(.trailing, NavigatorRowMetrics.trailingInset)
-        .padding(.vertical, theme.space.s4)
-        .frame(minHeight: NavigatorRowMetrics.rowHeight)
+        .frame(height: NavigatorRowMetrics.rowHeight)
         .sidebarRowChrome(isSelected: isSelected, isHovered: isHovered)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
-    }
-
-    private func subtitleInk(_ going: WorkflowLiveRuns.Summary?) -> Color {
-        if let going { return going.isWaitingOnYou ? theme.statusInk(.warning) : theme.text.secondary }
-        return row.status == .problem ? theme.statusInk(.error) : theme.text.secondary
     }
 
     @ViewBuilder
@@ -673,17 +655,11 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
             isEditing: draft.isEditing)
     }
 
-    private func subtitle(_ state: WorkflowsSidebarModel.DraftState) -> String {
-        guard isOlder else { return state.label }
-        return L("\(state.label) · \(WorkflowRunWords.day(draft.updatedAt, now: Date(), style: .current))")
-    }
-
-    private func subtitleInk(_ state: WorkflowsSidebarModel.DraftState) -> Color {
-        switch state {
-        case .needsYou: return theme.statusInk(.warning)
-        case .couldNotFinish: return theme.statusInk(.error)
-        default: return theme.text.secondary
-        }
+    /// What hovering says: the name, where it stands, and when an older one was last touched.
+    private func hoverText(_ state: WorkflowsSidebarModel.DraftState) -> String {
+        guard isOlder else { return "\(draft.name) · \(state.label)" }
+        let day = WorkflowRunWords.day(draft.updatedAt, now: Date(), style: .current)
+        return "\(draft.name) · \(state.label) · \(L("Last changed \(day)"))"
     }
 
     var body: some View {
@@ -695,20 +671,15 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
                     .frame(width: NavigatorRowMetrics.iconColumn)
                     .padding(.leading, NavigatorRowMetrics.leadingInset)
                     .padding(.trailing, NavigatorRowMetrics.iconGap)
-                VStack(alignment: .leading, spacing: theme.space.s2) {
-                    Text(verbatim: draft.name)
-                        .componentInspectionText(41, role: .label, fallback: .caption, weight: 500, theme: theme)
-                        .foregroundStyle(isOlder ? theme.text.secondary : theme.text.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(verbatim: subtitle(state))
-                        .componentInspectionText(41, role: .caption, fallback: .micro, theme: theme)
-                        .foregroundStyle(subtitleInk(state))
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: draft.name)
+                    .textStyle(.label)
+                    .foregroundStyle(isOlder ? theme.text.secondary : theme.text.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .help(Text(verbatim: draft.name))
+            .help(Text(verbatim: hoverText(state)))
+            .accessibilityValue(Text(verbatim: state.label))
             .navigatorKeyboardRow(activate: onOpen)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
@@ -726,8 +697,7 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
             .padding(.leading, theme.space.s4)
             .padding(.trailing, NavigatorRowMetrics.trailingInset)
         }
-        .padding(.vertical, theme.space.s4)
-        .frame(minHeight: NavigatorRowMetrics.rowHeight)
+        .frame(height: NavigatorRowMetrics.rowHeight)
         .sidebarRowChrome(isSelected: false, isHovered: isHovered, compactChatStyle: true)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
