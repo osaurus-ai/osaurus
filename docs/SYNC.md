@@ -272,7 +272,7 @@ reaches no other device. Upstream still recommends an external review of the PAK
 
 The upgrade is one-way, so what matters is which devices can still join or sync afterwards.
 
-- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.6 keeps a version 1
+- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.7 keeps a version 1
   account's pairing (`osaurus-pair:2:`) and sync as before, including with Macs on
   0.1.0-beta.11 (Osaurus 1.0.21 and earlier).
 - **Older devices block the upgrade, they aren't cut off by it.** `upgradeBlockers()` lists every
@@ -624,6 +624,11 @@ From osaurus-sync 0.2.0-beta.6:
 
 - **Security fix for shared chats.** API (5), protocol (1), store (8) and view (4) versions are
   unchanged, so beta.3 through beta.6 open each other's data and sync together.
+
+From osaurus-sync 0.2.0-beta.7:
+
+- **Security hardening.** API (5), protocol (1), store (8) and view (4) versions are unchanged,
+  so beta.3 through beta.7 open each other's data and sync together.
 
 ## Recovery phrase
 

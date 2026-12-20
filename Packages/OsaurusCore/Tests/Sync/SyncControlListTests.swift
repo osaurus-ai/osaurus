@@ -139,7 +139,7 @@ struct SyncControlListTests {
         let allowed = SyncControlList(allowed: ["p1"])
         let names = SyncDeviceFeedContract.deviceNames([device("p1"), device("p2")]).filter { allowed.contains($0.key) }
         let entries = SyncAttentionFeed.answers(
-            in: conversation([allowedEntry, otherEntry]), deviceNames: names, legacyLabel: "Your iPhone")
+            in: conversation([allowedEntry, otherEntry]), deviceNames: names)
         #expect(entries.map(\.device) == ["p1"])
     }
 

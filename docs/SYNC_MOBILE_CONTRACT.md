@@ -629,7 +629,8 @@ Each iPhone answers in its own namespace, `ai.osaurus.attention-answer/1/<its de
 - The Mac applies each answer once, if the item is still pending and offers that action:
   - it records the answer on the `phone` surface, from that iPhone's name;
   - it ignores answers older than 24 hours, and answers from devices that aren't in the
-    account.
+    account when it reads them;
+  - it reads only a set signed by the device its namespace names.
 - The first answer anywhere wins. If the item was answered on the Mac, or by another iPhone,
   first, a later answer is ignored, and the iPhone sees the item move to `recent`.
 - A `secret_request` item is answered through §3.8, not here, because its value has to be
@@ -638,9 +639,8 @@ Each iPhone answers in its own namespace, `ai.osaurus.attention-answer/1/<its de
   answers to ids no longer listed.
 - **Older Macs.** A Mac without `per_device_answers` reads only the shared namespace,
   `ai.osaurus.attention-answer/1`. There the iPhone MUST read the current answers, add its own
-  and write the merge. New Macs still read the shared namespace for one release and label its
-  answers with the iPhone's name when the account has one iPhone, or **Your iPhone** when it
-  has several.
+  and write the merge. A Mac on osaurus-sync 0.2.0-beta.7 or later no longer reads the shared
+  namespace for answers.
 
 ## 5. Managing agents
 
