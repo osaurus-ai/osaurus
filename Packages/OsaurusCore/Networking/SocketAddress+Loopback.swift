@@ -10,10 +10,13 @@
 import NIOCore
 
 extension SocketAddress {
+    /// Read from the address bytes, not `host`: `host` is a label NIO fills
+    /// in for accepted sockets and leaves empty for addresses built from an
+    /// IP, so it is not the address the peer connected from.
     var isLoopback: Bool {
         switch self {
-        case .v4(let addr): return addr.host == "127.0.0.1"
-        case .v6(let addr): return addr.host == "::1"
+        case .v4: return ipAddress == "127.0.0.1"
+        case .v6: return ipAddress == "::1"
         default: return false
         }
     }
