@@ -70,16 +70,21 @@
             var runCount = 0
             var byName: [String: InstalledWorkflow] = [:]
 
-            for template in TeamSeeder.bundledDefaultWorkflows() {
-                if let installed = try? InstalledWorkflowStore.shared.install(template, bindings: InstallBindings()) {
+            // Added weeks ago, so nothing seeded wears the sidebar's New mark.
+            func added(_ index: Int) -> Date { now.addingTimeInterval(-Double(36 + index * 2) * 86_400) }
+
+            for (index, template) in TeamSeeder.bundledDefaultWorkflows().enumerated() {
+                if var installed = try? InstalledWorkflowStore.shared.install(template, bindings: InstallBindings()) {
+                    installed.createdAt = added(index)
+                    try? InstalledWorkflowStore.shared.save(installed)
                     installedCount += 1
                     byName[installed.name] = installed
                 }
             }
 
-            for entry in catalog {
+            for (index, entry) in catalog.enumerated() {
                 do {
-                    let installed = try install(entry)
+                    let installed = try install(entry, added: added(index))
                     installedCount += 1
                     byName[entry.name] = installed
                     let event = entry.trigger.map { createAutomation($0, for: installed) }
@@ -98,7 +103,7 @@
             return "\(installedCount) workflows, \(runCount) runs, \(draftCount) drafts"
         }
 
-        private static func install(_ entry: Entry) throws -> InstalledWorkflow {
+        private static func install(_ entry: Entry, added: Date) throws -> InstalledWorkflow {
             let store = InstalledWorkflowStore.shared
             let definition = try entry.definition()
             let issues = WorkflowValidator.validate(definition, allowPlaceholders: false)
@@ -106,6 +111,7 @@
             let template = Template(name: entry.name, summary: entry.summary, payload: .workflow(definition))
             let saved = try TemplateStore.shared.save(template, changelog: "Seeded for library review.")
             var installed = try store.install(saved, bindings: InstallBindings())
+            installed.createdAt = added
             installed.orchestratorVisible = entry.agentsCanStart
             installed.tags = InstalledWorkflow.normalizedTags(entry.tags)
             if entry.pinned {

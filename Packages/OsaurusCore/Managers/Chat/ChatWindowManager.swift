@@ -2069,7 +2069,7 @@ final class ChatPanel: NSPanel {
     /// item, see `AppShortcut`). AppKit asks the key window before the menu
     /// bar, so returning true here keeps the menu item from firing.
     ///
-    /// Before the views: ⌘N is New Workflow in the Workflows library, and
+    /// Before the views: ⌘N is New Workflow anywhere in Workflows, and
     /// ⌃⇥ / ⌃⇧⇥ cycle tabs (⌃⇧⇥ arrives as a back-tab, which the menu's ⇥
     /// item never matches). After the views, so a view's own shortcut still
     /// wins: ⌘1…⌘9 pick a tab, and the hidden aliases ⌘B (sidebar) and
@@ -2092,9 +2092,10 @@ final class ChatPanel: NSPanel {
     }
 
     private func handleShortcutBeforeViews(_ event: NSEvent, state: ChatWindowState) -> Bool {
-        let inWorkflowsLibrary = state.mainSurface == .workflows && state.showsWorkflowLibrary
+        // Every Workflows page, the Architect's included.
+        let inWorkflows = state.mainSurface == .workflows
         switch AppShortcut.matching(event, among: [.newWorkflow, .showNextTab, .showPreviousTab]) {
-        case .newWorkflow? where inWorkflowsLibrary:
+        case .newWorkflow? where inWorkflows:
             withAnimation(state.theme.motion.quick) { state.showNewWorkflow() }
             return true
         case .showNextTab? where AppShortcut.showNextTab.keys.matches(event):

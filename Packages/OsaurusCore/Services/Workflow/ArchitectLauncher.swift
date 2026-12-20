@@ -194,6 +194,20 @@ enum ArchitectLauncher {
         WorkflowDraftStore.shared.delete(draft.id)
     }
 
+    /// Delete Draft… from the Workflows sidebar: its chat may be writing
+    /// in any window's tab or on its own, and stops there first.
+    static func delete(_ draft: WorkflowDraft) {
+        if let id = draft.sessionID.flatMap(UUID.init(uuidString:)) {
+            let manager = ChatWindowManager.shared
+            let open = manager.sessions(forSessionId: id) + [manager.session(forSessionId: id)].compactMap { $0 }
+            for session in open where session.isStreaming { session.stop() }
+            if let task = BackgroundTaskManager.shared.liveTask(forSessionId: id) {
+                BackgroundTaskManager.shared.cancelTask(task.id)
+            }
+        }
+        WorkflowDraftStore.shared.delete(draft.id)
+    }
+
     /// A blank Architect chat is reused for the next pick; its draft goes
     /// with it when nobody changed it.
     private static func discardUntouchedDraft(in state: ChatWindowState) {

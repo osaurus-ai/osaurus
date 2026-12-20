@@ -267,7 +267,7 @@ struct WorkflowsView: View {
             isPresented: Binding(get: { deletingDraft != nil }, set: { if !$0 { deletingDraft = nil } }),
             message: L("Delete this unfinished workflow and its test history?"),
             primaryButton: .destructive(L("Delete"), action: {
-                if let draft = deletingDraft { drafts.delete(draft.id) }
+                if let draft = deletingDraft { ArchitectLauncher.delete(draft) }
                 deletingDraft = nil
             }),
             secondaryButton: .cancel(L("Cancel")))

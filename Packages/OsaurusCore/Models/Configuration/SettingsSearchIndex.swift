@@ -5738,7 +5738,7 @@ public enum SettingsSearchIndex {
                 "my workflows",
             ],
             subTab: "workflows",
-            disambiguation: "Main window ▸ Workflows: a sidebar (search, Home, Activity, Pinned, All Workflows with + for New Workflow, Drafts, Workspaces, then Osaurus Store at the foot) beside the page picked there. Home has New Workflow (⌘N) and a ⋯ menu (Import a Workflow File…, Connections, All Automations, Browse the Store) in its header, with one line saying what is running and what runs on its own (or how many workflows are ready to run); then Get Started until its steps are done or you hide it, Running Now, Needs Attention, Pinned, Your Workflows and Your Automations, each only when it has something, Ways to Automate until you have an automation, Find more in the Osaurus Store, and your author page at the foot. Picking a workflow opens its page; a row's Run starts it at once when it needs nothing, else asks for its input. The toolbar's sidebar button (⌃⌘S) hides or shows the sidebar. With no workflows and no drafts the page is New Workflow alone, without a sidebar."
+            disambiguation: "Main window ▸ Workflows: a sidebar (New Workflow and search at the top, which stay put while the rest scrolls, then Home, Activity, Drafts, Pinned, All Workflows, Workspaces, and Osaurus Store at the foot) beside the page picked there. Home has New Workflow (⌘N) and a ⋯ menu (Import a Workflow File…, Connections, All Automations, Browse the Store) in its header, with one line saying what is running and what runs on its own (or how many workflows are ready to run); then Get Started until its steps are done or you hide it, Running Now, Needs Attention, Pinned, Your Workflows and Your Automations, each only when it has something, Ways to Automate until you have an automation, Find more in the Osaurus Store, and your author page at the foot. Picking a workflow opens its page; a row's Run starts it at once when it needs nothing, else asks for its input. The toolbar's sidebar button (⌃⌘S) hides or shows the sidebar. With no workflows and no drafts the page is New Workflow alone, without a sidebar."
         ),
         .init(
             id: "workflows.runningNow",
@@ -5853,7 +5853,7 @@ public enum SettingsSearchIndex {
                 "show workflows", "sort", "sort by", "order", "reorder", "drag", "my order", "last run", "date added",
             ],
             subTab: "workflows",
-            disambiguation: "The Workflows sidebar's list of every workflow not pinned, in the order Sort By picks (the arrows beside All Workflows on hover: Name, Last Run, Date Added or My Order; drag a row to a new place and it switches to My Order); click All Workflows to fold or unfold it (Pinned, Drafts and Workspaces fold the same way, and a search opens them all), and its + is New Workflow, with teammates' workflows (their owner's Mac on the second line). Each row: a dot that is filled when an automation runs it, marked when its last automated run failed, hollow when you run it by hand, and a setup mark while it needs setup; the few words that say how it runs (Not run yet or Last run today when you run it by hand, Weekdays at 8:00 AM, Needs attention), or a spinner and Step 4 of 6 while it runs; Automate (bolt) and Run (play, Set Up first when needed) appear on hover. Click the row for its page; right-click for Pin, Automate, Share, Run, Rename, Publish, Save as File, Uninstall and the rest."
+            disambiguation: "The Workflows sidebar's list of every workflow not pinned, in the order Sort By picks (the arrows beside All Workflows on hover: Name, Last Run, Date Added or My Order; drag a row to a new place and it switches to My Order); click All Workflows to fold or unfold it (Pinned, Drafts and Workspaces fold the same way, and a search opens them all), with teammates' workflows (their owner's Mac on the second line). Each row: a dot that is filled when an automation runs it, marked when its last automated run failed, hollow when you run it by hand, and a setup mark while it needs setup; the few words that say how it runs (Not run yet or Last run today when you run it by hand, Weekdays at 8:00 AM, Needs attention), or a spinner and Step 4 of 6 while it runs; Automate (bolt) and Run (play, Set Up first when needed) appear on hover. Click the row for its page; right-click for Pin, Automate, Share, Run, Rename, Publish, Save as File, Uninstall and the rest."
         ),
         .init(
             id: "workflows.new",
@@ -5868,7 +5868,7 @@ public enum SettingsSearchIndex {
                 "research a company", "compare two contracts", "browse more in the osaurus store",
             ],
             subTab: "new",
-            disambiguation: "The New Workflow page, titled What would you like to automate?, opened from New Workflow in the Workflows header, the + beside All Workflows in the sidebar, Describe your own in Get Started, or ⌘N (with no workflows and no drafts it is the whole Workflows page): the Architect's composer (sending starts a new draft with your words as its first message); under it a few ideas (Organize my Downloads, Monthly expense report, Research a company, Compare two contracts), each putting its sentence in the box to finish, and How it works; then Or start from a ready-made one, the templates not set up yet, each opening a preview with Add; and at the foot Browse more in the Osaurus Store and Import a Workflow."
+            disambiguation: "The New Workflow page, titled What would you like to automate?, opened from New Workflow at the top of the Workflows sidebar or in the Home header, Describe your own in Get Started, or ⌘N anywhere in Workflows, the Architect included (with no workflows and no drafts it is the whole Workflows page): the Architect's composer (sending starts a new draft with your words as its first message); under it a few ideas (Organize my Downloads, Monthly expense report, Research a company, Compare two contracts), each putting its sentence in the box to finish, and How it works; then Or start from a ready-made one, the templates not set up yet, each opening a preview with Add; and at the foot Browse more in the Osaurus Store and Import a Workflow."
         ),
         .init(
             id: "workflows.newHowItWorks",
@@ -5889,10 +5889,10 @@ public enum SettingsSearchIndex {
             title: "Drafts",
             keywords: [
                 "unfinished workflow", "continue editing", "continue where you left off", "delete draft", "draft workflows",
-                "resume draft",
+                "resume draft", "older drafts", "draft status", "ready to try", "ready to keep", "couldn't finish",
             ],
             subTab: "workflows.drafts",
-            disambiguation: "A section of the Workflows sidebar, shown while any draft is unfinished, newest first. Click a draft to continue it in the Architect; right-click for Continue Editing and Delete Draft…. The draft card's … menu in the Architect also has Delete Draft…."
+            disambiguation: "A section of the Workflows sidebar, under Activity, shown while any draft is unfinished, newest first. Each draft says where it stands: Building… while the Architect writes it, Needs you when it asks you something or needs setup, Testing…, Couldn't finish after a failed test, Editing for changes to a saved workflow, Ready to try, Ready to keep after a passing test, or Draft. Drafts untouched for 30 days fold under Older Drafts (N). Click a draft to continue it in the Architect; right-click (or ⋯ on hover) for Continue Editing and Delete Draft…, which stops a reply still writing it. A kept draft leaves the list. The draft card's … menu in the Architect also has Delete Draft…."
         ),
         .init(
             id: "workflows.workspaces",
@@ -5983,7 +5983,7 @@ public enum SettingsSearchIndex {
                 "create workflow", "architect", "build workflow", "describe a task", "build with the architect",
             ],
             subTab: "new",
-            disambiguation: "New Workflow (in the Workflows header, ⌘N in Workflows) opens the New Workflow page with its composer focused: describe the task and the Architect starts a new draft from it."
+            disambiguation: "New Workflow (at the top of the Workflows sidebar and in the Home header, or ⌘N anywhere in Workflows, the Architect included) opens the New Workflow page with its composer focused: describe the task and the Architect starts a new draft from it."
         ),
         .init(
             id: "workflows.automations",
