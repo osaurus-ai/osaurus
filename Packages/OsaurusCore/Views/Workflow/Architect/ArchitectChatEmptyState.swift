@@ -43,6 +43,7 @@ struct ArchitectChatEmptyState: View {
                 .mainPageColumn(theme)
                 .frame(minHeight: geometry.size.height, alignment: .center)
             }
+            .mainPageScroll()
             .scrollBounceBehavior(.basedOnSize)
         }
     }

@@ -435,6 +435,7 @@ struct WorkflowsView: View {
             WorkflowsWorkspacesTab(windowState: windowState, workspaceID: id, onSetUp: { setupSubject = .setup($0) })
                 .mainPageColumn(theme)
         }
+        .mainPageScroll()
     }
 
     @ViewBuilder
@@ -450,6 +451,7 @@ struct WorkflowsView: View {
                     workflowsHome
                         .mainPageColumn(theme)
                 }
+                .mainPageScroll()
                 .onAppear { scrollHome(proxy, to: windowState.takeWorkflowsHomeScrollTarget()) }
                 .onReceive(NotificationCenter.default.publisher(for: .workflowsHomeScroll)) { _ in
                     scrollHome(proxy, to: windowState.takeWorkflowsHomeScrollTarget())

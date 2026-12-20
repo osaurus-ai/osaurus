@@ -6029,10 +6029,10 @@ public enum SettingsSearchIndex {
             title: "Drafts",
             keywords: [
                 "unfinished workflow", "continue editing", "continue where you left off", "delete draft", "draft workflows",
-                "resume draft", "older drafts", "more drafts", "show fewer drafts", "draft status", "ready to try", "ready to keep", "couldn't finish",
+                "resume draft", "older drafts", "draft status", "ready to try", "ready to keep", "couldn't finish",
             ],
             subTab: "workflows.drafts",
-            disambiguation: "A section of the Workflows sidebar, under Activity, shown while any draft is unfinished, newest first. Each draft is one line with a mark for where it stands; hovering says which: Building… while the Architect writes it, Needs you when it asks you something or needs setup, Testing…, Couldn't finish after a failed test, Editing for changes to a saved workflow, Ready to try, Ready to keep after a passing test, or Draft. Only the three newest show; the rest fold under More Drafts (N), and Show Fewer Drafts folds them again (a search lists every match). Click a draft to continue it in the Architect; right-click (or ⋯ on hover) for Continue Editing and Delete Draft…, which stops a reply still writing it. A kept draft leaves the list. The draft card's … menu in the Architect also has Delete Draft…."
+            disambiguation: "A section of the Workflows sidebar, under Activity, shown while any draft is unfinished, newest first. Each draft is one line with a mark for where it stands; hovering says which: Building… while the Architect writes it, Needs you when it asks you something or needs setup, Testing…, Couldn't finish after a failed test, Editing for changes to a saved workflow, Ready to try, Ready to keep after a passing test, or Draft. Drafts untouched for 30 days fold under Older Drafts (N). Click a draft to continue it in the Architect; right-click (or ⋯ on hover) for Continue Editing and Delete Draft…, which stops a reply still writing it. A kept draft leaves the list. The draft card's … menu in the Architect also has Delete Draft…."
         ),
         .init(
             id: "workflows.workspaces",

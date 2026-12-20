@@ -72,6 +72,7 @@ struct WorkflowsActivityPage: View {
                 }
                 .mainPageColumn(theme)
             }
+            .mainPageScroll()
             .onChange(of: focusItemID) { _, id in
                 guard let id else { return }
                 DispatchQueue.main.async {

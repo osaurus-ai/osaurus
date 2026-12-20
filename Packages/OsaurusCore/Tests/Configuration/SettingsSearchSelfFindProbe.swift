@@ -550,7 +550,6 @@ struct SettingsSearchSelfFindProbe {
             ("Unpin", "workflows.pin"),
             ("Drafts", "workflows.drafts"),
             ("Continue Editing", "workflows.drafts"),
-            ("More Drafts", "workflows.drafts"),
             ("Published", "workflows.publishedByYou"),
             ("Osaurus Store", "workflows.store"),
             ("Workflows made by others", "workflows.store"),

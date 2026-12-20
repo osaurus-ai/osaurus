@@ -104,6 +104,7 @@ struct WorkflowsLibraryPage: View {
             }
             .mainPageColumn(theme)
         }
+        .mainPageScroll()
         .onChange(of: scope) { _, _ in selection = [] }
         .onExitCommand { if !selection.isEmpty { selection = [] } }
         .settingsLandingAnchor(scope.collectionID == nil ? "workflows.library" : "workflows.collection")

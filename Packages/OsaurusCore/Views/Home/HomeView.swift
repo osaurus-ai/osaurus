@@ -48,6 +48,7 @@ struct HomeView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .mainPageColumn(theme)
         }
+        .mainPageScroll()
         .scrollIndicators(.automatic)
         .background(theme.surface.canvas)
         // Same 30-minute throttle as activation, like Help. A section that

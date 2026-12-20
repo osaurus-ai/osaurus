@@ -567,6 +567,7 @@ struct WorkflowRunPage: View {
                     }
                     .mainPageColumn(theme)
                 }
+                .mainPageScroll()
             } else {
                 Spacer()
                 SettingsEmptyState(

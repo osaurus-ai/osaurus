@@ -92,6 +92,7 @@ struct WorkflowCreationLanding<StarterCard: View>: View {
                 .mainPageColumn(theme)
                 .frame(minHeight: geometry.size.height, alignment: .center)
             }
+            .mainPageScroll()
             .scrollBounceBehavior(.basedOnSize)
         }
     }

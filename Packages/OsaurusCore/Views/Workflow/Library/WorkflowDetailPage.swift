@@ -118,6 +118,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                         }
                         .mainPageColumn(theme)
                     }
+                    .mainPageScroll()
                     .onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }
                     .onAppear { scrollToLanding(highlight.pending, proxy: proxy) }
                     .onChange(of: highlight.pending) { _, id in scrollToLanding(id, proxy: proxy) }
