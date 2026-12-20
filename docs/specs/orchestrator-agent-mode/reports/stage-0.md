@@ -1,6 +1,20 @@
-# Stage 0 report: STOPPED a seventh time, the write-outside-root check failed after the full signal replay
+# Stage 0 report: STOPPED an eighth time, the router arm ran real workflows that started WebKit
 
 **Status: STOPPED.** The standing rule applies: "If the isolation test fails, stop all work and write down why." Nothing was pushed. All scores below are dev-set scores.
+
+## Eighth stop (Dec 20, 01:20 PST): the router arm executed `run_workflow`, and Research started WebKit
+
+The chain `build/agent-mode/long-a53e` ran `lane.sh baselines local` from 12:29:54 on Dec 19 (source 1c0f28b0a, vmlx 58c9e2303, `OsaurusAI/Qwen3.8-27B-JANGH2`, 3 runs).
+
+- **Router reference suites:** Orchestrator, AgentLoop, and AgentLoopFrontier, 3 trials each, all passed their isolation checks (`baselines-local/router-*/isolation-check.json`). Orchestrator exited 1 (some cases failed); the other two exited 0. They haven't been scored yet.
+- **Local arms:** started at about 18:14 and reached 127 of 1,242 rows, all router arm, small catalog, runs 1 and 2.
+- **Stop:** at 01:18 on Dec 20 the user chose to pause the local arms and run the cloud arms first, so I stopped only the eval process. The wrapper then copied the rows and ran its check, which failed in the strict `eval-named-paths` group: 13 created entries, all WebKit helper folders tagged with the eval's name. They are `com.apple.WebKit.{GPU,Networking,WebContent}+osaurus-evals-55554944575a…` under `$DARWIN_USER_CACHE_DIR` and `$DARWIN_USER_TEMP_DIR`, created at 19:19:20 and 19:19:21 on Dec 19.
+
+Evidence: `build/agent-mode/long-a53e/baselines-local/arms/ISOLATION-FAILURE.json` and `arms.jsonl` (127 rows, which don't count).
+
+**Cause: my arm runner.** The router arm runs today's Orchestrator unchanged, so its route tools really execute. Of the 127 rows, 49 called `run_workflow` (Research 32, Code 5, Files 5), along with 10 `status` and 3 `configurator_handoff` calls. A Research workflow fetches pages through WebKit, and WebKit's helper processes run outside the eval's sandbox, which is the first stop's failure arriving by a different path. The native-all arm never had this problem, because its catalog tools are stubs that return `done`. The check was not relaxed. The WebKit folders are left in place, like the ones from the first stop.
+
+**Proposed fix (awaiting the user).** In the router arm, record the route calls (`run_workflow`, `configurator_handoff`, `architect_handoff`) and return a stub `done` result instead of executing them, the same as the native-all arm's catalog stubs. Scoring reads only the first capability use, so the mapping to case labels doesn't change. Then rerun the local arms from the start, with a unit test showing no route tool executes in either arm.
 
 ## Seventh stop (Dec 19, 10:29 PST): a Finder `.DS_Store` in the real instance changed during the replay
 
