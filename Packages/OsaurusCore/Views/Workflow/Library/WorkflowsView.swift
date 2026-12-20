@@ -41,7 +41,14 @@ struct WorkflowsView: View {
     @ObservedObject var runGlances = WorkflowRunGlances.shared
     @ObservedObject var workspaces = WorkspacesService.shared
     @ObservedObject var hostedLinks = HostedWorkflowLinkStore.shared
+    @ObservedObject var collections = WorkflowCollectionStore.shared
     @State var runningLink: HostedWorkflowLink?
+    /// Uninstall… asked about these; the alert confirms.
+    @State var confirmingUninstall: [WorkflowLibraryItem.Kind]?
+    @State var confirmingTakeDown: InstalledWorkflow?
+    @State var collectionNameRequest: WorkflowCollectionNameRequest?
+    @State var collectionLook: WorkflowCollection?
+    @State var confirmingDeleteCollection: WorkflowCollection?
     /// Where the sidebar sits; nil draws none.
     let sidebar: WorkflowsSidebarColumn?
     /// Read, not observed: it publishes on every step of every run. What
@@ -271,6 +278,7 @@ struct WorkflowsView: View {
                 deletingDraft = nil
             }),
             secondaryButton: .cancel(L("Cancel")))
+        .background { libraryDialogs }
     }
 
     // MARK: - Pages
@@ -324,6 +332,10 @@ struct WorkflowsView: View {
                 onSetUp: { setupSubject = .setup($0) })
             .id("activity")
             .transition(.opacity)
+        case .library(let scope)?:
+            libraryPage(scope)
+                .id(scope)
+                .transition(.opacity)
         case nil:
             home
                 .transition(.opacity)
@@ -340,6 +352,9 @@ struct WorkflowsView: View {
         case .create?: return L("New Workflow")
         case .workspace(let id)?: return WorkspacesService.shared.workspaces.first { $0.id == id }?.name ?? L("Workspace")
         case .activity?: return L("Activity")
+        case .library(.collection(let id))?:
+            return WorkflowCollectionStore.shared.collection(id: id)?.name ?? L("Collection")
+        case .library(let scope)?: return scope.title
         case nil: return L("Workflows")
         }
     }
@@ -352,9 +367,11 @@ struct WorkflowsView: View {
             overview: windowState.workflowsOverview,
             width: width,
             selection: windowState.workflowsSidebarSelection,
-            workflowMenu: { workflow, label in AnyView(sidebarMenu(workflow, label: label)) },
+            menu: { libraryMenu($0) },
             onRun: runFromSidebar,
-            onDeleteDraft: { deletingDraft = $0 })
+            onDeleteDraft: { deletingDraft = $0 },
+            onNewCollection: { collectionNameRequest = .init(purpose: .create(moving: [])) },
+            onDropOnCollection: { dropOnCollection($0, collectionID: $1) })
     }
 
     /// A compact window's sidebar: a drawer over the page above a scrim
@@ -375,47 +392,6 @@ struct WorkflowsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-
-    /// The workflow page's ⋯: the card's menu with Pin and Share first.
-    private func detailMenu(_ workflow: InstalledWorkflow) -> InstalledWorkflowCard {
-        var card = installedCard(workflow, detailActionMenu: true)
-        let published = registryRecords.record(for: workflow.templateID)
-        card.leadingMenuItems = AnyView(
-            Group {
-                pinButton(workflow)
-                Button { share(workflow.template, entry: shareEntry(for: workflow.templateID)) } label: {
-                    Label(published == nil ? L("Share…") : L("Manage Published…"), systemImage: "square.and.arrow.up")
-                }
-            })
-        return card
-    }
-
-    private func pinButton(_ workflow: InstalledWorkflow) -> some View {
-        Button {
-            try? installed.setPinned(!workflow.isPinned, id: workflow.id)
-        } label: {
-            Label(
-                workflow.isPinned ? L("Unpin") : L("Pin"),
-                systemImage: workflow.isPinned ? "pin.slash" : "pin")
-        }
-    }
-
-    /// The card's menu on a sidebar row, with Pin, Automate and Share first.
-    private func sidebarMenu(_ workflow: InstalledWorkflow, label: AnyView) -> InstalledWorkflowCard {
-        var card = installedCard(workflow)
-        card.contextMenuLabel = label
-        card.leadingMenuItems = AnyView(
-            Group {
-                pinButton(workflow)
-                Button { windowState.selectWorkflowsPage(.workflow(workflow.id), fromSidebar: true) } label: {
-                    Label(L("Automate…"), systemImage: "bolt")
-                }
-                Button { share(workflow.template, entry: shareEntry(for: workflow.templateID)) } label: {
-                    Label(L("Share…"), systemImage: "square.and.arrow.up")
-                }
-            })
-        return card
     }
 
     /// Run from a sidebar row: Set Up first when the workflow can't run
@@ -535,47 +511,6 @@ struct WorkflowsView: View {
 
     // MARK: - Cards
 
-    func installedCard(
-        _ workflow: InstalledWorkflow, row: WorkflowRowParts? = nil, detailActionMenu: Bool = false,
-        onOpen: (() -> Void)? = nil
-    ) -> InstalledWorkflowCard {
-        let update = installed.availableUpdate(for: workflow)
-        return InstalledWorkflowCard(
-            workflow: workflow,
-            update: update,
-            published: registryRecords.record(for: workflow.templateID),
-            agentCount: agentCount(workflow.id),
-            hasHistory: templates.latest(id: workflow.templateID) != nil,
-            animationDelay: 0,
-            hasAppeared: true,
-            openHelp: "Open workflow",
-            row: row,
-            isDetailActionMenu: detailActionMenu,
-            menuButtonSize: .standard,
-            onDetails: detailActionMenu ? nil : { windowState.pushWorkflowsPage(.workflow(workflow.id)) },
-            onOpen: onOpen ?? { windowState.pushWorkflowsPage(.workflow(workflow.id)) },
-            onRun: { play(workflow) },
-            onSaveAsFile: { share(workflow.template, entry: .file) },
-            onShare: { share(workflow.template, entry: .choose) },
-            onPublish: { share(workflow.template, entry: .publish) },
-            onManage: { share(workflow.template, entry: .manage) },
-            onTakeDown: { takeDown(templateID: workflow.templateID, name: workflow.name) },
-            onSetUp: { setupSubject = .setup(workflow) },
-            onUpdate: { if let update { setupSubject = .update(workflow, to: update) } },
-            onEdit: { ArchitectLauncher.edit(workflow, in: windowState) },
-            onDesignWidget: { ArchitectLauncher.designWidget(workflow, in: windowState) },
-            onVersionHistory: { history = templates.latest(id: workflow.templateID) },
-            onToggleOrchestrator: {
-                try? installed.setOrchestratorVisible(!workflow.orchestratorVisible, id: workflow.id)
-            },
-            onRename: { renamingInstalled = workflow },
-            onUninstall: {
-                if detailActionMenu { windowState.popWorkflowsPage() }
-                uninstall(workflow)
-            }
-        )
-    }
-
     func templateCard(_ template: Template) -> WorkflowTemplateCard {
         WorkflowTemplateCard(
             template: template,
@@ -610,15 +545,6 @@ struct WorkflowsView: View {
     }
 
     // MARK: - Actions
-
-    func uninstall(_ workflow: InstalledWorkflow) {
-        installed.delete(id: workflow.id)
-        _ = ToastManager.shared.success(L("Uninstalled \"\(workflow.name)\""))
-    }
-
-    func agentCount(_ workflowID: UUID) -> Int {
-        agents.agents.filter { $0.settings.enabledWorkflowIDs.contains(workflowID) }.count
-    }
 
     func chooseFile() {
         TemplateFileExport.chooseFile(

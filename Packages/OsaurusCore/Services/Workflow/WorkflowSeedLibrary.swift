@@ -4,9 +4,12 @@
 //
 //  Debug builds only. With `OSAURUS_SEED_WORKFLOWS=1` and `OSAURUS_TEST_ROOT` in the scheme,
 //  launch fills that root once with a library big enough to judge the Workflows redesign:
-//  40+ workflows across collections-to-be, pins, tags, agent access, store installs, an
+//  40+ workflows across collections, pins, tags, agent access, store installs, an
 //  update, a workflow that needs setup, automations, five weeks of run history with every
-//  outcome and starter, and drafts in each state. Steps only wait or ask, so running one
+//  outcome and starter, and drafts in each state. A second pass (`decorate`, its own marker,
+//  so a root seeded before it gets it too) files workflows into collections, marks a few as
+//  from a file, and records the automation fires behind automated runs, so failed
+//  automations show in Needs Attention. Steps only wait or ask, so running one
 //  touches nothing. A seeded root holds every automation: nothing fires on its own there
 //  (`holdsAutomations`, checked in `EventManager.submit`). Refuses to touch `~/.osaurus`.
 //  KEEP: how the library redesign is reviewed in Xcode.
@@ -51,13 +54,106 @@
                 return
             }
             let marker = root.appendingPathComponent(markerName)
-            guard !FileManager.default.fileExists(atPath: marker.path) else { return }
+            let decorated = root.appendingPathComponent(decorationMarkerName)
+            let fm = FileManager.default
+            guard !fm.fileExists(atPath: marker.path) || !fm.fileExists(atPath: decorated.path) else { return }
             Task { @MainActor in
                 // Automations made before the launch load would be dropped by it.
                 await EventManager.shared.awaitLoaded()
-                let summary = seed()
-                try? Data(summary.utf8).write(to: marker, options: .atomic)
-                log.notice("seeded the workflow library: \(summary, privacy: .public)")
+                if !fm.fileExists(atPath: marker.path) {
+                    let summary = seed()
+                    try? Data(summary.utf8).write(to: marker, options: .atomic)
+                    log.notice("seeded the workflow library: \(summary, privacy: .public)")
+                }
+                let summary = await decorate()
+                try? Data(summary.utf8).write(to: decorated, options: .atomic)
+                log.notice("decorated the workflow library: \(summary, privacy: .public)")
+            }
+        }
+
+        // MARK: - Collections, origins and automation fires
+
+        /// Added after the first seed, so a root seeded before it gets it on its own.
+        nonisolated static let decorationMarkerName = ".workflow-seed-v2"
+
+        /// Workflows filed into each collection, by name. "Someday" stays empty.
+        static let collectionPlan: [(name: String, glyph: String, color: WorkflowColor, members: [String])] = [
+            (
+                "Daily Routine", "sun.max", .orange,
+                ["Daily Brief", "End of Day Recap", "Inbox Sorter", "Standup Notes", "Meeting Brief", "Weekly Review"]
+            ),
+            (
+                "Finance", "dollarsign.circle", .green,
+                ["Receipt Bookkeeping", "Invoices to a Spreadsheet", "Stripe to Notion", "Slack Expense Bot"]
+            ),
+            ("Clients", "person.2", .blue, ["Client Onboarding", "Kickoff Agenda", "Meeting Action Items"]),
+            (
+                "Images & Design", "photo.on.rectangle", .pink,
+                ["Product Hero Shots", "Hairstyle Imagination Studio", "LinkedIn Headshot Studio", "Brand Color Check",
+                 "Ad Concepts to Images"]
+            ),
+            ("Someday", "tray", .gray, []),
+        ]
+
+        /// Seeded workflows that came in as a file someone sent.
+        static let fromFile = ["CSV Check", "Release Notes", "Contract Review"]
+
+        /// Files workflows into collections, marks a few as from a file, and records the
+        /// automation fire behind each run an automation started, so a failed automation
+        /// reads as failed in the library and Needs Attention. Safe to run again.
+        @discardableResult
+        static func decorate() async -> String {
+            let installed = InstalledWorkflowStore.shared
+            let collections = WorkflowCollectionStore.shared
+            installed.reload()
+            let byName = Dictionary(installed.workflows.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+
+            var filed = 0
+            for plan in collectionPlan {
+                let collection =
+                    collections.collections.first { $0.name == plan.name }
+                    ?? collections.create(name: plan.name, glyph: plan.glyph, color: plan.color)
+                let ids = Set(plan.members.compactMap { byName[$0]?.id })
+                installed.setCollection(collection.id, ids: ids)
+                filed += ids.count
+            }
+
+            for name in fromFile {
+                guard var workflow = byName[name], workflow.origin != .file else { continue }
+                workflow.origin = .file
+                try? installed.save(workflow)
+            }
+
+            WorkflowRunStore.shared.flushPendingWrites()
+            let events = EventManager.shared
+            var fires = 0
+            for workflow in installed.workflows {
+                let automations = events.events(forWorkflowID: workflow.id)
+                guard !automations.isEmpty else { continue }
+                let runs = await WorkflowRunStore.shared.loadRuns(workflowID: workflow.id, limit: 80, includeTests: false)
+                for run in runs.sorted(by: { $0.startedAt < $1.startedAt }) {
+                    guard run.caller.kind == .event, let eventID = run.caller.eventID,
+                        let event = automations.first(where: { $0.id == eventID }),
+                        let status = fireStatus(run.status)
+                    else { continue }
+                    events.write(
+                        EventRun(
+                            eventId: event.id, eventName: event.name, sourceKind: event.sourceKind,
+                            actionKind: event.action.kind, firedAt: run.startedAt, status: status,
+                            reason: run.status == .needsSetup ? "needs_setup" : nil, workflowRunId: run.id,
+                            startedAt: run.startedAt, finishedAt: run.finishedAt, error: run.error?.reason))
+                    fires += 1
+                }
+            }
+            return "\(collectionPlan.count) collections, \(filed) workflows filed, \(fromFile.count) from a file, \(fires) automation fires"
+        }
+
+        private static func fireStatus(_ status: WorkflowRunStatus) -> EventRunStatus? {
+            switch status {
+            case .completed: return .succeeded
+            case .failed, .needsSetup: return .failed
+            case .cancelled: return .cancelled
+            case .running, .awaitingUser: return nil
             }
         }
 

@@ -70,6 +70,22 @@
             #expect(catalog.contains { if case .flaky = $0.health { true } else { false } })
         }
 
+        @Test("collections and from-a-file name seeded workflows, each filed once")
+        func decorationNamesSeededWorkflows() {
+            let seeded = Set(WorkflowSeedLibrary.catalog.map(\.name))
+            let filed = WorkflowSeedLibrary.collectionPlan.flatMap(\.members)
+            #expect(filed.allSatisfy(seeded.contains), "\(filed.filter { !seeded.contains($0) })")
+            #expect(Set(filed).count == filed.count, "a workflow is in at most one collection")
+            #expect(WorkflowSeedLibrary.collectionPlan.contains { $0.members.isEmpty }, "an empty collection to judge")
+            #expect(WorkflowSeedLibrary.fromFile.allSatisfy(seeded.contains))
+            let failing = WorkflowSeedLibrary.catalog.filter { entry in
+                guard entry.trigger != nil else { return false }
+                if case .failingRecently = entry.health { return true }
+                return false
+            }
+            #expect(!failing.isEmpty, "an automation that failed, for Needs Attention")
+        }
+
         @Test("random history is the same on every seed")
         func deterministic() {
             var a = SeedRandom(seed: 7)

@@ -151,6 +151,15 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
     /// registry: the listing and, for a workspace listing, the workspace.
     /// Nil for files, starters and the Architect's own.
     public var source: Source?
+    /// The collection it is filed in; nil for No collection. Never
+    /// exported, and never changes who can start it.
+    public var collectionID: UUID?
+    /// The symbol and color the person picked; nil wears `derivedFace`.
+    public var glyph: String?
+    public var color: WorkflowColor?
+    /// Where it came from. Nil until the launch migration infers it for a
+    /// workflow installed before origins were stored.
+    public var origin: WorkflowOrigin?
     /// Snapshot of the pinned template version.
     public var template: Template
     public var createdAt: Date
@@ -243,6 +252,12 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
 
     public var summary: String? { template.summary }
 
+    /// The face the library shows: the person's pick over the derived one.
+    public var face: WorkflowFace {
+        let derived = WorkflowFace.derived(name: name, tags: tags, summary: summary)
+        return WorkflowFace(glyph: glyph ?? derived.glyph, color: color ?? derived.color)
+    }
+
     /// The pinned version's name when this workflow is still called
     /// something else and the person has not chosen to keep the old name.
     /// Updating never renames an installed workflow on its own; this is
@@ -276,7 +291,8 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
         case isPinned = "is_pinned"
         case pinnedAt = "pinned_at"
         case shareNudgeDismissed = "share_nudge_dismissed"
-        case source
+        case source, glyph, color, origin
+        case collectionID = "collection_id"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -301,6 +317,11 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
         pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)
         shareNudgeDismissed = try c.decodeIfPresent(Bool.self, forKey: .shareNudgeDismissed) ?? false
         source = try c.decodeIfPresent(Source.self, forKey: .source)
+        collectionID = try c.decodeIfPresent(UUID.self, forKey: .collectionID)
+        glyph = try c.decodeIfPresent(String.self, forKey: .glyph)
+        // A value a newer build wrote reads as unset, never as a failure.
+        color = try? c.decodeIfPresent(WorkflowColor.self, forKey: .color)
+        origin = try? c.decodeIfPresent(WorkflowOrigin.self, forKey: .origin)
         template = try c.decode(Template.self, forKey: .template)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()

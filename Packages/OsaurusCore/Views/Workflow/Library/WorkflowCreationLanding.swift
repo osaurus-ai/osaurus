@@ -233,7 +233,9 @@ struct WorkflowArchitectComposer: View {
         let model = draft.selectedModel
         let options = draft.activeModelOptions
         let attachments = draft.pendingAttachments
-        ArchitectLauncher.newWorkflow(in: windowState)
+        let collectionID = windowState.newWorkflowCollectionID
+        windowState.newWorkflowCollectionID = nil
+        ArchitectLauncher.newWorkflow(in: windowState, collectionID: collectionID)
         windowState.leaveNewWorkflowPage()
         windowState.session.selectedModel = model
         windowState.session.activeModelOptions = options

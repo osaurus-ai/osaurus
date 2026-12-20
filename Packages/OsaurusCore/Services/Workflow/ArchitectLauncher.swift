@@ -157,14 +157,18 @@ enum ArchitectLauncher {
         return true
     }
 
-    /// A fresh, empty draft in a new Architect chat.
-    static func newWorkflow(in state: ChatWindowState) {
+    /// A fresh, empty draft in a new Architect chat, filed in
+    /// `collectionID` once kept.
+    static func newWorkflow(in state: ChatWindowState, collectionID: UUID? = nil) {
         defer { state.showWorkflowDetail() }
         defer { state.showInspector(.draft) }
         discardUntouchedDraft(in: state)
         state.startNewChat(with: Agent.architectId)
         guard let sessionID = ensureSessionID(state.session) else { return }
         seed(sessionID: sessionID, from: nil)
+        if let collectionID, let draft = WorkflowDraftStore.shared.draft(forSession: sessionID) {
+            WorkflowDraftStore.shared.setCollection(collectionID, ids: [draft.id])
+        }
     }
 
     /// Resume the conversation already owned by this draft. A blank draft

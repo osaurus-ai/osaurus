@@ -535,12 +535,15 @@ final class ChatWindowState: ObservableObject {
         case workspace(String)
         /// Everything workflows did, newest first.
         case activity
+        /// A page of the library: everything, a smart group, or one
+        /// collection.
+        case library(WorkflowLibraryScope)
 
         var workflowID: UUID? {
             switch self {
             case .workflow(let id): return id
             case .run(let id, _, _): return id
-            case .create, .workspace, .activity: return nil
+            case .create, .workspace, .activity, .library: return nil
             }
         }
     }
@@ -556,16 +559,21 @@ final class ChatWindowState: ObservableObject {
         case workspace(String)
         case create
         case activity
+        case library(WorkflowLibraryScope)
     }
 
-    /// From the page on top: a run counts as its workflow.
+    /// From the page on top: a run counts as its workflow, and a workflow
+    /// opened from a library page leaves that page marked.
     static func workflowsSidebarSelection(_ path: [WorkflowsPage]) -> WorkflowsSidebarSelection {
         switch path.last {
         case nil: return .home
-        case .workflow(let id)?, .run(let id, _, _)?: return .workflow(id)
+        case .workflow(let id)?, .run(let id, _, _)?:
+            if case .library(let scope)? = path.first { return .library(scope) }
+            return .workflow(id)
         case .workspace(let id)?: return .workspace(id)
         case .create?: return .create
         case .activity?: return .activity
+        case .library(let scope)?: return .library(scope)
         }
     }
 
@@ -638,14 +646,18 @@ final class ChatWindowState: ObservableObject {
     /// Where a Settings search row's `subTab` lands in the Workflows window:
     /// `workflows` or `workflows.<tab>` for the home (an old tab name),
     /// `workflows.workspaces.<id>` for one workspace, `workflows.workflow.<id>`
-    /// for one workflow's page, `workflows.activity` for Activity, `new` for
-    /// the New Workflow page.
+    /// for one workflow's page, `workflows.activity` for Activity,
+    /// `workflows.library.<group>` for a library page (`WorkflowLibraryScope.token`),
+    /// `workflows.collection.<id>` for one collection, `new` for the New
+    /// Workflow page. The old All and Published tabs land on their library
+    /// pages.
     enum WorkflowsDestination: Equatable {
         case home(WorkflowsTab?)
         case workspace(String)
         case workflow(UUID)
         case newWorkflow
         case activity
+        case library(WorkflowLibraryScope)
 
         init?(subTab: String) {
             if subTab == "new" {
@@ -668,17 +680,33 @@ final class ChatWindowState: ObservableObject {
                 self = .workflow(id)
                 return
             }
+            if parts[1] == "library" {
+                guard parts.count == 3, let scope = WorkflowLibraryScope(token: parts[2]) else { return nil }
+                self = .library(scope)
+                return
+            }
+            if parts[1] == "collection" {
+                guard parts.count == 3, let id = UUID(uuidString: parts[2]) else { return nil }
+                self = .library(.collection(id))
+                return
+            }
             guard let tab = WorkflowsTab(rawValue: parts[1]) else { return nil }
             if parts.count == 3 {
                 guard tab == .workspaces, !parts[2].isEmpty else { return nil }
                 self = .workspace(parts[2])
                 return
             }
-            self = .home(tab)
+            switch tab {
+            case .all: self = .library(.all)
+            case .published: self = .library(.sharedByMe)
+            case .drafts, .workspaces: self = .home(tab)
+            }
         }
 
         /// `osaurus://workflows[/<tab>[/<workspace id>]]`,
-        /// `osaurus://workflows/workflow/<id>`, or `osaurus://workflows/activity`.
+        /// `osaurus://workflows/workflow/<id>`, `osaurus://workflows/activity`,
+        /// `osaurus://workflows/library/<group>`, or
+        /// `osaurus://workflows/collection/<id>`.
         init?(url: URL) {
             guard url.scheme == "osaurus", url.host == "workflows" else { return nil }
             let path = url.pathComponents.filter { $0 != "/" }
@@ -701,7 +729,7 @@ final class ChatWindowState: ObservableObject {
 
     /// The Workflows home, with nothing pushed. An old tab name still
     /// lands: Drafts scrolls the sidebar to its drafts, Workspaces opens
-    /// the first workspace, All and Published are the home.
+    /// the first workspace, All and Published open their library pages.
     func showWorkflowsHome(tab: WorkflowsTab? = nil) {
         switch tab {
         case .workspaces?:
@@ -711,7 +739,13 @@ final class ChatWindowState: ObservableObject {
             }
         case .drafts?:
             workflowsSidebarScrollTarget = WorkflowsSidebarSection.drafts
-        case .all?, .published?, nil:
+        case .all?:
+            selectWorkflowsPage(.library(.all))
+            return
+        case .published?:
+            selectWorkflowsPage(.library(.sharedByMe))
+            return
+        case nil:
             break
         }
         selectWorkflowsPage(nil)
@@ -768,7 +802,10 @@ final class ChatWindowState: ObservableObject {
     /// New Workflow (⌘N): its page over the one on screen, so Back returns
     /// there, its composer focused. With no workflows and no drafts the
     /// home already is that page, so nothing is pushed.
-    func showNewWorkflow() {
+    /// From a collection's page, the new workflow is filed there once
+    /// kept.
+    func showNewWorkflow(collectionID: UUID? = nil) {
+        newWorkflowCollectionID = collectionID
         if WorkflowsView.isFirstRun(installed: .shared, drafts: .shared) {
             workflowsPath = []
         } else if workflowsPath.last != .create {
@@ -778,6 +815,10 @@ final class ChatWindowState: ObservableObject {
         showMainSurface(.workflows)
     }
 
+    /// The collection New Workflow was opened from, for the draft it
+    /// starts.
+    var newWorkflowCollectionID: UUID?
+
     /// Where a Settings search result for Workflows lands.
     func showWorkflows(_ destination: WorkflowsDestination?) {
         switch destination {
@@ -786,6 +827,7 @@ final class ChatWindowState: ObservableObject {
         case .workspace(let id)?: selectWorkflowsPage(.workspace(id))
         case .workflow(let id)?: selectWorkflowsPage(.workflow(id))
         case .activity?: showWorkflowsActivity()
+        case .library(let scope)?: selectWorkflowsPage(.library(scope))
         case nil: showMainSurface(.workflows)
         }
     }
@@ -933,6 +975,7 @@ final class ChatWindowState: ObservableObject {
         case .create?: return "new"
         case .workspace?: return "workspace"
         case .activity?: return "activity"
+        case .library?: return "library"
         }
     }
 

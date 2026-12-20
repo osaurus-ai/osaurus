@@ -179,8 +179,12 @@ struct WorkspaceWorkflowProvenanceTests {
         #expect(Destination(url: URL(string: "osaurus://workflows/workflow/\(id.uuidString)")!) == .workflow(id))
         #expect(Destination(subTab: "workflows.workflow.\(id.uuidString)") == .workflow(id))
         #expect(Destination(subTab: "workflows.workflow.not-an-id") == nil)
+        let oldLinks: [ChatWindowState.WorkflowsTab: Destination] = [
+            .all: .library(.all), .published: .library(.sharedByMe), .drafts: .home(.drafts),
+            .workspaces: .home(.workspaces),
+        ]
         for tab in ChatWindowState.WorkflowsTab.allCases {
-            #expect(Destination(url: URL(string: "osaurus://workflows/\(tab.rawValue)")!) == .home(tab), "old links keep resolving")
+            #expect(Destination(url: URL(string: "osaurus://workflows/\(tab.rawValue)")!) == oldLinks[tab], "old links keep resolving")
         }
     }
 

@@ -24,6 +24,7 @@ public final class InstalledWorkflowStore: ObservableObject {
         reload()
         // After launch settles, so the setup check sees models and tools.
         Task { @MainActor in
+            self.migrateOrigins()
             self.clearStaleSetupFlags()
             _ = HostedWorkflowLinkStore.shared
             #if DEBUG
@@ -199,8 +200,16 @@ public final class InstalledWorkflowStore: ObservableObject {
     /// outside Osaurus stays flagged through ordinary saves; only a
     /// `reviewed` save (installing it again from setup) clears that.
     public func save(_ workflow: InstalledWorkflow, reviewed: Bool = false) throws {
+        try write(workflow, reviewed: reviewed, touch: true)
+        reload()
+    }
+
+    /// Writes without reloading. `touch: false` keeps `updatedAt`, for
+    /// bookkeeping that isn't a change to the workflow (the origin
+    /// migration).
+    private func write(_ workflow: InstalledWorkflow, reviewed: Bool, touch: Bool) throws {
         var copy = workflow
-        copy.updatedAt = Date()
+        if touch { copy.updatedAt = Date() }
         try OsaurusPaths.ensureExists(Self.directory)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -208,7 +217,54 @@ public final class InstalledWorkflowStore: ObservableObject {
         let data = try encoder.encode(copy)
         try data.write(to: Self.fileURL(copy.id), options: .atomic)
         if reviewed || !modifiedOutsideApp.contains(copy.id) { Self.recordIntegrity(copy.id, contents: data) }
-        reload()
+    }
+
+    // MARK: - Library organization
+
+    /// Files the workflows in `collectionID` (nil for No collection), with
+    /// one reload. Who can start them stays as it was.
+    public func setCollection(_ collectionID: UUID?, ids: Set<UUID>) {
+        var changed = false
+        for var w in workflows where ids.contains(w.id) && w.collectionID != collectionID {
+            w.collectionID = collectionID
+            if (try? write(w, reviewed: false, touch: true)) != nil { changed = true }
+        }
+        if changed { reload() }
+    }
+
+    /// The symbol and color the person picked; nil goes back to the
+    /// derived one.
+    public func setFace(glyph: String?, color: WorkflowColor?, id: UUID) throws {
+        guard var w = workflow(id: id), w.glyph != glyph || w.color != color else { return }
+        w.glyph = glyph
+        w.color = color
+        try save(w)
+    }
+
+    /// Where `workflow` came from: the stored origin, else the inference
+    /// the launch migration would store.
+    public func origin(of workflow: InstalledWorkflow) -> WorkflowOrigin {
+        workflow.origin ?? Self.inferOrigin(workflow)
+    }
+
+    static func inferOrigin(_ workflow: InstalledWorkflow) -> WorkflowOrigin {
+        WorkflowOrigin.inferred(
+            source: workflow.source, templateID: workflow.templateID,
+            authorAddress: workflow.template.author?.address,
+            starterTemplateIDs: TeamSeeder.defaultWorkflowTemplateIDs,
+            publishedHere: WorkflowRegistryRecordStore.shared.record(for: workflow.templateID) != nil,
+            isOwnAddress: { AgentIdentityRegistry.shared.agentId(forAddress: $0) != nil })
+    }
+
+    /// Stores an inferred origin on every workflow that has none, once,
+    /// without changing when each was last updated.
+    func migrateOrigins() {
+        var changed = false
+        for var w in workflows where w.origin == nil {
+            w.origin = Self.inferOrigin(w)
+            if (try? write(w, reviewed: false, touch: false)) != nil { changed = true }
+        }
+        if changed { reload() }
     }
 
     /// Installs a template version, or re-pins the existing install of the

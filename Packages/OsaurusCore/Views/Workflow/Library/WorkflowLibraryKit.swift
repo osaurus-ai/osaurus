@@ -847,21 +847,6 @@ struct WorkflowRowSnapshot<Key: Equatable & Sendable, Content: View>: View, Equa
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
 }
 
-/// The parts of a `WorkflowHomepageRow` a card fills in around its own
-/// menu.
-struct WorkflowRowParts {
-    /// Replaces the workflow's summary beside its name.
-    var summary: String? = nil
-    var isExpandable = false
-    var isExpanded = false
-    var isSelected = false
-    var leading = AnyView(EmptyView())
-    var meta = AnyView(EmptyView())
-    var accessory = AnyView(EmptyView())
-    var expanded = AnyView(EmptyView())
-    var keyboard = WorkflowRowKeyboard()
-}
-
 /// One cursor owner for the row, avoiding nested push/pop hover callbacks and
 /// inherited selectable-text cursor rectangles over the trailing actions.
 private struct WorkflowRowActionBounds: PreferenceKey {

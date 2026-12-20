@@ -5842,18 +5842,158 @@ public enum SettingsSearchIndex {
             disambiguation: "On Workflows Home until you have your first automation: up to four cards, each a moment a workflow can start on its own. Pick a card, then a workflow; the automation is made and its page opens with it highlighted. Afterward every way is under When It Runs on a workflow's page and behind the bolt beside it in the sidebar."
         ),
         .init(
-            id: "workflows.all",
+            id: "workflows.library",
             tab: .workflows,
             section: "Sidebar",
+            title: "Library",
+            keywords: [
+                "workflow library", "every workflow", "installed workflows", "my workflows", "workflow list",
+                "library pages", "smart groups", "cards", "fold library", "hide library", "workflow menu",
+                "right-click a workflow", "workflow actions",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "A group in the Workflows sidebar, under Pinned: All Workflows and Runs on Its Own always, then Needs Attention (its count in red), Shared by Me and From the Store only while they hold something. Each opens a page of cards (or a list) with its count and a line saying what's on it, New Workflow, a ⋯ menu (Import from File…, Select All), Search, Sort, Grid and List, and filter chips. Hover a card for Run… (opens the run form; Set Up first when needed) and ⋯; right-click it, or a sidebar row, for the same workflow menu: Open, Run…, Fix It, Set Up…, Edit with the Architect…, Design a Widget…, Pin, Move To, Rename…, Version History, Let Osaurus Run This, Save as File…, Publish… and Uninstall…. Teammates' workflows show here too, marked Runs on a teammate's Mac. Click Library to fold it."
+        ),
+        .init(
+            id: "workflows.library.all",
+            tab: .workflows,
+            section: "Library",
             title: "All Workflows",
             keywords: [
-                "every workflow", "ready to run", "installed workflows", "needs setup", "set up", "run by hand",
-                "last run today",
-                "needs attention", "runs on its own", "run now", "automate", "workflow list", "collapse", "fold", "hide workflows",
-                "show workflows", "sort", "sort by", "order", "reorder", "drag", "my order", "last run", "date added",
+                "every workflow on this mac", "installed workflows", "ready to run", "needs setup", "run by hand",
+                "not run yet", "show all workflows", "see all my workflows",
             ],
-            subTab: "workflows",
-            disambiguation: "The Workflows sidebar's list of every workflow not pinned, in the order Sort By picks (the arrows beside All Workflows on hover: Name, Last Run, Date Added or My Order; drag a row to a new place and it switches to My Order); click All Workflows to fold or unfold it (Pinned, Drafts and Workspaces fold the same way, and a search opens them all), with teammates' workflows (their owner's Mac on the second line). Each row is one line: a dot that is filled when an automation runs it, marked when its last automated run failed, hollow when you run it by hand, and a setup mark while it needs setup, or a spinner while it runs; hovering the row says how it runs (Not run yet or Last run today when you run it by hand, Weekdays at 8:00 AM, Needs attention, Step 4 of 6); Automate (bolt) and Run (play, Set Up first when needed) appear on hover. Click the row for its page; right-click for Pin, Automate, Share, Run, Rename, Publish, Save as File, Uninstall and the rest."
+            subTab: "workflows.library.all",
+            disambiguation: "The first row under Library in the Workflows sidebar (also osaurus://workflows/library/all, and the old osaurus://workflows/all): every workflow on this Mac, teammates' included, as cards or a list. Each card shows the workflow's glyph and color, its name and what it does, how it last went, and marks for running on its own, agents can start it, published, and needs setup."
+        ),
+        .init(
+            id: "workflows.library.automated",
+            tab: .workflows,
+            section: "Library",
+            title: "Runs on Its Own",
+            keywords: [
+                "automated workflows", "scheduled workflows", "workflows with an automation", "runs on a schedule",
+                "folder trigger", "event trigger", "what runs by itself",
+            ],
+            subTab: "workflows.library.automated",
+            disambiguation: "Under Library in the Workflows sidebar (also osaurus://workflows/library/automated): workflows with an automation (a schedule, a folder, or an event), each card saying when it runs. Not Home's Your Automations, which lists the automations themselves with on/off switches."
+        ),
+        .init(
+            id: "workflows.library.attention",
+            tab: .workflows,
+            section: "Library",
+            title: "Needs Attention",
+            keywords: [
+                "failed automations", "broken workflows", "automation can't run", "needs setup to run", "red count",
+                "what's failing",
+            ],
+            subTab: "workflows.library.attention",
+            disambiguation: "Under Library in the Workflows sidebar, shown only while something needs it, its count in red (also osaurus://workflows/library/attention): automated workflows whose last automated run failed, or that can't run until something is set up. A failed card's menu leads with Fix It for your own workflows. Activity's Needs attention lists the failed runs themselves; Home's Needs Attention cards explain each one."
+        ),
+        .init(
+            id: "workflows.library.shared",
+            tab: .workflows,
+            section: "Library",
+            title: "Shared by Me",
+            keywords: [
+                "published workflows", "my published workflows", "workflows i published", "live on the store",
+                "published", "shared workflows",
+            ],
+            subTab: "workflows.library.shared",
+            disambiguation: "Under Library in the Workflows sidebar once you've published something (also osaurus://workflows/library/shared and the old osaurus://workflows/published): workflows you've published to the Osaurus Store, each with a globe. Manage a listing from Manage Published… in the workflow's menu."
+        ),
+        .init(
+            id: "workflows.library.store",
+            tab: .workflows,
+            section: "Library",
+            title: "From the Store",
+            keywords: [
+                "added from the store", "store workflows", "downloaded workflows", "installed from the osaurus store",
+                "workflows made by others",
+            ],
+            subTab: "workflows.library.store",
+            disambiguation: "Under Library in the Workflows sidebar once you've added one (also osaurus://workflows/library/store): workflows added from the Osaurus Store. Osaurus Store at the foot of the sidebar browses for more."
+        ),
+        .init(
+            id: "workflows.collections",
+            tab: .workflows,
+            section: "Sidebar",
+            title: "Collections",
+            keywords: [
+                "new collection", "folders", "group workflows", "organize workflows", "workflow folders",
+                "drag onto a collection", "file a workflow", "add collection", "categories",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "A group in the Workflows sidebar under Library: your collections, each with its glyph, color and count, and + beside the title (or New Collection… while there are none) to make one. Drag workflows from a library page onto a collection to file them, or use Move To in a workflow's menu. A workflow is in at most one collection, and a collection never changes who can start a workflow or what it can reach."
+        ),
+        .init(
+            id: "workflows.collection",
+            tab: .workflows,
+            section: "Library",
+            title: "Collection",
+            keywords: [
+                "rename collection", "delete collection", "change color and glyph", "collection color", "collection icon",
+                "collection glyph", "remove collection", "collection page",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "A collection's page, opened from its row under Collections in the Workflows sidebar: the same cards, Search, Sort and Grid and List as the library pages, with New Workflow filing the new draft into this collection. Its ⋯ menu has Rename Collection…, Change Color and Glyph… and Delete Collection… (the workflows stay in your library, under No Collection)."
+        ),
+        .init(
+            id: "workflows.moveTo",
+            tab: .workflows,
+            section: "Library",
+            title: "Move To",
+            keywords: [
+                "move to collection", "file in a collection", "no collection", "take out of collection",
+                "change collection", "undo move",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "In any workflow's menu (right-click a card, a list row or a sidebar row, or ⋯ on its page), and in the bar that appears when several are selected: each collection (a checkmark on the current one), No Collection, and New Collection…, which makes one and files the workflow there. A toast offers Undo."
+        ),
+        .init(
+            id: "workflows.library.select",
+            tab: .workflows,
+            section: "Library",
+            title: "Select All",
+            keywords: [
+                "select several workflows", "multi-select", "select workflows", "uninstall several", "move several",
+                "shift click", "command click", "clear selection",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "On a library page, ⌘-click or ⇧-click cards to select several (or Select All in the page's ⋯ menu); a bar shows how many are selected with Clear, Uninstall… and Move To. Esc clears the selection."
+        ),
+        .init(
+            id: "workflows.library.search",
+            tab: .workflows,
+            section: "Library",
+            title: "Search All Workflows",
+            keywords: [
+                "search this page", "filter this page", "search a collection", "filter chips", "never run",
+                "agents can start", "made by you", "starters", "filter by tag",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "The search field under a library page's title (it names the page: Search All Workflows, Search Finance) narrows that page by name, what it does, tags and collection. The chips under it narrow it further: Runs on its own, Needs attention, Never run, Agents can start, Made by you, From the Store, Starters, and each tag. The sidebar's Search workflows searches everything."
+        ),
+        .init(
+            id: "workflows.library.sort",
+            tab: .workflows,
+            section: "Library",
+            title: "Sort",
+            keywords: [
+                "sort workflows", "sort by", "order", "reorder", "drag to reorder", "my order", "last run", "date added",
+                "by name",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "Beside a library page's search field: Name, Last Run, Date Added or My Order. Under My Order, drag cards into the order you want; every library page shares the sort and the order."
+        ),
+        .init(
+            id: "workflows.library.layout",
+            tab: .workflows,
+            section: "Library",
+            title: "Grid and List",
+            keywords: ["grid view", "list view", "cards or list", "table view", "compact view", "layout"],
+            subTab: "workflows.library.all",
+            disambiguation: "The two buttons at the right of a library page's toolbar: Grid shows cards, List shows one row per workflow with its collection (or origin, on a collection's page) and last run. Each page remembers its own."
         ),
         .init(
             id: "workflows.new",
@@ -5868,7 +6008,7 @@ public enum SettingsSearchIndex {
                 "research a company", "compare two contracts", "browse more in the osaurus store",
             ],
             subTab: "new",
-            disambiguation: "The New Workflow page, titled What would you like to automate?, opened from New Workflow (the sparkles row under Activity in the Workflows sidebar, or the button in the Home header), Describe your own in Get Started, or ⌘N anywhere in Workflows, the Architect included (with no workflows and no drafts it is the whole Workflows page): the Architect's composer (sending starts a new draft with your words as its first message); under it a few ideas (Organize my Downloads, Monthly expense report, Research a company, Compare two contracts), each putting its sentence in the box to finish, and How it works; then Or start from a ready-made one, the templates not set up yet, each opening a preview with Add; and at the foot Browse more in the Osaurus Store and Import a Workflow."
+            disambiguation: "The New Workflow page, titled What would you like to automate?, opened from New Workflow (the sparkles row under Activity in the Workflows sidebar, the button in the Home header, or the button at the top of every library page, which on a collection's page files the new draft into that collection), Describe your own in Get Started, or ⌘N anywhere in Workflows, the Architect included (with no workflows and no drafts it is the whole Workflows page): the Architect's composer (sending starts a new draft with your words as its first message); under it a few ideas (Organize my Downloads, Monthly expense report, Research a company, Compare two contracts), each putting its sentence in the box to finish, and How it works; then Or start from a ready-made one, the templates not set up yet, each opening a preview with Add; and at the foot Browse more in the Osaurus Store and Import a Workflow."
         ),
         .init(
             id: "workflows.newHowItWorks",
@@ -5915,7 +6055,7 @@ public enum SettingsSearchIndex {
                 "filter workflows", "find a workflow", "tag filter", "workflow search", "search by tag",
             ],
             subTab: "workflows",
-            disambiguation: "The field at the top of the Workflows sidebar: narrows Pinned, All Workflows, Drafts and Workspaces by name, and workflows by their tags too. The Workflows lens in a chat's inspector has its own search field."
+            disambiguation: "The field at the top of the Workflows sidebar: narrows Pinned, Drafts and Workspaces by name, and lists every matching workflow (by name or tag) under Workflows in place of Library and Collections. Each library page has its own search for just that page. The Workflows lens in a chat's inspector has its own search field."
         ),
         .init(
             id: "workflows.pin",
@@ -5924,7 +6064,7 @@ public enum SettingsSearchIndex {
             title: "Pinned",
             keywords: ["pin", "unpin", "pin workflow", "favorite workflows", "keep at the top", "one click to run", "pinned tiles"],
             subTab: "workflows",
-            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin moves it back to All Workflows. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
+            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin takes it off Pinned. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
         ),
         .init(
             id: "workflows.store",
@@ -6288,7 +6428,7 @@ public enum SettingsSearchIndex {
                 "n published", "total installs", "published", "published workflows", "live workflows", "published mark",
             ],
             subTab: "workflows",
-            disambiguation: "A quiet line at the foot of Workflows Home once something is published: how many are published, total installs, and a link to your page on store.osaurus.ai. Published workflows have no list of their own: each shows a globe beside its name in the sidebar and a Live badge on its page (click it to manage the listing)."
+            disambiguation: "A quiet line at the foot of Workflows Home once something is published: how many are published, total installs, and a link to your page on store.osaurus.ai. Published workflows are listed under Library ▸ Shared by Me, each card with a globe, and have a Live badge on their page (click it to manage the listing)."
         ),
         .init(
             id: "workflows.shareAfterSave",

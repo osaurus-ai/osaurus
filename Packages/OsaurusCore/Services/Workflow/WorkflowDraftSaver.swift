@@ -55,18 +55,25 @@ enum WorkflowDraftSaver {
         for req in saved.requirements.agents where bindings.agents[req.id] == nil {
             bindings.agents[req.id] = InstallBindings.agentByName
         }
+        let isNew = InstalledWorkflowStore.shared.workflow(templateID: saved.id) == nil
         // The draft's name is the person's: a rename in the Architect
         // renames the installed workflow too (the save card says so).
         var installed = try InstalledWorkflowStore.shared.install(saved, bindings: bindings, name: saved.name)
+        let before = installed
         // Secrets entered for the draft are copied into the install's own
         // accounts; the draft keeps its copies for further test runs.
-        let copied = WorkflowCredentials.rekey(
+        installed.bindings.secrets = WorkflowCredentials.rekey(
             saved.requirements.secrets.map(\.key), from: draftID, to: installed.id, removingSource: false,
             keeping: draft.bindings.secrets)
-        if installed.bindings.secrets != copied {
-            installed.bindings.secrets = copied
-            try InstalledWorkflowStore.shared.save(installed)
+        if installed.origin == nil { installed.origin = .mine }
+        // New from a collection files the new workflow there; saving an
+        // edit leaves it where the person put it.
+        if isNew, let collectionID = draft.collectionID,
+            WorkflowCollectionStore.shared.collection(id: collectionID) != nil
+        {
+            installed.collectionID = collectionID
         }
+        if installed != before { try InstalledWorkflowStore.shared.save(installed) }
         SavedAnswersStore.shared.migrate(workflowID: installed.id, to: saved.workflow ?? draft.definition)
         InstalledWorkflowStore.shared.setNeedsSetup(SetupChecker.check(installed, secrets: .install, attended: true).hasBlockers, id: installed.id)
         drafts.markSaved(draftID, template: saved)
