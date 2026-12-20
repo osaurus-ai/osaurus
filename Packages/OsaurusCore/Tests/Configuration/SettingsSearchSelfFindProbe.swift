@@ -663,6 +663,7 @@ struct SettingsSearchSelfFindProbe {
         ("How it works", "workflows.architectSteps"),
         ("Changes", "workflows.draftChanges"),
         ("Test evidence", "workflows.saveEvidence"),
+        ("Fix It", "workflows.runFix"),
         ("Ask Osaurus to Fix It", "workflows.runFix"),
         ("Save and Retry", "workflows.runReplaceKey"),
         ("Replace Key", "workflows.runReplaceKey"),

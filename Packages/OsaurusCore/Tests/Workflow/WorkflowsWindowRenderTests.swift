@@ -843,6 +843,82 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
+    /// The side column with When It Runs and Collection and Tags open, at
+    /// the narrowest width that still shows it beside the reading column.
+    @Test func workflowPage_openSettingsStayInTheirColumn() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let workflow = try installed.install(
+                WF.template(Self.noInput(["Read pull requests", "Write the digest", "Post to Slack"]), name: "GitHub to Slack Digest"),
+                bindings: InstallBindings())
+            try installed.setTags(["dev", "work"], id: workflow.id)
+            let event = EventManager.shared.create(
+                OsaurusEvent(
+                    name: "Digest \(UUID().uuidString.prefix(6))", isEnabled: false,
+                    source: .schedule(ScheduleSourceConfig(frequency: .daily(hour: 9, minute: 0))),
+                    action: .workflow(WorkflowEventAction(workflowID: workflow.id))))
+            defer {
+                _ = EventManager.shared.delete(id: event.id)
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            WorkflowRunStore.shared.record(Self.run(workflow, .failed, ago: 3600, took: 60))
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 86_400, took: 60))
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            for width: CGFloat in [860, 1200] {
+                SettingsHighlightCoordinator.shared.pending = "workflows.automate"
+                try await renderLooks("29-workflow-page-when-it-runs-\(Int(width))", width: width, height: 900, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.tags"
+                try await renderLooks("30-workflow-page-collection-\(Int(width))", width: width, height: 900, page)
+            }
+        }
+    }
+
+    /// A run's steps: a short run that worked with its steps open, a short
+    /// run that failed partway, and a long one.
+    @Test func runSteps_shortOpenFailedAndLong() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            defer { Self.tearDown(nil) }
+            let short = try installed.install(
+                WF.template(Self.noInput(["Read today's calendar", "Read new email", "Read the news", "Write the brief"]), name: "Daily Brief"),
+                bindings: InstallBindings())
+            var worked = Self.run(short, .completed, ago: 60, took: 8)
+            for id in short.definition.nodes.map(\.id) {
+                worked.update(id) {
+                    $0.output = .object(["resumed_at": .string("2026-12-20T06:11:29Z"), "waited_seconds": .number(2)])
+                }
+            }
+            let long = try installed.install(
+                WF.template(Self.noInput((1...32).map { "Process section \($0) of the quarterly report" }), name: "Report Builder"),
+                bindings: InstallBindings())
+            let steps = { (run: WorkflowRun, definition: WorkflowDefinition, open: Set<String>) in
+                ScrollView {
+                    WorkflowRunView(run: run, definition: definition, showsOutput: false, header: .none, initiallyOpen: open)
+                        .padding(24)
+                }
+            }
+            try await renderLooks("31-run-steps-open", width: 620, height: 620) {
+                steps(worked, short.definition, Set(short.definition.nodes.map(\.id)))
+            }
+            try await renderLooks("32-run-steps-failed", width: 620, height: 420) {
+                steps(Self.run(short, .failed, ago: 60, took: 9), short.definition, [])
+            }
+            try await renderLooks("33-run-steps-long", width: 620, height: 1400) {
+                steps(Self.run(long, .failed, ago: 60, took: 90), long.definition, [])
+            }
+        }
+    }
+
     @Test func forms_runSheetTestInputAndFollowUps() async throws {
         try await ChatHistoryTestStorage.run {
             let installed = InstalledWorkflowStore.shared

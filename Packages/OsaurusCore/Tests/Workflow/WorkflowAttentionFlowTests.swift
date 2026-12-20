@@ -213,7 +213,7 @@ struct WorkflowAttentionListTests {
             itemID: WorkflowActivityItem.id(refused: refused.id), eventID: refused.eventId)
         #expect(!card.isTargetProblem)
         #expect(card.buttons.map(\.title) == ["Open Automation", "See What Happened"])
-        #expect(card.menu.map(\.title) == ["Run Again", "Dismiss"])
+        #expect(card.menu.map(\.title) == ["Try Again", "Dismiss"])
     }
 }
 

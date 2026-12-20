@@ -802,6 +802,9 @@ struct SettingsDatePicker: View {
     @Binding var selection: Date
     var minimum: Date? = nil
     var components: DatePickerComponents = [.date]
+    /// As tall as a compact button, for a control inside a sentence or a
+    /// narrow column.
+    var isCompact = false
 
     private var nativePicker: some View {
         Group {
@@ -816,20 +819,33 @@ struct SettingsDatePicker: View {
             }
         }
         .labelsHidden()
-        .datePickerStyle(.compact)
+        .modifier(DatePickerLook(isCompact: isCompact))
     }
     var body: some View {
         Group {
             AssignedNativePicker(content: nativePicker, theme: theme, enabled: baseComponentEnabled, family: 8, onFocusChange: { assignedFocus = $0 })
         }
         .tint(theme.border.focus)
-        .assignedTypography("component.library.8.text", fallback: SettingsFont.body)
-        .padding(.horizontal, theme.catalogLayoutMetric("component.library.8.elements.layout.settingsDatePicker.body.padding.horizontal", inheriting: theme.catalogMetric("padding", fallback: theme.space.s0))).padding(.vertical, theme.catalogLayoutMetric("component.library.8.elements.layout.settingsDatePicker.body.padding.vertical", inheriting: theme.catalogMetric("padding", fallback: theme.space.s0))).catalogLayoutTarget("component.library.8.elements.layout.settingsDatePicker.body.padding.horizontal").catalogLayoutTarget("component.library.8.elements.layout.settingsDatePicker.body.padding.vertical")
-        .frame(minHeight: theme.catalogMetric("height", fallback: 0))
+        .assignedTypography("component.library.8.text", fallback: isCompact ? SettingsFont.compactLabel : SettingsFont.body)
+        .padding(.horizontal, isCompact ? theme.space.s8 : theme.catalogLayoutMetric("component.library.8.elements.layout.settingsDatePicker.body.padding.horizontal", inheriting: theme.catalogMetric("padding", fallback: theme.space.s0))).padding(.vertical, isCompact ? theme.space.s0 : theme.catalogLayoutMetric("component.library.8.elements.layout.settingsDatePicker.body.padding.vertical", inheriting: theme.catalogMetric("padding", fallback: theme.space.s0))).catalogLayoutTarget("component.library.8.elements.layout.settingsDatePicker.body.padding.horizontal").catalogLayoutTarget("component.library.8.elements.layout.settingsDatePicker.body.padding.vertical")
+        .frame(minHeight: isCompact ? theme.controlSize.compactHeight : theme.catalogMetric("height", fallback: 0))
         .assignedBaseChrome(8)
         .nativeCatalogTarget(["padding", "height", "hover", "disabledBackground"].map { "component.library.8.elements.container." + $0 } + ["component.library.8.accent"], "Date/time field")
         .assignedBaseFocusRing(8, visible: assignedFocus && baseComponentEnabled, radius: theme.catalogMetric("radius", fallback: 8), keyboardOnly: false)
         .fixedSize()
+    }
+}
+
+/// The compact field reads like a button beside it: no stepper arrows.
+private struct DatePickerLook: ViewModifier {
+    let isCompact: Bool
+
+    func body(content: Content) -> some View {
+        if isCompact {
+            content.datePickerStyle(.field).controlSize(.small)
+        } else {
+            content.datePickerStyle(.compact)
+        }
     }
 }
 

@@ -999,17 +999,22 @@ struct WorkflowDetailPage<Actions: View>: View {
             HStack(spacing: theme.space.s8) {
                 label(L("Collection"))
                 Spacer(minLength: theme.space.s8)
-                SettingsMenuPicker(
-                    selection: Binding(
-                        get: { workflow.collectionID?.uuidString ?? "" },
-                        set: { onMove(UUID(uuidString: $0)) })
+                let current = workflow.collectionID.flatMap { collections.collection(id: $0) }
+                SettingsMenuButton(
+                    .secondary, current?.name ?? L("No Collection"), icon: current?.face.glyph ?? "tray", size: .compact,
+                    verbatim: true
                 ) {
-                    Text("No Collection", bundle: .module).tag("")
                     ForEach(collections.collections) { collection in
-                        Text(verbatim: collection.name).tag(collection.id.uuidString)
+                        Button { onMove(collection.id) } label: {
+                            Label(collection.name, systemImage: current?.id == collection.id ? "checkmark" : collection.face.glyph)
+                        }
+                    }
+                    if !collections.collections.isEmpty { Divider() }
+                    Button { onMove(nil) } label: {
+                        Label(L("No Collection"), systemImage: current == nil ? "checkmark" : "tray")
                     }
                 }
-                .settingsPickerHugging()
+                .fixedSize()
                 .accessibilityLabel(Text("Collection", bundle: .module))
             }
             SettingsToggle(

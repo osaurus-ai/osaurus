@@ -30,7 +30,7 @@ struct WorkflowRunView: View {
     var header: Header = .full
     /// Steps open when the view appears, such as the one a run failed at.
     var initiallyOpen: Set<String> = []
-    /// Shown on a failed run as "Ask Osaurus to Fix It". Nil where the
+    /// Shown on a failed run as "Fix It". Nil where the
     /// surrounding card already offers it.
     var onFix: (() -> Void)?
     /// Shown on a failed run as "Retry from Failed Step", where it can be.
@@ -44,6 +44,7 @@ struct WorkflowRunView: View {
 
     @State private var expanded: Set<String> = []
     @State private var showsAllSteps = false
+    @State private var unfolded: Set<Int> = []
     @State private var rawShown: Set<String> = []
     @Environment(\.theme) private var theme
 
@@ -135,7 +136,7 @@ struct WorkflowRunView: View {
 
     /// Why the run stopped, under the name of the step it stopped at, with
     /// the failure's hint and, where offered, Retry from Failed Step and
-    /// Ask Osaurus to Fix It.
+    /// Fix It.
     @ViewBuilder
     private func errorCallout(_ error: WorkflowRunError) -> some View {
         let step = error.nodeID.flatMap { id in definition?.node(id)?.name }
@@ -216,43 +217,118 @@ struct WorkflowRunView: View {
         }
     }
 
+    /// One line of the step list: a step, or a run of steps folded into
+    /// one line until clicked.
+    enum StepLine: Equatable {
+        case step(Int)
+        case folded(ClosedRange<Int>, finished: Bool)
+    }
+
+    /// Past `foldsAfter` steps, a run that hasn't finished well folds the
+    /// steps that worked before the one it stopped or is at (all but the
+    /// last two) and those it never reached (all but the first two), so the
+    /// step that matters is in view. Shorter runs list every step.
+    static func lines(_ rows: [NodeRun], runStatus: WorkflowRunStatus, unfolded: Set<Int> = []) -> [StepLine] {
+        let all = rows.indices.map(StepLine.step)
+        guard rows.count > foldsAfter, runStatus != .completed,
+            let focus = rows.firstIndex(where: { $0.status != .done && $0.status != .pinned && $0.status != .skipped })
+        else { return all }
+        var lines: [StepLine] = []
+        let kept = 2
+        if focus - kept >= kept, !unfolded.contains(0) {
+            lines.append(.folded(0...(focus - kept - 1), finished: true))
+            lines += (focus - kept..<focus).map(StepLine.step)
+        } else {
+            lines += (0..<focus).map(StepLine.step)
+        }
+        lines.append(.step(focus))
+        let after = focus + 1
+        let notReached = rows[after...].prefix { $0.status == .pending }.count
+        if notReached > kept + 1, !unfolded.contains(after + kept) {
+            lines += (after..<after + kept).map(StepLine.step)
+            lines.append(.folded((after + kept)...(after + notReached - 1), finished: false))
+            lines += (after + notReached..<rows.count).map(StepLine.step)
+        } else {
+            lines += (after..<rows.count).map(StepLine.step)
+        }
+        return lines
+    }
+
+    static let foldsAfter = 12
+
     /// The steps as one list, divided rather than boxed one by one.
     private var stepList: some View {
         let all = Self.rows(run, definition: definition)
         let limit = showsAllSteps ? nil : shownSteps.flatMap { all.count > $0 + 1 ? $0 : nil }
-        let rows = limit.map { Array(all.prefix($0)) } ?? all
+        let lines = limit.map { Array(all.indices.prefix($0)).map(StepLine.step) }
+            ?? Self.lines(all, runStatus: run.status, unfolded: unfolded)
         return VStack(alignment: .leading, spacing: theme.space.s0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, node in
-                if index > 0 { Divider() }
-                nodeRow(node)
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                if index > 0 { stepDivider }
+                switch line {
+                case .step(let i): nodeRow(all[i])
+                case .folded(let range, let finished):
+                    foldLine(
+                        finished ? L("\(range.count) steps finished") : L("\(range.count) more steps didn't run"),
+                        icon: finished ? "checkmark.circle" : "circle.dotted"
+                    ) { unfolded.insert(range.lowerBound) }
+                }
             }
             if limit != nil {
-                Divider()
-                Button {
-                    withAnimation(theme.motion.quick) { showsAllSteps = true }
-                } label: {
-                    Text(verbatim: L("Show all \(all.count) steps"))
-                        .textStyle(.bodySmall)
-                        .foregroundColor(theme.text.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, theme.space.s24)
-                        .padding(.horizontal, theme.space.s8)
-                        .padding(.vertical, theme.space.s6)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .pointingHandCursor()
+                stepDivider
+                foldLine(L("Show all \(all.count) steps"), icon: nil) { showsAllSteps = true }
             }
         }
         .settingsChrome(.inset)
     }
 
+    /// Between steps, starting under the names so the icons read as one column.
+    private var stepDivider: some View {
+        ThemeHairlineDivider(color: theme.border.subtle)
+            .padding(.leading, Self.rowInset(theme) + theme.space.s16 + theme.space.s10)
+    }
+
+    private static func rowInset(_ theme: any ThemeProtocol) -> CGFloat { theme.space.s12 }
+
+    private func foldLine(_ title: String, icon: String?, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(theme.motion.quick) { action() }
+        } label: {
+            HStack(spacing: theme.space.s10) {
+                Group {
+                    if let icon {
+                        Image(systemName: icon).glyphSize(.caption, weight: .medium)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .foregroundColor(theme.text.tertiary)
+                .frame(width: theme.space.s16, height: theme.space.s16)
+                .accessibilityHidden(true)
+                Text(verbatim: title)
+                    .textStyle(.bodySmall)
+                    .foregroundColor(theme.text.secondary)
+                Spacer(minLength: theme.space.s8)
+                Text("Show", bundle: .module)
+                    .font(SettingsFont.footnote)
+                    .foregroundColor(theme.text.link)
+            }
+            .padding(.horizontal, Self.rowInset(theme))
+            .padding(.vertical, theme.space.s8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointingHandCursor()
+    }
+
     /// The word under a step's name, where its icon doesn't already say
     /// it: nil once it's done, and for a reused step, whose chip does.
-    static func stateNote(_ node: NodeRun) -> String? {
+    static func stateNote(_ node: NodeRun, runStatus: WorkflowRunStatus? = nil) -> String? {
         if node.reusedFrom != nil { return nil }
         switch node.status {
         case .done, .pinned: return nil
+        case .pending where runStatus?.isTerminal == true: return L("didn't run")
         default: return stateText(node.status)
         }
     }
@@ -260,17 +336,18 @@ struct WorkflowRunView: View {
     private func nodeRow(_ node: NodeRun) -> some View {
         let isOpen = expanded.contains(node.nodeID)
         let expandable = hasDetails(node)
-        let note = Self.stateNote(node)
+        let note = Self.stateNote(node, runStatus: run.status)
         let retried = Self.retryText(node)
         return VStack(alignment: .leading, spacing: theme.space.s6) {
             Button {
                 guard expandable else { return }
                 if isOpen { expanded.remove(node.nodeID) } else { expanded.insert(node.nodeID) }
             } label: {
-                HStack(alignment: .top, spacing: theme.space.s8) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.space.s10) {
                     WorkflowStepStatusIcon(status: node.status)
-                        .frame(width: theme.space.s16)
-                    VStack(alignment: .leading, spacing: theme.space.s4) {
+                        .frame(width: theme.space.s16, height: theme.space.s16)
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + theme.space.s4 }
+                    VStack(alignment: .leading, spacing: theme.space.s2) {
                         Text(verbatim: definition?.node(node.nodeID)?.name ?? node.nodeID)
                             .foregroundColor(node.status == .skipped ? theme.text.tertiary : theme.text.primary)
                             .lineLimit(2)
@@ -309,10 +386,12 @@ struct WorkflowRunView: View {
                             .foregroundColor(theme.text.tertiary)
                             .fixedSize()
                     }
-                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                    Image(systemName: "chevron.right")
                         .glyphSize(.tiny, weight: .semibold)
                         .foregroundColor(theme.text.tertiary)
-                        .frame(height: theme.space.s16)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .frame(width: theme.space.s12, height: theme.space.s16)
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + theme.space.s4 }
                         .opacity(expandable ? 1 : 0)
                         .accessibilityHidden(!expandable)
                 }
@@ -346,12 +425,23 @@ struct WorkflowRunView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(Text("Model output so far", bundle: .module))
                 }
-                if isOpen { details(node) }
+                if isOpen {
+                    details(node)
+                        .padding(theme.space.s12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
+                                .fill(theme.surface.canvas))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
+                                .strokeBorder(theme.border.subtle))
+                        .padding(.top, theme.space.s4)
+                }
             }
-            .padding(.leading, theme.space.s24)
+            .padding(.leading, theme.space.s16 + theme.space.s10)
         }
-        .padding(.horizontal, theme.space.s8)
-        .padding(.vertical, theme.space.s6)
+        .padding(.horizontal, Self.rowInset(theme))
+        .padding(.vertical, theme.space.s10)
     }
 
     /// What an agent step's row says beyond its status.
@@ -834,16 +924,16 @@ struct WorkflowInsightsLink: View {
     }
 }
 
-/// "Ask Osaurus to Fix It" on a failed run.
+/// "Fix It" on a failed run: the Architect, starting from that run.
 struct WorkflowFixButton: View {
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Label {
-                Text("Ask Osaurus to Fix It", bundle: .module)
+                Text("Fix It", bundle: .module)
             } icon: {
-                Image(systemName: "wrench.and.screwdriver")
+                Image(systemName: "wand.and.stars")
             }
         }
         .buttonStyle(.settings(.secondary, size: .compact))

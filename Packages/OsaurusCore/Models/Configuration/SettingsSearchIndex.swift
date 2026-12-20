@@ -6273,9 +6273,9 @@ public enum SettingsSearchIndex {
             id: "workflows.runFix",
             tab: .workflows,
             section: "Runs",
-            title: "Ask Osaurus to Fix It",
+            title: "Fix It",
             keywords: [
-                "fix with the architect", "fix failed run", "repair workflow", "workflow failed", "step failed", "fix workflow", "architect fix",
+                "ask osaurus to fix it", "ask the architect to fix it", "fix with the architect", "fix failed run", "repair workflow", "workflow failed", "step failed", "fix workflow", "architect fix",
                 "retry from failed step", "failed step", "why did it fail", "error hint",
             ],
             disambiguation: "On a failed run (its run page's What Went Wrong card, Fix It on the Architect's preview when a try didn't work, and the Runs list's … menu): opens an Architect chat that reads the run's error, failed step, logs, and where the fix belongs (the step, setup, an app setting, a retry, or you), fixes it, re-tests from the failed step, and proposes the next version. When the fix is a key or a setup item, the card's own Save and Retry or Review Setup is quicker. Retry from Failed Step re-runs from that step without changing anything. Saving stays your click."

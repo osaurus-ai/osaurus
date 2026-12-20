@@ -19,7 +19,7 @@ struct WorkflowRunFailureCard: View {
     let windowAgent: UUID
     /// Retry from Failed Step, where the run can be.
     var onRetry: (() -> Void)?
-    /// Ask Osaurus to Fix It.
+    /// Fix It: the Architect, starting from this run.
     var onFix: (() -> Void)?
     /// Set Up, opened on the step that holds the fix.
     let onSetUp: (WorkflowSetupWizardView.Step?) -> Void
@@ -169,7 +169,7 @@ struct WorkflowRunFailureCard: View {
             }
             if let onFix {
                 SettingsButton(
-                    .tertiary, "Ask Osaurus to Fix It", icon: "wrench.and.screwdriver", size: .small,
+                    .tertiary, "Fix It", icon: "wand.and.stars", size: .small,
                     help: "Opens the workflow in an Architect chat that reads this run, fixes the failed step, and re-tests it."
                 ) { onFix() }
                 .settingsLandingAnchor("workflows.runFix")
