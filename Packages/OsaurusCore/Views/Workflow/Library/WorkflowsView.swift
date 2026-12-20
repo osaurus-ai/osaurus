@@ -51,6 +51,9 @@ struct WorkflowsView: View {
     @State var confirmingDeleteCollection: WorkflowCollection?
     /// Where the sidebar sits; nil draws none.
     let sidebar: WorkflowsSidebarColumn?
+    /// Draws only the sidebar, at this width: the Architect keeps it beside
+    /// a draft, with the sheets and confirmations its menus open.
+    let sidebarOnlyWidth: CGFloat?
     /// Read, not observed: it publishes on every step of every run. What
     /// the home shows of runs comes through `runGlances` and views that
     /// observe the store themselves.
@@ -78,9 +81,10 @@ struct WorkflowsView: View {
     @State var showingConnections = false
     @State var deletingDraft: WorkflowDraft?
 
-    init(windowState: ChatWindowState, sidebar: WorkflowsSidebarColumn? = nil) {
+    init(windowState: ChatWindowState, sidebar: WorkflowsSidebarColumn? = nil, sidebarOnlyWidth: CGFloat? = nil) {
         self.windowState = windowState
         self.sidebar = sidebar
+        self.sidebarOnlyWidth = sidebarOnlyWidth
         _route = StateObject(wrappedValue: WorkflowsRouteObserver(windowState))
     }
 
@@ -126,8 +130,36 @@ struct WorkflowsView: View {
     }
 
     var body: some View {
+        attachingSheets(content)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        Group {
+            if let sidebarOnlyWidth {
+                sidebarView(width: sidebarOnlyWidth)
+            } else {
+                screen
+            }
+        }
+        .environment(\.theme, theme)
+        .onAppear {
+            installed.reload()
+            templates.reload()
+            resumeParkedSetupIfNeeded()
+            consumePendingImport()
+            consumePendingShare()
+            consumePendingDetail()
+            consumePendingInstall()
+            // The numbers the rows show: the public read, never signed, so
+            // opening Workflows never asks to authenticate.
+            Task { await WorkflowShareService.shared.refreshAllStats() }
+        }
+    }
+
+    private var screen: some View {
         let shown = shownSidebar
-        HStack(spacing: theme.space.s0) {
+        return HStack(spacing: theme.space.s0) {
             if let shown, shown.mode == .docked {
                 sidebarView(width: shown.width)
                     .overlay(alignment: .trailing) { shown.resizeHandle }
@@ -144,7 +176,6 @@ struct WorkflowsView: View {
         .animation(theme.motion.quick, value: shown?.mode)
         .animation(reduceMotion ? theme.motion.quick : theme.motion.standard, value: windowState.workflowsPath)
         .background { if !sharedGrid { theme.surface.canvas } }
-        .environment(\.theme, theme)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             TemplateFileExport.loadDroppedFile(
                 providers, onText: { openImport($0, registry: nil) },
@@ -158,127 +189,120 @@ struct WorkflowsView: View {
                     .allowsHitTesting(false)
             }
         }
-        .onAppear {
-            installed.reload()
-            templates.reload()
-            resumeParkedSetupIfNeeded()
-            consumePendingImport()
-            consumePendingShare()
-            consumePendingDetail()
-            consumePendingInstall()
-            // The numbers the rows show: the public read, never signed, so
-            // opening Workflows never asks to authenticate.
-            Task { await WorkflowShareService.shared.refreshAllStats() }
-        }
-        .task { await runs.loadRecentRunsIfNeeded() }
-        .onPendingRequest(managementState.$pendingSetupSubject) { resumeParkedSetupIfNeeded() }
-        .onPendingRequest(managementState.$pendingTemplateImport) { consumePendingImport() }
-        .onPendingRequest(managementState.$pendingWorkflowShare) { consumePendingShare() }
-        .onPendingRequest(managementState.$pendingWorkflowDetailId) { consumePendingDetail() }
-        .onPendingRequest(managementState.$pendingWorkflowInstall) { consumePendingInstall() }
-        .onReceive(WorkflowInstallCoordinator.shared.$jobs.map { !$0.isEmpty }.removeDuplicates()) { hasInstalls = $0 }
-        .sheet(item: $setupSubject) { subject in
-            Group {
-                if subject.mode == .install {
-                    WorkflowInstallerView(subject: subject, onClose: { setupSubject = nil })
-                } else {
-                    WorkflowSetupWizardView(subject: subject, onClose: { setupSubject = nil }) { _ in }
-                }
-            }
-            .environment(\.theme, theme)
-        }
-        .sheet(isPresented: $showingConnections) {
-            WorkflowConnectionsSheet(
-                onSetUp: { workflow in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { setupSubject = .setup(workflow) }
-                },
-                onClose: { showingConnections = false })
-            .environment(\.theme, theme)
-        }
-        .sheet(item: $runningLink) { link in
-            HostedWorkflowRunSheet(link: link) { runningLink = nil }
-                .environment(\.theme, theme)
-        }
-        .sheet(item: $runSheet) { request in
-            WorkflowRunInputSheet(
-                workflow: request.workflow, windowAgent: windowState.agentId, prefill: request.prefill,
-                onStarted: { runID in
-                    runSheet = nil
-                    reveal(runID, of: request.workflow.id)
-                },
-                onSetUp: { workflow in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { setupSubject = .setup(workflow) }
-                },
-                onClose: { runSheet = nil })
-            .environment(\.theme, theme)
-        }
-        .workflowAccessSheet($accessRequest)
-        .sheet(
-            isPresented: Binding(get: { importText != nil }, set: { if !$0 { importText = nil } })
-        ) {
-            TemplateImportSheet(
-                initialText: importText ?? "",
-                sourceHost: importSourceHost,
-                expectedKind: .workflow,
-                importLabel: importSourceHost == nil ? "Import and Add" : "Import and Set Up",
-                onImported: { template, _ in
-                    let remote = importSourceHost != nil
-                    let registry = importRegistry
-                    importText = nil
-                    importSourceHost = nil
-                    importRegistry = nil
-                    DispatchQueue.main.async { afterImport(template, isRemote: remote, registry: registry) }
-                },
-                onCancel: {
-                    importText = nil
-                    importSourceHost = nil
-                    importRegistry = nil
-                }
-            )
-            .environment(\.theme, theme)
-        }
-        .sheet(item: $preview) { template in
-            WorkflowStarterPreviewSheet(
-                template: template, onClose: { preview = nil },
-                onAdded: { workflow in
-                    preview = nil
-                    if let example = template.workflow?.examples.first?.input.objectValue {
-                        WorkflowRunLauncher.stagePrefill(example, for: workflow.id)
+    }
+
+    /// The sheets, alerts and requests either form of the view answers.
+    private func attachingSheets<Content: View>(_ content: Content) -> some View {
+        content
+            .task { await runs.loadRecentRunsIfNeeded() }
+            .onPendingRequest(managementState.$pendingSetupSubject) { resumeParkedSetupIfNeeded() }
+            .onPendingRequest(managementState.$pendingTemplateImport) { consumePendingImport() }
+            .onPendingRequest(managementState.$pendingWorkflowShare) { consumePendingShare() }
+            .onPendingRequest(managementState.$pendingWorkflowDetailId) { consumePendingDetail() }
+            .onPendingRequest(managementState.$pendingWorkflowInstall) { consumePendingInstall() }
+            .onReceive(WorkflowInstallCoordinator.shared.$jobs.map { !$0.isEmpty }.removeDuplicates()) { hasInstalls = $0 }
+            .sheet(item: $setupSubject) { subject in
+                Group {
+                    if subject.mode == .install {
+                        WorkflowInstallerView(subject: subject, onClose: { setupSubject = nil })
+                    } else {
+                        WorkflowSetupWizardView(subject: subject, onClose: { setupSubject = nil }) { _ in }
                     }
-                    if windowState.workflowsPath.last == .create { windowState.popWorkflowsPage() }
-                    windowState.showWorkflowRun(workflowID: workflow.id, runID: nil, agentId: windowState.agentId)
-                })
-            .environment(\.theme, theme)
-        }
-        .sheet(item: $sharing) { request in
-            ShareWorkflowSheet(
-                template: request.template, bindings: request.bindings, entry: request.entry,
-                onDone: { sharing = nil }
-            )
-            .environment(\.theme, theme)
-        }
-        .sheet(item: $renaming) { template in
-            RenameAgentTemplateSheet(template: template, onDone: { renaming = nil })
+                }
                 .environment(\.theme, theme)
-        }
-        .sheet(item: $renamingInstalled) { workflow in
-            RenameInstalledWorkflowSheet(workflowID: workflow.id, onDone: { renamingInstalled = nil })
+            }
+            .sheet(isPresented: $showingConnections) {
+                WorkflowConnectionsSheet(
+                    onSetUp: { workflow in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { setupSubject = .setup(workflow) }
+                    },
+                    onClose: { showingConnections = false })
                 .environment(\.theme, theme)
-        }
-        .sheet(item: $history) { template in
-            TemplateVersionHistorySheet(templateID: template.id, onDone: { history = nil })
+            }
+            .sheet(item: $runningLink) { link in
+                HostedWorkflowRunSheet(link: link) { runningLink = nil }
+                    .environment(\.theme, theme)
+            }
+            .sheet(item: $runSheet) { request in
+                WorkflowRunInputSheet(
+                    workflow: request.workflow, windowAgent: windowState.agentId, prefill: request.prefill,
+                    onStarted: { runID in
+                        runSheet = nil
+                        reveal(runID, of: request.workflow.id)
+                    },
+                    onSetUp: { workflow in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { setupSubject = .setup(workflow) }
+                    },
+                    onClose: { runSheet = nil })
                 .environment(\.theme, theme)
-        }
-        .themedAlert(
-            L("Delete Draft"),
-            isPresented: Binding(get: { deletingDraft != nil }, set: { if !$0 { deletingDraft = nil } }),
-            message: L("Delete this unfinished workflow and its test history?"),
-            primaryButton: .destructive(L("Delete"), action: {
-                if let draft = deletingDraft { ArchitectLauncher.delete(draft) }
-                deletingDraft = nil
-            }),
-            secondaryButton: .cancel(L("Cancel")))
-        .background { libraryDialogs }
+            }
+            .workflowAccessSheet($accessRequest)
+            .sheet(
+                isPresented: Binding(get: { importText != nil }, set: { if !$0 { importText = nil } })
+            ) {
+                TemplateImportSheet(
+                    initialText: importText ?? "",
+                    sourceHost: importSourceHost,
+                    expectedKind: .workflow,
+                    importLabel: importSourceHost == nil ? "Import and Add" : "Import and Set Up",
+                    onImported: { template, _ in
+                        let remote = importSourceHost != nil
+                        let registry = importRegistry
+                        importText = nil
+                        importSourceHost = nil
+                        importRegistry = nil
+                        DispatchQueue.main.async { afterImport(template, isRemote: remote, registry: registry) }
+                    },
+                    onCancel: {
+                        importText = nil
+                        importSourceHost = nil
+                        importRegistry = nil
+                    }
+                )
+                .environment(\.theme, theme)
+            }
+            .sheet(item: $preview) { template in
+                WorkflowStarterPreviewSheet(
+                    template: template, onClose: { preview = nil },
+                    onAdded: { workflow in
+                        preview = nil
+                        if let example = template.workflow?.examples.first?.input.objectValue {
+                            WorkflowRunLauncher.stagePrefill(example, for: workflow.id)
+                        }
+                        if windowState.workflowsPath.last == .create { windowState.popWorkflowsPage() }
+                        windowState.showWorkflowRun(workflowID: workflow.id, runID: nil, agentId: windowState.agentId)
+                    })
+                .environment(\.theme, theme)
+            }
+            .sheet(item: $sharing) { request in
+                ShareWorkflowSheet(
+                    template: request.template, bindings: request.bindings, entry: request.entry,
+                    onDone: { sharing = nil }
+                )
+                .environment(\.theme, theme)
+            }
+            .sheet(item: $renaming) { template in
+                RenameAgentTemplateSheet(template: template, onDone: { renaming = nil })
+                    .environment(\.theme, theme)
+            }
+            .sheet(item: $renamingInstalled) { workflow in
+                RenameInstalledWorkflowSheet(workflowID: workflow.id, onDone: { renamingInstalled = nil })
+                    .environment(\.theme, theme)
+            }
+            .sheet(item: $history) { template in
+                TemplateVersionHistorySheet(templateID: template.id, onDone: { history = nil })
+                    .environment(\.theme, theme)
+            }
+            .themedAlert(
+                L("Delete Draft"),
+                isPresented: Binding(get: { deletingDraft != nil }, set: { if !$0 { deletingDraft = nil } }),
+                message: L("Delete this unfinished workflow and its test history?"),
+                primaryButton: .destructive(L("Delete"), action: {
+                    if let draft = deletingDraft { ArchitectLauncher.delete(draft) }
+                    deletingDraft = nil
+                }),
+                secondaryButton: .cancel(L("Cancel")))
+            .background { libraryDialogs }
     }
 
     // MARK: - Pages
@@ -361,7 +385,7 @@ struct WorkflowsView: View {
 
     // MARK: - Sidebar
 
-    private func sidebarView(width: CGFloat) -> some View {
+    func sidebarView(width: CGFloat) -> some View {
         WorkflowsSidebar(
             windowState: windowState,
             overview: windowState.workflowsOverview,

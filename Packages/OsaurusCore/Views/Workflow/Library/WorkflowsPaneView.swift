@@ -273,7 +273,7 @@ struct WorkflowsPaneView: View {
             if !model.others.isEmpty {
                 Section {
                     ForEach(model.others) { row in
-                        Button { WorkflowListModel.add(row.id, for: agentId) } label: { Text(verbatim: row.name) }
+                        Button { WorkflowListModel.add(row.id, for: agentId) } label: { Label(row.name, systemImage: "plus.circle") }
                     }
                 } header: {
                     Text("On This Mac", bundle: .module)
@@ -282,7 +282,7 @@ struct WorkflowsPaneView: View {
             if !model.starters.isEmpty {
                 Section {
                     ForEach(model.starters) { template in
-                        Button { preview = template } label: { Text(verbatim: template.name) }
+                        Button { preview = template } label: { Label(template.name, systemImage: "sparkles") }
                     }
                 } header: {
                     Text("Starters", bundle: .module)
@@ -295,7 +295,7 @@ struct WorkflowsPaneView: View {
             Button {
                 AppDelegate.shared?.showManagementWindow(initialTab: .workflows)
             } label: {
-                Text("Manage Workflows…", bundle: .module)
+                Label(L("Manage Workflows…"), systemImage: "gearshape")
             }
         } label: {
             Image(systemName: "plus")

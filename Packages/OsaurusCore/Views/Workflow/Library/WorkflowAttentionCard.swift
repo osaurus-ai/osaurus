@@ -28,6 +28,16 @@ enum WorkflowAttentionButton: Equatable {
         case .dismiss: return L("Dismiss")
         }
     }
+
+    /// Its symbol in a menu.
+    var icon: String {
+        switch self {
+        case .remedy(let remedy): return remedy.icon
+        case .runAgain: return "arrow.clockwise"
+        case .seeWhatHappened: return "doc.text.magnifyingglass"
+        case .dismiss: return "xmark.circle"
+        }
+    }
 }
 
 extension WorkflowAttention {
@@ -194,7 +204,9 @@ struct WorkflowAttentionMenu: View {
     var body: some View {
         SettingsOverflowMenu(help: "More", size: size) {
             ForEach(Array(item.menu.enumerated()), id: \.offset) { _, button in
-                Button(button.title) { actions.perform(button, for: item) }
+                Button { actions.perform(button, for: item) } label: {
+                    Label(button.title, systemImage: button.icon)
+                }
             }
         }
     }

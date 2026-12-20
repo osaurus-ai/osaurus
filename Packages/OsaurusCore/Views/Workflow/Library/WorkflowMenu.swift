@@ -170,7 +170,7 @@ struct WorkflowMoveToMenu: View {
                     if collection.id == current {
                         Label(collection.name, systemImage: "checkmark")
                     } else {
-                        Text(verbatim: collection.name)
+                        Label(collection.name, systemImage: collection.face.glyph)
                     }
                 }
             }
@@ -178,7 +178,7 @@ struct WorkflowMoveToMenu: View {
                 if current == nil || !collections.contains(where: { $0.id == current }) {
                     Label(L("No Collection"), systemImage: "checkmark")
                 } else {
-                    Text("No Collection", bundle: .module)
+                    Label(L("No Collection"), systemImage: "tray")
                 }
             }
             Divider()

@@ -11875,8 +11875,13 @@ struct ChatView: View {
         let isChat = windowState.mainSurface == .chat
         let railWidth = ChatShellLayout.railWidth
         let breakpoint = ChatShellLayout.breakpoint(forAvailableWidth: windowWidth - railWidth)
-        let sidebarRequested = isChat && !windowState.agentCreationHidesSidebar
+        let chatSidebarRequested = isChat && !windowState.agentCreationHidesSidebar
             && (breakpoint == .compact ? windowState.isCompactSidebarPresented : windowState.showSidebar)
+        // A draft keeps the Workflows sidebar it was picked from, shown or
+        // hidden as the person left it.
+        let workflowsSidebarRequested = isWorkflowCreation
+            && (breakpoint == .compact ? windowState.isWorkflowsDrawerPresented : windowState.showWorkflowsSidebar)
+        let sidebarRequested = chatSidebarRequested || workflowsSidebarRequested
         return ChatShellLayout(
             windowWidth: windowWidth,
             sidebarRequested: sidebarRequested,
@@ -11969,7 +11974,13 @@ struct ChatView: View {
                     }
                     .padding(.top, Self.headerHeight(theme))
                     .transition(.opacity)
-                navigatorRail(width: layout.sidebarWidth)
+                Group {
+                    if isWorkflowCreation {
+                        workflowsSidebarRail(width: layout.sidebarWidth)
+                    } else {
+                        navigatorRail(width: layout.sidebarWidth)
+                    }
+                }
                     .padding(.top, Self.headerHeight(theme))
                     .frame(width: layout.sidebarWidth)
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -12020,6 +12031,12 @@ struct ChatView: View {
     /// The left rail (agents, then projects), with every window-level
     /// handoff it needs. Kept out of `chatModeContent` so the layout
     /// expression stays type-checkable.
+    /// The Workflows sidebar beside a draft, so picking the wrong draft is
+    /// one click to fix.
+    private func workflowsSidebarRail(width: CGFloat) -> some View {
+        WorkflowsView(windowState: windowState, sidebarOnlyWidth: width)
+    }
+
     private func navigatorRail(width sidebarWidth: CGFloat) -> some View {
         ChatSessionSidebar(
             sessions: windowState.filteredSessions,
@@ -12122,7 +12139,11 @@ struct ChatView: View {
                 let keepsSidebarMounted = layout.breakpoint != .compact && windowState.mainSurface == .chat
                 let railWidth = sidebarDocked ? sidebarWidth : clampedSidebarWidth
                 VStack(alignment: .leading, spacing: theme.space.s0) {
-                    if sidebarDocked || keepsSidebarMounted {
+                    if isWorkflowCreation, sidebarDocked {
+                        workflowsSidebarRail(width: railWidth)
+                            .padding(.top, topInset)
+                            .frame(width: railWidth)
+                    } else if sidebarDocked || keepsSidebarMounted {
                         navigatorRail(width: railWidth)
                             .padding(.top, topInset)
                             .frame(width: railWidth)

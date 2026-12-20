@@ -179,14 +179,22 @@ struct WorkflowsActivityPage: View {
         let choices = Dictionary(all.compactMap { item in item.workflowID.map { ($0, item.workflowName) } }, uniquingKeysWith: { first, _ in first })
             .sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
         return SettingsActionMenu(accessibilityLabel: L("More filters")) {
-            Button(WorkflowActivityFilter.ranOnTheirOwn.title) { filter = .ranOnTheirOwn }
-            Button(WorkflowActivityFilter.runByMe.title) { filter = .runByMe }
+            Button { filter = .ranOnTheirOwn } label: {
+                Label(WorkflowActivityFilter.ranOnTheirOwn.title, systemImage: filter == .ranOnTheirOwn ? "checkmark" : "repeat")
+            }
+            Button { filter = .runByMe } label: {
+                Label(WorkflowActivityFilter.runByMe.title, systemImage: filter == .runByMe ? "checkmark" : "person")
+            }
             if !choices.isEmpty {
                 Divider()
-                Menu(L("One Workflow")) {
+                Menu {
                     ForEach(choices, id: \.key) { choice in
-                        Button(choice.value) { workflowFilter = choice.key }
+                        Button { workflowFilter = choice.key } label: {
+                            Label(choice.value, systemImage: workflowFilter == choice.key ? "checkmark" : installed.workflow(id: choice.key)?.face.glyph ?? "square.stack.3d.up")
+                        }
                     }
+                } label: {
+                    Label(L("One Workflow"), systemImage: "line.3.horizontal.decrease.circle")
                 }
             }
         } label: {

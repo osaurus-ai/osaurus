@@ -292,7 +292,7 @@ struct DraftStepDetail: View {
                         Button {
                             onAsk(L("About the “\(node.name)” step: "))
                         } label: {
-                            Text("Ask the Architect", bundle: .module)
+                            Label(L("Ask the Architect"), systemImage: "bubble.left")
                         }
                         Divider()
                     }
@@ -300,20 +300,22 @@ struct DraftStepDetail: View {
                         Button {
                             testFromHere()
                         } label: {
-                            Text("Test From This Step", bundle: .module)
+                            Label(L("Test From This Step"), systemImage: "play")
                         }
                         .disabled(draft.testRunIDs.isEmpty)
                         Button {
                             WorkflowStepActions.setBypassed(node.mode != .bypass, node, in: draft.id)
                         } label: {
-                            Text(node.mode == .bypass ? "Run This Step" : "Bypass This Step", bundle: .module)
+                            Label(
+                                node.mode == .bypass ? L("Run This Step") : L("Bypass This Step"),
+                                systemImage: node.mode == .bypass ? "arrow.right.circle" : "arrow.uturn.right")
                         }
                         Divider()
                     }
                     Button(role: .destructive) {
                         WorkflowStepActions.delete(node, in: draft.id)
                     } label: {
-                        Text("Delete Step", bundle: .module)
+                        Label(L("Delete Step"), systemImage: "trash")
                     }
                 }
             }

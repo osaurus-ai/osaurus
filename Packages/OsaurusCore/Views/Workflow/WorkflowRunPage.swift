@@ -704,15 +704,16 @@ struct WorkflowRunPage: View {
             }
             if !past.isEmpty {
                 Divider()
-                Menu(L("Earlier Runs")) {
+                Menu {
                     ForEach(Array(past)) { item in
                         Button { onShowRun(item.id) } label: {
-                            Text(
-                                verbatim:
-                                    "\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"
-                            )
+                            Label(
+                                String("\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"),
+                                systemImage: WorkflowRunPresentation.statusIcon(item.status))
                         }
                     }
+                } label: {
+                    Label(L("Earlier Runs"), systemImage: "clock.arrow.circlepath")
                 }
             }
         } label: {
@@ -731,10 +732,9 @@ struct WorkflowRunPage: View {
             SettingsActionMenu(accessibilityLabel: L("Earlier Runs")) {
                 ForEach(Array(past)) { item in
                     Button { onShowRun(item.id) } label: {
-                        Text(
-                            verbatim:
-                                "\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"
-                        )
+                        Label(
+                            String("\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"),
+                            systemImage: WorkflowRunPresentation.statusIcon(item.status))
                     }
                 }
             } label: {

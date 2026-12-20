@@ -122,6 +122,18 @@ enum WorkflowRunPresentation {
         }
     }
 
+    /// The status's symbol in a menu.
+    static func statusIcon(_ status: WorkflowRunStatus) -> String {
+        switch status {
+        case .running: return "play.circle"
+        case .awaitingUser: return "hand.raised"
+        case .completed: return "checkmark.circle"
+        case .failed: return "xmark.circle"
+        case .cancelled: return "stop.circle"
+        case .needsSetup: return "exclamationmark.circle"
+        }
+    }
+
     static func tone(_ status: WorkflowRunStatus) -> StatusChip.Tone {
         switch status {
         case .running: return .info

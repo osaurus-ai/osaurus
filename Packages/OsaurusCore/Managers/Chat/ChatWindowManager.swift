@@ -2398,8 +2398,7 @@ private struct WorkflowsTitleBarControls: View {
     @ObservedObject private var workspaces = WorkspacesService.shared
 
     var body: some View {
-        let hasSidebar = windowState.showsWorkflowLibrary
-            && !WorkflowsView.isFirstRun(
+        let hasSidebar = !WorkflowsView.isFirstRun(
                 installed: installed, drafts: drafts, hostedLinks: hostedLinks, workspaces: workspaces)
         HStack(spacing: windowState.theme.space.s8) {
             if hasSidebar {

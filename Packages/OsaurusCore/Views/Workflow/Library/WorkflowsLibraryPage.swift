@@ -186,11 +186,7 @@ struct WorkflowsLibraryPage: View {
                     Button {
                         withAnimation(theme.motion.quick) { sortStorage = option.rawValue }
                     } label: {
-                        if option == sort {
-                            Label(option.title, systemImage: "checkmark")
-                        } else {
-                            Text(verbatim: option.title)
-                        }
+                        Label(option.title, systemImage: option == sort ? "checkmark" : option.icon)
                     }
                 }
             }
@@ -450,9 +446,9 @@ struct WorkflowMoveToMenuContent: View {
 
     var body: some View {
         ForEach(collections) { collection in
-            Button { onMove(collection.id) } label: { Text(verbatim: collection.name) }
+            Button { onMove(collection.id) } label: { Label(collection.name, systemImage: collection.face.glyph) }
         }
-        Button { onMove(nil) } label: { Text("No Collection", bundle: .module) }
+        Button { onMove(nil) } label: { Label(L("No Collection"), systemImage: "tray") }
         Divider()
         Button(action: onNewCollection) { Label(L("New Collection…"), systemImage: "folder.badge.plus") }
     }

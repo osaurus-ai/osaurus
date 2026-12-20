@@ -23,6 +23,15 @@ enum WorkflowsSidebarSort: String, CaseIterable, Sendable {
         case .manual: return L("My Order")
         }
     }
+
+    var icon: String {
+        switch self {
+        case .name: return "textformat"
+        case .lastRun: return "clock"
+        case .dateAdded: return "calendar"
+        case .manual: return "hand.draw"
+        }
+    }
 }
 
 struct WorkflowsSidebarModel: Equatable {
