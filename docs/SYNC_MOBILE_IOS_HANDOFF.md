@@ -100,7 +100,8 @@ What changed against the gap list, per item:
 11. **Smaller points.**
     - **Several iPhones:** each writes `attention-answer/1/<its key>` and
       `manage-request/1/<its key>`, and results come back in `manage-result/1/<its key>`. Answers
-      carry that iPhone's name. The shared namespaces are still read for one release.
+      carry that iPhone's name. From osaurus-sync 0.2.0-beta.7 the Mac no longer reads the shared
+      answer namespace; the shared request namespace is still read.
     - **App Intents:** "needs you" is a pending `approval/1` or `prompt/1` entry, or a pending
       attention item, not 30 seconds of quiet.
     - **Background:** call `syncNow` and subscribe again.

@@ -272,7 +272,7 @@ reaches no other device. Upstream still recommends an external review of the PAK
 
 The upgrade is one-way, so what matters is which devices can still join or sync afterwards.
 
-- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.6 keeps a version 1
+- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.7 keeps a version 1
   account's pairing (`osaurus-pair:2:`) and sync as before, including with Macs on
   0.1.0-beta.11 (Osaurus 1.0.21 and earlier).
 - **Older devices block the upgrade, they aren't cut off by it.** `upgradeBlockers()` lists every
@@ -533,13 +533,15 @@ From osaurus-sync 0.1.0-beta.6:
   list (see Devices that can use this Mac). Per-device namespaces (attention answers, manage
   requests, served-chat answers) drop a value signed by any device other than the one the
   namespace names. The checks read a `SignatureState` (`unsigned`, `invalid`, `signed`):
-  `invalid` never counts, and `unsigned` still does, since older builds don't sign.
+  `invalid` never counts, and `unsigned` still does, since older builds don't sign, except for
+  the answers 0.2.0-beta.7 refuses unsigned (below).
   `SyncHostedRunContract.signatureState(of:)` is the one place that maps the binding's
   `AppDataEntry.signature` to it (nil on entries an app builds, which reads as unsigned). A value
   a beta.5-or-older device writes over a signed one keeps the old signature and is ignored as
   invalid. Unsigned doesn't
-  prove an old writer, since any member device can delete a signature. Refusing unsigned values
-  has to wait until every client is on beta.6.
+  prove an old writer, since any member device can delete a signature. From 0.2.0-beta.7 Stop,
+  tool approval answers, secret prompt answers, attention answers and served-chat answers are
+  refused unsigned.
 - **Live state** (`setLiveState`) isn't used yet. Run progress is still stored app data, so the
   iPhone app reads it unchanged. Moving progress to live state needs the iPhone app to read it
   first, since devices before beta.6 neither send nor receive it.
@@ -624,6 +626,14 @@ From osaurus-sync 0.2.0-beta.6:
 
 - **Security fix for shared chats.** API (5), protocol (1), store (8) and view (4) versions are
   unchanged, so beta.3 through beta.6 open each other's data and sync together.
+
+From osaurus-sync 0.2.0-beta.7:
+
+- **Security hardening.** API (5), protocol (1), store (8) and view (4) versions are unchanged,
+  so beta.3 through beta.7 open each other's data and sync together.
+- **Older iPhones.** An iPhone on a sync core older than 0.1.0-beta.6 doesn't sign what it
+  writes, so it can no longer stop runs, approve tools or answer prompts on a Mac with this
+  build until it updates.
 
 ## Recovery phrase
 

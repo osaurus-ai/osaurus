@@ -249,7 +249,7 @@ struct SyncLoopbackTests {
                     kind: SyncDeviceFeedContract.attentionKind, device: mac.deviceKey(), core: mac)
                 let macManage = try SyncDeviceFeedContract.conversation(
                     kind: SyncDeviceFeedContract.manageKind, device: mac.deviceKey(), core: mac)
-                labeled = macAttention.map { SyncAttentionFeed.answers(in: $0, deviceNames: names, legacyLabel: "x") } ?? []
+                labeled = macAttention.map { SyncAttentionFeed.answers(in: $0, deviceNames: names) } ?? []
                 sources = macManage.map { SyncManageFeed.sources(in: $0, deviceNames: names) } ?? []
                 return !labeled.isEmpty && !sources.isEmpty
             }

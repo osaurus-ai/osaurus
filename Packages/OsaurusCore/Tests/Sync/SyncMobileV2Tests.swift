@@ -51,20 +51,25 @@ struct SyncMobileV2Tests {
         let legacy = SyncDeviceFeedContract.AttentionAnswers(answers: [
             "d": .init(action: "approve", answeredMs: now - 5)
         ])
+        func signed(_ device: String, _ answers: SyncDeviceFeedContract.AttentionAnswers) throws -> AppDataEntry {
+            var entry = try appData(SyncDeviceFeedContract.attentionAnswerNamespace(device: device), answers)
+            entry.authorDevice = device
+            return entry
+        }
         let stored = conversation([
-            try appData(SyncDeviceFeedContract.attentionAnswerNamespace(device: "p1"), personal),
-            try appData(SyncDeviceFeedContract.attentionAnswerNamespace(device: "p2"), work),
-            try appData(SyncDeviceFeedContract.attentionAnswerNamespace(device: "gone"), stranger),
+            try signed("p1", personal),
+            try signed("p2", work),
+            try signed("gone", stranger),
             try appData(SyncDeviceFeedContract.attentionAnswerNamespace, legacy),
         ])
         let names = SyncDeviceFeedContract.deviceNames([
             device("p1", "Tae's iPhone"), device("p2", "Work iPhone"), device("gone", "Old", revoked: true),
         ])
-        let entries = SyncAttentionFeed.answers(in: stored, deviceNames: names, legacyLabel: "Your iPhone")
-        #expect(entries.map(\.id) == ["a", "a", "d", "b"])
+        let entries = SyncAttentionFeed.answers(in: stored, deviceNames: names)
+        #expect(entries.map(\.id) == ["a", "a", "b"])
         #expect(entries.first?.deviceLabel == "Tae's iPhone")
-        #expect(entries.first(where: { $0.id == "d" })?.deviceLabel == "Your iPhone")
-        #expect(!entries.contains { $0.id == "c" })
+        #expect(!entries.contains { $0.id == "c" }, "a device removed from the account")
+        #expect(!entries.contains { $0.id == "d" }, "the shared namespace older iPhone builds wrote")
 
         let center = AttentionCenter(channels: [])
         var settled: [AttentionResolution] = []
@@ -218,7 +223,7 @@ struct SyncMobileV2Tests {
         }
         #expect(try control(signedBy: "P1") == stop)
         #expect(try control(signedBy: "mac") == stop)
-        #expect(try control(signedBy: nil) == stop, "unsigned values from builds before beta.6 still count")
+        #expect(try control(signedBy: nil) == nil, "an unsigned value names no device to check")
         #expect(try control(signedBy: "old") == nil)
         #expect(try control(signedBy: "stranger") == nil)
     }
