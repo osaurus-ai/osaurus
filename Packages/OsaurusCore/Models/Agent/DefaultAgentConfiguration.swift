@@ -88,6 +88,11 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
     /// settings catalog until agent mode ships.
     public var orchestratorMode: OrchestratorMode
 
+    /// Agent mode: capability names promoted from the gateway to native
+    /// tools. Read only at an idle rebuild (`CapabilityIndexStore`), so an
+    /// edit never changes a running session's schema. Empty by default.
+    public var capabilityHotSet: [String]
+
     /// Effective display name: the trimmed custom name, or `nil` when
     /// the built-in default ("Osaurus") should be used.
     public var resolvedDisplayName: String? {
@@ -117,7 +122,8 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         manualToolNames: [String]? = nil,
         workingFolderBookmark: Data? = nil,
         workingFolderPath: String? = nil,
-        orchestratorMode: OrchestratorMode = .router
+        orchestratorMode: OrchestratorMode = .router,
+        capabilityHotSet: [String] = []
     ) {
         self.displayName = displayName
         self.avatar = avatar
@@ -134,6 +140,7 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         self.workingFolderBookmark = workingFolderBookmark
         self.workingFolderPath = workingFolderPath?.isEmpty == false ? workingFolderPath : nil
         self.orchestratorMode = orchestratorMode
+        self.capabilityHotSet = capabilityHotSet
     }
 
     public init(from decoder: Decoder) throws {
@@ -156,6 +163,7 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         let path = try? c.decodeIfPresent(String.self, forKey: .workingFolderPath)
         workingFolderPath = path?.isEmpty == false ? path : nil
         orchestratorMode = (try? c.decodeIfPresent(OrchestratorMode.self, forKey: .orchestratorMode)) ?? .router
+        capabilityHotSet = (try? c.decodeIfPresent([String].self, forKey: .capabilityHotSet)) ?? []
         // Legacy `manualSkillNames` keys are intentionally ignored: skills are
         // universally available to custom agents.
     }

@@ -2,17 +2,17 @@
 //  ArmRunCLI.swift
 //  osaurus-evals
 //
-//  `arm-run` subcommand: runs the Stage 0 baseline arms (router and
-//  native-all) over the OrchestratorAgent dev cases and writes one JSON line
+//  `arm-run` subcommand: runs the agent-mode arms (router, native-all, and
+//  gateway) over the OrchestratorAgent dev cases and writes one JSON line
 //  per case, catalog, arm, and run.
 //
 //    osaurus-evals arm-run --model <id> --out rows.jsonl --runs N --max-iterations N
 //        [--suite Suites/OrchestratorAgent] [--catalogs Fixtures/Catalogs]
-//        [--catalog small,medium,large] [--arms router,nativeAll]
-//        [--filter <case id substring>] [--heldout]
+//        [--catalog small,medium,large] [--arms router,nativeAll,gateway]
+//        [--hot-set name,name] [--filter <case id substring>] [--heldout]
 //
-//  `--runs` and `--max-iterations` come from Config/agent-mode.json; the
-//  lane scripts read them there. `--heldout` reads the cases from
+//  `--runs`, `--max-iterations`, and `--hot-set` come from
+//  Config/agent-mode.json; the lane scripts read them there. `--heldout` reads the cases from
 //  OSAURUS_EVALS_HELDOUT_DIR and writes only `AgentModeAggregate` counts to
 //  --out: no rows, case ids, or text, and progress lines name no case.
 //
@@ -36,6 +36,7 @@ extension OsaurusEvalsCLI {
         var filter: String?
         var runs: Int?
         var maxIterations: Int?
+        var hotSet: [String] = []
 
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data("arm-run: \(message)\n".utf8))
@@ -60,6 +61,7 @@ extension OsaurusEvalsCLI {
             case "--catalogs": catalogsDir = URL(fileURLWithPath: value)
             case "--catalog": catalogs = value.split(separator: ",").map(String.init)
             case "--filter": filter = value
+            case "--hot-set": hotSet = value.split(separator: ",").map(String.init)
             case "--runs":
                 guard let n = Int(value), n > 0 else { return fail("invalid --runs \(value)") }
                 runs = n
@@ -104,7 +106,7 @@ extension OsaurusEvalsCLI {
 
         let options = AgentModeArms.Options(
             suiteDir: suite, catalogsDir: catalogsDir, catalogs: catalogs, arms: arms, runs: runs,
-            maxIterations: maxIterations, modelId: model, filter: filter)
+            maxIterations: maxIterations, modelId: model, filter: filter, hotSet: hotSet)
         do {
             let rows = try await ModelOverride.withSelection(selection) {
                 try await AgentModeArms.run(options, heldOut: heldOut, output: handle) { line in

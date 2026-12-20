@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score the Stage 0 baseline arms from `osaurus-evals arm-run` rows.
+"""Score the agent-mode arms (router, native-all, gateway) from `osaurus-evals arm-run` rows.
 
     scripts/agent-mode/arm_report.py ROWS.jsonl [ROWS.jsonl ...] --out DIR
         [--config Packages/OsaurusEvals/Config/agent-mode.json]
@@ -16,7 +16,8 @@ numerator and denominator:
   "used, unidentified", because which capability was meant can't be read.
 - argument error: a correct native call whose arguments don't match the
   entry's schema (over correct calls whose arguments were checked)
-- calibration: missing on every row until Stage 1; reported as a count
+- calibration: missing on every row until a name distribution is measured
+  on the arm's own prompt; reported as a count
 
 Errored rows are excluded from every denominator and counted with their
 errors. The spread of each metric across runs is reported beside the
@@ -128,11 +129,11 @@ def main(argv):
 
     report = {"devSetOnly": True, "reproducibilityTolerance": tolerance, "groups": []}
     lines = [
-        "# Stage 0 baseline arms (dev set only)",
+        "# Agent-mode arms (dev set only)",
         "",
         f"Rows: {len(rows)}. Models: {', '.join(sorted({r['modelId'] for r in rows}))}.",
         f"Reproducibility tolerance: {tolerance['value']} (provisional: {tolerance['provisional']}).",
-        "Calibration is missing on every row until Stage 1.",
+        "Calibration is missing on every row until a name distribution is measured on the arm's own prompt.",
         "",
     ]
     for (arm, catalog) in sorted(groups, key=lambda k: (k[0], CATALOG_ORDER.get(k[1], 9), k[1])):

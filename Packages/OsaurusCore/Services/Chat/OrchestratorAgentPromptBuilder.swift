@@ -23,18 +23,21 @@ public enum OrchestratorAgentPromptBuilder {
         public var configure: Bool
         public var delegate: Bool
         public var clarify: Bool
+        public var gateway: Bool
 
-        public init(configure: Bool, delegate: Bool, clarify: Bool) {
+        public init(configure: Bool, delegate: Bool, clarify: Bool, gateway: Bool = false) {
             self.configure = configure
             self.delegate = delegate
             self.clarify = clarify
+            self.gateway = gateway
         }
 
         public static func from(toolNames: Set<String>) -> Exposure {
             Exposure(
                 configure: toolNames.isSuperset(of: configureToolNames),
                 delegate: toolNames.contains(RunWorkflowTool.toolName),
-                clarify: toolNames.contains("clarify")
+                clarify: toolNames.contains("clarify"),
+                gateway: toolNames.contains(CapabilityGatewayTool.toolName)
             )
         }
     }
@@ -49,15 +52,22 @@ public enum OrchestratorAgentPromptBuilder {
             + "and name the sources they give. Never say work is done unless a result shows it."
     }
 
+    /// `capabilityIndex` is the index's one-line-per-entry text; it renders
+    /// only with the gateway in the schema.
     public static func render(
         name: String,
         persona: String,
         toolsAvailable: Bool,
-        exposure: Exposure
+        exposure: Exposure,
+        capabilityIndex: String? = nil
     ) -> String {
-        let key = "\(name)\u{1F}\(persona)\u{1F}\(toolsAvailable)|\(exposure.configure)|\(exposure.delegate)|\(exposure.clarify)"
+        let index = toolsAvailable && exposure.gateway ? capabilityIndex : nil
+        let key =
+            "\(name)\u{1F}\(persona)\u{1F}\(toolsAvailable)|\(exposure.configure)|\(exposure.delegate)|\(exposure.clarify)"
+            + "|\(exposure.gateway)\u{1F}\(index ?? "")"
         if let cached = cache[key] { return cached }
-        let rendered = build(name: name, persona: persona, toolsAvailable: toolsAvailable, exposure: exposure)
+        let rendered = build(
+            name: name, persona: persona, toolsAvailable: toolsAvailable, exposure: exposure, capabilityIndex: index)
         cache[key] = rendered
         return rendered
     }
@@ -66,11 +76,14 @@ public enum OrchestratorAgentPromptBuilder {
         cache = [:]
     }
 
-    private static func build(name: String, persona: String, toolsAvailable: Bool, exposure: Exposure) -> String {
+    private static func build(
+        name: String, persona: String, toolsAvailable: Bool, exposure: Exposure, capabilityIndex: String?
+    ) -> String {
         var sections = ["# \(name)\n\n" + identity(name: name)]
         let trimmedPersona = persona.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedPersona.isEmpty { sections.append(persona) }
         sections.append(rules(toolsAvailable: toolsAvailable, exposure: exposure))
+        if let capabilityIndex { sections.append("Installed capabilities:\n" + capabilityIndex) }
         return sections.joined(separator: "\n\n")
     }
 
@@ -97,6 +110,12 @@ public enum OrchestratorAgentPromptBuilder {
                     + "that needs another agent's tools or folder. Write a complete brief: goal, inputs, "
                     + "constraints, and expected output. Check the result against the brief, and dispatch "
                     + "again if something is missing."
+            )
+        }
+        if exposure.gateway {
+            lines.append(
+                "- Installed capabilities are listed at the end. Reach one with `capability`: `describe` "
+                    + "returns its arguments, and `invoke` runs it by name."
             )
         }
         if exposure.clarify {

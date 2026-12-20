@@ -13,6 +13,8 @@ struct EvalStubTool: OsaurusTool {
     let name: String
     let description: String
     let parameters: JSONValue?
+    /// What the catalog says this entry is; the capability index lists it so.
+    let kind: CapabilityKind
 
     func execute(argumentsJSON _: String) async throws -> String {
         ToolEnvelope.success(tool: name, text: "done")
@@ -25,11 +27,13 @@ public enum EvalStubTools {
         public let name: String
         public let description: String
         public let parameters: JSONValue
+        public let kind: CapabilityKind
 
-        public init(name: String, description: String, parameters: JSONValue) {
+        public init(name: String, description: String, parameters: JSONValue, kind: CapabilityKind = .plugin) {
             self.name = name
             self.description = description
             self.parameters = parameters
+            self.kind = kind
         }
     }
 
@@ -37,7 +41,9 @@ public enum EvalStubTools {
     /// registered; a name already taken by another tool is skipped.
     public static func install(_ specs: [Spec]) -> [String] {
         ToolRegistry.shared.registerEvalStubTools(
-            specs.map { EvalStubTool(name: $0.name, description: $0.description, parameters: $0.parameters) })
+            specs.map {
+                EvalStubTool(name: $0.name, description: $0.description, parameters: $0.parameters, kind: $0.kind)
+            })
     }
 
     public static func uninstall(_ names: [String]) {

@@ -53,5 +53,17 @@
       "provisional": true,
       "note": "Tool-call iterations per arm case. The scorer reads the first capability use, so a short budget is enough for the model to pick and then answer."
     }
+  },
+  "gateway": {
+    "hotSet": {
+      "value": [],
+      "provisional": true,
+      "note": "Capability names promoted from the gateway to native tools. Empty until usage data exists to promote from; applied only at an idle rebuild."
+    },
+    "marginAbsolute": {
+      "value": 0.05,
+      "provisional": true,
+      "note": "Stage 1 gate: the gateway arm within this of the native-all arm on each of the five metrics. The spec gives no number; set equal to baselines.reproducibilityToleranceAbsolute so a gap inside run-to-run spread is not counted. Dev-set comparisons only; the gate itself needs the held-out set."
+    }
   }
 }

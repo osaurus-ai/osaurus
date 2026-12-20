@@ -3,8 +3,9 @@
 #
 #   scripts/agent-mode/lane.sh dev|heldout|baselines local|cloud OUT_DIR
 #
-# dev        arm-run over the OrchestratorAgent dev suite (both arms, all
-#            catalogs), then arm_report.py. Scores are dev-set scores.
+# dev        arm-run over the OrchestratorAgent dev suite (router, native-all,
+#            and gateway arms, all catalogs), then arm_report.py. Scores are
+#            dev-set scores. AGENT_MODE_ARMS (comma list) narrows the arms.
 # heldout    arm-run --heldout over OSAURUS_EVALS_HELDOUT_DIR, which must sit
 #            under the repository (the only place besides the models folder
 #            the sandbox can read). Writes aggregate counts only.
@@ -12,8 +13,8 @@
 #            AgentLoopFrontier), each in its own isolated process, then the
 #            dev lane. OUT_DIR/manifest.json records the source and vmlx pins.
 #
-# Runs per arm or suite and the arm iteration budget come from
-# Packages/OsaurusEvals/Config/agent-mode.json. The local model is
+# Runs per arm or suite, the arm iteration budget, and the gateway hot set
+# come from Packages/OsaurusEvals/Config/agent-mode.json. The local model is
 # AGENT_MODE_LOCAL_MODEL (default OsaurusAI/Qwen3.8-27B-JANGH2); the cloud
 # model comes from the same config. Only one lane runs at a time: a second
 # lane refuses to start while build/agent-mode/lane.lock exists. Exit status
@@ -40,6 +41,7 @@ print(d)' "${CONFIG}" "$1"
 }
 runs="$(config_value baselines.runsPerArm.value)"
 max_iterations="$(config_value baselines.armMaxIterations.value)"
+hot_set="$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["gateway"]["hotSet"]["value"]))' "${CONFIG}")"
 case "${target}" in
   local) model="${AGENT_MODE_LOCAL_MODEL:-OsaurusAI/Qwen3.8-27B-JANGH2}"; wrapper_flags=() ;;
   cloud) model="$(config_value cloud.model.value)"; wrapper_flags=(--cloud) ;;
@@ -77,6 +79,8 @@ isolated() {
 }
 
 arm_args=(arm-run --model "${model}" --runs "${runs}" --max-iterations "${max_iterations}")
+if [[ -n "${hot_set}" ]]; then arm_args+=(--hot-set "${hot_set}"); fi
+if [[ -n "${AGENT_MODE_ARMS:-}" ]]; then arm_args+=(--arms "${AGENT_MODE_ARMS}"); fi
 
 run_dev() {
   local dest="${out}/arms"

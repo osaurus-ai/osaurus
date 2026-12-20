@@ -346,6 +346,9 @@ public final class ToolRegistry: ObservableObject {
             CapabilitiesTool(),
             CapabilitiesDiscoverTool(),
             CapabilitiesLoadTool(),
+            // The agent-mode Orchestrator's gateway. Never in a baseline;
+            // the composer adds it to that one schema.
+            CapabilityGatewayTool(),
             // Persistent memory recall — one tool, dispatched by `scope`.
             SearchMemoryTool(),
             // Its write side: one fact into the agent's own memory. Gated
@@ -3088,6 +3091,12 @@ public final class ToolRegistry: ObservableObject {
         mcpToolNames.contains(name)
     }
 
+    /// How the capability index lists a dynamic tool.
+    func capabilityKind(forTool name: String) -> CapabilityKind {
+        if let stub = toolsByName[name] as? EvalStubTool { return stub.kind }
+        return isMCPTool(name) ? .mcp : .plugin
+    }
+
     // MARK: - Plugin Tool Registration
 
     /// Register a first-party native tool that should be loaded on demand
@@ -4039,6 +4048,7 @@ public final class ToolRegistry: ObservableObject {
             }
             .filter { !excluded.contains($0.name) }
             .filter { !SyncAgentCalls.toolNames.contains($0.name) }
+            .filter { $0.name != CapabilityGatewayTool.toolName }
             .filter { !excludeCapabilityTools || !Self.capabilityToolNames.contains($0.name) }
             .sorted { $0.name < $1.name }
             .map { $0.asOpenAITool() }

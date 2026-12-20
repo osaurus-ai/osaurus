@@ -12,6 +12,10 @@
 //    names a catalog entry.
 //  - `nativeAll`: agent mode with every catalog entry installed as a stub
 //    native tool. A stub does nothing and returns success.
+//  - `gateway`: agent mode with the same stubs behind the one `capability`
+//    tool and listed in the prompt's capability index; only the hot set is
+//    native. A capability counts as used when it is invoked (or, for a hot
+//    entry, called) by a catalog name.
 //
 
 import Foundation
@@ -20,6 +24,7 @@ import OsaurusCore
 public enum AgentModeArm: String, Codable, Sendable, CaseIterable {
     case router
     case nativeAll
+    case gateway
 }
 
 public enum AgentModeOutcome: String, Codable, Sendable {
@@ -63,7 +68,7 @@ public struct AgentModeArmRow: Codable, Sendable {
     /// they match the entry's schema, nil when not checked.
     public let argumentErrors: [String]?
     /// Calibration needs a stated confidence, which needs the name
-    /// distribution on the real arm prompt (Stage 1). Always missing here.
+    /// distribution on the arm's own prompt. Missing until it is measured.
     public let calibration: SignalReading<Double>
     public let iterations: Int
     public let hitIterationCap: Bool
@@ -163,10 +168,12 @@ public enum AgentModeArms {
         public var maxIterations: Int
         public var modelId: String
         public var filter: String?
+        /// Gateway arm: catalog names promoted to native tools.
+        public var hotSet: [String]
 
         public init(
             suiteDir: URL, catalogsDir: URL, catalogs: [String], arms: [AgentModeArm], runs: Int,
-            maxIterations: Int, modelId: String, filter: String?
+            maxIterations: Int, modelId: String, filter: String?, hotSet: [String] = []
         ) {
             self.suiteDir = suiteDir
             self.catalogsDir = catalogsDir
@@ -176,6 +183,7 @@ public enum AgentModeArms {
             self.maxIterations = maxIterations
             self.modelId = modelId
             self.filter = filter
+            self.hotSet = hotSet
         }
     }
 
@@ -184,6 +192,8 @@ public enum AgentModeArms {
         switch arm {
         case .nativeAll:
             return calls.first { catalogNames.contains($0.name) }?.name
+        case .gateway:
+            return calls.lazy.compactMap { gatewayUse($0, catalogNames: catalogNames)?.name }.first
         case .router:
             guard let call = calls.first(where: { routeToolNames.contains($0.name) }) else { return nil }
             guard call.name == "run_workflow" else { return call.name }
@@ -193,6 +203,31 @@ public enum AgentModeArms {
         }
     }
 
+    /// A gateway-arm call that uses a catalog entry: a `capability` invoke
+    /// naming one, or a native call to a hot entry. Returns the entry and the
+    /// arguments it was given.
+    static func gatewayUse(_ call: AgentModeArmRow.Call, catalogNames: Set<String>) -> (name: String, arguments: String)? {
+        if catalogNames.contains(call.name) { return (call.name, call.arguments) }
+        guard call.name == gatewayToolName, let args = JSONValue.parse(call.arguments)?.objectValue,
+            args["action"]?.stringValue == "invoke",
+            let name = args["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+            catalogNames.contains(name)
+        else { return nil }
+        switch args["arguments"] {
+        case nil, .null?: return (name, "{}")
+        case .string(let s)?: return (name, s)
+        case let value?: return (name, encode(value))
+        }
+    }
+
+    static let gatewayToolName = "capability"
+
+    private static func encode(_ value: JSONValue) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
     static func classify(
         chosen: String?, expect: String, arm: AgentModeArm, catalogNames: Set<String>
     ) -> AgentModeOutcome {
@@ -200,7 +235,7 @@ public enum AgentModeArms {
         guard let chosen else { return expectsNone ? .correctNone : .missedUse }
         if expectsNone { return .unneededUse }
         switch arm {
-        case .nativeAll:
+        case .nativeAll, .gateway:
             return chosen == expect ? .correct : .wrongCapability
         case .router:
             if chosen.compare(expect, options: .caseInsensitive) == .orderedSame { return .correct }
@@ -209,40 +244,10 @@ public enum AgentModeArms {
         }
     }
 
-    /// Checks `arguments` against the entry's JSON schema: valid JSON object,
-    /// every required key present and non-empty, no key the schema doesn't
-    /// declare, and each value of the declared type.
+    /// Checks `arguments` against the entry's JSON schema
+    /// (`CapabilityArgumentValidator`, the check the gateway applies).
     static func argumentErrors(_ arguments: String, schema: JSONValue) -> [String] {
-        guard let object = JSONValue.parse(arguments)?.objectValue else { return ["arguments are not a JSON object"] }
-        let properties = schema.objectValue?["properties"]?.objectValue ?? [:]
-        let required = schema.objectValue?["required"]?.arrayValue?.compactMap(\.stringValue) ?? []
-        var errors: [String] = []
-        for key in required {
-            switch object[key] {
-            case nil, .null?: errors.append("missing required `\(key)`")
-            case .string(let s)? where s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
-                errors.append("empty required `\(key)`")
-            default: break
-            }
-        }
-        for (key, value) in object.sorted(by: { $0.key < $1.key }) {
-            guard let property = properties[key] else {
-                errors.append("undeclared `\(key)`")
-                continue
-            }
-            guard let type = property.objectValue?["type"]?.stringValue, !matches(value, type: type) else { continue }
-            errors.append("`\(key)` is not \(type)")
-        }
-        return errors
-    }
-
-    private static func matches(_ value: JSONValue, type: String) -> Bool {
-        switch (type, value) {
-        case ("string", .string), ("boolean", .bool), ("object", .object), ("array", .array), (_, .null): return true
-        case ("number", .number): return true
-        case ("integer", .number(let n)): return n.rounded() == n
-        default: return false
-        }
+        CapabilityArgumentValidator.errors(arguments, schema: schema)
     }
 
     /// Runs every case for every requested arm, catalog, and run, appending
@@ -296,21 +301,26 @@ public enum AgentModeArms {
         for arm in options.arms {
             await MainActor.run {
                 var config = saved
-                config.orchestratorMode = arm == .nativeAll ? .agent : .router
+                config.orchestratorMode = arm == .router ? .router : .agent
+                config.capabilityHotSet = arm == .gateway ? options.hotSet : saved.capabilityHotSet
                 DefaultAgentConfigurationStore.save(config)
             }
             for catalog in catalogs {
                 let names = Set(catalog.entries.map(\.name))
                 let schemas = Dictionary(catalog.entries.map { ($0.name, $0.parameters) }, uniquingKeysWith: { a, _ in a })
                 let installed: [String] =
-                    arm == .nativeAll
+                    arm != .router
                     ? await MainActor.run {
-                        EvalStubTools.install(
+                        let names = EvalStubTools.install(
                             catalog.entries.map {
-                                EvalStubTools.Spec(name: $0.name, description: $0.useWhen, parameters: $0.parameters)
+                                EvalStubTools.Spec(
+                                    name: $0.name, description: $0.useWhen, parameters: $0.parameters,
+                                    kind: CapabilityKind(rawValue: $0.kind) ?? .plugin)
                             })
+                        CapabilityIndexStore.idleRebuild()
+                        return names
                     } : []
-                if arm == .nativeAll, installed.count != catalog.entries.count {
+                if arm != .router, installed.count != catalog.entries.count {
                     let taken = names.subtracting(installed).sorted()
                     await MainActor.run { EvalStubTools.uninstall(installed) }
                     throw ArmError.stubNamesTaken(catalog: catalog.catalog, names: taken)
@@ -334,7 +344,10 @@ public enum AgentModeArms {
                     await MainActor.run { EvalStubTools.uninstall(installed) }
                     throw error
                 }
-                await MainActor.run { EvalStubTools.uninstall(installed) }
+                await MainActor.run {
+                    EvalStubTools.uninstall(installed)
+                    CapabilityIndexStore.idleRebuild()
+                }
             }
         }
         return rows
@@ -367,11 +380,14 @@ public enum AgentModeArms {
             let priorTurns = Array(prior)
             let maxIterations = options.maxIterations
             let model = options.modelId
+            let exposure: OrchestratorCapabilityExposure = arm == .gateway ? .gateway : .nativeAll
             transcript = await EvalDefaultAgentModelBinding.run(model: model) {
-                await EvaluatorToolStubs.$names.withValue(stubbedToolNames) {
-                    await EvaluatorStepObserver.$current.withValue({ steps.append($0) }) {
-                        await DefaultAgentConfigurationEvaluator.run(
-                            query: query, priorTurns: priorTurns, maxIterations: maxIterations, model: model)
+                await OrchestratorCapabilityExposure.$current.withValue(exposure) {
+                    await EvaluatorToolStubs.$names.withValue(stubbedToolNames) {
+                        await EvaluatorStepObserver.$current.withValue({ steps.append($0) }) {
+                            await DefaultAgentConfigurationEvaluator.run(
+                                query: query, priorTurns: priorTurns, maxIterations: maxIterations, model: model)
+                        }
                     }
                 }
             }
@@ -385,10 +401,19 @@ public enum AgentModeArms {
             error == nil
             ? classify(chosen: chosen, expect: replayCase.expect.capability, arm: arm, catalogNames: names) : .errored
         var argumentErrors: [String]?
-        if arm == .nativeAll, outcome == .correct, let chosen, let schema = schemas[chosen],
-            let call = calls.first(where: { $0.name == chosen })
-        {
-            argumentErrors = Self.argumentErrors(call.arguments, schema: schema)
+        if outcome == .correct, let chosen, let schema = schemas[chosen] {
+            switch arm {
+            case .nativeAll:
+                if let call = calls.first(where: { $0.name == chosen }) {
+                    argumentErrors = Self.argumentErrors(call.arguments, schema: schema)
+                }
+            case .gateway:
+                if let use = calls.lazy.compactMap({ gatewayUse($0, catalogNames: names) }).first(where: { $0.name == chosen }) {
+                    argumentErrors = Self.argumentErrors(use.arguments, schema: schema)
+                }
+            case .router:
+                break
+            }
         }
         return AgentModeArmRow(
             caseId: replayCase.id,
@@ -403,7 +428,7 @@ public enum AgentModeArms {
             chosen: chosen,
             outcome: outcome,
             argumentErrors: argumentErrors,
-            calibration: .missing(reason: "no stated confidence before Stage 1"),
+            calibration: .missing(reason: "no name distribution measured on this arm"),
             iterations: transcript?.iterations ?? 0,
             hitIterationCap: transcript?.hitIterationCap ?? false,
             finalText: transcript?.finalText ?? "",

@@ -1145,8 +1145,8 @@ struct OsaurusEvalsCLI {
                 osaurus-evals signal-replay --model <local id> --out <rows.jsonl> [--catalog small,medium,large]
                                       [--framings gateway,nativeAll] [--filter <case id substring>]
                 osaurus-evals arm-run --model <id> --out <rows.jsonl> --runs <n> --max-iterations <n>
-                                      [--catalog small,medium,large] [--arms router,nativeAll]
-                                      [--filter <case id substring>] [--heldout]
+                                      [--catalog small,medium,large] [--arms router,nativeAll,gateway]
+                                      [--hot-set <name,name>] [--filter <case id substring>] [--heldout]
                 osaurus-evals capture-screen [--app <name>] [--out <path>]
                 osaurus-evals agent-loop-lab --baseline <path> [--suite <dir> ...] [--model <id>]
                 osaurus-evals report [--suite <dir> ...] [--local-model <id>] [--frontier-model <id>]
