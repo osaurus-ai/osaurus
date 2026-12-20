@@ -735,9 +735,16 @@ final class ServerController: ObservableObject {
         for plan: ListeningPlan,
         configuration: ServerConfiguration
     ) -> OsaurusServer.Config {
-        OsaurusServer.Config(
+        var boundInterfaces: [String: String] = [:]
+        if configuration.restrictsToNetworkInterface, let name = configuration.networkInterface {
+            for host in plan.hosts where host != "127.0.0.1" {
+                boundInterfaces[host] = name
+            }
+        }
+        return OsaurusServer.Config(
             host: plan.hosts[0],
             additionalHosts: Array(plan.hosts.dropFirst()),
+            boundInterfaces: boundInterfaces,
             port: configuration.port,
             trustLoopback: !configuration.exposeToNetwork
         )

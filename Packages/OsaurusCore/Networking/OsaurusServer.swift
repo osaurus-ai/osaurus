@@ -43,17 +43,23 @@ public actor OsaurusServer: Sendable {
         /// More addresses to listen on, on the same port as `host`. Used to
         /// serve one network adapter plus 127.0.0.1 without opening 0.0.0.0.
         public var additionalHosts: [String]
+        /// Hosts whose listener accepts connections only from one adapter
+        /// (BSD name). Binding an address alone is not enough: macOS takes
+        /// packets for a local address on any adapter, so another network
+        /// routed through this Mac could still reach it.
+        public var boundInterfaces: [String: String]
         public var port: Int
         /// Restrict the validator to a single agent's derived identity
         /// (single-agent server config). Nil accepts every local agent.
         public var agentKeyPath: AgentKeyPath?
         public var trustLoopback: Bool
         public init(
-            host: String = "127.0.0.1", additionalHosts: [String] = [], port: Int = 1337,
-            agentKeyPath: AgentKeyPath? = nil, trustLoopback: Bool = true
+            host: String = "127.0.0.1", additionalHosts: [String] = [], boundInterfaces: [String: String] = [:],
+            port: Int = 1337, agentKeyPath: AgentKeyPath? = nil, trustLoopback: Bool = true
         ) {
             self.host = host
             self.additionalHosts = additionalHosts
+            self.boundInterfaces = boundInterfaces
             self.port = port
             self.agentKeyPath = agentKeyPath
             self.trustLoopback = trustLoopback
@@ -101,7 +107,9 @@ public actor OsaurusServer: Sendable {
         }
         let trustLoopback = config.trustLoopback
 
-        let bootstrap = ServerBootstrap(group: group)
+        // One bootstrap per listener: options set on a bootstrap apply to
+        // every bind made through it, and only some listeners are locked.
+        let makeBootstrap = { ServerBootstrap(group: group)
             .serverChannelOption(ChannelOptions.backlog, value: 256)
             .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
             .childChannelInitializer { channel in
@@ -137,15 +145,26 @@ public actor OsaurusServer: Sendable {
             .childChannelOption(ChannelOptions.socketOption(.tcp_nodelay), value: 1)
             .childChannelOption(ChannelOptions.maxMessagesPerRead, value: 16)
             .childChannelOption(ChannelOptions.recvAllocator, value: AdaptiveRecvByteBufferAllocator())
+        }
+        func bind(_ host: String, port: Int) throws -> EventLoopFuture<Channel> {
+            var bootstrap = makeBootstrap()
+            if let interface = config.boundInterfaces[host] {
+                bootstrap = bootstrap.serverChannelOption(
+                    try Self.boundInterfaceOption(host: host),
+                    value: try Self.interfaceIndex(interface)
+                )
+            }
+            return bootstrap.bind(host: host, port: port)
+        }
 
-        let primary = try await bootstrap.bind(host: config.host, port: config.port).get()
+        let primary = try await bind(config.host, port: config.port).get()
         var bound = [primary]
         // Port 0 asks for an ephemeral port; the other hosts share whichever
         // one the first bind got.
         let port = primary.localAddress?.port ?? config.port
         for host in config.additionalHosts {
             do {
-                bound.append(try await bootstrap.bind(host: host, port: port).get())
+                bound.append(try await bind(host, port: port).get())
             } catch {
                 for channel in bound { _ = try? await channel.close() }
                 throw error
@@ -153,6 +172,23 @@ public actor OsaurusServer: Sendable {
         }
         self.channels = bound
         print("[Osaurus] OsaurusServer started on \(config.hosts.map { "http://\($0):\(port)" }.joined(separator: ", "))")
+    }
+
+    /// `IP_BOUND_IF`. IPv4 only: adapters are offered by IPv4 address, and
+    /// `IPV6_BOUND_IF` on a listener was not seen to refuse other adapters.
+    static func boundInterfaceOption(host: String) throws -> ChannelOptions.Types.SocketOption {
+        guard case .v4 = try SocketAddress(ipAddress: host, port: 0) else {
+            throw IOError(errnoCode: EAFNOSUPPORT, reason: "adapter lock on \(host)")
+        }
+        return .init(level: .init(rawValue: IPPROTO_IP), name: .init(rawValue: IP_BOUND_IF))
+    }
+
+    /// The adapter's index, or `EADDRNOTAVAIL` when it is gone, the same
+    /// error as binding an address no adapter holds.
+    static func interfaceIndex(_ name: String) throws -> SocketOptionValue {
+        let index = if_nametoindex(name)
+        guard index != 0 else { throw IOError(errnoCode: EADDRNOTAVAIL, reason: "adapter \(name) not found") }
+        return SocketOptionValue(index)
     }
 
     /// Stop the server: close the listener, then close the per-connection

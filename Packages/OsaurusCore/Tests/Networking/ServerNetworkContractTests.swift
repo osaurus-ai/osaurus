@@ -186,6 +186,15 @@ struct ServerNetworkContractTests {
         }
     }
 
+    @Test func onlyThisAdapterLocksItsListenerToTheAdapter() {
+        Fixtures.eachCase { config, adapters, plan in
+            let server = ServerController.serverConfig(for: plan, configuration: config)
+            let chosen = adapters.first { $0.name == config.networkInterface }?.ipv4
+            let expected = config.restrictsToNetworkInterface ? chosen.map { [$0: config.networkInterface!] } ?? [:] : [:]
+            #expect(server.boundInterfaces == expected, "\(Fixtures.describe(config, adapters))")
+            #expect(server.boundInterfaces["127.0.0.1"] == nil)
+        }
+    }
 }
 
 // MARK: - Real sockets
@@ -229,6 +238,60 @@ struct ServerNetworkSocketTests {
         var everyAdapter = Self.restricted(to: "en7")
         everyAdapter.bindToNetworkInterface = false
         #expect(ServerController.fallbackPlan(after: error, from: plan, configuration: everyAdapter) == nil)
+    }
+
+    private static func connects(host: String, port: Int) async -> Bool {
+        let bootstrap = ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton).connectTimeout(.seconds(2))
+        guard let channel = try? await bootstrap.connect(host: host, port: port).get() else { return false }
+        try? await channel.close()
+        return true
+    }
+
+    /// Any adapter other than loopback; every Mac has several (`gif0`, `stf0`, …).
+    private static func nonLoopbackInterface() -> String? {
+        guard let list = if_nameindex() else { return nil }
+        defer { if_freenameindex(list) }
+        var entry = list
+        while entry.pointee.if_index != 0 {
+            let name = String(cString: entry.pointee.if_name)
+            if name != "lo0" { return name }
+            entry += 1
+        }
+        return nil
+    }
+
+    /// Connections to 127.0.0.1 arrive on `lo0`, so a listener locked to
+    /// another adapter must refuse them even though it holds the address.
+    @Test func lockedListenerOnlyAcceptsItsAdapter() async throws {
+        let other = try #require(Self.nonLoopbackInterface())
+        for (interface, accepts) in [("lo0", true), (other, false)] {
+            let server = OsaurusServer()
+            try await server.start(
+                .init(host: "127.0.0.1", boundInterfaces: ["127.0.0.1": interface], port: 0),
+                serverConfiguration: .default
+            )
+            let port = try #require(await server.boundPort())
+            #expect(await Self.connects(host: "127.0.0.1", port: port) == accepts, "locked to \(interface)")
+            await server.stop(gracefully: false)
+        }
+    }
+
+    @Test func lockIsRefusedRatherThanIgnoredOnIPv6() async throws {
+        let error = try #require(
+            await Self.startError(.init(host: "127.0.0.1", additionalHosts: ["::1"], boundInterfaces: ["::1": "lo0"], port: 0))
+        )
+        #expect((error as? IOError)?.errnoCode == EAFNOSUPPORT)
+    }
+
+    @Test func lockToMissingAdapterFallsBackLikeAVanishedAddress() async throws {
+        let error = try #require(
+            await Self.startError(.init(host: "127.0.0.1", boundInterfaces: ["127.0.0.1": "osaurus-missing0"], port: 0))
+        )
+        #expect(ServerController.isAddressNotAvailable(error))
+        let server = OsaurusServer()
+        try await server.start(.init(host: "127.0.0.1", port: 0), serverConfiguration: .default)
+        #expect(await server.boundPort() != nil)
+        await server.stop(gracefully: false)
     }
 
     /// A busy port keeps the existing retry; it is not an adapter problem.
@@ -280,16 +343,17 @@ struct ServerNetworkSocketTests {
     @Test func loopbackTrustFollowsTheModeOnTheRealServer() async throws {
         var thisMacOnly = ServerConfiguration.default
         thisMacOnly.port = 0
-        var exposed = Self.restricted(to: "en0")
+        var exposed = ServerConfiguration.default
+        exposed.exposeToNetwork = true
         exposed.port = 0
-        // An exposed, single-adapter plan whose "adapter" is loopback, so no
-        // real adapter is opened to the network by the test.
-        let loopbackAdapter = [NetworkAdapter(name: "en0", ipv4: "::1", displayName: "Wi-Fi", kind: .wifi)]
 
-        for (config, adapters) in [(thisMacOnly, [NetworkAdapter]()), (exposed, loopbackAdapter)] {
-            let plan = ServerController.listeningPlan(for: config, adapters: adapters)
+        for config in [thisMacOnly, exposed] {
+            let plan = ServerController.listeningPlan(for: config, adapters: [])
+            var serverConfig = ServerController.serverConfig(for: plan, configuration: config)
+            // Loopback only, so the test never opens this Mac to the network.
+            serverConfig.host = "127.0.0.1"
             let server = OsaurusServer()
-            try await server.start(ServerController.serverConfig(for: plan, configuration: config), serverConfiguration: config)
+            try await server.start(serverConfig, serverConfiguration: config)
             let base = "http://127.0.0.1:\(try #require(await server.boundPort()))"
 
             #expect(try await Self.status("\(base)/health") == 200)
