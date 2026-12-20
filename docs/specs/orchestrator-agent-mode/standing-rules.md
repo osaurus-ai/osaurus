@@ -52,6 +52,16 @@ The runtime now has probeNextToken and probeChoice on main (PRs 3827 and 3828). 
 6. Run the two replay tests on the dev set and report distributions, ROC, and top-three rates by catalog size and case tag. Choose no threshold. Do not wire any signal into behavior yet.
 7. Account for probe cache warming in the cache-share telemetry: compare arms only with probes on in both, or report probe-induced warming separately.
 
+## Cloud-first (sent Dec 20, 8:52 AM UTC-8)
+
+"can we leverage the cloud to do most of the work? local resources are hard to offer at this time"
+
+Answers to the follow-up questions:
+
+- plan: "Yes: cloud router-unchanged check first, then Stage 1 on the cloud lane; local confirmations deferred"
+- cap: "Raise the cap to $25 (notice at $20)"
+- logprobs: "Yes, check it" (whether NEAR AI's API returns token log-probabilities, spec open decision 8)
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

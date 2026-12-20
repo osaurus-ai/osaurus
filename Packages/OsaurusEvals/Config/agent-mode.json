@@ -14,9 +14,9 @@
       "retrieved": "2026-12-17"
     },
     "spendCapUSD": {
-      "value": 10.0,
+      "value": 25.0,
       "provisional": false,
-      "note": "Confirmed by the owner on 2026-12-18. Applies to the whole run."
+      "note": "Raised from 10 by the owner on 2026-12-20 when the run moved cloud-first. Applies to the whole run."
     },
     "unmeteredCaseChargeTokens": {
       "input": 60000,
@@ -25,9 +25,9 @@
       "note": "Charged for a cloud case whose report carries no token telemetry, so the ledger never undercounts."
     },
     "spendNoticeUSD": {
-      "value": 7.0,
+      "value": 20.0,
       "provisional": false,
-      "note": "The owner asked to be told when spend passes this amount."
+      "note": "The owner asked to be told when spend passes this amount (raised from 7 with the cap on 2026-12-20)."
     }
   },
   "routerUnchanged": {
