@@ -26,11 +26,14 @@ Built-in themes are read-only. **Duplicate** one to make it your own.
 
 **New Theme**, **Edit…** and **Duplicate** open the editor. Changes preview
 across Osaurus while it is open; **Cancel** puts the saved theme back. The
-light and dark previews and the tabs (**Theme**, **Window**, **Chat**,
-**Readability**, **Outlines**, **Advanced**) stay at the top while the
-choices scroll. Hover the preview's rows to test hover fills; it also shows a
-notification dot, a count badge and a status chip. Badge and dot rings are
-cut-outs, not outlines, so Outline Thickness leaves them alone.
+editor has two columns. On the left, **Name** and the tabs (**Colors**,
+**Readability**, **Outlines**, **Window**, **Chat**, **Advanced**) stay put
+while the chosen tab's settings scroll. On the right, the preview stays still
+so every change shows at once; its **Light**/**Dark** switch picks the mode
+to preview (a theme locked to one appearance shows only that mode). Hover
+the preview's rows to test hover fills; it also shows a notification dot, a
+count badge and a status chip. Badge and dot rings are cut-outs, not
+outlines, so Outline Thickness leaves them alone.
 
 - **Accent**: buttons, links and focus. Seven swatches, or any custom color.
   A custom color keeps its hue. Chroma is capped and lightness is solved
@@ -96,7 +99,8 @@ published; duplicate one first.
 
 - **Who can see it**: Public (reviewed by the Osaurus team before it's
   listed), Unlisted or Password. Themes can't be shared to a workspace.
-- **Listing Details**: the Name, Description and Topics on its store page.
+- **Listing Details**: the Name and Description on its store page. Themes
+  have no Topics, which are for workflows and agents.
 - **Screenshots**: optional images beside the color preview the store draws
   from the theme's preferences.
 - Versions follow edits: publishing an unchanged theme updates its listing,

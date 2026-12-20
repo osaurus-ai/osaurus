@@ -313,7 +313,6 @@ struct SettingsSheet<Content: View>: View {
     var warning: String?
     private var subtitleText: String?
     private var subtitleLineLimit: Int?
-    private var pinned: AnyView?
     let onClose: () -> Void
     @ViewBuilder let content: Content
 
@@ -352,14 +351,6 @@ struct SettingsSheet<Content: View>: View {
         return sheet
     }
 
-    /// Content that stays above the scrolling body (a live preview and the
-    /// tabs that pick what the body shows).
-    func pinned<Pinned: View>(@ViewBuilder _ view: () -> Pinned) -> Self {
-        var sheet = self
-        sheet.pinned = AnyView(view())
-        return sheet
-    }
-
     private var header: SettingsSheetHeader {
         var header =
             subtitle == nil && subtitleText != nil
@@ -378,14 +369,13 @@ struct SettingsSheet<Content: View>: View {
     @State private var presenter = SheetPresenter()
     @State private var headerHeight: CGFloat = 0
     @State private var footerHeight: CGFloat = 0
-    @State private var pinnedHeight: CGFloat = 0
 
     /// The body's cap: the one asked for, and never so tall that the sheet
     /// runs past the window presenting it (which cuts off its header and
     /// footer).
     private var fittedBodyHeight: CGFloat? {
         guard let sheet = presenter.maxSheetHeight else { return maxBodyHeight }
-        let room = max(theme.space.s64 * 2, sheet - headerHeight - footerHeight - pinnedHeight)
+        let room = max(theme.space.s64 * 2, sheet - headerHeight - footerHeight)
         return min(maxBodyHeight ?? room, room)
     }
 
@@ -393,16 +383,6 @@ struct SettingsSheet<Content: View>: View {
         VStack(spacing: theme.space.s0) {
             header
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-
-            if let pinned {
-                VStack(alignment: .leading, spacing: theme.settingsSectionGap) { pinned }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, theme.settingsSheetInset)
-                    .padding(.top, theme.settingsSheetInset)
-                    .padding(.bottom, theme.space.s12)
-                    .overlay(alignment: .bottom) { ThemeHairlineDivider() }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pinnedHeight = $0 }
-            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.catalogLayoutMetric("component.library.17.elements.layout.settingsSheet.body.verticalGap", inheriting: theme.catalogMetric("gap", fallback: theme.settingsSectionGap))) {

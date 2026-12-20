@@ -211,7 +211,7 @@ struct ShareWorkflowSheet: View {
             details: ListingEdits.details(
                 name: listingName, summary: listingSummary, template: template, shown: shown,
                 edited: record?.listingName != nil),
-            topics: topics == (record?.topics ?? []) ? nil : topics,
+            topics: isTheme || topics == (record?.topics ?? []) ? nil : topics,
             examples: editsExamplesHere && !examples.isEmpty ? examples : nil)
     }
 
@@ -503,11 +503,13 @@ struct ShareWorkflowSheet: View {
                 anchor(
                     workflow: "workflows.listingDetails", agent: "agents.templates.listingDetails",
                     theme: "themes.listingDetails"))
-            VStack(alignment: .leading, spacing: theme.space.s10) {
-                SettingsFieldLabel("Topics")
-                ListingTopicPicker(selection: $topics)
+            if !isTheme {
+                VStack(alignment: .leading, spacing: theme.space.s10) {
+                    SettingsFieldLabel("Topics")
+                    ListingTopicPicker(selection: $topics)
+                }
+                .settingsLandingAnchor(anchor(workflow: "workflows.topics", agent: "agents.templates.topics"))
             }
-            .settingsLandingAnchor(anchor(workflow: "workflows.topics", agent: "agents.templates.topics"))
             VStack(alignment: .leading, spacing: theme.space.s10) {
                 SettingsFieldLabel(ListingCopy.examplesLabel(template.kind))
                 if editsExamplesHere {

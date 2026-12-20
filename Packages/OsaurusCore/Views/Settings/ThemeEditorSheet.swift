@@ -12,7 +12,8 @@ import SwiftUI
 // MARK: - Editor
 
 struct ThemeEditorSheet: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var environmentTheme
+    @Environment(\.inspectorSheetPreviewTheme) private var usesPreviewTheme
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var store = ThemeLibraryStore.shared
 
@@ -28,23 +29,38 @@ struct ThemeEditorSheet: View {
     @State private var customHover: String
     @State private var preview: ThemePreviewCache.Entry?
     @State private var errorMessage: String?
-    @State private var tab: EditorTab = .theme
+    @State private var tab: EditorTab = .colors
+    /// Nil follows the app's current appearance.
+    @State private var previewMode: PreviewMode?
 
-    /// One group of choices at a time, so the pinned preview stays in view.
+    /// Sheets are presented outside the page's environment, so the editor
+    /// paints with the live theme (the draft, while it is open).
+    private var theme: any ThemeProtocol { usesPreviewTheme ? environmentTheme : themeManager.currentTheme }
+
+    /// One group of choices at a time; the preview beside them never moves.
     enum EditorTab: String, AnimatedTabItem {
-        case theme, window, chat, readability, outlines, advanced
+        case colors, readability, outlines, window, chat, advanced
 
         var title: String {
             switch self {
-            case .theme: return L("Theme")
-            case .window: return L("Window")
-            case .chat: return L("Chat")
+            case .colors: return L("Colors")
             case .readability: return L("Readability")
             case .outlines: return L("Outlines")
+            case .window: return L("Window")
+            case .chat: return L("Chat")
             case .advanced: return L("Advanced")
             }
         }
     }
+
+    enum PreviewMode: Hashable {
+        case light, dark
+
+        var label: String { self == .dark ? L("Dark") : L("Light") }
+    }
+
+    private static let size = CGSize(width: 1080, height: 800)
+    private static let previewWidth: CGFloat = 420
 
     init(original: ThemeDocument, isNew: Bool, onEditJSON: @escaping (ThemeDocument) -> Void, onClose: @escaping () -> Void) {
         self.original = original
@@ -72,34 +88,25 @@ struct ThemeEditorSheet: View {
     }
 
     var body: some View {
-        SettingsSheet(
-            icon: "paintpalette",
-            title: isNew ? "New Theme" : "Edit Theme",
-            subtitle: "Changes preview across Osaurus while this is open.",
-            width: SettingsSheetWidth.wide,
-            primary: .init(
-                label: isNew ? "Create Theme" : "Save Changes",
-                isEnabled: !trimmedName.isEmpty && !nameConflict,
-                handler: save
-            ),
-            secondary: .init(label: "Cancel", handler: cancel),
-            warning: errorMessage ?? (nameConflict ? L("A theme with this name already exists.") : nil),
-            onClose: cancel
-        ) {
-            contrastFindings
-            switch tab {
-            case .theme: themeSection
-            case .window: windowSection
-            case .chat: chatSection
-            case .readability: readabilitySection
-            case .outlines: outlinesSection
-            case .advanced: advancedSection
+        VStack(spacing: theme.space.s0) {
+            SettingsSheetHeader(
+                icon: "paintpalette",
+                title: isNew ? "New Theme" : "Edit Theme",
+                subtitle: "Changes preview across Osaurus while this is open.",
+                onClose: cancel
+            )
+            HStack(spacing: theme.space.s0) {
+                editorColumn
+                ThemeHairlineDivider(axis: .vertical, color: theme.border.default)
+                previewColumn
+                    .frame(width: Self.previewWidth)
             }
+            .frame(maxHeight: .infinity)
+            footer
         }
-        .pinned {
-            previewSection
-            AnimatedTabSelector(selection: $tab)
-        }
+        .fittedSheetFrame(width: Self.size.width, height: Self.size.height)
+        .settingsSheetSurface()
+        .environment(\.theme, theme)
         .onAppear { themeManager.applyLiveDraft(draft) }
         .onChange(of: draft) { _, newValue in themeManager.applyLiveDraft(newValue) }
         .onDisappear { themeManager.endLiveDraft() }
@@ -113,11 +120,62 @@ struct ThemeEditorSheet: View {
         }
     }
 
-    // MARK: Theme
+    private var footer: some View {
+        var footer = SettingsSheetFooter(
+            primary: .init(
+                label: isNew ? "Create Theme" : "Save Changes",
+                isEnabled: !trimmedName.isEmpty && !nameConflict,
+                handler: save
+            ),
+            secondary: .init(label: "Cancel", handler: cancel),
+            warning: errorMessage ?? (nameConflict ? L("A theme with this name already exists.") : nil)
+        )
+        footer.handlesEscape = false
+        return footer
+    }
 
-    private var themeSection: some View {
-        SettingsSection(title: "Theme") {
-            SettingsTextFieldRow(label: "Name", text: $draft.name, placeholder: L("My Theme"))
+    private struct CompileKey: Equatable {
+        let document: ThemeDocument
+        let highContrast: Bool
+    }
+
+    // MARK: Editor column
+
+    /// The name and tabs stay put; only the chosen tab's settings scroll.
+    private var editorColumn: some View {
+        VStack(alignment: .leading, spacing: theme.space.s0) {
+            VStack(alignment: .leading, spacing: theme.space.s16) {
+                SettingsTextFieldRow(label: "Name", text: $draft.name, placeholder: L("My Theme"))
+                AnimatedTabSelector(selection: $tab)
+            }
+            .padding(.horizontal, theme.settingsSheetInset)
+            .padding(.top, theme.settingsSheetInset)
+            .padding(.bottom, theme.space.s16)
+            ThemeHairlineDivider(color: theme.border.default)
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.settingsSectionGap) {
+                    switch tab {
+                    case .colors: colorsSection
+                    case .readability: readabilitySection
+                    case .outlines: outlinesSection
+                    case .window: windowSection
+                    case .chat: chatSection
+                    case .advanced: advancedSection
+                    }
+                }
+                .assignedTypography("component.library.17.text", fallback: SettingsFont.body)
+                .foregroundColor(theme.text.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(theme.settingsSheetInset)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: Colors
+
+    private var colorsSection: some View {
+        SettingsSection {
             SettingsRow(
                 title: "Accent",
                 description: "Buttons, links and focus. Any color is adjusted to stay readable.",
@@ -138,18 +196,18 @@ struct ThemeEditorSheet: View {
                 options: ThemeTone.allCases.map { .init($0, $0.label, verbatim: true) }
             )
             SettingsPickerRow(
-                title: "Appearance",
-                description: "Lock this theme to light or dark, or follow the Appearance setting",
-                anchorId: "settings.general.themes.appearance",
-                selection: $draft.appearance,
-                options: ThemeAppearance.allCases.map { .init($0, $0.label, verbatim: true) }
-            )
-            SettingsPickerRow(
                 title: "Contrast",
                 description: "High raises text and border contrast to 7:1",
                 anchorId: "settings.general.themes.contrast",
                 selection: $draft.preferences.contrast,
                 options: ThemeContrastLevel.allCases.map { .init($0, $0.label, verbatim: true) }
+            )
+            SettingsPickerRow(
+                title: "Appearance",
+                description: "Lock this theme to light or dark, or follow the Appearance setting",
+                anchorId: "settings.general.themes.appearance",
+                selection: $draft.appearance,
+                options: ThemeAppearance.allCases.map { .init($0, $0.label, verbatim: true) }
             )
         }
     }
@@ -157,7 +215,7 @@ struct ThemeEditorSheet: View {
     // MARK: Window
 
     private var windowSection: some View {
-        SettingsSection(title: "Window") {
+        SettingsSection {
             SettingsPickerRow(
                 title: "Corners",
                 anchorId: "settings.general.themes.corners",
@@ -184,7 +242,7 @@ struct ThemeEditorSheet: View {
     // MARK: Chat
 
     private var chatSection: some View {
-        SettingsSection(title: "Chat") {
+        SettingsSection {
             SettingsToggle(
                 title: "Chat Minimap",
                 description: "Message markers at the right edge of a chat. Hover them to jump to any message.",
@@ -195,23 +253,62 @@ struct ThemeEditorSheet: View {
         }
     }
 
-    private struct CompileKey: Equatable {
-        let document: ThemeDocument
-        let highContrast: Bool
+    // MARK: Preview column
+
+    private var availableModes: [PreviewMode] {
+        switch draft.appearance {
+        case .both: return [.light, .dark]
+        case .light: return [.light]
+        case .dark: return [.dark]
+        }
     }
 
-    // MARK: Preview
+    private var shownMode: PreviewMode {
+        let wanted = previewMode ?? (theme.isDark ? .dark : .light)
+        return availableModes.contains(wanted) ? wanted : availableModes[0]
+    }
 
-    @ViewBuilder private var previewSection: some View {
-        HStack(alignment: .top, spacing: theme.space.s12) {
-            if let preview {
-                ForEach(Array(preview.modes.enumerated()), id: \.offset) { _, mode in
-                    SettingsThemePreview(theme: mode, caption: mode.isDark ? L("Dark") : L("Light"))
+    private var shownModeBinding: Binding<PreviewMode> {
+        Binding(get: { shownMode }, set: { previewMode = $0 })
+    }
+
+    private var previewTheme: any ThemeProtocol {
+        preview?.modes.first { $0.isDark == (shownMode == .dark) } ?? theme
+    }
+
+    /// Stays still while the settings scroll, so every change shows at once.
+    /// It scrolls on its own only when the window is too short to hold it.
+    private var previewColumn: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.space.s12) {
+                HStack(spacing: theme.space.s8) {
+                    Text("Preview", bundle: .module)
+                        .font(SettingsFont.chip)
+                        .foregroundColor(theme.text.secondary)
+                    Spacer(minLength: theme.space.s8)
+                    if availableModes.count > 1 {
+                        AssignedBaseSegmentedPicker(
+                            selection: shownModeBinding,
+                            options: availableModes.map { .init($0, $0.label, verbatim: true) },
+                            size: .compact
+                        )
+                        .accessibilityLabel(Text("Preview appearance", bundle: .module))
+                    } else {
+                        Text(verbatim: L("\(shownMode.label) only"))
+                            .font(SettingsFont.rowDescription)
+                            .foregroundColor(theme.text.tertiary)
+                    }
                 }
-            } else {
-                SettingsThemePreview(theme: theme)
+                SettingsThemePreview(theme: previewTheme)
+                Text("Hover the rows to test", bundle: .module)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+                contrastFindings
             }
+            .padding(theme.settingsSheetInset)
         }
+        .frame(maxHeight: .infinity)
+        .background(theme.surface.subtle)
     }
 
     @ViewBuilder private var contrastFindings: some View {
@@ -227,7 +324,7 @@ struct ThemeEditorSheet: View {
     // MARK: Readability
 
     private var readabilitySection: some View {
-        SettingsSection(title: "Readability") {
+        SettingsSection {
             SettingsPickerRow(
                 title: "Reading Size",
                 description: "Larger chat and body text. Stacks with Text Size.",
@@ -263,7 +360,7 @@ struct ThemeEditorSheet: View {
     // MARK: Outlines
 
     private var outlinesSection: some View {
-        SettingsSection(title: "Outlines") {
+        SettingsSection {
             SettingsSlider(
                 title: "Outline Thickness",
                 valueText: Self.points(draft.preferences.resolvedOutlines.width),
@@ -387,7 +484,7 @@ struct ThemeEditorSheet: View {
                 SettingsButton(.secondary, "Edit JSON…") { saveThen(onEditJSON) }
             }
         } else {
-            SettingsSection(title: "Advanced") {
+            SettingsSection {
                 SettingsRow(
                     title: "Edit JSON",
                     description: "Fine-tune any color, size or font token. Values are kept within safe ranges.",

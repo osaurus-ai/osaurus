@@ -677,7 +677,7 @@ struct PublishedWorkflowDashboard: View {
             details: ListingEdits.details(
                 name: listingName, summary: listingSummary, template: templateDetails,
                 shown: (shownListing.name, shownListing.summary), edited: shownListing.edited),
-            topics: topics == shownListing.topics ? nil : topics,
+            topics: isTheme || topics == shownListing.topics ? nil : topics,
             examples: examplesLoaded && examples != shownListing.examples ? examples : nil)
     }
 
@@ -720,11 +720,13 @@ struct PublishedWorkflowDashboard: View {
                     templateName: templateDetails.name, templateSummary: templateDetails.summary)
             }
             .settingsLandingAnchor(isAgent ? "agents.templates.listingDetails" : "workflows.listingDetails")
-            VStack(alignment: .leading, spacing: theme.space.s10) {
-                SettingsFieldLabel("Topics")
-                ListingTopicPicker(selection: $topics)
+            if !isTheme {
+                VStack(alignment: .leading, spacing: theme.space.s10) {
+                    SettingsFieldLabel("Topics")
+                    ListingTopicPicker(selection: $topics)
+                }
+                .settingsLandingAnchor(isAgent ? "agents.templates.topics" : "workflows.topics")
             }
-            .settingsLandingAnchor(isAgent ? "agents.templates.topics" : "workflows.topics")
             VStack(alignment: .leading, spacing: theme.space.s10) {
                 SettingsFieldLabel(ListingCopy.examplesLabel(template.kind))
                 if examplesLoaded {

@@ -9570,6 +9570,34 @@
         }
       }
     },
+    "%@ only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@만"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Только %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅%@"
+          }
+        }
+      }
+    },
     "%@ open so macOS can ask." : {
       "localizations" : {
         "de" : {
@@ -83203,7 +83231,6 @@
       }
     },
     "Colors" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -249315,6 +249342,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "預覽的應用程式：%1$@。允許的應用程式：%2$@。"
+          }
+        }
+      }
+    },
+    "Preview appearance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorschau-Darstellung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "미리보기 모양"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оформление предпросмотра"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "预览外观"
           }
         }
       }
