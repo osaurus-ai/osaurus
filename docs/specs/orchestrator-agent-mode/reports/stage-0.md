@@ -1,5 +1,7 @@
 # Stage 0 report: PARTIAL, stopped by the user after the cloud arm baselines
 
+**Dec 20, 12:48 PST: stopped again (ninth stop).** The cloud router-unchanged check failed an isolation check on its third branch suite. See the ninth stop below.
+
 **Status: PARTIAL.** On Dec 20 the user chose to stop after the cloud arm baselines and have the stage report written. The local arm baselines and a clean signal replay were never completed, so Stage 0 isn't finished. Nothing was pushed, and Stages 1 to 4 weren't started. All scores here are dev-set scores. The sections below run newest first and keep every stop as it was written.
 
 ## Where Stage 0 stands
@@ -31,6 +33,36 @@ Branch `agent-mode/stage-0` (local only), on `main` e22745cc9, with vmlx-swift 5
 Four smoke rows fail only because of the sandbox, which the user chose to record rather than exclude: HTTPAPI and Vision (loopback refused with `EPERM`), and FirstRun builder-explain and Workflow code-node (code runtime exit 71).
 
 **Evidence was deleted.** At about 08:26 on Dec 20, after the cloud arms finished at 07:49 and the report commit at 08:06, every git-ignored build output in the repository was removed, including `build/` and `Packages/OsaurusEvals/.build`. It looked like a clean, and it didn't come from this session. All the raw artifacts this report cites under `build/agent-mode/` are gone: smoke summaries, isolation-check files, arm rows and reports, replay rows, and logs. The counts and hashes recorded here are what remain, and they can't be re-verified against files. The evals binary also has to be rebuilt before any further run.
+
+## Ninth stop (Dec 20, 12:48 PST): the cloud router check's AgentLoopFrontier run failed its isolation check
+
+This was the cloud-first router-unchanged check the user chose on Dec 20: this branch first, then `main`, 3 trials each. Branch side: `build/agent-mode/router-cloud-branch-0779`, source 077904437. Its source matches e6a58ee6b; only docs and the spend cap changed since. vmlx-swift is 58c9e2303, the model is `nearai/Qwen/Qwen3.8-27B`, and each suite ran in its own isolated process.
+
+| Suite (branch, cloud, dev harness) | Isolation check | Exit | Cases | Trials passed |
+| --- | --- | --- | --- | --- |
+| Orchestrator | passed | 1 | 17 passed, 2 failed of 19 scored; 11 skipped | 51/57 |
+| AgentLoop | passed | 1 | 68 passed, 3 failed, 1 errored of 72 scored; 2 skipped | 202/216 |
+| AgentLoopFrontier | **failed** | 0 | doesn't count | not scored |
+
+The `main` reference never ran, so the router-unchanged question is still open. These are branch-side numbers only; with nothing to compare them to, they show no change in either direction.
+
+**What the check found.** Three groups changed.
+
+- **Eval-named paths (the strict group).** At 11:51:10, one cached-response file was removed from `~/Library/Caches/osaurus-evals/fsCachedData`, and the folder's modification time changed. Nothing was created. That folder is an old URL cache from earlier unsandboxed runs: it was created Dec 6, and `Cache.db` was last written Dec 17. The likely cause is macOS's cache-cleanup daemon. The unified log shows `deleted` handling a request at 11:51:10.2, and the Data volume is 99% full, with 16 GiB free. That is not proven, because the log doesn't name the process that removed the file. The eval's sandbox profile allows writes only inside the run root.
+- **Real instance data.** The real Osaurus app (`/Applications/osaurus.app`) started at 11:10:35, about 20 minutes into the suite. It ran as pid 82605 and then as pid 82925 from 11:10:45, and it is still running. The wrapper's in-run watcher logged it until the end at 12:48:19; `app_running: false` in the check file is the start-of-run check. The instance's data folder shows 203 changed, 120 created, and 16 removed entries. I read only their paths, not their contents. The paths are artifacts, KV cache files, and sync blobs, which fit someone using the app.
+- **`~/Library/HTTPStorages`.** 27 changes from other apps, including `com.dinoki.osaurus`. These are recorded only and don't fail the check.
+
+**Stopped.** Per the standing rules, everything stopped here. The `main` reference suites, the comparison script, and the Stage 1 arm runs were not started. The check was not relaxed. Spend is $3.91 of the $25 cap.
+
+Evidence: `build/agent-mode/router-cloud-branch-0779/AgentLoopFrontier/ISOLATION-FAILURE.json`, `isolation-check.json`, and `app-watch.log`.
+
+**Stage 1 at the stop (built, not committed, not run).** The OsaurusCore pieces are the capability index and builder, the `capability` tool (`discover`, `describe`, `invoke`), argument validation after generation, an empty provisional hot set applied only at an idle rebuild, and inert signal hooks. The prompt index shows only when the gateway is exposed. Exposure defaults to native-all, so the gateway appears only when the eval binds it. The evals side has the `gateway` arm, `--hot-set`, `gateway.hotSet` and `gateway.marginAbsolute` in the config, both provisional, and `scripts/agent-mode/router_unchanged.py`. Focused tests pass:
+
+- `CapabilityGatewayTests` 7 of 7.
+- `AgentModeArmsTests` and `AgentModeGatewayArmTests` 10 of 10.
+- The router goldens, the agent-mode compose tests, and the built-in tool resilience tests.
+
+**A separate finding.** The shared `/tmp/osaurus-test` root holds a leftover agent from another test run, and it makes `RouterUnchangedGoldenTests` fail. With a fresh `mktemp` root they pass. This is test-root pollution, not a code change.
 
 ## Eighth stop (Dec 20, 01:20 PST): the router arm executed `run_workflow`, and Research started WebKit
 
