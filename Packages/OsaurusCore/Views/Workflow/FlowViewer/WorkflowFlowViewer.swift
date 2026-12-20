@@ -36,6 +36,11 @@ struct WorkflowFlowViewer: View {
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
     @State private var pinchAnchor: (canvas: CGPoint, screen: CGPoint)?
+    /// The scroll offset when a Space-drag or middle-button drag began.
+    @State private var panOrigin: CGPoint?
+    /// A step to center again once zooming in has turned the pills back
+    /// into cards, which moves every step.
+    @State private var recenter: (id: String, view: CGSize)?
     @State private var position = ScrollPosition(point: .zero)
     /// The part of the scroll content on screen, in zoomed points.
     @State private var visible: CGRect = .zero
@@ -43,6 +48,8 @@ struct WorkflowFlowViewer: View {
     /// The canvas's size before zoom.
     @State private var content: CGSize = .zero
     @State private var frames: [String: CGRect] = [:]
+    /// The waiting form's frame over the canvas, which keeps its own scrolling.
+    @State private var dialogFrame: CGRect = .zero
     @State private var expandedMaps: Set<String> = []
     @State private var openEdge: WorkflowFlowEdgeTap?
     @State private var editing: EditTarget?
@@ -63,6 +70,9 @@ struct WorkflowFlowViewer: View {
     }
 
     private static let zoomStep: CGFloat = 1.25
+    /// Clicking a step while focusing zooms in to at least this.
+    private static let focusZoom: CGFloat = 1
+    private static let canvasSpace = "WorkflowFlowViewer.canvas"
     private static let searchWidth: CGFloat = 180
     private static let zoomReadoutWidth: CGFloat = 44
     static let minimumSize = CGSize(width: 720, height: 520)
@@ -95,7 +105,13 @@ struct WorkflowFlowViewer: View {
             showsReach = false
             needsFit = true
         }
-        .onChange(of: frames) { _, _ in fitIfReady() }
+        .onChange(of: frames) { _, _ in
+            fitIfReady()
+            if let pending = recenter {
+                recenter = nil
+                zoom(to: zoom, centeringOn: pending.id, in: pending.view, animated: true)
+            }
+        }
     }
 
     // MARK: - Layout
@@ -145,7 +161,8 @@ struct WorkflowFlowViewer: View {
     private func topBar(
         _ snapshot: WorkflowFlowSnapshot, rows: [[String]], matches: [String], reach: WorkflowFlowStory.Reach
     ) -> some View {
-        HStack(spacing: theme.space.s12) {
+        let selected = selection(snapshot)
+        return HStack(spacing: theme.space.s12) {
             breadcrumbs(snapshot)
             if let run = snapshot.run {
                 StatusChip(
@@ -161,7 +178,7 @@ struct WorkflowFlowViewer: View {
                 "scope", help: focusMode ? L("Stop Focusing on the Selected Step (F)") : L("Focus on the Selected Step (F)"),
                 size: .compact, isActive: focusMode
             ) { focusMode.toggle() }
-            zoomControls
+            zoomControls(selected: selected)
             SettingsIconButton("xmark", help: trail.isEmpty ? L("Close (Esc)") : L("Back (Esc)"), size: .compact) {
                 close()
             }
@@ -270,10 +287,10 @@ struct WorkflowFlowViewer: View {
         }
     }
 
-    private var zoomControls: some View {
+    private func zoomControls(selected: String?) -> some View {
         HStack(spacing: theme.space.s2) {
             SettingsIconButton("minus.magnifyingglass", help: L("Zoom Out (−)"), size: .compact) {
-                setZoom(zoom / Self.zoomStep)
+                zoom(by: 1 / Self.zoomStep, selected: selected)
             }
             Text(verbatim: "\(Int((effectiveZoom * 100).rounded()))%")
                 .textStyle(.footnote, weight: 500)
@@ -281,7 +298,7 @@ struct WorkflowFlowViewer: View {
                 .monospacedDigit()
                 .frame(minWidth: Self.zoomReadoutWidth)
             SettingsIconButton("plus.magnifyingglass", help: L("Zoom In (+)"), size: .compact) {
-                setZoom(zoom * Self.zoomStep)
+                zoom(by: Self.zoomStep, selected: selected)
             }
             SettingsIconButton("arrow.up.left.and.down.right.magnifyingglass", help: L("Fit to Window (0)"), size: .compact) {
                 fit()
@@ -291,11 +308,11 @@ struct WorkflowFlowViewer: View {
 
     /// ⌘= / ⌘− / ⌘0 belong to the app's text size, so the canvas zooms on the
     /// bare keys while it has focus.
-    private func zoomKey(_ press: KeyPress) -> KeyPress.Result {
+    private func zoomKey(_ press: KeyPress, selected: String?) -> KeyPress.Result {
         guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch press.characters {
-        case "+", "=": setZoom(zoom * Self.zoomStep)
-        case "-", "_": setZoom(zoom / Self.zoomStep)
+        case "+", "=": zoom(by: Self.zoomStep, selected: selected)
+        case "-", "_": zoom(by: 1 / Self.zoomStep, selected: selected)
         case "0": fit()
         default: return .ignored
         }
@@ -317,7 +334,10 @@ struct WorkflowFlowViewer: View {
             ScrollView([.horizontal, .vertical]) {
                 WorkflowFlowCanvas(
                     model: model, frames: $frames, expandedMaps: $expandedMaps, openEdge: $openEdge,
-                    onSelect: { select($0, snapshot) },
+                    onSelect: { id in
+                        select(id, snapshot)
+                        if focusMode, let id { focusZoom(on: id, opensInspector: selected == nil) }
+                    },
                     onOpenNested: { openNested($0, snapshot) }
                 )
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -353,6 +373,13 @@ struct WorkflowFlowViewer: View {
                 .transition(.opacity)
             }
         }
+        .background {
+            WorkflowFlowCanvasInput(
+                onZoom: { factor, point in zoom(by: factor, selected: selected, anchor: point) },
+                onPan: pan,
+                excluded: dialog == nil ? [] : [dialogFrame]
+            )
+        }
         .focusable()
         .focused($canvasFocused)
         .focusEffectDisabled()
@@ -365,7 +392,9 @@ struct WorkflowFlowViewer: View {
             focusMode.toggle()
             return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: "+=-_0"), phases: [.down, .repeat], action: zoomKey)
+        .onKeyPress(characters: CharacterSet(charactersIn: "+=-_0"), phases: [.down, .repeat]) { press in
+            zoomKey(press, selected: selected)
+        }
         .onAppear { canvasFocused = true }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: L("Workflow steps")))
@@ -375,12 +404,16 @@ struct WorkflowFlowViewer: View {
             ZStack(alignment: .bottomLeading) {
                 if let dialog {
                     WorkflowFlowDialogCard(dialog: dialog, maxHeight: viewport.height - theme.space.s32)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.canvasSpace)) } action: {
+                            dialogFrame = $0
+                        }
                         .padding(theme.space.s16)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
             .animation(reduceMotion ? nil : theme.motion.standard, value: dialog?.id)
         }
+        .coordinateSpace(.named(Self.canvasSpace))
     }
 
     private func canvasModel(
@@ -500,10 +533,11 @@ struct WorkflowFlowViewer: View {
 
     /// Where the zoomed canvas sits in the scroll content: centered while
     /// it is smaller than the view.
-    private func inset(_ z: CGFloat) -> CGPoint {
-        CGPoint(
-            x: max(0, (viewport.width - content.width * z) / 2),
-            y: max(0, (viewport.height - content.height * z) / 2))
+    private func inset(_ z: CGFloat, in view: CGSize? = nil) -> CGPoint {
+        let view = view ?? viewport
+        return CGPoint(
+            x: max(0, (view.width - content.width * z) / 2),
+            y: max(0, (view.height - content.height * z) / 2))
     }
 
     private func toCanvas(_ point: CGPoint, zoom z: CGFloat) -> CGPoint {
@@ -511,8 +545,8 @@ struct WorkflowFlowViewer: View {
         return CGPoint(x: (point.x - o.x) / z, y: (point.y - o.y) / z)
     }
 
-    private func fromCanvas(_ point: CGPoint, zoom z: CGFloat) -> CGPoint {
-        let o = inset(z)
+    private func fromCanvas(_ point: CGPoint, zoom z: CGFloat, in view: CGSize? = nil) -> CGPoint {
+        let o = inset(z, in: view)
         return CGPoint(x: o.x + point.x * z, y: o.y + point.y * z)
     }
 
@@ -527,13 +561,72 @@ struct WorkflowFlowViewer: View {
     }
 
     /// The scroll offset that puts `canvasPoint` at `screenPoint` in the view.
-    private func offset(placing canvasPoint: CGPoint, at screenPoint: CGPoint, zoom z: CGFloat) -> CGPoint {
-        let p = fromCanvas(canvasPoint, zoom: z)
-        let maxX = max(0, content.width * z + inset(z).x * 2 - viewport.width)
-        let maxY = max(0, content.height * z + inset(z).y * 2 - viewport.height)
-        return CGPoint(
-            x: min(maxX, max(0, p.x - screenPoint.x)),
-            y: min(maxY, max(0, p.y - screenPoint.y)))
+    private func offset(
+        placing canvasPoint: CGPoint, at screenPoint: CGPoint, zoom z: CGFloat, in view: CGSize? = nil
+    ) -> CGPoint {
+        let p = fromCanvas(canvasPoint, zoom: z, in: view)
+        return clamped(CGPoint(x: p.x - screenPoint.x, y: p.y - screenPoint.y), zoom: z, in: view)
+    }
+
+    /// `offset` kept inside the scroll content.
+    private func clamped(_ offset: CGPoint, zoom z: CGFloat, in view: CGSize? = nil) -> CGPoint {
+        let view = view ?? viewport
+        let o = inset(z, in: view)
+        let maxX = max(0, content.width * z + o.x * 2 - view.width)
+        let maxY = max(0, content.height * z + o.y * 2 - view.height)
+        return CGPoint(x: min(maxX, max(0, offset.x)), y: min(maxY, max(0, offset.y)))
+    }
+
+    /// Zooms around the selected step, keeping it in the middle of the view,
+    /// or else around `anchor`.
+    private func zoom(by factor: CGFloat, selected: String?, anchor: CGPoint? = nil) {
+        if let selected, frames[selected] != nil {
+            zoom(to: zoom * factor, centeringOn: selected)
+        } else {
+            setZoom(zoom * factor, anchor: anchor)
+        }
+    }
+
+    /// Zooms to `target` with step `id` in the middle of `view` (the
+    /// canvas area by default).
+    private func zoom(to target: CGFloat, centeringOn id: String, in view: CGSize? = nil, animated: Bool = false) {
+        guard let frame = frames[id] else { return }
+        let view = view ?? viewport
+        let next = WorkflowFlowLayout.clampZoom(target)
+        let offset = offset(
+            placing: CGPoint(x: frame.midX, y: frame.midY), at: CGPoint(x: view.width / 2, y: view.height / 2),
+            zoom: next, in: view)
+        if animated, !reduceMotion {
+            withAnimation(theme.motion.standard) {
+                zoom = next
+                position.scrollTo(point: offset)
+            }
+        } else {
+            zoom = next
+            DispatchQueue.main.async { position.scrollTo(point: offset) }
+        }
+    }
+
+    /// Clicking a step while focusing brings it up close, centered in the
+    /// part of the canvas the inspector leaves.
+    private func focusZoom(on id: String, opensInspector: Bool) {
+        var view = viewport
+        if opensInspector { view.width = max(0, view.width - WorkflowFlowInspector.width - 1) }
+        if effectiveZoom < WorkflowFlowLayout.compactBelowZoom { recenter = (id, view) }
+        zoom(to: max(effectiveZoom, Self.focusZoom), centeringOn: id, in: view, animated: true)
+    }
+
+    private func pan(_ phase: WorkflowFlowCanvasInput.Pan) {
+        switch phase {
+        case .began:
+            panOrigin = visible.origin
+        case .moved(let distance):
+            guard let origin = panOrigin else { return }
+            position.scrollTo(
+                point: clamped(CGPoint(x: origin.x - distance.width, y: origin.y - distance.height), zoom: effectiveZoom))
+        case .ended:
+            panOrigin = nil
+        }
     }
 
     /// Zooms keeping the canvas point under `anchor` (a point in the view,
