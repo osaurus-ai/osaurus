@@ -20,7 +20,27 @@ Evidence: `build/agent-mode/long-a53e/baselines-local/arms/ISOLATION-FAILURE.jso
 
 Live check, isolated, cloud lane: the `research` cases on the small catalog, both arms, 1 run (`build/agent-mode/stub-check-cloud`). The isolation check passed. The router arm again chose `Research` (recorded, not executed), and native-all chose `research_agent` on all four research cases and none on the trap. These are dev-set rows.
 
-The user chose to run the cloud arms next (`lane.sh dev cloud`) and decide afterwards about the local arms and the replay rerun.
+The user chose to run the cloud arms next and decide afterwards about the local arms and the replay rerun.
+
+## Cloud arm baselines (dev set only, Dec 20, 01:40 to 07:49 PST)
+
+`build/agent-mode/arms-cloud-e6a5`: source e6a58ee6b, `nearai/Qwen/Qwen3.8-27B`, 3 runs per arm, `armMaxIterations` 3, one isolated process per catalog (so the spend cap was checked before each). All three isolation checks passed. That's 1,242 rows (414 per catalog). Spend went from $1.12 to $3.40 of the $10 cap. The report is `report/arm-report.md` and `arm-report.json`. Calibration is missing on every row (Stage 1). No row ran probes, so cache share is compared only between these probe-matched arms.
+
+| Arm, catalog | Missed use | Unneeded use | Wrong capability | Argument error | Used, unidentified | Errored |
+| --- | --- | --- | --- | --- | --- | --- |
+| native-all, small (10) | 3/132 (2.3%) | 0/75 | 1/129 (0.8%) | 0/128 | 0/129 | 0/207 |
+| native-all, medium (50) | 6/132 (4.5%) | 0/75 | 3/126 (2.4%) | 1/123 (0.8%) | 0/126 | 0/207 |
+| native-all, large (300) | 9/132 (6.8%) | 0/74 | 1/123 (0.8%) | 0/122 | 0/123 | 1/207 (incomplete response) |
+| router, small | 72/132 (54.5%) | 4/75 (5.3%) | 0/60 | n/a | 60/60 (100%) | 0/207 |
+| router, medium | 71/132 (53.8%) | 1/75 (1.3%) | 0/61 | n/a | 61/61 (100%) | 0/207 |
+| router, large | 75/132 (56.8%) | 4/75 (5.3%) | 0/57 | n/a | 57/57 (100%) | 0/207 |
+
+- **Router arm.** Every router use is "used, unidentified". The router delegates to workflows by their own names (`Research`, `Code`, `Files`), never to a catalog entry, so its wrong-capability rate can't be measured, and its argument-error count has no denominator. Its missed-use rate counts cases where it answered directly without routing. The router never sees the catalog, so its rows barely change with catalog size.
+- **Native-all arm.** Missed use rises with catalog size (2.3%, then 4.5%, then 6.8%), mostly on the `lang` cases (10.0% on large). Wrong capability peaks on medium paraphrases (3 of 31).
+- **Reproducibility.** The largest spread of any metric across the three runs is 4.9% (native-all medium, wrong capability), inside the provisional 5% tolerance.
+- **Cache share** is 88.9% to 95.3% of prompt tokens served from cache, per arm and catalog, with 1 missing turn of 2,390.
+
+These are dev-set scores on agent-written cases, from one cloud model. They decide no gate.
 
 ## Seventh stop (Dec 19, 10:29 PST): a Finder `.DS_Store` in the real instance changed during the replay
 
