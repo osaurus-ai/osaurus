@@ -581,6 +581,7 @@ struct WorkflowFlowStepCard: View {
 
     private var accessibilityText: String {
         var parts = [node.name, line.text]
+        if let number { parts.insert(L("Step \(number)"), at: 0) }
         if let status { parts.append(Self.statusWord(status)) }
         return parts.joined(separator: ", ")
     }
@@ -639,15 +640,19 @@ struct WorkflowFlowStepCard: View {
             HStack(alignment: .top, spacing: theme.space.s8) {
                 glyph(side: theme.space.s32)
                 VStack(alignment: .leading, spacing: theme.space.s2) {
-                    HStack(alignment: .firstTextBaseline, spacing: theme.space.s4) {
-                        numberText
-                        Text(verbatim: node.name)
-                            .textStyle(.label, weight: 600)
-                            .foregroundColor(isBypassed ? theme.text.tertiary : theme.text.primary)
-                            .strikethrough(isBypassed)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                    if let number {
+                        Text(verbatim: L("Step \(number)"))
+                            .textStyle(.micro, weight: 600)
+                            .foregroundColor(theme.text.tertiary)
+                            .monospacedDigit()
+                            .accessibilityHidden(true)
                     }
+                    Text(verbatim: node.name)
+                        .textStyle(.label, weight: 600)
+                        .foregroundColor(isBypassed ? theme.text.tertiary : theme.text.primary)
+                        .strikethrough(isBypassed)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     let line = line
                     Text(verbatim: line.text)
                         .textStyle(.caption)
