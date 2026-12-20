@@ -16,6 +16,12 @@ Evidence: `build/agent-mode/long-a53e/baselines-local/arms/ISOLATION-FAILURE.jso
 
 **Proposed fix (awaiting the user).** In the router arm, record the route calls (`run_workflow`, `configurator_handoff`, `architect_handoff`) and return a stub `done` result instead of executing them, the same as the native-all arm's catalog stubs. Scoring reads only the first capability use, so the mapping to case labels doesn't change. Then rerun the local arms from the start, with a unit test showing no route tool executes in either arm.
 
+**Fix (approved by the user, e6a58ee6b).** `EvaluatorToolStubs` is a task-local set of tool names that `CapabilityClaimsEvaluator.executeTool` answers with `done` without reaching the registry. `arm-run` binds it to `run_workflow`, `configurator_handoff`, and `architect_handoff` in both arms, because agent mode can call `run_workflow` too. Tests: `EvaluatorToolStubsTests` 2 of 2. `OrchestratorAgentModeComposeTests` and `RouterUnchangedGoldenTests` together, 12 of 12 with the stub tests. The evals `AgentModeArmsTests` (including "every route tool is stubbed in both arms"), `EvalTurnTelemetryTests`, and `OrchestratorModeFixtureTests`, 14 of 14.
+
+Live check, isolated, cloud lane: the `research` cases on the small catalog, both arms, 1 run (`build/agent-mode/stub-check-cloud`). The isolation check passed. The router arm again chose `Research` (recorded, not executed), and native-all chose `research_agent` on all four research cases and none on the trap. These are dev-set rows.
+
+The user chose to run the cloud arms next (`lane.sh dev cloud`) and decide afterwards about the local arms and the replay rerun.
+
 ## Seventh stop (Dec 19, 10:29 PST): a Finder `.DS_Store` in the real instance changed during the replay
 
 After the pause, the user said to resume, and the chain restarted at 23:24:50. The full signal replay ran on the local lane (`OsaurusAI/Qwen3.8-27B-JANGH2`, both framings, all three catalogs) until 10:29:39 and wrote all 414 rows. The isolation check then failed in the strict `instance-roots` group on exactly one changed entry:
