@@ -1,8 +1,8 @@
 # Run summary: Orchestrator agent mode, unattended run
 
-**Stopped on Dec 20 at 12:48 PST (ninth stop): the cloud router-unchanged check failed an isolation check.** On its third branch suite, AgentLoopFrontier, one file was removed from the eval-named cache folder `~/Library/Caches/osaurus-evals` (most likely macOS's cache cleanup on a 99%-full disk, but not proven). The real Osaurus app was also running from 11:10. The `main` reference never ran, so whether router results changed is still unknown. Stage 1 is built and unit-tested but not committed or run. All scores are dev-set scores. Details are in `stage-0.md`.
+**Stopped on Dec 20 at 15:19 PST (tenth stop): the `main` reference for the router-unchanged check failed its isolation check.** `main`'s evals binary doesn't have the branch's strict-isolation exclusions. It ran the browser case, and WebKit's system helpers wrote eval-named folders outside the root. The sandbox still denied every read of your home folder and every Apple-app service. The branch side is complete with clean checks (cloud, 3 trials, existing suites): Orchestrator 51/57, AgentLoop 202/216, AgentLoopFrontier 113/129. Whether router results changed is still unknown. Stage 1 is built, unit-tested, and committed locally on `agent-mode/stage-1`, but not run. Details are in `stage-0.md` (tenth and ninth stops).
 
-Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 with vmlx-swift 58c9e2303 and is local only; nothing was pushed. Since Dec 20 the run is cloud-first (owner decision): local confirmations are deferred, and every gate reads PARTIAL until the local lane confirms it. The spend cap is $25, with the notice at $20; spend is $3.91.
+Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 with vmlx-swift 58c9e2303 and is local only; nothing was pushed. Since Dec 20 the run is cloud-first (owner decision): local confirmations are deferred, and every gate reads PARTIAL until the local lane confirms it. The spend cap is $25, with the notice at $20; spend is $4.15.
 
 **Done:**
 
@@ -27,10 +27,7 @@ Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 wit
 
 ## What you must decide or supply, in order
 
-0. **The ninth stop.** Decide how to resume the router check:
-   - Keep Osaurus closed during runs.
-   - Either free disk space, or let me delete the stale `~/Library/Caches/osaurus-evals` folder (an old URL cache from earlier unsandboxed runs) so macOS cleanup can't touch an eval-named path mid-run. The check stays strict either way.
-   - Then AgentLoopFrontier on the branch reruns, followed by the `main` reference and the comparison.
+0. **The router reference.** Choose what `main` reference to compare against. My recommendation is `main` e22745cc9 plus the two harness-only isolation commits (eb34e4473, 60084fd54), which skips the same cases the branch skips. Unchanged `main` can't run under strict isolation.
 1. **Machine quiet during local runs.** Osaurus must stay closed. So must Claude, while its `osaurus mcp` server can relaunch Osaurus. No Finder window may be open on Osaurus folders. Each of these has stopped a run.
 2. **Remaining local runs.** The replay rerun takes about 11 hours, and the local arm baselines about 60 hours at 3 runs (about 20 hours at 1 run). The evals binary has to be rebuilt first.
 3. **Router reference.** Rerun and score `Orchestrator`, `AgentLoop`, and `AgentLoopFrontier`. Then decide whether the provisional router-unchanged tolerance (0.05) stands.

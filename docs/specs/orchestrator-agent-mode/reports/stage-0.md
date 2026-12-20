@@ -1,6 +1,6 @@
 # Stage 0 report: PARTIAL, stopped by the user after the cloud arm baselines
 
-**Dec 20, 12:48 PST: stopped again (ninth stop).** The cloud router-unchanged check failed an isolation check on its third branch suite. See the ninth stop below.
+**Dec 20, 15:19 PST: stopped again (tenth stop).** The branch side of the cloud router-unchanged check is complete, with clean isolation checks. The `main` reference failed its isolation check on its first suite, because `main`'s evals binary doesn't have the branch's strict-isolation exclusions. See the tenth and ninth stops below.
 
 **Status: PARTIAL.** On Dec 20 the user chose to stop after the cloud arm baselines and have the stage report written. The local arm baselines and a clean signal replay were never completed, so Stage 0 isn't finished. Nothing was pushed, and Stages 1 to 4 weren't started. All scores here are dev-set scores. The sections below run newest first and keep every stop as it was written.
 
@@ -34,6 +34,33 @@ Four smoke rows fail only because of the sandbox, which the user chose to record
 
 **Evidence was deleted.** At about 08:26 on Dec 20, after the cloud arms finished at 07:49 and the report commit at 08:06, every git-ignored build output in the repository was removed, including `build/` and `Packages/OsaurusEvals/.build`. It looked like a clean, and it didn't come from this session. All the raw artifacts this report cites under `build/agent-mode/` are gone: smoke summaries, isolation-check files, arm rows and reports, replay rows, and logs. The counts and hashes recorded here are what remain, and they can't be re-verified against files. The evals binary also has to be rebuilt before any further run.
 
+## Tenth stop (Dec 20, 15:19 PST): the `main` reference failed its isolation check on Orchestrator
+
+**After the ninth stop.** The owner chose to keep Osaurus closed, to have me delete the stale `~/Library/Caches/osaurus-evals` folder, and to rerun (see `standing-rules.md`). I deleted the folder at about 13:00. Stage 1 was committed to a local `agent-mode/stage-1` branch (3e35da45e), not pushed. Then one chain ran: AgentLoopFrontier on the branch, followed by the `main` reference suites.
+
+**Branch side: complete, every isolation check passed.** The source is 077904437, and the binary was built at 09:06, before any Stage 1 edit. The model is `nearai/Qwen/Qwen3.8-27B`, with 3 trials per case. All numbers are from the existing harness suites; none is a held-out score.
+
+| Suite (branch) | Isolation check | Cases | Trials passed |
+| --- | --- | --- | --- |
+| Orchestrator | passed | 17 passed, 2 failed of 19 scored; 11 skipped | 51/57 |
+| AgentLoop | passed | 68 passed, 3 failed, 1 errored of 72 scored; 2 skipped | 202/216 |
+| AgentLoopFrontier (rerun, 12:57 to 14:38) | passed | 39 passed, 4 failed of 43 | 113/129 |
+
+**`main` side: stopped on its first suite.** The source is `main` e22745cc9 (`build/main-ref`), using its own evals binary and suite files under the same wrapper and sandbox profile. Orchestrator ran from 14:38 to 15:18, and its check failed in the strict `eval-named-paths` group. WebKit's GPU, Networking, and WebContent helpers created 13 entries named `com.apple.WebKit.*+osaurus-evals-5555494467707740…` under `$DARWIN_USER_CACHE_DIR`. The two `HTTPStorages` changes were recorded only. No Osaurus app ran.
+
+**Cause: `main`'s binary doesn't know the strict-isolation exclusions.** The branch skips 11 Orchestrator cases in strict runs, using `Config/strict-isolation-exclusions.json`, which the owner approved on Dec 18. One case is tagged `webkit` (`orchestrator.helper-browser-page`), and ten are tagged `apple-apps`. `main`'s binary has no such list, so it ran all 30 cases, and the browser case started WebKit. That is the first stop's failure arriving through `main`. `main`'s binary also lacks the branch's strict bootstrap, which never seeds from `~/.osaurus`. The sandbox profile still applied in full:
+
+- Every read under the home folder is denied, including `~/.osaurus`.
+- The Calendar, Reminders, Contacts, and privacy services are denied, and so are Apple events.
+
+So the ten `apple-apps` cases failed closed, and only WebKit's system helpers, which run outside the sandbox, left anything behind. The WebKit folders are left in place, as after the first and eighth stops.
+
+**What this means for the router check.** `main`'s binary can't run these suites under strict isolation unchanged. A fair reference needs `main`'s product code with the branch's eval harness. The two harness commits, eb34e4473 (strict bootstrap and wrapper) and 60084fd54 (exclusions, service denies, wider watch), touch only `Packages/OsaurusEvals` and `scripts/agent-mode`, not OsaurusCore. Applying them to `main` e22745cc9 would give a reference with `main`'s product code that skips the same cases the branch skips. That is a choice about what counts as the reference, so it's the owner's.
+
+Stopped: the `main` reference and the comparison did not run, and no Stage 1 arm ran. The check was not relaxed. Spend is $4.15 of the $25 cap.
+
+Evidence: `build/agent-mode/router-cloud-main-e227/Orchestrator/` (`ISOLATION-FAILURE.json`, `isolation-check.json`, `Orchestrator.json`, which doesn't count) and `build/agent-mode/router-cloud-branch-0779/`.
+
 ## Ninth stop (Dec 20, 12:48 PST): the cloud router check's AgentLoopFrontier run failed its isolation check
 
 This was the cloud-first router-unchanged check the user chose on Dec 20: this branch first, then `main`, 3 trials each. Branch side: `build/agent-mode/router-cloud-branch-0779`, source 077904437. Its source matches e6a58ee6b; only docs and the spend cap changed since. vmlx-swift is 58c9e2303, the model is `nearai/Qwen/Qwen3.8-27B`, and each suite ran in its own isolated process.
@@ -54,7 +81,7 @@ The `main` reference never ran, so the router-unchanged question is still open. 
 
 **Stopped.** Per the standing rules, everything stopped here. The `main` reference suites, the comparison script, and the Stage 1 arm runs were not started. The check was not relaxed. Spend is $3.91 of the $25 cap.
 
-Evidence: `build/agent-mode/router-cloud-branch-0779/AgentLoopFrontier/ISOLATION-FAILURE.json`, `isolation-check.json`, and `app-watch.log`.
+Evidence: `build/agent-mode/router-cloud-branch-0779/AgentLoopFrontier-isolation-failed/` (`ISOLATION-FAILURE.json`, `isolation-check.json`, `app-watch.log`), renamed so the rerun could use the suite's folder name.
 
 **Stage 1 at the stop (built, not committed, not run).** The OsaurusCore pieces are the capability index and builder, the `capability` tool (`discover`, `describe`, `invoke`), argument validation after generation, an empty provisional hot set applied only at an idle rebuild, and inert signal hooks. The prompt index shows only when the gateway is exposed. Exposure defaults to native-all, so the gateway appears only when the eval binds it. The evals side has the `gateway` arm, `--hot-set`, `gateway.hotSet` and `gateway.marginAbsolute` in the config, both provisional, and `scripts/agent-mode/router_unchanged.py`. Focused tests pass:
 
