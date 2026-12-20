@@ -615,7 +615,7 @@ First-party websites (store.osaurus.ai and other allowlisted origins) can sign a
 | Invites scoped to one agent | `/pair-invite` mints agent-scoped keys, 90-day default expiry |
 | Minted keys sealed in transit | `/pair-invite` HPKE-seals the fresh `osk-v1` key (X25519 + HKDF-SHA256 + ChaCha20-Poly1305) to the connector's ephemeral public key, with agent address + nonce bound into the HPKE `info` |
 | Pairing endpoints rate-limited | `PairingRateLimiter.shared` caps `/pair-invite` per source IP, with a cooldown after a denial; `/secure/session` has its own instance |
-| Local callers prove ownership | Without an access key, the approved `osaurus` CLI token or the in-process app token, a caller on `127.0.0.1` reaches only the inference routes (`LocalAPIKeyPolicy.isOpenLocalRoute`); browser origins not listed by name are refused on every other route |
+| Local API credentials | On `127.0.0.1`, routes beyond inference (`LocalAPIKeyPolicy.isOpenLocalRoute`) take an access key, the approved `osaurus` CLI token or the in-process app token; browser origins on those routes must be listed by name |
 | Relayed traffic never loopback-trusted | `RelayTunnelManager` marks proxied requests with an internal header; the auth gate, CORS rules, and remote blocks treat them as remote even though they arrive over `127.0.0.1` |
 | Agent traffic end-to-end encrypted | Secure Channel v1: signed-ephemeral X25519 handshake (forward secrecy), ChaCha20-Poly1305 framing, Bearer + body inside the ciphertext; relay carries only ciphertext |
 | Peer identity verified per session | The server signs the handshake transcript with its agent key; the client requires the recovered address to match the address pinned at pairing — MITM servers cannot complete a handshake |

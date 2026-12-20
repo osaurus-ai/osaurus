@@ -263,7 +263,7 @@ response = client.chat.completions.create(
 
 Bulk-ingest conversation turns. Useful for seeding memory from existing chat logs, migrating from another system, or running benchmarks.
 
-It needs a master access key even from this Mac (or the approved `osaurus` command's token); without one it answers `401`.
+It takes a master access key or the approved `osaurus` command's token.
 
 Unless `skip_extraction` is set, the request **distills synchronously and waits for the result**: it forces an on-demand cold load of the core model if it isn't already resident, runs the single distillation LLM call, and reports the outcome in the response body. (A cold load can take tens of seconds for a larger core model — allow a long client timeout; the server has no idle cutoff on this path.) This replaces the old fire-and-forget behavior that returned `{"status":"ok"}` even when distillation was silently skipped because the core model wasn't resident.
 

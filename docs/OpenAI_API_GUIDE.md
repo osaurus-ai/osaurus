@@ -251,7 +251,7 @@ Notes and limitations:
 
 When you want Osaurus to execute tools on your behalf (manage the iteration budget, stream tool-execution hints, and only return when the model is done), use the agent run endpoint. This is the path the in-app chat UI uses.
 
-- It needs an access key (`Authorization: Bearer osk-v1…`) even from this Mac, like every route beyond inference; without one it answers `401`. The approved `osaurus` command and Osaurus's own Shortcuts actions stand in for a key.
+- It takes an access key (`Authorization: Bearer osk-v1…`). The approved `osaurus` command and Osaurus's own Shortcuts actions stand in for one.
 
 - Each pending `tool_call` is executed against the registered `ToolRegistry` (sandbox, folder, MCP, plugin tools — everything the agent has access to).
 - Independent tool calls within a single model turn run **in parallel**.
@@ -707,7 +707,7 @@ Response:
 
 ### Memory Context — `POST /memory/context`
 
-Returns the memory block a composed agent turn would inject for a message, without running inference. Use it to debug recall or to score retrieval in a benchmark. Owner-only: needs the master key (or the approved `osaurus` CLI token) even from this Mac.
+Returns the memory block a composed agent turn would inject for a message, without running inference. Use it to debug recall or to score retrieval in a benchmark. Owner-only: takes the master key or the approved `osaurus` CLI token.
 
 ```bash
 curl http://127.0.0.1:1337/memory/context \

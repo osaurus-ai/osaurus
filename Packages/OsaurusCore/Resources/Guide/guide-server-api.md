@@ -15,17 +15,17 @@ Osaurus runs a local HTTP server so other apps, scripts, and SDKs can use your m
 - Chat: `POST /v1/chat/completions` (SSE streaming with `stream: true`). Also `POST /v1/responses` (Open Responses), Anthropic's `POST /v1/messages`, and Ollama's `/api/chat`.
 - OpenAI SDK: set `base_url="http://127.0.0.1:1337/v1"` and any placeholder key (e.g. `"osaurus"`) on loopback; use a real access key from the Server tab if network exposure is on, or to reach anything beyond inference.
 
-## What a caller on this Mac can reach
+## Local access
 
-Callers on this Mac need no key for the inference routes only: listing models (`/v1/models`, `/api/tags`), chat and completions (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, Ollama's `/api/chat`, `/api/generate`, `/api/show`), embeddings, image and video generation, transcription, `/health`, `/mcp/health`, `/admin/cache-stats` and `/admin/generation-settings`. Everything else (agents and their runs, `/attention`, workflows, tasks, memory, `/mcp/tools` and `/mcp/call`, `/admin/config/*`, `/admin/import/*`, `/admin/runtime-settings`, and any route added later) needs one of:
+On this Mac the inference routes need no key: listing models (`/v1/models`, `/api/tags`), chat and completions (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, Ollama's `/api/chat`, `/api/generate`, `/api/show`), embeddings, image and video generation, transcription, `/health`, `/mcp/health`, `/admin/cache-stats` and `/admin/generation-settings`. Other routes (agents and their runs, `/attention`, workflows, tasks, memory, `/mcp/tools` and `/mcp/call`, `/admin/config/*`, `/admin/import/*`, `/admin/runtime-settings`, and any route added later) take one of:
 
 - an access key (`Authorization: Bearer osk-v1…`);
 - the `osaurus` command's approval (next section);
 - Osaurus's own token, which only Siri / Shortcuts inside the app hold.
 
-Without one these return `401`. There is no switch to turn this off.
+Without one they return `401`.
 
-- A request carrying a browser `Origin` header is refused on those routes with `403` (`browser_origin_refused`), key or not, unless that origin is listed by name in **Allowed Origins (CORS)**; `*` does not count. A listed origin still needs a key. The inference routes keep answering any local page.
+- Browser requests to those routes need their origin listed by name in **Allowed Origins (CORS)** (`*` does not count) as well as a key; others get `403` (`browser_origin_refused`). The inference routes answer any local page.
 - An all-agents key reaches everything. An agent-scoped key is confined exactly as it is for a remote caller.
 - Local harness tokens keep reaching the inference and MCP routes. Scripts can pass `--access-key KEY` or `OSAURUS_API_KEY` to the `osaurus` command. Without either, `osaurus import` still queues the bundle, and it applies the next time Osaurus opens.
 - The old 6-digit iPhone pairing (`/pair/hello`, `/pair/code`, `/pair/confirm`, `/pair/unpair`) answers `410 update_required`; the iPhone app connects through Sync instead.

@@ -554,8 +554,8 @@ Remote MCP tools work like any other tool. When a model decides to use a tool, O
 
 List all tools (including remote ones):
 
-`/mcp/tools` and `/mcp/call` need an access key from Settings > Server >
-Authentication, even from this Mac:
+`/mcp/tools` and `/mcp/call` take an access key from Settings > Server >
+Authentication:
 
 ```bash
 curl -H "Authorization: Bearer $OSAURUS_MCP_ACCESS_KEY" \

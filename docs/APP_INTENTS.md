@@ -118,11 +118,9 @@ Remote callers remain blocked.
 
 `OsaurusLocalClient` presents the in-process app token
 (`X-Osaurus-App-Token`, `LocalAPIKeyPolicy.appSessionToken`) on run, dispatch
-and workflow start. Every route beyond inference needs a credential even from
-this Mac, so another process on `localhost` without the token, an approved
-`osaurus` CLI or an access key gets `401` and never reaches the built-in agent.
-The token is random per launch, never leaves the app's process, and counts
-only on a physical loopback connection. The plugin-host path that also
+and workflow start, since those routes take a credential. The token is random
+per launch, stays in the app's process, and counts only on a physical loopback
+connection. The plugin-host path that also
 consults the guard was **not** changed.
 
 ---
