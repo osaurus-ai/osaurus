@@ -10,6 +10,7 @@
 
 import Darwin
 import Foundation
+import Network
 import SystemConfiguration
 
 /// One running IPv4 network adapter.
@@ -156,4 +157,17 @@ enum NetworkInterfaces {
         }
         return result
     }
+}
+
+/// Calls `onChange` on the main queue whenever an adapter comes, goes or
+/// changes address. Cancelled when released.
+final class NetworkChangeWatcher {
+    private let monitor = NWPathMonitor()
+
+    init(onChange: @escaping @Sendable () -> Void) {
+        monitor.pathUpdateHandler = { _ in onChange() }
+        monitor.start(queue: .main)
+    }
+
+    deinit { monitor.cancel() }
 }

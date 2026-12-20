@@ -9,7 +9,6 @@ import Combine
 import Darwin
 import Foundation
 @preconcurrency import MLXLMCommon
-import Network
 import NIOCore
 import NIOHTTP1
 import NIOPosix
@@ -138,7 +137,7 @@ final class ServerController: ObservableObject {
     private var runtimeSettingsCancellable: AnyCancellable?
     /// Addresses the running server listens on; empty while stopped.
     private var listeningHosts: [String] = []
-    private var networkPathMonitor: NWPathMonitor?
+    private var networkChangeWatcher: NetworkChangeWatcher?
     private var networkChangeTask: Task<Void, Never>?
 
     // Singleton holder to allow async access to the current controller instance when injected as EnvironmentObject
@@ -754,16 +753,12 @@ final class ServerController: ObservableObject {
     /// single-adapter listener follows its adapter.
     private func updateNetworkPathMonitor() {
         let wanted = isRunning && configuration.exposeToNetwork
-        if wanted, networkPathMonitor == nil {
-            let monitor = NWPathMonitor()
-            monitor.pathUpdateHandler = { [weak self] _ in
+        if wanted, networkChangeWatcher == nil {
+            networkChangeWatcher = NetworkChangeWatcher { [weak self] in
                 Task { @MainActor [weak self] in self?.scheduleNetworkChange() }
             }
-            monitor.start(queue: .main)
-            networkPathMonitor = monitor
-        } else if !wanted, let monitor = networkPathMonitor {
-            monitor.cancel()
-            networkPathMonitor = nil
+        } else if !wanted, networkChangeWatcher != nil {
+            networkChangeWatcher = nil
             networkChangeTask?.cancel()
             networkChangeTask = nil
         }
