@@ -271,7 +271,7 @@ enum SyncHostedRunContract {
     }
 
     /// Only a signed value names a device to check against the list, so an
-    /// unsigned one (from an iPhone on a core before 0.2.0) never counts.
+    /// unsigned one (from an iPhone on a core before 0.1.0-beta.6) never counts.
     /// The signature binds the value to its conversation; the value names
     /// the run, approval or prompt it answers.
     nonisolated static func isTrustedSigner(
