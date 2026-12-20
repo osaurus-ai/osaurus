@@ -150,6 +150,9 @@ public struct AgentModeAggregate: Codable, Sendable, Equatable {
 
 public enum AgentModeArms {
     static let routeToolNames: Set<String> = ["run_workflow", "configurator_handoff", "architect_handoff"]
+    /// Recorded but never executed in either arm: a real workflow run can
+    /// start WebKit, whose helpers write outside the isolation root.
+    static let stubbedToolNames: Set<String> = routeToolNames
 
     public struct Options: Sendable {
         public var suiteDir: URL
@@ -365,9 +368,11 @@ public enum AgentModeArms {
             let maxIterations = options.maxIterations
             let model = options.modelId
             transcript = await EvalDefaultAgentModelBinding.run(model: model) {
-                await EvaluatorStepObserver.$current.withValue({ steps.append($0) }) {
-                    await DefaultAgentConfigurationEvaluator.run(
-                        query: query, priorTurns: priorTurns, maxIterations: maxIterations, model: model)
+                await EvaluatorToolStubs.$names.withValue(stubbedToolNames) {
+                    await EvaluatorStepObserver.$current.withValue({ steps.append($0) }) {
+                        await DefaultAgentConfigurationEvaluator.run(
+                            query: query, priorTurns: priorTurns, maxIterations: maxIterations, model: model)
+                    }
                 }
             }
         } else {

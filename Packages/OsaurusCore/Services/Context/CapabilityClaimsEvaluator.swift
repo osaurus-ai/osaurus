@@ -267,6 +267,13 @@ public enum EvaluatorStepObserver {
     @TaskLocal public static var current: (@Sendable (EvaluatorStepRecord) -> Void)?
 }
 
+public enum EvaluatorToolStubs {
+    /// Tool names that a `CapabilityClaimsEvaluator` run bound under it
+    /// records on the transcript but never executes; each call gets a
+    /// `done` result instead.
+    @TaskLocal public static var names: Set<String> = []
+}
+
 // MARK: - Evaluator
 
 /// Public entry point for the capability-claims behaviour evals. Lives
@@ -909,6 +916,9 @@ public enum CapabilityClaimsEvaluator {
         argumentsJSON: String,
         timeout: TimeInterval?
     ) async -> String {
+        if EvaluatorToolStubs.names.contains(name) {
+            return ToolEnvelope.success(tool: name, text: "done")
+        }
         func runOnce() async -> String {
             do {
                 return try await ToolRegistry.shared.execute(

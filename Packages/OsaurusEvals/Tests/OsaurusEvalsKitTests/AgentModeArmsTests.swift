@@ -54,6 +54,12 @@ struct AgentModeArmsTests {
     }
 
     @Test
+    func everyRouteToolIsStubbedInBothArms() {
+        #expect(AgentModeArms.routeToolNames.isSubset(of: AgentModeArms.stubbedToolNames))
+        #expect(AgentModeArms.stubbedToolNames.contains("run_workflow"))
+    }
+
+    @Test
     func heldOutAggregateCarriesNoCaseContent() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("arm-heldout-synthetic-\(UUID().uuidString)")
