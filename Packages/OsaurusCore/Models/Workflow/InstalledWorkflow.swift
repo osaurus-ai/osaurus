@@ -137,6 +137,15 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
     public var isPinned: Bool
     /// When it was pinned; pinned workflows list oldest pin first.
     public var pinnedAt: Date?
+    /// Paused by the person: nothing starts it without them (automations,
+    /// agents, Osaurus in chat, teammates, Shortcuts, other workflows'
+    /// steps) until it is turned back on. Run Now still works. Never
+    /// exported.
+    public var isPaused: Bool
+    /// The person's starting values for its input, by field key. The run
+    /// form, a one-click run and an automation's empty fields start from
+    /// them. Never exported.
+    public var inputDefaults: [String: JSONValue]
     /// The person closed the "This one is working well" card under Recent
     /// runs, so it stays away for this workflow. Never exported.
     public var shareNudgeDismissed: Bool
@@ -183,6 +192,8 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
         self.tags = Self.normalizedTags(tags)
         self.isPinned = false
         self.pinnedAt = nil
+        self.isPaused = false
+        self.inputDefaults = [:]
         self.shareNudgeDismissed = false
         self.formerNames = []
         self.template = template
@@ -290,6 +301,8 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
         case formerNames = "former_names"
         case isPinned = "is_pinned"
         case pinnedAt = "pinned_at"
+        case isPaused = "is_paused"
+        case inputDefaults = "input_defaults"
         case shareNudgeDismissed = "share_nudge_dismissed"
         case source, glyph, color, origin
         case collectionID = "collection_id"
@@ -315,6 +328,8 @@ public struct InstalledWorkflow: Codable, Equatable, Sendable, Identifiable {
         formerNames = try c.decodeIfPresent([String].self, forKey: .formerNames) ?? []
         isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
         pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)
+        isPaused = try c.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
+        inputDefaults = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .inputDefaults)) ?? [:]
         shareNudgeDismissed = try c.decodeIfPresent(Bool.self, forKey: .shareNudgeDismissed) ?? false
         source = try c.decodeIfPresent(Source.self, forKey: .source)
         collectionID = try c.decodeIfPresent(UUID.self, forKey: .collectionID)

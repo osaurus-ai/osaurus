@@ -6511,23 +6511,78 @@ public enum SettingsSearchIndex {
             id: "workflows.orchestratorVisible",
             tab: .workflows,
             section: "Workflow Details",
-            title: "Osaurus can run this for you",
+            title: "When you ask Osaurus in chat",
             keywords: [
                 "visible to the orchestrator", "run_workflow", "orchestrator workflows", "who can start it", "workflow settings", "hide workflow",
-                "let osaurus run",
+                "let osaurus run", "osaurus can run this for you", "who and what can start it",
             ],
-            disambiguation: "Per workflow, on its page under Automations → Who Can Start It (a search result opens the Automations tab on it): when you ask in chat, Osaurus may start it. Which agents get a workflow as a tool is set on each agent. For a workflow added from a workspace that runs on a teammate's Mac, it's in that row's right-click menu in the Workflows sidebar."
+            disambiguation: "Per workflow, a named item on its page under Automations → Who and What Can Start It (a search result opens the Automations tab on it): when you ask in chat, Osaurus may start it. Remove it on hover; Add Another Way → When you ask Osaurus in chat adds it back. For a workflow added from a workspace that runs on a teammate's Mac, it's Osaurus can run this for you in that row's right-click menu in the Workflows sidebar."
         ),
         .init(
             id: "workflows.teammatesCanRun",
             tab: .workflows,
             section: "Workflow Details",
-            title: "Teammates can run this",
+            title: "When a teammate asks a shared agent",
             keywords: [
                 "share workflow with workspace", "teammate workflow", "workspace workflow", "guest workflow",
-                "shared agent workflow", "let teammates run", "remote workflow run",
+                "shared agent workflow", "let teammates run", "remote workflow run", "teammates can run this",
             ],
-            disambiguation: "Per workflow, off by default, under Automations → Who Can Start It on its page. Lets people chatting with one of your shared agents start this workflow through that agent's workflow tool; it runs on this Mac with your keys, connections and folders. Each call needs your approval, so the agent also needs Require Approval for Teammate Tool Calls (Workspaces → workspace → Shared Agents). To give teammates their own copy instead, use Share → Workspace."
+            disambiguation: "Per workflow, off by default: Add Another Way → When a teammate asks a shared agent under Automations → Who and What Can Start It on its page adds it as a named item (Remove on hover turns it off). Lets people chatting with one of your shared agents start this workflow through that agent's workflow tool; it runs on this Mac with your keys, connections and folders. Each call needs your approval, so the agent also needs Require Approval for Teammate Tool Calls (Workspaces → workspace → Shared Agents). To give teammates their own copy instead, use Share → Workspace."
+        ),
+        .init(
+            id: "workflows.agentsCanRun",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "When you ask an agent",
+            keywords: [
+                "enable workflow for agent", "give an agent a workflow", "agent workflows", "which agents can run this",
+                "agents that can use it", "workflow tool", "workflow_", "abilities workflows",
+            ],
+            disambiguation: "Per workflow, on its page under Automations → Who and What Can Start It: Add Another Way → When you ask an agent, then pick the agent, and it can start this workflow from its chats (as its workflow_<name> tool). Each agent shows as a named item, When you ask <agent>; Remove on hover takes it away. The same list is on each agent under Abilities → Workflows, so either place changes both."
+        ),
+        .init(
+            id: "workflows.pause",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "On",
+            keywords: [
+                "pause workflow", "disable workflow", "turn off workflow", "kill switch", "stop workflow running",
+                "resume workflow", "paused", "temporarily disable", "turn workflow off",
+            ],
+            disambiguation: "Per workflow, the On switch beside Run Now at the top of its page (also Pause and Resume in its ⋯ menu and on its sidebar row). Turned off, it is paused: its automations skip, and agents, Osaurus in chat, teammates, Shortcuts and other workflows' steps can't start it, until you turn it back on. Nothing is removed, and Run Now still works. A paused workflow shows a pause mark in the sidebar."
+        ),
+        .init(
+            id: "workflows.sharing",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Sharing",
+            keywords: [
+                "is it shared", "is it published", "share workflow", "publish workflow", "copy link", "manage listing",
+                "only on this mac", "save as a file",
+            ],
+            disambiguation: "Per workflow, on its page's Run tab under At a Glance: whether it is shared (Only on this Mac, or Live with who can see it and its installs) with Save as File… and Publish… until it is published, then Manage… and Copy Link. The Versions tab has the full store listing and Share This Version…."
+        ),
+        .init(
+            id: "workflows.startingDefaults",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Save as Defaults",
+            keywords: [
+                "starting defaults", "default inputs", "default values", "prefill", "starting values", "form defaults",
+                "save defaults", "clear defaults", "run with defaults",
+            ],
+            disambiguation: "Per workflow that takes inputs: Save as Defaults beside Run under Run With on its Run tab keeps what is filled in, or open the first row of Steps → How It Works (You give it…) to change them and Save Defaults or Clear Defaults. Every run starts with them: the Run form, a one-click run (the sidebar, Home, widgets) and any field an automation leaves empty. Secrets are never kept; you can still change the values before a run."
+        ),
+        .init(
+            id: "workflows.stepModel",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Runs on",
+            keywords: [
+                "model for a step", "change step model", "which model", "workflow model", "step settings",
+                "expand step", "step details", "what it is told", "instructions",
+            ],
+            disambiguation: "Per installed workflow, under Steps → How It Works on its page: click a step to open it, and a step that uses a model shows Runs on to change it there; other steps that share that model change with it, and the step says so. An open step also says what it does, where its input comes from and what it is told."
         ),
         .init(
             id: "workflows.selfHeal",
@@ -6544,9 +6599,9 @@ public enum SettingsSearchIndex {
             id: "workflows.savedAnswers",
             tab: .workflows,
             section: "Workflow Details",
-            title: "Saved Answers",
-            keywords: ["remembered answers", "clear answers", "workflow form answers", "what it remembers"],
-            disambiguation: "Per workflow, under Steps → What It Remembers on its page, shown when the workflow remembers form answers: each remembered answer with Edit or Set and Clear, and Clear All. Kept on this Mac and never exported."
+            title: "Answers it remembers",
+            keywords: ["remembered answers", "saved answers", "clear answers", "workflow form answers"],
+            disambiguation: "Per workflow, under Steps → How It Works on its page: open a step that asks you something and it lists the answers it remembers, each with Edit or Set and Clear. Kept on this Mac and never exported. What you start a run with is Save as Defaults instead."
         ),
         .init(
             id: "workflows.tags",
@@ -6585,14 +6640,14 @@ public enum SettingsSearchIndex {
             id: "workflows.automate.schedule",
             tab: .workflows,
             section: "Workflow Details",
-            title: "When It Runs",
+            title: "Who and What Can Start It",
             keywords: [
-                "when should this run", "want this to run on its own", "run on its own", "run automatically", "automate workflow", "schedule workflow", "every weekday",
+                "when it runs", "when should this run", "want this to run on its own", "run on its own", "run automatically", "automate workflow", "schedule workflow", "every weekday",
                 "every morning", "run at a time", "when a file shows up", "watch a folder", "when osaurus opens",
                 "when a site posts", "feed", "also run it", "more ways", "add another way", "stop an automation", "remove automation",
                 "what should it use each time", "workflow inputs for automation",
             ],
-            disambiguation: "Per installed workflow, on its page under Automations → When It Runs (At a Glance on the Run tab says how it runs, such as When you start it or Every weekday at 9:00 AM; click it to open Automations): each automation that starts it, as a sentence with its switch (Remove appears on hover). Click the day or time of a schedule, the folder, or the site to change it in place; Custom… and Change… open the full editor from Settings → Automations. Add Another Way under them adds another. An automation whose workflow needs an input with no default stays off and shows What should it use each time? until it is filled. The bolt beside a workflow in the sidebar opens the same choices in a small panel (Run <name>…): a suggestion is made in one click with Undo, and See all ways to automate opens the workflow's page. Every automation also lists in Settings → Automations."
+            disambiguation: "Per installed workflow, on its page under Automations → Who and What Can Start It (At a Glance on the Run tab sums it up, such as Only you or Every weekday at 9:00 AM, Osaurus and Research; click it to open Automations): first who may ask for it (Osaurus in chat, each agent, teammates), then each automation that starts it, as a sentence with its switch (Remove appears on hover). Click the day or time of a schedule, the folder, or the site to change it in place; Custom… and Change… open the full editor from Settings → Automations. Add Another Way under them adds another: Osaurus, an agent or teammates, a time, or an event. An automation whose workflow needs an input with no default stays off and shows What should it use each time? until it is filled. The bolt beside a workflow in the sidebar opens the same choices in a small panel (Run <name>…): a suggestion is made in one click with Undo, and See all ways to automate opens the workflow's page. Every automation also lists in Settings → Automations."
         ),
         .init(
             id: "workflows.recentRuns",
@@ -6603,7 +6658,7 @@ public enum SettingsSearchIndex {
                 "workflow runs", "run history", "last runs", "did it work", "health", "failed runs", "see all runs",
                 "open a run", "try it now", "all in activity", "at a glance",
             ],
-            disambiguation: "Per installed workflow, on its page's Run tab, beside Run With (under it in a narrow window, and in its place when the workflow takes no inputs and has no result yet): the last five, each opening its run page, under one line about how the last runs went (2 of the last 10 runs failed.). All in Activity opens Activity for this workflow; with no runs yet, Try It Now runs it. At a Glance under them sums up When It Runs, Before It Runs and Version; click a line to open its tab. A run going now shows in the card under the page's header instead, with its step, a progress bar, and Open or Answer…."
+            disambiguation: "Per installed workflow, on its page's Run tab, beside Run With (under it in a narrow window, and in its place when the workflow takes no inputs and has no result yet): the last five, each opening its run page, under one line about how the last runs went (2 of the last 10 runs failed.). All in Activity opens Activity for this workflow; with no runs yet, Try It Now runs it. At a Glance under them sums up Who and What Can Start It, Before It Runs and Version; click a line to open its tab. Sharing under it says whether it is shared. A run going now shows in the card under the page's header instead, with its step, a progress bar, and Open or Answer…."
         ),
         .init(
             id: "workflows.storedData",
@@ -6612,9 +6667,9 @@ public enum SettingsSearchIndex {
             title: "Stored Data",
             keywords: [
                 "workflow state", "state step", "variables", "data table", "tables", "counter", "remembers between runs",
-                "already handled", "seen items", "cache", "clear stored data", "persistent state", "kv",
+                "already handled", "seen items", "cache", "clear stored data", "persistent state", "kv", "what it remembers",
             ],
-            disambiguation: "Per workflow, under Steps → What It Remembers on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as Saved Answers (remembered form answers) or agent memory."
+            disambiguation: "Per workflow, under Steps → What It Remembers on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as the answers a step remembers (open it under How It Works) or agent memory."
         ),
         .init(
             id: "workflows.pageAutomations",
@@ -6625,7 +6680,7 @@ public enum SettingsSearchIndex {
                 "automations tab", "triggers", "workflow triggers", "who can start it", "if it fails", "coming up",
                 "next runs", "started on its own", "agents that can use it", "what starts it",
             ],
-            disambiguation: "On a workflow's page, the Automations tab (after Run; its count is how many automations it has, and a badge means they can't start it until this Mac has what it needs): When It Runs (each automation that starts it, with Add Another Way), Who Can Start It (Osaurus in chat, agents, teammates) and If It Fails. Beside them, Coming Up lists its next three scheduled runs and Started on Its Own its last automatic runs. Every automation also lists in Settings → Automations."
+            disambiguation: "On a workflow's page, the Automations tab (after Run; its count is how many automations it has, and a badge means they can't start it until this Mac has what it needs): Who and What Can Start It (Osaurus in chat, each agent, teammates and each automation, as named items, with Add Another Way) and If It Fails. Beside them, Coming Up lists its next three scheduled runs and Started on Its Own its last automatic runs. Every automation also lists in Settings → Automations."
         ),
         .init(
             id: "workflows.pageVersions",
@@ -6649,7 +6704,7 @@ public enum SettingsSearchIndex {
                 "workflow inputs", "run form", "what to run it with", "last answers", "fill in inputs",
                 "run with values", "change inputs", "optional fields", "long form", "run tab",
             ],
-            disambiguation: "On the page of a workflow that takes inputs, at the top of the Run tab: its form, filled in with the last run's answers. Required fields come first; when there are three or more optional ones they fold under More Details (it opens by itself when one of them needs fixing). Run Now in the header (or Return in a field) starts it with them, and a form of five or more fields repeats Run Now under its last field; a field that needs fixing says so under it. Run… in its menu asks in a sheet instead."
+            disambiguation: "On the page of a workflow that takes inputs, at the top of the Run tab: its form, filled in with its starting defaults and, for the rest, the last run's answers; Save as Defaults beside Run keeps what is filled in. Required fields come first; when there are three or more optional ones they fold under More Details (it opens by itself when one of them needs fixing). Run Now in the header (or Return in a field) starts it with them, and a form of five or more fields repeats Run Now under its last field; a field that needs fixing says so under it. Run… in its menu asks in a sheet instead."
         ),
         .init(
             id: "workflows.latestResult",
@@ -6673,7 +6728,7 @@ public enum SettingsSearchIndex {
                 "steps tab", "before it runs", "what it needs", "models and keys", "folders always allowed",
                 "technical details", "technical name", "tool name", "tools it calls", "what it remembers",
             ],
-            disambiguation: "On a workflow's page, the Steps tab (its count is the number of steps; a badge means this Mac is missing something it needs): what starts it, each step numbered as Flow View numbers it, with its kind's icon and the kind in words, and what it gives back. Beside them, Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), The Full View with View Flow for the full graph, and Where Your Data Goes: the files it reads or saves, the sites it connects to, and whether it runs on this Mac or uses the cloud. Then What It Remembers (saved answers and stored data, when it has any) and Technical Details (its Technical name, the name agents call, and the tools it calls). The Architect's preview card has its own How it works for drafts."
+            disambiguation: "On a workflow's page, the Steps tab (its count is the number of steps; a badge means this Mac is missing something it needs): How It Works lists what starts it, each step numbered as Flow View numbers it, with its kind's icon and the kind in words, and what it gives back. Click a row to open it: the first holds its starting defaults; a step says what it does, where its input comes from, and what can be set for it (Runs on, the answers it remembers). Beside them, Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), The Full View with View Flow for the full graph, and Where Your Data Goes: the files it reads or saves, the sites it connects to, and whether it runs on this Mac or uses the cloud. Then What It Remembers (stored data, when it has any) and Technical Details (its Technical name, the name agents call, and the tools it calls). The Architect's preview card has its own How it works for drafts."
         ),
         .init(
             id: "sandbox.overview",

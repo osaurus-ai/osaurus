@@ -61,7 +61,8 @@ struct WorkflowDetailPage<Actions: View>: View {
     @State private var runFormWorkflowID: UUID?
     /// Bumped when Run found a field to fix: Run With scrolls into view.
     @State private var runWithProblem = 0
-    /// What the page was opened to do, held until When It Runs opens.
+    /// What the page was opened to do, held until Who and What Can Start It
+    /// opens.
     @State private var pendingIntent: WorkflowAutomationIntent?
     @State private var resultHeight: CGFloat = 0
 
@@ -84,12 +85,15 @@ struct WorkflowDetailPage<Actions: View>: View {
         /// The tab a settings-search result lands on; nil for the header.
         static func landing(_ anchor: String) -> PageTab? {
             switch anchor {
-            case "workflows.runWith", "workflows.latestResult", "workflows.recentRuns": return .run
+            case "workflows.runWith", "workflows.latestResult", "workflows.recentRuns", "workflows.sharing",
+                "workflows.startingDefaults":
+                return .run
             case "workflows.pageAutomations", "workflows.orchestratorVisible", "workflows.teammatesCanRun",
-                "workflows.selfHeal":
+                "workflows.agentsCanRun", "workflows.selfHeal":
                 return .automations
             case let anchor where anchor.hasPrefix("workflows.automate"): return .automations
-            case "workflows.whatItDoes", "workflows.savedAnswers", "workflows.storedData": return .steps
+            case "workflows.whatItDoes", "workflows.savedAnswers", "workflows.storedData", "workflows.stepModel":
+                return .steps
             case "workflows.pageVersions": return .versions
             default: return nil
             }
@@ -209,7 +213,8 @@ struct WorkflowDetailPage<Actions: View>: View {
     }
 
     /// The automate popover or Home sent the person here to add or change
-    /// an automation: Automations shows When It Runs, which acts on it.
+    /// an automation: Automations shows Who and What Can Start It, which
+    /// acts on it.
     private func takePendingIntent() {
         if pendingIntent == nil { pendingIntent = takeIntent() }
         if pendingIntent != nil { tab = .automations }
@@ -247,6 +252,7 @@ struct WorkflowDetailPage<Actions: View>: View {
         WorkflowPageHeader(title: workflow.name, subtitle: workflow.summary, face: workflow.face) {
             EmptyView()
         } actions: {
+            pauseSwitch(workflow)
             WorkflowDetailRunButton(
                 workflow: workflow, needsSetup: needsSetup, onRun: { run(workflow) }, onSetUp: { onSetUp(workflow) })
             HStack(spacing: theme.space.s0) {
@@ -266,6 +272,30 @@ struct WorkflowDetailPage<Actions: View>: View {
                 }
             }
         }
+    }
+
+    /// On, or paused: nothing starts it on its own while it is off.
+    private func pauseSwitch(_ workflow: InstalledWorkflow) -> some View {
+        HStack(spacing: theme.space.s6) {
+            Text(workflow.isPaused ? "Paused" : "On", bundle: .module)
+                .font(SettingsFont.compactLabel)
+                .foregroundStyle(workflow.isPaused ? theme.statusInk(.warning) : theme.text.secondary)
+            Toggle(
+                "",
+                isOn: Binding(get: { !workflow.isPaused }, set: { on in WorkflowPause.set(!on, workflow) })
+            )
+            .settingsSwitch()
+            .labelsHidden()
+        }
+        .fixedSize()
+        .help(
+            workflow.isPaused
+                ? L("Paused: nothing starts it on its own. Turn it on to let its automations and agents start it again.")
+                : L("Turn it off to pause it: its automations, agents and Osaurus can't start it until you turn it back on. Run Now still works."))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("On", bundle: .module))
+        .accessibilityValue(Text(workflow.isPaused ? "Paused" : "On", bundle: .module))
+        .settingsLandingAnchor("workflows.pause")
     }
 
     /// Where it sits in your library: its collection (click to move it)
@@ -458,6 +488,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                 VStack(alignment: .leading, spacing: theme.space.s32) {
                     if !runsLead { recentRuns(workflow, needsSetup: needsSetup) }
                     atAGlance(workflow, needsSetup: needsSetup)
+                    sharing(workflow)
                 }
                 .pageColumn(width: Self.sideColumnWidth)
             }
@@ -467,6 +498,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                 latestResult(workflow)
                 recentRuns(workflow, needsSetup: needsSetup)
                 atAGlance(workflow, needsSetup: needsSetup)
+                sharing(workflow)
             }
         }
     }
@@ -480,7 +512,8 @@ struct WorkflowDetailPage<Actions: View>: View {
         return SettingsSection(title: "At a Glance", layout: .plain) {
             VStack(spacing: theme.space.s0) {
                 WorkflowGlanceRow(
-                    title: L("When It Runs"), value: WorkflowAutomationsSection.summary(automations),
+                    title: L("Who and What Can Start It"),
+                    value: WorkflowAutomationsSection.startSummary(workflow, automations: automations),
                     isProblem: needsSetup && !automations.isEmpty
                 ) { show(.automations) }
                 if !before.text.isEmpty {
@@ -497,6 +530,58 @@ struct WorkflowDetailPage<Actions: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous))
             .settingsChrome(.card)
         }
+    }
+
+    /// Whether it is shared and how, with the tools for it: Save as File…
+    /// and Publish… until it is published, then Manage… and Copy Link.
+    private func sharing(_ workflow: InstalledWorkflow) -> some View {
+        let actions = menuActions(workflow)
+        let published = registryRecords.record(for: workflow.templateID)
+        let review = published.map(PublishReviewState.init(record:))
+        let isMine = store.origin(of: workflow) == .mine
+        let status: (icon: String, text: String, note: String) =
+            if let published {
+                (
+                    WorkflowShareCopy.statusIcon(published), WorkflowShareCopy.status(published),
+                    published.isLive && review?.chipText != nil
+                        ? review?.detail() ?? "" : L("People install their own copy. Your data stays here.")
+                )
+            } else if isMine {
+                ("lock", L("Only on this Mac"), L("You share the recipe, never your data."))
+            } else {
+                ("lock", L("Not shared"), L("Save a copy as a file to pass it on. Only its author can publish it."))
+            }
+        return settingsCard("Sharing") {
+            VStack(alignment: .leading, spacing: theme.space.s12) {
+                HStack(spacing: theme.space.s8) {
+                    Image(systemName: status.icon)
+                        .glyphSize(.footnote, weight: .semibold)
+                        .foregroundStyle(review?.chipText != nil ? theme.statusInk(.warning) : theme.text.secondary)
+                        .accessibilityHidden(true)
+                    Text(verbatim: status.text)
+                        .font(SettingsFont.compactLabel)
+                        .foregroundStyle(theme.text.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                note(status.note)
+                FlowLayout(spacing: theme.space.s8) {
+                    if let published {
+                        SettingsButton(.secondary, "Manage…", size: .compact) { actions.manage() }
+                        if published.isLive {
+                            SettingsButton(.secondary, "Copy Link", size: .compact) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(published.url.absoluteString, forType: .string)
+                                _ = ToastManager.shared.success(L("Link copied"))
+                            }
+                        }
+                    } else {
+                        SettingsButton(.secondary, "Save as File…", size: .compact) { actions.saveAsFile() }
+                        if isMine { SettingsButton(.secondary, "Publish…", size: .compact) { actions.publish() } }
+                    }
+                }
+            }
+        }
+        .settingsLandingAnchor("workflows.sharing")
     }
 
     private func beforeItRunsHasProblem(_ workflow: InstalledWorkflow, needsSetup: Bool) -> Bool {
@@ -750,14 +835,9 @@ struct WorkflowDetailPage<Actions: View>: View {
                     .settingsChrome(.card)
                 }
             }
-            if SavedAnswersSection.remembers(workflow.definition)
-                || WorkflowStoredDataSection.shows(workflowID: workflow.id, definition: workflow.definition)
-            {
+            if WorkflowStoredDataSection.shows(workflowID: workflow.id, definition: workflow.definition) {
                 settingsCard("What It Remembers") {
-                    VStack(alignment: .leading, spacing: theme.space.s16) {
-                        SavedAnswersSection(workflowID: workflow.id, definition: workflow.definition)
-                        WorkflowStoredDataSection(workflowID: workflow.id, definition: workflow.definition)
-                    }
+                    WorkflowStoredDataSection(workflowID: workflow.id, definition: workflow.definition)
                 }
             }
             settingsCard("Technical Details") { technicalDetails(workflow) }
@@ -791,20 +871,21 @@ struct WorkflowDetailPage<Actions: View>: View {
             : automations.first.map { AutomationSentence.short($0) } ?? L("You start it")
         let end = outputs.isEmpty ? L("Its result") : L("You get \(Self.shortList(outputs))")
         return SettingsSection(
-            title: "Steps", caption: WorkflowCardFacts.steps(definition), layout: .plain
+            title: "How It Works", caption: WorkflowCardFacts.steps(definition), layout: .plain
         ) {
             Group {
                 if steps.isEmpty {
                     note(L("No steps yet. Edit it to add some."))
                         .padding(theme.space.s16)
                 } else {
-                    WorkflowDetailStepList(start: start, steps: steps, end: end)
+                    WorkflowHowItWorksList(workflow: workflow, start: start, steps: steps, end: end)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .settingsChrome(.card)
         }
         .settingsLandingAnchor("workflows.whatItDoes")
+        .settingsLandingAnchor("workflows.savedAnswers")
     }
 
     /// "Name, Race, Class and 15 more" past four.
@@ -815,16 +896,13 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     // MARK: - Automations Tab
 
-    /// What starts it: on its own (When It Runs), when someone asks (Who
-    /// Can Start It), and what happens when a run fails. Beside them, its
-    /// next runs and how its last automatic runs went.
+    /// What starts it, each as a named item (who may ask for it, and what
+    /// starts it on its own), and what happens when a run fails. Beside
+    /// them, its next runs and how its last automatic runs went.
     @ViewBuilder
     private func automationsTab(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
         let main = VStack(alignment: .leading, spacing: theme.space.s32) {
             whenItRunsCard(workflow, needsSetup: needsSetup)
-            settingsCard("Who Can Start It", caption: whoSummary(workflow)) {
-                whoCanStart(workflow)
-            }
             settingsCard("If It Fails") {
                 ifItFails(workflow)
             }
@@ -849,7 +927,7 @@ struct WorkflowDetailPage<Actions: View>: View {
     private func whenItRunsCard(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
         let automations = EventManager.shared.events(forWorkflowID: workflow.id)
         return settingsCard(
-            "When It Runs",
+            "Who and What Can Start It",
             caption: needsSetup && !automations.isEmpty ? L("Waits until this Mac has what it needs") : nil
         ) {
             WorkflowAutomationsSection(
@@ -867,7 +945,7 @@ struct WorkflowDetailPage<Actions: View>: View {
     @ViewBuilder
     private func automationsRail(_ workflow: InstalledWorkflow) -> some View {
         let automations = EventManager.shared.events(forWorkflowID: workflow.id)
-        let upcoming = Self.upcoming(automations)
+        let upcoming = workflow.isPaused ? [] : Self.upcoming(automations)
         let automatic = model.recordedRuns.filter { $0.caller.eventID != nil }.prefix(3)
         VStack(alignment: .leading, spacing: theme.space.s32) {
             if !upcoming.isEmpty {
@@ -905,7 +983,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                 }
             }
             if upcoming.isEmpty && automatic.isEmpty {
-                let note = Self.quietNote(automations)
+                let note = Self.quietNote(automations, isPaused: workflow.isPaused)
                 VStack(alignment: .leading, spacing: theme.space.s4) {
                     Text(verbatim: note.title)
                         .font(SettingsFont.compactLabel)
@@ -920,15 +998,18 @@ struct WorkflowDetailPage<Actions: View>: View {
     }
 
     /// What the rail says when nothing is coming up and nothing has run.
-    static func quietNote(_ automations: [OsaurusEvent]) -> (title: String, detail: String) {
+    static func quietNote(_ automations: [OsaurusEvent], isPaused: Bool = false) -> (title: String, detail: String) {
+        if isPaused {
+            return (L("Paused"), L("Nothing starts it on its own until you turn it back on. Run Now still works."))
+        }
         if automations.isEmpty {
             return (
-                L("Runs when you start it"),
-                L("Add a way under When It Runs and it runs on its own too. Every automation also shows in Settings → Automations.")
+                L("Nothing runs it on its own yet"),
+                L("Add a time or an event under Who and What Can Start It and it runs on its own too. Every automation also shows in Settings → Automations.")
             )
         }
         if !automations.contains(where: \.isEnabled) {
-            return (L("Its automations are off"), L("Turn one on under When It Runs and it runs on its own again."))
+            return (L("Its automations are off"), L("Turn one on under Who and What Can Start It and it runs on its own again."))
         }
         return (L("Starts when something happens"), L("Its automations wait for something to happen, not a set time."))
     }
@@ -1274,17 +1355,6 @@ struct WorkflowDetailPage<Actions: View>: View {
         }
     }
 
-    /// "Only you", "You, Osaurus and 2 agents".
-    private func whoSummary(_ workflow: InstalledWorkflow) -> String {
-        let agents = AgentManager.shared.agents.filter { $0.settings.enabledWorkflowIDs.contains(workflow.id) }.count
-        var who: [String] = []
-        if workflow.orchestratorVisible { who.append(L("Osaurus")) }
-        if workflow.teammatesCanRun { who.append(L("teammates")) }
-        if agents > 0 { who.append(agents == 1 ? L("1 agent") : L("\(agents) agents")) }
-        guard !who.isEmpty else { return L("Only you") }
-        return ListFormatter.localizedString(byJoining: [L("You")] + who)
-    }
-
     /// "Needs setup", "Ready on this Mac", "Needs nothing else".
     private func beforeSummary(_ workflow: InstalledWorkflow) -> (text: String, isProblem: Bool) {
         guard let report = model.report else { return ("", false) }
@@ -1534,37 +1604,6 @@ struct WorkflowDetailPage<Actions: View>: View {
         return WorkflowModelChoices.runsOn(resolved)
     }
 
-    // MARK: Who Can Start It
-
-    private func whoCanStart(_ workflow: InstalledWorkflow) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            SettingsToggle(
-                title: "Osaurus can run this for you",
-                description: "When you ask in chat, Osaurus may start it.",
-                anchorId: "workflows.orchestratorVisible",
-                isOn: Binding(
-                    get: { workflow.orchestratorVisible },
-                    set: { on in
-                        WorkflowErrorText.saving(L("Couldn’t save the setting")) { try store.setOrchestratorVisible(on, id: workflow.id) }
-                    }
-                )
-            )
-            SettingsToggle(
-                title: "Teammates can run this",
-                description: "People using an agent you shared can start it. It runs on this Mac and asks you first.",
-                anchorId: "workflows.teammatesCanRun",
-                isOn: Binding(
-                    get: { workflow.teammatesCanRun },
-                    set: { on in
-                        WorkflowErrorText.saving(L("Couldn’t save the setting")) { try store.setTeammatesCanRun(on, id: workflow.id) }
-                    }
-                )
-            )
-            agentsUsingIt(workflow)
-            note(L("Moving it to a collection never changes who can start it."))
-        }
-    }
-
     // MARK: If It Fails
 
     private func ifItFails(_ workflow: InstalledWorkflow) -> some View {
@@ -1582,10 +1621,6 @@ struct WorkflowDetailPage<Actions: View>: View {
                 }
             )
         )
-    }
-
-    private func agentsUsingIt(_ workflow: InstalledWorkflow) -> some View {
-        WorkflowAgentsUsingIt(workflowID: workflow.id)
     }
 
     private func commitTags(_ workflow: InstalledWorkflow) {
@@ -1632,8 +1667,8 @@ private struct WorkflowDetailStatusLine: View {
     var body: some View {
         let line = WorkflowStatusLine.line(
             needsSetup: needsSetup, liveRun: nil, liveStepName: nil,
-            needsAttention: needsAttention, automations: EventManager.shared.events(forWorkflowID: workflow.id),
-            lastRun: lastRun)
+            needsAttention: needsAttention, isPaused: workflow.isPaused,
+            automations: EventManager.shared.events(forWorkflowID: workflow.id), lastRun: lastRun)
         HStack(spacing: theme.space.s6) {
             Circle()
                 .fill(line.tone.map(theme.statusInk) ?? theme.text.tertiary)
@@ -1764,52 +1799,6 @@ private struct WorkflowRecentRuns: View {
         .padding(.horizontal, theme.space.s16)
         .padding(.vertical, theme.space.s12)
         .settingsChrome(.card)
-    }
-}
-
-/// The agents that have this workflow turned on.
-private struct WorkflowAgentsUsingIt: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject private var agents = AgentManager.shared
-    let workflowID: UUID
-
-    var body: some View {
-        let users = agents.agents.filter { $0.settings.enabledWorkflowIDs.contains(workflowID) }
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            Text("Agents that can use it", bundle: .module)
-                .font(SettingsFont.smallLabel)
-                .foregroundColor(theme.text.secondary)
-            if users.isEmpty {
-                Text("None yet. Open an agent and turn it on under Abilities → Workflows.", bundle: .module)
-                    .font(SettingsFont.caption)
-                    .foregroundColor(theme.isDark ? theme.text.tertiary : theme.text.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                FlowLayout(spacing: theme.space.s8) {
-                    ForEach(users) { agent in
-                        HStack(spacing: theme.space.s6) {
-                            AgentAvatarView(
-                                mascotId: agent.avatar,
-                                name: agent.displayName,
-                                tint: theme.dataInk(seed: agent.displayName),
-                                diameter: 20,
-                                customImageURL: agent.customAvatarURL,
-                                monogramFontSize: 9,
-                                borderWidth: 1
-                            )
-                            Text(verbatim: agent.displayName)
-                                .font(SettingsFont.compactLabel)
-                                .foregroundColor(theme.text.primary)
-                                .lineLimit(1)
-                        }
-                        .padding(.leading, theme.space.s4)
-                        .padding(.trailing, theme.space.s8)
-                        .padding(.vertical, theme.space.s4)
-                        .settingsChrome(.subtle)
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -15,7 +15,8 @@ import Foundation
 enum WorkflowStatusLine {
     static func line(
         needsSetup: Bool, liveRun: WorkflowLiveRuns.Summary? = nil, liveStepName: String? = nil,
-        needsAttention: Bool = false, automations: [OsaurusEvent], lastRun: WorkflowRun?, now: Date = Date(),
+        needsAttention: Bool = false, isPaused: Bool = false, automations: [OsaurusEvent], lastRun: WorkflowRun?,
+        now: Date = Date(),
         style: AutomationSentence.Style = .current
     ) -> (text: String, tone: ThemeStatusKind?) {
         if needsSetup { return (L("Finish setup to run."), .warning) }
@@ -23,6 +24,7 @@ enum WorkflowStatusLine {
             let progress = liveRun.progress(stepName: liveStepName)
             return liveRun.isWaitingOnYou ? (progress, .warning) : (L("Running now · \(progress)"), .info)
         }
+        if isPaused { return (L("Paused. Nothing starts it on its own until you turn it back on."), .warning) }
         if needsAttention { return (L("Needs attention."), .error) }
         if let lastRun, lastRun.status == .failed { return (L("The last run failed."), .error) }
         let on = automations.filter(\.isEnabled)
@@ -43,8 +45,10 @@ enum WorkflowStatusLine {
 enum WorkflowAutomationState {
     static func line(
         _ event: OsaurusEvent, latestSettled: EventRun? = nil, needsSetup: Bool = false, inputsMissing: Bool = false,
-        hasTargetProblem: Bool = false, now: Date = Date(), style: AutomationSentence.Style = .current
+        hasTargetProblem: Bool = false, isPaused: Bool = false, now: Date = Date(),
+        style: AutomationSentence.Style = .current
     ) -> (text: String, tone: ThemeStatusKind?) {
+        if isPaused, event.isEnabled { return (L("Paused with the workflow"), nil) }
         if inputsMissing { return (L("Off until you fill in what it uses."), .warning) }
         guard event.isEnabled else {
             if case .schedule(let schedule) = event.source, case .once = schedule.frequency, let fired = event.lastFiredAt {

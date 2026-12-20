@@ -17,12 +17,13 @@ enum WorkflowLocalStart {
     enum Failure: Error, Equatable {
         case notFound
         case needsSetup(String)
+        case paused
         case invalidInput(String)
 
         var status: Int {
             switch self {
             case .notFound: 404
-            case .needsSetup: 409
+            case .needsSetup, .paused: 409
             case .invalidInput: 400
             }
         }
@@ -31,6 +32,7 @@ enum WorkflowLocalStart {
             switch self {
             case .notFound: "workflow_not_found"
             case .needsSetup: "needs_setup"
+            case .paused: "workflow_paused"
             case .invalidInput: "invalid_input"
             }
         }
@@ -39,6 +41,7 @@ enum WorkflowLocalStart {
             switch self {
             case .notFound: L("No installed workflow has that id.")
             case .needsSetup(let summary): L("Set up this workflow in Osaurus first: \(summary)")
+            case .paused: L("This workflow is paused. Turn it back on in Osaurus to run it.")
             case .invalidInput(let detail): L("The input does not fit the workflow: \(detail)")
             }
         }
@@ -54,16 +57,19 @@ enum WorkflowLocalStart {
         }
     ) -> Result<UUID, Failure> {
         guard let workflow = InstalledWorkflowStore.shared.workflow(id: workflowID) else { return .failure(.notFound) }
+        if workflow.isPaused { return .failure(.paused) }
         let setup = report(workflow)
         if setup.hasBlockers { return .failure(.needsSetup(setup.summary)) }
-        switch input(schema: workflow.definition.inputSchema, text: text, values: values) {
+        switch input(schema: workflow.definition.inputSchema, text: text, values: values, defaults: workflow.inputDefaults) {
         case .failure(let failure): return .failure(failure)
         case .success(let input):
             return .success(launch(workflow, input, WorkflowCaller(kind: .user, background: true)))
         }
     }
 
-    static func input(schema: JSONValue, text: String?, values: JSONValue?) -> Result<JSONValue, Failure> {
+    static func input(
+        schema: JSONValue, text: String?, values: JSONValue?, defaults: [String: JSONValue] = [:]
+    ) -> Result<JSONValue, Failure> {
         var given: [String: JSONValue] = [:]
         if let values {
             guard let object = values.objectValue else {
@@ -83,6 +89,7 @@ enum WorkflowLocalStart {
         for field in WorkflowFormFields.fields(fromInputSchema: schema) {
             if let value = field.defaultValue { input[field.key] = value }
         }
+        input.merge(defaults) { _, starting in starting }
         input.merge(given) { _, new in new }
         let value = JSONValue.object(input)
         let issues = JSONSchemaValidator.validate(value, against: schema)

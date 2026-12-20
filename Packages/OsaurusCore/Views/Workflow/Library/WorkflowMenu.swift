@@ -19,7 +19,8 @@ struct WorkflowMenuModel: Equatable {
         case pin(isPinned: Bool)
         case moveTo
         case rename
-        case orchestrator(isVisible: Bool)
+        /// Pause, or Resume while paused.
+        case pause(isPaused: Bool)
         case saveAsFile
         /// Publish…, or Manage Published… with Copy Link, Open Page and
         /// Take Down… (`PublishMenuItems`).
@@ -36,7 +37,7 @@ struct WorkflowMenuModel: Equatable {
         var latestRunFailed = false
         var updateVersion: Int?
         var isPinned = false
-        var orchestratorVisible = false
+        var isPaused = false
         /// A registry record exists for it (live, taken down, or removed).
         var hasPublishedRecord = false
     }
@@ -48,6 +49,7 @@ struct WorkflowMenuModel: Equatable {
         var top: [Item] = []
         if !facts.onOwnPage { top.append(.open) }
         top.append(.run)
+        top.append(.pause(isPaused: facts.isPaused))
         let isMine = facts.origin == .mine
         if facts.latestRunFailed && isMine { top.append(.fixIt) }
         if facts.needsSetup { top.append(.setUp) }
@@ -57,7 +59,6 @@ struct WorkflowMenuModel: Equatable {
 
         var organize: [Item] = [.pin(isPinned: facts.isPinned), .moveTo, .rename]
         if !facts.needsSetup { organize.append(.setUp) }
-        organize.append(.orchestrator(isVisible: facts.orchestratorVisible))
 
         var share: [Item] = [.saveAsFile]
         if facts.hasPublishedRecord || isMine { share.append(.publishing) }
@@ -83,7 +84,7 @@ struct WorkflowMenuActions {
     var moveToNewCollection: () -> Void = {}
     var rename: () -> Void = {}
     var versionHistory: () -> Void = {}
-    var toggleOrchestrator: () -> Void = {}
+    var togglePause: () -> Void = {}
     var saveAsFile: () -> Void = {}
     var publish: () -> Void = {}
     var manage: () -> Void = {}
@@ -133,11 +134,9 @@ struct WorkflowMenuItems: View {
                 onNewCollection: actions.moveToNewCollection)
         case .rename:
             Button(action: actions.rename) { Label(L("Rename…"), systemImage: "pencil") }
-        case .orchestrator(let isVisible):
-            Button(action: actions.toggleOrchestrator) {
-                Label(
-                    isVisible ? L("Don't Let Osaurus Run This") : L("Let Osaurus Run This"),
-                    systemImage: isVisible ? "eye.slash" : "eye")
+        case .pause(let isPaused):
+            Button(action: actions.togglePause) {
+                Label(isPaused ? L("Resume") : L("Pause"), systemImage: isPaused ? "play.circle" : "pause.circle")
             }
         case .saveAsFile:
             Button(action: actions.saveAsFile) { Label(L("Save as File…"), systemImage: "doc.badge.arrow.up") }

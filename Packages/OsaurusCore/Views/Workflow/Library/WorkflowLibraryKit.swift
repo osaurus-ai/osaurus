@@ -152,9 +152,15 @@ enum WorkflowRunPresentation {
 
     /// True when Run has to ask for something first: a required field with
     /// no default value.
-    static func needsInput(_ definition: WorkflowDefinition) -> Bool {
+    static func needsInput(_ definition: WorkflowDefinition, defaults: [String: JSONValue] = [:]) -> Bool {
         WorkflowFormFields.fields(fromInputSchema: definition.inputSchema)
-            .contains { $0.required && $0.defaultValue == nil }
+            .contains { $0.required && $0.defaultValue == nil && defaults[$0.key] == nil }
+    }
+
+    /// Whether a run needs the person to fill something in first, with its
+    /// starting values counted.
+    static func needsInput(_ workflow: InstalledWorkflow) -> Bool {
+        needsInput(workflow.definition, defaults: workflow.inputDefaults)
     }
 }
 
@@ -921,4 +927,22 @@ private struct WorkflowRowCursorRegions: NSViewRepresentable {
         override func mouseMoved(with event: NSEvent) { updateCursor(event) }
         override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
     }
+}
+
+/// Pausing and resuming a workflow: nothing starts it on its own while it
+/// is paused, and Run Now still works.
+@MainActor
+enum WorkflowPause {
+    static func set(_ paused: Bool, _ workflow: InstalledWorkflow) {
+        WorkflowErrorText.saving(paused ? L("Couldn’t pause it") : L("Couldn’t turn it back on")) {
+            try InstalledWorkflowStore.shared.setPaused(paused, id: workflow.id)
+        }
+        if paused {
+            _ = ToastManager.shared.info(
+                L("Paused \(workflow.name)"),
+                message: L("Nothing starts it on its own until you turn it back on. Run Now still works."))
+        }
+    }
+
+    static func toggle(_ workflow: InstalledWorkflow) { set(!workflow.isPaused, workflow) }
 }

@@ -90,6 +90,12 @@ enum SubworkflowNodeExecutor {
             throw WorkflowNodeError.unsupported(
                 L("Workflows nest at most \(SubworkflowSpec.maximumDepth) deep; this call would go deeper."))
         }
+        if target.isPaused {
+            throw WorkflowNodeError.toolFailed(
+                tool: target.toolName, kind: "paused",
+                message: L("\(target.name) is paused. Turn it back on from its page to let this step run it."),
+                retryable: false)
+        }
         guard resolved.setupProblems.isEmpty else {
             throw WorkflowNodeError.toolFailed(
                 tool: target.toolName, kind: "needs_setup",

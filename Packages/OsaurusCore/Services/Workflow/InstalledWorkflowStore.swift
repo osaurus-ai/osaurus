@@ -421,6 +421,37 @@ public final class InstalledWorkflowStore: ObservableObject {
         try save(w)
     }
 
+    /// Pauses or resumes everything that starts it without the person.
+    public func setPaused(_ paused: Bool, id: UUID) throws {
+        guard var w = workflow(id: id), w.isPaused != paused else { return }
+        w.isPaused = paused
+        try save(w)
+    }
+
+    /// The model a slot runs on; nil goes back to the workflow's choice.
+    public func setModel(_ model: String?, slot: String, id: UUID) throws {
+        guard var w = workflow(id: id) else { return }
+        let value = model.flatMap { $0.isEmpty ? nil : $0 }
+        guard w.bindings.models[slot] != value else { return }
+        w.bindings.models[slot] = value
+        try save(w)
+        clearStaleSetupFlags(ids: [id])
+    }
+
+    /// Replaces its starting values; empty values are dropped.
+    public func setInputDefaults(_ values: [String: JSONValue], id: UUID) throws {
+        let kept = values.filter { _, value in
+            switch value {
+            case .null: return false
+            case .string(let text): return !text.isEmpty
+            default: return true
+            }
+        }
+        guard var w = workflow(id: id), w.inputDefaults != kept else { return }
+        w.inputDefaults = kept
+        try save(w)
+    }
+
     /// Replaces the workflow's tags (normalized: lower-cased, unique).
     public func setTags(_ tags: [String], id: UUID) throws {
         let normalized = InstalledWorkflow.normalizedTags(tags)

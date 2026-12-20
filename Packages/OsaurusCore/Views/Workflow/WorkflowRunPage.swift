@@ -72,8 +72,8 @@ enum WorkflowRunStarter {
     ) -> Outcome {
         guard !setupBlocks(workflow, windowAgent: windowAgent) else { return .blocked }
         if checkAccess, !WorkflowRunAccess.missing(workflow).isEmpty { return .needsAccess }
-        guard !WorkflowRunPresentation.needsInput(workflow.definition) else { return .needsInput }
-        let form = WorkflowRunForm(workflow: workflow, prefill: [:])
+        guard !WorkflowRunPresentation.needsInput(workflow) else { return .needsInput }
+        let form = WorkflowRunForm(workflow: workflow, prefill: workflow.inputDefaults)
         form.widgetInstanceID = widgetInstanceID
         return form.start(workflow, windowAgent: windowAgent).map(Outcome.started) ?? .needsInput
     }
@@ -106,7 +106,8 @@ final class WorkflowRunForm: ObservableObject {
     var widgetInstanceID: UUID?
 
     /// Starts from `prefill`; when nil, from input staged for this
-    /// workflow, else the last run's. `labels` renames fields by key.
+    /// workflow, else its starting values over the last run's. `labels`
+    /// renames fields by key.
     init(
         workflow: InstalledWorkflow, prefill: [String: JSONValue]? = nil, only shownKeys: [String]? = nil,
         labels: [String: String] = [:]
@@ -119,8 +120,7 @@ final class WorkflowRunForm: ObservableObject {
         self.shownKeys = shownKeys
         let start =
             prefill ?? WorkflowRunLauncher.takePrefill(for: workflow.id)
-            ?? Self.lastInput(workflow)
-            ?? [:]
+            ?? WorkflowFormFields.withDefaults(Self.lastInput(workflow) ?? [:], workflow.inputDefaults, override: true)
         values = WorkflowFormFields.initialValues(fields, prefill: start)
     }
 
@@ -412,6 +412,7 @@ struct WorkflowRunFormCard: View {
                 HStack(spacing: theme.space.s8) {
                     WorkflowRunKeysCaption(workflow: workflow, windowAgent: windowAgent)
                     Spacer(minLength: theme.space.s8)
+                    if chrome != .plain, form.shownKeys == nil, !form.fields.isEmpty { saveAsDefaults }
                     if chrome != .sheet {
                         SettingsButton(.primary, "Run", icon: "play.fill", size: chrome == .plain ? .compact : .regular) {
                             run()
@@ -423,6 +424,23 @@ struct WorkflowRunFormCard: View {
                 }
             }
         }
+    }
+
+    /// Keeps what is filled in as the workflow's starting defaults.
+    private var saveAsDefaults: some View {
+        let schema = workflow.definition.inputSchema
+        let values = WorkflowFormFields.startingDefaults(form.values, fields: form.fields, schema: schema)
+        return SettingsButton(.tertiary, "Save as Defaults", size: .compact) {
+            WorkflowErrorText.saving(L("Couldn’t save the defaults")) {
+                try InstalledWorkflowStore.shared.setInputDefaults(values, id: workflow.id)
+            }
+            _ = ToastManager.shared.success(
+                L("Saved as defaults"),
+                message: L("\(workflow.name) starts with these, here, from a one-click run and in its automations."))
+        }
+        .disabled(values == workflow.inputDefaults)
+        .help(L("Start every run of this workflow with what is filled in now. Change them under Steps → How It Works."))
+        .settingsLandingAnchor("workflows.startingDefaults")
     }
 
     @ViewBuilder

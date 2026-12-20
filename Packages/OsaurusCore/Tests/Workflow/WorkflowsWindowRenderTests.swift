@@ -896,6 +896,57 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
+    /// A paused, published workflow with starting defaults, one agent and
+    /// teammates allowed: the header switch and Sharing card on Run, the
+    /// named list of who and what starts it, and How It Works with a step
+    /// open on the model it runs on.
+    @Test func workflowPage_pausedSharedAgentsAndDefaults() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let workflow = try installed.install(WF.template(WF.intake(), name: "Client Intake"), bindings: InstallBindings())
+            try installed.setInputDefaults(["client": .string("Acme")], id: workflow.id)
+            try installed.setTeammatesCanRun(true, id: workflow.id)
+            try installed.setPaused(true, id: workflow.id)
+            var agent = Agent(name: "Ops Desk")
+            agent.settings.enabledWorkflowIDs = [workflow.id]
+            AgentManager.shared.add(agent)
+            var published = WorkflowRegistryRecord(
+                templateID: workflow.templateID, registryID: "reg-intake", slug: "client-intake", version: 1,
+                contentHash: "sha256:00", url: URL(string: "https://web.test/w/client-intake")!,
+                rawURL: URL(string: "https://registry.test/raw")!, deepLink: URL(string: "osaurus://templates-import")!,
+                address: "0xabc", registry: WorkflowRegistryRecordStore.registryKey(WorkflowsRegistryAPIClient.defaultBaseURL),
+                sharedAt: Date().addingTimeInterval(-86_400 * 3))
+            published.registryLatestVersion = 1
+            published.liveVersion = 1
+            published.installCount = 12
+            WorkflowRegistryRecordStore.shared.set(published)
+            defer {
+                Task { _ = await AgentManager.shared.delete(id: agent.id) }
+                WorkflowRegistryRecordStore.shared.remove(templateID: workflow.templateID)
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 3600, took: 12))
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            for width: CGFloat in [860, 1200] {
+                SettingsHighlightCoordinator.shared.pending = "workflows.sharing"
+                try await renderLooks("46-workflow-page-paused-sharing-\(Int(width))", width: width, height: 1000, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.agentsCanRun"
+                try await renderLooks("47-workflow-page-who-starts-it-\(Int(width))", width: width, height: 1000, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.stepModel"
+                try await renderLooks("48-workflow-page-how-it-works-\(Int(width))", width: width, height: 1000, page)
+            }
+        }
+    }
+
     private static let characterInput = JSONValue.parse(
         #"""
         {"type": "object", "required": ["name", "race", "class", "level"],

@@ -43,6 +43,7 @@ enum WorkflowRunWorker: TaskWorker {
         }
         let schema = workflow.definition.inputSchema
         var input = WorkflowInputMapper.input(mapping: action.inputMapping, payload: payload, schema: schema)
+        input = .object(WorkflowFormFields.withDefaults(input.objectValue ?? [:], workflow.inputDefaults))
         if !scope.isEmpty {
             input = .object((input.objectValue ?? [:]).merging(scope) { _, widget in widget })
         }
@@ -122,6 +123,10 @@ enum WorkflowRunWorker: TaskWorker {
             return TaskOutcome(status: .suppressed, reason: "not_a_workflow_action")
         }
         if let installed = InstalledWorkflowStore.shared.workflow(id: action.workflowID) {
+            // Paused: its automations skip, quietly. Fire Now still runs it.
+            if installed.isPaused, occurrence.trigger == .source {
+                return TaskOutcome(status: .suppressed, reason: "workflow_paused")
+            }
             await awaitModelProviders(of: installed)
         }
         let workflow: InstalledWorkflow
