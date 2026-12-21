@@ -598,7 +598,12 @@ struct SettingsTextFieldRow: View {
     var anchorId: String?
     var monospaced: Bool
     var isSecure: Bool
+    /// Title and help on the leading side, a fixed-width field trailing, like
+    /// a stepper or picker row. For short values (numbers, sizes).
+    var inline: Bool
     var onEditingChanged: ((Bool) -> Void)?
+
+    static let inlineFieldWidth: CGFloat = 200
 
     init(
         label: String,
@@ -608,6 +613,7 @@ struct SettingsTextFieldRow: View {
         anchorId: String? = nil,
         monospaced: Bool = false,
         isSecure: Bool = false,
+        inline: Bool = false,
         onEditingChanged: ((Bool) -> Void)? = nil
     ) {
         self.label = label
@@ -617,19 +623,28 @@ struct SettingsTextFieldRow: View {
         self.anchorId = anchorId
         self.monospaced = monospaced
         self.isSecure = isSecure
+        self.inline = inline
         self.onEditingChanged = onEditingChanged
     }
 
     var body: some View {
-        SettingsFieldRow(label: label, hint: help, anchorId: anchorId) {
-            SettingsTextField(
-                placeholder: placeholder.isEmpty ? "" : String(localized: String.LocalizationValue(placeholder), bundle: .module),
-                text: $text,
-                monospaced: monospaced,
-                isSecure: isSecure,
-                onEditingChanged: onEditingChanged
-            )
+        if inline {
+            SettingsRow(title: label, description: help, anchorId: anchorId) {
+                field.frame(width: Self.inlineFieldWidth)
+            }
+        } else {
+            SettingsFieldRow(label: label, hint: help, anchorId: anchorId) { field }
         }
+    }
+
+    private var field: some View {
+        SettingsTextField(
+            placeholder: placeholder.isEmpty ? "" : String(localized: String.LocalizationValue(placeholder), bundle: .module),
+            text: $text,
+            monospaced: monospaced,
+            isSecure: isSecure,
+            onEditingChanged: onEditingChanged
+        )
     }
 }
 

@@ -36,7 +36,6 @@ enum SettingsKitLintBaseline {
         // The sidebar follows the macOS source-list look.
         "Views/Management/SharedSidebarComponents.swift": ["rawTextInput", "handChrome", "capsuleFill", "rawTextFont", "adHocButton", "familyThemeWrapper", "inspectionSpacing"],  // sidebar (macOS source list)
         "Views/Management/SidebarNavigation.swift": ["rawTextInput", "handChrome", "capsuleFill", "uppercaseTitle"],  // sidebar (macOS source list)
-        "Views/Settings/ServerSettings/ServerSettingsSidebarNav.swift": ["rawTextFont"],  // sidebar
         "Views/Workflow/Library/WorkflowsPaneView.swift": ["borderlessMenu"],  // sidebar list (hover ⋯ on source-list rows)
 
         // Tables and data grids: dense cells, not settings rows.
@@ -166,8 +165,6 @@ enum SettingsKitLintBaseline {
             "Views/Settings/SearchView.swift": 3,
             "Views/Settings/ServerSettings/GlobalProxySection.swift": 1,
             "Views/Settings/ServerSettings/ServerSettingsActionBar.swift": 1,
-            "Views/Settings/ServerSettings/ServerSettingsHelpers.swift": 1,
-            "Views/Settings/ServerSettings/ServerSettingsSidebarNav.swift": 1,
             "Views/Settings/ServerView.swift": 2,
             "Views/Settings/SlackSettingsView.swift": 3,
             "Views/Settings/StorageSettingsView.swift": 2,
