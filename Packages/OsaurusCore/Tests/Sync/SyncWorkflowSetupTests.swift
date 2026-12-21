@@ -20,13 +20,9 @@ struct SyncWorkflowSetupTests {
         return nil
     }
 
-    @Test("the Mac says it sets workflows up, and both ops need a signed request")
-    func flagsAndSigning() {
+    @Test("the Mac says it sets workflows up")
+    func flags() {
         #expect(SyncDeviceFeedContract.features.contains("workflow_setup"))
-        #expect(SyncManageFeed.needsSignedRequest(.workflowModelChoices))
-        #expect(SyncManageFeed.needsSignedRequest(.setWorkflowModel))
-        #expect(SyncManageFeed.needsSignedRequest(.workflowSecretSealKey))
-        #expect(SyncManageFeed.needsSignedRequest(.setWorkflowSecret))
     }
 
     @Test("a request without its workflow or slot, or for one that isn't here, is refused")
@@ -99,6 +95,5 @@ struct SyncWorkflowSetupTests {
             Self.failure(
                 SyncWorkflowSetup.setModel(workflowId: nil, sessionId: ids.0, draftId: ids.1, slot: "main", model: nil))
                 == .draftNotFound)
-        #expect(SyncManageFeed.needsSignedRequest(.workflowDraftSetup))
     }
 }

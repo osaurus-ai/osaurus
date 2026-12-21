@@ -426,9 +426,7 @@ final class SyncHostRunner: ObservableObject {
                 session: session,
                 scope: scope,
                 turnId: turnId,
-                text: L(
-                    "This Mac doesn't take requests from this device yet. On this Mac, open Devices and turn on Can Use This Mac in this device's ⋯ menu."
-                )
+                text: Self.notOnListText
             )
             return
         }
@@ -681,6 +679,13 @@ final class SyncHostRunner: ObservableObject {
     nonisolated static func isOwnDevice(_ requester: String?, me: String, devices: [Device]) -> Bool {
         guard let key = requester?.lowercased() else { return false }
         return key == me.lowercased() || devices.contains { $0.id.lowercased() == key && !$0.revoked }
+    }
+
+    /// What a current device off this Mac's list is told when it asks for something.
+    nonisolated static var notOnListText: String {
+        L(
+            "This Mac doesn't take requests from this device yet. On this Mac, open Devices and turn on Can Use This Mac in this device's ⋯ menu."
+        )
     }
 
     /// Whether `requester` may steer this Mac: this Mac, or a current device

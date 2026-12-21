@@ -447,7 +447,9 @@ syncs. This Mac itself is always allowed.
   attention answers count only from a device on the list.
 - **Management requests** (`SyncManageFeed.sources`) count only from a device on the list, read
   from that device's own namespace and signed by it. The shared request list older iPhone builds
-  wrote isn't read.
+  wrote isn't read. One of the user's current devices off the list gets the same `host_declined`
+  answer as a hosted run for each request, in its own result namespace, and nothing runs; a
+  request refused this way stays refused after the device is let in.
 - **Seeding.** The first device list a build with the list sees (`SyncService.refreshDevices`)
   seeds it with every current device, so nothing that worked stops. A Mac that hasn't loaded
   its device list yet saves nothing.

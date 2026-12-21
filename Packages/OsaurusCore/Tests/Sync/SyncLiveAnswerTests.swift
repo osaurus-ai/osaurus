@@ -9,7 +9,7 @@
 //  answers count only signed by a current device on this Mac's list, and only
 //  for the run, approval or prompt they name. Manage requests count only from
 //  their device's own namespace, signed by that device, a current device on
-//  this Mac's list.
+//  this Mac's list; one of the user's devices off the list is told so.
 //
 
 import Foundation
@@ -207,28 +207,87 @@ struct SyncLiveAnswerTests {
             ("another user's device", try entry(ns("member"), requests("member"), signedBy: "member")),
             ("another device's namespace", try entry(ns("second"), requests("second"), signedBy: "active")),
         ]
-        func sources(_ entries: [AppDataEntry]) -> [SyncManageFeed.RequestSource] {
-            SyncManageFeed.sources(in: conversation(entries), me: "mac", devices: devices, allowed: allowed)
+        typealias Results = [String: SyncDeviceFeedContract.ManageResult]
+        // What runs, and which devices are answered in their own namespace.
+        func run(_ entries: [AppDataEntry]) async -> (ran: [String], answered: [String: Results]) {
+            var ledger = SyncManageFeed.Ledger()
+            var ran: [String] = []
+            var answered: [String: Results] = [:]
+            let sources = SyncManageFeed.sources(
+                in: conversation(entries), me: "mac", devices: devices, allowed: allowed)
+            for source in sources {
+                answered[source.device] =
+                    await SyncManageFeed.apply(
+                        source: source, ledger: &ledger, nowMs: now, save: { _ in },
+                        perform: { request in
+                            ran.append(request.id)
+                            return .init(ok: true, doneMs: now)
+                        }
+                    ).results
+            }
+            return (ran, answered)
         }
         for (what, refused) in refused {
-            #expect(sources([refused]).isEmpty, "\(what)")
+            let (ran, answered) = await run([refused])
+            #expect(ran.isEmpty, "\(what)")
+            // Only a current device of this user hears back, and only in its own namespace.
+            #expect(Set(answered.keys) == (what == "a device off the list" ? ["offList"] : []), "\(what)")
         }
         let active = try entry(ns("active"), requests("active"), signedBy: "active")
-        let read = sources(refused.map(\.1) + [active])
-        #expect(read.map(\.device) == ["active"])
-        #expect(read.first?.requests.map(\.id) == ["active", "active-call"])
-
-        var ledger = SyncManageFeed.Ledger()
-        var ran: [String] = []
-        for source in read {
-            _ = await SyncManageFeed.apply(
-                source: source, ledger: &ledger, nowMs: now, save: { _ in },
-                perform: { request in
-                    ran.append(request.id)
-                    return .init(ok: true, doneMs: now)
-                })
-        }
+        let (ran, answered) = await run(refused.map(\.1) + [active])
         #expect(ran == ["active", "active-call"])
+        #expect(Set(answered.keys) == ["active", "offList"])
+        #expect(answered["offList"].map { Set($0.keys) } == ["offList", "offList-call"])
+        #expect(answered["offList"]?.values.allSatisfy { !$0.ok } == true)
+    }
+
+    @Test func aDeviceOffTheListIsToldToTurnOnCanUseThisMacAndNothingRuns() async throws {
+        let now = SyncHostedRunContract.nowMs()
+        let ns = SyncDeviceFeedContract.manageRequestNamespace(device: "offList")
+        let resultNs = SyncDeviceFeedContract.manageResultNamespace(device: "offList")
+        func list(_ ids: [String]) -> SyncDeviceFeedContract.ManageRequests {
+            SyncDeviceFeedContract.ManageRequests(
+                requests: ids.map { .init(id: $0, op: .setFavorite, key: "m", favorite: true, requestedMs: now) })
+        }
+        func apply(
+            _ entries: [AppDataEntry], allowed: [String], nowMs: Int64
+        ) async -> (ran: [String], results: [String: SyncDeviceFeedContract.ManageResult]) {
+            let sources = SyncManageFeed.sources(
+                in: conversation(entries), me: "mac", devices: hostDevices,
+                allowed: SyncControlList(allowed: allowed))
+            #expect(sources.map(\.device) == ["offList"])
+            #expect(sources.first?.resultNamespace == resultNs)
+            var ledger = SyncManageFeed.Ledger()
+            var ran: [String] = []
+            let results =
+                await SyncManageFeed.apply(
+                    source: sources[0], ledger: &ledger, nowMs: nowMs, save: { _ in },
+                    perform: { request in
+                        ran.append(request.id)
+                        return .init(ok: true, doneMs: nowMs)
+                    }
+                ).results
+            return (ran, results)
+        }
+
+        let asked = try entry(ns, list(["r1"]), signedBy: "offList")
+        let (ran, first) = await apply([asked], allowed: ["active"], nowMs: now)
+        #expect(ran.isEmpty)
+        #expect(first["r1"]?.ok == false)
+        #expect(first["r1"]?.error == SyncHostedRunContract.declinedStopReason)
+        #expect(first["r1"]?.message == SyncHostRunner.notOnListText)
+
+        // Once written, a later pass gives the same answer, so it isn't written again.
+        let answered = try entry(resultNs, SyncDeviceFeedContract.ManageResults(results: first), signedBy: "mac")
+        let (_, again) = await apply([asked, answered], allowed: ["active"], nowMs: now + 1000)
+        #expect(again == first)
+
+        // Let in later, the refused request stays refused and a new one runs.
+        let more = try entry(ns, list(["r1", "r2"]), signedBy: "offList")
+        let (ranAfter, after) = await apply([more, answered], allowed: ["active", "offList"], nowMs: now + 2000)
+        #expect(ranAfter == ["r2"])
+        #expect(after["r1"] == first["r1"])
+        #expect(after["r2"]?.ok == true)
     }
 }
 
