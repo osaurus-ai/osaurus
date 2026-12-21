@@ -380,8 +380,8 @@ final class ThemePreviewCache: ObservableObject {
 
     static func entry(_ document: ThemeDocument, _ compiled: ThemeCompiledTheme) -> Entry {
         let scale = ThemeManager.fontScale
-        let light = CustomizableTheme(resolved: compiled.snapshot.light, fontScale: scale)
-        let dark = CustomizableTheme(resolved: compiled.snapshot.dark, fontScale: scale)
+        let light = CustomizableTheme(resolved: compiled.snapshot.light, fontScale: scale, designSnapshot: compiled.snapshot)
+        let dark = CustomizableTheme(resolved: compiled.snapshot.dark, fontScale: scale, designSnapshot: compiled.snapshot)
         let modes: [any ThemeProtocol]
         switch document.appearance {
         case .both: modes = [light, dark]

@@ -661,19 +661,60 @@ public enum SettingsSearchIndex {
             subTab: GeneralSubPage.themes.rawValue
         ),
         .init(
-            id: "settings.general.themes.strongerOutlines",
-            tab: .settings,
-            section: "Readability",
-            title: "Stronger Outlines",
-            keywords: ["thicker borders", "focus ring", "border width", "outline"],
-            subTab: GeneralSubPage.themes.rawValue
-        ),
-        .init(
             id: "settings.general.themes.largerControls",
             tab: .settings,
             section: "Readability",
             title: "Larger Controls",
             keywords: ["bigger buttons", "taller rows", "touch target", "control size"],
+            subTab: GeneralSubPage.themes.rawValue
+        ),
+        .init(
+            id: "settings.general.themes.outlines",
+            tab: .settings,
+            section: "Outlines",
+            title: "Outline Thickness",
+            keywords: [
+                "stronger outlines", "thicker borders", "thinner borders", "border width", "outline width",
+                "stroke width", "focus ring", "outline",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation: "In the theme editor: 0.5 to 3 pt borders around cards and fields. Focus rings follow. Replaces Stronger Outlines (1.5 pt)."
+        ),
+        .init(
+            id: "settings.general.themes.outlineColor",
+            tab: .settings,
+            section: "Outlines",
+            title: "Outline Color",
+            keywords: ["border color", "outline colour", "border colour", "accent borders", "colored borders"],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation: "In the theme editor: Tone, Accent or a custom color for card and divider borders. Field and focus outlines keep their contrast."
+        ),
+        .init(
+            id: "settings.general.themes.outlineOpacity",
+            tab: .settings,
+            section: "Outlines",
+            title: "Outline Opacity",
+            keywords: ["border opacity", "border transparency", "faint borders", "softer borders", "hide borders", "no borders"],
+            subTab: GeneralSubPage.themes.rawValue
+        ),
+        .init(
+            id: "settings.general.themes.activityHover",
+            tab: .settings,
+            section: "Themes",
+            title: "Activity Hover",
+            keywords: [
+                "working hover", "tool call hover", "thought hover", "hover color", "hover colour",
+                "activity row", "worked for",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation: "In the theme editor: the fill behind the Working group, tool calls and thoughts in a chat while hovered."
+        ),
+        .init(
+            id: "settings.general.themes.activityHoverOpacity",
+            tab: .settings,
+            section: "Themes",
+            title: "Activity Hover Opacity",
+            keywords: ["hover opacity", "hover transparency", "no hover fill"],
             subTab: GeneralSubPage.themes.rawValue
         ),
         .init(
