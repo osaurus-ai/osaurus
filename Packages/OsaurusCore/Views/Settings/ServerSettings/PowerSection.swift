@@ -27,14 +27,14 @@ struct PowerSection: View {
 
             OptionalIntField(
                 label: "Light Sleep After (seconds)",
-                placeholder: "Blank = disabled",
+                placeholder: "Off",
                 help: "Release GPU buffers after this much idle time. Weights stay loaded.",
                 value: $draft.power.lightSleepAfterSeconds
             )
 
             OptionalIntField(
                 label: "Deep Sleep After (seconds)",
-                placeholder: "Blank = disabled",
+                placeholder: "Off",
                 help: "Unload model weights after this much idle time. Must exceed light sleep.",
                 value: $draft.power.deepSleepAfterSeconds
             )

@@ -1,6 +1,144 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Off. Chat in Osaurus and Sync with your iPhone still work." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Phones, iPads and other devices on your network" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "No endpoints match your search." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "\\(model.displayName) needs about \\(peak) at its peak, but Server → Memory & Power → Memory Safety (`\\(field)`) allows \\(allowed). Make fewer or smaller images, or change Memory Safety." : {
+      "comment" : "Settings and server UI text (MediaNodeExecutor.swift)."
+    },
+    "\\(model.displayName) needs about \\(peak) at its peak, which Server → Memory & Power → Memory Safety does not allow (`\\(field)`): \\(message) Make fewer or smaller images, or change Memory Safety." : {
+      "comment" : "Settings and server UI text (MediaNodeExecutor.swift)."
+    },
+    "%d endpoints" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "%d%% of model maximum" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "1 endpoint" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Active · %@" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Adds the osaurus command to /usr/local/bin, or to ~/.local/bin when that isn't writable." : {
+      "comment" : "Settings and server UI text (CommandLineToolSection.swift)."
+    },
+    "Apps, Shortcuts and the osaurus command on this Mac" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Chat in Osaurus and Sync with your iPhone still work." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Codex CLI" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Command Line" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Concurrency, cache, decode speed and speculative decoding." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Connect Apps" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Core" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Decode" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Default sampling, tools and templates, and image, audio and video input." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Embeddings" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Follows the model" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Install the osaurus command and set up Codex CLI." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Make fewer or smaller images, or change Server → Memory & Power → Memory Safety." : {
+      "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "Memory & Power" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Memory safety, when models unload, and sleep." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Mode Default" : {
+      "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "Network & Access" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "No One" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "No model loaded" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Not enough memory. Close other models or apps, or change Server → Memory & Power → Memory Safety." : {
+      "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "Open Settings… (⌘,) → Server → Performance → Cache → Context Window Cap" : {
+      "comment" : "Settings and server UI text (FloatingInputCard.swift)."
+    },
+    "Per selected model" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Port, who can connect, network adapter, access keys and request limits." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Proxy" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Sampling" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Server Off" : {
+      "comment" : "Settings and server UI text (ServerHealth.swift)."
+    },
+    "Server On" : {
+      "comment" : "Settings and server UI text (ServerHealth.swift)."
+    },
+    "Server is off" : {
+      "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
+    },
+    "Speculative" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory & Power → Memory Safety." : {
+      "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "The server is not exposed to the network yet. Set Who Can Connect to Your Network in Server → Network & Access, then come back." : {
+      "comment" : "Settings and server UI text (N8nSettingsView.swift)."
+    },
+    "This Mac and devices on your network, at %@." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Turn Server Off" : {
+      "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
+    },
+    "Turn Server On" : {
+      "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
+    },
+    "Unlimited" : {
+      "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "Your Network" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
     "Hide Wrapped" : {
       "comment" : "Tooltip and accessibility label for the X beside the Your Wrapped chip on the new-chat greeting; hides the chip and the seasonal snow for this year."
     },

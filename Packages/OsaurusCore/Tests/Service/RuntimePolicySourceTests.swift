@@ -1371,8 +1371,8 @@ struct RuntimePolicySourceTests {
                 #"label: "KV Retention Override (tokens)""#
             )
         )
-        #expect(cache.contains("Usable conversation budget"))
-        #expect(cache.contains("Active loaded policy"))
+        #expect(cache.contains("Usable Conversation Budget"))
+        #expect(cache.contains("Active Loaded Policy"))
         #expect(cache.contains("$draft.cache.defaultMaxKVSize"))
         #expect(!memorySafety.contains("$draft.memorySafety.customDefaultMaxKVSize"))
         #expect(tab.contains("requiresModelReload"))

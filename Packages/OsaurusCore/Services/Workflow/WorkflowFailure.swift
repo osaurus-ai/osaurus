@@ -199,13 +199,13 @@ enum WorkflowFailure {
         case is ModelRuntime.MemorySafetyLoadRefusal:
             return make(
                 "memory_load_refused", .settings,
-                L("The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory Safety."))
+                L("The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory & Power → Memory Safety."))
         case let handoff as ChatResidencyHandoff.HandoffError:
             switch handoff {
             case .chatBusy:
                 return make("model_busy", .retry, L("Another model was still working. Retry from the failed step."))
             case .insufficientMemory:
-                return make("insufficient_memory", .settings, L("Not enough memory. Close other models or apps, or change Server → Memory Safety."))
+                return make("insufficient_memory", .settings, L("Not enough memory. Close other models or apps, or change Server → Memory & Power → Memory Safety."))
             default:
                 return make(
                     "model_residency", .settings,
@@ -220,7 +220,7 @@ enum WorkflowFailure {
             case .engine:
                 return make("image_engine", .retry, L("Retry from the failed step."))
             case .memoryAdmission:
-                return make("memory_admission", .settings, L("Make fewer or smaller images, or change Server → Memory Safety."))
+                return make("memory_admission", .settings, L("Make fewer or smaller images, or change Server → Memory & Power → Memory Safety."))
             }
         case let coordinator as NativeImageJobCoordinatorError:
             switch coordinator {

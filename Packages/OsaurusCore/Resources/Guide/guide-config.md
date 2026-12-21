@@ -202,7 +202,7 @@ osaurus config plan <file.yaml|.json> [--prune]       # dry-run: show the diff
 osaurus config apply <file.yaml|.json> [--prune] [--yes]
 ```
 
-The `/admin/config/*` endpoints take an access key. `osaurus config` asks Osaurus instead: the first time, an **Allow** / **Don't Allow** prompt appears on this Mac, and once allowed later commands need nothing (revoke in Server → Overview → **Command-Line Tool Access**). Scripts with no terminal can pass `--access-key KEY` or set `OSAURUS_API_KEY`; a refused or rejected key exits `1` with a hint.
+The `/admin/config/*` endpoints take an access key. `osaurus config` asks Osaurus instead: the first time, an **Allow** / **Don't Allow** prompt appears on this Mac, and once allowed later commands need nothing (revoke in Server → Network & Access → Authentication → **Command-Line Tool Access**). Scripts with no terminal can pass `--access-key KEY` or set `OSAURUS_API_KEY`; a refused or rejected key exits `1` with a hint.
 
 To install agents, skills, MCP servers, and harness runtimes from a vendor's Osaurus bundle (an installer-shipped folder with `osaurus-bundle.json`), use `osaurus import install --from <folder>`; see `docs/OSAURUS_BUNDLES.md` in the repository. A bundle can also add to **Allowed Origins (CORS)** through its `settings` object; no other setting is provisioned that way.
 

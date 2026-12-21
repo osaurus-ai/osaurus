@@ -37,7 +37,7 @@ The `osaurus` command (`list`, `run`, `config`, `mcp`, `workflow`, `agent`, …)
 - The token works only from this Mac over loopback, never from the network, a relay, or a browser page. Osaurus stores only its hash.
 - **Don't Allow**, closing the prompt, or two minutes without an answer refuse the command. After **Don't Allow**, new requests are refused for 30 seconds.
 - A command with no terminal (an MCP host, a script) never raises the prompt; it fails with a hint to run any `osaurus` command in Terminal once.
-- Settings → Server → Overview → **Command-Line Tool Access** shows whether the command is approved and has **Revoke**.
+- Settings → Server → Network & Access → Authentication → **Command-Line Tool Access** shows whether the command is approved and has **Revoke**.
 - The prompt is `POST /cli/access` (body `{"command": "list"}`); it answers `200` with `token`, `403 cli_access_denied`, `408 cli_access_timeout`, `409` while another prompt is open, or `429` during the cooldown.
 
 ## Workflows and agents from the command line
@@ -49,12 +49,12 @@ The `osaurus` command (`list`, `run`, `config`, `mcp`, `workflow`, `agent`, …)
 
 ## Using Osaurus from Codex CLI
 
-OpenAI's Codex CLI can run against your local models. Settings → Server → Overview has a **Use with Codex CLI** card: pick a model, then **Copy** the generated config or click **Add to ~/.codex** to write it. Osaurus adds a `[model_providers.osaurus]` table to `~/.codex/config.toml` (inside marked comments it maintains; the rest of the file is untouched) and writes an `osaurus` profile at `~/.codex/osaurus.config.toml` holding `model` and `model_provider`. Start Codex with `codex --profile osaurus`. `CODEX_HOME` is honoured when set.
+OpenAI's Codex CLI can run against your local models. Settings → Server → Connect Apps has a **Use with Codex CLI** card: pick a model, then **Copy** the generated config or click **Add to ~/.codex** to write it. Osaurus adds a `[model_providers.osaurus]` table to `~/.codex/config.toml` (inside marked comments it maintains; the rest of the file is untouched) and writes an `osaurus` profile at `~/.codex/osaurus.config.toml` holding `model` and `model_provider`. Start Codex with `codex --profile osaurus`. `CODEX_HOME` is honoured when set.
 
 - Codex only speaks the Responses API (`wire_api = "responses"`), so requests land on `POST /v1/responses`.
 - With network exposure off, Codex on the same Mac needs no key. With it on, the generated block adds `env_key = "OSAURUS_API_KEY"`; create an access key and export that variable in the shell running Codex.
 - If `config.toml` already defines `model_providers.osaurus` by hand, the write is refused rather than duplicated; remove the manual table first.
-- The profile's `model_context_window` is what the server actually keeps: the model's context length, capped by **KV Retention Override** under Settings… (⌘,) → Server → Server Settings → Cache. A blank override uses the Memory Safety profile. Codex compacts the thread against it.
+- The profile's `model_context_window` is what the server actually keeps: the model's context length, capped by **KV Retention Override** under Settings… (⌘,) → Server → Performance → Cache. A blank override uses the Memory Safety profile. Codex compacts the thread against it.
 - Each Codex thread is its own conversation for the on-disk prompt cache (its `prompt_cache_key` becomes the session id), so resuming a thread reuses its cached prefix.
 - To resume a non-interactive run, put the profile before the subcommand: `codex exec --profile osaurus resume --last "…"`. Placed after `resume` the flag is rejected, and without it Codex uses OpenAI instead of Osaurus.
 
@@ -67,11 +67,15 @@ OpenAI's Codex CLI can run against your local models. Settings → Server → Ov
 
 ## Sessions and caching
 
-Pass an optional `session_id` to group turns; KV-cache reuse is automatic. Prefix caching, paged KV, and the on-disk cache are configured in Settings → Server → Server Settings → Cache (cache changes unload loaded models to take effect); they are not part of the declarative configuration document.
+Pass an optional `session_id` to group turns; KV-cache reuse is automatic. Prefix caching, paged KV, and the on-disk cache are configured in Settings → Server → Performance → Cache (cache changes unload loaded models to take effect); they are not part of the declarative configuration document.
+
+## Turning the server off
+
+The Server page's **Stop Server** (or **Turn Server Off** in the menu bar) turns the server off until Osaurus next opens. Shortcuts and the `osaurus` command turn it back on, and `osaurus serve` always starts it. Chat in Osaurus and Sync with your iPhone work with the server off; everything on this page needs it on.
 
 ## Server settings you can change
 
-Port, network exposure, Sampling Defaults (temperature / top-p / top-k / max tokens — leave unset to use each model's own defaults), continuous batching, concurrent sequences, and cache toggles, all in Server → Server Settings. Server → **API Reference** lists every endpoint with copyable examples; Insights shows live request/response traffic.
+Port, network exposure, Sampling Defaults (temperature / top-p / top-k / max tokens — leave unset to use each model's own defaults), continuous batching, concurrent sequences, and cache toggles, on the Server sub-pages: Network & Access, Generation, Performance and Memory & Power. Server → **API Reference** lists every endpoint with copyable examples; Insights shows live request/response traffic.
 
 ## MCP surface
 

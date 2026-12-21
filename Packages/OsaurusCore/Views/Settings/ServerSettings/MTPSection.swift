@@ -2,7 +2,7 @@
 //  MTPSection.swift
 //  osaurus
 //
-//  Speculative Decoding controls for the Server → Settings tab.
+//  Speculative Decoding controls for the Server settings pages.
 //  Native MTP launch is host-resolved per request via
 //  `resolvedMTPDraftStrategy(...)`; values here persist and validate.
 //

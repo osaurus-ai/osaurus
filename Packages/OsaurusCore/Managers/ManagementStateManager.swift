@@ -223,7 +223,7 @@ public final class ManagementStateManager: ObservableObject {
     /// observes this and resets it to nil after applying.
     @Published public var computerUseSubTabRequest: String?
 
-    /// One-shot request to open a specific section inside the Server → Settings
+    /// One-shot request to open a specific section inside the Server settings pages
     /// pane (raw value of `ServerSettingsSection`). `ServerView` switches to its
     /// Settings tab and `ServerSettingsTabContent` scrolls to + glows it, then
     /// resets this to nil.

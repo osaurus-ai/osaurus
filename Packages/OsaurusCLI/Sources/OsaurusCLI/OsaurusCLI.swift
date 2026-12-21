@@ -132,7 +132,7 @@ struct OsaurusCLI {
                                       Install agents, skills and MCP servers from an Osaurus
                                       bundle folder (see `osaurus import help`)
 
-            Access: when Expose to Network or Require Access Key for Local Admin
+            Access: when Who Can Connect is Your Network or Require Access Key for Local Admin
             Routes is on, the first command run in Terminal asks you to allow it in
             Osaurus. Scripts can pass --access-key KEY or set OSAURUS_API_KEY.
 

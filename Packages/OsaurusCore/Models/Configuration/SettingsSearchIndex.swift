@@ -60,7 +60,8 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
 
     /// Breadcrumb shown in results, e.g. ["Voice", "Speech to Text", "Transcription Model"].
     /// A section that just repeats the tab label (e.g. the "General" card inside
-    /// the General tab) is collapsed so results don't read "General › General".
+    /// the General tab) or the title is collapsed so results don't read
+    /// "General › General".
     /// A page nested under a sidebar row leads with that row ("Agents ›
     /// Configurator"), the way the sidebar shows it.
     public var breadcrumb: [String] {
@@ -71,12 +72,17 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
             case .home: "Main window › Spaces"
             default: tab.parent.map { "\($0.label) › \(tab.label)" } ?? tab.label
             }
-        return section.isEmpty || section == tab.label
-            ? [destination, title]
-            : [destination, section, title]
+        let serverSection = tab == .server ? subTab.flatMap(ServerSettingsSection.init(rawValue:)) : nil
+        // A header tab that holds several sections names itself too
+        // ("Network & Access › Authentication › Command-Line Tool Access").
+        let serverTab = serverSection.map(\.tab).flatMap {
+            $0.sections.count > 1 && $0.catalogTitle != section ? $0.catalogTitle : nil
+        }
+        let steps = section.isEmpty || section == tab.label || section == title ? [title] : [section, title]
+        return [destination] + [serverSection?.page.catalogTitle, serverTab].compactMap { $0 } + steps
     }
 
-    /// Management path the Orchestrator should quote, e.g. `Server › Cache › Context Window Cap`.
+    /// Management path the Orchestrator should quote, e.g. `Server › Performance › Cache › Context Window Cap`.
     public var breadcrumbPath: String {
         breadcrumb.joined(separator: " › ")
     }
@@ -732,19 +738,21 @@ public enum SettingsSearchIndex {
         .init(
             id: "server.cli",
             tab: .server,
-            section: "Overview",
+            section: "Command Line Tool",
             title: "Command Line Tool",
-            keywords: ["cli", "install cli", "terminal", "symlink", "install", "command line", "osaurus cli"]
+            keywords: ["cli", "install cli", "terminal", "symlink", "install", "command line", "osaurus cli"],
+            subTab: "commandLineTool"
         ),
         .init(
             id: "server.cliAccess",
             tab: .server,
-            section: "Overview",
+            section: "Command-Line Tool Access",
             title: "Command-Line Tool Access",
             keywords: [
                 "cli access", "cli approval", "allow cli", "revoke cli", "cli token", "cli 401",
                 "osaurus list unauthorized", "terminal access", "command line access",
             ],
+            subTab: "cliAccess",
             disambiguation:
                 "Whether the osaurus command was allowed to call this server without an access key, with Revoke. Not installing the command (Command Line Tool) and not the access key list."
         ),
@@ -1414,7 +1422,7 @@ public enum SettingsSearchIndex {
                 "env", "env var", "variables", "api key", "api keys", "token", "tokens", "password",
                 "keychain", "mcp credentials", "plugin secrets",
             ],
-            disambiguation: "Vault (General ▸ Vault) is the one place for API keys, tokens, passwords and variables that agents, MCP servers, plugins, channels and workflows use. A key is shared by all agents unless an agent has its own value. Model provider, web search, voice, Hugging Face and GitHub keys are listed under App Keys and still saved where they were. Not Access Keys (Server → Access Keys), which let other apps call this Osaurus."
+            disambiguation: "Vault (General ▸ Vault) is the one place for API keys, tokens, passwords and variables that agents, MCP servers, plugins, channels and workflows use. A key is shared by all agents unless an agent has its own value. Model provider, web search, voice, Hugging Face and GitHub keys are listed under App Keys and still saved where they were. Not Access Keys (Server → Network & Access → Access Keys), which let other apps call this Osaurus."
         ),
         .init(
             id: "keys.add",
@@ -1844,6 +1852,80 @@ public enum SettingsSearchIndex {
             subTab: "connection"
         ),
         .init(
+            id: "server.connection.port",
+            tab: .server,
+            section: "Connection",
+            title: "Listening Port",
+            keywords: ["port", "server port", "1337", "11434", "change port"],
+            subTab: "connection"
+        ),
+        .init(
+            id: "server.connection.expose",
+            tab: .server,
+            section: "Connection",
+            title: "Who Can Connect",
+            keywords: [
+                "expose to network", "this mac only", "your network", "lan", "0.0.0.0", "127.0.0.1",
+                "local network", "other devices", "phone", "remote access", "localhost only",
+            ],
+            subTab: "connection",
+            disambiguation:
+                "This Mac Only or Your Network (formerly Expose to Network). Not Sharing → Access → Remote Access, which reaches agents from outside your network."
+        ),
+        .init(
+            id: "server.whoCanConnect",
+            tab: .server,
+            section: "Addresses",
+            title: "Who Can Connect",
+            keywords: [
+                "server status", "server running", "who can reach", "is my server exposed", "addresses", "ip address",
+                "server address", "lan address", "listening address",
+            ],
+            subTab: "Overview",
+            disambiguation:
+                "Summary on the Server page of who can reach the server right now, with every address it listens on. Changed under Network & Access → Connection → Who Can Connect."
+        ),
+        .init(
+            id: "server.status",
+            tab: .server,
+            section: "Server",
+            title: "Server On",
+            keywords: [
+                "server url", "copy server url", "start server", "stop server", "server status", "server off", "uptime",
+                "requests now",
+                "active requests", "port",
+            ],
+            subTab: "Overview",
+            disambiguation:
+                "The server's status, URL, Start Server / Stop Server, and its uptime and live request count. Stop Server turns it off until Osaurus next opens."
+        ),
+        .init(
+            id: "server.accessKeys",
+            tab: .server,
+            section: "Access Keys",
+            title: "Access Keys",
+            keywords: ["generate key", "api key", "access token", "bearer token", "revoke key", "osk"],
+            subTab: "accessKeys",
+            disambiguation:
+                "Keys apps and devices send to this server. Not Vault → Keys, which holds keys for providers and tools Osaurus calls."
+        ),
+        .init(
+            id: "server.exposedModels",
+            tab: .server,
+            section: "Exposed Models",
+            title: "Exposed Models",
+            keywords: ["expose model", "hide model", "models endpoint", "list models", "served models"],
+            subTab: "Models"
+        ),
+        .init(
+            id: "server.apiReference",
+            tab: .server,
+            section: "API Reference",
+            title: "API Reference",
+            keywords: ["endpoints", "api docs", "curl", "test endpoint", "base url", "openai compatible", "ollama api"],
+            subTab: "API Reference"
+        ),
+        .init(
             id: "server.cors",
             tab: .server,
             section: "Connection",
@@ -1862,12 +1944,13 @@ public enum SettingsSearchIndex {
         .init(
             id: "server.localRouterSpend",
             tab: .server,
-            section: "Overview",
+            section: "Osaurus Router",
             title: "Allow local API access without a key",
             keywords: [
                 "loopback", "unkeyed", "local api", "router spend", "credits", "osaurus router",
                 "no access key", "localhost",
             ],
+            subTab: "routerSpend",
             disambiguation: "Lets local processes spend Osaurus Router credits through the HTTP API without an access key. Formerly on Wallet & Credits."
         ),
         .init(
@@ -1877,7 +1960,8 @@ public enum SettingsSearchIndex {
             title: "Generation Defaults",
             keywords: [
                 "top p", "temperature", "sampling", "sampler", "top k", "min p",
-                "defaults", "max tokens",
+                "defaults", "max tokens", "repetition penalty", "diffusion denoising steps",
+                "streaming tokens per chunk",
             ],
             subTab: "sampling",
             disambiguation:
@@ -1976,8 +2060,8 @@ public enum SettingsSearchIndex {
             id: "settings.server.gpuCache",
             tab: .server,
             section: "Cache",
-            title: "Enable GPU Cache",
-            keywords: ["paged kv", "hot tier"],
+            title: "Enable In-RAM Cache",
+            keywords: ["paged kv", "hot tier", "gpu cache", "enable gpu cache", "resident kv"],
             subTab: "cache"
         ),
         .init(
@@ -2083,7 +2167,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Fail Closed When Estimate Is Unknown",
-            keywords: ["unknown memory estimate", "refuse load", "fail closed"],
+            keywords: ["advanced overrides", "unknown memory estimate", "refuse load", "fail closed"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2091,7 +2175,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Custom Physical Memory Fraction",
-            keywords: ["memory fraction", "ram fraction", "physical memory limit", "ram cap"],
+            keywords: ["advanced overrides", "memory fraction", "ram fraction", "physical memory limit", "ram cap"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2099,7 +2183,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Allocator Cache Cap (MB)",
-            keywords: ["allocator cache", "mlx cache cap", "metal cache"],
+            keywords: ["advanced overrides", "allocator cache", "mlx cache cap", "metal cache"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2107,7 +2191,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Max Concurrent Sequences",
-            keywords: ["concurrent sequences", "decode slots", "memory concurrency cap"],
+            keywords: ["advanced overrides", "concurrent sequences", "decode slots", "memory concurrency cap"],
             subTab: "memorySafety"
         ),
         .init(
@@ -2115,7 +2199,7 @@ public enum SettingsSearchIndex {
             tab: .server,
             section: "Memory Safety",
             title: "Load Allocator Cap",
-            keywords: ["load allocator", "inference reuse", "allocator cache", "freed buffers", "memory limit"],
+            keywords: ["resolved plan", "load allocator", "inference reuse", "allocator cache", "freed buffers", "memory limit"],
             subTab: "memorySafety",
             disambiguation:
                 "Load-time freed-buffer reuse target. Inference has a separate process-wide target. An explicit Allocator Cache Cap bounds the selected target; occupancy can exceed it until the next allocation trims the pool."
@@ -2194,9 +2278,9 @@ public enum SettingsSearchIndex {
         .init(
             id: "server.power",
             tab: .server,
-            section: "Power",
-            title: "Power",
-            keywords: ["power", "battery", "low power", "energy"],
+            section: "Power & Sleep",
+            title: "Power & Sleep",
+            keywords: ["power", "sleep", "battery", "low power", "energy"],
             subTab: "power",
             disambiguation:
                 "Auto Sleep, Light Sleep After and Deep Sleep After are stored but not wired. To unload idle models, use Model Memory → Idle Limit."
@@ -2230,6 +2314,7 @@ public enum SettingsSearchIndex {
                 "codex", "codex cli", "openai codex", "config.toml", "model_providers",
                 "codex profile", "external client", "coding agent",
             ],
+            subTab: "codexSetup",
             disambiguation:
                 "Points OpenAI's Codex CLI at this Osaurus as a local model provider. Not the \"OpenAI Codex\" remote provider under Providers, which is Osaurus using a ChatGPT subscription."
         ),
@@ -3269,7 +3354,7 @@ public enum SettingsSearchIndex {
                 "disable memory check",
             ],
             disambiguation:
-                "One shared delegation RAM check for the Orchestrator and all agents. Separate from Server → Memory Safety load budgets.",
+                "One shared delegation RAM check for the Orchestrator and all agents. Separate from Server → Memory & Power → Memory Safety load budgets.",
             declarativeSection: "delegation"
         ),
         .init(
@@ -3587,7 +3672,7 @@ public enum SettingsSearchIndex {
                 "clear history",
             ],
             disambiguation:
-                "Websites asking you to sign in with your identity. Not Access Keys (Server → Access Keys) and not Connections (Main window → Workflows), which are sign-ins Osaurus uses."
+                "Websites asking you to sign in with your identity. Not Access Keys (Server → Network & Access → Access Keys) and not Connections (Main window → Workflows), which are sign-ins Osaurus uses."
         ),
         .init(
             id: "workspaces.overview",
@@ -5387,7 +5472,7 @@ public enum SettingsSearchIndex {
                 "how many run at once", "parallel tasks",
             ],
             disambiguation:
-                "Developer Tools → Tasks → Default (or another queue) → settings → Max Concurrent Tasks (Default: 20). How many of that queue's tasks run at the same time, across automations, background chats and plugin dispatch; each agent still runs at most 5 at once. Not Server → Concurrent Sessions, which caps simultaneous model generations. Formerly under Notifications."
+                "Developer Tools → Tasks → Default (or another queue) → settings → Max Concurrent Tasks (Default: 20). How many of that queue's tasks run at the same time, across automations, background chats and plugin dispatch; each agent still runs at most 5 at once. Not Server → Performance → Concurrency & Batching → Concurrent Sessions, which caps simultaneous model generations. Formerly under Notifications."
         ),
         .init(
             id: "tasks.queue.maxWaiting",
@@ -6464,7 +6549,7 @@ public enum SettingsSearchIndex {
             section: "Resources",
             title: "Memory",
             keywords: ["sandbox memory", "sandbox ram", "vm memory"],
-            disambiguation: "Developer Tools → Sandbox → Resources. Memory the sandbox VM can use, shared by every agent's and workflow's container; applies when the sandbox restarts. Warns above half this Mac's memory. While the sandbox runs, this amount is taken out of the Server → Memory Safety model load budget. Not agent memory."
+            disambiguation: "Developer Tools → Sandbox → Resources. Memory the sandbox VM can use, shared by every agent's and workflow's container; applies when the sandbox restarts. Warns above half this Mac's memory. While the sandbox runs, this amount is taken out of the Server → Memory & Power → Memory Safety model load budget. Not agent memory."
         ),
         .init(
             id: "sandbox.network",
