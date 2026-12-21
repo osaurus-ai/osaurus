@@ -64,23 +64,70 @@ enum ModelFormatDetection {
             ModelFormatDetection.verdictCache.removeAll(keepingCapacity: true)
             ModelFormatDetection.cacheLock.unlock()
         }
+        NotificationCenter.default.addObserver(
+            forName: LocalRuntimeBackendStore.didChangeNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            ModelFormatDetection.cacheLock.lock()
+            ModelFormatDetection.verdictCache.removeAll(keepingCapacity: true)
+            ModelFormatDetection.cacheLock.unlock()
+        }
     }
 
     // MARK: - Detection
 
-    /// Whether the bundle at `directory` should be treated as MLX-loadable.
+    /// Zero-GPU check via `TrexBundleInspector` indicating whether TREX can
+    /// load `directory` (GGUF, EXL3, NVFP4, MXFP4/8, JANG*, MLX, etc.).
+    static func isTrexSupportedFormat(at directory: URL) -> Bool {
+        guard LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector
+        else { return false }
+        return inspector.canLoad(directory: directory)
+    }
+
+    /// Detects the on-disk bundle format via `TrexBundleInspector` when linked,
+    /// falling back to `.mlx` / `.unknown`.
+    static func detectedBundleFormat(at directory: URL) -> LocalBundleFormat {
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: directory)
+        {
+            return inspection.format
+        }
+        return isMLXFormat(at: directory) ? .mlx : .unknown
+    }
+
+    /// Whether the bundle at `directory` should be treated as loadable by the
+    /// active local runtime (MLX on vMLX; GGUF/EXL3/NVFP4/MXFP4/8/JANG*/MLX
+    /// via `TrexBundleInspector` when TREX is linked and selected).
     ///
     /// Deliberately biased toward *allowing*: a bundle is greyed out only when
     /// it can be **positively proven non-MLX** (a safetensors header tagged for
-    /// another framework — `pt`, `tf`, `flax`, …). MLX proof (a `quantization`
-    /// block or a `format: mlx` tag) always allows; a bundle with no usable
-    /// signal at all is allowed too, since a real MLX build can legitimately
-    /// lack both (e.g. an unquantized conversion whose weights carry no
-    /// `__metadata__`). This keeps a working MLX model from ever being hidden;
-    /// the cost is that a non-MLX bundle with no framework tag isn't greyed and
-    /// instead fails at load as before — no regression.
-    static func isMLXFormat(at directory: URL, refresh: Bool = false) -> Bool {
-        cachedVerdict("dir:\(directory.path)", refresh: refresh) {
+    /// another framework — `pt`, `tf`, `flax`, …) on vMLX. MLX proof (a
+    /// `quantization` block or a `format: mlx` tag) always allows; a bundle with
+    /// no usable signal at all is allowed too, since a real MLX build can
+    /// legitimately lack both (e.g. an unquantized conversion whose weights
+    /// carry no `__metadata__`).
+    static func isMLXFormat(
+        at directory: URL,
+        modelId: String? = nil,
+        refresh: Bool = false
+    ) -> Bool {
+        let modelName = directory.lastPathComponent
+        let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: modelId ?? modelName,
+            modelName: modelName
+        )
+        return cachedVerdict("\(engine.rawValue):dir:\(directory.path)", refresh: refresh) {
+            if engine == .trex,
+                LocalRuntimeBackends.isTrexLinked,
+                let inspector = LocalRuntimeBackends.trexBundleInspector,
+                inspector.canLoad(directory: directory)
+            {
+                return true
+            }
             if configHasMLXQuantization(at: directory) { return true }
             // Architectures vmlx loads in their upstream (pt-tagged) format, converting at load.
             if NativeCheckpointFormats.loadsUpstreamCheckpoint(at: directory) { return true }

@@ -72,23 +72,25 @@ public struct LocalChatMessage: Sendable, Equatable {
 // MARK: - Sampling & Prefix Cache Plans
 
 /// Resolved sampling parameters (request > server defaults > bundle defaults).
+/// `nil` preserves the bundle's own `generation_config.json` / `jang_config.json`
+/// default without injecting hidden sampler overrides.
 public struct LocalResolvedSampling: Codable, Sendable, Equatable {
-    public var temperature: Float
-    public var maxTokens: Int
-    public var topP: Float
-    public var topK: Int
-    public var minP: Float
+    public var temperature: Float?
+    public var maxTokens: Int?
+    public var topP: Float?
+    public var topK: Int?
+    public var minP: Float?
     public var repetitionPenalty: Float?
     public var presencePenalty: Float?
     public var frequencyPenalty: Float?
     public var seed: UInt64?
 
     public init(
-        temperature: Float = 0.7,
-        maxTokens: Int = 2048,
-        topP: Float = 1.0,
-        topK: Int = 0,
-        minP: Float = 0.0,
+        temperature: Float? = nil,
+        maxTokens: Int? = nil,
+        topP: Float? = nil,
+        topK: Int? = nil,
+        minP: Float? = nil,
         repetitionPenalty: Float? = nil,
         presencePenalty: Float? = nil,
         frequencyPenalty: Float? = nil,
@@ -103,6 +105,52 @@ public struct LocalResolvedSampling: Codable, Sendable, Equatable {
         self.presencePenalty = presencePenalty
         self.frequencyPenalty = frequencyPenalty
         self.seed = seed
+    }
+}
+
+/// Prefix-cache persistence intent for one request.
+public enum LocalCachePromptIntent: String, Codable, Sendable, Equatable {
+    case generation
+    case reusablePrefixWarmup
+    case auxiliary
+}
+
+/// Per-argument capped prior log-weights (in nats) applied during constrained
+/// tool-argument decoding.
+public struct LocalChoicePrior: Codable, Sendable, Equatable {
+    public var tool: String?
+    public var argument: String
+    public var logWeight: [String: Double]
+    public var capNats: Double
+
+    public init(
+        tool: String? = nil,
+        argument: String,
+        logWeight: [String: Double],
+        capNats: Double
+    ) {
+        self.tool = tool
+        self.argument = argument
+        self.logWeight = logWeight
+        self.capNats = capNats
+    }
+}
+
+/// Per-tool JSON schema constraint on argument payloads, optionally paired with
+/// a capped choice prior.
+public struct LocalToolArgumentConstraint: Codable, Sendable, Equatable {
+    public var tool: String
+    public var schemaJSON: String
+    public var choicePrior: LocalChoicePrior?
+
+    public init(
+        tool: String,
+        schemaJSON: String,
+        choicePrior: LocalChoicePrior? = nil
+    ) {
+        self.tool = tool
+        self.schemaJSON = schemaJSON
+        self.choicePrior = choicePrior
     }
 }
 
@@ -227,6 +275,47 @@ public struct LocalGenerationRequest: Sendable, Equatable {
     public var speculationEnabled: Bool?
     /// Auxiliary housekeeping turns restore prefixes without persisting new checkpoints.
     public var auxiliaryCacheIntent: Bool
+    /// Explicit prefix-cache intent (`.generation`, `.reusablePrefixWarmup`, `.auxiliary`).
+    /// When `nil`, falls back to `auxiliaryCacheIntent ? .auxiliary : .generation`.
+    public var cacheIntent: LocalCachePromptIntent?
+    /// Keep leading system/developer messages and tools as a reusable stable root.
+    public var cacheStableRoot: Bool?
+    /// Per-request prefix-cache isolation salt mixed into the cache digest.
+    public var cacheSalt: String?
+    /// OpenAI prompt-cache session affinity key.
+    public var promptCacheKey: String?
+    /// Bypass prefix-cache lookup and capture for this request.
+    public var skipPrefixCache: Bool
+    /// Explicit template thinking toggle (`enable_thinking`); `nil` preserves bundle default.
+    public var thinking: Bool?
+    /// Reasoning effort level (`"low"`, `"medium"`, `"high"`, ...).
+    public var reasoningEffort: String?
+    /// Optional reasoning token ceiling before closing the thinking block.
+    public var thinkingBudget: Int?
+    /// OpenAI-style `response_format` JSON (`{"type":"json_object"}` or `{"type":"json_schema",...}`).
+    public var responseFormatJSON: String?
+    /// Per-tool JSON schema constraints and optional capped choice priors.
+    public var toolArgumentConstraints: [LocalToolArgumentConstraint]
+    /// Top-level per-argument capped choice priors.
+    public var choicePriors: [LocalChoicePrior]
+    /// Control whether the model may emit multiple parallel tool calls in one turn.
+    public var parallelToolCalls: Bool?
+    /// Emit per-token log-probabilities in the event stream.
+    public var logprobs: Bool?
+    /// Number of top alternative token log-probabilities per emitted token (`0...20`).
+    public var topLogprobs: Int?
+    /// Additive per-token logit bias keyed by token ID (`-100.0...100.0`).
+    public var logitBias: [Int: Float]?
+    /// Token IDs excluded from every next-token distribution.
+    public var suppressedTokens: [Int]?
+    /// Explicit sampling toggle (`nil` lets temperature/bundle defaults decide).
+    public var doSample: Bool?
+    /// Per-request total context length ceiling (prompt + completion tokens).
+    public var contextLengthCap: Int?
+    /// Continue generating past EOS/stop tokens until `maxTokens` or stop string.
+    public var ignoreEos: Bool
+    /// Per-agent override for keeping prefix cache entries resident in RAM.
+    public var keepCacheInRAM: Bool?
 
     public init(
         modelId: String,
@@ -247,7 +336,27 @@ public struct LocalGenerationRequest: Sendable, Equatable {
         interactive: Bool = true,
         maxBatchSize: Int = 1,
         speculationEnabled: Bool? = nil,
-        auxiliaryCacheIntent: Bool = false
+        auxiliaryCacheIntent: Bool = false,
+        cacheIntent: LocalCachePromptIntent? = nil,
+        cacheStableRoot: Bool? = nil,
+        cacheSalt: String? = nil,
+        promptCacheKey: String? = nil,
+        skipPrefixCache: Bool = false,
+        thinking: Bool? = nil,
+        reasoningEffort: String? = nil,
+        thinkingBudget: Int? = nil,
+        responseFormatJSON: String? = nil,
+        toolArgumentConstraints: [LocalToolArgumentConstraint] = [],
+        choicePriors: [LocalChoicePrior] = [],
+        parallelToolCalls: Bool? = nil,
+        logprobs: Bool? = nil,
+        topLogprobs: Int? = nil,
+        logitBias: [Int: Float]? = nil,
+        suppressedTokens: [Int]? = nil,
+        doSample: Bool? = nil,
+        contextLengthCap: Int? = nil,
+        ignoreEos: Bool = false,
+        keepCacheInRAM: Bool? = nil
     ) {
         self.modelId = modelId
         self.modelName = modelName
@@ -268,28 +377,66 @@ public struct LocalGenerationRequest: Sendable, Equatable {
         self.maxBatchSize = maxBatchSize
         self.speculationEnabled = speculationEnabled
         self.auxiliaryCacheIntent = auxiliaryCacheIntent
+        self.cacheIntent = cacheIntent
+        self.cacheStableRoot = cacheStableRoot
+        self.cacheSalt = cacheSalt
+        self.promptCacheKey = promptCacheKey
+        self.skipPrefixCache = skipPrefixCache
+        self.thinking = thinking
+        self.reasoningEffort = reasoningEffort
+        self.thinkingBudget = thinkingBudget
+        self.responseFormatJSON = responseFormatJSON
+        self.toolArgumentConstraints = toolArgumentConstraints
+        self.choicePriors = choicePriors
+        self.parallelToolCalls = parallelToolCalls
+        self.logprobs = logprobs
+        self.topLogprobs = topLogprobs
+        self.logitBias = logitBias
+        self.suppressedTokens = suppressedTokens
+        self.doSample = doSample
+        self.contextLengthCap = contextLengthCap
+        self.ignoreEos = ignoreEos
+        self.keepCacheInRAM = keepCacheInRAM
     }
 }
 
 /// Request to score the next-token distribution at the end of a prompt.
 public struct LocalNextTokenProbeRequest: Sendable, Equatable {
     public var modelName: String
+    public var directory: URL?
     public var messages: [LocalChatMessage]
     public var rawPrompt: String?
+    public var tools: [[String: JSONValue]]?
     public var templateContext: [String: JSONValue]
+    public var thinking: Bool?
+    public var reasoningEffort: String?
+    public var warmPrefix: Bool
+    public var rejectActiveReasoning: Bool
     public var topK: Int
 
     public init(
         modelName: String,
+        directory: URL? = nil,
         messages: [LocalChatMessage] = [],
         rawPrompt: String? = nil,
+        tools: [[String: JSONValue]]? = nil,
         templateContext: [String: JSONValue] = [:],
+        thinking: Bool? = nil,
+        reasoningEffort: String? = nil,
+        warmPrefix: Bool = false,
+        rejectActiveReasoning: Bool = false,
         topK: Int = 16
     ) {
         self.modelName = modelName
+        self.directory = directory
         self.messages = messages
         self.rawPrompt = rawPrompt
+        self.tools = tools
         self.templateContext = templateContext
+        self.thinking = thinking
+        self.reasoningEffort = reasoningEffort
+        self.warmPrefix = warmPrefix
+        self.rejectActiveReasoning = rejectActiveReasoning
         self.topK = topK
     }
 }
@@ -319,22 +466,46 @@ public struct LocalNextTokenProbeResult: Codable, Sendable, Equatable {
 /// Request to score a fixed list of candidate continuations against a prompt.
 public struct LocalChoiceProbeRequest: Sendable, Equatable {
     public var modelName: String
+    public var directory: URL?
     public var messages: [LocalChatMessage]
     public var rawPrompt: String?
+    public var tools: [[String: JSONValue]]?
     public var templateContext: [String: JSONValue]
+    public var thinking: Bool?
+    public var reasoningEffort: String?
+    public var slotTool: String?
+    public var slotArgument: String?
+    public var warmPrefix: Bool
+    public var maxForwardSteps: Int?
     public var choices: [String]
 
     public init(
         modelName: String,
+        directory: URL? = nil,
         messages: [LocalChatMessage] = [],
         rawPrompt: String? = nil,
+        tools: [[String: JSONValue]]? = nil,
         templateContext: [String: JSONValue] = [:],
+        thinking: Bool? = nil,
+        reasoningEffort: String? = nil,
+        slotTool: String? = nil,
+        slotArgument: String? = nil,
+        warmPrefix: Bool = false,
+        maxForwardSteps: Int? = nil,
         choices: [String]
     ) {
         self.modelName = modelName
+        self.directory = directory
         self.messages = messages
         self.rawPrompt = rawPrompt
+        self.tools = tools
         self.templateContext = templateContext
+        self.thinking = thinking
+        self.reasoningEffort = reasoningEffort
+        self.slotTool = slotTool
+        self.slotArgument = slotArgument
+        self.warmPrefix = warmPrefix
+        self.maxForwardSteps = maxForwardSteps
         self.choices = choices
     }
 }
@@ -366,6 +537,7 @@ public struct LocalChoiceProbeResult: Codable, Sendable, Equatable {
 /// Request to render a chat conversation through the model bundle's chat template.
 public struct LocalChatTemplateRequest: Sendable, Equatable {
     public var modelName: String
+    public var directory: URL?
     public var messages: [LocalChatMessage]
     public var tools: [[String: JSONValue]]?
     public var templateContext: [String: JSONValue]
@@ -373,12 +545,14 @@ public struct LocalChatTemplateRequest: Sendable, Equatable {
 
     public init(
         modelName: String,
+        directory: URL? = nil,
         messages: [LocalChatMessage],
         tools: [[String: JSONValue]]? = nil,
         templateContext: [String: JSONValue] = [:],
         addGenerationPrompt: Bool = true
     ) {
         self.modelName = modelName
+        self.directory = directory
         self.messages = messages
         self.tools = tools
         self.templateContext = templateContext

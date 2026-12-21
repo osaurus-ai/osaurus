@@ -15,21 +15,78 @@ import VecturaKit
 public actor MetalSafeEmbedder: VecturaEmbedder {
     private let inner: any VecturaEmbedder
     private let maxTextsPerGateHold: Int?
+    private let profile: EmbeddingProfile?
 
     /// - Parameter maxTextsPerGateHold: texts embedded per exclusive gate
     ///   hold. A transformer pass over a whole index rebuild would otherwise
     ///   block generation for its full duration; `nil` keeps one hold per call.
-    public init(inner: any VecturaEmbedder, maxTextsPerGateHold: Int? = nil) {
+    /// - Parameter profile: resolved launch profile enabling dynamic routing to
+    ///   `LocalRuntimeBackends.trexEmbedding` when the TREX engine is selected.
+    public init(
+        inner: any VecturaEmbedder,
+        maxTextsPerGateHold: Int? = nil,
+        profile: EmbeddingProfile? = nil
+    ) {
         self.inner = inner
         self.maxTextsPerGateHold = maxTextsPerGateHold.map { max(1, $0) }
+        self.profile = profile
     }
 
     public var dimension: Int {
         get async throws { try await inner.dimension }
     }
 
+    private func activeTrexEmbeddingRoute()
+        -> (backend: any LocalEmbeddingBackend, profile: EmbeddingProfile, directory: URL)?
+    {
+        guard let profile,
+            LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .embedding,
+                modelId: profile.modelId,
+                modelName: profile.apiName
+            ) == .trex,
+            let backend = LocalRuntimeBackends.trexEmbedding
+        else { return nil }
+
+        let resolvedDir: URL?
+        if let dir = profile.directory {
+            resolvedDir = dir
+        } else if profile.backend == .model2vec {
+            resolvedDir = VMLXModel2VecEmbedder.locateModelDirectory(modelName: profile.apiName)
+        } else {
+            resolvedDir = nil
+        }
+        guard let directory = resolvedDir else { return nil }
+        return (backend, profile, directory)
+    }
+
     public func embed(texts: [String]) async throws -> [[Float]] {
         let started = Date()
+        if let route = activeTrexEmbeddingRoute() {
+            do {
+                let request = LocalEmbeddingRequest(
+                    modelId: route.profile.modelId,
+                    directory: route.directory,
+                    texts: texts,
+                    role: EmbeddingRole.current,
+                    pooling: route.profile.pooling,
+                    dimensions: route.profile.dimension,
+                    maxSequenceLength: route.profile.maxSequenceLength,
+                    normalize: true
+                )
+                let batch = try await route.backend.embed(request)
+                logActivity(
+                    texts: texts,
+                    dimensions: batch.embeddings.first?.count ?? batch.dimension,
+                    started: started,
+                    error: nil
+                )
+                return batch.embeddings
+            } catch {
+                logActivity(texts: texts, dimensions: nil, started: started, error: error)
+                throw error
+            }
+        }
         let chunkSize = maxTextsPerGateHold ?? max(texts.count, 1)
         var result: [[Float]] = []
         result.reserveCapacity(texts.count)
@@ -58,6 +115,9 @@ public actor MetalSafeEmbedder: VecturaEmbedder {
     }
 
     public func embed(text: String) async throws -> [Float] {
+        if activeTrexEmbeddingRoute() != nil {
+            return try await embed(texts: [text]).first ?? []
+        }
         try await MetalGate.shared.enterEmbedding()
         let started = Date()
         do {

@@ -237,6 +237,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // the specific crash class this prevents.
         MLXErrorRecovery.installGlobalHandler()
 
+        // Register optional TREX text/VLM backend, zero-GPU bundle inspector,
+        // and auxiliary domain backends when `TrexLM` is linked into this binary.
+        TrexRegistration.register()
+        TrexAuxiliaryRegistration.registerIfAvailable()
+
         // INVARIANT: SSD quota and storage UI share the nonblocking volume cache.
         VolumeAvailableCapacityCache.installAsDiskCacheFreeSpaceProvider()
 

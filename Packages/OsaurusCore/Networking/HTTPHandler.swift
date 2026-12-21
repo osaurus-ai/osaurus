@@ -1474,6 +1474,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             let lastMemorySafetyLoadDecision =
                 await ModelRuntime.shared.lastMemorySafetyLoadDecisionSnapshot()
             let batchDiagnostics = await MLXBatchAdapter.snapshotDiagnostics()
+            let trexStats = await Self.collectTrexTelemetrySnapshot().jsonObject()
             let inferenceActivities = await InferenceActivityRegistry.shared.snapshot()
             let turboQuantTransitions =
                 await MLXBatchAdapter.turboQuantCacheTransitionsSnapshot()
@@ -1663,6 +1664,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 "timestamp": Date().ISO8601Format(),
                 "models": models,
                 "aggregate": aggregate,
+                "trex": trexStats,
                 "memory_safety": Self.memorySafetyJSONObject(
                     settings: runtimeSettings,
                     plan: memorySafetyPlan,
@@ -2116,6 +2118,15 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             }
             if runtimeConfigInvalidated {
                 await ModelRuntime.shared.invalidateConfig()
+            }
+            if let trex = LocalRuntimeBackends.trexText {
+                let nextMaxBatch =
+                    next.concurrency.continuousBatching
+                    ? max(1, next.concurrency.maxConcurrentSequences ?? 1)
+                    : 1
+                await trex.updateMaxBatchSize(nextMaxBatch, modelName: nil)
+                let backendSpecEnabled = LocalRuntimeBackendStore.shared.settings().trexSpeculation != .off
+                await trex.setSpeculationEnabled(next.mtp.mode != .off && backendSpecEnabled, modelName: nil)
             }
 
             let effects: [String: Any] = [
@@ -14188,12 +14199,105 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
     /// underlying logic lives at module scope so the eval kit can exercise
     /// it without depending on `HTTPHandler` / `ChatCompletionRequest`.
     nonisolated static func unsupportedSamplerReason(_ req: ChatCompletionRequest) -> String? {
-        RequestValidator.responseFormatReason(req.response_format)
+        let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: req.model,
+            modelName: req.model
+        )
+        return RequestValidator.responseFormatReason(req.response_format, engine: engine)
             ?? RequestValidator.unsupportedSamplerReason(
-            n: req.n,
-            responseFormatType: req.response_format?.type,
-            logprobs: req.logprobs,
-            topLogprobs: req.top_logprobs
+                n: req.n,
+                responseFormatType: req.response_format?.type,
+                logprobs: req.logprobs,
+                topLogprobs: req.top_logprobs,
+                engine: engine
+            )
+    }
+
+    struct TrexTelemetrySnapshot: Sendable {
+        let linked: Bool
+        let available: Bool
+        let residentModels: [String]
+        let memoryTelemetry: LocalMemoryTelemetry?
+        let cacheUsage: LocalPrefixCacheUsage?
+        let cacheTopologies: [LocalCacheTopologySnapshot]
+
+        func jsonObject() -> [String: Any] {
+            var result: [String: Any] = [
+                "linked": linked,
+                "available": available,
+                "resident_models": residentModels,
+            ]
+            if let telemetry = memoryTelemetry {
+                result["memory_telemetry"] = [
+                    "active_gpu_bytes": telemetry.activeGPUBytes,
+                    "cache_pool_bytes": telemetry.cachePoolBytes,
+                    "peak_gpu_bytes": telemetry.peakGPUBytes,
+                    "resident_weight_bytes": telemetry.residentWeightBytes,
+                    "kv_cache_ram_bytes": telemetry.kvCacheRAMBytes,
+                    "kv_cache_disk_bytes": telemetry.kvCacheDiskBytes,
+                    "ssd_streamed_bytes": telemetry.ssdStreamedBytes,
+                ] as [String: Any]
+            }
+            if let usage = cacheUsage {
+                result["cache_usage"] = [
+                    "ram_bytes": usage.ramBytes,
+                    "ram_budget_bytes": usage.ramBudgetBytes as Any? ?? NSNull(),
+                    "ram_entry_count": usage.ramEntryCount,
+                    "disk_bytes": usage.diskBytes,
+                    "disk_budget_bytes": usage.diskBudgetBytes as Any? ?? NSNull(),
+                    "disk_entry_count": usage.diskEntryCount,
+                    "hit_count": usage.hitCount,
+                    "miss_count": usage.missCount,
+                    "restored_token_count": usage.restoredTokenCount,
+                    "disk_directory": usage.diskDirectory?.path as Any? ?? NSNull(),
+                ] as [String: Any]
+            }
+            result["cache_topologies"] = cacheTopologies.map { topo in
+                [
+                    "model": topo.modelName,
+                    "layer_count": topo.layerCount,
+                    "kv_layer_count": topo.kvLayerCount,
+                    "recurrent_layer_count": topo.recurrentLayerCount,
+                    "sliding_window_layer_count": topo.slidingWindowLayerCount,
+                    "kv_quantization_bits": topo.kvQuantizationBits as Any? ?? NSNull(),
+                    "supports_exact_disk_restore": topo.supportsExactDiskRestore,
+                    "summary": topo.summary,
+                ] as [String: Any]
+            }
+            return result
+        }
+    }
+
+    /// Collects live TREX resident models, memory telemetry, prefix-cache usage,
+    /// and cache topologies as a `Sendable` snapshot for `/health` and `/admin/cache-stats`.
+    static func collectTrexTelemetrySnapshot() async -> TrexTelemetrySnapshot {
+        guard let trex = LocalRuntimeBackends.trexText else {
+            return TrexTelemetrySnapshot(
+                linked: LocalRuntimeBackends.isTrexLinked,
+                available: LocalRuntimeBackends.isTrexTextAvailable,
+                residentModels: [],
+                memoryTelemetry: nil,
+                cacheUsage: nil,
+                cacheTopologies: []
+            )
+        }
+        let resident = await trex.residentModelNames()
+        let usage = await trex.cacheUsage(modelName: nil)
+        let telemetry = await trex.memoryTelemetry(modelName: nil)
+        var topologies: [LocalCacheTopologySnapshot] = []
+        for name in resident {
+            if let topo = await trex.cacheTopology(modelName: name) {
+                topologies.append(topo)
+            }
+        }
+        return TrexTelemetrySnapshot(
+            linked: LocalRuntimeBackends.isTrexLinked,
+            available: LocalRuntimeBackends.isTrexTextAvailable,
+            residentModels: resident,
+            memoryTelemetry: telemetry,
+            cacheUsage: usage,
+            cacheTopologies: topologies
         )
     }
 
@@ -14462,6 +14566,11 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             let batchDiagnostics = Self.healthBatchDiagnosticsObject(
                 batchDiagFetch.flatMap { $0 }
             )
+            let trexHealthFetch: TrexTelemetrySnapshot? = await Self.awaitWithDeadline(
+                nanoseconds: 1_000_000_000
+            ) {
+                await Self.collectTrexTelemetrySnapshot()
+            }
 
             let memoryConfig = MemoryConfigurationStore.load()
             let localModelScan: Any = ModelManager.localModelsScanDiagnosticJSONObject() as Any? ?? NSNull()
@@ -14473,6 +14582,11 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 "current_model": current,
                 "inflight": inflightObj,
                 "resident_models": residentModels,
+                "trex": trexHealthFetch?.jsonObject() ?? [
+                    "linked": LocalRuntimeBackends.isTrexLinked,
+                    "available": LocalRuntimeBackends.isTrexTextAvailable,
+                    "timeout": true,
+                ],
                 "memory_enabled": memoryConfig.enabled,
                 "memory_database_open": MemoryDatabase.shared.isOpen,
                 "http_inflight": httpInflight,
@@ -16225,9 +16339,20 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 previousResponseId: openResponsesReq.previous_response_id
             )
             internalReq.context.idempotencyKey = Self.httpIdempotencyKey(head: head)
-            if let reason = RequestValidator.responseFormatReason(internalReq.generation.outputFormat)
-                ?? RequestValidator.unsupportedSamplerReason(n: nil,
-                    responseFormatType: internalReq.generation.outputFormat?.type)
+            let responsesEngine = LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .text,
+                modelId: model,
+                modelName: model
+            )
+            if let reason = RequestValidator.responseFormatReason(
+                internalReq.generation.outputFormat,
+                engine: responsesEngine
+            )
+                ?? RequestValidator.unsupportedSamplerReason(
+                    n: nil,
+                    responseFormatType: internalReq.generation.outputFormat?.type,
+                    engine: responsesEngine
+                )
             {
                 throw NSError(domain: "OsaurusResponsesRequest", code: 400,
                     userInfo: [NSLocalizedDescriptionKey: reason])

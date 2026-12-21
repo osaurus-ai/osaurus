@@ -12,6 +12,9 @@
 import Foundation
 import MLXLMCommon
 import NIOHTTP1
+#if canImport(TrexLM)
+import TrexLM
+#endif
 
 extension HTTPHandler {
 
@@ -82,6 +85,25 @@ extension HTTPHandler {
     }
 
     static func localRuntimeHTTPStatus(for error: Error) -> HTTPResponseStatus {
+        #if canImport(TrexLM)
+            if let trexError = error as? TrexError {
+                switch trexError {
+                case .InvalidArgument, .Unsupported, .InvalidModel:
+                    return .badRequest
+                case .NotFound:
+                    return .notFound
+                case .QueueFull:
+                    return .serviceUnavailable
+                case .Cancelled:
+                    return HTTPResponseStatus(statusCode: 499, reasonPhrase: "Client Closed Request")
+                case .Backend, .Io, .Internal:
+                    return .internalServerError
+                }
+            }
+        #endif
+        if error is LocalRuntimeUnsupportedError {
+            return .badRequest
+        }
         if error is CancellationError {
             return HTTPResponseStatus(statusCode: 499, reasonPhrase: "Client Closed Request")
         }
@@ -109,6 +131,25 @@ extension HTTPHandler {
     }
 
     static func openAIErrorType(for error: Error) -> String {
+        #if canImport(TrexLM)
+            if let trexError = error as? TrexError {
+                switch trexError {
+                case .InvalidArgument, .Unsupported, .InvalidModel:
+                    return "invalid_request_error"
+                case .NotFound:
+                    return "not_found_error"
+                case .QueueFull:
+                    return "insufficient_resources"
+                case .Cancelled:
+                    return "request_cancelled"
+                case .Backend, .Io, .Internal:
+                    return "internal_error"
+                }
+            }
+        #endif
+        if error is LocalRuntimeUnsupportedError {
+            return "invalid_request_error"
+        }
         if error is CancellationError {
             return "request_cancelled"
         }
@@ -162,6 +203,25 @@ extension HTTPHandler {
     }
 
     static func anthropicErrorType(for error: Error) -> String {
+        #if canImport(TrexLM)
+            if let trexError = error as? TrexError {
+                switch trexError {
+                case .InvalidArgument, .Unsupported, .InvalidModel:
+                    return "invalid_request_error"
+                case .NotFound:
+                    return "not_found_error"
+                case .QueueFull:
+                    return "overloaded_error"
+                case .Cancelled:
+                    return "request_cancelled"
+                case .Backend, .Io, .Internal:
+                    return "api_error"
+                }
+            }
+        #endif
+        if error is LocalRuntimeUnsupportedError {
+            return "invalid_request_error"
+        }
         if error is CancellationError {
             return "request_cancelled"
         }
@@ -183,6 +243,25 @@ extension HTTPHandler {
     }
 
     static func openResponsesErrorCode(for error: Error) -> String {
+        #if canImport(TrexLM)
+            if let trexError = error as? TrexError {
+                switch trexError {
+                case .InvalidArgument, .Unsupported, .InvalidModel:
+                    return "invalid_request_error"
+                case .NotFound:
+                    return "not_found"
+                case .QueueFull:
+                    return "insufficient_resources"
+                case .Cancelled:
+                    return "request_cancelled"
+                case .Backend, .Io, .Internal:
+                    return "api_error"
+                }
+            }
+        #endif
+        if error is LocalRuntimeUnsupportedError {
+            return "invalid_request_error"
+        }
         if error is CancellationError {
             return "request_cancelled"
         }
@@ -204,6 +283,25 @@ extension HTTPHandler {
     }
 
     static func ollamaErrorType(for error: Error) -> String {
+        #if canImport(TrexLM)
+            if let trexError = error as? TrexError {
+                switch trexError {
+                case .InvalidArgument, .Unsupported, .InvalidModel:
+                    return "invalid_request_error"
+                case .NotFound:
+                    return "not_found_error"
+                case .QueueFull:
+                    return "insufficient_resources"
+                case .Cancelled:
+                    return "request_cancelled"
+                case .Backend, .Io, .Internal:
+                    return "internal_error"
+                }
+            }
+        #endif
+        if error is LocalRuntimeUnsupportedError {
+            return "invalid_request_error"
+        }
         if error is CancellationError {
             return "request_cancelled"
         }

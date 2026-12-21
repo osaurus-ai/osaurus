@@ -89,6 +89,29 @@ actor DecisionService {
             modelID: installed.id,
             modelName: installed.name
         )
+        if LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .decision,
+            modelId: installed.id,
+            modelName: installed.name
+        ) == .trex,
+            let trexBackend = LocalRuntimeBackends.trexDecision
+        {
+            do {
+                let result = try await executeWithTrex(
+                    backend: trexBackend,
+                    request: request,
+                    questions: questions,
+                    directory: directory,
+                    name: installed.id,
+                    metadata: metadata
+                )
+                await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
+                return result
+            } catch {
+                await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
+                throw error
+            }
+        }
         do {
             try await MetalGate.shared.enterDecision()
         } catch {
@@ -264,6 +287,171 @@ actor DecisionService {
             throw error
         }
     }
+    private func executeWithTrex(
+        backend: any LocalDecisionBackend,
+        request: DecisionJSON,
+        questions: [(String, DecisionJSON)],
+        directory: URL,
+        name: String,
+        metadata: DecisionBundle
+    ) async throws -> Data {
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "osaurus-decision-" + UUID().uuidString
+        )
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let images = try materialize(request["images"], media: "image", directory: temporary)
+        let videos = try materialize(request["videos"], media: "video", directory: temporary)
+        let state = request["state"] ?? .null
+        let isPrefixBidirectional = metadata.configuration.attentionMode == .prefixBidirectional
+
+        #if canImport(TrexLM)
+            if let concrete = backend as? TrexDecisionBackend {
+                let batchQuestions: [TrexDecisionBackend.BatchQuestion] = questions.map { key, raw in
+                    let type = raw["type"]?.string ?? ""
+                    if type == "box" {
+                        let validFields = raw.entries?.allSatisfy { ["type", "instructions"].contains($0.0) } ?? false
+                        let instructions = validFields ? raw["instructions"]?.string : nil
+                        let errorMessage: String? = instructions == nil
+                            ? "This endpoint supports image Box with type and instructions; video at/track are not implemented"
+                            : nil
+                        return TrexDecisionBackend.BatchQuestion(
+                            key: key,
+                            type: "box",
+                            isBox: true,
+                            boxInstructions: instructions,
+                            rawQuestionJson: raw.json,
+                            preValidationError: errorMessage
+                        )
+                    }
+                    var validationError: String?
+                    do {
+                        try Self.validateQuestionFields(raw)
+                        _ = try D3Question(raw)
+                    } catch {
+                        validationError = error.localizedDescription
+                    }
+                    return TrexDecisionBackend.BatchQuestion(
+                        key: key,
+                        type: type,
+                        isBox: false,
+                        boxInstructions: nil,
+                        rawQuestionJson: raw.json,
+                        preValidationError: validationError
+                    )
+                }
+                return try await concrete.executeBatch(
+                    directory: directory,
+                    modelName: name,
+                    stateJson: state.json,
+                    questions: batchQuestions,
+                    imageURLs: images,
+                    videoURLs: videos,
+                    isPrefixBidirectional: isPrefixBidirectional
+                )
+            }
+        #endif
+
+        // Engine-neutral fallback for generic `LocalDecisionBackend` implementations.
+        let stateValue = try JSONDecoder().decode(JSONValue.self, from: Data(state.json.utf8))
+        var answers: [String: JSONValue] = [:]
+        var total = 0
+        var completed = 0
+        for (key, raw) in questions {
+            try Task.checkCancellation()
+            if raw["type"]?.string == "box" {
+                do {
+                    guard let instructions = raw["instructions"]?.string,
+                        let fields = raw.entries,
+                        fields.allSatisfy({ ["type", "instructions"].contains($0.0) })
+                    else {
+                        throw DecisionRuntimeError.invalid(
+                            "This endpoint supports image Box with type and instructions; video at/track are not implemented"
+                        )
+                    }
+                    let result = try await backend.decideBox(
+                        LocalDecisionBoxRequest(
+                            directory: directory,
+                            state: stateValue,
+                            instructions: instructions,
+                            images: images,
+                            videos: videos
+                        )
+                    )
+                    total += result.inputTokens
+                    if completed > 0 && isPrefixBidirectional {
+                        total = max(0, total - result.stateTokens)
+                    }
+                    completed += 1
+                    answers[key] = .object([
+                        "type": .string("box"),
+                        "box": .object(result.box.mapValues(JSONValue.number)),
+                        "confidence": .number(result.confidence),
+                    ])
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    answers[key] = .object([
+                        "type": .string("box"),
+                        "error": .string("invalid_question"),
+                        "reason": .string(error.localizedDescription),
+                        "message": .string(error.localizedDescription),
+                    ])
+                }
+                continue
+            }
+            let questionValue: JSONValue
+            do {
+                try Self.validateQuestionFields(raw)
+                _ = try D3Question(raw)
+                questionValue = try JSONDecoder().decode(JSONValue.self, from: Data(raw.json.utf8))
+            } catch {
+                answers[key] = .object([
+                    "type": .string(raw["type"]?.string ?? ""),
+                    "error": .string("invalid_question"),
+                    "reason": .string(error.localizedDescription),
+                    "message": .string(error.localizedDescription),
+                ])
+                continue
+            }
+            do {
+                let result = try await backend.decide(
+                    LocalDecisionRequest(
+                        directory: directory,
+                        state: stateValue,
+                        question: questionValue,
+                        images: images,
+                        videos: videos
+                    )
+                )
+                total += result.inputTokens
+                if completed > 0 && isPrefixBidirectional {
+                    total = max(0, total - result.stateTokens)
+                }
+                completed += 1
+                answers[key] = result.answer
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                answers[key] = .object([
+                    "type": .string(raw["type"]?.string ?? ""),
+                    "error": .string("invalid_model_output"),
+                    "reason": .string(error.localizedDescription),
+                    "message": .string(error.localizedDescription),
+                ])
+            }
+        }
+        let response = JSONValue.object([
+            "model": .string(name),
+            "answers": .object(answers),
+            "usage": .object([
+                "input_tokens": .number(Double(total)),
+                "output_tokens": .number(0),
+            ]),
+        ])
+        return try JSONEncoder().encode(response)
+    }
+
     /// Match the server model-list UI; visibility does not forbid explicit requests.
     nonisolated static func exposureID(for modelID: String) -> String {
         modelID.split(separator: "/").last.map(String.init)?.lowercased() ?? modelID.lowercased()

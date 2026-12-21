@@ -54,6 +54,13 @@ enum ModelRuntimeEvent: Sendable {
     /// fully parsed call still arrives once as `.toolInvocation` when the
     /// envelope closes, so `.toolInvocation` remains the actionable tool event.
     case toolCallProgress(String)
+    /// Per-token log-probabilities emitted by engines that support them (TREX).
+    /// Carried intact through the typed event stream rather than dropped.
+    case logprobs([LocalStreamTokenLogprob])
+    /// Optional rich completion metadata emitted immediately prior to
+    /// `.completionInfo` (cache tier/restore timing, choice-prior firing JSON,
+    /// request receipt, and cache read/write byte counts).
+    case completionMetadata(LocalCompletionMetadata)
     /// Logical response completion, with final generation stats. The local
     /// engine flushes every parsed tool call before this boundary. This does
     /// not grant ownership of the engine's cache/allocator cleanup: the adapter
@@ -143,4 +150,71 @@ struct MTPStatsSummary: Sendable, Equatable {
     /// ignores `mtp` entirely. The Live Activity readout reads the mapper's full
     /// `GenerateCompletionInfo.nativeMTPStats`, so it always has the real value.
     var avgCommittedPerVerify: Double = 0
+}
+
+/// One candidate alternative token entry in a streamed token's `topLogprobs`.
+public struct LocalTopTokenLogprob: Codable, Sendable, Equatable {
+    public var tokenId: Int?
+    public var token: String
+    public var bytes: Data
+    public var logprob: Float
+
+    public init(tokenId: Int? = nil, token: String, bytes: Data = Data(), logprob: Float) {
+        self.tokenId = tokenId
+        self.token = token
+        self.bytes = bytes
+        self.logprob = logprob
+    }
+}
+
+/// Per-token log-probability summary emitted during streaming generation.
+public struct LocalStreamTokenLogprob: Codable, Sendable, Equatable {
+    public var tokenId: Int?
+    public var token: String
+    public var bytes: Data
+    public var logprob: Float
+    public var topLogprobs: [LocalTopTokenLogprob]
+
+    public init(
+        tokenId: Int? = nil,
+        token: String,
+        bytes: Data = Data(),
+        logprob: Float,
+        topLogprobs: [LocalTopTokenLogprob] = []
+    ) {
+        self.tokenId = tokenId
+        self.token = token
+        self.bytes = bytes
+        self.logprob = logprob
+        self.topLogprobs = topLogprobs
+    }
+}
+
+/// Engine-neutral completion metadata preserved alongside `.completionInfo`.
+public struct LocalCompletionMetadata: Codable, Sendable, Equatable {
+    public var cacheTier: String?
+    public var cacheRestoreMs: Double?
+    public var cacheBytesRead: UInt64
+    public var cacheBytesWritten: UInt64
+    public var receiptJSON: String?
+    public var choicePriorsJSON: String?
+    public var reasoningBudgetApplied: Bool
+
+    public init(
+        cacheTier: String? = nil,
+        cacheRestoreMs: Double? = nil,
+        cacheBytesRead: UInt64 = 0,
+        cacheBytesWritten: UInt64 = 0,
+        receiptJSON: String? = nil,
+        choicePriorsJSON: String? = nil,
+        reasoningBudgetApplied: Bool = false
+    ) {
+        self.cacheTier = cacheTier
+        self.cacheRestoreMs = cacheRestoreMs
+        self.cacheBytesRead = cacheBytesRead
+        self.cacheBytesWritten = cacheBytesWritten
+        self.receiptJSON = receiptJSON
+        self.choicePriorsJSON = choicePriorsJSON
+        self.reasoningBudgetApplied = reasoningBudgetApplied
+    }
 }

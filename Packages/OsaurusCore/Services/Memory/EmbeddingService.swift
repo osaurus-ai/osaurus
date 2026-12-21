@@ -119,7 +119,8 @@ public actor EmbeddingService {
                     dimension: profile.dimension,
                     tokenizerLoader: SwiftTransformersTokenizerLoader(),
                     directory: profile.directory
-                )
+                ),
+                profile: profile
             )
         case .transformer:
             return MetalSafeEmbedder(
@@ -127,7 +128,8 @@ public actor EmbeddingService {
                     profile: profile,
                     tokenizerLoader: SwiftTransformersTokenizerLoader()
                 ),
-                maxTextsPerGateHold: VMLXTransformerEmbedder.textsPerGateHold
+                maxTextsPerGateHold: VMLXTransformerEmbedder.textsPerGateHold,
+                profile: profile
             )
         }
     }

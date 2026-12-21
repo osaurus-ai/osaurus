@@ -86,6 +86,10 @@ struct ResponsesGenerationCompletion: Sendable {
     var cachedInputTokenCount: Int? = nil
     /// Nil when the request carried no thinking budget.
     var reasoningBudget: ReasoningBudgetReport? = nil
+    /// Token log-probabilities emitted by engines that support them (TREX).
+    var logprobs: [LocalStreamTokenLogprob] = []
+    /// Optional completion metadata (cache tier/restore timing, choice priors, receipt).
+    var completionMetadata: LocalCompletionMetadata? = nil
 
     /// Previewed calls are never actionable until the whole response completes.
     /// In particular a length/cancellation boundary cannot execute partial work.
@@ -115,6 +119,8 @@ enum ResponsesGenerationStream {
             var inputTokens: Int?
             var cachedInputTokens: Int?
             var reasoningBudget: ReasoningBudgetReport?
+            var collectedLogprobs: [LocalStreamTokenLogprob] = []
+            var completionMetadata: LocalCompletionMetadata?
             var completed = false
             var hasCompletedToolPreview = false
             do {
@@ -145,6 +151,10 @@ enum ResponsesGenerationStream {
                             hasCompletedToolPreview = false
                         }
                         continuation.yield(.toolEnvelopeDelta(delta))
+                    case .logprobs(let items):
+                        collectedLogprobs.append(contentsOf: items)
+                    case .completionMetadata(let metadata):
+                        completionMetadata = metadata
                     case .toolInvocation(let name, let arguments):
                         // The native parser has no transport ID. Assign it once
                         // at the parsed-item boundary and reuse it at completion.
@@ -180,7 +190,9 @@ enum ResponsesGenerationStream {
                                     mtp: mtp,
                                     inputTokenCount: inputTokens,
                                     cachedInputTokenCount: cachedInputTokens,
-                                    reasoningBudget: reasoningBudget
+                                    reasoningBudget: reasoningBudget,
+                                    logprobs: collectedLogprobs,
+                                    completionMetadata: completionMetadata
                                 )
                             )
                         )

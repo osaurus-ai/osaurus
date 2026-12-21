@@ -8,6 +8,9 @@
 import Combine
 import Foundation
 @preconcurrency import MLXLMCommon
+#if canImport(TrexLM)
+import TrexLM
+#endif
 
 /// Lightweight reference to a local MLX model (name + repo id)
 private struct LocalModelRef {
@@ -143,9 +146,19 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
         if let engine = error as? ChatEngine.EngineError, case .invalidStructuredOutput(let reason) = engine.kind {
             return StructuredOutputError.unsupportedModel(model: model, reason: reason)
         }
-        if let failure = error as? GenerationFailure, failure.stage == .preparation {
+        if let failure = error as? MLXLMCommon.GenerationFailure, failure.stage == .preparation {
             return StructuredOutputError.unsupportedModel(model: model, reason: failure.cause)
         }
+        #if canImport(TrexLM)
+            if let trexError = error as? TrexError {
+                switch trexError {
+                case .InvalidArgument(let message, _, _), .Unsupported(let message, _, _):
+                    return StructuredOutputError.unsupportedModel(model: model, reason: message)
+                default:
+                    break
+                }
+            }
+        #endif
         return error
     }
 
@@ -415,21 +428,38 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
         )
 
         var issues = serverResult.issues.map { $0.message }
+        let trexInspection = trexBundleInspectionIfSelected(
+            modelId: modelId,
+            modelName: modelName,
+            modelDirectory: modelDirectory
+        )
         let mediaModalities: Set<ModelRuntimeRequestModality> = [.vision, .video, .audio]
         if !modalities.isDisjoint(with: mediaModalities) {
-            let mediaDescriptor = mediaCapabilityDescriptor(
-                modelId: modelId,
-                modelDirectory: modelDirectory
-            )
-            let media = mediaDescriptor.capabilities
-            if modalities.contains(.vision), !media.supportsImage {
-                issues.append(mediaDescriptor.descriptor(for: .image).reason)
-            }
-            if modalities.contains(.video), !media.supportsVideo {
-                issues.append(mediaDescriptor.descriptor(for: .video).reason)
-            }
-            if modalities.contains(.audio), !media.supportsAudio {
-                issues.append(mediaDescriptor.descriptor(for: .audio).reason)
+            if let trexInspection {
+                if modalities.contains(.vision), !trexInspection.modalities.vision {
+                    issues.append("Image input is not supported by this model bundle.")
+                }
+                if modalities.contains(.video), !trexInspection.modalities.video {
+                    issues.append("Video input is not supported by this model bundle.")
+                }
+                if modalities.contains(.audio), !trexInspection.modalities.audio {
+                    issues.append("Audio input is not supported by this model bundle.")
+                }
+            } else {
+                let mediaDescriptor = mediaCapabilityDescriptor(
+                    modelId: modelId,
+                    modelDirectory: modelDirectory
+                )
+                let media = mediaDescriptor.capabilities
+                if modalities.contains(.vision), !media.supportsImage {
+                    issues.append(mediaDescriptor.descriptor(for: .image).reason)
+                }
+                if modalities.contains(.video), !media.supportsVideo {
+                    issues.append(mediaDescriptor.descriptor(for: .video).reason)
+                }
+                if modalities.contains(.audio), !media.supportsAudio {
+                    issues.append(mediaDescriptor.descriptor(for: .audio).reason)
+                }
             }
         }
         if !tools.isEmpty,
@@ -507,16 +537,46 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
             return true
         }
 
-        if let directory = modelDirectory ?? localModelDirectory(modelId: modelId),
-            let format = resolvedToolCallFormat(in: directory)
-        {
-            return format != nil
+        if let directory = modelDirectory ?? localModelDirectory(modelId: modelId) {
+            if let inspection = trexBundleInspectionIfSelected(
+                modelId: modelId,
+                modelName: modelName,
+                modelDirectory: directory
+            ) {
+                return inspection.supportedEngines.contains(.trex)
+                    && !inspection.modalities.embedding
+                    && !inspection.modalities.decision
+            }
+            if let format = resolvedToolCallFormat(in: directory) {
+                return format != nil
+            }
         }
 
         // Unknown/local-unscanned bundles remain permissive; vmlx still owns
         // parsing for supported models. Explicitly known unsupported families
         // are blocked above so the API does not leak template/tool markers.
         return true
+    }
+
+    private nonisolated static func trexBundleInspectionIfSelected(
+        modelId: String,
+        modelName: String,
+        modelDirectory: URL?
+    ) -> LocalBundleInspection? {
+        guard LocalRuntimeBackends.isTrexTextAvailable,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .text,
+                modelId: modelId,
+                modelName: modelName
+            ) == .trex
+        else { return nil }
+        let dir =
+            modelDirectory
+            ?? ModelManager.findInstalledMLXModel(named: modelId)?.localDirectory
+            ?? localModelDirectory(modelId: modelId)
+        guard let dir else { return nil }
+        return try? inspector.inspect(directory: dir)
     }
 
     private nonisolated static func localModelDirectory(modelId: String) -> URL? {
@@ -527,6 +587,12 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
         if FileManager.default.fileExists(
             atPath: resolved.appendingPathComponent("config.json").path
         ) {
+            return resolved
+        }
+        if FileManager.default.fileExists(atPath: resolved.path),
+            LocalRuntimeBackends.isTrexLinked,
+            LocalRuntimeBackends.trexBundleInspector?.canLoad(directory: resolved) == true
+        {
             return resolved
         }
         // Fall back to externally-discovered bundles (HF cache, LM Studio).

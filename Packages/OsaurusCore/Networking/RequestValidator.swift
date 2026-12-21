@@ -58,7 +58,11 @@ public enum RequestValidator {
 
     /// Validate original schema bytes before JSONValue's Double representation
     /// can round numeric const/enum values. Ordinary request numbers are untouched.
-    static func rawResponseSchemaReason(_ data: Data, responses: Bool) -> String? {
+    static func rawResponseSchemaReason(
+        _ data: Data,
+        responses: Bool,
+        engine: LocalInferenceEngine? = nil
+    ) -> String? {
         // JSONDecoder accepts UTF-16/32 too. Normalize text encoding only,
         // preserving number spelling so those encodings cannot bypass preflight.
         let prefix = Array(data.prefix(4))
@@ -75,6 +79,18 @@ public enum RequestValidator {
         guard var text = String(data: data, encoding: encoding) else { return nil } // decoder rejects malformed encoding
         if text.first == "\u{feff}" { text.removeFirst() }
         let source = SchemaJSONSlices(bytes: Array(text.utf8))
+        let resolvedEngine: LocalInferenceEngine
+        if let engine {
+            resolvedEngine = engine
+        } else {
+            let modelRange = source.members(named: "model", in: source.bytes.startIndex ..< source.bytes.endIndex).first
+            let modelId = modelRange.flatMap { source.string(in: $0) } ?? ""
+            resolvedEngine = LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .text,
+                modelId: modelId,
+                modelName: modelId.isEmpty ? nil : modelId
+            )
+        }
         let formatPath = responses ? ["text", "format"] : ["response_format"]
         for format in source.values(at: formatPath) {
             let types = source.members(named: "type", in: format)
@@ -83,8 +99,10 @@ public enum RequestValidator {
             for payload in payloads {
                 for schema in source.members(named: "schema", in: payload) {
                     do {
-                        try JSONSchemaGrammar.validateSupportedSchema(
-                            String(decoding: source.bytes[schema], as: UTF8.self))
+                        try validateJSONSchema(
+                            String(decoding: source.bytes[schema], as: UTF8.self),
+                            engine: resolvedEngine
+                        )
                     } catch { return "Unsupported JSON schema: \(error.localizedDescription)" }
                 }
             }
@@ -92,7 +110,10 @@ public enum RequestValidator {
         return nil
     }
 
-    static func responseFormatReason(_ format: ResponseFormat?) -> String? {
+    static func responseFormatReason(
+        _ format: ResponseFormat?,
+        engine: LocalInferenceEngine = .vmlx
+    ) -> String? {
         guard let format else { return nil }
         guard format.type == "json_schema" else { return nil }
         guard let payload = format.json_schema else {
@@ -104,11 +125,23 @@ public enum RequestValidator {
                     || (48...57).contains($0.value) || $0 == "_" || $0 == "-"
             }) else { return "json_schema.name must contain 1–64 letters, digits, underscores or hyphens." }
         do {
-            try JSONSchemaGrammar.validateSupportedSchema(payload.encodedSchema())
+            try validateJSONSchema(payload.encodedSchema(), engine: engine)
             return nil
         } catch {
             return "Unsupported JSON schema: \(error.localizedDescription)"
         }
+    }
+
+    /// Validates a JSON Schema string using TREX's native grammar compiler when
+    /// TREX is linked and selected, falling back to vMLX's `JSONSchemaGrammar`.
+    static func validateJSONSchema(_ schemaJSON: String, engine: LocalInferenceEngine) throws {
+        #if canImport(TrexLM)
+            if engine == .trex {
+                try TrexBundleInspector.validateJsonSchema(schemaJSON)
+                return
+            }
+        #endif
+        try JSONSchemaGrammar.validateSupportedSchema(schemaJSON)
     }
 
 
@@ -124,7 +157,8 @@ public enum RequestValidator {
         n: Int?,
         responseFormatType: String?,
         logprobs: Bool? = nil,
-        topLogprobs: Int? = nil
+        topLogprobs: Int? = nil,
+        engine: LocalInferenceEngine = .vmlx
     ) -> String? {
         if let n, n > 1 {
             return "Parameter 'n' > 1 is not supported. Submit one request per completion."
@@ -137,6 +171,18 @@ public enum RequestValidator {
                 return
                     "response_format type '\(type)' is not supported. Use 'json_object' or a supported 'json_schema' format."
             }
+        }
+        if engine == .trex {
+            // TREX natively surfaces per-token logprobs & top_logprobs (0...20).
+            if let topLogprobs {
+                if topLogprobs < 0 || topLogprobs > 20 {
+                    return "Parameter 'top_logprobs' must be between 0 and 20."
+                }
+                if topLogprobs > 0, logprobs == false {
+                    return "Parameter 'top_logprobs' requires 'logprobs' to be true."
+                }
+            }
+            return nil
         }
         // Neither local MLX decode nor the remote provider proxy surfaces
         // token log-probabilities; reject explicitly instead of returning a

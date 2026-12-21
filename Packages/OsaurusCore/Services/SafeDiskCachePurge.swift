@@ -34,8 +34,15 @@ enum SafeDiskCachePurge {
             else { throw failure("Refusing to clear an ambiguous cache directory or model bundle.") }
             guard fm.fileExists(atPath: root.path) else { return (result, stagedForUnlink) }
             let index = root.appendingPathComponent("cache_index.db")
-            guard fm.fileExists(atPath: index.path) else {
-                throw failure("No cache index found. Unrecognized files were left untouched.")
+            let trexPrefix = root.appendingPathComponent("trex_prefix", isDirectory: true)
+            let hasIndex = fm.fileExists(atPath: index.path)
+            let hasTrexPrefix = fm.fileExists(atPath: trexPrefix.path)
+            if !hasIndex {
+                guard hasTrexPrefix else {
+                    throw failure("No cache index found. Unrecognized files were left untouched.")
+                }
+                let (trexResult, trexStaged) = stageClearTrexPrefixCache(in: root)
+                return (trexResult, trexStaged)
             }
             guard try index.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
             else { throw failure("Refusing a linked cache index.") }
@@ -166,10 +173,91 @@ enum SafeDiskCachePurge {
                 sqlite3_close(handle)
                 db = nil
             }
+            if hasTrexPrefix {
+                let (trexResult, trexStaged) = stageClearTrexPrefixCache(in: root)
+                result.reclaimedBytes += trexResult.reclaimedBytes
+                result.removedFiles += trexResult.removedFiles
+                stagedForUnlink.append(contentsOf: trexStaged)
+                if let trexErr = trexResult.error, result.error == nil {
+                    result.error = trexErr
+                }
+            }
         } catch {
             result.error = error.localizedDescription
         }
         return (result, stagedForUnlink)
+    }
+
+    /// Safely stages `<rootDirectory>/trex_prefix` for off-lock unlinking.
+    /// Rejects symlinks and model-bundle roots; measures regular files before
+    /// performing an atomic O(1) rename to `trex_prefix.<UUID>.evict.rm`.
+    static func stageClearTrexPrefixCache(
+        in rootDirectory: URL
+    ) -> (result: Result, stagedForUnlink: [URL]) {
+        var result = Result()
+        var staged: [URL] = []
+        let fm = FileManager.default
+        do {
+            let root = rootDirectory.standardizedFileURL
+            guard root.pathComponents.count > 2,
+                root.resolvingSymlinksInPath().path == root.path,
+                !fm.fileExists(atPath: root.appendingPathComponent("config.json").path),
+                !fm.fileExists(atPath: root.appendingPathComponent("jang_config.json").path)
+            else {
+                throw failure("Refusing to clear an ambiguous cache directory or model bundle.")
+            }
+            let trexDir = root.appendingPathComponent("trex_prefix", isDirectory: true)
+            guard fm.fileExists(atPath: trexDir.path) else {
+                return (result, staged)
+            }
+            let dirValues = try trexDir.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+            guard dirValues.isSymbolicLink != true, dirValues.isDirectory == true else {
+                throw failure("Refusing a linked or invalid TREX prefix cache directory.")
+            }
+            guard !fm.fileExists(atPath: trexDir.appendingPathComponent("config.json").path),
+                !fm.fileExists(atPath: trexDir.appendingPathComponent("jang_config.json").path)
+            else {
+                throw failure("Refusing to clear a TREX prefix directory that looks like a model bundle.")
+            }
+            if let enumerator = fm.enumerator(
+                at: trexDir,
+                includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey],
+                options: [.skipsPackageDescendants]
+            ) {
+                for case let url as URL in enumerator {
+                    let values = try url.resourceValues(
+                        forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey]
+                    )
+                    if values.isSymbolicLink == true {
+                        throw failure("A TREX cache entry is a symbolic link. Nothing was cleared.")
+                    }
+                    if values.isRegularFile == true {
+                        result.reclaimedBytes += values.fileSize ?? 0
+                        result.removedFiles += 1
+                    }
+                }
+            }
+            let rmURL = root.appendingPathComponent("trex_prefix.\(UUID().uuidString).evict.rm")
+            if rename(trexDir.path, rmURL.path) == 0 {
+                staged.append(rmURL)
+            } else {
+                try fm.removeItem(at: trexDir)
+            }
+        } catch {
+            result.error = error.localizedDescription
+        }
+        return (result, staged)
+    }
+
+    /// Clears both resident TREX prefix cache entries and on-disk
+    /// `<directory>/trex_prefix` files asynchronously.
+    static func clearTrexPrefixCache(directory: URL) async -> Result {
+        if let trex = LocalRuntimeBackends.trexText {
+            try? await trex.clearPrefixCache(modelName: nil, scope: .diskOnly)
+        }
+        let (result, staged) = stageClearTrexPrefixCache(in: directory)
+        unlinkStaged(staged)
+        return result
     }
 
     static func unlinkStaged(_ urls: [URL]) {

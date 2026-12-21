@@ -40,6 +40,7 @@ public final class PrivacyFilterEngine {
     public static let shared = PrivacyFilterEngine()
 
     private var kit: PrivacyFilterKit?
+    private var trexLoadedDirectory: URL?
     private var loadedBundleDirectory: URL?
 
     private init() {}
@@ -47,23 +48,74 @@ public final class PrivacyFilterEngine {
     /// True once `loadIfNeeded(bundle:)` has succeeded at least once
     /// for the current process. Used by the settings UI to disable
     /// the master toggle until the bundle is available.
-    public var isLoaded: Bool { kit != nil }
+    public var isLoaded: Bool { kit != nil || trexLoadedDirectory != nil }
 
     /// Bundle directory the kit was loaded from, useful for the
     /// settings "Model location" affordance.
     public var loadedBundleURL: URL? { loadedBundleDirectory }
+
+    private func activeTrexPrivacyBackend(for backend: PrivacyAIBackend) -> (any LocalPrivacyNERBackend)? {
+        let modelId: String
+        switch backend {
+        case .openai: modelId = "openai-privacy-filter"
+        case .rampart: modelId = RampartModelManager.repoId
+        case .aiguard: modelId = AIguardModelManager.repoId
+        }
+        guard LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .privacyNER,
+            modelId: modelId,
+            modelName: backend.rawValue
+        ) == .trex,
+            let trex = LocalRuntimeBackends.trexPrivacyNER
+        else { return nil }
+        return trex
+    }
 
     /// Load the vendored kit from a directory of bundle files. No-op
     /// when already loaded against the same directory. Re-loads when
     /// the directory changes (so a re-verify or re-download swaps in
     /// the new bundle without restarting the app).
     public func loadIfNeeded(bundle directory: URL) async throws {
+        if let trex = activeTrexPrivacyBackend(for: .openai) {
+            if let current = loadedBundleDirectory, current == directory, trexLoadedDirectory == directory {
+                return
+            }
+            do {
+                try await trex.loadIfNeeded(kind: .openAIPrivacyFilter, directory: directory)
+                self.trexLoadedDirectory = directory
+                self.loadedBundleDirectory = directory
+                self.kit = nil
+            } catch let error as ModelLoaderError {
+                switch error {
+                case .directoryNotFound(let url):
+                    throw PrivacyFilterEngineError.bundleMissing("directory not found: \(url.path)")
+                case .missingFile(let file):
+                    throw PrivacyFilterEngineError.bundleMissing(file)
+                case .manifestMismatch(let detail):
+                    throw PrivacyFilterEngineError.bundleMissing(detail)
+                }
+            } catch {
+                throw PrivacyFilterEngineError.bundleMissing(error.localizedDescription)
+            }
+            do {
+                try await runSelfTest()
+            } catch {
+                await trex.unload(kind: .openAIPrivacyFilter)
+                self.trexLoadedDirectory = nil
+                self.loadedBundleDirectory = nil
+                if let pfErr = error as? PrivacyFilterEngineError { throw pfErr }
+                throw PrivacyFilterEngineError.selfTestFailed(error.localizedDescription)
+            }
+            return
+        }
+
         if let current = loadedBundleDirectory, current == directory, kit != nil {
             return
         }
         do {
             let kit = try await PrivacyFilterKit(source: .directory(directory))
             self.kit = kit
+            self.trexLoadedDirectory = nil
             self.loadedBundleDirectory = directory
         } catch let error as ModelLoaderError {
             switch error {
@@ -105,8 +157,28 @@ public final class PrivacyFilterEngine {
     /// bugs (NaN outputs, all-zero logits, degenerate sequence length)
     /// before any user message is classified.
     private func runSelfTest() async throws {
-        guard let kit else { return }
         let probe = "My name is Alice Smith and my email is alice@example.com."
+        if let dir = trexLoadedDirectory, let trex = LocalRuntimeBackends.trexPrivacyNER {
+            do {
+                #if canImport(TrexLM)
+                    if let concrete = trex as? TrexPrivacyNERBackend {
+                        _ = try await concrete.extractOpenAIEntities(directory: dir, text: probe)
+                    } else {
+                        _ = try await trex.detectEntities(kind: .openAIPrivacyFilter, directory: dir, text: probe)
+                    }
+                #else
+                    _ = try await trex.detectEntities(kind: .openAIPrivacyFilter, directory: dir, text: probe)
+                #endif
+            } catch let error as PrivacyFilterEngineError {
+                throw error
+            } catch {
+                throw PrivacyFilterEngineError.selfTestFailed(
+                    "forward pass threw on probe input: \(error.localizedDescription)"
+                )
+            }
+            return
+        }
+        guard let kit else { return }
         let entities: [Entity]
         do {
             entities = try await kit.extractEntities(from: probe)
@@ -128,6 +200,10 @@ public final class PrivacyFilterEngine {
     public func unload() {
         kit = nil
         loadedBundleDirectory = nil
+        if trexLoadedDirectory != nil {
+            trexLoadedDirectory = nil
+            Task { await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .openAIPrivacyFilter) }
+        }
     }
 
     /// Detect PII spans in `text`. Pre-interns each unique original
@@ -187,7 +263,7 @@ public final class PrivacyFilterEngine {
         if useModel {
             switch backend {
             case .openai:
-                guard kit != nil else { throw PrivacyFilterEngineError.notLoaded }
+                guard kit != nil || trexLoadedDirectory != nil else { throw PrivacyFilterEngineError.notLoaded }
             case .rampart:
                 guard RampartModelManager.bundleExists() else {
                     throw PrivacyFilterEngineError.notLoaded
@@ -235,6 +311,42 @@ public final class PrivacyFilterEngine {
                 }
                 switch backend {
                 case .openai:
+                    if let trex = activeTrexPrivacyBackend(for: .openai) {
+                        let bundleDir = trexLoadedDirectory ?? loadedBundleDirectory ?? PrivacyFilterModelBundle.directoryURL()
+                        do {
+                            #if canImport(TrexLM)
+                                if let concrete = trex as? TrexPrivacyNERBackend {
+                                    let entities = try await concrete.extractOpenAIEntities(directory: bundleDir, text: pieceText)
+                                    modelRawCount += entities.count
+                                    for entity in entities {
+                                        guard let category = EntityCategory(entity.type) else { continue }
+                                        appendSpan(category, entity.range, original: entity.text)
+                                    }
+                                } else {
+                                    let spans = try await trex.detectEntities(kind: .openAIPrivacyFilter, directory: bundleDir, text: pieceText)
+                                    modelRawCount += spans.count
+                                    for span in spans {
+                                        guard let category = span.category,
+                                            let localRange = Self.characterRangeToStringRange(span.characterRange, in: pieceText)
+                                        else { continue }
+                                        appendSpan(category, localRange)
+                                    }
+                                }
+                            #else
+                                let spans = try await trex.detectEntities(kind: .openAIPrivacyFilter, directory: bundleDir, text: pieceText)
+                                modelRawCount += spans.count
+                                for span in spans {
+                                    guard let category = span.category,
+                                        let localRange = Self.characterRangeToStringRange(span.characterRange, in: pieceText)
+                                    else { continue }
+                                    appendSpan(category, localRange)
+                                }
+                            #endif
+                        } catch {
+                            throw PrivacyFilterEngineError.detectionFailed(error.localizedDescription)
+                        }
+                        break
+                    }
                     guard let kit else { throw PrivacyFilterEngineError.notLoaded }
                     let entities: [Entity]
                     do {
@@ -249,10 +361,40 @@ public final class PrivacyFilterEngine {
                         appendSpan(category, entity.range, original: entity.text)
                     }
                 case .rampart:
+                    if let trex = activeTrexPrivacyBackend(for: .rampart) {
+                        let spans = (try? await trex.detectEntities(
+                            kind: .rampart,
+                            directory: RampartModelManager.directoryURL(),
+                            text: pieceText
+                        )) ?? []
+                        modelRawCount += spans.count
+                        for span in spans {
+                            guard let category = span.category,
+                                let localRange = Self.characterRangeToStringRange(span.characterRange, in: pieceText)
+                            else { continue }
+                            appendSpan(category, localRange)
+                        }
+                        break
+                    }
                     let spans = await RampartModelManager.shared.modelSpans(in: pieceText)
                     modelRawCount += spans.count
                     for span in spans { appendSpan(span.category, span.range) }
                 case .aiguard:
+                    if let trex = activeTrexPrivacyBackend(for: .aiguard) {
+                        let spans = (try? await trex.detectEntities(
+                            kind: .aiguard,
+                            directory: AIguardModelManager.directoryURL(),
+                            text: pieceText
+                        )) ?? []
+                        modelRawCount += spans.count
+                        for span in spans {
+                            guard let category = span.category,
+                                let localRange = Self.characterRangeToStringRange(span.characterRange, in: pieceText)
+                            else { continue }
+                            appendSpan(category, localRange)
+                        }
+                        break
+                    }
                     let spans = await AIguardModelManager.shared.modelSpans(in: pieceText)
                     modelRawCount += spans.count
                     for span in spans { appendSpan(span.category, span.range) }
@@ -368,6 +510,19 @@ public final class PrivacyFilterEngine {
     /// Moves `range`, an index range into `piece` (a copy of `pieceRange`
     /// of `whole`), onto the same characters of `whole`. Nil when the
     /// result would not land on character boundaries.
+    private static func characterRangeToStringRange(
+        _ range: Range<Int>,
+        in text: String
+    ) -> Range<String.Index>? {
+        guard range.lowerBound >= 0,
+            range.lowerBound < range.upperBound,
+            let lo = text.index(text.startIndex, offsetBy: range.lowerBound, limitedBy: text.endIndex),
+            let hi = text.index(text.startIndex, offsetBy: range.upperBound, limitedBy: text.endIndex),
+            lo < hi
+        else { return nil }
+        return lo ..< hi
+    }
+
     private static func rebase(
         _ range: Range<String.Index>,
         from piece: String,
@@ -411,10 +566,64 @@ public final class PrivacyFilterEngine {
             config.resolvedAIBackend(isInstalled: PrivacyAIBackend.isBundleInstalled)
             ?? config.aiDetectionBackend
         if backend == .rampart {
+            if let trex = activeTrexPrivacyBackend(for: .rampart), RampartModelManager.bundleExists() {
+                let spans = (try? await trex.detectEntities(
+                    kind: .rampart,
+                    directory: RampartModelManager.directoryURL(),
+                    text: text
+                )) ?? []
+                return spans.compactMap { span in
+                    guard let category = span.category,
+                        let range = Self.characterRangeToStringRange(span.characterRange, in: text)
+                    else { return nil }
+                    return (category, range)
+                }
+            }
             return await RampartModelManager.shared.modelSpans(in: text)
         }
         if backend == .aiguard {
+            if let trex = activeTrexPrivacyBackend(for: .aiguard), AIguardModelManager.bundleExists() {
+                let spans = (try? await trex.detectEntities(
+                    kind: .aiguard,
+                    directory: AIguardModelManager.directoryURL(),
+                    text: text
+                )) ?? []
+                return spans.compactMap { span in
+                    guard let category = span.category,
+                        let range = Self.characterRangeToStringRange(span.characterRange, in: text)
+                    else { return nil }
+                    return (category, range)
+                }
+            }
             return await AIguardModelManager.shared.modelSpans(in: text)
+        }
+
+        if let trex = activeTrexPrivacyBackend(for: .openai) {
+            let bundleDir = trexLoadedDirectory ?? loadedBundleDirectory ?? PrivacyFilterModelBundle.directoryURL()
+            if trexLoadedDirectory == nil && PrivacyFilterModelBundle.exists(at: bundleDir) {
+                try? await loadIfNeeded(bundle: bundleDir)
+            }
+            guard trexLoadedDirectory != nil else { return [] }
+            #if canImport(TrexLM)
+                if let concrete = trex as? TrexPrivacyNERBackend {
+                    guard let entities = try? await concrete.extractOpenAIEntities(directory: bundleDir, text: text) else {
+                        return []
+                    }
+                    return entities.compactMap { entity in
+                        guard let category = EntityCategory(entity.type) else { return nil }
+                        return (category, entity.range)
+                    }
+                }
+            #endif
+            guard let spans = try? await trex.detectEntities(kind: .openAIPrivacyFilter, directory: bundleDir, text: text) else {
+                return []
+            }
+            return spans.compactMap { span in
+                guard let category = span.category,
+                    let range = Self.characterRangeToStringRange(span.characterRange, in: text)
+                else { return nil }
+                return (category, range)
+            }
         }
 
         if kit == nil {

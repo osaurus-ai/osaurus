@@ -1,6 +1,9 @@
 import CryptoKit
 import Foundation
 import MLXLMCommon
+#if canImport(TrexLM)
+import TrexLM
+#endif
 
 /// What was known about the failing request when the failure arrived.
 /// Identifiers and counts only: no prompt text, no paths (a volume is a
@@ -79,24 +82,16 @@ struct HandledGPUFailureReport: Sendable, Equatable {
     let promptTokens: Int?
     let generatedTokens: Int?
     let requestContext: HandledGPUFailureContext
+    let failureKind: String
 
     init?(
-        failure: GenerationFailure, modelName: String, promptTokens: Int, generatedTokens: Int,
+        failure: MLXLMCommon.GenerationFailure, modelName: String, promptTokens: Int, generatedTokens: Int,
         context: HandledGPUFailureContext = HandledGPUFailureContext()
     ) {
         guard failure.cause.contains("[METAL] Command buffer execution failed:"),
             failure.cause.contains("kIOGPUCommandBufferCallbackErrorImpactingInteractivity")
         else { return nil }
-        // Canonical catalog ids use publisher--repository. Paths and arbitrary
-        // local names remain correlatable without publishing their contents.
-        let catalogPattern = #"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,95}--[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\z"#
-        if modelName.range(of: catalogPattern, options: .regularExpression) != nil {
-            modelReference = modelName
-        } else {
-            let digest = SHA256.hash(data: Data(modelName.utf8))
-                .prefix(12).map { String(format: "%02x", $0) }.joined()
-            modelReference = "local-sha256:\(digest)"
-        }
+        self.modelReference = Self.sanitizedModelReference(modelName)
         stage = failure.stage.rawValue
         // The runtime's count wins when it has one; a preparation failure
         // may report -1 there, and the request's own count fills in.
@@ -109,11 +104,95 @@ struct HandledGPUFailureReport: Sendable, Equatable {
         }
         self.generatedTokens = generatedTokens >= 0 ? generatedTokens : nil
         requestContext = context
+        failureKind = "impacting_interactivity"
+    }
+
+    #if canImport(TrexLM)
+    /// Builds a privacy-safe handled GPU failure report from a TREX Metal
+    /// `TrexError.Backend` error without copying raw error strings or file paths.
+    init?(
+        trexBackendError: TrexError,
+        stage: String = "decoding",
+        modelName: String,
+        promptTokens: Int,
+        generatedTokens: Int,
+        context: HandledGPUFailureContext = HandledGPUFailureContext()
+    ) {
+        guard case .Backend(let message, _, _) = trexBackendError else { return nil }
+        self.modelReference = Self.sanitizedModelReference(modelName)
+        self.stage = stage
+        if promptTokens >= 0 {
+            self.promptTokens = promptTokens
+        } else if let known = context.promptTokens, known >= 0 {
+            self.promptTokens = known
+        } else {
+            self.promptTokens = nil
+        }
+        self.generatedTokens = generatedTokens >= 0 ? generatedTokens : nil
+        self.requestContext = context
+        self.failureKind =
+            message.contains("kIOGPUCommandBufferCallbackErrorImpactingInteractivity")
+            ? "impacting_interactivity"
+            : "trex_metal_backend_failure"
+    }
+
+    /// Records a TREX Metal `TrexError.Backend` failure through the existing
+    /// consent-gated telemetry breadcrumb / handled-GPU-failure surface.
+    @discardableResult
+    static func recordTrexBackendFailure(
+        _ error: TrexError,
+        stage: String = "decoding",
+        modelName: String,
+        promptTokens: Int,
+        generatedTokens: Int,
+        context: HandledGPUFailureContext = HandledGPUFailureContext()
+    ) -> HandledGPUFailureReport? {
+        guard let report = HandledGPUFailureReport(
+            trexBackendError: error,
+            stage: stage,
+            modelName: modelName,
+            promptTokens: promptTokens,
+            generatedTokens: generatedTokens,
+            context: context
+        ) else { return nil }
+        CrashReportingService.recordBreadcrumb(
+            category: "gpu.trex.failure",
+            message: "kind=\(report.failureKind) stage=\(report.stage) model=\(report.modelReference)"
+        )
+        if report.failureKind == "impacting_interactivity" {
+            let mlxStage: MLXLMCommon.GenerationFailure.Stage =
+                (stage == "preparation") ? .preparation : .decoding
+            let synthetic = MLXLMCommon.GenerationFailure(
+                stage: mlxStage,
+                cause: "[METAL] Command buffer execution failed: kIOGPUCommandBufferCallbackErrorImpactingInteractivity"
+            )
+            CrashReportingService.recordHandledGPUFailure(
+                synthetic,
+                modelName: modelName,
+                promptTokens: promptTokens,
+                generatedTokens: generatedTokens,
+                context: context
+            )
+        }
+        return report
+    }
+    #endif
+
+    private static func sanitizedModelReference(_ modelName: String) -> String {
+        // Canonical catalog ids use publisher--repository. Paths and arbitrary
+        // local names remain correlatable without publishing their contents.
+        let catalogPattern = #"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,95}--[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\z"#
+        if modelName.range(of: catalogPattern, options: .regularExpression) != nil {
+            return modelName
+        }
+        let digest = SHA256.hash(data: Data(modelName.utf8))
+            .prefix(12).map { String(format: "%02x", $0) }.joined()
+        return "local-sha256:\(digest)"
     }
 
     var context: [String: Any] {
         var context: [String: Any] = [
-            "kind": "impacting_interactivity", "stage": stage,
+            "kind": failureKind, "stage": stage,
             "model_reference": modelReference,
             "snapshot_stage": "app_terminal_info_handler",
         ]

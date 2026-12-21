@@ -22,10 +22,31 @@ usage() {
   exit 2
 }
 
+invalidate_osauruscore_swiftpm_cache() {
+  # `#if canImport(TrexLM)` flips without modifying Swift source mtimes.
+  # Drop OsaurusCore's incremental intermediates and any stale TrexLM module
+  # artifacts in Packages/OsaurusCore/.build/out so switching between linked
+  # and vMLX-only builds always recompiles OsaurusCore cleanly while keeping
+  # third-party dependency builds intact.
+  local build_out="$ROOT/Packages/OsaurusCore/.build/out"
+  if [ -d "$build_out" ]; then
+    rm -rf "$build_out"/Products/*/TrexLM.* \
+           "$build_out"/Products/*/TrexBindings.* \
+           "$build_out"/Products/*/OsaurusCore.o \
+           "$build_out"/Products/*/OsaurusCore.swiftmodule \
+           "$build_out"/Products/*/OsaurusCoreTests* \
+           "$build_out"/Intermediates.noindex/OsaurusCore.build \
+           "$build_out"/Intermediates.noindex/TrexLM.build \
+           "$build_out"/Intermediates.noindex/GeneratedModuleMaps/Trex* \
+           "$build_out"/Intermediates.noindex/SwiftExplicitPrecompiledModules/Trex*
+  fi
+}
+
 [ $# -ge 1 ] || usage
 case "$1" in
   --remove)
     rm -rf "$DEST"
+    invalidate_osauruscore_swiftpm_cache
     echo "removed $DEST (vMLX-only build)"
     exit 0
     ;;
@@ -59,5 +80,6 @@ printf 'source %s%s\nvendored %s\n' \
 rm -rf "$DEST"
 mkdir -p "$(dirname "$DEST")"
 mv "$WORK/TrexLM" "$DEST"
+invalidate_osauruscore_swiftpm_cache
 echo "vendored TrexLM from $SRC ($(head -1 "$DEST/VENDORED"))"
 du -sh "$DEST/TrexFFI.xcframework"

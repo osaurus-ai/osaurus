@@ -2442,36 +2442,53 @@ extension ModelManager {
             return resolved
         }
 
-        /// True if `dir` contains config.json + a recognised tokenizer + model weights.
+        /// True when TREX is linked, registered, and selected for `id`/`name`,
+        /// and `TrexBundleInspector` confirms the bundle at `url` (GGUF, EXL3,
+        /// NVFP4, MXFP4/8, JANG*, MLX, etc.) can be loaded.
+        func isTrexAdmittedBundle(_ url: URL, id: String, name: String) -> Bool {
+            guard LocalRuntimeBackends.isTrexTextAvailable,
+                let inspector = LocalRuntimeBackends.trexBundleInspector,
+                LocalRuntimeBackendStore.shared.resolvedEngine(
+                    for: .text,
+                    modelId: id,
+                    modelName: name
+                ) == .trex
+            else { return false }
+            return inspector.canLoad(directory: url)
+        }
+
+        /// True if `dir` contains config.json + a recognised tokenizer + model weights,
+        /// or is a TREX-admitted bundle when TREX is linked and selected.
         ///
         /// Keep this probe bounded. Some local model roots point through
         /// symlinks to large external-drive bundles; a full directory listing
         /// can block the `/models` API path even though Hugging Face-style
         /// bundles expose stable weight sentinels.
-        func isModelBundle(_ dir: URL) -> Bool {
-            guard exists(dir, "config.json") else { return false }
-            let hasTokenizerJSON = exists(dir, "tokenizer.json")
-            let hasBPE =
-                exists(dir, "merges.txt")
-                && (exists(dir, "vocab.json") || exists(dir, "vocab.txt"))
-            let hasSentencePiece =
-                exists(dir, "tokenizer.model") || exists(dir, "spiece.model")
-            guard hasTokenizerJSON || hasBPE || hasSentencePiece else { return false }
+        func isModelBundle(_ dir: URL, id: String, name: String) -> Bool {
+            if exists(dir, "config.json") {
+                let hasTokenizerJSON = exists(dir, "tokenizer.json")
+                let hasBPE =
+                    exists(dir, "merges.txt")
+                    && (exists(dir, "vocab.json") || exists(dir, "vocab.txt"))
+                let hasSentencePiece =
+                    exists(dir, "tokenizer.model") || exists(dir, "spiece.model")
+                if hasTokenizerJSON || hasBPE || hasSentencePiece {
+                    if exists(dir, "model.safetensors") || exists(dir, "model.safetensors.index.json") {
+                        return true
+                    }
 
-            if exists(dir, "model.safetensors") || exists(dir, "model.safetensors.index.json") {
-                return true
-            }
-
-            // Common sharded names used by HF exports. Do not list plausible
-            // model leaves here: external-drive bundles can block in opendir.
-            // A bounded sentinel probe stays responsive and still covers high
-            // shard counts seen in local JANG/JANGTQ bundles.
-            for total in 1 ... 4096 {
-                if exists(dir, "model-00001-of-\(String(format: "%05d", total)).safetensors") {
-                    return true
+                    // Common sharded names used by HF exports. Do not list plausible
+                    // model leaves here: external-drive bundles can block in opendir.
+                    // A bounded sentinel probe stays responsive and still covers high
+                    // shard counts seen in local JANG/JANGTQ bundles.
+                    for total in 1 ... 4096 {
+                        if exists(dir, "model-00001-of-\(String(format: "%05d", total)).safetensors") {
+                            return true
+                        }
+                    }
                 }
             }
-            return false
+            return isTrexAdmittedBundle(dir, id: id, name: name)
         }
 
         func isModelLikeLeaf(_ dir: URL) -> Bool {
@@ -2556,26 +2573,67 @@ extension ModelManager {
 
             let modelCountBeforeDirectPass = models.count
             for entryName in entryNames where !entryName.hasPrefix(".") {
+                let rawEntry = root.appendingPathComponent(entryName)
+                if entryName.lowercased().hasSuffix(".gguf") {
+                    let resolvedFile = rawEntry.resolvingSymlinksInPath()
+                    var isDir: ObjCBool = false
+                    if fm.fileExists(atPath: resolvedFile.path, isDirectory: &isDir), !isDir.boolValue {
+                        let nameComponents = prefix + [entryName]
+                        let id = nameComponents.joined(separator: "/")
+                        if isTrexAdmittedBundle(resolvedFile, id: id, name: entryName) {
+                            let inspection = try? LocalRuntimeBackends.trexBundleInspector?.inspect(
+                                directory: resolvedFile
+                            )
+                            let fileSize =
+                                (try? resolvedFile.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+                                .map(Int64.init)
+                                ?? inspection.map { Int64(clamping: $0.totalWeightBytes) }
+                            let model = MLXModel(
+                                id: id,
+                                name: ModelMetadataParser.friendlyName(from: id),
+                                description: L("Local model (detected)"),
+                                downloadURL: "https://huggingface.co/\(id)",
+                                downloadSizeBytes: fileSize,
+                                weightSizeBytes: fileSize,
+                                ssdResidentBytes: inspection.map { Int64(clamping: $0.ssdResidentBytes) },
+                                modelType: inspection?.modelType,
+                                bundleDirectory: inventoryRoot.appendingPathComponent(id, isDirectory: false)
+                            )
+                            models.append(model)
+                        }
+                    }
+                    continue
+                }
                 let entry = root.appendingPathComponent(entryName, isDirectory: true)
                 guard shouldDescendIntoLocalModelCandidate(entry) else { continue }
                 guard let resolved = resolvedDirectory(entry) else { continue }
                 let nameComponents = prefix + [entry.lastPathComponent]
-                if isModelBundle(resolved) {
-                    let id = nameComponents.joined(separator: "/")
+                let id = nameComponents.joined(separator: "/")
+                if isModelBundle(resolved, id: id, name: entry.lastPathComponent) {
+                    let trexInspection: LocalBundleInspection? =
+                        LocalRuntimeBackends.isTrexLinked
+                        ? (try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: resolved))
+                        : nil
+                    let weightBytes =
+                        MLXModel.localBundleWeightSizeBytes(at: resolved)
+                        ?? trexInspection.flatMap {
+                            $0.totalWeightBytes > 0 ? Int64(clamping: $0.totalWeightBytes) : nil
+                        }
                     let model = MLXModel(
                         id: id,
                         name: ModelMetadataParser.friendlyName(from: id),
                         description: L("Local model (detected)"),
                         downloadURL: "https://huggingface.co/\(id)",
                         downloadSizeBytes: MLXModel.localBundleDownloadSizeBytes(at: resolved)
-                            ?? MLXModel.localBundleWeightSizeBytes(at: resolved),
-                        weightSizeBytes: MLXModel.localBundleWeightSizeBytes(at: resolved),
-                        ssdResidentBytes: ModelSSDResidency.localSSDResidentBytes(at: resolved),
+                            ?? weightBytes,
+                        weightSizeBytes: weightBytes,
+                        ssdResidentBytes: ModelSSDResidency.localSSDResidentBytes(at: resolved)
+                            ?? trexInspection.map { Int64(clamping: $0.ssdResidentBytes) },
                         // The scan already runs off-main. Preserve the bundle's
                         // architecture tag here so hot UI paths can distinguish
                         // image-only from video-capable local VLMs without
                         // re-reading config.json during SwiftUI layout.
-                        modelType: VLMDetection.readModelType(at: resolved),
+                        modelType: VLMDetection.readModelType(at: resolved) ?? trexInspection?.modelType,
                         bundleDirectory: inventoryRoot.appendingPathComponent(id, isDirectory: true)
                     )
                     models.append(model)

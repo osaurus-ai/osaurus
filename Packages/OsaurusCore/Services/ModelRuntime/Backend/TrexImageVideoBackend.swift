@@ -1,0 +1,1145 @@
+//
+//  TrexImageVideoBackend.swift
+//  osaurus
+//
+//  TREX native image & video diffusion/upscaling backend implementing
+//  `LocalImageVideoBackend`.
+//
+//  Supports zero-GPU-load inspection and native execution across:
+//    - Image families: FLUX 1/2/3 Klein, Ideogram 4/4.6, Z-Image,
+//      Qwen-Image/2.1/Turbo, SeedVR2, Krea 2, SD3.5, HiDream, Chroma,
+//      Sana, FIBO.
+//    - Video families: Wan 2.0–2.2, MiniMax-H3/Turbo (with joint A/V),
+//      LTX-2, HunyuanVideo, CogVideoX.
+//
+//  Concurrency & cancellation:
+//    - Acquires `MetalGate.shared.enterImageGeneration()` across load +
+//      denoise + decode + save, and never releases the gate mid-GPU-eval.
+//    - Bridges `InterruptToken`, `cancel(jobID:)`, and stream termination
+//      into `TrexMediaCancel` while letting the producer task drain cleanly
+//      before calling `MetalGate.shared.exitImageGeneration()`.
+//    - Transcodes PNG outputs via `LocalMediaCodecs.transcodeImage` and
+//      muxes PNG video frames + optional WAV audio via
+//      `LocalMediaCodecs.muxFramesToMP4`.
+//
+
+#if canImport(TrexLM)
+
+import Foundation
+import TrexLM
+import os
+
+/// Rich metadata inspection combining `LocalMediaBundleInspection` with TREX's
+/// full image/video capability and memory peak fields (zero GPU weight load).
+struct TrexMediaInspection: Sendable, Equatable {
+    let bundle: LocalMediaBundleInspection
+    let family: String
+    let variant: String
+    let kind: String
+    let rawKind: String
+    let defaultWidth: Int
+    let defaultHeight: Int
+    let defaultSteps: Int
+    let defaultGuidance: Float
+    let defaultFrames: Int?
+    let defaultFps: Float?
+    let supportsLoRA: Bool
+    let supportsTurbo: Bool
+    let defaultTurbo: Bool
+    let supportsAudio: Bool
+    let audioSampleRate: Int?
+    let supportsI2V: Bool
+    let supportsRefImages: Bool
+    let totalWeightBytes: UInt64
+    let estimatedPeakBytes: UInt64
+    let quantizationLabel: String?
+}
+
+actor TrexImageVideoBackend: LocalImageVideoBackend {
+    static let shared = TrexImageVideoBackend()
+
+    nonisolated let engine: LocalInferenceEngine = .trex
+
+    private static let logger = Logger(subsystem: "ai.osaurus", category: "TrexImageVideoBackend")
+
+    private struct LoadedImage {
+        let id: String
+        let directory: URL
+        let loraSignature: String
+        let container: ImageModelContainer
+    }
+
+    private struct LoadedVideo {
+        let id: String
+        let directory: URL
+        let loraSignature: String
+        let container: VideoModelContainer
+    }
+
+    private struct ActiveJob: Sendable {
+        let cancel: @Sendable () -> Void
+    }
+
+    private struct JobRegistryState: Sendable {
+        var cancelledJobIDs: Set<String> = []
+        var activeJobs: [String: ActiveJob] = [:]
+    }
+
+    private let metalGate: MetalGate
+    private let modelsRootProvider: @Sendable () -> URL
+    private let jobRegistry = OSAllocatedUnfairLock<JobRegistryState>(initialState: JobRegistryState())
+    private var loadedImage: LoadedImage?
+    private var loadedVideo: LoadedVideo?
+    private var activeDrives = 0
+
+    init(
+        metalGate: MetalGate = .shared,
+        modelsRootProvider: @escaping @Sendable () -> URL = { ImageGenerationService.imageModelsRoot() }
+    ) {
+        self.metalGate = metalGate
+        self.modelsRootProvider = modelsRootProvider
+    }
+
+    // MARK: - Zero-GPU-load inspection (unit-tested)
+
+    /// Inspects an image or video bundle directory using headers and JSON metadata
+    /// alone (zero GPU weight allocation).
+    nonisolated static func inspectDirectory(_ directory: URL) throws -> TrexMediaInspection {
+        do {
+            let img = try TrexLM.inspectImageModelDirectory(directory.path)
+            return mapImageInspection(img, directory: directory)
+        } catch let imageError {
+            do {
+                let vid = try TrexLM.inspectVideoModelDirectory(directory.path)
+                return mapVideoInspection(vid, directory: directory)
+            } catch {
+                throw imageError
+            }
+        }
+    }
+
+    func inspect(directory: URL) async throws -> LocalMediaBundleInspection {
+        try Self.inspectDirectory(directory).bundle
+    }
+
+    func inspectDetailed(directory: URL) async throws -> TrexMediaInspection {
+        try Self.inspectDirectory(directory)
+    }
+
+    func serves(model: String) async -> Bool {
+        guard let dir = Self.resolveModelDirectory(for: model, in: modelsRootProvider()) else {
+            return false
+        }
+        return (try? Self.inspectDirectory(dir)) != nil
+    }
+
+    /// Scans `root` for every TREX-recognized image or video bundle without loading weights.
+    nonisolated static func scanBundles(in root: URL) -> [TrexMediaInspection] {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        var results: [TrexMediaInspection] = []
+        for entry in entries {
+            guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                continue
+            }
+            if let inspected = try? inspectDirectory(entry) {
+                results.append(inspected)
+            }
+        }
+        return results.sorted {
+            $0.bundle.info.id.localizedCaseInsensitiveCompare($1.bundle.info.id) == .orderedAscending
+        }
+    }
+
+    /// Zero-GPU-load estimated peak bytes for an installed media bundle name.
+    nonisolated static func estimatedPeakBytes(for model: String, in root: URL) throws -> Int64 {
+        guard let dir = resolveModelDirectory(for: model, in: root) else {
+            throw ImageGenerationError.modelNotFound(model)
+        }
+        let inspected = try inspectDirectory(dir)
+        return Int64(clamping: inspected.estimatedPeakBytes)
+    }
+
+    /// Current resident model summary for the loaded-models popover.
+    func loadedModelSummary() -> ImageGenerationService.LoadedModelSummary? {
+        let dir: URL
+        let name: String
+        if let loadedImage {
+            dir = loadedImage.directory
+            name = loadedImage.id
+        } else if let loadedVideo {
+            dir = loadedVideo.directory
+            name = loadedVideo.id
+        } else {
+            return nil
+        }
+        var bytes: Int64 = 0
+        if let enumerator = FileManager.default.enumerator(
+            at: dir,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for case let file as URL in enumerator {
+                bytes += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            }
+        }
+        return ImageGenerationService.LoadedModelSummary(name: name, bytes: bytes)
+    }
+
+    func unloadIfIdle() async -> String? {
+        guard activeDrives == 0 else { return nil }
+        let name = loadedImage?.id ?? loadedVideo?.id
+        guard name != nil else { return nil }
+        await unload()
+        return name
+    }
+
+    // MARK: - Request mapping helpers (unit-tested)
+
+    nonisolated static func mapImageGenerateRequest(
+        _ params: ImageGenerationParameters,
+        info: ImageModelInfo
+    ) -> TrexImageRequest {
+        TrexImageRequest(
+            prompt: params.prompt,
+            negativePrompt: params.negativePrompt,
+            width: (params.width ?? info.defaultWidth).map { UInt32(clamping: max(1, $0)) },
+            height: (params.height ?? info.defaultHeight).map { UInt32(clamping: max(1, $0)) },
+            steps: (params.steps ?? info.defaultSteps).map { UInt32(clamping: max(1, $0)) },
+            guidance: params.guidance ?? info.defaultGuidance,
+            seed: params.seed,
+            seeds: params.seeds,
+            n: UInt32(clamping: max(1, params.numImages)),
+            loras: mapLoras(params.adapters)
+        )
+    }
+
+    nonisolated static func mapImageEditRequest(
+        _ params: ImageEditParameters,
+        info: ImageModelInfo
+    ) -> TrexImageRequest {
+        TrexImageRequest(
+            prompt: params.prompt,
+            negativePrompt: params.negativePrompt,
+            width: params.width.map { UInt32(clamping: max(1, $0)) },
+            height: params.height.map { UInt32(clamping: max(1, $0)) },
+            steps: (params.steps ?? info.defaultSteps).map { UInt32(clamping: max(1, $0)) },
+            guidance: params.guidance ?? info.defaultGuidance,
+            seed: params.seed,
+            sourceImages: params.sourceImages,
+            maskPng: params.maskImage,
+            strength: params.strength,
+            loras: mapLoras(params.adapters)
+        )
+    }
+
+    nonisolated static func mapImageUpscaleRequest(_ params: ImageUpscaleParameters) -> TrexImageRequest {
+        TrexImageRequest(
+            prompt: "",
+            steps: params.steps.map { UInt32(clamping: max(1, $0)) },
+            seed: params.seed,
+            sourceImages: [params.sourceImage],
+            scale: UInt32(clamping: max(1, params.scale))
+        )
+    }
+
+    nonisolated static func mapVideoRequest(
+        _ request: MediaVideoGenerationRequest,
+        inspection: TrexMediaInspection
+    ) throws -> TrexVideoRequest {
+        let resolvedDims = resolveVideoDimensions(request, inspection: inspection)
+        let resolvedFps = request.fps.map(Float.init) ?? inspection.defaultFps ?? 16.0
+        let resolvedFrames = resolveVideoFrames(request, fps: resolvedFps, inspection: inspection)
+        let resolvedSteps = request.steps ?? inspection.defaultSteps
+        let resolvedGuidance = request.guidance ?? inspection.defaultGuidance
+
+        if request.audio == true && !inspection.supportsAudio {
+            throw MediaGenerationError.invalidRequest(
+                "\(inspection.family) bundle does not support joint audio generation."
+            )
+        }
+
+        var refAudioWav: Data?
+        if let audioRef = request.referenceAudioURLs.first, !audioRef.isEmpty {
+            let url = audioRef.hasPrefix("file://")
+                ? URL(string: audioRef)
+                : URL(fileURLWithPath: audioRef)
+            if let url, url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
+                refAudioWav = try Data(contentsOf: url)
+            }
+        }
+
+        return TrexVideoRequest(
+            prompt: request.prompt,
+            negativePrompt: request.negativePrompt,
+            width: UInt32(clamping: max(16, resolvedDims.width)),
+            height: UInt32(clamping: max(16, resolvedDims.height)),
+            numFrames: UInt32(clamping: max(1, resolvedFrames)),
+            fps: resolvedFps,
+            steps: UInt32(clamping: max(1, resolvedSteps)),
+            guidance: resolvedGuidance,
+            seed: request.seed,
+            turbo: request.turbo ?? (inspection.defaultTurbo ? true : nil),
+            firstImagePng: request.sourceImage,
+            lastImagePng: request.lastFrameImage,
+            refImagesPng: request.referenceImages.map(\.data),
+            refAudioWav: refAudioWav
+        )
+    }
+
+    nonisolated static func mapLoras(_ adapters: [ImageAdapterParameters]) -> [TrexLoraAdapter] {
+        adapters.map { adapter in
+            TrexLoraAdapter(
+                path: adapter.url.path,
+                scale: adapter.scale,
+                target: adapter.target.rawValue
+            )
+        }
+    }
+
+    // MARK: - LocalImageVideoBackend execution
+
+    nonisolated func generate(
+        _ params: ImageGenerationParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        runImageJob(
+            model: params.model,
+            expectedKind: "imageGen",
+            jobID: jobID,
+            interrupt: interrupt,
+            outputFormat: params.outputFormat,
+            adapters: params.adapters,
+            expectedCount: params.numImages,
+            strength: nil,
+            scale: nil
+        ) { inspection in
+            guard (1 ... 8).contains(params.numImages) else {
+                throw ImageGenerationError.invalidRequest("numImages must be between 1 and 8")
+            }
+            return Self.mapImageGenerateRequest(params, info: inspection.bundle.info)
+        }
+    }
+
+    nonisolated func edit(
+        _ params: ImageEditParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        runImageJob(
+            model: params.model,
+            expectedKind: "imageEdit",
+            jobID: jobID,
+            interrupt: interrupt,
+            outputFormat: params.outputFormat,
+            adapters: params.adapters,
+            expectedCount: 1,
+            strength: params.strength,
+            scale: nil
+        ) { inspection in
+            guard !params.sourceImages.isEmpty else {
+                throw ImageGenerationError.invalidRequest("edit requires at least one source image")
+            }
+            return Self.mapImageEditRequest(params, info: inspection.bundle.info)
+        }
+    }
+
+    nonisolated func upscale(
+        _ params: ImageUpscaleParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        runImageJob(
+            model: params.model,
+            expectedKind: "imageUpscale",
+            jobID: jobID,
+            interrupt: interrupt,
+            outputFormat: params.outputFormat,
+            adapters: [],
+            expectedCount: 1,
+            strength: nil,
+            scale: params.scale
+        ) { _ in
+            Self.mapImageUpscaleRequest(params)
+        }
+    }
+
+    func generateVideo(
+        _ request: MediaVideoGenerationRequest,
+        jobID: String?,
+        interrupt: InterruptToken?,
+        progress: @escaping @Sendable (MediaGenerationEvent) -> Void
+    ) async throws -> GeneratedMedia {
+        let root = modelsRootProvider()
+        guard let directory = Self.resolveModelDirectory(for: request.target.modelID, in: root) else {
+            throw ImageGenerationError.modelNotFound(request.target.modelID)
+        }
+        let inspection = try Self.inspectDirectory(directory)
+        guard inspection.kind == "videoGen" else {
+            throw ImageGenerationError.wrongModelKind(expected: "videoGen", actual: inspection.kind)
+        }
+        let trexRequest = try Self.mapVideoRequest(request, inspection: inspection)
+
+        let trexCancel = TrexMediaCancel()
+        let gateCancellation = ImageJobCancellation { try await self.metalGate.enterImageGeneration() }
+        let cancelAll: @Sendable () -> Void = {
+            gateCancellation.cancel()
+            trexCancel.cancel()
+        }
+        let observer = interrupt?.observeInterrupt(cancelAll)
+
+        // Producer task is never cancelled directly so `MetalGate` is NEVER
+        // released while Rust/Metal video generation is still in flight.
+        let producer = Task<GeneratedMedia, Error> {
+            let activity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                reason: "Osaurus TREX local video generation"
+            )
+            self.activeDrives += 1
+            defer {
+                ProcessInfo.processInfo.endActivity(activity)
+                self.activeDrives -= 1
+                if let observer { interrupt?.removeInterruptObserver(observer) }
+                if let jobID {
+                    self.clearJob(jobID)
+                }
+            }
+
+            try await gateCancellation.enter()
+            var gateHeld = true
+            func releaseGateIfNeeded() async {
+                if gateHeld {
+                    gateHeld = false
+                    await self.metalGate.exitImageGeneration()
+                }
+            }
+
+            do {
+                if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
+                    trexCancel.cancel()
+                    await releaseGateIfNeeded()
+                    throw CancellationError()
+                }
+                let container = try await self.ensureVideoLoaded(
+                    id: inspection.bundle.info.id,
+                    directory: directory,
+                    loras: trexRequest.loras
+                )
+                if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
+                    trexCancel.cancel()
+                    await releaseGateIfNeeded()
+                    throw CancellationError()
+                }
+
+                let output = try await container.generate(
+                    trexRequest,
+                    cancel: trexCancel,
+                    onProgress: { stepProgress in
+                        guard !trexCancel.isCancelled() else { return }
+                        let fraction: Double? = stepProgress.totalSteps > 0
+                            ? Double(stepProgress.step) / Double(stepProgress.totalSteps)
+                            : nil
+                        progress(.running(progress: fraction, etaSeconds: stepProgress.etaSeconds))
+                    }
+                )
+
+                // Release MetalGate as soon as GPU diffusion/VAE decode drains;
+                // MP4 VideoToolbox muxing runs cleanly outside the Metal lane.
+                await releaseGateIfNeeded()
+
+                if trexCancel.isCancelled() || gateCancellation.isRequested || interrupt?.isInterrupted == true {
+                    throw CancellationError()
+                }
+
+                let outputDir = OsaurusPaths.generatedVideos()
+                OsaurusPaths.ensureExistsSilent(outputDir)
+                let outputURL = outputDir.appendingPathComponent("trex-\(UUID().uuidString).mp4")
+                try await LocalMediaCodecs.muxFramesToMP4(
+                    framesPNG: output.framesPng,
+                    fps: Double(output.fps),
+                    audioWAV: output.audioWav,
+                    outputURL: outputURL
+                )
+
+                let effective = VideoEffectiveParameters(
+                    width: Int(output.width),
+                    height: Int(output.height),
+                    frameCount: output.framesPng.count,
+                    fps: Int(output.fps.rounded()),
+                    steps: Int(output.steps),
+                    guidance: trexRequest.guidance ?? inspection.defaultGuidance,
+                    seed: output.seed,
+                    sampler: trexRequest.solver,
+                    scheduler: nil,
+                    shift: trexRequest.flowShift.map(Float.init)
+                )
+                let media = GeneratedMedia(
+                    url: outputURL,
+                    mimeType: "video/mp4",
+                    modelID: request.target.modelID,
+                    kind: request.sourceImage == nil ? .textToVideo : .imageToVideo,
+                    settledCostUSD: 0,
+                    effectiveVideo: effective
+                )
+                progress(.completed(media))
+                return media
+            } catch TrexError.Cancelled {
+                await releaseGateIfNeeded()
+                throw CancellationError()
+            } catch {
+                await releaseGateIfNeeded()
+                throw error
+            }
+        }
+
+        if let jobID {
+            let preCancelled = registerJob(jobID, cancel: cancelAll)
+            if preCancelled { cancelAll() }
+        }
+
+        return try await withTaskCancellationHandler {
+            try await producer.value
+        } onCancel: {
+            cancelAll()
+        }
+    }
+
+    func cancel(jobID: String) async {
+        let cancelClosure: (@Sendable () -> Void)? = jobRegistry.withLock { state in
+            state.cancelledJobIDs.insert(jobID)
+            return state.activeJobs[jobID]?.cancel
+        }
+        cancelClosure?()
+    }
+
+    private nonisolated func registerJob(_ jobID: String, cancel: @escaping @Sendable () -> Void) -> Bool {
+        jobRegistry.withLock { state in
+            state.activeJobs[jobID] = ActiveJob(cancel: cancel)
+            return state.cancelledJobIDs.contains(jobID)
+        }
+    }
+
+    private nonisolated func tryRegisterUniqueJob(
+        _ jobID: String,
+        cancel: @escaping @Sendable () -> Void
+    ) -> (registered: Bool, preCancelled: Bool) {
+        jobRegistry.withLock { state in
+            guard state.activeJobs[jobID] == nil else {
+                return (false, false)
+            }
+            state.activeJobs[jobID] = ActiveJob(cancel: cancel)
+            return (true, state.cancelledJobIDs.contains(jobID))
+        }
+    }
+
+    private nonisolated func clearJob(_ jobID: String) {
+        jobRegistry.withLock { state in
+            state.activeJobs.removeValue(forKey: jobID)
+            state.cancelledJobIDs.remove(jobID)
+        }
+    }
+
+    private func incrementActiveDrives() {
+        activeDrives += 1
+    }
+
+    private func decrementActiveDrives() {
+        activeDrives = max(0, activeDrives - 1)
+    }
+
+    func unload() async {
+        guard loadedImage != nil || loadedVideo != nil else { return }
+        await metalGate.enterModelTeardown(model: "trex-image-unload")
+        if let image = loadedImage {
+            loadedImage = nil
+            await image.container.unload()
+        }
+        if let video = loadedVideo {
+            loadedVideo = nil
+            await video.container.unload()
+        }
+        await metalGate.exitModelTeardown(model: "trex-image-unload")
+        NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
+    }
+
+    // MARK: - Core image job driver
+
+    private nonisolated func runImageJob(
+        model requestedModel: String,
+        expectedKind: String,
+        jobID: String?,
+        interrupt: InterruptToken?,
+        outputFormat: ImageOutputFormat,
+        adapters: [ImageAdapterParameters],
+        expectedCount: Int,
+        strength: Float?,
+        scale: Int?,
+        buildRequest: @escaping @Sendable (TrexMediaInspection) throws -> TrexImageRequest
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let trexCancel = TrexMediaCancel()
+            let gateCancellation = ImageJobCancellation { try await self.metalGate.enterImageGeneration() }
+            let cancelAll: @Sendable () -> Void = {
+                gateCancellation.cancel()
+                trexCancel.cancel()
+            }
+            if let jobID {
+                let reg = self.tryRegisterUniqueJob(jobID, cancel: cancelAll)
+                guard reg.registered else {
+                    continuation.yield(.failed(message: "An image job with this ID is already running.", hfAuth: false))
+                    continuation.finish()
+                    return
+                }
+                if reg.preCancelled { cancelAll() }
+            }
+            let observer = interrupt?.observeInterrupt(cancelAll)
+
+            Task {
+                let activity = ProcessInfo.processInfo.beginActivity(
+                    options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                    reason: "Osaurus TREX local image generation"
+                )
+                await self.incrementActiveDrives()
+                defer {
+                    ProcessInfo.processInfo.endActivity(activity)
+                    Task { await self.decrementActiveDrives() }
+                    if let observer { interrupt?.removeInterruptObserver(observer) }
+                    if let jobID {
+                        self.clearJob(jobID)
+                    }
+                }
+
+                do {
+                    try await gateCancellation.enter()
+                } catch {
+                    continuation.yield(.cancelled)
+                    continuation.finish()
+                    return
+                }
+
+                var gateHeld = true
+                func releaseGateIfNeeded() async {
+                    if gateHeld {
+                        gateHeld = false
+                        await self.metalGate.exitImageGeneration()
+                    }
+                }
+
+                do {
+                    if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
+                        trexCancel.cancel()
+                        await releaseGateIfNeeded()
+                        continuation.yield(.cancelled)
+                        continuation.finish()
+                        return
+                    }
+
+                    let root = self.modelsRootProvider()
+                    guard let directory = Self.resolveModelDirectory(for: requestedModel, in: root) else {
+                        throw ImageGenerationError.modelNotFound(requestedModel)
+                    }
+                    let inspection = try Self.inspectDirectory(directory)
+                    guard ImageModelRequestPolicy.supports(expectedKind, capabilities: inspection.bundle.info.capabilities) else {
+                        throw ImageGenerationError.wrongModelKind(expected: expectedKind, actual: inspection.kind)
+                    }
+
+                    let advisory = ImageModelRequestPolicy(canonical: inspection.bundle.info.canonicalName).estimatesAreAdvisory
+                    if inspection.estimatedPeakBytes > 0 {
+                        try ImageGenerationService.admitMemory(
+                            peakBytes: Int64(clamping: inspection.estimatedPeakBytes),
+                            advisory: advisory
+                        )
+                    }
+
+                    let request = try buildRequest(inspection)
+                    continuation.yield(.loadingModel(model: requestedModel))
+
+                    let container = try await self.ensureImageLoaded(
+                        id: inspection.bundle.info.id,
+                        directory: directory,
+                        loras: Self.mapLoras(adapters)
+                    )
+                    if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
+                        trexCancel.cancel()
+                        await releaseGateIfNeeded()
+                        continuation.yield(.cancelled)
+                        continuation.finish()
+                        return
+                    }
+
+                    let outputs = try await container.generate(
+                        request,
+                        cancel: trexCancel,
+                        onProgress: { stepProgress in
+                            guard !trexCancel.isCancelled() else { return }
+                            continuation.yield(
+                                .step(
+                                    step: Int(stepProgress.step),
+                                    total: Int(stepProgress.totalSteps),
+                                    etaSeconds: stepProgress.etaSeconds
+                                )
+                            )
+                            if let previewPng = stepProgress.previewPng, !previewPng.isEmpty {
+                                continuation.yield(.preview(pngData: previewPng, step: Int(stepProgress.step)))
+                            }
+                        }
+                    )
+
+                    await releaseGateIfNeeded()
+
+                    if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
+                        continuation.yield(.cancelled)
+                        continuation.finish()
+                        return
+                    }
+
+                    let outputDir = OsaurusPaths.generatedImages()
+                    OsaurusPaths.ensureExistsSilent(outputDir)
+
+                    var generated: [GeneratedImage] = []
+                    generated.reserveCapacity(outputs.count)
+                    for (index, item) in outputs.enumerated() {
+                        let encoded = try LocalMediaCodecs.transcodeImage(
+                            pngData: item.pngBytes,
+                            format: outputFormat
+                        )
+                        let fileURL = outputDir.appendingPathComponent(
+                            "trex-\(UUID().uuidString).\(outputFormat.rawValue)"
+                        )
+                        try encoded.write(to: fileURL, options: .atomic)
+
+                        let effective = ImageEffectiveParameters(
+                            width: Int(item.width),
+                            height: Int(item.height),
+                            steps: Int(item.steps),
+                            guidance: item.guidance,
+                            seed: item.seed,
+                            sampler: item.sampler.isEmpty ? nil : item.sampler,
+                            scheduler: item.scheduler.isEmpty ? nil : item.scheduler,
+                            strength: strength,
+                            scale: scale
+                        )
+                        let image = GeneratedImage(
+                            url: fileURL,
+                            seed: item.seed,
+                            effectiveParameters: effective
+                        )
+                        generated.append(image)
+                        if expectedCount > 1 {
+                            continuation.yield(.imageCompleted(image: image, index: index))
+                        }
+                    }
+
+                    continuation.yield(.completed(images: generated))
+                    continuation.finish()
+                } catch is CancellationError {
+                    await releaseGateIfNeeded()
+                    continuation.yield(.cancelled)
+                    continuation.finish()
+                } catch TrexError.Cancelled {
+                    await releaseGateIfNeeded()
+                    continuation.yield(.cancelled)
+                    continuation.finish()
+                } catch {
+                    await releaseGateIfNeeded()
+                    let text = error.localizedDescription
+                    continuation.yield(.failed(message: text, hfAuth: text.contains("401") || text.contains("403")))
+                    continuation.finish()
+                }
+            }
+
+            continuation.onTermination = { reason in
+                if case .cancelled = reason { cancelAll() }
+            }
+        }
+    }
+
+    // MARK: - Residency helpers
+
+    private nonisolated func isJobCancelled(
+        jobID: String?,
+        gateCancellation: ImageJobCancellation,
+        interrupt: InterruptToken?,
+        trexCancel: TrexMediaCancel
+    ) -> Bool {
+        if trexCancel.isCancelled() || gateCancellation.isRequested || interrupt?.isInterrupted == true {
+            return true
+        }
+        if let jobID {
+            return jobRegistry.withLock { $0.cancelledJobIDs.contains(jobID) }
+        }
+        return false
+    }
+
+    private func ensureImageLoaded(
+        id: String,
+        directory: URL,
+        loras: [TrexLoraAdapter]
+    ) async throws -> ImageModelContainer {
+        let normalized = directory.standardizedFileURL
+        let sig = Self.loraSignature(loras)
+        if let existing = loadedImage,
+            existing.directory == normalized,
+            existing.loraSignature == sig
+        {
+            return existing.container
+        }
+        if let priorImage = loadedImage {
+            loadedImage = nil
+            await priorImage.container.unload()
+        }
+        if let priorVideo = loadedVideo {
+            loadedVideo = nil
+            await priorVideo.container.unload()
+        }
+        let container = try await ImageModelContainer.load(from: normalized, loras: loras)
+        loadedImage = LoadedImage(id: id, directory: normalized, loraSignature: sig, container: container)
+        NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
+        Self.logger.info("Loaded TREX image bundle \(id, privacy: .public)")
+        return container
+    }
+
+    private func ensureVideoLoaded(
+        id: String,
+        directory: URL,
+        loras: [TrexLoraAdapter]
+    ) async throws -> VideoModelContainer {
+        let normalized = directory.standardizedFileURL
+        let sig = Self.loraSignature(loras)
+        if let existing = loadedVideo,
+            existing.directory == normalized,
+            existing.loraSignature == sig
+        {
+            return existing.container
+        }
+        if let priorImage = loadedImage {
+            loadedImage = nil
+            await priorImage.container.unload()
+        }
+        if let priorVideo = loadedVideo {
+            loadedVideo = nil
+            await priorVideo.container.unload()
+        }
+        let container = try await VideoModelContainer.load(from: normalized, loras: loras)
+        loadedVideo = LoadedVideo(id: id, directory: normalized, loraSignature: sig, container: container)
+        NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
+        Self.logger.info("Loaded TREX video bundle \(id, privacy: .public)")
+        return container
+    }
+
+    private nonisolated static func loraSignature(_ loras: [TrexLoraAdapter]) -> String {
+        loras.map { "\($0.path)@\($0.scale):\($0.target ?? "")" }.joined(separator: "|")
+    }
+
+    // MARK: - Bundle resolution & inspection mapping
+
+    nonisolated static func resolveModelDirectory(for requestedModel: String, in root: URL) -> URL? {
+        let fm = FileManager.default
+        let trimmed = requestedModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // 1. Direct path if caller passed a bundle directory path.
+        if trimmed.hasPrefix("/") {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: trimmed, isDirectory: &isDir), isDir.boolValue {
+                return URL(fileURLWithPath: trimmed, isDirectory: true)
+            }
+        }
+
+        // 2. Direct child of root.
+        let direct = root.appendingPathComponent(trimmed, isDirectory: true)
+        var isDir: ObjCBool = false
+        if fm.fileExists(atPath: direct.path, isDirectory: &isDir), isDir.boolValue {
+            return direct
+        }
+
+        // 3. Scan children for case-insensitive directory name, repo suffix, or canonical match.
+        guard let entries = try? fm.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+        let dirs = entries.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        let lowered = trimmed.lowercased()
+        let repoSuffix = trimmed.split(separator: "/").last.map(String.init)?.lowercased() ?? lowered
+
+        if let match = dirs.first(where: { $0.lastPathComponent.lowercased() == lowered }) {
+            return match
+        }
+        if let match = dirs.first(where: { $0.lastPathComponent.lowercased() == repoSuffix }) {
+            return match
+        }
+        for dir in dirs {
+            if let inspected = try? inspectDirectory(dir) {
+                let canonical = inspected.bundle.info.canonicalName?.lowercased()
+                if canonical == lowered || inspected.family.lowercased() == lowered || inspected.variant.lowercased() == lowered {
+                    return dir
+                }
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func mapImageInspection(
+        _ raw: TrexImageBundleInspection,
+        directory: URL
+    ) -> TrexMediaInspection {
+        let osaurusKind = normalizeKind(raw.kind)
+        let canonical = canonicalImageName(family: raw.family, variant: raw.variant)
+        let quantBits = parseQuantizationBits(raw.quantizationLabel)
+        let supportsTurbo = raw.variant.lowercased().contains("turbo") || raw.family.lowercased().contains("turbo")
+
+        let limits = ImageRequestLimits(
+            minimumSteps: 1,
+            maximumSteps: nil,
+            fixedSteps: nil,
+            dimensionMultiple: max(1, Int(raw.limits.dimensionMultiple)),
+            minimumDimension: max(16, Int(raw.limits.minDimension)),
+            maximumDimension: nil,
+            maximumPixels: nil,
+            maximumImages: 8,
+            maximumParallelImages: 1,
+            maximumSourceImages: Int(raw.limits.maxSourceImages),
+            formats: ["png", "jpeg", "webp"],
+            samplers: raw.limits.sampler.isEmpty ? [] : [raw.limits.sampler],
+            schedulers: raw.limits.scheduler.isEmpty ? [] : [raw.limits.scheduler],
+            defaultSampler: raw.limits.sampler.isEmpty ? nil : raw.limits.sampler,
+            defaultScheduler: raw.limits.scheduler.isEmpty ? nil : raw.limits.scheduler,
+            supportsShift: false,
+            supportsNegativePrompt: raw.supportsNegativePrompt,
+            supportsEditNegativePrompt: raw.supportsNegativePrompt && (raw.supportsEdit || raw.limits.edit),
+            supportsStrength: raw.supportsStrength,
+            supportsMask: raw.supportsMask,
+            negativePromptRequiresGuidanceAbove: 1
+        )
+
+        let capabilities = ImageModelCapabilities(
+            textToImage: raw.limits.textToImage,
+            imageEdit: raw.supportsEdit || raw.limits.edit,
+            upscale: raw.limits.upscale,
+            negativePrompt: raw.supportsNegativePrompt,
+            editNegativePrompt: raw.supportsNegativePrompt && (raw.supportsEdit || raw.limits.edit),
+            editStrength: raw.supportsStrength,
+            dimensionMultiple: max(1, Int(raw.limits.dimensionMultiple)),
+            mask: raw.supportsMask,
+            multipleSourceImages: raw.limits.maxSourceImages > 1,
+            lora: raw.supportsLora
+        )
+
+        let info = ImageModelInfo(
+            id: directory.lastPathComponent,
+            canonicalName: canonical,
+            displayName: directory.lastPathComponent,
+            kind: osaurusKind,
+            ready: true,
+            quantizationBits: quantBits,
+            defaultSteps: Int(raw.defaultSteps),
+            defaultGuidance: raw.defaultGuidance,
+            capabilities: capabilities,
+            blockedReasons: [],
+            totalBytes: raw.totalWeightBytes,
+            requestLimits: limits,
+            defaultWidth: Int(raw.defaultWidth),
+            defaultHeight: Int(raw.defaultHeight)
+        )
+
+        let bundle = LocalMediaBundleInspection(
+            info: info,
+            engineFamily: raw.family,
+            supportsTextToImage: raw.limits.textToImage,
+            supportsImageEdit: raw.supportsEdit || raw.limits.edit,
+            supportsUpscale: raw.limits.upscale,
+            supportsTextToVideo: false,
+            supportsImageToVideo: false,
+            estimatedWeightBytes: raw.totalWeightBytes
+        )
+
+        return TrexMediaInspection(
+            bundle: bundle,
+            family: raw.family,
+            variant: raw.variant,
+            kind: osaurusKind,
+            rawKind: raw.kind,
+            defaultWidth: Int(raw.defaultWidth),
+            defaultHeight: Int(raw.defaultHeight),
+            defaultSteps: Int(raw.defaultSteps),
+            defaultGuidance: raw.defaultGuidance,
+            defaultFrames: nil,
+            defaultFps: nil,
+            supportsLoRA: raw.supportsLora,
+            supportsTurbo: supportsTurbo,
+            defaultTurbo: supportsTurbo,
+            supportsAudio: false,
+            audioSampleRate: nil,
+            supportsI2V: false,
+            supportsRefImages: raw.limits.maxSourceImages > 0,
+            totalWeightBytes: raw.totalWeightBytes,
+            estimatedPeakBytes: raw.estimatedPeakBytes,
+            quantizationLabel: raw.quantizationLabel
+        )
+    }
+
+    private nonisolated static func mapVideoInspection(
+        _ raw: TrexVideoBundleInspection,
+        directory: URL
+    ) -> TrexMediaInspection {
+        let osaurusKind = normalizeKind(raw.kind)
+        let canonical = canonicalVideoName(family: raw.family, pipeline: raw.pipeline)
+        let quantBits = parseQuantizationBits(raw.quantizationLabel)
+
+        let capabilities = ImageModelCapabilities(
+            textToImage: false,
+            imageEdit: false,
+            upscale: false,
+            negativePrompt: true,
+            editNegativePrompt: false,
+            editStrength: false,
+            dimensionMultiple: 16,
+            mask: false,
+            multipleSourceImages: raw.supportsRefImages && raw.maxRefImages > 1,
+            lora: raw.supportsLora
+        )
+
+        let info = ImageModelInfo(
+            id: directory.lastPathComponent,
+            canonicalName: canonical,
+            displayName: directory.lastPathComponent,
+            kind: osaurusKind,
+            ready: true,
+            quantizationBits: quantBits,
+            defaultSteps: Int(raw.defaultSteps),
+            defaultGuidance: raw.defaultGuidance,
+            capabilities: capabilities,
+            blockedReasons: [],
+            totalBytes: raw.totalWeightBytes,
+            requestLimits: nil,
+            defaultWidth: Int(raw.defaultWidth),
+            defaultHeight: Int(raw.defaultHeight)
+        )
+
+        let bundle = LocalMediaBundleInspection(
+            info: info,
+            engineFamily: raw.family,
+            supportsTextToImage: false,
+            supportsImageEdit: false,
+            supportsUpscale: false,
+            supportsTextToVideo: true,
+            supportsImageToVideo: raw.supportsI2v,
+            estimatedWeightBytes: raw.totalWeightBytes
+        )
+
+        return TrexMediaInspection(
+            bundle: bundle,
+            family: raw.family,
+            variant: raw.pipeline,
+            kind: osaurusKind,
+            rawKind: raw.kind,
+            defaultWidth: Int(raw.defaultWidth),
+            defaultHeight: Int(raw.defaultHeight),
+            defaultSteps: Int(raw.defaultSteps),
+            defaultGuidance: raw.defaultGuidance,
+            defaultFrames: Int(raw.defaultFrames),
+            defaultFps: raw.defaultFps,
+            supportsLoRA: raw.supportsLora,
+            supportsTurbo: raw.supportsTurbo,
+            defaultTurbo: raw.defaultTurbo,
+            supportsAudio: raw.supportsAudio,
+            audioSampleRate: raw.audioSampleRate.map(Int.init),
+            supportsI2V: raw.supportsI2v,
+            supportsRefImages: raw.supportsRefImages,
+            totalWeightBytes: raw.totalWeightBytes,
+            estimatedPeakBytes: raw.estimatedPeakBytes,
+            quantizationLabel: raw.quantizationLabel
+        )
+    }
+
+    private nonisolated static func normalizeKind(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "image_gen", "imagegen": return "imageGen"
+        case "image_edit", "imageedit": return "imageEdit"
+        case "image_upscale", "imageupscale": return "imageUpscale"
+        case "video_gen", "videogen": return "videoGen"
+        default: return raw
+        }
+    }
+
+    private nonisolated static func canonicalImageName(family: String, variant: String) -> String {
+        if !variant.isEmpty { return variant }
+        switch family.lowercased() {
+        case "flux3": return "flux3-image-klein"
+        case "ideogram_46": return "ideogram-4.6"
+        case "qwen_image_21": return "qwen-image-2.1"
+        default: return family
+        }
+    }
+
+    private nonisolated static func canonicalVideoName(family: String, pipeline: String) -> String {
+        switch family.lowercased() {
+        case "wan": return "wan-2.1"
+        case "minimax_h3": return "minimax-h3"
+        default: return pipeline.isEmpty ? family : pipeline
+        }
+    }
+
+    private nonisolated static func parseQuantizationBits(_ label: String?) -> Int? {
+        guard let label = label?.lowercased() else { return nil }
+        if label.contains("fp8") || label.contains("8-bit") || label.contains("q8") { return 8 }
+        if label.contains("6-bit") || label.contains("q6") { return 6 }
+        if label.contains("4-bit") || label.contains("q4") || label.contains("fp4") { return 4 }
+        if label.contains("3-bit") || label.contains("q3") { return 3 }
+        if label.contains("2-bit") || label.contains("q2") { return 2 }
+        return nil
+    }
+
+    private nonisolated static func resolveVideoDimensions(
+        _ request: MediaVideoGenerationRequest,
+        inspection: TrexMediaInspection
+    ) -> (width: Int, height: Int) {
+        if let w = request.width, let h = request.height {
+            return (w, h)
+        }
+        let defaultW = inspection.defaultWidth > 0 ? inspection.defaultWidth : 832
+        let defaultH = inspection.defaultHeight > 0 ? inspection.defaultHeight : 480
+        guard request.resolution != nil || request.aspectRatio != nil else {
+            return (request.width ?? defaultW, request.height ?? defaultH)
+        }
+        switch (request.resolution ?? "480p", request.aspectRatio ?? "16:9") {
+        case ("480p", "16:9"): return (request.width ?? 832, request.height ?? 480)
+        case ("480p", "9:16"): return (request.width ?? 480, request.height ?? 832)
+        case ("480p", "1:1"): return (request.width ?? 480, request.height ?? 480)
+        case ("720p", "16:9"): return (request.width ?? 1280, request.height ?? 720)
+        case ("720p", "9:16"): return (request.width ?? 720, request.height ?? 1280)
+        case ("720p", "1:1"): return (request.width ?? 720, request.height ?? 720)
+        default: return (request.width ?? defaultW, request.height ?? defaultH)
+        }
+    }
+
+    private nonisolated static func resolveVideoFrames(
+        _ request: MediaVideoGenerationRequest,
+        fps: Float,
+        inspection: TrexMediaInspection
+    ) -> Int {
+        if let explicit = request.frameCount, explicit > 0 {
+            return explicit
+        }
+        let trimmed = request.duration.trimmingCharacters(in: .whitespacesAndNewlines)
+        let numeric = trimmed.hasSuffix("s") ? String(trimmed.dropLast()) : trimmed
+        if let seconds = Double(numeric), seconds.isFinite, seconds > 0, fps > 0 {
+            let computed = Int((seconds * Double(fps)).rounded())
+            if computed > 0 { return computed }
+        }
+        return inspection.defaultFrames ?? 49
+    }
+}
+
+#endif

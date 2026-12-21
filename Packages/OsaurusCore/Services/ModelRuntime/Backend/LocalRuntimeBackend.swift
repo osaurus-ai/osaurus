@@ -367,16 +367,34 @@ public final class LocalRuntimeBackendStore: @unchecked Sendable {
         modelName: String? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> LocalInferenceEngine {
+        resolvedEngine(for: .text, modelId: modelId, modelName: modelName, environment: environment)
+    }
+
+    public func resolvedEngine(
+        for domain: LocalRuntimeDomain,
+        modelId: String,
+        modelName: String? = nil,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> LocalInferenceEngine {
         LocalRuntimeBackendPolicy.resolve(
             modelId: modelId,
             modelName: modelName,
             settings: settings(),
             environment: environment,
-            trexLinked: LocalRuntimeBackends.isTrexTextAvailable
+            trexLinked: LocalRuntimeBackends.isTrexAvailable(for: domain)
         )
     }
 
     public func resolveDetailed(
+        modelId: String,
+        modelName: String? = nil,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> LocalRuntimeResolution {
+        resolveDetailed(for: .text, modelId: modelId, modelName: modelName, environment: environment)
+    }
+
+    public func resolveDetailed(
+        for domain: LocalRuntimeDomain,
         modelId: String,
         modelName: String? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -386,7 +404,7 @@ public final class LocalRuntimeBackendStore: @unchecked Sendable {
             modelName: modelName,
             settings: settings(),
             environment: environment,
-            trexLinked: LocalRuntimeBackends.isTrexTextAvailable
+            trexLinked: LocalRuntimeBackends.isTrexAvailable(for: domain)
         )
     }
 
@@ -412,26 +430,81 @@ public final class LocalRuntimeBackendStore: @unchecked Sendable {
     }
 }
 
+/// Logical inference domain used to resolve whether the TREX backend for
+/// that specific capability is registered and available.
+public enum LocalRuntimeDomain: String, Sendable, CaseIterable {
+    case text
+    case embedding
+    case imageVideo
+    case decision
+    case privacyNER
+}
+
 /// Central registry of optional non-default local engine backends linked into
-/// this build. In Phase 0 all TREX backend slots are `nil`, keeping vMLX as the
-/// 100% active execution path while the seam and Settings UI are in place.
+/// this build. Thread-safe lock-backed slots populated at launch by
+/// `TrexRegistration` and `TrexAuxiliaryRegistration` when `TrexLM` is linked.
 enum LocalRuntimeBackends {
+    private struct Slots: Sendable {
+        var trexText: (any LocalTextBackend)?
+        var trexEmbedding: (any LocalEmbeddingBackend)?
+        var trexImageVideo: (any LocalImageVideoBackend)?
+        var trexDecision: (any LocalDecisionBackend)?
+        var trexPrivacyNER: (any LocalPrivacyNERBackend)?
+        var trexBundleInspector: (any LocalBundleInspector)?
+    }
+
+    private static let slots = OSAllocatedUnfairLock<Slots>(initialState: Slots())
+
     /// Compile-time check whether `TrexLM` was vendored and linked.
     static var isTrexLinked: Bool { LocalInferenceEngineChoice.isTrexLinked }
 
-    /// Runtime availability of each TREX domain backend (populated in Phases 1–4).
-    static var trexText: (any LocalTextBackend)? { nil }
-    static var trexEmbedding: (any LocalEmbeddingBackend)? { nil }
-    static var trexImageVideo: (any LocalImageVideoBackend)? { nil }
-    static var trexDecision: (any LocalDecisionBackend)? { nil }
-    static var trexPrivacyNER: (any LocalPrivacyNERBackend)? { nil }
-    static var trexBundleInspector: (any LocalBundleInspector)? { nil }
+    /// Registered TREX domain backends.
+    static var trexText: (any LocalTextBackend)? { slots.withLock { $0.trexText } }
+    static var trexEmbedding: (any LocalEmbeddingBackend)? { slots.withLock { $0.trexEmbedding } }
+    static var trexImageVideo: (any LocalImageVideoBackend)? { slots.withLock { $0.trexImageVideo } }
+    static var trexDecision: (any LocalDecisionBackend)? { slots.withLock { $0.trexDecision } }
+    static var trexPrivacyNER: (any LocalPrivacyNERBackend)? { slots.withLock { $0.trexPrivacyNER } }
+    static var trexBundleInspector: (any LocalBundleInspector)? { slots.withLock { $0.trexBundleInspector } }
+
+    static func registerTrexText(_ backend: (any LocalTextBackend)?) {
+        slots.withLock { $0.trexText = backend }
+    }
+
+    static func registerTrexEmbedding(_ backend: (any LocalEmbeddingBackend)?) {
+        slots.withLock { $0.trexEmbedding = backend }
+    }
+
+    static func registerTrexImageVideo(_ backend: (any LocalImageVideoBackend)?) {
+        slots.withLock { $0.trexImageVideo = backend }
+    }
+
+    static func registerTrexDecision(_ backend: (any LocalDecisionBackend)?) {
+        slots.withLock { $0.trexDecision = backend }
+    }
+
+    static func registerTrexPrivacyNER(_ backend: (any LocalPrivacyNERBackend)?) {
+        slots.withLock { $0.trexPrivacyNER = backend }
+    }
+
+    static func registerTrexBundleInspector(_ inspector: (any LocalBundleInspector)?) {
+        slots.withLock { $0.trexBundleInspector = inspector }
+    }
 
     static var isTrexTextAvailable: Bool { isTrexLinked && trexText != nil }
     static var isTrexEmbeddingAvailable: Bool { isTrexLinked && trexEmbedding != nil }
     static var isTrexImageVideoAvailable: Bool { isTrexLinked && trexImageVideo != nil }
     static var isTrexDecisionAvailable: Bool { isTrexLinked && trexDecision != nil }
     static var isTrexPrivacyNERAvailable: Bool { isTrexLinked && trexPrivacyNER != nil }
+
+    static func isTrexAvailable(for domain: LocalRuntimeDomain) -> Bool {
+        switch domain {
+        case .text: return isTrexTextAvailable
+        case .embedding: return isTrexEmbeddingAvailable
+        case .imageVideo: return isTrexImageVideoAvailable
+        case .decision: return isTrexDecisionAvailable
+        case .privacyNER: return isTrexPrivacyNERAvailable
+        }
+    }
 }
 
 /// Raised when a request explicitly routed to an engine cannot be served by it.

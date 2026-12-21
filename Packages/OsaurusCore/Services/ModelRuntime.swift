@@ -601,6 +601,10 @@ public actor ModelRuntime {
     // MARK: - State
 
     private var modelCache: [String: SessionHolder] = [:]
+    /// Names of models currently resident on the optional TREX backend, kept
+    /// mirrored on `ModelRuntime` so synchronous residency queries and strict
+    /// single-model eviction see both backends without double-allocating GPU RAM.
+    private var trexResidentModels: Set<String> = []
     /// Reading MLX's allocator initializes Metal, which aborts the process
     /// where no metallib is bundled; its cache is empty until a model loads.
     private var hasLoadedModel = false
@@ -798,18 +802,19 @@ public actor ModelRuntime {
 
     // MARK: - Public API
 
-    /// True iff `name` is currently held in `modelCache`. Lets background
-    /// callers skip work that would otherwise trigger a heavy cold load.
+    /// True iff `name` is currently held resident on vMLX or TREX. Lets
+    /// background callers skip work that would otherwise trigger a heavy cold load.
     func isResident(name: String) -> Bool {
-        return modelCache[name] != nil
+        return modelCache[name] != nil || trexResidentModels.contains(name)
     }
 
-    /// Models currently held resident. Background callers that can run against
-    /// *any* model (voice-transcript cleanup, for one) use this to pick the one
-    /// already in memory instead of an arbitrary installed model, which under the
-    /// strict single-model policy would evict whatever the user is chatting with.
+    /// Models currently held resident across vMLX and TREX. Background callers
+    /// that can run against *any* model (voice-transcript cleanup, for one) use
+    /// this to pick the one already in memory instead of an arbitrary installed
+    /// model, which under the strict single-model policy would evict whatever
+    /// the user is chatting with.
     func residentModelNames() -> [String] {
-        modelCache.keys.sorted()
+        Set(modelCache.keys).union(trexResidentModels).sorted()
     }
 
     /// Current typed snapshot without changing residency.
@@ -1441,6 +1446,22 @@ public actor ModelRuntime {
                 userInfo: [NSLocalizedDescriptionKey: "Installed model not found for preload: \(trimmed)"]
             )
         }
+        if let trex = resolveTrexBackend(modelId: found.id, modelName: found.name) {
+            let preloadActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                reason: "Osaurus TREX model preload"
+            )
+            defer { ProcessInfo.processInfo.endActivity(preloadActivity) }
+            try await preloadOnTrex(
+                trex,
+                modelId: found.id,
+                modelName: found.name,
+                intent: intent,
+                source: source ?? restoreSource,
+                keepCacheInRAM: keepCacheInRAM
+            )
+            return
+        }
         let preloadActivity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
             reason: "Osaurus model preload"
@@ -1508,6 +1529,9 @@ public actor ModelRuntime {
     /// never touches resident weights or KV state.
     func trimFreedBufferCacheUnderMemoryPressure() async {
         _ = await trimFreedBufferCache(reason: "memory-pressure")
+        if let trex = LocalRuntimeBackends.trexText {
+            _ = await trex.evictRamForPressure(targetFreeBytes: nil)
+        }
     }
 
     /// A parsed spawn tool can reach admission while its parent's engine
@@ -1677,6 +1701,24 @@ public actor ModelRuntime {
             await unload(name: name, reason: .memoryPressure)
             unloaded.append(name)
         }
+        if let trex = LocalRuntimeBackends.trexText {
+            for name in await trex.residentModelNames() {
+                guard await ModelLease.shared.count(for: name) == 0 else { continue }
+                genLog.info(
+                    "memory pressure: unloading idle TREX model \(name, privacy: .public)"
+                )
+                CrashReportingService.recordBreadcrumb(
+                    category: "model.unload",
+                    message: "memoryPressure trex model=\(name)"
+                )
+                if await trex.unload(modelName: name) {
+                    trexResidentModels.remove(name)
+                    if currentModelName == name { currentModelName = nil }
+                    unloaded.append(name)
+                    publishResidencyChange(reason: .memoryPressure)
+                }
+            }
+        }
         return unloaded
     }
 
@@ -1792,7 +1834,7 @@ public actor ModelRuntime {
                 holder.cacheTopology = await holder.container.cacheTopologySnapshot()
             }
         }
-        return modelCache.values.map { holder in
+        var summaries = modelCache.values.map { holder in
             let activeConfig = holder.container.cacheCoordinator?.config
             return ModelCacheSummary(
                 name: holder.name,
@@ -1837,7 +1879,14 @@ public actor ModelRuntime {
                     )
                 }
             )
-        }.sorted { lhs, rhs in
+        }
+        #if canImport(TrexLM)
+            if LocalRuntimeBackends.trexText != nil {
+                let trexSummaries = await TrexTextBackend.shared.runtimeCacheSummaries()
+                summaries.append(contentsOf: trexSummaries)
+            }
+        #endif
+        return summaries.sorted { lhs, rhs in
             if lhs.isCurrent != rhs.isCurrent { return lhs.isCurrent }
             return lhs.name < rhs.name
         }
@@ -1910,6 +1959,13 @@ public actor ModelRuntime {
         }
         diskCapRefreshTask = task
         let applied = await task.value
+        if let trex = LocalRuntimeBackends.trexText {
+            let root = Self.diskCacheDirectoryForDisplay(for: applied)
+            let resolvedCap = Self.diskCacheCap(for: applied, directory: root)
+            if resolvedCap.capBytes > 0 {
+                await trex.updateDiskQuota(budgetBytes: UInt64(resolvedCap.capBytes), directory: root)
+            }
+        }
         guard ServerRuntimeSettingsStore.snapshot().cache == applied else { return }
         for holder in modelCache.values {
             let effective = Self.effectiveCache(applied, keepCacheInRAM: holder.keepCacheInRAMOverride)
@@ -2099,6 +2155,9 @@ public actor ModelRuntime {
             }
             return combined
         }.value
+        if let trex = LocalRuntimeBackends.trexText {
+            try? await trex.clearPrefixCache(modelName: nil, scope: .diskOnly)
+        }
         return DiskCacheClearResult(
             reclaimedBytes: result.reclaimedBytes,
             clearedModelCount: 0,
@@ -2414,6 +2473,9 @@ public actor ModelRuntime {
     func cancelAllGenerations() async {
         await MLXBatchAdapter.Registry.shared.shutdownAll()
         await cancelActiveGeneration()
+        if let trex = LocalRuntimeBackends.trexText {
+            await trex.cancel(modelName: nil)
+        }
     }
 
     /// Bounded GPU/Metal teardown for out-of-process CLIs (e.g.
@@ -2459,6 +2521,9 @@ public actor ModelRuntime {
     /// the SAME engine until the producer has actually returned.
     func cancelGeneration(name: String) async {
         await cancelActiveGeneration(for: name)
+        if let trex = LocalRuntimeBackends.trexText {
+            await trex.cancel(modelName: name)
+        }
     }
 
     private func allocateLoadingTaskID() -> UInt64 {
@@ -2625,6 +2690,16 @@ public actor ModelRuntime {
         }
 
         guard let key = residentKey(matching: name) else {
+            if let trex = LocalRuntimeBackends.trexText {
+                let trexRemoved = await trex.unload(modelName: name)
+                if trexRemoved || trexResidentModels.remove(name) != nil {
+                    trexResidentModels.remove(name)
+                    if currentModelName == name { currentModelName = nil }
+                    lastUseSource.removeValue(forKey: name)
+                    publishResidencyChange(reason: reason, idleDecisionID: idleDecisionID)
+                    return true
+                }
+            }
             if reason == .idlePolicy, let idleDecisionID {
                 guard inFlightIdleResidencyDecisions[name] == idleDecisionID else { return false }
                 await ModelResidencyManager.shared.cancel(
@@ -2999,6 +3074,14 @@ public actor ModelRuntime {
         // awaiting idle teardown tasks before this point can wedge settings
         // clear and app termination behind the very generation they must stop.
         await cancelAllGenerations()
+        if let trex = LocalRuntimeBackends.trexText {
+            if quit {
+                await trex.shutdown()
+            } else {
+                await trex.unloadAll()
+            }
+            trexResidentModels.removeAll()
+        }
         let idleTeardownTasks = idleResidencyTeardowns.values.map(\.task)
         for task in idleTeardownTasks {
             await task.value
@@ -3125,8 +3208,9 @@ public actor ModelRuntime {
         reason: ModelRuntimeResidencyChangeReason,
         idleDecisionID: UInt64? = nil
     ) {
+        let allNames = Set(modelCache.keys).union(trexResidentModels)
         let snapshot = residencyLedger.record(
-            names: Array(modelCache.keys),
+            names: Array(allNames),
             reason: reason,
             idleDecisionID: idleDecisionID
         )
@@ -3137,7 +3221,8 @@ public actor ModelRuntime {
     }
 
     private func currentResidencySnapshot() -> ModelRuntimeResidencySnapshot {
-        residencyLedger.snapshot(names: Array(modelCache.keys))
+        let allNames = Set(modelCache.keys).union(trexResidentModels)
+        return residencyLedger.snapshot(names: Array(allNames))
     }
 
     private func matchingRuntimeModelName(_ selectedModel: String) -> String? {
@@ -3191,6 +3276,11 @@ public actor ModelRuntime {
             if !keep, await unload(name: name, reason: .settingsClear) {
                 unloaded += 1
             }
+        }
+        if let trex = LocalRuntimeBackends.trexText {
+            let backendSpecEnabled = LocalRuntimeBackendStore.shared.settings().trexSpeculation != .off
+            let enabled = settings.mtp.mode != .off && backendSpecEnabled
+            await trex.setSpeculationEnabled(enabled, modelName: nil)
         }
         return unloaded
     }
@@ -5328,6 +5418,21 @@ public actor ModelRuntime {
                 continue
             }
 
+            if policy == .strictSingleModel, parentRetention == nil,
+                let trex = LocalRuntimeBackends.trexText,
+                let otherTrex = (await trex.residentModelNames()).first
+            {
+                try refuseBackgroundLoadIfItWouldDisturb(
+                    intent: intent,
+                    requested: name,
+                    conflict: .wouldEvictResident(otherTrex)
+                )
+                await trex.unloadAll()
+                trexResidentModels.removeAll()
+                publishResidencyChange(reason: .modelSwitch)
+                continue
+            }
+
             break
         }
 
@@ -6564,6 +6669,44 @@ public actor ModelRuntime {
     /// workflows, scheduled jobs, or API traffic.
     nonisolated static func setProtectedDiskCacheChains(_ chainIds: Set<String>) {
         CacheCoordinator.setProtectedChains(chainIds)
+        if let trex = LocalRuntimeBackends.trexText {
+            Task { await trex.setProtectedChains(chainIds) }
+        }
+    }
+
+    /// Async counterpart that updates protected conversation chains across both
+    /// vMLX and TREX before returning.
+    func updateProtectedChains(_ chainIds: Set<String>) async {
+        CacheCoordinator.setProtectedChains(chainIds)
+        if let trex = LocalRuntimeBackends.trexText {
+            await trex.setProtectedChains(chainIds)
+        }
+    }
+
+    /// Next-token probability probe delegated to the active TREX backend.
+    func probeNextToken(
+        _ request: LocalNextTokenProbeRequest
+    ) async throws -> LocalNextTokenProbeResult {
+        guard let trex = LocalRuntimeBackends.trexText else {
+            throw LocalRuntimeUnsupportedError(
+                engine: .vmlx,
+                reason: "Next-token probability probing requires the TREX runtime"
+            )
+        }
+        return try await trex.probeNextToken(request)
+    }
+
+    /// Prefix-trie candidate choice probe delegated to the active TREX backend.
+    func probeChoice(
+        _ request: LocalChoiceProbeRequest
+    ) async throws -> LocalChoiceProbeResult {
+        guard let trex = LocalRuntimeBackends.trexText else {
+            throw LocalRuntimeUnsupportedError(
+                engine: .vmlx,
+                reason: "Choice probability probing requires the TREX runtime"
+            )
+        }
+        return try await trex.probeChoice(request)
     }
 
     /// Snapshot of currently protected interactive disk-cache chain IDs.
@@ -7081,6 +7224,20 @@ public actor ModelRuntime {
         modelId: String,
         modelName: String
     ) async throws -> String {
+        if let trex = resolveTrexBackend(modelId: modelId, modelName: modelName) {
+            let events = try await generateTrexEventStream(
+                trex,
+                messages: messages,
+                rawPrompt: nil,
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: tools,
+                toolChoice: toolChoice,
+                modelId: modelId,
+                modelName: modelName
+            )
+            return try await Self.collectToolEventResponse(events.events)
+        }
         let augmented = ModelRuntime.applyJSONMode(messages, jsonMode: parameters.jsonMode)
         let events = try await generateEventStream(
             chatBuilder: {
@@ -7112,7 +7269,7 @@ public actor ModelRuntime {
         // call, so iterating to natural EOS captures all of them).
         for try await ev in events {
             switch ev {
-            case .inputTokenCount, .cachedInputTokenCount, .reasoningBudget:
+            case .inputTokenCount, .cachedInputTokenCount, .reasoningBudget, .logprobs, .completionMetadata:
                 break
             case .tokens(let s):
                 accumulated += s
@@ -7152,16 +7309,31 @@ public actor ModelRuntime {
         modelId: String,
         modelName: String
     ) async throws -> AsyncThrowingStream<String, Error> {
-        let events = try await generateEventStream(
-            chatBuilder: { [] },
-            rawPromptBuilder: { prompt },
-            parameters: parameters,
-            stopSequences: stopSequences,
-            tools: nil,
-            toolChoice: nil,
-            modelId: modelId,
-            modelName: modelName
-        )
+        let events: ModelRuntimeEventStream
+        if let trex = resolveTrexBackend(modelId: modelId, modelName: modelName) {
+            events = try await generateTrexEventStream(
+                trex,
+                messages: [],
+                rawPrompt: prompt,
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: nil,
+                toolChoice: nil,
+                modelId: modelId,
+                modelName: modelName
+            )
+        } else {
+            events = try await generateEventStream(
+                chatBuilder: { [] },
+                rawPromptBuilder: { prompt },
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: nil,
+                toolChoice: nil,
+                modelId: modelId,
+                modelName: modelName
+            )
+        }
         let (stream, continuation) = AsyncThrowingStream<String, Error>.makeStream()
         let producerTask = Task {
             var cachedInputTokens: Int?
@@ -7244,6 +7416,19 @@ public actor ModelRuntime {
         modelId: String,
         modelName: String
     ) async throws -> ModelRuntimeEventStream {
+        if let trex = resolveTrexBackend(modelId: modelId, modelName: modelName) {
+            return try await generateTrexEventStream(
+                trex,
+                messages: messages,
+                rawPrompt: nil,
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: tools,
+                toolChoice: toolChoice,
+                modelId: modelId,
+                modelName: modelName
+            )
+        }
         let augmented = ModelRuntime.applyJSONMode(messages, jsonMode: parameters.jsonMode)
         return try await generateEventStream(
             chatBuilder: {
@@ -7260,6 +7445,450 @@ public actor ModelRuntime {
             modelId: modelId,
             modelName: modelName
         )
+    }
+
+    // MARK: - TREX Dual-Backend Routing
+
+    private func resolveTrexBackend(
+        modelId: String,
+        modelName: String
+    ) -> (any LocalTextBackend)? {
+        guard let trex = LocalRuntimeBackends.trexText,
+            LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .text,
+                modelId: modelId,
+                modelName: modelName
+            ) == .trex
+        else { return nil }
+        return trex
+    }
+
+    private func enforceStrictSingleModelBeforeTrexLoad(
+        incomingName: String,
+        intent: ModelLoadIntent
+    ) async throws {
+        let policy = await ServerConfigurationStore.load()?.modelEvictionPolicy ?? .strictSingleModel
+        guard policy == .strictSingleModel else { return }
+
+        for otherVMLX in Array(modelCache.keys) {
+            try refuseBackgroundLoadIfItWouldDisturb(
+                intent: intent,
+                requested: incomingName,
+                conflict: .wouldEvictResident(otherVMLX)
+            )
+            try await strictEvict(otherVMLX)
+        }
+
+        if let trex = LocalRuntimeBackends.trexText {
+            for otherTrex in await trex.residentModelNames() where otherTrex != incomingName {
+                try refuseBackgroundLoadIfItWouldDisturb(
+                    intent: intent,
+                    requested: incomingName,
+                    conflict: .wouldEvictResident(otherTrex)
+                )
+                if await ModelLease.shared.count(for: otherTrex) > 0 {
+                    _ = await ModelLease.shared.waitForZero(otherTrex, timeoutSeconds: 300)
+                }
+                if await trex.unload(modelName: otherTrex) {
+                    trexResidentModels.remove(otherTrex)
+                    if currentModelName == otherTrex { currentModelName = nil }
+                    publishResidencyChange(reason: .modelSwitch)
+                }
+            }
+        }
+    }
+
+    private func resolveLocalDirectoryForTrex(modelId: String, modelName: String) throws -> URL {
+        if let installed = ModelManager.findInstalledMLXModel(named: modelId)
+            ?? ModelManager.findInstalledMLXModel(named: modelName)
+        {
+            return installed.localDirectory
+        }
+        if let dir = Self.findLocalDirectory(forModelId: modelId)
+            ?? Self.findLocalDirectory(forModelId: modelName)
+        {
+            return dir
+        }
+        throw NSError(
+            domain: "ModelRuntime",
+            code: 22,
+            userInfo: [NSLocalizedDescriptionKey: "Local model directory not found for \(modelId)"]
+        )
+    }
+
+    private func buildLocalPrefixCachePlan(
+        runtimeSettings: VMLXServerRuntimeSettings,
+        keepCacheInRAM: Bool?
+    ) -> LocalPrefixCachePlan {
+        let effective = Self.effectiveCache(runtimeSettings.cache, keepCacheInRAM: keepCacheInRAM)
+        guard effective.prefix.enabled else { return .off }
+        let baseDir = Self.diskCacheDirectoryForDisplay(for: effective)
+        let trexDir = baseDir.appendingPathComponent("trex_prefix", isDirectory: true)
+        let diskCap = Self.diskCacheCap(for: effective, directory: baseDir)
+        let ssdBudget = UInt64(max(0, diskCap.capBytes))
+        let effectiveRuntime = Self.effectiveCacheSettings(
+            inheriting: runtimeSettings,
+            keepCacheInRAM: keepCacheInRAM
+        )
+        let ramBytes = UInt64(
+            max(
+                0,
+                Self.keepCacheInRAMResidentByteBudget(
+                    for: effectiveRuntime,
+                    explicitMemoryLimitMB: effective.prefix.memoryLimitMB
+                )
+            )
+        )
+        let ramBudget: UInt64? = ramBytes > 0 ? ramBytes : nil
+        if effective.pagedKV.enabled && effective.blockDisk.enabled {
+            return .tiered(ramBudgetBytes: ramBudget, ssdDirectory: trexDir, ssdBudgetBytes: ssdBudget)
+        } else if effective.pagedKV.enabled {
+            return .ram(budgetBytes: ramBudget)
+        } else if effective.blockDisk.enabled {
+            return .ssd(directory: trexDir, budgetBytes: ssdBudget)
+        }
+        return .off
+    }
+
+    private func preloadOnTrex(
+        _ trex: any LocalTextBackend,
+        modelId: String,
+        modelName: String,
+        intent: ModelLoadIntent,
+        source: RequestSource?,
+        keepCacheInRAM: Bool?
+    ) async throws {
+        try await enforceStrictSingleModelBeforeTrexLoad(incomingName: modelName, intent: intent)
+        let directory = try resolveLocalDirectoryForTrex(modelId: modelId, modelName: modelName)
+        let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
+        let backendSettings = LocalRuntimeBackendStore.shared.settings()
+        let maxBatch =
+            runtimeSettings.concurrency.continuousBatching
+            ? max(1, runtimeSettings.concurrency.maxConcurrentSequences ?? 1)
+            : 1
+        let loadRequest = LocalModelLoadRequest(
+            modelId: modelId,
+            modelName: modelName,
+            directory: directory,
+            prefixCache: buildLocalPrefixCachePlan(
+                runtimeSettings: runtimeSettings,
+                keepCacheInRAM: keepCacheInRAM
+            ),
+            maxBatchSize: maxBatch,
+            speculationEnabled: runtimeSettings.mtp.mode != .off && backendSettings.trexSpeculation != .off,
+            interactive: intent == .interactive,
+            suppressProgressUI: intent == .background,
+            loadSignature: backendSettings.trexLoadSignature
+        )
+        _ = try await trex.load(loadRequest, onProgress: nil)
+        trexResidentModels.insert(modelName)
+        currentModelName = modelName
+        if let source, lastUseSource[modelName] == nil {
+            lastUseSource[modelName] = source
+        }
+        publishResidencyChange(reason: .load)
+        if await ModelLease.shared.count(for: modelName) == 0 {
+            await scheduleIdleResidency(for: modelName)
+        }
+    }
+
+    private func generateTrexEventStream(
+        _ trex: any LocalTextBackend,
+        messages: [ChatMessage],
+        rawPrompt: String?,
+        parameters: GenerationParameters,
+        stopSequences: [String],
+        tools: [Tool]?,
+        toolChoice: ToolChoiceOption?,
+        modelId: String,
+        modelName: String
+    ) async throws -> ModelRuntimeEventStream {
+        try Task.checkCancellation()
+        let deletionAccess = try await beginModelDeletionProtectedAccess(
+            modelID: modelId,
+            modelName: modelName
+        )
+        defer { finishModelDeletionProtectedAccess(deletionAccess) }
+
+        try await enforceStrictSingleModelBeforeTrexLoad(
+            incomingName: modelName,
+            intent: parameters.loadIntent
+        )
+        let directory = try resolveLocalDirectoryForTrex(modelId: modelId, modelName: modelName)
+        let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
+        let backendSettings = LocalRuntimeBackendStore.shared.settings()
+
+        let localMessages = try Self.makeLocalChatMessages(
+            messages,
+            preserveStructuredToolHistory: !(tools?.isEmpty ?? true)
+        )
+
+        let localTools: [[String: JSONValue]]? =
+            Self.makeTokenizerTools(tools: tools, toolChoice: toolChoice)?.map { spec in
+                spec.mapValues { Self.convertSendableToJSONValue($0) }
+            }
+
+        var templateContext: [String: JSONValue] = parameters.templateKwargs ?? [:]
+        if let toolChoice {
+            switch toolChoice {
+            case .none:
+                templateContext["tool_choice"] = .string("none")
+            case .auto:
+                templateContext["tool_choice"] = .string("auto")
+            case .required:
+                templateContext["tool_choice"] = .string("required")
+            case .function(let target):
+                templateContext["tool_choice"] = .string("required")
+                templateContext["tool_choice_name"] = .string(target.function.name)
+            }
+        }
+
+        let explicitThinking: Bool? = parameters.modelOptions["disableThinking"]?.boolValue.map { !$0 }
+        let explicitEffort: String? = parameters.modelOptions["reasoningEffort"]?.stringValue
+
+        let responseFormatJSON: String?
+        if let jsonSchema = parameters.jsonSchema, !jsonSchema.isEmpty {
+            responseFormatJSON = #"{"type":"json_schema","json_schema":{"name":"response","schema":\#(jsonSchema),"strict":true}}"#
+        } else if parameters.jsonMode {
+            responseFormatJSON = #"{"type":"json_object"}"#
+        } else {
+            responseFormatJSON = nil
+        }
+
+        let cacheIntent: LocalCachePromptIntent
+        if parameters.warmupPrefill {
+            cacheIntent = .reusablePrefixWarmup
+        } else if parameters.auxiliaryCacheIntent {
+            cacheIntent = .auxiliary
+        } else {
+            cacheIntent = .generation
+        }
+
+        let maxBatch =
+            runtimeSettings.concurrency.continuousBatching
+            ? max(1, runtimeSettings.concurrency.maxConcurrentSequences ?? 1)
+            : 1
+
+        let sampling = LocalResolvedSampling(
+            temperature: parameters.samplingParametersAreImplicit ? nil : parameters.temperature,
+            maxTokens: parameters.maxTokensExplicit ? parameters.maxTokens : nil,
+            topP: parameters.topPOverride,
+            topK: parameters.topKOverride,
+            minP: parameters.minPOverride,
+            repetitionPenalty: parameters.repetitionPenalty,
+            presencePenalty: parameters.presencePenalty,
+            frequencyPenalty: parameters.frequencyPenalty,
+            seed: parameters.seed
+        )
+
+        let localRequest = LocalGenerationRequest(
+            modelId: modelId,
+            modelName: modelName,
+            directory: directory,
+            messages: localMessages,
+            rawPrompt: rawPrompt,
+            tools: localTools,
+            templateContext: templateContext,
+            sampling: sampling,
+            maxTokensExplicit: parameters.maxTokensExplicit,
+            admissionPositionLimit: parameters.admissionPositionLimit,
+            stopSequences: stopSequences,
+            prefixCache: buildLocalPrefixCachePlan(
+                runtimeSettings: runtimeSettings,
+                keepCacheInRAM: parameters.keepCacheInRAM
+            ),
+            sessionId: parameters.sessionId,
+            conversationChainId: parameters.sessionId,
+            suppressProgressUI: parameters.suppressProgressUI,
+            interactive: parameters.loadIntent == .interactive,
+            maxBatchSize: maxBatch,
+            speculationEnabled: parameters.speculativeDecoding
+                ?? (runtimeSettings.mtp.mode != .off && backendSettings.trexSpeculation != .off ? nil : false),
+            auxiliaryCacheIntent: parameters.auxiliaryCacheIntent,
+            cacheIntent: cacheIntent,
+            cacheStableRoot: parameters.cacheStableSystemPrefix != nil ? true : nil,
+            thinking: explicitThinking,
+            reasoningEffort: explicitEffort,
+            thinkingBudget: parameters.reasoningBudgetTokens,
+            responseFormatJSON: responseFormatJSON,
+            contextLengthCap: parameters.admissionPositionLimit,
+            keepCacheInRAM: parameters.keepCacheInRAM
+        )
+
+        await markModelActiveForResidency(modelName)
+        lastUseSource[modelName] = Self.resolvedResidencySource(
+            existing: lastUseSource[modelName],
+            incoming: parameters.requestSource,
+            preserveExisting: parameters.preserveExistingResidencyOwner
+        )
+
+        let wasResident = trexResidentModels.contains(modelName)
+        let stream = try await trex.generate(localRequest)
+        trexResidentModels.insert(modelName)
+        currentModelName = modelName
+        if !wasResident {
+            publishResidencyChange(reason: .load)
+        }
+        return ModelRuntimeEventStream(
+            events: stream.events,
+            waitForProducerDrain: {
+                await stream.waitForProducerDrain()
+                await self.scheduleIdleResidency(for: modelName)
+            }
+        )
+    }
+
+    private nonisolated static func makeLocalChatMessages(
+        _ messages: [ChatMessage],
+        preserveStructuredToolHistory: Bool
+    ) throws -> [LocalChatMessage] {
+        var out: [LocalChatMessage] = []
+        out.reserveCapacity(messages.count)
+        for m in messages {
+            var media: [LocalMediaAttachment] = []
+            for (index, urlString) in m.imageUrls.enumerated() {
+                if urlString.prefix(5).lowercased() == "data:" {
+                    guard let commaIndex = urlString.firstIndex(of: ","),
+                        urlString[..<commaIndex].lowercased().hasPrefix("data:image/"),
+                        urlString[..<commaIndex].lowercased().hasSuffix(";base64")
+                    else {
+                        throw ImageInputError(imageIndex: index, reason: "invalid image data URL.")
+                    }
+                    let header = String(urlString[..<commaIndex])
+                    let mime = header
+                        .replacingOccurrences(of: "data:", with: "")
+                        .replacingOccurrences(of: ";base64", with: "")
+                    let base64String = String(urlString[urlString.index(after: commaIndex)...])
+                    guard let data = Data(base64Encoded: base64String), !data.isEmpty else {
+                        throw ImageInputError(imageIndex: index, reason: "invalid or empty base64 image data.")
+                    }
+                    media.append(.imageData(data, mimeType: mime))
+                } else if let url = URL(string: urlString), url.scheme != nil {
+                    media.append(.imageURL(url))
+                } else {
+                    throw ImageInputError(imageIndex: index, reason: "invalid image URL.")
+                }
+            }
+            for urlString in m.videoUrls {
+                if urlString.hasPrefix("data:video/"),
+                    let url = materializeMediaDataUrl(urlString, defaultExtension: "mp4")
+                {
+                    media.append(.videoURL(url))
+                } else if let url = URL(string: urlString) {
+                    media.append(.videoURL(url))
+                }
+            }
+            for (data, format, localSamples) in m.audioInputsWithLocalSamples {
+                if let localSamples {
+                    let wav = LocalMediaCodecs.encodePCMToWAV(
+                        samples: localSamples.samples,
+                        sampleRate: localSamples.sampleRate
+                    )
+                    media.append(.audioData(wav, sampleRate: localSamples.sampleRate))
+                } else if let bytes = Data(base64Encoded: data), !bytes.isEmpty {
+                    let ext = format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if ext == "wav" || ext.isEmpty {
+                        media.append(.audioData(bytes, sampleRate: 16_000))
+                    } else if let file = materializeMediaDataUrlResult(
+                        "data:audio/\(ext);base64,\(data)",
+                        defaultExtension: ext
+                    ) {
+                        media.append(.audioURL(file.url))
+                    }
+                }
+            }
+
+            switch m.role {
+            case "system", "developer":
+                out.append(
+                    LocalChatMessage(
+                        role: m.role == "developer" ? .developer : .system,
+                        content: m.content ?? "",
+                        mediaAttachments: media
+                    )
+                )
+            case "assistant":
+                let content = m.content ?? ""
+                let toolCalls: [LocalChatMessage.ToolCallRecord] =
+                    preserveStructuredToolHistory
+                    ? (m.tool_calls ?? []).map {
+                        LocalChatMessage.ToolCallRecord(
+                            id: $0.id,
+                            name: $0.function.name,
+                            argumentsJSON: $0.function.arguments
+                        )
+                    }
+                    : []
+                if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && (m.reasoning_content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                    && toolCalls.isEmpty
+                {
+                    continue
+                }
+                out.append(
+                    LocalChatMessage(
+                        role: .assistant,
+                        content: content,
+                        reasoningContent: m.reasoning_content,
+                        toolCalls: toolCalls,
+                        mediaAttachments: media
+                    )
+                )
+            case "tool":
+                if preserveStructuredToolHistory {
+                    out.append(
+                        LocalChatMessage(
+                            role: .tool,
+                            content: m.content ?? "",
+                            toolCallId: m.tool_call_id,
+                            mediaAttachments: media
+                        )
+                    )
+                } else if let content = m.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    out.append(
+                        LocalChatMessage(
+                            role: .user,
+                            content: "Tool result: \(content)",
+                            mediaAttachments: media
+                        )
+                    )
+                }
+            default:
+                out.append(
+                    LocalChatMessage(
+                        role: .user,
+                        content: m.content ?? "",
+                        mediaAttachments: media
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private nonisolated static func convertSendableToJSONValue(_ value: Any) -> JSONValue {
+        switch value {
+        case is NSNull:
+            return .null
+        case let v as JSONValue:
+            return v
+        case let b as Bool:
+            return .bool(b)
+        case let i as Int:
+            return .number(Double(i))
+        case let d as Double:
+            return .number(d)
+        case let f as Float:
+            return .number(Double(f))
+        case let s as String:
+            return .string(s)
+        case let arr as [Any]:
+            return .array(arr.map { convertSendableToJSONValue($0) })
+        case let dict as [String: Any]:
+            return .object(dict.mapValues { convertSendableToJSONValue($0) })
+        default:
+            return .string(String(describing: value))
+        }
     }
 
     /// Preserve the entire tool batch before handing it to the agent loop.
@@ -7384,7 +8013,7 @@ public actor ModelRuntime {
                         }
                     case .completionInfo:
                         continue
-                    case .cachedInputTokenCount, .reasoningBudget:
+                    case .cachedInputTokenCount, .reasoningBudget, .logprobs, .completionMetadata:
                         continue
                     }
                 }
