@@ -122,6 +122,18 @@ enum WorkflowRunPresentation {
         }
     }
 
+    /// The status's symbol in a menu.
+    static func statusIcon(_ status: WorkflowRunStatus) -> String {
+        switch status {
+        case .running: return "play.circle"
+        case .awaitingUser: return "hand.raised"
+        case .completed: return "checkmark.circle"
+        case .failed: return "xmark.circle"
+        case .cancelled: return "stop.circle"
+        case .needsSetup: return "exclamationmark.circle"
+        }
+    }
+
     static func tone(_ status: WorkflowRunStatus) -> StatusChip.Tone {
         switch status {
         case .running: return .info
@@ -140,9 +152,15 @@ enum WorkflowRunPresentation {
 
     /// True when Run has to ask for something first: a required field with
     /// no default value.
-    static func needsInput(_ definition: WorkflowDefinition) -> Bool {
+    static func needsInput(_ definition: WorkflowDefinition, defaults: [String: JSONValue] = [:]) -> Bool {
         WorkflowFormFields.fields(fromInputSchema: definition.inputSchema)
-            .contains { $0.required && $0.defaultValue == nil }
+            .contains { $0.required && $0.defaultValue == nil && defaults[$0.key] == nil }
+    }
+
+    /// Whether a run needs the person to fill something in first, with its
+    /// starting values counted.
+    static func needsInput(_ workflow: InstalledWorkflow) -> Bool {
+        needsInput(workflow.definition, defaults: workflow.inputDefaults)
     }
 }
 
@@ -440,6 +458,8 @@ struct WorkflowPageHeader<Chips: View, Actions: View, Status: View>: View {
     let title: String
     var subtitle: String?
     var parent: WorkflowPageParent?
+    /// Its tile before the name, as the library shows it.
+    var face: WorkflowFace?
     @ViewBuilder var chips: () -> Chips
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var status: () -> Status
@@ -450,6 +470,20 @@ struct WorkflowPageHeader<Chips: View, Actions: View, Status: View>: View {
                 WorkflowPageParentLink(parent: parent)
                     .settingsLandingAnchor(parent.anchorId)
             }
+            if let face {
+                HStack(alignment: .top, spacing: theme.space.s14) {
+                    WorkflowFaceTile(face: face, size: theme.space.s40)
+                    details
+                }
+            } else {
+                details
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
             HStack(alignment: .center, spacing: theme.space.s12) {
                 Text(verbatim: title)
                     .textStyle(.title)
@@ -845,21 +879,6 @@ struct WorkflowRowSnapshot<Key: Equatable & Sendable, Content: View>: View, Equa
     var body: some View { content() }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
-}
-
-/// The parts of a `WorkflowHomepageRow` a card fills in around its own
-/// menu.
-struct WorkflowRowParts {
-    /// Replaces the workflow's summary beside its name.
-    var summary: String? = nil
-    var isExpandable = false
-    var isExpanded = false
-    var isSelected = false
-    var leading = AnyView(EmptyView())
-    var meta = AnyView(EmptyView())
-    var accessory = AnyView(EmptyView())
-    var expanded = AnyView(EmptyView())
-    var keyboard = WorkflowRowKeyboard()
 }
 
 /// One cursor owner for the row, avoiding nested push/pop hover callbacks and

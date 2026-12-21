@@ -50,6 +50,8 @@ public struct HostedWorkflowLink: Codable, Equatable, Sendable, Identifiable {
     /// When the person pinned it in the Workflows sidebar; nil while not.
     public var pinnedAt: Date?
     var isPinned: Bool { pinnedAt != nil }
+    /// The collection it is filed in on this Mac; nil for No collection.
+    public var collectionID: UUID?
 
     init(offer: HostedWorkflowOffer, name: String, id: UUID = UUID(), addedAt: Date = Date()) {
         self.id = id
@@ -91,6 +93,7 @@ public struct HostedWorkflowLink: Codable, Equatable, Sendable, Identifiable {
         case orchestratorVisible = "orchestrator_visible"
         case addedAt = "added_at"
         case pinnedAt = "pinned_at"
+        case collectionID = "collection_id"
     }
 }
 
@@ -165,6 +168,16 @@ final class HostedWorkflowLinkStore: ObservableObject {
         guard let index = links.firstIndex(where: { $0.id == id }), links[index].isPinned != pinned else { return }
         links[index].pinnedAt = pinned ? Date() : nil
         persist()
+    }
+
+    /// Files the links in `collectionID` (nil for No collection).
+    func setCollection(_ collectionID: UUID?, ids: Set<UUID>) {
+        var changed = false
+        for index in links.indices where ids.contains(links[index].id) && links[index].collectionID != collectionID {
+            links[index].collectionID = collectionID
+            changed = true
+        }
+        if changed { persist() }
     }
 
     func setOrchestratorVisible(_ visible: Bool, id: UUID) {

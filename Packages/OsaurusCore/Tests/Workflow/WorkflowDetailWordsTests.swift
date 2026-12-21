@@ -395,98 +395,108 @@ struct WorkflowAutomationStateTests {
 }
 
 struct WorkflowsHomeModelTests {
-    private static func workflow(_ name: String, pinned: Bool = false) -> InstalledWorkflow {
+    private static func workflow(_ name: String, pinnedAt: Date? = nil) -> InstalledWorkflow {
         var w = InstalledWorkflow(template: WF.template(WF.intake(), name: name), bindings: InstallBindings())
-        if pinned {
+        if let pinnedAt {
             w.isPinned = true
-            w.pinnedAt = wednesday
+            w.pinnedAt = pinnedAt
         }
         return w
     }
 
-    private static func facts(_ event: OsaurusEvent, failed: Bool = false) -> WorkflowsSidebarModel.AutomationFacts {
-        .init(event: event, latestSettled: failed ? .failed : nil)
+    private static func items(
+        _ workflows: [InstalledWorkflow], automated: Set<UUID> = [], lastRunAt: [UUID: Date] = [:]
+    ) -> [WorkflowLibraryItem] {
+        let automations = Dictionary(
+            uniqueKeysWithValues: automated.map { id in
+                (id, [WorkflowsSidebarModel.AutomationFacts(event: event(AutomationDefaults.schedule, workflowID: id))])
+            })
+        return WorkflowsLibraryModel.items(
+            workflows: workflows, automations: automations, lastRunAt: lastRunAt, now: wednesday, style: us)
     }
 
-    @Test func subtitleCountsWhatRunsOnItsOwn() {
-        #expect(WorkflowsHomeModel.subtitle(runOnOwn: 0, attention: 0) == "Nothing runs on its own yet.")
-        #expect(WorkflowsHomeModel.subtitle(runOnOwn: 4, attention: 0) == "4 workflows run on their own.")
+    private static func liveRun(_ status: WorkflowRunStatus, of workflow: InstalledWorkflow) -> WorkflowLiveRuns.Summary {
+        var r = run(status)
+        r.workflowID = workflow.id
+        return WorkflowLiveRuns.Summary(r)
+    }
+
+    private static func failed(_ workflow: InstalledWorkflow, hoursAgo: Double, kind: WorkflowCaller.Kind = .user) -> WorkflowRun {
+        var r = run(.failed, caller: WorkflowCaller(kind: kind), started: wednesday.addingTimeInterval(-hoursAgo * 3600), seconds: 0)
+        r.workflowID = workflow.id
+        return r
+    }
+
+    @Test func statsKeepTheirWordsAtEveryCount() {
+        #expect(WorkflowsHomeModel.libraryStat(42) == "42 in your library")
+        #expect(WorkflowsHomeModel.runOnOwnStat(1) == "1 runs on its own")
+        #expect(WorkflowsHomeModel.runOnOwnStat(8) == "8 run on their own")
+        #expect(WorkflowsHomeModel.needYouStat(0) == "Nothing needs you")
+        #expect(WorkflowsHomeModel.needYouStat(1) == "1 needs you")
+        #expect(WorkflowsHomeModel.needYouStat(2) == "2 need you")
+        #expect(WorkflowsHomeModel.runningStat(0) == "Nothing running")
+        #expect(WorkflowsHomeModel.runningStat(2) == "2 running")
+    }
+
+    @Test func needsYouListsWaitingThenAutomationsThenYourFailedRuns() {
+        let automated = Self.workflow("Digest")
+        let running = Self.workflow("Hero Shots")
+        let waiting = Self.workflow("Reply Drafter")
+        let attention = WorkflowAttention(
+            workflowID: automated.id, workflowName: "Digest", date: wednesday,
+            explanation: WorkflowFailureExplanation(sentence: "Slack sign-in expired.", failedStep: nil, shortReason: nil, remedy: nil),
+            runID: nil, itemID: nil)
+        let model = WorkflowsHomeModel.make(
+            items: Self.items([automated, running, waiting], automated: [automated.id]),
+            attention: [attention],
+            going: [Self.liveRun(.running, of: running), Self.liveRun(.awaitingUser, of: waiting)],
+            recorded: [Self.failed(running, hoursAgo: 3), Self.failed(waiting, hoursAgo: 1)],
+            now: wednesday, style: us)
+        #expect(model.needsYou.map(\.workflowName) == ["Reply Drafter", "Digest", "Hero Shots"])
+        #expect(model.needsYou[1].reason == "Slack sign-in expired.")
+        #expect(model.needsYou[2].reason == "Your run failed 3 hours ago.")
+        #expect(model.stats == .init(library: 3, runOnOwn: 1, needYou: 3, running: 1))
+    }
+
+    @Test func aFailedRunLeavesNeedsYouAfterADayAfterASuccessOrWhenAnAgentStartedIt() {
+        let old = Self.workflow("Old")
+        let fixed = Self.workflow("Fixed")
+        let agent = Self.workflow("Agent")
+        var success = run(.completed, started: wednesday.addingTimeInterval(-600))
+        success.workflowID = fixed.id
+        let model = WorkflowsHomeModel.make(
+            items: Self.items([old, fixed, agent]), attention: [], going: [],
+            recorded: [success, Self.failed(fixed, hoursAgo: 2), Self.failed(old, hoursAgo: 25), Self.failed(agent, hoursAgo: 1, kind: .agent)],
+            now: wednesday, style: us)
+        #expect(model.needsYou.isEmpty)
+        #expect(model.stats == .init(library: 3, runOnOwn: 0, needYou: 0, running: 0))
+    }
+
+    @Test func pinnedInPinOrderAndRecentlyUsedNewestFirstEachBounded() {
+        let pins = (0..<10).map { Self.workflow("Pin \($0)", pinnedAt: wednesday.addingTimeInterval(Double(-$0) * 60)) }
+        let used = (0..<8).map { Self.workflow("Used \($0)") }
+        let never = Self.workflow("Never")
+        let busy = Self.workflow("Busy")
+        var lastRunAt: [UUID: Date] = [busy.id: wednesday]
+        for (i, w) in used.enumerated() { lastRunAt[w.id] = wednesday.addingTimeInterval(Double(-i) * 3600) }
+        for w in pins { lastRunAt[w.id] = wednesday }
+        let model = WorkflowsHomeModel.make(
+            items: Self.items(pins + used + [never, busy], lastRunAt: lastRunAt), attention: [],
+            going: [Self.liveRun(.running, of: busy)], recorded: [],
+            pinnedAt: Dictionary(uniqueKeysWithValues: pins.map { ($0.id, $0.pinnedAt!) }), now: wednesday, style: us)
+        #expect(model.pinned.count == WorkflowsHomeModel.pinnedLimit)
+        #expect(model.pinned.first?.name == "Pin 9")
+        #expect(model.recent.map(\.name) == (0..<6).map { "Used \($0)" })
+        #expect(model.stats.library == 20)
+    }
+
+    @Test func aFailedRunSaysWhenAndWhy() {
+        var failedRun = run(.failed, started: wednesday.addingTimeInterval(-3 * 3600), seconds: 0)
+        failedRun.finishedAt = failedRun.startedAt
+        let why = WorkflowFailureExplanation(sentence: "x", failedStep: nil, shortReason: "sign-in expired", remedy: nil)
         #expect(
-            WorkflowsHomeModel.subtitle(runOnOwn: 4, attention: 1) == "4 workflows run on their own. 1 needs your attention.")
-        #expect(WorkflowsHomeModel.subtitle(runOnOwn: 0, attention: 0, running: 2) == "2 running now.")
-        #expect(
-            WorkflowsHomeModel.subtitle(runOnOwn: 1, attention: 0, running: 1)
-                == "1 running now. 1 workflow runs on its own.")
-        #expect(WorkflowsHomeModel.subtitle(runOnOwn: 0, attention: 0, ready: 7) == "7 workflows ready to run.")
-        #expect(WorkflowsHomeModel.subtitle(runOnOwn: 0, attention: 0, ready: 1) == "1 workflow ready to run.")
-        #expect(WorkflowsHomeModel.subtitle(runOnOwn: 2, attention: 0, ready: 7) == "2 workflows run on their own.")
-    }
-
-    @Test func everyWorkflowNotPinnedIsATile() {
-        func defaultTemplate(_ n: Int, _ name: String) -> Template {
-            Template(
-                id: UUID(uuidString: "0f5c1a4e-6b7d-4c1a-9a01-000000000\(n)")!, name: name, summary: "Default",
-                payload: .workflow(WF.intake()))
-        }
-        let brief = InstalledWorkflow(template: defaultTemplate(201, "Morning Brief"), bindings: InstallBindings())
-        let triage = InstalledWorkflow(template: defaultTemplate(203, "Mail Triage"), bindings: InstallBindings())
-        let research = InstalledWorkflow(template: defaultTemplate(206, "Research Brief"), bindings: InstallBindings())
-        let mine = Self.workflow("Mine")
-        let pinned = Self.workflow("Pinned", pinned: true)
-        var ran = run(.completed)
-        ran.workflowID = triage.id
-        let model = WorkflowsHomeModel.make(
-            workflows: [brief, triage, research, mine, pinned], automations: [:], workflowRuns: [ran], now: wednesday,
-            style: us)
-        #expect(model.pinned.map(\.name) == ["Pinned"])
-        #expect(model.unpinned.map(\.name) == ["Mail Triage", "Mine", "Morning Brief", "Research Brief"])
-        #expect(plain(model.unpinned.first?.lastRun ?? "") == "Ran today")
-        #expect(model.readyCount == 5)
-    }
-
-    @Test func countsGroupsAndWays() {
-        let brief = Self.workflow("Morning Brief")
-        let triage = Self.workflow("Inbox Triage")
-        let manual = Self.workflow("By Hand")
-        let briefOn = event(AutomationDefaults.schedule, workflowID: brief.id)
-        let briefLaunch = event(AutomationDefaults.appLaunch, workflowID: brief.id)
-        let triageOn = event(AutomationDefaults.schedule, workflowID: triage.id)
-        let orphan = event(AutomationDefaults.schedule)
-        let model = WorkflowsHomeModel.make(
-            workflows: [brief, triage, manual],
-            automations: [
-                brief.id: [Self.facts(briefOn), Self.facts(briefLaunch)],
-                triage.id: [Self.facts(triageOn, failed: true)],
-                orphan.action.workflow!.workflowID: [Self.facts(orphan)],
-            ],
-            eventRuns: [triageOn.id: [fire(.failed, for: triageOn, at: wednesday), fire(.succeeded, for: triageOn, at: wednesday)]],
-            otherAutomationCount: 3, now: wednesday, style: us)
-
-        #expect(model.runOnOwnCount == 2)
-        #expect(model.attentionCount == 1)
-        #expect(model.groups.map(\.name) == ["Inbox Triage", "Morning Brief"])
-        #expect(model.groups.last?.rows.count == 2)
-        #expect(model.automationCount == 3)
-        #expect(model.otherAutomationCount == 3)
-        let triageRow = model.groups.first?.rows.first
-        #expect(triageRow?.stateTone == .error)
-        let schedule = model.ways.first { $0.item.entry == .kind(.schedule) }
-        #expect(schedule?.state == "On for 2 workflows")
-        let folder = model.ways.first { $0.item.entry == .kind(.folder) }
-        #expect(folder?.state == "Set up")
-    }
-
-    @Test func pinnedTilesSayHowTheLastRunWent() {
-        let brief = Self.workflow("Morning Brief", pinned: true)
-        var ran = run(.completed)
-        ran.workflowID = brief.id
-        let model = WorkflowsHomeModel.make(
-            workflows: [brief, Self.workflow("Unpinned")], automations: [:], workflowRuns: [ran], now: wednesday, style: us)
-        #expect(model.pinned.map(\.name) == ["Morning Brief"])
-        #expect(plain(model.pinned.first?.lastRun ?? "") == "Ran today")
-        #expect(WorkflowsHomeModel.lastRunLine(nil) == "Not run yet")
-        var failed = run(.failed, started: wednesday.addingTimeInterval(-86_400))
-        failed.workflowID = brief.id
-        #expect(WorkflowsHomeModel.lastRunLine(failed, now: wednesday, style: us) == "Failed yesterday")
+            WorkflowsHomeModel.failedRunReason(failedRun, explanation: why, now: wednesday, style: us)
+                == "Your run failed 3 hours ago: sign-in expired.")
+        #expect(WorkflowsHomeModel.ago(wednesday.addingTimeInterval(-20), now: wednesday, style: us) == "just now")
     }
 }

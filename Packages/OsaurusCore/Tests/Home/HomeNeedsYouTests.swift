@@ -166,14 +166,15 @@ struct HomeNeedsYouTests {
         #expect(content.detail == "It could not read your mail.")
         #expect(content.buttons.map(\.title) == ["Sign In Again", "See What Happened"])
         #expect(content.buttons.last?.action == .workflow(.seeWhatHappened, attention))
-        #expect(content.menu.map(\.title) == ["Run Again", "Dismiss"])
+        #expect(content.menu.map(\.title) == ["Try Again", "Dismiss"])
         #expect(content.menu.last?.action == .workflow(.dismiss, attention))
+        #expect(content.menu.map(\.icon) == ["arrow.clockwise", "xmark.circle"])
     }
 
     @Test func failedWorkflowWithoutAFixOffersRunAgain() {
         let content = HomeNeedsYouModel.content(
             HomeNeedsYouRow(source: .workflow(failure("Triage", age: 60))), now: now, lookup: .init())
-        #expect(content.buttons.map(\.title) == ["Run Again", "See What Happened"])
+        #expect(content.buttons.map(\.title) == ["Try Again", "See What Happened"])
         #expect(content.menu.map(\.title) == ["Dismiss"])
     }
 

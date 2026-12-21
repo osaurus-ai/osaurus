@@ -72,8 +72,8 @@ enum WorkflowRunStarter {
     ) -> Outcome {
         guard !setupBlocks(workflow, windowAgent: windowAgent) else { return .blocked }
         if checkAccess, !WorkflowRunAccess.missing(workflow).isEmpty { return .needsAccess }
-        guard !WorkflowRunPresentation.needsInput(workflow.definition) else { return .needsInput }
-        let form = WorkflowRunForm(workflow: workflow, prefill: [:])
+        guard !WorkflowRunPresentation.needsInput(workflow) else { return .needsInput }
+        let form = WorkflowRunForm(workflow: workflow, prefill: workflow.inputDefaults)
         form.widgetInstanceID = widgetInstanceID
         return form.start(workflow, windowAgent: windowAgent).map(Outcome.started) ?? .needsInput
     }
@@ -106,7 +106,8 @@ final class WorkflowRunForm: ObservableObject {
     var widgetInstanceID: UUID?
 
     /// Starts from `prefill`; when nil, from input staged for this
-    /// workflow, else the last run's. `labels` renames fields by key.
+    /// workflow, else its starting values over the last run's. `labels`
+    /// renames fields by key.
     init(
         workflow: InstalledWorkflow, prefill: [String: JSONValue]? = nil, only shownKeys: [String]? = nil,
         labels: [String: String] = [:]
@@ -119,8 +120,7 @@ final class WorkflowRunForm: ObservableObject {
         self.shownKeys = shownKeys
         let start =
             prefill ?? WorkflowRunLauncher.takePrefill(for: workflow.id)
-            ?? Self.lastInput(workflow)
-            ?? [:]
+            ?? WorkflowFormFields.withDefaults(Self.lastInput(workflow) ?? [:], workflow.inputDefaults, override: true)
         values = WorkflowFormFields.initialValues(fields, prefill: start)
     }
 
@@ -178,8 +178,15 @@ struct WorkflowRunInputBody: View {
     let workflow: InstalledWorkflow
     let windowAgent: UUID
     @ObservedObject var form: WorkflowRunForm
+    /// Required fields first, the optional ones under More Details when
+    /// there are enough of them to bury the required ones.
+    var foldsOptional = false
     let onSubmit: () -> Void
     let onSetUp: (InstalledWorkflow) -> Void
+
+    @State private var showsOptional = false
+
+    private static var foldMinimum: Int { 3 }
 
     private var runAgentId: UUID? { WorkflowRunLauncher.runAgent(for: workflow.id, windowAgent: windowAgent) }
 
@@ -204,9 +211,7 @@ struct WorkflowRunInputBody: View {
                         .foregroundStyle(theme.text.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    WorkflowFormView(
-                        fields: form.shownFields, values: $form.values, issues: form.issues, onSubmit: onSubmit,
-                        accessCaptions: WorkflowAccessScope.derive(workflow.definition).inputCaptions)
+                    fields(form.shownFields)
                 }
                 if let issue = form.generalIssue {
                     Text(verbatim: issue)
@@ -215,6 +220,48 @@ struct WorkflowRunInputBody: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+
+    /// A problem under an optional field keeps More Details open.
+    @ViewBuilder
+    private func fields(_ shown: [DialogField]) -> some View {
+        let captions = WorkflowAccessScope.derive(workflow.definition).inputCaptions
+        let optional = foldsOptional ? shown.filter { !$0.required } : []
+        if optional.count >= Self.foldMinimum, optional.count < shown.count {
+            let opens = showsOptional || optional.contains { form.issues[$0.key] != nil }
+            WorkflowFormView(
+                fields: shown.filter(\.required), values: $form.values, issues: form.issues, onSubmit: onSubmit,
+                accessCaptions: captions)
+            Button {
+                withAnimation(theme.motion.quick) { showsOptional.toggle() }
+            } label: {
+                HStack(spacing: theme.space.s6) {
+                    Image(systemName: "chevron.right")
+                        .glyphSize(.tiny, weight: .semibold)
+                        .rotationEffect(.degrees(opens ? 90 : 0))
+                    Text("More Details", bundle: .module)
+                        .textStyle(.bodySmall, weight: 500)
+                        .foregroundStyle(theme.text.secondary)
+                    Text(verbatim: L("\(optional.count) optional"))
+                        .textStyle(.caption)
+                }
+                .foregroundStyle(theme.text.tertiary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .accessibilityAddTraits(opens ? .isSelected : [])
+            if opens {
+                WorkflowFormView(
+                    fields: optional, values: $form.values, issues: form.issues, onSubmit: onSubmit,
+                    accessCaptions: captions)
+                .transition(.opacity)
+            }
+        } else {
+            WorkflowFormView(
+                fields: shown, values: $form.values, issues: form.issues, onSubmit: onSubmit,
+                accessCaptions: captions)
         }
     }
 
@@ -345,6 +392,7 @@ struct WorkflowRunFormCard: View {
     let windowAgent: UUID
     @ObservedObject var form: WorkflowRunForm
     var chrome: Chrome = .card
+    var foldsOptional = false
     let onStarted: (UUID) -> Void
     let onSetUp: (InstalledWorkflow) -> Void
 
@@ -358,11 +406,13 @@ struct WorkflowRunFormCard: View {
             }
             grouped(
                 WorkflowRunInputBody(
-                    workflow: workflow, windowAgent: windowAgent, form: form, onSubmit: run, onSetUp: onSetUp))
+                    workflow: workflow, windowAgent: windowAgent, form: form, foldsOptional: foldsOptional,
+                    onSubmit: run, onSetUp: onSetUp))
             if !blocked {
                 HStack(spacing: theme.space.s8) {
                     WorkflowRunKeysCaption(workflow: workflow, windowAgent: windowAgent)
                     Spacer(minLength: theme.space.s8)
+                    if chrome != .plain, form.shownKeys == nil, !form.fields.isEmpty { saveAsDefaults }
                     if chrome != .sheet {
                         SettingsButton(.primary, "Run", icon: "play.fill", size: chrome == .plain ? .compact : .regular) {
                             run()
@@ -374,6 +424,23 @@ struct WorkflowRunFormCard: View {
                 }
             }
         }
+    }
+
+    /// Keeps what is filled in as the workflow's starting defaults.
+    private var saveAsDefaults: some View {
+        let schema = workflow.definition.inputSchema
+        let values = WorkflowFormFields.startingDefaults(form.values, fields: form.fields, schema: schema)
+        return SettingsButton(.tertiary, "Save as Defaults", size: .compact) {
+            WorkflowErrorText.saving(L("Couldn’t save the defaults")) {
+                try InstalledWorkflowStore.shared.setInputDefaults(values, id: workflow.id)
+            }
+            _ = ToastManager.shared.success(
+                L("Saved as defaults"),
+                message: L("\(workflow.name) starts with these, here, from a one-click run and in its automations."))
+        }
+        .disabled(values == workflow.inputDefaults)
+        .help(L("Start every run of this workflow with what is filled in now. Change them under Steps → How It Works."))
+        .settingsLandingAnchor("workflows.startingDefaults")
     }
 
     @ViewBuilder
@@ -497,11 +564,31 @@ struct WorkflowRunInputsSection: View {
                 .transition(.opacity)
             } else {
                 ForEach(fields) { field in
-                    SettingsValueRow(title: field.label, value: field.text, verbatimTitle: true)
+                    if field.text.contains(where: \.isNewline) {
+                        stacked(field)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            SettingsValueRow(title: field.label, value: field.text, verbatimTitle: true)
+                            stacked(field)
+                        }
+                    }
                 }
             }
         }
         .animation(theme.motion.quick, value: form == nil)
+    }
+
+    /// A value too long for one line beside its label (a pasted email)
+    /// goes under it instead, so the label stays readable.
+    private func stacked(_ field: WorkflowOutputLayout.Field) -> some View {
+        SettingsRow(title: field.label, verbatimTitle: true) {
+            Text(verbatim: field.text)
+                .foregroundStyle(theme.text.secondary)
+                .lineLimit(6)
+                .textSelection(.enabled)
+        } trailing: {
+            EmptyView()
+        }
     }
 
     private func edit() {
@@ -567,6 +654,7 @@ struct WorkflowRunPage: View {
                     }
                     .mainPageColumn(theme)
                 }
+                .mainPageScroll()
             } else {
                 Spacer()
                 SettingsEmptyState(
@@ -704,15 +792,16 @@ struct WorkflowRunPage: View {
             }
             if !past.isEmpty {
                 Divider()
-                Menu(L("Earlier Runs")) {
+                Menu {
                     ForEach(Array(past)) { item in
                         Button { onShowRun(item.id) } label: {
-                            Text(
-                                verbatim:
-                                    "\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"
-                            )
+                            Label(
+                                String("\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"),
+                                systemImage: WorkflowRunPresentation.statusIcon(item.status))
                         }
                     }
+                } label: {
+                    Label(L("Earlier Runs"), systemImage: "clock.arrow.circlepath")
                 }
             }
         } label: {
@@ -731,10 +820,9 @@ struct WorkflowRunPage: View {
             SettingsActionMenu(accessibilityLabel: L("Earlier Runs")) {
                 ForEach(Array(past)) { item in
                     Button { onShowRun(item.id) } label: {
-                        Text(
-                            verbatim:
-                                "\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"
-                        )
+                        Label(
+                            String("\(WorkflowRunWords.when(item.startedAt)) · \(WorkflowRunPresentation.shortStatus(item.status))"),
+                            systemImage: WorkflowRunPresentation.statusIcon(item.status))
                     }
                 }
             } label: {

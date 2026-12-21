@@ -293,9 +293,9 @@ struct CreateWorkspaceSheet: View {
             placeholder: L("Workspace name"),
             text: $name,
             icon: "rectangle.3.group",
-            autofocus: true
+            autofocus: true,
+            onSubmit: { if nameIsValid && !hitTrialLimit { submit() } }
         )
-        .onSubmit { if nameIsValid && !hitTrialLimit { submit() } }
 
         if needsCheckout, livePrices.count > 1 {
             SettingsFieldLabel("Billing")
@@ -532,9 +532,9 @@ struct ActivateWorkspaceSheet: View {
                 placeholder: L("Workspace name"),
                 text: $name,
                 icon: "rectangle.3.group",
-                autofocus: isDeeplink
+                autofocus: isDeeplink,
+                onSubmit: { if codeLooksValid && nameIsValid { submit() } }
             )
-            .onSubmit { if codeLooksValid && nameIsValid { submit() } }
 
             if let errorMessage {
                 SheetHintRow(kind: .error, message: errorMessage)
@@ -640,9 +640,9 @@ struct JoinWorkspaceSheet: View {
                     text: $code,
                     icon: "link",
                     monospaced: true,
-                    autofocus: true
+                    autofocus: true,
+                    onSubmit: { if codeLooksValid { submit() } }
                 )
-                .onSubmit { if codeLooksValid { submit() } }
                 .onChange(of: code) { _, raw in
                     // Pasting the whole `osaurus://workspaces/join?code=…` link is
                     // the common case; reduce it to the code.

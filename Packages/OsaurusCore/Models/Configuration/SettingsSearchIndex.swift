@@ -5736,7 +5736,7 @@ public enum SettingsSearchIndex {
                 "my workflows",
             ],
             subTab: "workflows",
-            disambiguation: "Main window ▸ Workflows: a sidebar (search, Home, Activity, Pinned, All Workflows with + for New Workflow, Drafts, Workspaces, then Osaurus Store at the foot) beside the page picked there. Home has New Workflow (⌘N) and a ⋯ menu (Import a Workflow File…, Connections, All Automations, Browse the Store) in its header, with one line saying what is running and what runs on its own (or how many workflows are ready to run); then Get Started until its steps are done or you hide it, Running Now, Needs Attention, Pinned, Your Workflows and Your Automations, each only when it has something, Ways to Automate until you have an automation, Find more in the Osaurus Store, and your author page at the foot. Picking a workflow opens its page; a row's Run starts it at once when it needs nothing, else asks for its input. The toolbar's sidebar button (⌃⌘S) hides or shows the sidebar. With no workflows and no drafts the page is New Workflow alone, without a sidebar."
+            disambiguation: "Main window ▸ Workflows: a sidebar (search, Home, Activity and New Workflow at the top, which stay put while the rest scrolls, then Drafts, Pinned, Library, Collections, Workspaces, and Osaurus Store at the foot) beside the page picked there. Home stays the same size however many workflows you have: its header has New Workflow (⌘N) and a ⋯ menu (Import from File…, Browse the Store, Connections, All Automations), and four stats that are always there in the same order (N in your library, N run on their own, N need you, N running), each opening what it counts. Then, each only when it has something: Installing, Continue Where You Left Off, Needs You, Running Now, Pinned, Recently Used, Collections, Get Started until its steps are done or you hide it, then Browse the Osaurus Store and your author page at the foot. Home never lists the whole library; All Workflows does. Click a tile for the workflow's page; right-click for its menu. The toolbar's sidebar button (⌃⌘S) hides or shows the sidebar. With no workflows and no drafts the page is New Workflow alone, without a sidebar."
         ),
         .init(
             id: "workflows.runningNow",
@@ -5744,11 +5744,11 @@ public enum SettingsSearchIndex {
             section: "Workflows",
             title: "Running Now",
             keywords: [
-                "live runs", "running workflows", "what is running", "automation runs", "waiting on you", "answer",
-                "respond", "stop a run", "workflow progress", "triggered by automation",
+                "live runs", "running workflows", "what is running", "automation runs", "stop a run",
+                "workflow progress", "triggered by automation", "open activity", "nothing running",
             ],
             subTab: "workflows",
-            disambiguation: "On Workflows Home, under the title, while any workflow is running: each run with the step it is on (Step 4 of 6) and how long it has been going, Stop, and Answer when it waits on you. A run that just ended stays a few seconds, then leaves. The same live state shows in the sidebar row (a spinner and Running · Step 4 of 6) and at the top of the workflow's page."
+            disambiguation: "On Workflows Home and pinned to the top of Activity while any workflow is running: each run with who started it, the step it is on (Step 4 of 6: Read those messages) over a progress bar, Stop, and Open. A run that just ended stays a few seconds, then leaves. A run waiting on your answer is under Needs You on Home and in Activity's list instead. Home's N running stat opens Activity and marks Running Now for a moment; Open Activity beside the title does the same. The same live state shows in the sidebar row and at the top of the workflow's page."
         ),
         .init(
             id: "workflows.installing",
@@ -5761,7 +5761,7 @@ public enum SettingsSearchIndex {
                 "workflow needs a model", "set up workflow automatically",
             ],
             subTab: "workflows",
-            disambiguation: "On Workflows Home, above Running Now, while a workflow is being added in the background: each one with how far along it is, what Osaurus is doing (Downloading the image model) and the time left, Cancel, Answer when it needs one more answer, and Try Again when it stopped. Click a row (or Show in its toast) to reopen its installer. A finished one leaves for Your Workflows with a toast offering Try It. Adding a workflow opens the installer, which downloads its models, sets up the sandbox and installs packages by itself; Continue in Background minimises it."
+            disambiguation: "On Workflows Home, above Running Now, while a workflow is being added in the background: each one with how far along it is, what Osaurus is doing (Downloading the image model) and the time left, Cancel, Answer when it needs one more answer, and Try Again when it stopped. Click a row (or Show in its toast) to reopen its installer. A finished one joins your library with a toast offering Try It. Adding a workflow opens the installer, which downloads its models, sets up the sandbox and installs packages by itself; Continue in Background minimises it."
         ),
         .init(
             id: "workflows.getStarted",
@@ -5774,19 +5774,39 @@ public enum SettingsSearchIndex {
                 "onboarding", "first time",
             ],
             subTab: "workflows",
-            disambiguation: "The card at the top of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it for good, and it says You're all set once all four are done, then leaves after the next relaunch. For a guided walk through building one, use the Creating a Workflow lesson (Home ▸ Start here ▸ Set Up a Workflow, or the Lessons window). Done steps and the hide stay on this Mac."
+            disambiguation: "The card near the foot of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it for good, and it says You're all set once all four are done, then leaves after the next relaunch. For a guided walk through building one, use the Creating a Workflow lesson (Home ▸ Start here ▸ Set Up a Workflow, or the Lessons window). Done steps and the hide stay on this Mac."
+        ),
+        .init(
+            id: "workflows.homeStats",
+            tab: .workflows,
+            section: "Workflows",
+            title: "In Your Library",
+            keywords: [
+                "workflows home stats", "how many workflows", "run on their own", "runs on its own", "need you",
+                "needs you", "nothing needs you", "running", "nothing running", "counts",
+            ],
+            subTab: "workflows",
+            disambiguation: "Under the title of Workflows Home: four stats, always there in the same order so nothing shifts as counts change. N in your library opens All Workflows; N run on their own opens Runs on Its Own; N need you scrolls to Needs You (Nothing needs you when there is none); N running, with a pulsing dot, opens Activity and marks Running Now (Nothing running when there is none)."
+        ),
+        .init(
+            id: "workflows.continue",
+            tab: .workflows,
+            section: "Workflows",
+            title: "Continue Where You Left Off",
+            keywords: ["resume draft", "unfinished workflow", "continue editing", "drafts on home", "pick up where you left off"],
+            subTab: "workflows",
+            disambiguation: "On Workflows Home while you have drafts: the three you changed last, each with where it stands (Building…, Needs you, Ready to try and the rest, as in the sidebar's Drafts), when it last changed, what it does, and Resume, which opens it in the Architect. Every draft is also under Drafts in the sidebar."
         ),
         .init(
             id: "workflows.yourWorkflows",
             tab: .workflows,
             section: "Workflows",
-            title: "Your Workflows",
+            title: "Recently Used",
             keywords: [
-                "every workflow", "default workflows", "starter workflows", "workflows on home", "run a workflow",
-                "show all", "show fewer", "not run yet", "ready to run", "workflow tiles",
+                "recent workflows", "last used", "workflows on home", "pinned on home", "workflow tiles", "your workflows",
             ],
             subTab: "workflows",
-            disambiguation: "On Workflows Home: every workflow that is not pinned, as a tile with what it does, how its last run went (Not run yet, Ran today, Failed yesterday) and Run (Set Up while it needs setup). The ones run most recently come first, then your own, then the default workflows. Six show at first; Show all N shows the rest. Click a tile for the workflow's page. Pinned workflows show under Pinned instead."
+            disambiguation: "On Workflows Home: Pinned shows up to eight pinned workflows, then Recently Used the six that ran most recently and aren't pinned or running, each as a tile with its face, name and how it stands. Click a tile for the workflow's page (where Run is); right-click for its menu. Every workflow is in All Workflows."
         ),
         .init(
             id: "workflows.activity",
@@ -5795,63 +5815,235 @@ public enum SettingsSearchIndex {
             title: "Activity",
             keywords: [
                 "everything your workflows did", "workflow history", "run history", "all runs", "failed runs", "what happened",
-                "needs attention", "ran on their own", "run by me", "run again", "ask osaurus to fix it", "technical details",
-                "one workflow", "more filters", "issues", "dismiss", "clear warning",
+                "try again", "fix it", "open run", "answer", "one workflow", "show all", "issues", "find a run",
             ],
             subTab: "workflows.activity",
-            disambiguation: "Main window ▸ Workflows ▸ Activity in the sidebar (also osaurus://workflows/activity): every run of your workflows, newest first, by day, with All and Needs attention up front, and Ran on their own, Run by me and One Workflow in the filter menu beside them. Click a run to open it. A failure that still needs attention opens with What happened, its steps, the fix when there is one, Run Again (from the failed step when it can, else a new run for the same widget), Ask Osaurus to Fix It, Dismiss, and Technical details (the run page). A problem with no row of its own (an automation whose folder or feed is gone) shows as a card on top. Needs attention counts the same workflows as the sidebar's mark and Home's Needs you. Settings → Automations → History still lists every automation run."
+            disambiguation: "Main window ▸ Workflows ▸ Activity in the sidebar (also osaurus://workflows/activity): runs going now pinned to the top under Running Now, then a filter bar that stays put while you scroll, then every run of your workflows by day, newest first. A row shows how it went, the workflow and its collection, one line (how it started and how long it took, or why it failed, in red) and the time. On hover: Try Again then the fix (Sign In Again, Set Up… and the like, else Fix It) for a failure, Answer… while it waits on you, otherwise Open Run, then ⋯ with the workflow's menu. Click a row to open the run. A workflow page's All in Activity shows only that workflow (Show all clears it). A problem with no row of its own (an automation whose folder or feed is gone) shows as a card on top. Settings → Automations → History still lists every automation run."
+        ),
+        .init(
+            id: "workflows.activity.search",
+            tab: .workflows,
+            section: "Activity",
+            title: "Search runs",
+            keywords: ["search activity", "find a run", "search failures", "search run history"],
+            subTab: "workflows.activity",
+            disambiguation: "In Activity's filter bar: matches workflow names, what they do, and why a run failed."
+        ),
+        .init(
+            id: "workflows.activity.collection",
+            tab: .workflows,
+            section: "Activity",
+            title: "All Collections",
+            keywords: ["activity by collection", "runs in a collection", "no collection", "filter runs by collection"],
+            subTab: "workflows.activity",
+            disambiguation: "In Activity's filter bar: shows the runs of workflows in one collection, or in No Collection. It reads where each workflow is filed now."
+        ),
+        .init(
+            id: "workflows.activity.timeFrame",
+            tab: .workflows,
+            section: "Activity",
+            title: "Last 7 Days",
+            keywords: ["today", "last 30 days", "all time", "time frame", "older runs", "runs this week"],
+            subTab: "workflows.activity",
+            disambiguation: "In Activity's filter bar: Today, Last 7 Days (the default), Last 30 Days, or All Time. Opening Activity for one workflow or one run starts on All Time."
+        ),
+        .init(
+            id: "workflows.activity.startedBy",
+            tab: .workflows,
+            section: "Activity",
+            title: "Started by Anyone",
+            keywords: [
+                "started by you", "run by me", "ran on their own", "automations", "started by osaurus", "agents",
+                "who started it",
+            ],
+            subTab: "workflows.activity",
+            disambiguation: "In Activity's filter bar: runs anyone started, or only the ones you started, automations started (including ones that could not start), Osaurus started, or an agent started."
+        ),
+        .init(
+            id: "workflows.activity.outcome",
+            tab: .workflows,
+            section: "Activity",
+            title: "Waiting for You",
+            keywords: ["failed", "stopped", "worked", "needs attention", "outcome", "all runs", "how it went", "failed runs"],
+            subTab: "workflows.activity",
+            disambiguation: "In Activity's filter bar: All, Failed, Waiting for You, Stopped and Worked, each with how many runs it holds under the other filters. An automation that could not start counts as Failed."
+        ),
+        .init(
+            id: "workflows.activity.clear",
+            tab: .workflows,
+            section: "Activity",
+            title: "Clear Filters",
+            keywords: ["reset activity filters", "show every run", "no runs match"],
+            subTab: "workflows.activity",
+            disambiguation: "In Activity's filter bar whenever a filter differs from the default (and on the page when nothing matches): back to every run of the last 7 days."
         ),
         .init(
             id: "workflows.needsAttention",
             tab: .workflows,
             section: "Workflows",
-            title: "Needs Attention",
+            title: "Needs You",
             keywords: [
                 "could not run", "could not start", "did not finish", "workflow failed", "broken workflow",
-                "see what happened", "show all in activity", "sign in again", "choose folder", "choose a model",
-                "open system settings", "set up", "add keys", "open automation", "run again", "dismiss",
-                "clear warning", "needs you",
+                "try again", "fix it", "sign in again", "choose folder", "choose a model", "answer",
+                "open system settings", "set up", "add keys", "open automation", "dismiss",
+                "clear warning", "needs attention", "waiting for your answer", "your run failed",
             ],
             subTab: "workflows",
-            disambiguation: "On Workflows Home while a workflow's automation failed or can't start it: one card per workflow (at most three, then See all opens Activity on Needs attention) saying whether it could not start or did not finish and why, with the fix when there is one (else Run Again) and See What Happened; ⋯ has Run Again and Dismiss. The same card sits under the workflow's name on its page, and Home's Needs you lists the same workflows with the same buttons. It clears once the workflow finishes a run (for a widget's own schedule, a run of that widget or one tied to no widget), or on Dismiss until the automation fails again."
+            disambiguation: "On Workflows Home: automations that failed or can't start their workflow, runs waiting on your answer, and runs you started that failed in the last day, one row each saying why in one sentence. A failure offers Try Again, then the fix when there is one (Sign In Again, Set Up…, Choose a Model and the like) or Fix It; a waiting run offers Answer…. ⋯ has the workflow's menu, with Dismiss first for an automation's failure. The same card sits under the workflow's name on its page. An automation's failure clears once the workflow finishes a run, or on Dismiss until it fails again; your own failed run leaves after a day or once a later run works."
         ),
         .init(
-            id: "workflows.runningOnTheirOwn",
-            tab: .workflows,
-            section: "Workflows",
-            title: "Your Automations",
-            keywords: [
-                "automations", "running on their own", "what runs on its own", "automated workflows", "scheduled workflows",
-                "stop an automation", "pause automation", "how it last went", "all activity",
-            ],
-            subTab: "workflows",
-            disambiguation: "On Workflows Home once you have an automation: every automation that starts a workflow, as a sentence (Mail Triage runs every weekday at 8:00 AM), how it last went, and a switch to turn it on or off. Click a row to open the workflow's page with that automation highlighted; See all opens Activity on what ran on its own. Automations that run an agent instead are in Settings → Automations (All Automations in Home's ⋯ menu)."
-        ),
-        .init(
-            id: "workflows.waysToAutomate",
-            tab: .workflows,
-            section: "Workflows",
-            title: "Ways to Automate",
-            keywords: [
-                "pick a moment", "automate a workflow", "at a set time", "when a file shows up", "when an app has news",
-                "when a site posts something new", "when something goes wrong", "when osaurus opens", "see all ways to automate",
-            ],
-            subTab: "workflows",
-            disambiguation: "On Workflows Home until you have your first automation: up to four cards, each a moment a workflow can start on its own. Pick a card, then a workflow; the automation is made and its page opens with it highlighted. Afterward every way is under When It Runs on a workflow's page and behind the bolt beside it in the sidebar."
-        ),
-        .init(
-            id: "workflows.all",
+            id: "workflows.library",
             tab: .workflows,
             section: "Sidebar",
+            title: "Library",
+            keywords: [
+                "workflow library", "every workflow", "installed workflows", "my workflows", "workflow list",
+                "library pages", "smart groups", "cards", "fold library", "hide library", "workflow menu",
+                "right-click a workflow", "workflow actions",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "A group in the Workflows sidebar, under Pinned: All Workflows and Runs on Its Own always, then Needs Attention (its count in red), Shared by Me and From the Store only while they hold something. Each opens a page of cards (or a list) with its count and a line saying what's on it, New Workflow, a ⋯ menu (Import from File…, Select All), Search, Sort, Grid and List, and filter chips. Hover a card for Run… (opens the run form; Set Up first when needed) and ⋯; right-click it, or a sidebar row, for the same workflow menu: Open, Run…, Fix It, Set Up…, Edit with the Architect…, Design a Widget… (explains first, then Start Designing), Pin, Move To, Rename…, Save as File…, Publish… and Uninstall…. Teammates' workflows show here too, marked Runs on a teammate's Mac. Click Library to fold it."
+        ),
+        .init(
+            id: "workflows.library.all",
+            tab: .workflows,
+            section: "Library",
             title: "All Workflows",
             keywords: [
-                "every workflow", "ready to run", "installed workflows", "needs setup", "set up", "run by hand",
-                "last run today",
-                "needs attention", "runs on its own", "run now", "automate", "workflow list", "collapse", "fold", "hide workflows",
-                "show workflows", "sort", "sort by", "order", "reorder", "drag", "my order", "last run", "date added",
+                "every workflow on this mac", "installed workflows", "ready to run", "needs setup", "run by hand",
+                "not run yet", "show all workflows", "see all my workflows",
             ],
-            subTab: "workflows",
-            disambiguation: "The Workflows sidebar's list of every workflow not pinned, in the order Sort By picks (the arrows beside All Workflows on hover: Name, Last Run, Date Added or My Order; drag a row to a new place and it switches to My Order); click All Workflows to fold or unfold it (Pinned, Drafts and Workspaces fold the same way, and a search opens them all), and its + is New Workflow, with teammates' workflows (their owner's Mac on the second line). Each row: a dot that is filled when an automation runs it, marked when its last automated run failed, hollow when you run it by hand, and a setup mark while it needs setup; the few words that say how it runs (Not run yet or Last run today when you run it by hand, Weekdays at 8:00 AM, Needs attention), or a spinner and Step 4 of 6 while it runs; Automate (bolt) and Run (play, Set Up first when needed) appear on hover. Click the row for its page; right-click for Pin, Automate, Share, Run, Rename, Publish, Save as File, Uninstall and the rest."
+            subTab: "workflows.library.all",
+            disambiguation: "The first row under Library in the Workflows sidebar (also osaurus://workflows/library/all, and the old osaurus://workflows/all): every workflow on this Mac, teammates' included, as cards or a list. Each card shows the workflow's glyph and color, its name and what it does, how it last went, and marks for running on its own, agents can start it, published, and needs setup."
+        ),
+        .init(
+            id: "workflows.library.automated",
+            tab: .workflows,
+            section: "Library",
+            title: "Runs on Its Own",
+            keywords: [
+                "automated workflows", "scheduled workflows", "workflows with an automation", "runs on a schedule",
+                "folder trigger", "event trigger", "what runs by itself",
+            ],
+            subTab: "workflows.library.automated",
+            disambiguation: "Under Library in the Workflows sidebar (also osaurus://workflows/library/automated): workflows with an automation (a schedule, a folder, or an event), each card saying when it runs. Home's N run on their own stat opens it; each workflow's page lists its automations with on/off switches under When It Runs."
+        ),
+        .init(
+            id: "workflows.library.attention",
+            tab: .workflows,
+            section: "Library",
+            title: "Needs Attention",
+            keywords: [
+                "failed automations", "broken workflows", "automation can't run", "needs setup to run", "red count",
+                "what's failing",
+            ],
+            subTab: "workflows.library.attention",
+            disambiguation: "Under Library in the Workflows sidebar, shown only while something needs it, its count in red (also osaurus://workflows/library/attention): automated workflows whose last automated run failed, or that can't run until something is set up. A failed card's menu leads with Fix It. Activity's Failed pill lists the failed runs themselves; Home's Needs You explains each one."
+        ),
+        .init(
+            id: "workflows.library.shared",
+            tab: .workflows,
+            section: "Library",
+            title: "Shared by Me",
+            keywords: [
+                "published workflows", "my published workflows", "workflows i published", "live on the store",
+                "published", "shared workflows",
+            ],
+            subTab: "workflows.library.shared",
+            disambiguation: "Under Library in the Workflows sidebar once you've published something (also osaurus://workflows/library/shared and the old osaurus://workflows/published): workflows you've published to the Osaurus Store, each with a globe. Manage a listing from Manage Published… in the workflow's menu."
+        ),
+        .init(
+            id: "workflows.library.store",
+            tab: .workflows,
+            section: "Library",
+            title: "From the Store",
+            keywords: [
+                "added from the store", "store workflows", "downloaded workflows", "installed from the osaurus store",
+                "workflows made by others",
+            ],
+            subTab: "workflows.library.store",
+            disambiguation: "Under Library in the Workflows sidebar once you've added one (also osaurus://workflows/library/store): workflows added from the Osaurus Store. Osaurus Store at the foot of the sidebar browses for more."
+        ),
+        .init(
+            id: "workflows.collections",
+            tab: .workflows,
+            section: "Sidebar",
+            title: "Collections",
+            keywords: [
+                "new collection", "folders", "group workflows", "organize workflows", "workflow folders",
+                "drag onto a collection", "file a workflow", "add collection", "categories",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "A group in the Workflows sidebar under Library: your collections, each with its glyph, color and count, and + beside the title (or New Collection… while there are none) to make one. Drag workflows from a library page onto a collection to file them, or use Move To in a workflow's menu. A workflow is in at most one collection, and a collection never changes who can start a workflow or what it can reach."
+        ),
+        .init(
+            id: "workflows.collection",
+            tab: .workflows,
+            section: "Library",
+            title: "Collection",
+            keywords: [
+                "rename collection", "delete collection", "change color and glyph", "collection color", "collection icon",
+                "collection glyph", "remove collection", "collection page",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "A collection's page, opened from its row under Collections in the Workflows sidebar: the same cards, Search, Sort and Grid and List as the library pages, with New Workflow filing the new draft into this collection. Its ⋯ menu has Rename Collection…, Change Color and Glyph… and Delete Collection… (the workflows stay in your library, under No Collection)."
+        ),
+        .init(
+            id: "workflows.moveTo",
+            tab: .workflows,
+            section: "Library",
+            title: "Move To",
+            keywords: [
+                "move to collection", "file in a collection", "no collection", "take out of collection",
+                "change collection", "undo move",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "In any workflow's menu (right-click a card, a list row or a sidebar row, or ⋯ on its page), and in the bar that appears when several are selected: each collection (a checkmark on the current one), No Collection, and New Collection…, which makes one and files the workflow there. A toast offers Undo."
+        ),
+        .init(
+            id: "workflows.library.select",
+            tab: .workflows,
+            section: "Library",
+            title: "Select All",
+            keywords: [
+                "select several workflows", "multi-select", "select workflows", "uninstall several", "move several",
+                "shift click", "command click", "clear selection",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "On a library page, ⌘-click or ⇧-click cards to select several (or Select All in the page's ⋯ menu); a bar shows how many are selected with Clear, Uninstall… and Move To. Esc clears the selection."
+        ),
+        .init(
+            id: "workflows.library.search",
+            tab: .workflows,
+            section: "Library",
+            title: "Search All Workflows",
+            keywords: [
+                "search this page", "filter this page", "search a collection", "filter chips", "never run",
+                "agents can start", "made by you", "starters", "filter by tag",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "The search field under a library page's title (it names the page: Search All Workflows, Search Finance) narrows that page by name, what it does, tags and collection. The chips under it narrow it further: Runs on its own, Needs attention, Never run, Agents can start, Made by you, From the Store, Starters, and each tag. The sidebar's Search workflows searches everything."
+        ),
+        .init(
+            id: "workflows.library.sort",
+            tab: .workflows,
+            section: "Library",
+            title: "Sort",
+            keywords: [
+                "sort workflows", "sort by", "order", "reorder", "drag to reorder", "my order", "last run", "date added",
+                "by name",
+            ],
+            subTab: "workflows.library.all",
+            disambiguation: "Beside a library page's search field: Name, Last Run, Date Added or My Order. Under My Order, drag cards into the order you want; every library page shares the sort and the order."
+        ),
+        .init(
+            id: "workflows.library.layout",
+            tab: .workflows,
+            section: "Library",
+            title: "Grid and List",
+            keywords: ["grid view", "list view", "cards or list", "table view", "compact view", "layout"],
+            subTab: "workflows.library.all",
+            disambiguation: "The two buttons at the right of a library page's toolbar: Grid shows cards, List shows one row per workflow with its collection (or origin, on a collection's page) and last run. Each page remembers its own."
         ),
         .init(
             id: "workflows.new",
@@ -5866,7 +6058,7 @@ public enum SettingsSearchIndex {
                 "research a company", "compare two contracts", "browse more in the osaurus store",
             ],
             subTab: "new",
-            disambiguation: "The New Workflow page, titled What would you like to automate?, opened from New Workflow in the Workflows header, the + beside All Workflows in the sidebar, Describe your own in Get Started, or ⌘N (with no workflows and no drafts it is the whole Workflows page): the Architect's composer (sending starts a new draft with your words as its first message); under it a few ideas (Organize my Downloads, Monthly expense report, Research a company, Compare two contracts), each putting its sentence in the box to finish, and How it works; then Or start from a ready-made one, the templates not set up yet, each opening a preview with Add; and at the foot Browse more in the Osaurus Store and Import a Workflow."
+            disambiguation: "The New Workflow page, titled What would you like to automate?, opened from New Workflow (the sparkles row under Activity in the Workflows sidebar, the button in the Home header, or the button at the top of every library page, which on a collection's page files the new draft into that collection), Describe your own in Get Started, or ⌘N anywhere in Workflows, the Architect included (with no workflows and no drafts it is the whole Workflows page): the Architect's composer (sending starts a new draft with your words as its first message); under it a few ideas (Organize my Downloads, Monthly expense report, Research a company, Compare two contracts), each putting its sentence in the box to finish, and How it works; then Or start from a ready-made one, the templates not set up yet, each opening a preview with Add; and at the foot Browse more in the Osaurus Store and Import a Workflow."
         ),
         .init(
             id: "workflows.newHowItWorks",
@@ -5887,10 +6079,10 @@ public enum SettingsSearchIndex {
             title: "Drafts",
             keywords: [
                 "unfinished workflow", "continue editing", "continue where you left off", "delete draft", "draft workflows",
-                "resume draft",
+                "resume draft", "older drafts", "more drafts", "show fewer drafts", "draft status", "ready to try", "ready to keep", "couldn't finish",
             ],
             subTab: "workflows.drafts",
-            disambiguation: "A section of the Workflows sidebar, shown while any draft is unfinished, newest first. Click a draft to continue it in the Architect; right-click for Continue Editing and Delete Draft…. The draft card's … menu in the Architect also has Delete Draft…."
+            disambiguation: "A section of the Workflows sidebar, under Activity, shown while any draft is unfinished, newest first. Each draft is one line with a mark for where it stands; hovering says which: Building… while the Architect writes it, Needs you when it asks you something or needs setup, Testing…, Couldn't finish after a failed test, Editing for changes to a saved workflow, Ready to try, Ready to keep after a passing test, or Draft. Only the three newest show; the rest fold under More Drafts (N), and Show Fewer Drafts folds them again (a search lists every match). Click a draft to continue it in the Architect; right-click (or ⋯ on hover) for Continue Editing and Delete Draft…, which stops a reply still writing it. A kept draft leaves the list. The draft card's … menu in the Architect also has Delete Draft…."
         ),
         .init(
             id: "workflows.workspaces",
@@ -5913,7 +6105,7 @@ public enum SettingsSearchIndex {
                 "filter workflows", "find a workflow", "tag filter", "workflow search", "search by tag",
             ],
             subTab: "workflows",
-            disambiguation: "The field at the top of the Workflows sidebar: narrows Pinned, All Workflows, Drafts and Workspaces by name, and workflows by their tags too. The Workflows lens in a chat's inspector has its own search field."
+            disambiguation: "The field at the top of the Workflows sidebar: narrows Pinned, Drafts and Workspaces by name, and lists every matching workflow (by name or tag) under Workflows in place of Library and Collections. Each library page has its own search for just that page. The Workflows lens in a chat's inspector has its own search field."
         ),
         .init(
             id: "workflows.pin",
@@ -5922,7 +6114,7 @@ public enum SettingsSearchIndex {
             title: "Pinned",
             keywords: ["pin", "unpin", "pin workflow", "favorite workflows", "keep at the top", "one click to run", "pinned tiles"],
             subTab: "workflows",
-            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin moves it back to All Workflows. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
+            disambiguation: "Right-click a workflow in the Workflows sidebar and choose Pin, or choose Pin in the ⋯ menu at the top of its page: it moves to Pinned at the top, oldest pin first, with a filled Run button, and shows as a tile with Run on Workflows Home. Unpin takes it off Pinned. Pins stay on this Mac, survive relaunch and updates, and are never exported or shared. A teammate's workflow can be pinned too."
         ),
         .init(
             id: "workflows.store",
@@ -5934,16 +6126,16 @@ public enum SettingsSearchIndex {
                 "find workflows", "community workflows",
             ],
             subTab: "workflows",
-            disambiguation: "At the foot of the Workflows sidebar (and Browse the Store in Home's ⋯ menu, Find more in the Osaurus Store on Home, Find more in the Store in Get Started, and Browse more in the Osaurus Store on the New Workflow page): opens store.osaurus.ai in your browser. Add on a listing there comes back to Osaurus and opens setup, which shows what the workflow does and what it can use before anything is installed."
+            disambiguation: "At the foot of the Workflows sidebar (and Browse the Store in Home's ⋯ menu, Browse the Osaurus Store at the foot of Home, Find more in the Store in Get Started, and Browse more in the Osaurus Store on the New Workflow page): opens store.osaurus.ai in your browser. Add on a listing there comes back to Osaurus and opens setup, which shows what the workflow does and what it can use before anything is installed."
         ),
         .init(
             id: "workflows.storeCard",
             tab: .workflows,
             section: "Workflows",
-            title: "Find more in the Osaurus Store",
-            keywords: ["browse the store", "more workflows", "workflows other people made", "store card"],
+            title: "Browse the Osaurus Store",
+            keywords: ["looking for more", "more workflows", "workflows other people made", "store link"],
             subTab: "workflows",
-            disambiguation: "The card near the foot of Workflows Home: Browse the Store opens store.osaurus.ai in your browser, the same as Osaurus Store at the foot of the sidebar."
+            disambiguation: "The link at the foot of Workflows Home: opens store.osaurus.ai in your browser, the same as Osaurus Store at the foot of the sidebar."
         ),
         .init(
             id: "workflows.addHosted",
@@ -5961,16 +6153,16 @@ public enum SettingsSearchIndex {
             id: "workflows.importExport",
             tab: .workflows,
             section: "Workflows",
-            title: "Import a Workflow File…",
+            title: "Import from File…",
             keywords: [
                 "import template", "export template", "export workflow", "save as file", "workflow file",
                 "osaurustemplate", "workflow templates", "version history", "restore version",
                 "import and add", "open template file", "templates-import", "template link", "sign template",
                 "suggest models", "mcp server hints", "include server setup", "show in finder", "import workflow",
-                "import a workflow",
+                "import a workflow", "import a workflow file",
             ],
             subTab: "workflows",
-            disambiguation: "Import a Workflow File… is in the ⋯ menu beside New Workflow on Workflows Home (and Import a workflow on the New Workflow page); a workflow file dropped anywhere on Workflows imports too. Saving a workflow as a file is Save as File… in a workflow's … menu, or Share… ▸ Save as a file in that menu. Agent templates live in Agents ▸ Templates. Template files also open from Finder. osaurus://templates-import links are accepted only from the store registry (store.osaurus.ai Install button)."
+            disambiguation: "Import from File… is in the ⋯ menu beside New Workflow on Workflows Home and All Workflows (and Import a workflow on the New Workflow page); a workflow file dropped anywhere on Workflows imports too. Saving a workflow as a file is Save as File… in a workflow's … menu, or Share… ▸ Save as a file in that menu. Agent templates live in Agents ▸ Templates. Template files also open from Finder. osaurus://templates-import links are accepted only from the store registry (store.osaurus.ai Install button)."
         ),
         .init(
             id: "workflows.architect",
@@ -5981,7 +6173,7 @@ public enum SettingsSearchIndex {
                 "create workflow", "architect", "build workflow", "describe a task", "build with the architect",
             ],
             subTab: "new",
-            disambiguation: "New Workflow (in the Workflows header, ⌘N in Workflows) opens the New Workflow page with its composer focused: describe the task and the Architect starts a new draft from it."
+            disambiguation: "New Workflow (under Activity in the Workflows sidebar and in the Home header, or ⌘N anywhere in Workflows, the Architect included) opens the New Workflow page with its composer focused: describe the task and the Architect starts a new draft from it."
         ),
         .init(
             id: "workflows.automations",
@@ -6051,7 +6243,7 @@ public enum SettingsSearchIndex {
                 "replaces files", "folder access", "your mac", "sandbox", "access summary", "least access",
                 "write scope", "read only folder",
             ],
-            disambiguation: "A row at the foot of the Architect's preview card (click it to open): what the draft reads, writes, deletes, and replaces on your Mac, read from its steps, and whether it works in the sandbox. Runs enforce it: file steps save only where it says, read-only folders stay read-only, and replacing an existing file asks first. The same rows show in the import review, and as one line under What It Does on a saved workflow's page, in the save card, starter previews, and the publish review. Not a setting. Folders always allowed for a saved workflow are on its page under More Options → Before It Runs."
+            disambiguation: "A row at the foot of the Architect's preview card (click it to open): what the draft reads, writes, deletes, and replaces on your Mac, read from its steps, and whether it works in the sandbox. Runs enforce it: file steps save only where it says, read-only folders stay read-only, and replacing an existing file asks first. The same rows show in the import review, and under Where Your Data Goes on a saved workflow's Steps tab, in the save card, starter previews, and the publish review. Not a setting. Folders always allowed for a saved workflow are on its page under Steps → Before It Runs."
         ),
         .init(
             id: "workflows.draftChanges",
@@ -6079,9 +6271,9 @@ public enum SettingsSearchIndex {
             id: "workflows.runFix",
             tab: .workflows,
             section: "Runs",
-            title: "Ask Osaurus to Fix It",
+            title: "Fix It",
             keywords: [
-                "fix with the architect", "fix failed run", "repair workflow", "workflow failed", "step failed", "fix workflow", "architect fix",
+                "ask osaurus to fix it", "ask the architect to fix it", "fix with the architect", "fix failed run", "repair workflow", "workflow failed", "step failed", "fix workflow", "architect fix",
                 "retry from failed step", "failed step", "why did it fail", "error hint",
             ],
             disambiguation: "On a failed run (its run page's What Went Wrong card, Fix It on the Architect's preview when a try didn't work, and the Runs list's … menu): opens an Architect chat that reads the run's error, failed step, logs, and where the fix belongs (the step, setup, an app setting, a retry, or you), fixes it, re-tests from the failed step, and proposes the next version. When the fix is a key or a setup item, the card's own Save and Retry or Review Setup is quicker. Retry from Failed Step re-runs from that step without changing anything. Saving stays your click."
@@ -6129,7 +6321,7 @@ public enum SettingsSearchIndex {
                 "open full view", "flow graph", "flow chart", "flowchart", "diagram", "expand", "see the whole workflow",
                 "graph", "steps graph", "map",
             ],
-            disambiguation: "Beside Steps on a run's page and What It Does on a workflow's page (an icon beside How it works in the Architect): opens the whole flow as a graph on its own sheet, with what you give on the left, the steps in the middle, and what you get on the right. On a run, it shows that run's inputs, progress and result."
+            disambiguation: "Beside Steps on a run's page and How It Works on a workflow's page (an icon beside How it works in the Architect): opens the whole flow as a graph on its own sheet, with what you give on the left, the steps in the middle, and what you get on the right. On a run, it shows that run's inputs, progress and result."
         ),
         .init(
             id: "workflows.runOpenWorkflow",
@@ -6140,7 +6332,7 @@ public enum SettingsSearchIndex {
                 "workflow details", "workflow page", "back to workflow", "parent workflow", "workflow settings",
                 "breadcrumb", "which workflow",
             ],
-            disambiguation: "A run's page is titled with when it ran (Run · Today, 12:39 PM), with the workflow's name above the title; click it to open the workflow's page (Back, when that page is the one under the run). The run's … menu has Open Workflow too. Setup, automations, saved answers and More Options live on the workflow's page."
+            disambiguation: "A run's page is titled with when it ran (Run · Today, 12:39 PM), with the workflow's name above the title; click it to open the workflow's page (Back, when that page is the one under the run). The run's … menu has Open Workflow too. Setup, automations, saved answers and the rest of its Settings live on the workflow's page."
         ),
         .init(
             id: "workflows.share",
@@ -6286,7 +6478,7 @@ public enum SettingsSearchIndex {
                 "n published", "total installs", "published", "published workflows", "live workflows", "published mark",
             ],
             subTab: "workflows",
-            disambiguation: "A quiet line at the foot of Workflows Home once something is published: how many are published, total installs, and a link to your page on store.osaurus.ai. Published workflows have no list of their own: each shows a globe beside its name in the sidebar and a Live badge on its page (click it to manage the listing)."
+            disambiguation: "A quiet line at the foot of Workflows Home once something is published: how many are published, total installs, and a link to your page on store.osaurus.ai. Published workflows are listed under Library ▸ Shared by Me, each card with a globe, and have a Live badge on their page (click it to manage the listing)."
         ),
         .init(
             id: "workflows.shareAfterSave",
@@ -6317,23 +6509,67 @@ public enum SettingsSearchIndex {
             id: "workflows.orchestratorVisible",
             tab: .workflows,
             section: "Workflow Details",
-            title: "Osaurus can run this for you",
+            title: "When you ask Osaurus in chat",
             keywords: [
-                "visible to the orchestrator", "run_workflow", "orchestrator workflows", "who can start it", "more options", "hide workflow",
-                "let osaurus run",
+                "visible to the orchestrator", "run_workflow", "orchestrator workflows", "who can start it", "workflow settings", "hide workflow",
+                "let osaurus run", "osaurus can run this for you", "who and what can start it",
             ],
-            disambiguation: "Per workflow, on its page under More Options (closed until you open it; a search result opens it): when you ask in chat, Osaurus may start it. Which agents get a workflow as a tool is set on each agent. For a workflow added from a workspace that runs on a teammate's Mac, it's in that row's right-click menu in the Workflows sidebar."
+            disambiguation: "Per workflow, a named item on its page under Automations → Who and What Can Start It (a search result opens the Automations tab on it): when you ask in chat, Osaurus may start it. Remove it on hover; Add Another Way → When you ask Osaurus in chat adds it back. For a workflow added from a workspace that runs on a teammate's Mac, it's Osaurus can run this for you in that row's right-click menu in the Workflows sidebar."
         ),
         .init(
             id: "workflows.teammatesCanRun",
             tab: .workflows,
             section: "Workflow Details",
-            title: "Teammates can run this",
+            title: "When a teammate asks a shared agent",
             keywords: [
                 "share workflow with workspace", "teammate workflow", "workspace workflow", "guest workflow",
-                "shared agent workflow", "let teammates run", "remote workflow run",
+                "shared agent workflow", "let teammates run", "remote workflow run", "teammates can run this",
             ],
-            disambiguation: "Per workflow, off by default, under More Options → Who Can Start It on its page. Lets people chatting with one of your shared agents start this workflow through that agent's workflow tool; it runs on this Mac with your keys, connections and folders. Each call needs your approval, so the agent also needs Require Approval for Teammate Tool Calls (Workspaces → workspace → Shared Agents). To give teammates their own copy instead, use Share → Workspace."
+            disambiguation: "Per workflow, off by default: Add Another Way → When a teammate asks a shared agent under Automations → Who and What Can Start It on its page adds it as a named item (Remove on hover turns it off). Lets people chatting with one of your shared agents start this workflow through that agent's workflow tool; it runs on this Mac with your keys, connections and folders. Each call needs your approval, so the agent also needs Require Approval for Teammate Tool Calls (Workspaces → workspace → Shared Agents). To give teammates their own copy instead, use Share → Workspace."
+        ),
+        .init(
+            id: "workflows.agentsCanRun",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "When you ask an agent",
+            keywords: [
+                "enable workflow for agent", "give an agent a workflow", "give an agent access", "pick one that can start it", "agent workflows", "which agents can run this",
+                "agents that can use it", "workflow tool", "workflow_", "abilities workflows",
+            ],
+            disambiguation: "Per workflow, on its page under Automations → Who and What Can Start It: When you ask an agent (under Add a way to start it until it has two automations, or in Add Another Way), then pick the agent, and it can start this workflow from its chats (as its workflow_<name> tool). Each agent shows as a named item, When you ask <agent>; Remove on hover takes it away. The same list is on each agent under Abilities → Workflows, so either place changes both."
+        ),
+        .init(
+            id: "workflows.sharing",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Sharing",
+            keywords: [
+                "is it shared", "is it published", "share workflow", "publish workflow", "copy link", "manage listing",
+                "only on this mac", "save as a file",
+            ],
+            disambiguation: "Per workflow, on its page's Run tab under At a Glance: whether it is shared (Only on this Mac, or Live with who can see it and its installs) with Save as File… and Publish… until it is published, then Manage… and Copy Link. The Versions tab has the full store listing and Share This Version…."
+        ),
+        .init(
+            id: "workflows.startingDefaults",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Save as Defaults",
+            keywords: [
+                "starting defaults", "default inputs", "default values", "prefill", "starting values", "form defaults",
+                "save defaults", "clear defaults", "run with defaults",
+            ],
+            disambiguation: "Per workflow that takes inputs: Save as Defaults beside Run under Run With on its Run tab keeps what is filled in, or open the first row of Steps → How It Works (You give it…) to change them and Save Defaults or Clear Defaults. Every run starts with them: the Run form, a one-click run (the sidebar, Home, widgets) and any field an automation leaves empty. Secrets are never kept; you can still change the values before a run."
+        ),
+        .init(
+            id: "workflows.stepModel",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Runs on",
+            keywords: [
+                "model for a step", "change step model", "which model", "workflow model", "step settings",
+                "expand step", "step details", "what it is told", "instructions",
+            ],
+            disambiguation: "Per installed workflow, under Steps → How It Works on its page: click a step to open it, and a step that uses a model shows Runs on to change it there; other steps that share that model change with it, and the step says so. An open step also says what it does, where its input comes from and what it is told."
         ),
         .init(
             id: "workflows.selfHeal",
@@ -6342,17 +6578,17 @@ public enum SettingsSearchIndex {
             title: "Fix repeated failures automatically",
             keywords: [
                 "self heal", "self-heal", "auto fix", "auto-repair", "repeated failures", "architect fixes",
-                "fix with the architect", "failing workflow", "keeps failing",
+                "fix with the architect", "failing workflow", "keeps failing", "if it fails",
             ],
-            disambiguation: "Per workflow, off by default, under More Options → Who Can Start It on its page. After the same step fails three runs in a row, Osaurus drafts a fix in a background chat and a notification offers it; nothing is saved without your review. Ask Osaurus to Fix It on a failed run does the same for one run, right away."
+            disambiguation: "Per workflow, off by default, under Automations → If It Fails on its page. After the same step fails three runs in a row, Osaurus drafts a fix in a background chat and a notification offers it; nothing is saved without your review. Ask Osaurus to Fix It on a failed run does the same for one run, right away."
         ),
         .init(
             id: "workflows.savedAnswers",
             tab: .workflows,
             section: "Workflow Details",
-            title: "Saved Answers",
-            keywords: ["remembered answers", "clear answers", "workflow form answers"],
-            disambiguation: "Per workflow, under More Options on its page, shown when the workflow remembers form answers: each remembered answer with Edit or Set and Clear, and Clear All. Kept on this Mac and never exported."
+            title: "Answers it remembers",
+            keywords: ["remembered answers", "saved answers", "clear answers", "workflow form answers"],
+            disambiguation: "Per workflow, under Steps → How It Works on its page: open a step that asks you something and it lists the answers it remembers, each with Edit or Set and Clear. Kept on this Mac and never exported. What you start a run with is Save as Defaults instead."
         ),
         .init(
             id: "workflows.tags",
@@ -6361,9 +6597,9 @@ public enum SettingsSearchIndex {
             title: "Tags",
             keywords: [
                 "tag a workflow", "label", "labels", "folders", "organize workflows", "group workflows", "categories",
-                "add tags", "edit tags",
+                "add tags", "edit tags", "collection", "move to collection", "workflow collection",
             ],
-            disambiguation: "Per workflow, under More Options on its page (Add Tags, then Save): comma-separated labels (\"finance, weekly\") kept on this Mac and never exported. Search workflows in the Workflows sidebar finds a workflow by its tags."
+            disambiguation: "Per workflow, in the line under the name at the top of its page, beside its collection: click its tags (or Add Tags) to edit them in a small panel as comma-separated labels (\"finance, weekly\"), then Save. Tags stay on this Mac and are never exported. Search workflows in the Workflows sidebar finds a workflow by its tags. Click the collection beside them to move it to another collection (also Move To in the ⋯ menu)."
         ),
         .init(
             id: "workflows.rename",
@@ -6374,7 +6610,7 @@ public enum SettingsSearchIndex {
                 "rename workflow", "workflow name", "change name", "tool name", "workflow_", "name differs",
                 "old name", "keep name", "use new name",
             ],
-            disambiguation: "Per installed workflow: in the … menu at the top of its page and on its sidebar row. The name is what Settings shows and what agents call (workflow_<name>; More Options shows it as Technical name), separate from the template. Saving a renamed draft in the Architect renames it too; an update never does on its own, so a version with another name shows a notice offering Use or Keep. Old names keep working for steps that call it. Renaming a workflow template that is not installed is the template card's Rename…."
+            disambiguation: "Per installed workflow: in the … menu at the top of its page and on its sidebar row. The name is what Settings shows and what agents call (workflow_<name>; Steps → Technical Details on its page shows it as Technical name), separate from the template. Saving a renamed draft in the Architect renames it too; an update never does on its own, so a version with another name shows a notice offering Use or Keep. Old names keep working for steps that call it. Renaming a workflow template that is not installed is the template card's Rename…."
         ),
         .init(
             id: "workflows.edit",
@@ -6391,14 +6627,14 @@ public enum SettingsSearchIndex {
             id: "workflows.automate.schedule",
             tab: .workflows,
             section: "Workflow Details",
-            title: "When It Runs",
+            title: "Who and What Can Start It",
             keywords: [
-                "when should this run", "want this to run on its own", "run on its own", "run automatically", "automate workflow", "schedule workflow", "every weekday",
+                "when it runs", "when should this run", "add a way to start it", "want this to run on its own", "run on its own", "run automatically", "automate workflow", "schedule workflow", "every weekday",
                 "every morning", "run at a time", "when a file shows up", "watch a folder", "when osaurus opens",
                 "when a site posts", "feed", "also run it", "more ways", "add another way", "stop an automation", "remove automation",
                 "what should it use each time", "workflow inputs for automation",
             ],
-            disambiguation: "Per installed workflow, on its page: each automation that starts it, as a sentence with its switch (Remove appears on hover). Click the day or time of a schedule, the folder, or the site to change it in place; Custom… and Change… open the full editor from Settings → Automations. Add Another Way under them adds another. An automation whose workflow needs an input with no default stays off and shows What should it use each time? until it is filled. The bolt beside a workflow in the sidebar opens the same choices in a small panel (Run <name>…): a suggestion is made in one click with Undo, and See all ways to automate opens the workflow's page. Every automation also lists in Settings → Automations."
+            disambiguation: "Per installed workflow, on its page under Automations → Who and What Can Start It (At a Glance on the Run tab sums it up, such as Only you or Every weekday at 9:00 AM, Osaurus and Research; click it to open Automations): first who may ask for it (Osaurus in chat, each agent, teammates), then each automation that starts it, as a sentence with its switch (Remove appears on hover). Click the day or time of a schedule, the folder, or the site to change it in place; Custom… and Change… open the full editor from Settings → Automations. Add Another Way under them adds another: Osaurus, an agent or teammates, a time, or an event. An automation whose workflow needs an input with no default stays off and shows What should it use each time? until it is filled. The bolt beside a workflow in the sidebar opens the same choices in a small panel (Run <name>…): a suggestion is made in one click with Undo, and See all ways to automate opens the workflow's page. Every automation also lists in Settings → Automations."
         ),
         .init(
             id: "workflows.recentRuns",
@@ -6407,9 +6643,9 @@ public enum SettingsSearchIndex {
             title: "Recent Runs",
             keywords: [
                 "workflow runs", "run history", "last runs", "did it work", "health", "failed runs", "see all runs",
-                "open a run", "try it now", "running now",
+                "open a run", "try it now", "all in activity", "at a glance",
             ],
-            disambiguation: "Per installed workflow, on its page (beside the rest when the window is wide): one sentence about how the last runs went (Running now. while one is going), runs going now with their step, then the last five, each opening its run page. See all opens Activity for this workflow; with no runs yet, Try it now runs it."
+            disambiguation: "Per installed workflow, on its page's Run tab, beside Run With (under it in a narrow window, and in its place when the workflow takes no inputs and has no result yet): the last five, each opening its run page, under one line about how the last runs went (2 of the last 10 runs failed.). All in Activity opens Activity for this workflow; with no runs yet, Try It Now runs it. At a Glance under them sums up Who and What Can Start It, Before It Runs and Version; click a line to open its tab. Sharing under it says whether it is shared. A run going now shows in the card under the page's header instead, with its step, a progress bar, and Open or Answer…."
         ),
         .init(
             id: "workflows.storedData",
@@ -6418,20 +6654,68 @@ public enum SettingsSearchIndex {
             title: "Stored Data",
             keywords: [
                 "workflow state", "state step", "variables", "data table", "tables", "counter", "remembers between runs",
-                "already handled", "seen items", "cache", "clear stored data", "persistent state", "kv",
+                "already handled", "seen items", "cache", "clear stored data", "persistent state", "kv", "what it remembers",
             ],
-            disambiguation: "Per workflow, under More Options on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as Saved Answers (remembered form answers) or agent memory."
+            disambiguation: "Per workflow, under Steps → What It Remembers on its page: the tables its state steps keep between runs (key, value, when it changed), with Clear per table or for all. Appears when the workflow has a state step or has stored something. Not the same as the answers a step remembers (open it under How It Works) or agent memory."
         ),
         .init(
-            id: "workflows.moreOptions",
+            id: "workflows.pageAutomations",
             tab: .workflows,
             section: "Workflow Details",
-            title: "More Options",
+            title: "Automations",
             keywords: [
-                "before it runs", "who can start it", "technical name", "tool name", "workflow settings",
-                "what it needs", "models and keys", "folders always allowed", "agents that can use it",
+                "automations tab", "triggers", "workflow triggers", "who can start it", "if it fails", "coming up",
+                "next runs", "started on its own", "agents that can use it", "what starts it",
             ],
-            disambiguation: "At the foot of a workflow's page, closed until you open it: Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), Who Can Start It, Saved Answers and Stored Data when the workflow has them, Tags, and its Technical name (what agents call). A settings search for any of these opens it."
+            disambiguation: "On a workflow's page, the Automations tab (after Run; its count is how many automations it has, and a badge means they can't start it until this Mac has what it needs): Who and What Can Start It (Osaurus in chat, each agent, teammates and each automation, as named items, with Add Another Way) and If It Fails. Beside them, Coming Up lists its next three scheduled runs and Started on Its Own its last automatic runs. Every automation also lists in Settings → Automations."
+        ),
+        .init(
+            id: "workflows.pageVersions",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Versions",
+            keywords: [
+                "versions tab", "this version", "change notes", "changelog", "what changed", "version history",
+                "earlier versions", "restore version", "workflow version", "share this version", "sharing",
+                "share workflow", "publish workflow", "store listing", "on the osaurus store", "installs",
+                "who can see it", "take down", "copy link", "save as a file", "update workflow", "new version",
+            ],
+            disambiguation: "On a workflow's page, the Versions tab (the last tab; a badge means a new version is available or its store review asks for a change): This Version shows its version number, when it was saved, who made it and its change notes, with Update… when a newer version is available, Share This Version… and Version History… (every saved version, to compare or restore). Under it, once published, On the Osaurus Store shows who can see it, installs and the live version, with Manage…, Copy Link, Open Page and Take Down…, and Publish Version N… when this version isn't live yet; for your own unpublished workflow, Share It (Save as a file, Publish to store.osaurus.ai); for one from the Store, a file or a workspace, who made it. Beside them, Earlier Versions (the three before it, See All opens Version History) and What Gets Shared. Pin, Move To, Rename and Uninstall are in the page's ⋯ menu; its collection and tags are under its name."
+        ),
+        .init(
+            id: "workflows.runWith",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Run With",
+            keywords: [
+                "workflow inputs", "run form", "what to run it with", "last answers", "fill in inputs",
+                "run with values", "change inputs", "optional fields", "long form", "run tab",
+            ],
+            disambiguation: "On the page of a workflow that takes inputs, at the top of the Run tab: its form, filled in with its starting defaults and, for the rest, the last run's answers; Save as Defaults beside Run keeps what is filled in. Required fields come first; when there are three or more optional ones they fold under More Details (it opens by itself when one of them needs fixing). Run Now in the header (or Return in a field) starts it with them, and a form of five or more fields repeats Run Now under its last field; a field that needs fixing says so under it. Run… in its menu asks in a sheet instead."
+        ),
+        .init(
+            id: "workflows.latestResult",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Latest Result",
+            keywords: [
+                "last result", "workflow output", "what it made", "new result", "copy result", "show in finder",
+                "open the run",
+            ],
+            disambiguation: "On a workflow's page, under Run With: its widgets when it has them, else what the last run that worked made, cut to a preview, with Open and a ⋯ menu (Copy, Show in Finder for files, Open the Run). It reads New Result right after you run it from the page; when the last run failed it says this one is from the run before."
+        ),
+        .init(
+            id: "workflows.whatItDoes",
+            tab: .workflows,
+            section: "Workflow Details",
+            title: "Steps",
+            keywords: [
+                "workflow steps", "what it does", "step list", "files it reads", "sites it connects to",
+                "runs on this mac", "uses the cloud", "where your data goes", "numbered steps", "how it works",
+                "steps tab", "before it runs", "what it needs", "models and keys", "folders always allowed",
+                "technical details", "technical name", "tool name", "tools it calls", "what it remembers",
+            ],
+            disambiguation: "On a workflow's page, the Steps tab (its count is the number of steps; a badge means this Mac is missing something it needs): How It Works lists what starts it, each step numbered as Flow View numbers it, with its kind's icon and the kind in words, and what it gives back. Click a row to open it: the first holds its starting defaults; a step says what it does, where its input comes from, and what can be set for it (Runs on, the answers it remembers). Beside them, Before It Runs (whether this Mac has what it needs, with Set Up… or Change…, and the models, keys, folders and tools it uses), The Full View with View Flow for the full graph, and Where Your Data Goes: the files it reads or saves, the sites it connects to, and whether it runs on this Mac or uses the cloud. Then What It Remembers (stored data, when it has any) and Technical Details (its Technical name, the name agents call, and the tools it calls). The Architect's preview card has its own How it works for drafts."
         ),
         .init(
             id: "sandbox.overview",

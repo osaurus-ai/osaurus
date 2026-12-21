@@ -23,6 +23,7 @@ private let wednesday: Date = {
 }()
 
 private let day: TimeInterval = 86_400
+private let collection = UUID()
 
 private func run(
     _ status: WorkflowRunStatus, workflowID: UUID, name: String = "Brief", kind: WorkflowCaller.Kind = .user,
@@ -77,7 +78,7 @@ struct WorkflowActivityFeedTests {
         #expect(refused?.ranOnItsOwn == true)
     }
 
-    @Test func newestFirstAndFilters() {
+    @Test func newestFirstAndEachFilterAlone() {
         let brief = UUID()
         let triage = UUID()
         let failed = run(.failed, workflowID: triage, kind: .event, started: wednesday - day)
@@ -86,21 +87,75 @@ struct WorkflowActivityFeedTests {
                 run(.completed, workflowID: brief, started: wednesday - 2 * day),
                 failed,
                 run(.completed, workflowID: brief, kind: .event, started: wednesday),
+                run(.cancelled, workflowID: brief, kind: .orchestrator, started: wednesday - 3 * day),
+                run(.awaitingUser, workflowID: triage, kind: .agent, started: wednesday - 60),
+                run(.running, workflowID: brief, started: wednesday - 30),
+                run(.completed, workflowID: brief, started: wednesday - 20 * day),
             ],
             eventRuns: [], eventWorkflows: [:], names: [brief: "Brief", triage: "Triage"])
-        #expect(items.map(\.date) == [wednesday, wednesday - day, wednesday - 2 * day])
-        let attention: Set = [WorkflowActivityItem.id(run: failed.id)]
-        #expect(WorkflowActivityFeed.filter(items, by: .ranOnTheirOwn, workflowID: nil, attention: attention).count == 2)
-        #expect(WorkflowActivityFeed.filter(items, by: .runByMe, workflowID: nil, attention: attention).count == 1)
-        #expect(WorkflowActivityFeed.filter(items, by: .needsAttention, workflowID: nil, attention: attention).count == 1)
-        #expect(WorkflowActivityFeed.filter(items, by: nil, workflowID: brief, attention: attention).count == 2)
+        func kept(_ change: (inout WorkflowActivityFilters) -> Void, workflowID: UUID? = nil) -> Int {
+            var filters = WorkflowActivityFilters()
+            change(&filters)
+            return WorkflowActivityFeed.filter(
+                items, filters, workflowID: workflowID, collection: { $0 == triage ? collection : nil },
+                text: { $0.workflowName }, now: wednesday, calendar: utc.calendar
+            ).count
+        }
+        #expect(items.first?.date == wednesday)
+        #expect(kept { _ in } == 5, "running runs live in Running Now; the default is the last 7 days")
+        #expect(kept { $0.timeFrame = .all } == 6)
+        #expect(kept { $0.timeFrame = .today } == 2)
+        #expect(kept { $0.timeFrame = .month } == 6)
+        #expect(kept { $0.outcome = .failed } == 1)
+        #expect(kept { $0.outcome = .waiting } == 1)
+        #expect(kept { $0.outcome = .stopped } == 1)
+        #expect(kept { $0.outcome = .worked } == 2)
+        #expect(kept { $0.startedBy = .you } == 1)
+        #expect(kept { $0.startedBy = .automations } == 2)
+        #expect(kept { $0.startedBy = .orchestrator } == 1)
+        #expect(kept { $0.startedBy = .agents } == 1)
+        #expect(kept { $0.collection = .collection(collection) } == 2)
+        #expect(kept { $0.collection = .none } == 3)
+        #expect(kept { $0.query = "tri" } == 2)
+        #expect(kept { $0.query = "nothing" } == 0)
+        #expect(kept({ _ in }, workflowID: brief) == 3)
     }
 
-    @Test func needsAttentionShowsOnlyWhatTheCardsPointAt() {
+    @Test func filtersCombineAndCountEachOutcome() {
+        let id = UUID()
+        let items = WorkflowActivityFeed.items(
+            runs: [
+                run(.completed, workflowID: id, kind: .event, started: wednesday),
+                run(.failed, workflowID: id, kind: .event, started: wednesday - 60),
+                run(.failed, workflowID: id, started: wednesday - 120),
+                run(.completed, workflowID: id, started: wednesday - 10 * day),
+            ],
+            eventRuns: [fire(.failed, eventID: UUID(), at: wednesday - 180)], eventWorkflows: [:], names: [id: "Brief"])
+        var filters = WorkflowActivityFilters()
+        filters.startedBy = .automations
+        filters.outcome = .failed
+        #expect(!filters.isDefault)
+        let kept = WorkflowActivityFeed.filter(items, filters, ignoringOutcome: true, now: wednesday, calendar: utc.calendar)
+        let counts = WorkflowActivityFeed.counts(kept)
+        #expect(counts[nil] == 3, "a refused fire counts as an automation that failed")
+        #expect(counts[.failed] == 2)
+        #expect(counts[.worked] == 1)
+        #expect(counts[.stopped] == nil)
+        #expect(WorkflowActivityFeed.filter(items, filters, now: wednesday, calendar: utc.calendar).count == 2)
+        #expect(WorkflowActivityFilters().isDefault)
+    }
+
+    @Test func theWeekEndsSevenDaysBack() {
+        #expect(WorkflowActivityTimeFrame.week.includes(wednesday - 7 * day + 1, now: wednesday, calendar: utc.calendar))
+        #expect(!WorkflowActivityTimeFrame.week.includes(wednesday - 7 * day - 1, now: wednesday, calendar: utc.calendar))
+        #expect(!WorkflowActivityTimeFrame.today.includes(wednesday - 11 * 3600, now: wednesday, calendar: utc.calendar))
+        #expect(WorkflowActivityTimeFrame.all.includes(.distantPast, now: wednesday, calendar: utc.calendar))
+    }
+
+    @Test func unlistedProblemsBecomeCards() {
         let id = UUID()
         let failed = run(.failed, workflowID: id, started: wednesday - day)
-        let manual = run(.failed, workflowID: id, started: wednesday)
-        let items = WorkflowActivityFeed.items(runs: [failed, manual], eventRuns: [], eventWorkflows: [:], names: [id: "Brief"])
+        let items = WorkflowActivityFeed.items(runs: [failed], eventRuns: [], eventWorkflows: [:], names: [id: "Brief"])
         let listed = WorkflowAttention(
             workflowID: id, workflowName: "Brief", date: failed.startedAt,
             explanation: WorkflowFailureSentence.explain(failed, definition: nil), runID: failed.id,
@@ -109,8 +164,6 @@ struct WorkflowActivityFeedTests {
             workflowID: UUID(), workflowName: "Triage", date: wednesday,
             explanation: WorkflowFailureExplanation(sentence: "Gone.", failedStep: nil, shortReason: nil, remedy: .fixAutomation),
             runID: nil, itemID: nil)
-        let ids = WorkflowActivityFeed.attentionItemIDs([listed, broken])
-        #expect(WorkflowActivityFeed.filter(items, by: .needsAttention, workflowID: nil, attention: ids).map(\.id) == [listed.itemID])
         #expect(WorkflowActivityFeed.unlisted([listed, broken], in: items).map(\.workflowName) == ["Triage"])
         #expect(WorkflowActivityFeed.unlisted([listed, broken], in: []).count == 2)
     }

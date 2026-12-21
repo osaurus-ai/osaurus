@@ -27,6 +27,7 @@ struct HomeAddWidgetSheet: View {
 
     @State private var query = ""
     @State private var selection: UUID?
+    @State private var confirmingDesign: InstalledWorkflow?
 
     static let width: CGFloat = 980
     static let height: CGFloat = 680
@@ -64,6 +65,20 @@ struct HomeAddWidgetSheet: View {
         }
         .frame(width: Self.width, height: Self.height)
         .settingsSheetSurface()
+        .themedAlert(
+            L("Design a Widget"),
+            isPresented: Binding(get: { confirmingDesign != nil }, set: { if !$0 { confirmingDesign = nil } }),
+            message: confirmingDesign.map { ArchitectLauncher.designWidgetExplainer(
+                    $0.name, madeByYou: InstalledWorkflowStore.shared.origin(of: $0) == .mine) } ?? "",
+            primaryButton: .primary(L("Start Designing"), action: {
+                if let workflow = confirmingDesign {
+                    onClose()
+                    ArchitectLauncher.designWidget(workflow, in: windowState)
+                }
+                confirmingDesign = nil
+            }),
+            secondaryButton: .cancel(L("Cancel")),
+            presentationStyle: .contained)
         .onAppear { selection = initialSelection ?? HomeAddWidgetModel.firstSelection(groups(now: Date())) }
     }
 
@@ -172,8 +187,7 @@ struct HomeAddWidgetSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             SettingsButton(.secondary, L("Design a widget"), icon: "wand.and.stars", size: .compact, verbatim: true) {
-                onClose()
-                ArchitectLauncher.designWidget(workflow, in: windowState)
+                confirmingDesign = workflow
             }
             .fixedSize()
         }

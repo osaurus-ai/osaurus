@@ -43,6 +43,9 @@ enum WorkflowRunWorker: TaskWorker {
         }
         let schema = workflow.definition.inputSchema
         var input = WorkflowInputMapper.input(mapping: action.inputMapping, payload: payload, schema: schema)
+        if !workflow.inputDefaults.isEmpty, let given = input.objectValue {
+            input = .object(WorkflowFormFields.withDefaults(given, workflow.inputDefaults))
+        }
         if !scope.isEmpty {
             input = .object((input.objectValue ?? [:]).merging(scope) { _, widget in widget })
         }

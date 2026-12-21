@@ -38,7 +38,6 @@ enum LessonAnchors {
         "spaces.new",
         "workflows.new",
         "workflows.architectSteps",
-        "workflows.waysToAutomate",
         "workflows.automate.schedule",
         "automations.add",
         "agents.overview",

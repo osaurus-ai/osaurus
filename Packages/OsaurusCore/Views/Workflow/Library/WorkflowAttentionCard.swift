@@ -5,7 +5,7 @@
 //  A workflow that needs attention, the same card and the same buttons
 //  wherever it shows: Workflows Home, the workflow's page and Activity (Home's
 //  Needs you lays the same buttons out as a row). The fix comes first, else
-//  Run Again; See What Happened beside it; Run Again and Dismiss in ⋯.
+//  Try Again; See What Happened beside it; Try Again and Dismiss in ⋯.
 //  A later finished run clears the card, and so does Dismiss until the
 //  automation fails again.
 //
@@ -23,9 +23,19 @@ enum WorkflowAttentionButton: Equatable {
     var title: String {
         switch self {
         case .remedy(let remedy): return remedy.title
-        case .runAgain: return L("Run Again")
+        case .runAgain: return L("Try Again")
         case .seeWhatHappened: return L("See What Happened")
         case .dismiss: return L("Dismiss")
+        }
+    }
+
+    /// Its symbol in a menu.
+    var icon: String {
+        switch self {
+        case .remedy(let remedy): return remedy.icon
+        case .runAgain: return "arrow.clockwise"
+        case .seeWhatHappened: return "doc.text.magnifyingglass"
+        case .dismiss: return "xmark.circle"
         }
     }
 }
@@ -185,7 +195,7 @@ struct WorkflowAttentionCard: View {
     }
 }
 
-/// The card's ⋯: Run Again when the fix took its place, and Dismiss.
+/// The card's ⋯: Try Again when the fix took its place, and Dismiss.
 struct WorkflowAttentionMenu: View {
     let item: WorkflowAttention
     let actions: WorkflowAttentionActions
@@ -194,7 +204,9 @@ struct WorkflowAttentionMenu: View {
     var body: some View {
         SettingsOverflowMenu(help: "More", size: size) {
             ForEach(Array(item.menu.enumerated()), id: \.offset) { _, button in
-                Button(button.title) { actions.perform(button, for: item) }
+                Button { actions.perform(button, for: item) } label: {
+                    Label(button.title, systemImage: button.icon)
+                }
             }
         }
     }

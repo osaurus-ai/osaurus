@@ -13,6 +13,34 @@ import SwiftUI
 
 enum WorkflowFormFields {
 
+    /// What a form's values keep as a workflow's starting defaults: each
+    /// field filled in that is not a secret and differs from its own default.
+    static func startingDefaults(
+        _ values: [String: JSONValue], fields: [DialogField], schema: JSONValue
+    ) -> [String: JSONValue] {
+        let typed = inputValue(values, fields: fields, schema: schema).objectValue ?? [:]
+        var out: [String: JSONValue] = [:]
+        for field in fields where field.type != .secret {
+            guard let value = typed[field.key], value != .null, value != .string(""), value != field.defaultValue
+            else { continue }
+            out[field.key] = value
+        }
+        return out
+    }
+
+    /// `values` with a workflow's starting values filling what is missing
+    /// or empty; with `override`, the starting values win wherever set.
+    static func withDefaults(
+        _ values: [String: JSONValue], _ defaults: [String: JSONValue], override: Bool = false
+    ) -> [String: JSONValue] {
+        var out = values
+        for (key, value) in defaults {
+            let current = out[key]
+            if override || current == nil || current == .null || current == .string("") { out[key] = value }
+        }
+        return out
+    }
+
     /// Top-level schema properties as form fields. Nested objects and
     /// arrays are entered as JSON text.
     static func fields(fromInputSchema schema: JSONValue) -> [DialogField] {

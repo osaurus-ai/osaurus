@@ -33,6 +33,7 @@ struct SpaceBoardPage: View {
             )
             .mainPageColumn(theme)
         }
+        .mainPageScroll()
         .scrollIndicators(.automatic)
         .background(theme.surface.canvas)
         .sheet(isPresented: $addingWidget) {

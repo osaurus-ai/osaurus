@@ -546,4 +546,44 @@ struct WorkflowFormOrderTests {
         #expect(WorkflowRunView.stateText(nil) == "waiting")
         #expect(WorkflowRunTabView.statusText(.failed) == "It didn't finish")
     }
+
+    private static func nodes(done: Int, then status: NodeRunStatus, pending: Int) -> [NodeRun] {
+        var rows = (0..<done).map { i in
+            var node = NodeRun(nodeID: "s\(i)")
+            node.status = .done
+            return node
+        }
+        var focus = NodeRun(nodeID: "s\(done)")
+        focus.status = status
+        rows.append(focus)
+        rows += (0..<pending).map { NodeRun(nodeID: "p\($0)") }
+        return rows
+    }
+
+    @Test
+    func longRunsFoldAroundTheStepThatMatters_shortOnesNeverFold() {
+        typealias Line = WorkflowRunView.StepLine
+        let short = Self.nodes(done: 3, then: .failed, pending: 6)
+        #expect(WorkflowRunView.lines(short, runStatus: .failed) == short.indices.map(Line.step))
+
+        let long = Self.nodes(done: 20, then: .failed, pending: 10)
+        #expect(
+            WorkflowRunView.lines(long, runStatus: .failed)
+                == [.folded(0...17, finished: true), .step(18), .step(19), .step(20), .step(21), .step(22),
+                    .folded(23...30, finished: false)])
+        #expect(
+            WorkflowRunView.lines(long, runStatus: .failed, unfolded: [0, 23]) == long.indices.map(Line.step))
+
+        let worked = Self.nodes(done: 30, then: .done, pending: 0)
+        #expect(WorkflowRunView.lines(worked, runStatus: .completed) == worked.indices.map(Line.step))
+
+        let early = Self.nodes(done: 1, then: .running, pending: 20)
+        #expect(
+            WorkflowRunView.lines(early, runStatus: .running)
+                == [.step(0), .step(1), .step(2), .step(3), .folded(4...21, finished: false)])
+
+        let notReached = NodeRun(nodeID: "later")
+        #expect(WorkflowRunView.stateNote(notReached, runStatus: .failed) == "didn't run")
+        #expect(WorkflowRunView.stateNote(notReached, runStatus: .running) == "waiting")
+    }
 }

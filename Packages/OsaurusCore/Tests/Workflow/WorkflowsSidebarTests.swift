@@ -171,6 +171,55 @@ struct WorkflowsSidebarModelTests {
     }
 
     @Test
+    func drafts_newestFirst_pastTheNewestThreeFoldAway() {
+        let now = Date()
+        func draft(_ name: String, daysAgo: Double, editing: Bool = false) -> WorkflowDraft {
+            var d = WorkflowDraft(
+                name: name, summary: "", templateID: editing ? UUID() : nil, definition: WorkflowDefinition())
+            d.updatedAt = now.addingTimeInterval(-daysAgo * 86_400)
+            return d
+        }
+        let model = WorkflowsSidebarModel.make(
+            workflows: [],
+            drafts: [
+                draft("Old idea", daysAgo: 41), draft("Price tracker", daysAgo: 0.1),
+                draft("Morning brief", daysAgo: 2, editing: true), draft("", daysAgo: 1),
+                draft("Ancient", daysAgo: 90),
+            ],
+            now: now)
+        #expect(model.drafts.map(\.name) == ["Price tracker", "Untitled Workflow", "Morning brief"])
+        #expect(model.moreDrafts.map(\.name) == ["Old idea", "Ancient"])
+        #expect(model.drafts.map(\.isEditing) == [false, false, true])
+        #expect(!model.isEmpty)
+    }
+
+    @Test
+    func draftState_chatFirst_thenTest_thenEditing() {
+        typealias S = WorkflowsSidebarModel.DraftState
+        #expect(S.derive(kind: .ready, chat: .working, isEditing: true) == .building)
+        #expect(S.derive(kind: .tested, chat: .waitingForInput, isEditing: false) == .needsYou)
+        #expect(S.derive(kind: .testing, chat: nil, isEditing: true) == .testing)
+        #expect(S.derive(kind: .needsSetup, chat: nil, isEditing: true) == .needsYou)
+        #expect(S.derive(kind: .testFailed, chat: nil, isEditing: true) == .couldNotFinish)
+        #expect(S.derive(kind: .tested, chat: nil, isEditing: true) == .editing)
+        #expect(S.derive(kind: .tested, chat: nil, isEditing: false) == .readyToKeep)
+        #expect(S.derive(kind: .ready, chat: nil, isEditing: false) == .readyToTry)
+        #expect(S.derive(kind: .drafting, chat: nil, isEditing: false) == .draft)
+    }
+
+    @Test
+    func newMark_onlyForTheLastFewMinutes() {
+        let now = Date()
+        var fresh = Self.workflow("Fresh")
+        fresh.createdAt = now.addingTimeInterval(-60)
+        var older = Self.workflow("Older")
+        older.createdAt = now.addingTimeInterval(-WorkflowsSidebarModel.newMarkDuration - 1)
+        let model = WorkflowsSidebarModel.make(workflows: [fresh, older], now: now, style: us)
+        #expect(model.all.first { $0.name == "Fresh" }?.isNew == true)
+        #expect(model.all.first { $0.name == "Older" }?.isNew == false)
+    }
+
+    @Test
     func status_andSecondLine() {
         let manual = Self.workflow("Manual")
         let on = Self.workflow("On")

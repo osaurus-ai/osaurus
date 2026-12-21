@@ -2,9 +2,10 @@
 //  WorkflowAutomationsSection.swift
 //  osaurus
 //
-//  "When It Runs" on a workflow's page: each automation that starts it as
-//  a sentence whose words change it in place, with its switch (Remove on
-//  hover), then ways to add another. Kinds the words can't say open the
+//  "Who and What Can Start It" on a workflow's page: who may ask for it
+//  (Osaurus in chat, each agent that has it, teammates), then each
+//  automation that starts it as a sentence whose words change it in place,
+//  with its switch (Remove on hover), then ways to add another. Kinds the words can't say open the
 //  Settings editor with the workflow chosen. An automation whose workflow
 //  needs an input with no default is saved off and shows the input editor
 //  until it is filled.
@@ -34,6 +35,7 @@ extension Notification.Name {
 
 struct WorkflowAutomationsSection: View {
     @Environment(\.theme) private var theme
+    @ObservedObject private var agents = AgentManager.shared
 
     let workflow: InstalledWorkflow
     /// The page's own answer, so the header and each automation agree.
@@ -42,6 +44,8 @@ struct WorkflowAutomationsSection: View {
     var takeIntent: () -> WorkflowAutomationIntent? = { nil }
     /// How each automation last went; the page watches it.
     var overview: WorkflowsOverviewModel? = nil
+    /// Off inside a row that already names it.
+    var showsTitle = true
 
     /// An automation just added or asked for, marked for a moment.
     @State private var highlighted: UUID?
@@ -55,15 +59,113 @@ struct WorkflowAutomationsSection: View {
         manager.events(forWorkflowID: workflow.id).sorted { $0.createdAt < $1.createdAt }
     }
 
+    /// Someone who may ask for it: Osaurus in chat, an agent that has it
+    /// turned on, or a teammate through a shared agent.
+    enum Asker: Identifiable, Equatable {
+        case osaurus
+        case agent(id: UUID, name: String)
+        case teammates
+
+        var id: String {
+            switch self {
+            case .osaurus: return "osaurus"
+            case .agent(let id, _): return id.uuidString
+            case .teammates: return "teammates"
+            }
+        }
+    }
+
+    @MainActor
+    static func askers(_ workflow: InstalledWorkflow, agents: [Agent] = AgentManager.shared.agents) -> [Asker] {
+        var out: [Asker] = []
+        if workflow.orchestratorVisible { out.append(.osaurus) }
+        for agent in agents where !agent.isBuiltIn && agent.settings.enabledWorkflowIDs.contains(workflow.id) {
+            out.append(.agent(id: agent.id, name: agent.displayName))
+        }
+        if workflow.teammatesCanRun { out.append(.teammates) }
+        return out
+    }
+
+    /// "Every weekday at 9:00 AM, Osaurus and Research"; "Only you" when
+    /// nothing but the person starts it. Automations that are off start
+    /// nothing, so they are left out.
+    @MainActor
+    static func startSummary(_ workflow: InstalledWorkflow, automations: [OsaurusEvent]) -> String {
+        var parts: [String] = []
+        let on = automations.filter(\.isEnabled)
+        if !on.isEmpty { parts.append(summary(on)) }
+        for asker in askers(workflow) {
+            switch asker {
+            case .osaurus: parts.append(L("Osaurus"))
+            case .agent(_, let name): parts.append(name)
+            case .teammates: parts.append(L("teammates"))
+            }
+        }
+        guard !parts.isEmpty else { return L("Only you") }
+        return ListFormatter.localizedString(byJoining: parts)
+    }
+
     var body: some View {
+        titled(list)
+            .settingsLandingAnchor("workflows.automate.schedule")
+            .onAppear { apply(takeIntent()) }
+            .onReceive(NotificationCenter.default.publisher(for: .workflowAutomationIntent)) { note in
+                guard note.object as? UUID == workflow.id else { return }
+                apply(takeIntent())
+            }
+            .sheet(item: $editorRequest) { request in
+                EventEditorSheet(
+                    request: request,
+                    onSave: { event in
+                        save(event, isNew: request.existing == nil)
+                        editorRequest = nil
+                    },
+                    onCancel: { editorRequest = nil })
+            }
+            .themedAlert(
+                L("Remove this automation?"),
+                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                message: removing.map { L("\(workflow.name) will stop running \(AutomationSentence.short($0).lowercasedFirst).") },
+                primaryButton: .destructive(L("Remove")) {
+                    if let event = removing {
+                        manager.delete(id: event.id)
+                        if highlighted == event.id { highlighted = nil }
+                    }
+                    removing = nil
+                },
+                secondaryButton: .cancel(L("Cancel")) { removing = nil })
+    }
+
+    /// "Every weekday at 9:00 AM", "+ 1 more" after the first; how it runs
+    /// when nothing starts it on its own.
+    static func summary(_ automations: [OsaurusEvent]) -> String {
+        guard let first = automations.first else { return L("When you start it") }
+        let sentence = AutomationSentence.short(first)
+        return automations.count == 1 ? sentence : L("\(sentence) + \(automations.count - 1) more")
+    }
+
+    @ViewBuilder
+    private func titled(_ content: some View) -> some View {
+        if showsTitle {
+            SettingsSection(title: "Who and What Can Start It", layout: .plain) { content }
+        } else {
+            VStack(alignment: .leading, spacing: theme.space.s12) { content }
+        }
+    }
+
+    @ViewBuilder
+    private var list: some View {
         let automations = automations
-        SettingsSection(title: "When It Runs", layout: .plain) {
-            if automations.isEmpty && !addingFeed {
-                emptyState
-            } else {
+        let askers = Self.askers(workflow, agents: agents.agents)
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            if !askers.isEmpty || !automations.isEmpty || addingFeed {
                 VStack(spacing: theme.space.s0) {
-                    ForEach(Array(automations.enumerated()), id: \.element.id) { index, event in
+                    ForEach(Array(askers.enumerated()), id: \.element.id) { index, asker in
                         if index > 0 { ThemeHairlineDivider(color: theme.border.subtle) }
+                        WorkflowAskerRow(asker: asker, workflow: workflow) { remove(asker) }
+                    }
+                    ForEach(Array(automations.enumerated()), id: \.element.id) { index, event in
+                        if index > 0 || !askers.isEmpty { ThemeHairlineDivider(color: theme.border.subtle) }
                         WorkflowAutomationCard(
                             event: event, workflow: workflow,
                             isHighlighted: highlighted == event.id, needsSetup: needsSetup,
@@ -80,117 +182,167 @@ struct WorkflowAutomationsSection: View {
                                 add(AutomationDefaults.feed(url: url))
                             },
                             onCancel: { addingFeed = false })
-                        .padding(.horizontal, theme.space.s16)
-                        .padding(.vertical, theme.space.s12)
+                        .padding(.vertical, theme.space.s10)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous))
-                .settingsChrome(.card)
-                alsoRunIt(automations)
             }
+            if !addingFeed {
+                let shown = Self.startingChoices(automations: automations.count, agentsLeft: !agentsLeft.isEmpty)
+                if shown.agent || shown.timeAndEvent { startingChoices(shown) }
+            }
+            alsoRunIt(askers)
         }
-        .settingsLandingAnchor("workflows.automate.schedule")
-        .onAppear { apply(takeIntent()) }
-        .onReceive(NotificationCenter.default.publisher(for: .workflowAutomationIntent)) { note in
-            guard note.object as? UUID == workflow.id else { return }
-            apply(takeIntent())
-        }
-        .sheet(item: $editorRequest) { request in
-            EventEditorSheet(
-                request: request,
-                onSave: { event in
-                    save(event, isNew: request.existing == nil)
-                    editorRequest = nil
-                },
-                onCancel: { editorRequest = nil })
-        }
-        .themedAlert(
-            L("Remove this automation?"),
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            message: removing.map { L("\(workflow.name) will stop running \(AutomationSentence.short($0).lowercasedFirst).") },
-            primaryButton: .destructive(L("Remove")) {
-                if let event = removing {
-                    manager.delete(id: event.id)
-                    if highlighted == event.id { highlighted = nil }
-                }
-                removing = nil
-            },
-            secondaryButton: .cancel(L("Cancel")) { removing = nil })
     }
 
-    // MARK: Empty
+    // MARK: Starting choices
 
-    private var emptyState: some View {
+    /// The agent choice stays through the first automation; from the second, only Add Another Way.
+    static func startingChoices(automations: Int, agentsLeft: Bool) -> (agent: Bool, timeAndEvent: Bool) {
+        (agent: agentsLeft && automations < 2, timeAndEvent: automations == 0)
+    }
+
+    private func startingChoices(_ shown: (agent: Bool, timeAndEvent: Bool)) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
-            Text("Want this to run on its own?", bundle: .module)
+            Text("Add a way to start it", bundle: .module)
                 .font(SettingsFont.rowDescription)
                 .foregroundStyle(theme.text.secondary)
-            HStack(alignment: .top, spacing: theme.space.s8) {
-                if let suggested = AutomationPresets.presets(name: workflow.name, summary: workflow.summary)
-                    .first(where: \.isSuggested)
+            VStack(spacing: theme.space.s0) {
+                if shown.timeAndEvent,
+                    let suggested = AutomationPresets.presets(name: workflow.name, summary: workflow.summary)
+                        .first(where: \.isSuggested)
                 {
                     choice(icon: "sparkles", title: suggested.title, detail: L("Suggested for this workflow")) {
                         apply(suggested.kind)
                     }
+                    ThemeHairlineDivider(color: theme.border.subtle)
                 }
-                choice(icon: "calendar.badge.clock", title: L("At a time I choose"), detail: L("Pick the days and the time")) {
-                    add(AutomationDefaults.schedule)
+                if shown.agent {
+                    AssignedActionMenu(accessibilityLabel: L("When you ask an agent")) {
+                        agentsMenu(agentsLeft)
+                    } label: {
+                        choiceLabel(
+                            icon: "person.crop.circle", title: L("When you ask an agent"),
+                            detail: L("Pick one that can start it in its chats"))
+                    }
+                    .buttonStyle(.plain)
                 }
-                Menu {
-                    happeningsMenu
-                } label: {
-                    choiceLabel(icon: "bolt", title: L("When something happens"), detail: L("A new file, a new post, and more"))
+                if shown.timeAndEvent {
+                    if shown.agent { ThemeHairlineDivider(color: theme.border.subtle) }
+                    choice(icon: "calendar.badge.clock", title: L("At a time I choose"), detail: L("Pick the days and the time")) {
+                        add(AutomationDefaults.schedule)
+                    }
+                    ThemeHairlineDivider(color: theme.border.subtle)
+                    AssignedActionMenu(accessibilityLabel: L("When something happens")) {
+                        happeningsMenu
+                    } label: {
+                        choiceLabel(icon: "bolt", title: L("When something happens"), detail: L("A new file, a new post, and more"))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func choice(icon: String, title: String, detail: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { choiceLabel(icon: icon, title: title, detail: detail) }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func choiceLabel(icon: String, title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s4) {
+        HStack(spacing: theme.space.s10) {
             Image(systemName: icon)
                 .glyphSize(.body, weight: .semibold)
                 .foregroundStyle(theme.action.primary.default.background)
+                .frame(width: theme.space.s20)
                 .accessibilityHidden(true)
-            Text(verbatim: title)
-                .font(SettingsFont.rowTitle)
-                .foregroundStyle(theme.text.primary)
-                .multilineTextAlignment(.leading)
-                .lineLimit(2)
-            Text(verbatim: detail)
-                .font(SettingsFont.footnote)
-                .foregroundStyle(theme.text.secondary)
-                .multilineTextAlignment(.leading)
-                .lineLimit(2)
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text(verbatim: title)
+                    .font(SettingsFont.compactLabel)
+                    .foregroundStyle(theme.text.primary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                Text(verbatim: detail)
+                    .font(SettingsFont.footnote)
+                    .foregroundStyle(theme.text.secondary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: theme.space.s0)
+            Image(systemName: "chevron.right")
+                .glyphSize(.tiny, weight: .semibold)
+                .foregroundStyle(theme.text.tertiary)
+                .accessibilityHidden(true)
         }
-        .padding(theme.space.s12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .settingsChrome(.card)
+        .padding(.vertical, theme.space.s8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .pointingHandCursor()
     }
 
     // MARK: Also run it
 
-    private func alsoRunIt(_ automations: [OsaurusEvent]) -> some View {
-        SettingsMenuButton(.tertiary, "Add Another Way", icon: "plus", size: .small) {
+    /// Custom agents that can't start it yet.
+    private var agentsLeft: [Agent] {
+        agents.agents.filter { !$0.isBuiltIn && !$0.settings.enabledWorkflowIDs.contains(workflow.id) }
+    }
+
+    @ViewBuilder
+    private func agentsMenu(_ others: [Agent]) -> some View {
+        ForEach(others) { agent in
+            Button { WorkflowListModel.add(workflow.id, for: agent.id) } label: {
+                Label(agent.displayName, systemImage: "person.crop.circle")
+            }
+        }
+    }
+
+    /// Who else may ask for it, then another time, then every other way.
+    private func alsoRunIt(_ askers: [Asker]) -> some View {
+        let others = agentsLeft
+        return SettingsMenuButton(.tertiary, "Add Another Way", icon: "plus", size: .compact) {
+            if !askers.contains(.osaurus) {
+                Button {
+                    WorkflowListModel.add(workflow.id, for: Agent.defaultId)
+                } label: {
+                    Label(L("When you ask Osaurus in chat"), systemImage: "sparkles")
+                }
+            }
+            if !others.isEmpty {
+                Menu {
+                    agentsMenu(others)
+                } label: {
+                    Label(L("When you ask an agent"), systemImage: "person.crop.circle")
+                }
+            }
+            if !askers.contains(.teammates) {
+                Button {
+                    WorkflowErrorText.saving(L("Couldn’t save the setting")) {
+                        try InstalledWorkflowStore.shared.setTeammatesCanRun(true, id: workflow.id)
+                    }
+                } label: {
+                    Label(L("When a teammate asks a shared agent"), systemImage: "person.2")
+                }
+            }
+            Divider()
             Button {
                 add(AutomationDefaults.schedule)
             } label: {
-                Label(L("At another time"), systemImage: "calendar.badge.clock")
+                Label(L("At a time"), systemImage: "calendar.badge.clock")
             }
-            Divider()
             happeningsMenu
+        }
+        .settingsLandingAnchor("workflows.orchestratorVisible")
+        .settingsLandingAnchor("workflows.teammatesCanRun")
+        .settingsLandingAnchor("workflows.agentsCanRun")
+    }
+
+    private func remove(_ asker: Asker) {
+        switch asker {
+        case .osaurus: WorkflowListModel.remove(workflow.id, for: Agent.defaultId)
+        case .agent(let id, _): WorkflowListModel.remove(workflow.id, for: id)
+        case .teammates:
+            WorkflowErrorText.saving(L("Couldn’t save the setting")) {
+                try InstalledWorkflowStore.shared.setTeammatesCanRun(false, id: workflow.id)
+            }
         }
     }
 
@@ -201,7 +353,9 @@ struct WorkflowAutomationsSection: View {
             if item.entry == .appNews {
                 Menu {
                     ForEach(WebhookProvider.services, id: \.self) { provider in
-                        Button(provider.shortName) { openEditor(.providerWebhook(provider)) }
+                        Button { openEditor(.providerWebhook(provider)) } label: {
+                            Label(provider.shortName, systemImage: "cable.connector")
+                        }
                     }
                 } label: {
                     Label(item.title, systemImage: item.icon)
@@ -285,6 +439,94 @@ struct WorkflowAutomationsSection: View {
     }
 }
 
+// MARK: - Asker
+
+/// Someone who may ask for the workflow, as a sentence: "When you ask
+/// Osaurus in chat", "When you ask Research". Remove on hover.
+struct WorkflowAskerRow: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject private var agents = AgentManager.shared
+
+    let asker: WorkflowAutomationsSection.Asker
+    let workflow: InstalledWorkflow
+    let onRemove: () -> Void
+
+    @State private var isHovered = false
+
+    private var words: (sentence: String, line: String) {
+        switch asker {
+        case .osaurus:
+            return (L("When you ask Osaurus in chat"), L("Osaurus may start it when you ask for it."))
+        case .agent(_, let name):
+            return (L("When you ask \(name)"), L("\(name) can start it in its chats."))
+        case .teammates:
+            return (
+                L("When a teammate asks a shared agent"),
+                L("Through an agent you shared that can start it. It runs on this Mac and asks you first.")
+            )
+        }
+    }
+
+    var body: some View {
+        let words = words
+        HStack(alignment: .center, spacing: theme.space.s10) {
+            leading
+                .frame(width: theme.space.s20, height: theme.space.s20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text(verbatim: words.sentence)
+                    .font(SettingsFont.compactLabel)
+                    .foregroundStyle(theme.text.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: words.line)
+                    .font(SettingsFont.footnote)
+                    .foregroundStyle(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: theme.space.s8)
+            SettingsIconButton("trash", help: L("Remove"), size: .extraSmall, isDestructive: true, action: onRemove)
+                .opacity(isHovered ? 1 : 0)
+                .accessibilityHidden(!isHovered)
+        }
+        .padding(.vertical, theme.space.s10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: Text("Remove", bundle: .module), onRemove)
+        .assignedContextMenu {
+            Button(role: .destructive, action: onRemove) { Label(L("Remove"), systemImage: "trash") }
+        }
+        .settingsLandingAnchor(anchor)
+    }
+
+    private var anchor: String {
+        switch asker {
+        case .osaurus: return "workflows.orchestratorVisible"
+        case .agent: return "workflows.agentsCanRun"
+        case .teammates: return "workflows.teammatesCanRun"
+        }
+    }
+
+    @ViewBuilder
+    private var leading: some View {
+        switch asker {
+        case .osaurus:
+            Image(systemName: "sparkles")
+                .glyphSize(.body, weight: .medium)
+                .foregroundStyle(theme.text.secondary)
+        case .agent(let id, let name):
+            let agent = agents.agent(for: id)
+            AgentAvatarView(
+                mascotId: agent?.avatar, name: name, tint: theme.dataInk(seed: name), diameter: 20,
+                customImageURL: agent?.customAvatarURL, monogramFontSize: 9)
+        case .teammates:
+            Image(systemName: "person.2")
+                .glyphSize(.body, weight: .medium)
+                .foregroundStyle(theme.text.secondary)
+        }
+    }
+}
+
 // MARK: - Card
 
 /// One automation as a sentence: "[Every weekday] at [9:00 AM]", "When a
@@ -319,7 +561,8 @@ struct WorkflowAutomationCard: View {
     private var mapping: [String: String] { event.action.workflow?.inputMapping ?? [:] }
     private var missingInputs: [DialogField] {
         let supplied = supplied
-        return AutomationDefaults.missingInputs(schema: schema, mapping: mapping).filter { supplied[$0.key] == nil }
+        return AutomationDefaults.missingInputs(schema: schema, mapping: mapping, defaults: workflow.inputDefaults)
+            .filter { supplied[$0.key] == nil }
     }
     /// "Refreshes Stock Quote (NVDA) on Home", for a widget's own schedule.
     private var widgetLine: String? {
@@ -330,13 +573,13 @@ struct WorkflowAutomationCard: View {
     var body: some View {
         let missing = missingInputs
         VStack(alignment: .leading, spacing: theme.space.s10) {
-            HStack(alignment: .center, spacing: theme.space.s10) {
+            HStack(alignment: .top, spacing: theme.space.s10) {
                 VStack(alignment: .leading, spacing: theme.space.s6) {
-                    HStack(spacing: theme.space.s10) {
+                    HStack(alignment: .top, spacing: theme.space.s10) {
                         Image(systemName: EventSourceTemplate.icon(for: event))
                             .glyphSize(.body, weight: .medium)
                             .foregroundStyle(event.isEnabled ? theme.text.secondary : theme.text.tertiary)
-                            .frame(width: theme.space.s20)
+                            .frame(width: theme.space.s20, height: theme.controlSize.compactHeight)
                             .accessibilityHidden(true)
                         sentence
                             .help(L("Click a word to change it."))
@@ -345,10 +588,17 @@ struct WorkflowAutomationCard: View {
                         event, latestSettled: latestSettled, needsSetup: needsSetup, inputsMissing: !missing.isEmpty,
                         hasTargetProblem: hasTargetProblem
                             ?? (EventInspection.targetProblem(event, includingSetup: false) != nil))
-                    Text(verbatim: state.text)
-                        .font(SettingsFont.footnote)
-                        .foregroundStyle(state.tone.map(theme.statusInk) ?? theme.text.secondary)
-                        .padding(.leading, theme.space.s20 + theme.space.s10)
+                    HStack(spacing: theme.space.s8) {
+                        Text(verbatim: state.text)
+                            .font(SettingsFont.footnote)
+                            .foregroundStyle(state.tone.map(theme.statusInk) ?? theme.text.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: theme.space.s0)
+                        SettingsIconButton("trash", help: L("Remove"), size: .extraSmall, isDestructive: true) { onRemove(event) }
+                            .opacity(isHovered ? 1 : 0)
+                            .accessibilityHidden(!isHovered)
+                    }
+                    .padding(.leading, theme.space.s20 + theme.space.s10)
                     if let widgetLine {
                         Label(widgetLine, systemImage: "square.grid.2x2")
                             .font(SettingsFont.footnote)
@@ -356,10 +606,7 @@ struct WorkflowAutomationCard: View {
                             .padding(.leading, theme.space.s20 + theme.space.s10)
                     }
                 }
-                Spacer(minLength: theme.space.s8)
-                SettingsIconButton("trash", help: L("Remove"), size: .small, isDestructive: true) { onRemove(event) }
-                    .opacity(isHovered ? 1 : 0)
-                    .accessibilityHidden(!isHovered)
+                Spacer(minLength: theme.space.s0)
                 if !inputFields.isEmpty {
                     SettingsIconButton(
                         "slider.horizontal.3", help: L("What it uses each time"), size: .small,
@@ -371,6 +618,7 @@ struct WorkflowAutomationCard: View {
                     isOn: Binding(get: { event.isEnabled }, set: { manager.setEnabled(event.id, enabled: $0) })
                 )
                 .settingsSwitch()
+                .frame(height: theme.controlSize.compactHeight)
                 .disabled(!missing.isEmpty)
                 .help(missing.isEmpty ? L("Turn this automation on or off") : L("Fill in what it uses first"))
             }
@@ -389,15 +637,23 @@ struct WorkflowAutomationCard: View {
                 WorkflowAutomationInputs(event: event, workflow: workflow)
             }
         }
-        .padding(.horizontal, theme.space.s16)
-        .padding(.vertical, theme.space.s12)
+        .padding(.vertical, theme.space.s10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { if isHighlighted { theme.surface.selected } }
+        .background {
+            if isHighlighted {
+                Color.clear
+                    .settingsChrome(.selected, radius: theme.radius.small)
+                    .padding(.horizontal, -theme.space.s8)
+            }
+        }
         .animation(theme.motion.standard, value: isHighlighted)
         .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: AutomationSentence.sentence(event)))
         .accessibilityAction(named: Text("Remove", bundle: .module)) { onRemove(event) }
+        .assignedContextMenu {
+            Button(role: .destructive) { onRemove(event) } label: { Label(L("Remove…"), systemImage: "trash") }
+        }
     }
 
     // MARK: Sentence
@@ -406,12 +662,12 @@ struct WorkflowAutomationCard: View {
     private var sentence: some View {
         switch AutomationSentence.parts(event) {
         case .schedule(let parts):
-            HStack(spacing: theme.space.s6) {
+            FlowLayout(spacing: theme.space.s6) {
                 if parts.day == .custom {
                     sentenceText(AutomationSentence.sentence(event))
-                    SettingsButton(.tertiary, "Change…", size: .small) { onChange(event) }
+                    SettingsButton(.tertiary, "Change…", size: .compact) { onChange(event) }
                 } else {
-                    SettingsMenuButton(.secondary, AutomationSentence.dayLabel(parts.day), size: .standard, verbatim: true) {
+                    SettingsMenuButton(.secondary, AutomationSentence.dayLabel(parts.day), size: .compact, verbatim: true) {
                         ForEach(AutomationSentence.dayMenu(), id: \.self) { choice in
                             Button(AutomationSentence.dayLabel(choice)) { setDay(choice, parts: parts) }
                         }
@@ -421,35 +677,35 @@ struct WorkflowAutomationCard: View {
                     if parts.day.hasTime {
                         sentenceText(L("at"))
                         SettingsDatePicker(
-                            label: "Time", selection: timeBinding(parts), components: [.hourAndMinute])
-                            .fixedSize()
+                            label: "Time", selection: timeBinding(parts), components: [.hourAndMinute], isCompact: true)
                     }
                 }
             }
         case .folder(let name):
-            HStack(spacing: theme.space.s6) {
+            FlowLayout(spacing: theme.space.s6) {
                 sentenceText(L("When a file shows up in"))
-                SettingsButton(.secondary, name, icon: "folder", size: .small, verbatim: true) { changeFolder() }
+                SettingsButton(.secondary, name, icon: "folder", size: .compact, verbatim: true) { changeFolder() }
             }
         case .feed(let site):
-            HStack(spacing: theme.space.s6) {
+            FlowLayout(spacing: theme.space.s6) {
                 sentenceText(L("When"))
-                SettingsButton(.secondary, site, size: .small, verbatim: true) { editingFeed = true }
+                SettingsButton(.secondary, site, size: .compact, verbatim: true) { editingFeed = true }
                 sentenceText(L("posts something new"))
             }
         case .fixed(let text):
-            HStack(spacing: theme.space.s6) {
+            FlowLayout(spacing: theme.space.s6) {
                 sentenceText(text)
-                SettingsButton(.tertiary, "Change…", size: .small) { onChange(event) }
+                SettingsButton(.tertiary, "Change…", size: .compact) { onChange(event) }
             }
         }
     }
 
     private func sentenceText(_ text: String) -> some View {
         Text(verbatim: text)
-            .font(SettingsFont.rowTitle)
+            .font(SettingsFont.compactLabel)
             .foregroundStyle(theme.text.primary)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: theme.controlSize.compactHeight)
     }
 
     // MARK: Changes
@@ -514,7 +770,8 @@ private struct WorkflowAutomationInputs: View {
 
     private func missing(_ mapping: [String: String]) -> Bool {
         let supplied = supplied
-        return AutomationDefaults.missingInputs(schema: schema, mapping: mapping).contains { supplied[$0.key] == nil }
+        return AutomationDefaults.missingInputs(schema: schema, mapping: mapping, defaults: workflow.inputDefaults)
+            .contains { supplied[$0.key] == nil }
     }
 
     var body: some View {
@@ -580,8 +837,8 @@ struct WorkflowFeedDraftCard: View {
                 SettingsTextField(
                     placeholder: L("The site's feed address, like https://example.com/feed"),
                     text: $url, icon: "dot.radiowaves.up.forward",
-                    isInvalid: !trimmed.isEmpty && !isValid, autofocus: true)
-                    .onSubmit { if isValid { onSave(trimmed) } }
+                    isInvalid: !trimmed.isEmpty && !isValid, autofocus: true,
+                    onSubmit: { if isValid { onSave(trimmed) } })
                 SettingsButton(.secondary, "Cancel", size: .small, action: onCancel)
                 SettingsButton(.primary, "Save", size: .small) { onSave(trimmed) }
                     .disabled(!isValid)

@@ -170,14 +170,15 @@ struct WorkflowsWindowPresentationTests {
     }
 
     @Test
-    func oldTabLinks_landOnHome_orScrollTheSidebarToDrafts() async throws {
+    func oldTabLinks_openTheirLibraryPage_orScrollTheSidebarToDrafts() async throws {
         try await ChatHistoryTestStorage.run {
             let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
             defer { window.cleanup() }
             window.pushWorkflowsPage(.workflow(UUID()))
-            for tab in [ChatWindowState.WorkflowsTab.all, .published] {
+            let pages: [(ChatWindowState.WorkflowsTab, WorkflowLibraryScope)] = [(.all, .all), (.published, .sharedByMe)]
+            for (tab, scope) in pages {
                 window.showWorkflowsHome(tab: tab)
-                #expect(window.workflowsPath.isEmpty, "\(tab) is the home now")
+                #expect(window.workflowsPath == [.library(scope)], "\(tab) is a library page now")
                 #expect(window.mainSurface == .workflows)
             }
             window.showWorkflowsHome(tab: .drafts)
@@ -200,6 +201,14 @@ struct WorkflowsWindowPresentationTests {
                 == .workflow(id))
         #expect(State.workflowsSidebarSelection([.workspace("w")]) == .workspace("w"))
         #expect(State.workflowsSidebarSelection([.create]) == .create)
+        #expect(State.workflowsSidebarSelection([.library(.needsAttention)]) == .library(.needsAttention))
+        #expect(
+            State.workflowsSidebarSelection([.library(.runsOnItsOwn), .workflow(id)]) == .library(.runsOnItsOwn),
+            "a workflow opened from a library page keeps the page marked")
+        #expect(
+            State.workflowsSidebarSelection([
+                .library(.all), .workflow(id), .run(workflowID: id, runID: nil, agentId: UUID()),
+            ]) == .library(.all))
     }
 
     @Test
@@ -279,16 +288,21 @@ struct WorkflowsWindowPresentationTests {
             window.showWorkflowsHome(tab: .published)
             window.pushWorkflowsPage(.workflow(UUID()))
 
-            let page = try #require(window.workflowsPath.last)
+            let pages = window.workflowsPath
             window.showNewWorkflow()
-            #expect(window.workflowsPath == [page, .create], "over the page on screen, so Back returns there")
+            #expect(window.workflowsPath == pages + [.create], "over the page on screen, so Back returns there")
             #expect(window.consumeNewWorkflowComposerFocus())
             #expect(!window.consumeNewWorkflowComposerFocus())
 
             window.showNewWorkflow()
-            #expect(window.workflowsPath == [page, .create])
+            #expect(window.workflowsPath == pages + [.create])
             window.popWorkflowsPage()
-            #expect(window.workflowsPath == [page])
+            #expect(window.workflowsPath == pages)
+
+            let collection = UUID()
+            window.showNewWorkflow(collectionID: collection)
+            #expect(window.newWorkflowCollectionID == collection, "a collection's New Workflow files the draft there")
+            window.popWorkflowsPage()
 
             window.selectWorkflowsPage(nil)
             window.showNewWorkflow()
@@ -415,9 +429,20 @@ struct WorkflowsWindowPresentationTests {
     func searchDestinations_nameATab_orNewWorkflow() {
         typealias Destination = ChatWindowState.WorkflowsDestination
         #expect(Destination(subTab: "workflows") == .home(nil))
-        #expect(Destination(subTab: "workflows.all") == .home(.all))
+        #expect(Destination(subTab: "workflows.all") == .library(.all))
         #expect(Destination(subTab: "workflows.drafts") == .home(.drafts))
-        #expect(Destination(subTab: "workflows.published") == .home(.published))
+        #expect(Destination(subTab: "workflows.published") == .library(.sharedByMe))
+        for scope in [WorkflowLibraryScope.all, .runsOnItsOwn, .needsAttention, .sharedByMe, .fromStore] {
+            #expect(Destination(subTab: scope.subTab) == .library(scope))
+        }
+        let collection = UUID()
+        #expect(Destination(subTab: WorkflowLibraryScope.collection(collection).subTab) == .library(.collection(collection)))
+        #expect(
+            Destination(url: URL(string: "osaurus://workflows/collection/\(collection.uuidString)")!)
+                == .library(.collection(collection)))
+        #expect(Destination(url: URL(string: "osaurus://workflows/library/attention")!) == .library(.needsAttention))
+        #expect(Destination(subTab: "workflows.library.nowhere") == nil)
+        #expect(Destination(subTab: "workflows.collection.not-an-id") == nil)
         #expect(Destination(subTab: "new") == .newWorkflow)
         #expect(Destination(subTab: "studio") == nil)
         #expect(Destination(subTab: "studio.library") == nil)

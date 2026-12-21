@@ -259,9 +259,11 @@ struct MediaStepEditor: View {
                     MediaParameterField(inputKeys: inputKeys, key: "height", placeholder: L("Height"), value: $spec.height)
                     SettingsOverflowMenu(icon: "aspectratio", help: "Size Presets") {
                         ForEach(Self.sizePresets(maximum: model?.maxDimension ?? (q21 ? 2048 : 1024)), id: \.label) { preset in
-                            Button(preset.label) {
+                            Button {
                                 spec.width = .value(preset.width)
                                 spec.height = .value(preset.height)
+                            } label: {
+                                Label(preset.label, systemImage: "aspectratio")
                             }
                         }
                     }

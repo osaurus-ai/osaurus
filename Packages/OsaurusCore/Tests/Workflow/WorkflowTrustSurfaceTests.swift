@@ -162,6 +162,9 @@ struct WorkflowTrustSurfaceTests {
         #expect(local.first?.tone == .neutral)
         let unbound = WorkflowStepRisk.badges(for: plain, in: WorkflowDefinition(), locality: { _ in .unbound })
         #expect(unbound.first?.label == "Model not chosen")
+        for badge in cloud + local + unbound {
+            #expect(badge.detail?.contains("writer") == false, "the slot id is not words a person reads")
+        }
 
         let agentic = WorkflowNode(
             id: "research", name: "Research",

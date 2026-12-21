@@ -75,7 +75,7 @@ struct WorkflowLiveRunSummaryTests {
 
 @MainActor
 struct WorkflowsRunningNowTests {
-    @Test func waitingFirstThenRunningThenJustEnded() {
+    @Test func runningThenJustEndedAndWaitingLivesUnderNeedsYou() {
         let now = started.addingTimeInterval(100)
         let running = WorkflowLiveRuns.Summary(liveRun(.running, started: started.addingTimeInterval(50)))
         let waiting = WorkflowLiveRuns.Summary(liveRun(.awaitingUser, nodes: [.awaitingUser]))
@@ -83,7 +83,7 @@ struct WorkflowsRunningNowTests {
         let gone = WorkflowLiveRuns.Summary(
             liveRun(.completed, nodes: [.done], finished: now.addingTimeInterval(-WorkflowRunPresentation.lingerInterval - 1)))
         let shown = WorkflowsRunningNow.shown([ended, running, gone, waiting], now: now)
-        #expect(shown.map(\.id) == [waiting.id, running.id, ended.id])
+        #expect(shown.map(\.id) == [running.id, ended.id])
     }
 }
 

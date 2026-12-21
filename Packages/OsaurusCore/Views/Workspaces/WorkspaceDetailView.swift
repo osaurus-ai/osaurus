@@ -761,9 +761,9 @@ struct WorkspaceDetailView: View {
                 SettingsTextField(
                     placeholder: L("Workspace name"),
                     text: $renameDraft,
-                    icon: "rectangle.3.group"
+                    icon: "rectangle.3.group",
+                    onSubmit: { commitRename() }
                 )
-                .onSubmit { commitRename() }
 
                 Button {
                     commitRename()

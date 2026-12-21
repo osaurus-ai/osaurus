@@ -495,16 +495,26 @@ enum WorkflowMediaActions {
     @ViewBuilder
     static func menu(_ file: WorkflowArtifact) -> some View {
         let url = URL(fileURLWithPath: file.path)
-        Button(L("Open")) { NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) }
-        Button(L("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        Button { NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) } label: {
+            Label(L("Open"), systemImage: "arrow.up.forward.app")
+        }
+        Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
+            Label(L("Show in Finder"), systemImage: "folder")
+        }
         Divider()
         if file.isImage {
-            Button(L("Copy Image")) { ImageActions.copyImageFileToClipboard(at: url) }
+            Button { ImageActions.copyImageFileToClipboard(at: url) } label: {
+                Label(L("Copy Image"), systemImage: "doc.on.doc")
+            }
         }
         if WorkflowMediaGalleryModel.settingsJSON(file) != nil {
-            Button(L("Copy Settings as a Media Step")) { copySettings(file) }
+            Button { copySettings(file) } label: {
+                Label(L("Copy Settings as a Media Step"), systemImage: "slider.horizontal.3")
+            }
         }
-        Button(L("Save As…")) { saveAs(file) }
+        Button { saveAs(file) } label: {
+            Label(L("Save As…"), systemImage: "square.and.arrow.down")
+        }
     }
 
     static func copySettings(_ file: WorkflowArtifact) {

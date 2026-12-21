@@ -484,6 +484,12 @@
     "Added from a link" : {
 
     },
+    "Added from the Osaurus Store." : {
+
+    },
+    "Added in the last few minutes" : {
+
+    },
     "Adds a connection you can sign in to after adding. It stays off until you do." : {
 
     },
@@ -624,6 +630,12 @@
 
     },
     "Nothing Found" : {
+
+    },
+    "Nothing from the Osaurus Store yet." : {
+
+    },
+    "Nothing from this pack is installed." : {
 
     },
     "Nothing in this category" : {
@@ -870,6 +882,9 @@
     "Removed \"%@\"" : {
 
     },
+    "Removed \"%@\" from its collection" : {
+
+    },
     "Removes every skill, command, and connection this pack added." : {
 
     },
@@ -1020,6 +1035,9 @@
     "This pack has no skills." : {
 
     },
+    "This pack needs a few settings. Ordinary values are saved on this Mac; secrets go in the Keychain." : {
+
+    },
     "Update All" : {
 
     },
@@ -1122,6 +1140,9 @@
     "Starts when an agent needs it" : {
 
     },
+    "Starts when something happens" : {
+
+    },
     "Unpacking the kernel" : {
 
     },
@@ -1138,6 +1159,9 @@
 
     },
     "%lld open" : {
+
+    },
+    "%lld optional" : {
 
     },
     "%lld domains" : {
@@ -1342,6 +1366,9 @@
         }
       }
     },
+    "%@ can start it in its chats." : {
+
+    },
     "%@ could not start %@" : {
 
     },
@@ -1351,6 +1378,9 @@
     "%lld more questions after this" : {
 
     },
+    "%lld more steps didn't run" : {
+
+    },
     "%lld of %lld on" : {
 
     },
@@ -1358,6 +1388,9 @@
 
     },
     "A coding helper that explains code and fixes bugs in my projects" : {
+
+    },
+    "A collection is only a place in your library. It never changes who can start a workflow." : {
 
     },
     "A cooking helper that plans meals from what's in my fridge…" : {
@@ -2495,6 +2528,7 @@
       }
     },
     "Scan this code with the new device. Or, on the same network, choose %@ on it and type these digits." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5249,6 +5283,17 @@
         }
       }
     },
+    "It runs once a model is chosen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It runs once a model is chosen."
+          }
+        }
+      }
+    },
     "It stops receiving your chats and erases its copy the next time it connects." : {
       "localizations" : {
         "de" : {
@@ -7193,6 +7238,9 @@
         }
       }
     },
+    "%lld in your library" : {
+
+    },
     "%lld of %lld lessons done" : {
       "localizations" : {
         "de" : {
@@ -8037,6 +8085,9 @@
         }
       }
     },
+    "Answer…" : {
+
+    },
     "Begin with Start here, or pick any lesson. Each takes a few minutes." : {
       "localizations" : {
         "de" : {
@@ -8138,6 +8189,9 @@
           }
         }
       }
+    },
+    "Building…" : {
+
     },
     "Busiest day" : {
       "localizations" : {
@@ -9647,6 +9701,9 @@
         }
       }
     },
+    "Install Theme" : {
+
+    },
     "It works" : {
       "localizations" : {
         "de" : {
@@ -10962,6 +11019,9 @@
         }
       }
     },
+    "Paste a GitHub link or owner/repo. Osaurus finds the skills inside." : {
+
+    },
     "Paste the App-Level Token in Connect so Osaurus can receive messages." : {
       "localizations" : {
         "de" : {
@@ -11566,6 +11626,9 @@
         }
       }
     },
+    "Redo Learning Plan…" : {
+
+    },
     "Refresh on a Schedule" : {
       "localizations" : {
         "de" : {
@@ -11735,6 +11798,9 @@
           }
         }
       }
+    },
+    "Reset All Lessons…" : {
+
     },
     "Rooms agents may post in" : {
       "localizations" : {
@@ -15273,6 +15339,7 @@
       }
     },
     "Your AI's favorite tools" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15557,6 +15624,9 @@
     "%lld decisions saved" : {
 
     },
+    "%lld defaults" : {
+
+    },
     "%lld waiting on you" : {
       "localizations" : {
         "de" : {
@@ -15589,6 +15659,9 @@
 
     },
     "1 decision saved" : {
+
+    },
+    "1 default" : {
 
     },
     "1 model ready to use" : {
@@ -17928,6 +18001,7 @@
       }
     },
     "Relaxed skips the review sheet and sends names, emails, phone numbers, addresses, dates and links as written. Secrets, account numbers, presets and your custom rules are still redacted. Turns that fall back to the normal route get the full filter." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19027,6 +19101,7 @@
       }
     },
     "Stop a run at any time from its card in chat or from the browser window." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19583,6 +19658,12 @@
         }
       }
     },
+    "Turn Browser Use on for each custom agent that should browse. The Default agent hands browsing to its built-in Browser worker." : {
+
+    },
+    "Turn Computer Use on for each custom agent that should operate your apps. The Default agent can't use it." : {
+
+    },
     "Turn off every tool in this group" : {
       "localizations" : {
         "de" : {
@@ -19742,6 +19823,9 @@
           }
         }
       }
+    },
+    "Turn one on under Who and What Can Start It and it runs on its own again." : {
+
     },
     "Turned off, so its models are hidden in chat." : {
       "localizations" : {
@@ -20185,6 +20269,9 @@
           }
         }
       }
+    },
+    "You haven't published a workflow yet. Choose Publish… in a workflow's menu." : {
+
     },
     "You'll choose a model on the next screen." : {
       "localizations" : {
@@ -20690,6 +20777,9 @@
         }
       }
     },
+    "A file anyone with Osaurus can import." : {
+
+    },
     "control %lld" : {
       "localizations" : {
         "de" : {
@@ -21006,6 +21096,7 @@
       }
     },
     "Control Mac apps on screen with Computer Use" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21748,9 +21839,6 @@
         }
       }
     },
-    "The Orchestrator hands real work to these agents. Each runs as its own chat session with its own prompt, model, tools, and folder (it inherits the Orchestrator's folder when it has none). Media, Browser Use, and Computer Use live on custom agents — add such an agent here so the Orchestrator can delegate to it." : {
-
-    },
     "The plugin's `osr_host_api` mirror struct does not match the host's v6 layout — most often the v5 `log_structured` slot is skipped, which shifts every later slot by 8 bytes. The plugin then dispatches `host->free_string` to the wrong host trampoline and `libc free()` aborts on a non-malloc pointer, killing the host." : {
       "localizations" : {
         "de" : {
@@ -22395,6 +22483,9 @@
     "When you ask an agent to call you back on your iPhone, the call shows here until it's made." : {
 
     },
+    "When you ask Osaurus in chat" : {
+
+    },
     "Work still running" : {
 
     },
@@ -22412,6 +22503,7 @@
 
     },
     "This deletes your signature, every agent's derived address, and every access key. Onboarding will start over. The backup in your iCloud Keychain will also be removed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22927,18 +23019,6 @@
         }
       }
     },
-    "No problem. Osaurus won't read your calendar. You can allow it later in System Settings." : {
-      "comment" : "Calm line when macOS does not allow the task to read the user's calendar.",
-      "isCommentAutoGenerated" : true
-    },
-    "No problem. Osaurus won't read your Downloads folder. You can allow it later in System Settings." : {
-      "comment" : "Calm line when macOS does not allow the task to read the Downloads folder.",
-      "isCommentAutoGenerated" : true
-    },
-    "No problem. Osaurus won't read your mail. You can allow it later in System Settings." : {
-      "comment" : "Text to be displayed in a calm line when macOS does not allow the app to read the user's mail.",
-      "isCommentAutoGenerated" : true
-    },
     "Osaurus keeps a copy of each identity it creates, restores or reads on this Mac. Identities replaced before this version, or never used here, can only come back with their recovery phrase." : {
       "localizations" : {
         "de" : {
@@ -23110,6 +23190,7 @@
       }
     },
     "%@ · Preparing…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23774,6 +23855,7 @@
       }
     },
     "Nearby Macs" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23842,6 +23924,7 @@
       }
     },
     "Let other Osaurus Macs on this Wi-Fi or Ethernet network copy the models you choose below. Nothing is shared until you pick a model." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23908,10 +23991,6 @@
           }
         }
       }
-    },
-    "Find more in the Osaurus Store" : {
-      "comment" : "A heading for the store of workflows.",
-      "isCommentAutoGenerated" : true
     },
     "Show models other Osaurus Macs share on this network, and copy them from there instead of downloading from the internet." : {
       "localizations" : {
@@ -23982,6 +24061,7 @@
       }
     },
     "No models on this Mac can be shared yet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24220,6 +24300,7 @@
       }
     },
     "Use a previous identity" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24288,6 +24369,7 @@
       }
     },
     "Copy models between Osaurus Macs on the same network instead of downloading them again. Only models you choose are shared, and files are checked before use." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24322,9 +24404,6 @@
       }
     },
     "%@ and its memory are removed from this Mac. This cannot be undone." : {
-
-    },
-    "%@ is now paired with this Mac." : {
 
     },
     "%@, its memory and its %lld chats are removed from this Mac. This cannot be undone." : {
@@ -24492,9 +24571,6 @@
         }
       }
     },
-    "Agent calls" : {
-
-    },
     "All %lld chats" : {
 
     },
@@ -24538,9 +24614,6 @@
         }
       }
     },
-    "Anywhere" : {
-
-    },
     "Archive instead" : {
 
     },
@@ -24578,17 +24651,6 @@
         }
       }
     },
-    "Classic Osaurus devices pair using a secure, end-to-end encrypted relay. If the relay goes offline, so does access to your devices." : {
-      "comment" : "A paragraph describing how Classic Osaurus devices pair.",
-      "isCommentAutoGenerated" : true
-    },
-    "Classic Pairing only lets you access your chat and agent data while your connection is active and your device is turned on." : {
-      "comment" : "A caption displayed under the Classic Data stage.",
-      "isCommentAutoGenerated" : true
-    },
-    "Classic relay" : {
-
-    },
     "Connect %@ in Settings → Providers, or pick a model that is here." : {
       "localizations" : {
         "de" : {
@@ -24622,9 +24684,6 @@
           }
         }
       }
-    },
-    "Connect iPhone Now" : {
-
     },
     "Delete %@?" : {
 
@@ -24686,12 +24745,6 @@
           }
         }
       }
-    },
-    "Every device" : {
-
-    },
-    "Every device, one account" : {
-
     },
     "Finish choosing your welcome credit, then retry." : {
       "localizations" : {
@@ -24760,9 +24813,6 @@
           }
         }
       }
-    },
-    "Live Activities" : {
-
     },
     "Message %@..." : {
 
@@ -24846,12 +24896,6 @@
           }
         }
       }
-    },
-    "Osaurus Classic" : {
-
-    },
-    "Osaurus servers" : {
-
     },
     "Pick a model that is installed or connected, for the step or the agent it asks." : {
       "localizations" : {
@@ -25049,9 +25093,6 @@
           }
         }
       }
-    },
-    "Still connected" : {
-
     },
     "The Router refused the request's signature. Check this Mac's clock and your Osaurus Identity." : {
       "localizations" : {
@@ -25404,9 +25445,6 @@
           }
         }
       }
-    },
-    "Workflows, Live Activities and agent calls work only on 1.0. Classic pairing is going away." : {
-
     },
     "Your Osaurus billing account is on hold; resolve it in Osaurus Credits." : {
       "localizations" : {
@@ -25836,6 +25874,9 @@
           }
         }
       }
+    },
+    "Runs on a teammate's Mac" : {
+
     },
     "Text only mode gives Claude Code no tools, so it can't configure Osaurus or delegate. Set Execution mode to Agent below." : {
       "localizations" : {
@@ -28610,6 +28651,9 @@
     "From the Osaurus team" : {
 
     },
+    "From the Store" : {
+
+    },
     "From tool results" : {
       "localizations" : {
         "en" : {
@@ -28733,6 +28777,9 @@
           }
         }
       }
+    },
+    "Never run" : {
+
     },
     "Osaurus Cloud — the managed models behind Architect and other built-in agents." : {
       "localizations" : {
@@ -29140,6 +29187,7 @@
       }
     },
     "This Conversation" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -29455,6 +29503,9 @@
           }
         }
       }
+    },
+    "Zoom %@, Actual Size" : {
+
     },
     "—" : {
       "comment" : "A placeholder text to indicate missing data.",
@@ -30065,6 +30116,7 @@
 
     },
     "“%@” could not be loaded for this agent." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -32112,12 +32164,6 @@
     "%@ · Can't use this Mac" : {
 
     },
-    "%@ · Connected directly" : {
-
-    },
-    "%@ · Connected through a relay server" : {
-
-    },
     "%@ · Last seen %@" : {
       "localizations" : {
         "de" : {
@@ -33066,6 +33112,9 @@
           }
         }
       }
+    },
+    "%@ + %lld more" : {
+
     },
     "%@ +%lld more" : {
 
@@ -34094,25 +34143,6 @@
         }
       }
     },
-    "%@ did this. It looks after your calendar and reminders, and Osaurus hands it jobs like this one." : {
-      "comment" : "A description of what the agent does. The argument is the agent's name.",
-      "isCommentAutoGenerated" : true
-    },
-    "%@ did this. It looks after your email, and Osaurus hands it jobs like this one." : {
-      "comment" : "The second argument is the agent's name as the person knows it.",
-      "isCommentAutoGenerated" : true
-    },
-    "%@ did this. It looks after your files and notes, and Osaurus hands it jobs like this one." : {
-
-    },
-    "%@ did this. It looks things up on the web, and Osaurus hands it jobs like this one." : {
-      "comment" : "The agent's introduction under the first result for the task \"Look something up\".",
-      "isCommentAutoGenerated" : true
-    },
-    "%@ did this. It works on code in a project folder, and Osaurus hands it jobs like this one." : {
-      "comment" : "The agent that does the catch-up on a project.",
-      "isCommentAutoGenerated" : true
-    },
     "%@ didn't allow this. Your account may not have access, or you may need to sign in again." : {
       "localizations" : {
         "de" : {
@@ -35072,6 +35102,12 @@
     },
     "From $5" : {
       "comment" : "Wallet & Credits settings: second line of the Other amount top-up button; the minimum top-up."
+    },
+    "From a file" : {
+
+    },
+    "From a workspace" : {
+
     },
     "Gift, promo and referral codes add credits to your balance." : {
       "comment" : "Wallet & Credits settings: subtitle of the Redeem a Code section."
@@ -36073,10 +36109,6 @@
         }
       }
     },
-    "%@ is on it." : {
-      "comment" : "Text that appears in the footer of the Home Start card.",
-      "isCommentAutoGenerated" : true
-    },
     "%@ is online but the connection failed: %@" : {
       "localizations" : {
         "de" : {
@@ -36174,9 +36206,6 @@
 
     },
     "%@ is ready to finish" : {
-
-    },
-    "%@ is ready. The first run asks for access to what it reads." : {
 
     },
     "%@ is running" : {
@@ -37066,10 +37095,6 @@
         }
       }
     },
-    "%@ needs something filled in first." : {
-      "comment" : "Text for a problem that the user can fix.",
-      "isCommentAutoGenerated" : true
-    },
     "%@ needs the Linux sandbox (%@), which this Mac does not have. Only pip and npm packages install here." : {
       "localizations" : {
         "en" : {
@@ -37195,6 +37220,9 @@
           }
         }
       }
+    },
+    "%@ of the time this run's steps took" : {
+
     },
     "%@ of this download is an SSD-backed n-gram table, excluded from resident weights. File caching and longer chats can still use additional RAM." : {
 
@@ -37452,22 +37480,6 @@
           }
         }
       }
-    },
-    "%@ reads the newest files in your Downloads folder." : {
-      "comment" : "The agent reads the newest files in your Downloads folder.",
-      "isCommentAutoGenerated" : true
-    },
-    "%@ reads the project folder you pick." : {
-      "comment" : "The agent reads the project folder you pick.",
-      "isCommentAutoGenerated" : true
-    },
-    "%@ reads today's events, what's due, and your unread mail." : {
-      "comment" : "A sentence that describes what an agent does. The argument is the agent's name as the person knows it.",
-      "isCommentAutoGenerated" : true
-    },
-    "%@ reads your unread mail from the last three days." : {
-      "comment" : "The agent reads today's events, what's due, and your unread mail.",
-      "isCommentAutoGenerated" : true
     },
     "%@ refuses `%@` = %@: it takes %@." : {
       "localizations" : {
@@ -37921,10 +37933,6 @@
     "%@ schedule" : {
 
     },
-    "%@ searches the web and writes a note with a source for every claim." : {
-      "comment" : "The agent reads the web and writes a note with a source for every claim.",
-      "isCommentAutoGenerated" : true
-    },
     "%@ sent" : {
 
     },
@@ -38197,6 +38205,9 @@
           }
         }
       }
+    },
+    "%@ starts with these, here, from a one-click run and in its automations." : {
+
     },
     "%@ step %@ failed and was continued: %@" : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
@@ -39305,6 +39316,9 @@
         }
       }
     },
+    "%@, a teammate's agent" : {
+
+    },
     "%@, billed by Stripe. You'll finish the purchase in your browser." : {
       "localizations" : {
         "de" : {
@@ -39552,12 +39566,6 @@
       },
       "shouldTranslate" : false
     },
-    "%@: did not finish" : {
-
-    },
-    "%@: skipped" : {
-
-    },
     "%@?" : {
       "localizations" : {
         "de" : {
@@ -39678,9 +39686,6 @@
     "%@. Welcome to Osaurus." : {
       "comment" : "A greeting, based on the time of day.",
       "isCommentAutoGenerated" : true
-    },
-    "%@. You can change it or turn it off anytime." : {
-
     },
     "%@…" : {
       "localizations" : {
@@ -41150,6 +41155,22 @@
       },
       "shouldTranslate" : false
     },
+    "%lld · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld · %2$@"
+          }
+        }
+      }
+    },
+    "%lld · %lld is on the Store" : {
+
+    },
+    "%lld · only on this Mac" : {
+
+    },
     "%lld / %lld" : {
       "comment" : "Displays the number of input and output tokens for a specific router usage item. The first argument is the number of input tokens. The second argument is the number of output tokens.",
       "isCommentAutoGenerated" : true,
@@ -41445,6 +41466,7 @@
       "isCommentAutoGenerated" : true
     },
     "%lld artifacts" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -44558,9 +44580,6 @@
         }
       }
     },
-    "%lld need your attention." : {
-
-    },
     "%lld needs your attention." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -45721,6 +45740,9 @@
         }
       }
     },
+    "%lld run on their own" : {
+
+    },
     "%lld running" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -45957,6 +45979,7 @@
       }
     },
     "%lld skills available" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -46127,7 +46150,13 @@
         }
       }
     },
+    "%lld steps finished" : {
+
+    },
     "%lld steps run at the same time" : {
+
+    },
+    "%lld steps so far" : {
 
     },
     "%lld stores couldn't be converted because the encryption key is unavailable." : {
@@ -46937,10 +46966,8 @@
         }
       }
     },
-    "%lld workflows ready to run." : {
-
-    },
     "%lld workflows run on their own." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -46981,6 +47008,9 @@
 
     },
     "%lld, no network" : {
+
+    },
+    "%lld, version %lld is available" : {
 
     },
     "%lld." : {
@@ -49044,6 +49074,7 @@
       }
     },
     "1 artifact" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -49964,6 +49995,7 @@
 
     },
     "1 item installed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -50374,7 +50406,7 @@
         }
       }
     },
-    "1 needs your attention." : {
+    "1 needs you" : {
 
     },
     "1 package" : {
@@ -50419,6 +50451,7 @@
       "isCommentAutoGenerated" : true
     },
     "1 plugin available" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -50639,6 +50672,9 @@
           }
         }
       }
+    },
+    "1 runs on its own" : {
+
     },
     "1 seat left in this workspace." : {
       "localizations" : {
@@ -50864,6 +50900,7 @@
       }
     },
     "1 skill available" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -50980,6 +51017,9 @@
           }
         }
       }
+    },
+    "1 step so far" : {
+
     },
     "1 store couldn't be converted because the encryption key is unavailable." : {
       "localizations" : {
@@ -51462,12 +51502,6 @@
         }
       }
     },
-    "1 workflow ready to run." : {
-
-    },
-    "1 workflow runs on its own." : {
-
-    },
     "1 year" : {
 
     },
@@ -51792,6 +51826,7 @@
       }
     },
     "15 minutes" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -52026,6 +52061,7 @@
       }
     },
     "30 seconds" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -53258,6 +53294,7 @@
       }
     },
     "A free Hugging Face token raises rate limits so models download faster." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -53725,10 +53762,6 @@
           }
         }
       }
-    },
-    "A name and a place for each new file in Downloads." : {
-      "comment" : "Text describing the task of sorting the user's downloads.",
-      "isCommentAutoGenerated" : true
     },
     "A name you will recognize in the channel list. The id below follows it and appears in the webhook URL." : {
       "localizations" : {
@@ -54787,9 +54820,8 @@
         }
       }
     },
-    "A short note on any topic, with a source for every claim." : {
-      "comment" : "Text for the \"Look something up\" task.",
-      "isCommentAutoGenerated" : true
+    "A shared key is missing" : {
+
     },
     "A signed, single-use link for one person." : {
       "localizations" : {
@@ -54865,7 +54897,11 @@
         }
       }
     },
+    "A skill named \"%@\" already exists. Replacing it overwrites its instructions and files." : {
+
+    },
     "A skill named \"%@\" already exists. Replacing it overwrites its SKILL.md, references, and assets." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -54900,6 +54936,7 @@
       }
     },
     "A Space has its own chats, agents, settings, and saved keys. Osaurus restarts into the new Space and shows setup." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -58016,8 +58053,12 @@
         }
       }
     },
+    "Actions that change or send something pause for your approval, based on the autonomy level above." : {
+
+    },
     "Actions that change or send something pause for your approval, based on the autonomy level below." : {
       "comment" : "Description of the safety model in the Computer Use settings.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -58812,6 +58853,7 @@
       }
     },
     "Add a Device" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -59074,6 +59116,12 @@
     "Add a step first." : {
       "comment" : "Error message displayed in the footer when the user tries to save a workflow that doesn't have any steps.",
       "isCommentAutoGenerated" : true
+    },
+    "Add a time or an event under Who and What Can Start It and it runs on its own too. Every automation also shows in Settings → Automations." : {
+
+    },
+    "Add a way to start it" : {
+
     },
     "Add Account" : {
       "comment" : "Channel accounts UI",
@@ -59796,7 +59844,6 @@
     },
     "Add credits" : {
       "comment" : "Primary button label to add Osaurus credits.",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -60854,6 +60901,9 @@
         }
       }
     },
+    "Add Screenshots…" : {
+
+    },
     "Add Server" : {
 
     },
@@ -61038,6 +61088,9 @@
       }
     },
     "Add Tags" : {
+
+    },
+    "Add tags to find it in the sidebar's search" : {
 
     },
     "Add template" : {
@@ -61369,10 +61422,6 @@
           }
         }
       }
-    },
-    "Add to My Workflows?" : {
-      "comment" : "Title of a prompt card that asks the user to add a workflow to their list of saved ones.",
-      "isCommentAutoGenerated" : true
     },
     "Add to this agent" : {
 
@@ -61755,6 +61804,7 @@
       }
     },
     "Add Your iPhone" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -62107,10 +62157,6 @@
     },
     "Adding it updates that workflow. Choose Save as New Workflow in the … menu to keep it as it is." : {
       "comment" : "Tooltip for the text that appears in the footer of the Architect preview panel.",
-      "isCommentAutoGenerated" : true
-    },
-    "Adding keeps it on this Mac, set up the way you tried it." : {
-      "comment" : "Footnote for the Add to My Workflows? card.",
       "isCommentAutoGenerated" : true
     },
     "Adding…" : {
@@ -62711,6 +62757,7 @@
       }
     },
     "Advanced Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -63059,10 +63106,6 @@
           }
         }
       }
-    },
-    "After the download" : {
-      "comment" : "Text for a chip that says the task can't run because the download isn't complete.",
-      "isCommentAutoGenerated" : true
     },
     "After the same step fails %lld runs in a row, Osaurus drafts a fix for you to review." : {
       "comment" : "A description of a setting that automates the creation of a fix for a failing step.",
@@ -64825,6 +64868,9 @@
         }
       }
     },
+    "Agents and the Orchestrator can start this" : {
+
+    },
     "Agents and the Orchestrator will call it %@ instead of %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -64861,6 +64907,9 @@
       }
     },
     "Agents can only reply to mail they received; they cannot start new email. Replies over SMTP use TLS on port 465 and are not copied to the Sent mailbox." : {
+
+    },
+    "Agents can start" : {
 
     },
     "Agents Can Use This When Running Code" : {
@@ -65239,9 +65288,6 @@
           }
         }
       }
-    },
-    "Agents that can use it" : {
-
     },
     "Agents that post on their own" : {
 
@@ -66463,6 +66509,9 @@
         }
       }
     },
+    "All in Activity" : {
+
+    },
     "All Mail accounts" : {
       "localizations" : {
         "de" : {
@@ -66859,6 +66908,9 @@
     "All time" : {
 
     },
+    "All Time" : {
+
+    },
     "All Tools" : {
       "localizations" : {
         "de" : {
@@ -66892,9 +66944,6 @@
           }
         }
       }
-    },
-    "All tutorials" : {
-
     },
     "All Workflows" : {
 
@@ -67106,7 +67155,6 @@
       }
     },
     "Allow %@?" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -67285,17 +67333,6 @@
           }
         }
       }
-    },
-    "Allow and Catch Up" : {
-      "comment" : "Text for the button that starts the access step, when the user has already granted access.",
-      "isCommentAutoGenerated" : true
-    },
-    "Allow and Look at Downloads" : {
-
-    },
-    "Allow and Show My Day" : {
-      "comment" : "Text for the button that starts the task, when the user has already granted access.",
-      "isCommentAutoGenerated" : true
     },
     "Allow Audio" : {
       "comment" : "Toggle that enables or disables the ability to send audio data to the server.",
@@ -70251,6 +70288,7 @@
       }
     },
     "Also selected: %@ — referenced by %@." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -70863,6 +70901,7 @@
     },
     "Always Approve by Default" : {
       "comment" : "Title of a toggle in the Privacy settings that allows the user to skip the review sheet when approving sensitive information.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -71879,6 +71918,7 @@
       }
     },
     "Another Mac with the same identity is serving some agents over the relay." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -72186,6 +72226,9 @@
           }
         }
       }
+    },
+    "Answer four quick questions and we'll suggest lessons for you." : {
+
     },
     "Answer messages an allowlisted person posts through a Slack app or API with their own token, such as a phone shortcut. Slack marks these as app messages, so they are ignored by default." : {
       "localizations" : {
@@ -72615,6 +72658,9 @@
           }
         }
       }
+    },
+    "Answers it remembers" : {
+
     },
     "Answers messages" : {
       "extractionState" : "stale",
@@ -76423,11 +76469,8 @@
       "comment" : "Display name for the action of asking a model.",
       "isCommentAutoGenerated" : true
     },
-    "Ask a question" : {
-      "comment" : "Title of a row in the HomeStartChoices view.",
-      "isCommentAutoGenerated" : true
-    },
     "Ask AI" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -76737,9 +76780,6 @@
       }
     },
     "Ask Osaurus" : {
-
-    },
-    "Ask Osaurus to Fix It" : {
 
     },
     "Ask Scout to look up how rainbows form" : {
@@ -77820,10 +77860,6 @@
         }
       }
     },
-    "Aspect" : {
-      "comment" : "Label for a chip that lets the user select an aspect ratio.",
-      "isCommentAutoGenerated" : true
-    },
     "Aspect Ratio" : {
       "localizations" : {
         "de" : {
@@ -77982,10 +78018,10 @@
     "At a set time" : {
 
     },
-    "At a time I choose" : {
+    "At a time" : {
 
     },
-    "At another time" : {
+    "At a time I choose" : {
 
     },
     "At least one session exceeded the distillation retry cap and stopped retrying." : {
@@ -78097,10 +78133,6 @@
           }
         }
       }
-    },
-    "At the default level, typing pauses for your approval, and submitting, buying, sending, deleting, or signing in asks first." : {
-      "comment" : "Text describing the safety level of the browsing experience when the user has opted for a higher level.",
-      "isCommentAutoGenerated" : true
     },
     "At the limit" : {
       "comment" : "Impact label for an ability that's at the limit of the model's usable window.",
@@ -80704,9 +80736,6 @@
         }
       }
     },
-    "Automate…" : {
-
-    },
     "Automatic" : {
       "localizations" : {
         "de" : {
@@ -81552,6 +81581,7 @@
       }
     },
     "Automation Permission" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -81666,6 +81696,7 @@
       }
     },
     "Automations need review" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -81733,6 +81764,9 @@
           }
         }
       }
+    },
+    "Automations that failed, or can't run until something is set up." : {
+
     },
     "Autonomous" : {
       "localizations" : {
@@ -81883,6 +81917,7 @@
       }
     },
     "Autonomous Scheduler" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -82895,9 +82930,6 @@
         }
       }
     },
-    "Back to Workflows" : {
-
-    },
     "Back up before rotating" : {
       "localizations" : {
         "de" : {
@@ -83293,7 +83325,6 @@
       }
     },
     "Background" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -86042,6 +86073,7 @@
       }
     },
     "Booting container" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -86156,11 +86188,8 @@
         }
       }
     },
-    "Bot access to allowlisted channels and DMs" : {
-      "comment" : "Subtitle for the Slack channel type.",
-      "isCommentAutoGenerated" : true
-    },
     "Bot access to allowlisted chats and groups" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -86201,6 +86230,7 @@
       }
     },
     "Bot access to allowlisted servers and channels" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -87140,6 +87170,7 @@
     },
     "Browse tables" : {
       "comment" : "Label for a button that takes the user to the \"Browse tables\" section of the workspace.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -87210,7 +87241,11 @@
         }
       }
     },
+    "Browse the Osaurus Store" : {
+
+    },
     "Browse the repository or import a Claude plugin" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -87470,6 +87505,7 @@
     },
     "Browser Session" : {
       "comment" : "Title of the browser window when it's an active session for a specific agent.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -87644,6 +87680,7 @@
       }
     },
     "Browser Use is off by default and can only be enabled per custom agent — the built-in Default agent never gets browser access." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -91666,18 +91703,6 @@
         }
       }
     },
-    "Catch Up" : {
-      "comment" : "Button text for the access step when the user has already granted access.",
-      "isCommentAutoGenerated" : true
-    },
-    "Catch up on a project" : {
-      "comment" : "Title of a task that shows the user what's changed in a project since the last time they were there.",
-      "isCommentAutoGenerated" : true
-    },
-    "Catch up on email" : {
-      "comment" : "Title of a task that shows the user what needs a reply.",
-      "isCommentAutoGenerated" : true
-    },
     "Categories" : {
       "comment" : "Title of a metric pill showing the number of available categories for the current user.",
       "isCommentAutoGenerated" : true,
@@ -92131,6 +92156,12 @@
         }
       }
     },
+    "Change Color and Glyph" : {
+
+    },
+    "Change Color and Glyph…" : {
+
+    },
     "Change Folder" : {
       "localizations" : {
         "de" : {
@@ -92382,6 +92413,9 @@
           }
         }
       }
+    },
+    "Changed %@" : {
+
     },
     "Changed file matches (globs, comma separated)" : {
       "localizations" : {
@@ -92824,6 +92858,9 @@
 
     },
     "Changes requested" : {
+
+    },
+    "Changes Requested" : {
 
     },
     "Changes requested · Still unlisted" : {
@@ -94800,10 +94837,6 @@
         }
       }
     },
-    "Chat with Osaurus about anything." : {
-      "comment" : "Text for the \"Ask a question\" row in the HomeStartChoices view.",
-      "isCommentAutoGenerated" : true
-    },
     "Chat with this Agent" : {
       "localizations" : {
         "de" : {
@@ -94839,6 +94872,7 @@
       }
     },
     "Chat with your agents from your iPhone. They run on this Mac, with its models, tools and files." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -97599,6 +97633,7 @@
 
     },
     "Choose a new name for this Space." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -97665,10 +97700,6 @@
           }
         }
       }
-    },
-    "Choose a Project" : {
-      "comment" : "Button text for the task that lets the user choose a project.",
-      "isCommentAutoGenerated" : true
     },
     "Choose a provider" : {
       "extractionState" : "stale",
@@ -97780,6 +97811,7 @@
       }
     },
     "Choose a SKILL.md file or a ZIP bundle to import" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -98530,6 +98562,9 @@
           }
         }
       }
+    },
+    "Choose Icon" : {
+
     },
     "Choose model" : {
       "comment" : "A button label that says \"Choose model\".",
@@ -99491,6 +99526,9 @@
         }
       }
     },
+    "Choose where Browse finds skills and whether agents can suggest them." : {
+
+    },
     "Choose where Osaurus runs to start chatting." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -99677,6 +99715,9 @@
           }
         }
       }
+    },
+    "Choose which agents start each chat with a snapshot of your open windows and focused field. On by default once Computer Use is on." : {
+
     },
     "Choose which models the API lists" : {
       "localizations" : {
@@ -100378,6 +100419,7 @@
     },
     "Claude Plugins" : {
       "comment" : "Title of the tab that lists Claude Plugins.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -101785,6 +101827,9 @@
         }
       }
     },
+    "Clicks, types, and scrolls through a goal step by step, showing every action in a live feed in chat." : {
+
+    },
     "Clicks, types, and scrolls to carry out your request." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -102303,6 +102348,7 @@
     },
     "Close the live session (keeps its data)" : {
       "comment" : "Label for a button that closes a live browser session without deleting its data.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -102382,6 +102428,7 @@
       }
     },
     "Closed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -102785,9 +102832,6 @@
         }
       }
     },
-    "Cloud, provider, and shared workspace subagents that may run in parallel in one wave." : {
-
-    },
     "cmd, shift" : {
       "shouldTranslate" : false
     },
@@ -102942,6 +102986,7 @@
     },
     "Code Execution" : {
       "comment" : "Section title for a feature that lets an agent run code and commands in an isolated sandbox.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -103611,6 +103656,9 @@
         }
       }
     },
+    "Collection Name" : {
+
+    },
     "Collection names only, never the files" : {
 
     },
@@ -103767,6 +103815,9 @@
       }
     },
     "Combines the /models response with Fireworks' serverless model catalog, since /models only lists the account's deployed models." : {
+
+    },
+    "Comes after" : {
 
     },
     "comes to the front" : {
@@ -105067,6 +105118,7 @@
       }
     },
     "Component details unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -105175,6 +105227,7 @@
       }
     },
     "Compress KV cache entries in memory. TurboQuant trades quality for footprint and needs explicit bit widths." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -105432,6 +105485,7 @@
     },
     "Computer Use is off by default. You enable it per agent — and only custom agents can use it (the Default agent can't)." : {
       "comment" : "A description of how Computer Use works and how to enable it.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -106290,6 +106344,7 @@
       }
     },
     "Configure %@ settings for this agent." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -106331,6 +106386,7 @@
     },
     "Configure Plugin" : {
       "comment" : "The title of the sheet that appears when a user clicks the \"Configure\" button on a plugin.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -106407,6 +106463,7 @@
     },
     "Configure Settings…" : {
       "comment" : "A menu option to configure settings for a plugin.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -106645,6 +106702,7 @@
       "isCommentAutoGenerated" : true
     },
     "Configuring sandbox" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -107657,6 +107715,9 @@
     "Confirms actions as it works" : {
 
     },
+    "Confirms each step worked before the next. Anything that changes or sends something follows your Autonomy level, and you can stop a run any time." : {
+
+    },
     "Conflict" : {
       "localizations" : {
         "de" : {
@@ -108622,6 +108683,7 @@
       }
     },
     "Connect to a remote API provider" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -109608,6 +109670,7 @@
       }
     },
     "Connected to %lld of %lld devices" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -109867,6 +109930,7 @@
       }
     },
     "Connecting to the relay… (%lld of %lld agents)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -111011,6 +111075,7 @@
 
     },
     "Content Summarizer" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -112219,6 +112284,9 @@
         }
       }
     },
+    "Cookies and sign-ins persist between chats but are never shared with other agents or your regular browser." : {
+
+    },
     "Cool" : {
 
     },
@@ -112911,6 +112979,7 @@
       }
     },
     "Copy diagnostics" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -115293,6 +115362,9 @@
     "Could not update %@" : {
 
     },
+    "Couldn’t change the model" : {
+
+    },
     "Couldn’t clear %@" : {
 
     },
@@ -115556,6 +115628,7 @@
       }
     },
     "Couldn't create an access key: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -115679,6 +115752,9 @@
 
     },
     "Couldn't find `%@`. Install it, or set the runtime's executable to its full path." : {
+
+    },
+    "Couldn't finish" : {
 
     },
     "Couldn’t finish the image" : {
@@ -116563,6 +116639,9 @@
         }
       }
     },
+    "Couldn’t save the defaults" : {
+
+    },
     "Couldn’t save the setting" : {
 
     },
@@ -116745,6 +116824,7 @@
 
     },
     "Couldn't update Spaces" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -117821,10 +117901,8 @@
     "Create an agent from this template" : {
 
     },
-    "Create an agent or install a workflow first." : {
-
-    },
     "Create an agent to use it from your iPhone." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -118642,6 +118720,7 @@
       }
     },
     "Create spreadsheets and presentations, delivered as downloadable files" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -118982,6 +119061,7 @@
       }
     },
     "Create Your First Skill" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -120178,6 +120258,9 @@
       }
     },
     "Current identity" : {
+
+    },
+    "Current step" : {
 
     },
     "Current Value" : {
@@ -121731,6 +121814,9 @@
     "Cutoff" : {
 
     },
+    "Cyan" : {
+
+    },
     "Daily" : {
       "localizations" : {
         "de" : {
@@ -122204,6 +122290,7 @@
       }
     },
     "Data Keeper" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -122242,6 +122329,7 @@
       "isCommentAutoGenerated" : true
     },
     "Data Visualizer" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -124034,6 +124122,7 @@
       }
     },
     "Default Space" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -125289,6 +125378,9 @@
         }
       }
     },
+    "Delete Collection…" : {
+
+    },
     "Delete command" : {
       "localizations" : {
         "de" : {
@@ -125404,6 +125496,7 @@
       }
     },
     "Delete Conversations?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -126017,6 +126110,15 @@
 
     },
     "Delete Template" : {
+
+    },
+    "Delete the collection \"%@\"? It's empty." : {
+
+    },
+    "Delete the collection \"%@\"? Its %lld workflows go back to No collection. No workflow is deleted." : {
+
+    },
+    "Delete the collection \"%@\"? Its workflow goes back to No collection. No workflow is deleted." : {
 
     },
     "Delete the on-disk model bundle. You'll need to re-download it from the Install button to use the Privacy Filter again." : {
@@ -126714,6 +126816,9 @@
           }
         }
       }
+    },
+    "Deleted the collection \"%@\"" : {
+
     },
     "Deletes" : {
       "localizations" : {
@@ -127617,9 +127722,6 @@
     "Describe" : {
 
     },
-    "Describe a task and Osaurus builds it (⌘N)" : {
-
-    },
     "Describe any REST search API as a JSON definition" : {
       "comment" : "A description of the format of the custom provider",
       "isCommentAutoGenerated" : true,
@@ -127909,7 +128011,7 @@
     "Design a Widget" : {
 
     },
-    "Design a widget…" : {
+    "Design a Widget…" : {
 
     },
     "Design another Home widget for this workflow that shows its latest result at a glance." : {
@@ -128173,9 +128275,6 @@
           }
         }
       }
-    },
-    "Details & History" : {
-
     },
     "Details sent with the report" : {
       "localizations" : {
@@ -128647,6 +128746,7 @@
       }
     },
     "development" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -128783,6 +128883,7 @@
       }
     },
     "Device Added" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -129285,6 +129386,9 @@
       }
     },
     "Didn't publish" : {
+
+    },
+    "didn't run" : {
 
     },
     "Didn't run" : {
@@ -132297,6 +132401,7 @@
       }
     },
     "Document Builder" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -132505,9 +132610,6 @@
           }
         }
       }
-    },
-    "Does %@ show this number? Look at its screen. Only confirm if both show the same number." : {
-
     },
     "Doesn't reply" : {
       "localizations" : {
@@ -132766,10 +132868,6 @@
         }
       }
     },
-    "Don't Let Osaurus Run This" : {
-      "comment" : "Label for a button that hides the workflow from being run by Osaurus.",
-      "isCommentAutoGenerated" : true
-    },
     "Don't run anything" : {
       "comment" : "A label for a picker that lets the user choose not to run an example.",
       "isCommentAutoGenerated" : true
@@ -132889,6 +132987,9 @@
       }
     },
     "Done in %@" : {
+
+    },
+    "Done in %@ · %@ of the run's time" : {
 
     },
     "Done." : {
@@ -133055,10 +133156,6 @@
     },
     "Download a Model" : {
 
-    },
-    "Download a model that runs on this Mac, in Local Models." : {
-      "comment" : "Text for a button that opens the Models window, to download a model.",
-      "isCommentAutoGenerated" : true
     },
     "Download and manage on-device speech models." : {
       "extractionState" : "manual",
@@ -133871,6 +133968,7 @@
 
     },
     "Downloading init filesystem" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -134757,6 +134855,9 @@
         }
       }
     },
+    "Drag them onto a collection in the sidebar, too." : {
+
+    },
     "Drag to reorder. %@" : {
 
     },
@@ -135321,6 +135422,7 @@
     },
     "Durable storage for this agent." : {
       "comment" : "Section title for a feature that lets a custom agent store and retrieve data.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -136131,6 +136233,9 @@
         }
       }
     },
+    "e.g., Finance" : {
+
+    },
     "e.g., Hey Osaurus" : {
       "localizations" : {
         "de" : {
@@ -136276,6 +136381,7 @@
       }
     },
     "Each agent gets its own isolated browser profile. Cookies and sign-ins persist between chats but are never shared with other agents or your regular browser." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -136743,9 +136849,6 @@
       }
     },
     "Each runs with its own setup: its models and keys are bound there, not here. The hosts and tools it reaches are counted below." : {
-
-    },
-    "Each workflow you turn on becomes a tool this agent can call." : {
 
     },
     "Earlier changes" : {
@@ -137669,6 +137772,9 @@
         }
       }
     },
+    "Edit its tags" : {
+
+    },
     "Edit JSON" : {
 
     },
@@ -138576,6 +138682,9 @@
       }
     },
     "Edit Widgets" : {
+
+    },
+    "Edit with the Architect…" : {
 
     },
     "Edit…" : {
@@ -139628,6 +139737,9 @@
       }
     },
     "Embeddings computed on this Mac — %@." : {
+
+    },
+    "Empty" : {
 
     },
     "Empty — Computer Use is allowed in any app." : {
@@ -143855,6 +143967,7 @@
       }
     },
     "Enter Repository URL" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -144312,6 +144425,7 @@
     },
     "Enter URL and press Return" : {
       "comment" : "Placeholder text for the URL field in the browser window.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -145514,6 +145628,9 @@
         }
       }
     },
+    "Estimated cost" : {
+
+    },
     "Estimated memory while running" : {
 
     },
@@ -145523,10 +145640,6 @@
     },
     "Estimating how much of the model's working space this agent uses." : {
       "comment" : "Text describing how much of the model's working space an agent uses.",
-      "isCommentAutoGenerated" : true
-    },
-    "Estimating…" : {
-      "comment" : "Text displayed in the \"Context\" card when the ability's context estimate is being calculated.",
       "isCommentAutoGenerated" : true
     },
     "Evaluation" : {
@@ -146446,10 +146559,6 @@
         }
       }
     },
-    "Every file an agent creates, edits, or deletes is snapshotted so it can be reverted from the chat's File Changes panel. Older history can be cleared automatically; history you remove can no longer be reverted." : {
-      "comment" : "A description of how long a chat's file history is retained.",
-      "isCommentAutoGenerated" : true
-    },
     "Every file is already downloaded. Finishing…" : {
 
     },
@@ -146940,6 +147049,7 @@
     },
     "Every run and every change, with a full audit trail." : {
       "comment" : "Help text for the \"History\" section in the database workspace.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -147012,6 +147122,9 @@
         }
       }
     },
+    "Every run starts with these: Run Now, a one-click run, and any field an automation leaves empty. You can still change them before a run." : {
+
+    },
     "Every run, newest first, including skipped ones" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -147047,11 +147160,17 @@
         }
       }
     },
+    "Every run, newest first. Anything running stays pinned to the top." : {
+
+    },
     "Every secret needed here is in the Keychain." : {
       "comment" : "Banner text for a step that has no secrets.",
       "isCommentAutoGenerated" : true
     },
     "Every server, plugin, and tool needed here is available." : {
+
+    },
+    "Every step on one canvas, with what each one passes on and how long it took last time." : {
 
     },
     "Every task the Orchestrator (or a custom agent) handed to a subagent. Open a chat to read the full worker transcript." : {
@@ -147186,6 +147305,9 @@
     "Every workflow on this Mac is already here" : {
       "comment" : "A message that appears when there are no",
       "isCommentAutoGenerated" : true
+    },
+    "Every workflow on this Mac." : {
+
     },
     "Every workflow this agent calls is installed." : {
 
@@ -147544,9 +147666,6 @@
 
     },
     "Everything this workflow needs is in place." : {
-
-    },
-    "Everything your workflows did, newest first." : {
 
     },
     "Everywhere else" : {
@@ -148564,7 +148683,6 @@
       }
     },
     "Expires" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -150898,6 +151016,7 @@
       }
     },
     "Extract key points and create structured summaries" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -150932,6 +151051,7 @@
       }
     },
     "Extracting kernel" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -151190,6 +151310,7 @@
       }
     },
     "Facts are promoted from session distillations once they accumulate enough salience. Keep chatting and they'll show up here." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -151500,9 +151621,6 @@
           }
         }
       }
-    },
-    "Failed %@" : {
-
     },
     "Failed after %@" : {
 
@@ -152717,6 +152835,7 @@
       }
     },
     "Fetching repository information" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -152757,6 +152876,7 @@
       }
     },
     "Fetching skills..." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -154292,9 +154412,6 @@
         }
       }
     },
-    "Filter runs" : {
-
-    },
     "Filter, verify the tamper-evident chain, and export the log for outside review." : {
 
     },
@@ -155765,6 +155882,9 @@
     "Fix in a chat" : {
 
     },
+    "Fix It" : {
+
+    },
     "Fix it, save a new version, then resubmit it here." : {
 
     },
@@ -157068,6 +157188,9 @@
           }
         }
       }
+    },
+    "For sign-ins and CAPTCHAs the agent hands you the page — it never sees or asks for your passwords." : {
+
     },
     "For the Rest of This Reply" : {
       "localizations" : {
@@ -159713,6 +159836,7 @@
       }
     },
     "Generate a cryptographic identity stored securely\nin your iCloud Keychain and Secure Enclave." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -159853,6 +159977,7 @@
     },
     "Generate a key from venice.ai/settings/api." : {
       "comment" : "Hint text for the \"Generate a key\" field in the \"Venice AI\" provider preset.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -159958,6 +160083,7 @@
       }
     },
     "Generate a new API key" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -160259,7 +160385,6 @@
       }
     },
     "Generate Identity" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -161390,7 +161515,6 @@
       "isCommentAutoGenerated" : true
     },
     "Get Started" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -161459,6 +161583,7 @@
       }
     },
     "Get the iPhone app from TestFlight, then add your iPhone with the code above." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -161491,6 +161616,9 @@
           }
         }
       }
+    },
+    "Gets its input from" : {
+
     },
     "Gets its own %@ page first, linked from the agent's." : {
 
@@ -161762,6 +161890,7 @@
       }
     },
     "GitHub rate limit reached" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -161796,6 +161925,7 @@
       }
     },
     "github.com/owner/repository" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -162967,6 +163097,7 @@
       }
     },
     "Go to Venice AI settings page" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -163431,6 +163562,7 @@
       "shouldTranslate" : false
     },
     "GPU Cache (Paged KV)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -163609,10 +163741,6 @@
     },
     "Grant %@ in System Settings." : {
 
-    },
-    "Grant %@ its permission, or remove the step." : {
-      "comment" : "A hint to the user to grant a tool's permission. The argument is the name of the tool.",
-      "isCommentAutoGenerated" : true
     },
     "Grant Access" : {
       "localizations" : {
@@ -164053,6 +164181,9 @@
     "Graphite" : {
 
     },
+    "Gray" : {
+
+    },
     "Grayed-out conversations don't allow bot posts yet — enable posting for them in the channel's settings." : {
       "comment" : "A warning message displayed in the room selector if a room is selected that doesn't allow posting.",
       "isCommentAutoGenerated" : true
@@ -164456,6 +164587,12 @@
         }
       }
     },
+    "Group workflows however you like" : {
+
+    },
+    "Group workflows however you like." : {
+
+    },
     "Guest" : {
       "localizations" : {
         "de" : {
@@ -164758,15 +164895,9 @@
         }
       }
     },
-    "Guide, %lld min read" : {
-
-    },
-    "Guided setup — bot access to allowlisted channels and DMs" : {
-      "comment" : "Tagline for the Slack channel kind.",
-      "isCommentAutoGenerated" : true
-    },
     "Guided setup — bot access to allowlisted chats and groups" : {
       "comment" : "Tagline for the \"Guided setup\" option in the \"Add Channel\" catalog, for a Telegram channel.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -164803,6 +164934,7 @@
     },
     "Guided setup — bot access to allowlisted servers and channels" : {
       "comment" : "Tagline for the \"Guided setup\" option in the \"Add Channel\" catalog, for a Discord channel.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -164836,9 +164968,6 @@
           }
         }
       }
-    },
-    "Guided setup — Mail app or IMAP/SMTP accounts, allowlisted senders only" : {
-
     },
     "Guided setup — n8n HTTP Request in, poll or webhook out" : {
       "localizations" : {
@@ -164875,6 +165004,7 @@
       }
     },
     "Guided setup — QR-linked WhatsApp Web bridge, allowlisted chats only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -164938,6 +165068,7 @@
       }
     },
     "Guided setup — this Mac's Messages app, allowlisted chats only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -165344,6 +165475,9 @@
         }
       }
     },
+    "Hands its work to" : {
+
+    },
     "Hands real tasks to the agents listed under Subagents; each runs with its own tools." : {
 
     },
@@ -165382,6 +165516,7 @@
       }
     },
     "Has a homepage" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -165464,10 +165599,6 @@
           }
         }
       }
-    },
-    "Have this ready %@" : {
-      "comment" : "A link to schedule a workflow to run at a later time.",
-      "isCommentAutoGenerated" : true
     },
     "Head file hash" : {
 
@@ -166581,6 +166712,7 @@
       }
     },
     "Hi! Click me any time you want to know more. Osaurus gives you a team of AI helpers that chat, write, plan, and get things done on your Mac." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -166947,6 +167079,9 @@
         }
       }
     },
+    "Hide collections" : {
+
+    },
     "Hide details" : {
       "comment" : "Label for a button that hides advanced details in a view.",
       "isCommentAutoGenerated" : true,
@@ -167141,6 +167276,9 @@
 
     },
     "Hide Items" : {
+
+    },
+    "Hide library" : {
 
     },
     "Hide not recommended" : {
@@ -167376,12 +167514,6 @@
         }
       }
     },
-    "Hide what happened" : {
-
-    },
-    "Hide workflows" : {
-
-    },
     "Hide workspace" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -167477,6 +167609,9 @@
       }
     },
     "Hide workspaces" : {
+
+    },
+    "Hides the details" : {
 
     },
     "Hides the step's details" : {
@@ -168046,6 +168181,9 @@
           }
         }
       }
+    },
+    "Hold an agent below the level above. A ceiling can only make an agent more careful, never less." : {
+
     },
     "Hold new tasks without starting them. Running tasks finish." : {
       "extractionState" : "manual",
@@ -171787,6 +171925,7 @@
       }
     },
     "Image %@ runs on this Mac, not on a provider." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -173281,18 +173420,6 @@
         }
       }
     },
-    "Import %lld Skill%@" : {
-      "comment" : "A button label that displays the number of skills to be imported. The number is pluralized based on the count.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Import %1$lld Skill%2$@"
-          }
-        }
-      }
-    },
     "Import a CSV, TSV, JSON, or JSONL file into the selected table or a new one. You can also drag a file onto this tab." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -173474,9 +173601,6 @@
         }
       }
     },
-    "Import a Workflow File…" : {
-
-    },
     "Import an MLX model from Hugging Face" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -173652,6 +173776,7 @@
     },
     "Import Claude plugin from GitHub" : {
       "comment" : "Localized help text for the \"Import Claude plugin from GitHub\" button.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -173721,6 +173846,7 @@
       }
     },
     "Import Complete" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -173842,6 +173968,7 @@
       }
     },
     "Import Failed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -173957,7 +174084,11 @@
         }
       }
     },
+    "Import from File…" : {
+
+    },
     "Import from GitHub" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -174103,6 +174234,7 @@
       }
     },
     "Import Skill" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -174137,6 +174269,7 @@
       }
     },
     "Import skills from any GitHub repository" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -174514,6 +174647,7 @@
       }
     },
     "Imported %lld items" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -174590,6 +174724,7 @@
       }
     },
     "Imported 1 item" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -174702,6 +174837,7 @@
       }
     },
     "Imported stdio MCP servers run inside the Osaurus sandbox, which isn't available on this machine. These weren't installed:" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -174810,6 +174946,7 @@
       }
     },
     "Importing..." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -175812,6 +175949,7 @@
       }
     },
     "Inbox, %lld waiting" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -175948,6 +176086,7 @@
 
     },
     "Include in export" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -176596,6 +176735,9 @@
           }
         }
       }
+    },
+    "Indigo" : {
+
     },
     "Inference" : {
       "comment" : "Type of interaction that a log row describes.",
@@ -178176,6 +178318,7 @@
     },
     "Install %lld Plugin%@" : {
       "comment" : "A button label that indicates how many plugin installations will be triggered.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -179467,6 +179610,7 @@
     },
     "Installed %lld items from %@" : {
       "comment" : "Success toast message shown when a plugin is installed and a non-zero number of items (skills, agents, commands, or MCP providers) are imported. The argument is the total number of imported items.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -179508,6 +179652,7 @@
       }
     },
     "Installed 1 item" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -180064,6 +180209,7 @@
       }
     },
     "Installing selected plugins" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -182623,14 +182769,6 @@
     "It needs setting up before it can run." : {
 
     },
-    "It never changes a file." : {
-      "comment" : "What the agent never does, from what the agents promise.",
-      "isCommentAutoGenerated" : true
-    },
-    "It never changes or sends anything." : {
-      "comment" : "What the agent never does, from what the agents promise.",
-      "isCommentAutoGenerated" : true
-    },
     "It never gets your keys, chats, or files. You'll confirm with Touch ID or your password." : {
       "localizations" : {
         "de" : {
@@ -182664,18 +182802,6 @@
           }
         }
       }
-    },
-    "It never moves, renames or deletes a file." : {
-      "comment" : "What the agent never does, from what the agents promise.",
-      "isCommentAutoGenerated" : true
-    },
-    "It never reads your files. Its searches leave this Mac." : {
-      "comment" : "What the scout agent does not do.",
-      "isCommentAutoGenerated" : true
-    },
-    "It never sends, moves or deletes a message." : {
-      "comment" : "What the agent never does, from what the agents promise.",
-      "isCommentAutoGenerated" : true
     },
     "It runs smoothly with your Mac's %lld GB of memory and leaves room for your other apps." : {
       "localizations" : {
@@ -182895,14 +183021,6 @@
           }
         }
       }
-    },
-    "It's in My Workflows on this Mac. Resubmit it so the Osaurus team can review the fix." : {
-      "comment" : "Text displayed in a prompt card when a workflow is added to My Workflows but the user has not yet resubmitted it for review.",
-      "isCommentAutoGenerated" : true
-    },
-    "It's in My Workflows on this Mac. Share it so others can use it too." : {
-      "comment" : "Text displayed in a prompt card when a workflow is added to My Workflows.",
-      "isCommentAutoGenerated" : true
     },
     "It's in your Templates. Share it as a file, or publish a page you control." : {
 
@@ -183272,6 +183390,15 @@
     "Its author is %@. Publishing checks that against your Osaurus ID: if it's you, it gets its own page first; if not, the agent's page links to theirs." : {
 
     },
+    "Its author published a new version." : {
+
+    },
+    "Its automations are off" : {
+
+    },
+    "Its automations wait for something to happen, not a set time." : {
+
+    },
     "Its chats are kept and move out of the project. The project's shared memory is cleared." : {
       "localizations" : {
         "de" : {
@@ -183523,6 +183650,9 @@
     "Its page stops working for everyone. The agent still carries it." : {
 
     },
+    "Its result" : {
+
+    },
     "its saved copy is missing from history" : {
       "localizations" : {
         "de" : {
@@ -183692,6 +183822,7 @@
       }
     },
     "Join Another Device" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -183890,6 +184021,7 @@
       }
     },
     "JSON-defined HTTP channel" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -184464,6 +184596,7 @@
       }
     },
     "Keep Model in Memory" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -184498,6 +184631,7 @@
       }
     },
     "Keep Model Loaded" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -184706,6 +184840,7 @@
       }
     },
     "Keep structured records across chats in the agent's private database" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -184893,6 +185028,7 @@
       }
     },
     "Keeps model memory resident until manual unload, model switch, memory cleanup, or quit." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -185942,6 +186078,12 @@
     "Last %lld runs all worked" : {
 
     },
+    "Last 7 Days" : {
+
+    },
+    "Last 30 Days" : {
+
+    },
     "Last auto-reconnect %@." : {
       "localizations" : {
         "de" : {
@@ -186044,6 +186186,9 @@
           }
         }
       }
+    },
+    "Last changed %@" : {
+
     },
     "Last check" : {
       "localizations" : {
@@ -186828,9 +186973,6 @@
         }
       }
     },
-    "Learn" : {
-
-    },
     "Learn how in our [Privacy Policy](%1$@)." : {
       "localizations" : {
         "de" : {
@@ -186974,6 +187116,7 @@
       }
     },
     "learning" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -188153,6 +188296,7 @@
     },
     "Let agents post to write-allowlisted Discord destinations. The global Sending switch in Channels must also be on." : {
       "comment" : "Description of the Discord sending setting.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -188189,6 +188333,7 @@
     },
     "Let agents post to write-allowlisted Slack channels. The global Sending switch in Channels must also be on." : {
       "comment" : "Description of the setting that lets agents post to write-allowlisted Slack channels.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -188225,6 +188370,7 @@
     },
     "Let agents post to write-allowlisted Telegram chats. The global Sending switch in Channels must also be on." : {
       "comment" : "Tooltip for the Telegram sending setting.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -188297,6 +188443,7 @@
     },
     "Let agents read and reply where your team already talks. Each guided setup ends with a live verification of an incoming message." : {
       "comment" : "A body text describing the value proposition of guided channel setup.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -188455,10 +188602,6 @@
     },
     "Let one run on its own" : {
 
-    },
-    "Let Osaurus Run This" : {
-      "comment" : "Label for a button that toggles whether or not Osaurus is allowed to run the workflow.",
-      "isCommentAutoGenerated" : true
     },
     "Let requests run with no time limit" : {
       "localizations" : {
@@ -188761,6 +188904,7 @@
       }
     },
     "Let the agent search its own memory mid-conversation to pull up past details on demand. Separate from Memory above, which only auto-injects and saves." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -190335,6 +190479,7 @@
 
     },
     "Lists what is left to set up" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -190640,6 +190785,7 @@
     },
     "Live information from the internet." : {
       "comment" : "Feature toggle row title for enabling the agent to search the web through the user's search providers.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -190825,7 +190971,11 @@
         }
       }
     },
+    "Live version" : {
+
+    },
     "Live web research with source retrieval, cross-checking, and cited reports" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -193075,6 +193225,7 @@
       }
     },
     "Loading your reports…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -193215,9 +193366,6 @@
           }
         }
       }
-    },
-    "Local (on-device) subagents that may run in parallel in one wave. Shares the Server Concurrent Sessions ceiling." : {
-
     },
     "Local API server, exposed models and API reference" : {
 
@@ -194094,6 +194242,9 @@
         }
       }
     },
+    "Longest · %@" : {
+
+    },
     "Look and navigate freely; never edit." : {
       "localizations" : {
         "de" : {
@@ -194127,14 +194278,6 @@
           }
         }
       }
-    },
-    "Look It Up" : {
-      "comment" : "Button text for the \"Look something up\" task.",
-      "isCommentAutoGenerated" : true
-    },
-    "Look something up" : {
-      "comment" : "The name of the task to look up something.",
-      "isCommentAutoGenerated" : true
     },
     "Look up clinical terminology codes" : {
       "localizations" : {
@@ -194219,6 +194362,9 @@
       "isCommentAutoGenerated" : true
     },
     "Looking for image and video models…" : {
+
+    },
+    "Looking for more?" : {
 
     },
     "Looking for what it can use" : {
@@ -194518,6 +194664,7 @@
       "isCommentAutoGenerated" : true
     },
     "Mac Automator" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -194704,10 +194851,6 @@
     "macOS Increase Contrast is on, so every theme uses its high-contrast colors." : {
 
     },
-    "macOS may ask you once." : {
-      "comment" : "Text for the macOS prompt for downloading a file.",
-      "isCommentAutoGenerated" : true
-    },
     "macOS notifications with Allow, Deny and Reply." : {
       "localizations" : {
         "de" : {
@@ -194874,14 +195017,6 @@
         }
       }
     },
-    "macOS will ask you once for each." : {
-      "comment" : "Text describing what macOS will ask the user for a task.",
-      "isCommentAutoGenerated" : true
-    },
-    "macOS will ask you once." : {
-      "comment" : "Text describing what macOS will ask the user once.",
-      "isCommentAutoGenerated" : true
-    },
     "Made %lld files in %@." : {
 
     },
@@ -194921,6 +195056,15 @@
       }
     },
     "Made 1 file in %@." : {
+
+    },
+    "Made by" : {
+
+    },
+    "Made by %@" : {
+
+    },
+    "Made by you" : {
 
     },
     "Made it a new workflow" : {
@@ -195061,9 +195205,6 @@
           }
         }
       }
-    },
-    "Mail app or IMAP accounts, allowlisted senders only" : {
-
     },
     "Mail for %@ is no longer checked." : {
 
@@ -196422,6 +196563,7 @@
       }
     },
     "Manage calendar events, reminders, email, and messages" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -196845,6 +196987,7 @@
       }
     },
     "Managed by its plugin — uninstall in Plugins to remove" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -197424,6 +197567,7 @@
       }
     },
     "Manual models" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -199653,6 +199797,7 @@
 
     },
     "MCP servers need manual setup" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -199699,6 +199844,7 @@
       }
     },
     "MCP servers need OAuth sign-in" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -199745,6 +199891,7 @@
       }
     },
     "MCP servers need tokens" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -200784,6 +200931,7 @@
     },
     "Memory & Recall" : {
       "comment" : "Section title for the \"Memory & Recall\" feature group in the agent detail view.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -203846,6 +203994,7 @@
       }
     },
     "MiniMax M-series models" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -206048,6 +206197,7 @@
       }
     },
     "Model Residency" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -207249,12 +207399,8 @@
     "More Details" : {
 
     },
-    "More filters" : {
+    "More Drafts (%lld)" : {
 
-    },
-    "More ideas" : {
-      "comment" : "Text for a link that shows more ideas in the Home Start choices.",
-      "isCommentAutoGenerated" : true
     },
     "More local models" : {
       "localizations" : {
@@ -207747,6 +207893,9 @@
         }
       }
     },
+    "Move it to another collection" : {
+
+    },
     "Move or remove %@, then create the directory with mkdir -p \"%@\"." : {
       "localizations" : {
         "de" : {
@@ -207824,6 +207973,12 @@
     "move this Mac to another sync account" : {
 
     },
+    "Move To" : {
+
+    },
+    "Move to a collection" : {
+
+    },
     "Move to Project" : {
       "localizations" : {
         "de" : {
@@ -207899,6 +208054,12 @@
       }
     },
     "Move Up" : {
+
+    },
+    "Moved \"%@\" to %@" : {
+
+    },
+    "Moved %lld workflows to %@" : {
 
     },
     "MTP loading for Qwen 3.8 Flash-Next (JANG) was fixed; this copy is missing the calibrated MTP draft head, so drafting quality is reduced. Re-download to restore the calibrated MTP draft head." : {
@@ -208279,10 +208440,6 @@
           }
         }
       }
-    },
-    "Muted" : {
-      "comment" : "Label for the muted state of audio.",
-      "isCommentAutoGenerated" : true
     },
     "My MCP Server" : {
       "localizations" : {
@@ -210088,10 +210245,6 @@
         }
       }
     },
-    "Needs a model" : {
-      "comment" : "Text for a chip in the Home Start card when a task needs a model.",
-      "isCommentAutoGenerated" : true
-    },
     "Needs a saved card. Add credits once (the card is saved) or update your card under Manage billing." : {
       "localizations" : {
         "de" : {
@@ -210372,6 +210525,9 @@
         }
       }
     },
+    "Needs nothing else" : {
+
+    },
     "needs nothing of its own" : {
       "localizations" : {
         "en" : {
@@ -210490,10 +210646,6 @@
     "Needs Screen Recording permission." : {
 
     },
-    "Needs setting up" : {
-      "comment" : "Text for a chip in the Home Start card when a task needs to be set up.",
-      "isCommentAutoGenerated" : true
-    },
     "needs setup" : {
 
     },
@@ -210535,6 +210687,9 @@
 
     },
     "Needs setup after: %@" : {
+
+    },
+    "Needs setup before it can run" : {
 
     },
     "needs setup in Settings" : {
@@ -210673,10 +210828,6 @@
           }
         }
       }
-    },
-    "needs: %@" : {
-      "comment" : "A list of missing keys for a pending MCP provider.",
-      "isCommentAutoGenerated" : true
     },
     "Negative prompt" : {
       "comment" : "A label displayed within the field.",
@@ -211205,6 +211356,7 @@
       }
     },
     "Network: %lld domains" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -211239,6 +211391,7 @@
       }
     },
     "Network: 1 domain" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -212144,7 +212297,6 @@
       }
     },
     "New Collection" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -212177,6 +212329,9 @@
           }
         }
       }
+    },
+    "New Collection…" : {
+
     },
     "New Command" : {
       "localizations" : {
@@ -212659,10 +212814,6 @@
     "New Name" : {
 
     },
-    "New Osaurus Sync devices also pair using a secure, end-to-end encrypted relay. However, your devices are aware of each other, so if the relay goes offline, you can still connect to your other devices." : {
-      "comment" : "A caption that describes how the new Osaurus Sync devices pair.",
-      "isCommentAutoGenerated" : true
-    },
     "New password (optional)" : {
 
     },
@@ -212876,6 +213027,7 @@
       }
     },
     "New Space…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -213151,15 +213303,9 @@
         }
       }
     },
-    "New workflow" : {
-
-    },
     "New Workflow" : {
       "comment" : "Button label to add a new workflow.",
       "isCommentAutoGenerated" : true
-    },
-    "New Workflow (⌘N)" : {
-
     },
     "New workspace" : {
       "extractionState" : "stale",
@@ -215063,6 +215209,7 @@
       }
     },
     "No archived chats" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -215097,6 +215244,7 @@
       }
     },
     "No artifacts installed for this plugin." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -215273,6 +215421,7 @@
       }
     },
     "No automation claimed this message: an automation's name prefix did not match and none covers this room. Check the automations for this channel in Automations." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -215307,6 +215456,7 @@
       }
     },
     "No automation covers this room. Add the room to an automation in Automations, or leave an automation's rooms empty to cover every room." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -215381,6 +215531,7 @@
       }
     },
     "No automation uses this channel yet. Add one in Automations (Add Automation → this channel) to choose what runs." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -215778,9 +215929,6 @@
         }
       }
     },
-    "No channels are marked Write yet. Mark them in the Receiving step or add IDs under its Advanced options." : {
-
-    },
     "No chats came back. Verify the helper is downloaded and Full Disk Access is granted." : {
       "localizations" : {
         "de" : {
@@ -216140,6 +216288,12 @@
         }
       }
     },
+    "No collection" : {
+
+    },
+    "No Collection" : {
+
+    },
     "No configuration changes recorded yet." : {
       "comment" : "A message displayed when the user has not yet made any configuration changes.",
       "isCommentAutoGenerated" : true
@@ -216444,6 +216598,9 @@
 
     },
     "No default model is set. Choose a model for this slot." : {
+
+    },
+    "No defaults" : {
 
     },
     "No deleted rows in `%@`." : {
@@ -219550,6 +219707,7 @@
     },
     "No MCP providers shipped with this plugin." : {
       "comment" : "A placeholder text shown when a plugin",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -220191,6 +220349,9 @@
       "comment" : "Label for a button that does nothing.",
       "isCommentAutoGenerated" : true
     },
+    "No notes for this version." : {
+
+    },
     "No OAuth tokens are saved for this provider." : {
       "localizations" : {
         "de" : {
@@ -220674,6 +220835,7 @@
     },
     "No pinned views yet. Pin a saved view from the Saved Views section to see it here at a glance." : {
       "comment" : "A message displayed when there are no pinned views in the Database workspace.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -220744,6 +220906,7 @@
     },
     "No plugins in this category yet" : {
       "comment" : "A message displayed when there are no plugins in a category.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -221874,6 +222037,9 @@
     "No rules yet. Messages wait in this channel's inbox until a rule sends them to an agent or workflow." : {
 
     },
+    "No runs match these filters." : {
+
+    },
     "No runs yet" : {
 
     },
@@ -221914,6 +222080,7 @@
     },
     "No runs yet. When the agent works on a schedule or automation, each run shows up here." : {
       "comment" : "A message displayed when a user has not yet run any tests.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -222124,6 +222291,7 @@
     },
     "No schedules shipped with this plugin." : {
       "comment" : "A placeholder for a group of empty keyword",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -222833,6 +223001,7 @@
     },
     "No skills of your own yet — create or import one" : {
       "comment" : "A message displayed when a user has no skills of their own.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -222868,6 +223037,7 @@
       }
     },
     "No skills shipped with this plugin." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -222988,6 +223158,7 @@
     },
     "No slash commands shipped with this plugin." : {
       "comment" : "A placeholder shown in the \"Commands\" section of",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -224252,6 +224423,9 @@
       "comment" : "Title of a sidebar empty state when the user has no workflows.",
       "isCommentAutoGenerated" : true
     },
+    "No workflows yet. Start one with New Workflow." : {
+
+    },
     "No workflows yet. Use + to add one %@ can run, or try a starter." : {
       "comment" : "A message that appears when a user has not yet added any workflows to their agent.",
       "isCommentAutoGenerated" : true
@@ -224886,13 +225060,6 @@
           }
         }
       }
-    },
-    "None yet. Open an agent and turn it on under Abilities → Workflows." : {
-      "comment" : "A description of the workflow's users.",
-      "isCommentAutoGenerated" : true
-    },
-    "None yet. Open an agent and turn it on under Workflows." : {
-
     },
     "Normally needed once unless model files change." : {
       "localizations" : {
@@ -226193,6 +226360,7 @@
 
     },
     "Not paired" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -226233,6 +226401,7 @@
       }
     },
     "Not provisioned" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -226696,7 +226865,6 @@
 
     },
     "Not seen yet" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -226964,6 +227132,9 @@
         }
       }
     },
+    "Not shared" : {
+
+    },
     "Not shared with any workspace" : {
       "localizations" : {
         "de" : {
@@ -227014,6 +227185,9 @@
 
     },
     "Not started" : {
+
+    },
+    "Not started yet" : {
 
     },
     "Not stored" : {
@@ -227101,6 +227275,9 @@
           }
         }
       }
+    },
+    "Not sure where to begin?" : {
+
     },
     "Not sure? Pick the green one: %@. %@ You can switch any time in Settings." : {
       "localizations" : {
@@ -227421,6 +227598,7 @@
     },
     "Note: this agent uses a remote model, so its schema (table names and column types) is sent with each request. Row data is not." : {
       "comment" : "A disclaimer explaining that a database schema is sent with every request, but row data is not.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -227609,6 +227787,9 @@
     "Nothing here yet." : {
 
     },
+    "Nothing here yet. Drag workflows onto this collection in the sidebar, or use Move To in a workflow's menu." : {
+
+    },
     "Nothing in the plugin could be installed here." : {
 
     },
@@ -227771,6 +227952,12 @@
         }
       }
     },
+    "Nothing needs attention." : {
+
+    },
+    "Nothing needs you" : {
+
+    },
     "Nothing needs you." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -227806,13 +227993,16 @@
         }
       }
     },
-    "Nothing needs your attention." : {
-
-    },
     "Nothing right now" : {
 
     },
-    "Nothing runs on its own yet." : {
+    "Nothing running" : {
+
+    },
+    "Nothing runs it on its own yet" : {
+
+    },
+    "Nothing runs on its own yet. Add a schedule, a folder, or an event on a workflow's page." : {
 
     },
     "Nothing runs until you answer. Cancel denies it." : {
@@ -228149,6 +228339,7 @@
       }
     },
     "Nothing to import into Osaurus" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -229493,9 +229684,6 @@
     "Off until you fill in what it uses." : {
 
     },
-    "Off uses ordinary autoregressive decoding. On uses a compatible bundled drafter (DSpark, Uno or DFlash 2), a selected DFlash 2 drafter, or adaptive native MTP when supported. Ineligible requests continue with ordinary decoding; see Speculative Decoding settings for the resolved reason. Sampling stays unchanged." : {
-
-    },
     "Off uses ordinary decoding. On requests adaptive drafting without changing sampling." : {
       "localizations" : {
         "de" : {
@@ -230048,6 +230236,9 @@
     "Older" : {
 
     },
+    "Older drafts" : {
+
+    },
     "Older items in a burst are skipped." : {
       "localizations" : {
         "de" : {
@@ -230568,6 +230759,7 @@
       }
     },
     "On for %lld workflows" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -230758,6 +230950,9 @@
           }
         }
       }
+    },
+    "On the Store" : {
+
     },
     "On this Mac" : {
       "extractionState" : "manual",
@@ -231680,6 +231875,7 @@
       }
     },
     "One browser profile per agent. Open a session to see it live (or restore it at its last page). Sign-in badges reflect what Osaurus has actually observed — never guessed from cookies." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -231712,6 +231908,9 @@
           }
         }
       }
+    },
+    "One browser profile per agent. Open shows that agent's browser: read-only while the agent is using it, otherwise you can browse as the agent from its last page." : {
+
     },
     "One click and it is set." : {
 
@@ -232328,6 +232527,9 @@
         }
       }
     },
+    "one workflow" : {
+
+    },
     "One workflow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -232362,9 +232564,6 @@
           }
         }
       }
-    },
-    "One Workflow" : {
-
     },
     "One workflow run" : {
 
@@ -233039,6 +233238,9 @@
           }
         }
       }
+    },
+    "Only on this Mac" : {
+
     },
     "Only one local model can run at a time, and another chat window is using it right now. Wait for that reply to finish, or switch this chat to a remote model." : {
       "localizations" : {
@@ -233770,6 +233972,9 @@
         }
       }
     },
+    "Only you" : {
+
+    },
     "Opacity" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -234268,6 +234473,9 @@
         }
       }
     },
+    "Open Activity" : {
+
+    },
     "Open after" : {
       "localizations" : {
         "de" : {
@@ -234346,6 +234554,7 @@
       }
     },
     "Open AI Chat" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -234603,9 +234812,6 @@
           }
         }
       }
-    },
-    "Open Chat That Started It" : {
-
     },
     "Open Claude Code and complete sign-in:" : {
       "localizations" : {
@@ -235141,9 +235347,6 @@
         }
       }
     },
-    "Open Full View" : {
-
-    },
     "Open Identity" : {
       "comment" : "A button label that opens the user's identity settings.",
       "isCommentAutoGenerated" : true,
@@ -235490,6 +235693,9 @@
       "comment" : "Button label for opening a workflow's form, pre-filled with the workflow's example data.",
       "isCommentAutoGenerated" : true
     },
+    "Open its run form" : {
+
+    },
     "Open Keys" : {
       "comment" : "Keys (credentials) UI.",
       "extractionState" : "manual",
@@ -235772,6 +235978,7 @@
     },
     "Open on GitHub" : {
       "comment" : "A menu option to open a plugin's GitHub repository.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -236514,6 +236721,7 @@
       }
     },
     "Open Server Management" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -237023,6 +237231,9 @@
     "Open the run" : {
 
     },
+    "Open the Run" : {
+
+    },
     "Open the Sandbox tab to retry the relay connection." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -237057,9 +237268,6 @@
           }
         }
       }
-    },
-    "Open the workflow" : {
-
     },
     "Open this automation" : {
       "extractionState" : "stale",
@@ -237130,6 +237338,7 @@
     },
     "Open this session in a window" : {
       "comment" : "Help text for the button that opens a browser window for a specific session.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -238016,11 +238225,10 @@
     "Opens %@ in your browser" : {
 
     },
-    "Opens in your browser" : {
-      "comment" : "Accessibility hint for a tutorial row.",
-      "isCommentAutoGenerated" : true
-    },
     "Opens it in the Architect with the reviewer's note" : {
+
+    },
+    "Opens pages, reads them, fills forms, and works through a goal step by step. Its card in chat shows the page and what it is doing." : {
 
     },
     "Opens the page in Osaurus" : {
@@ -238222,6 +238430,7 @@
 
     },
     "Optional hot tier held in GPU memory. SSD cache can still restore prefixes across requests when this is off." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -238832,6 +239041,7 @@
       }
     },
     "Optionally pick a different model for the browsing subagent." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -239137,6 +239347,9 @@
         }
       }
     },
+    "Orange" : {
+
+    },
     "Orchestrator" : {
       "localizations" : {
         "de" : {
@@ -239329,6 +239542,9 @@
 
     },
     "Organize my Downloads folder by file type" : {
+
+    },
+    "Origin" : {
 
     },
     "Original" : {
@@ -240366,6 +240582,7 @@
 
     },
     "Osaurus for iPhone" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -240765,6 +240982,7 @@
     },
     "Osaurus imports skills, agents, commands, and MCP servers. This plugin ships none of those." : {
       "comment" : "A paragraph explaining that a plugin that ships nothing Osaurus can import actually does import something.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -241020,9 +241238,8 @@
         }
       }
     },
-    "Osaurus needs a model to write its answers. Choose one, and these will be ready." : {
-      "comment" : "Text in a notice that explains that the user needs to choose a model to use.",
-      "isCommentAutoGenerated" : true
+    "Osaurus may start it when you ask for it." : {
+
     },
     "Osaurus needs an AI to work — either a cloud provider or a local model." : {
       "localizations" : {
@@ -242156,6 +242373,7 @@
 
     },
     "Osaurus will quit and reopen in this Space. Running chats and workflows will stop." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -242345,6 +242563,7 @@
       }
     },
     "Others" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -244078,6 +244297,7 @@
 
     },
     "Paired %@ · access until %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -244354,6 +244574,7 @@
       }
     },
     "Pairing Didn't Finish" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -245405,6 +245626,7 @@
       "isCommentAutoGenerated" : true
     },
     "Paste a repository URL to get started" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -246239,6 +246461,7 @@
       }
     },
     "Paste the pairing link from a device that already syncs. This Mac's chats join that device's account." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -247446,6 +247669,15 @@
     "Paused: Tools is off" : {
 
     },
+    "Pauses for %@, then carries on." : {
+
+    },
+    "Pauses until %@, then carries on." : {
+
+    },
+    "Pauses, then carries on." : {
+
+    },
     "Payload conditions (one per line: path = value)" : {
       "localizations" : {
         "de" : {
@@ -247964,6 +248196,9 @@
           }
         }
       }
+    },
+    "People install their own copy. Your data stays here." : {
+
     },
     "Per access key. Blocks excess requests with HTTP 429." : {
       "extractionState" : "manual",
@@ -248985,6 +249220,7 @@
       }
     },
     "Personal Organizer" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -249353,9 +249589,6 @@
     "Pick a moment and Osaurus runs it for you." : {
 
     },
-    "Pick a moment, then a workflow." : {
-
-    },
     "Pick a name no other agent uses." : {
 
     },
@@ -249502,9 +249735,6 @@
           }
         }
       }
-    },
-    "Pick a workflow" : {
-
     },
     "Pick a workflow to see its widget, then add it to %@." : {
 
@@ -249752,9 +249982,8 @@
         }
       }
     },
-    "Pick one thing to try. It takes about a minute." : {
-      "comment" : "Text for the first-run line in the home header.",
-      "isCommentAutoGenerated" : true
+    "Pick one that can start it in its chats" : {
+
     },
     "Pick one to get started. You can change it any time in Settings." : {
       "localizations" : {
@@ -250008,6 +250237,7 @@
     },
     "Pick which tools this agent can use. Skills come from the shared library and are always available." : {
       "comment" : "Subtitle of the agent capabilities picker; skills are universal and not scoped per agent.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -250047,10 +250277,6 @@
           }
         }
       }
-    },
-    "Pick which tools this agent can use. Skills come from the shared library; limit them below." : {
-      "comment" : "A tooltip for the \"Pick which tools this agent can use\" section.",
-      "isCommentAutoGenerated" : true
     },
     "Pick who to start with. You can switch any time." : {
       "extractionState" : "manual",
@@ -250406,6 +250632,9 @@
           }
         }
       }
+    },
+    "Pink" : {
+
     },
     "Pinned" : {
       "localizations" : {
@@ -254121,10 +254350,6 @@
         }
       }
     },
-    "Prep for my next meeting" : {
-      "comment" : "Title of a task that asks the user to prepare for a meeting.",
-      "isCommentAutoGenerated" : true
-    },
     "Prepared sandbox" : {
       "localizations" : {
         "de" : {
@@ -256061,6 +256286,7 @@
       }
     },
     "Privacy-first AI" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -264183,6 +264409,7 @@
     },
     "privacy.review.skipAll" : {
       "comment" : "A button label that skips all the currently selected PII entries in the review sheet.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -265831,6 +266058,7 @@
       }
     },
     "Prompt prefix (e.g. 'Explain ')" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -266623,6 +266851,9 @@
     "Public Profile" : {
 
     },
+    "Public, unlisted, behind a password, or for a workspace." : {
+
+    },
     "Publish" : {
 
     },
@@ -266638,6 +266869,9 @@
     "Publish Template" : {
 
     },
+    "Publish Theme" : {
+
+    },
     "Publish this version for the Osaurus team to review" : {
 
     },
@@ -266648,6 +266882,9 @@
 
     },
     "Publish Version %lld" : {
+
+    },
+    "Publish Version %lld…" : {
 
     },
     "Publish Workflow" : {
@@ -266687,6 +266924,9 @@
           }
         }
       }
+    },
+    "Published to the Osaurus Store" : {
+
     },
     "Published update" : {
 
@@ -266936,6 +267176,9 @@
           }
         }
       }
+    },
+    "Purple" : {
+
     },
     "purpose" : {
       "localizations" : {
@@ -267352,6 +267595,7 @@
       }
     },
     "QR-linked WhatsApp Web bridge, allowlisted chats only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -268743,6 +268987,7 @@
       }
     },
     "Qwen-Image 2.1 takes sizes in steps of 32 up to 2048, so %lld won't run. Try %lld." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -269151,9 +269396,6 @@
 
     },
     "Ran on schedule" : {
-
-    },
-    "Ran on their own" : {
 
     },
     "Ran on version %lld" : {
@@ -269991,6 +270233,7 @@
       }
     },
     "Reach this Mac from anywhere?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -270072,6 +270315,7 @@
       }
     },
     "Reachable from anywhere (%lld agents)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -270106,6 +270350,7 @@
       }
     },
     "Reachable from anywhere (1 agent)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -270612,11 +270857,8 @@
         }
       }
     },
-    "Read and reply in allowlisted channels and DMs" : {
-      "comment" : "Description of the Slack channel.",
-      "isCommentAutoGenerated" : true
-    },
     "Read and reply in allowlisted chats" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -270657,6 +270899,7 @@
       }
     },
     "Read and reply in allowlisted Messages chats on this Mac" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -270691,6 +270934,7 @@
       }
     },
     "Read and reply in allowlisted servers" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -270731,6 +270975,7 @@
       }
     },
     "Read and reply in allowlisted WhatsApp chats via a QR-linked bridge" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -271059,9 +271304,6 @@
           }
         }
       }
-    },
-    "Read mail from allowlisted senders and reply in the thread" : {
-
     },
     "Read messages" : {
       "localizations" : {
@@ -271760,6 +272002,9 @@
         }
       }
     },
+    "Reading and ordinary navigation run on their own. Typing, submitting, buying, sending, deleting, and signing in follow your Autonomy level." : {
+
+    },
     "Reading commit history" : {
       "localizations" : {
         "de" : {
@@ -271840,6 +272085,7 @@
     },
     "Reading pages and ordinary navigation run automatically, following your Computer Use autonomy level." : {
       "comment" : "Description of the safety model: reading pages and ordinary navigation run automatically, following the user's Computer Use autonomy level.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -272383,6 +272629,9 @@
         }
       }
     },
+    "Ready on this Mac" : {
+
+    },
     "Ready to add" : {
 
     },
@@ -272433,6 +272682,9 @@
           }
         }
       }
+    },
+    "Ready to keep" : {
+
     },
     "Ready to run" : {
 
@@ -273595,6 +273847,7 @@
       }
     },
     "Recent chats" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -275901,6 +276154,7 @@
       }
     },
     "Refresh skills" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -277316,6 +277570,9 @@
         }
       }
     },
+    "Remembered Answers" : {
+
+    },
     "Remembered on this Mac" : {
 
     },
@@ -277821,10 +278078,6 @@
         }
       }
     },
-    "Remote image editing is not supported yet. Remove the source image." : {
-      "comment" : "Error message displayed when an image is uploaded but editing is not supported.",
-      "isCommentAutoGenerated" : true
-    },
     "Remote image generation cancelled before billing." : {
       "comment" : "Error message when remote image generation is cancelled before billing.",
       "isCommentAutoGenerated" : true
@@ -278145,6 +278398,9 @@
           }
         }
       }
+    },
+    "Remove \"%@\" from your workflows? It keeps running on its owner's Mac for them." : {
+
     },
     "Remove “%@”?" : {
       "comment" : "Vault sign-in sessions and Run as",
@@ -280045,6 +280301,9 @@
     "Removed %@ from Home" : {
 
     },
+    "Removed %lld workflows from their collections" : {
+
+    },
     "Removed a database view" : {
       "localizations" : {
         "de" : {
@@ -280518,6 +280777,12 @@
         }
       }
     },
+    "Rename Collection" : {
+
+    },
+    "Rename Collection…" : {
+
+    },
     "Rename groups or change participants." : {
       "localizations" : {
         "de" : {
@@ -280646,6 +280911,7 @@
 
     },
     "Rename This Space…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -280818,6 +281084,7 @@
       }
     },
     "Render charts and graphs from attached, retrieved, or computed data" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -283534,7 +283801,6 @@
       }
     },
     "Report an Issue…" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -285149,6 +285415,7 @@
     },
     "Requires Accessibility permission. Grant it and review status in Settings → Computer & Browser Use." : {
       "comment" : "Footnote under the Computer Use subagent row in the Agent Detail View.",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -285181,6 +285448,9 @@
           }
         }
       }
+    },
+    "Requires Accessibility permission. Grant it and review status in Settings → Computer Use." : {
+
     },
     "Requires louder speech, faster response" : {
       "localizations" : {
@@ -285333,6 +285603,7 @@
     },
     "Rescan" : {
       "comment" : "A button label that triggers a rescan of external models.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -285904,6 +286175,7 @@
     },
     "Reset All Sessions" : {
       "comment" : "A button label that resets all browser session data.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -286350,6 +286622,7 @@
     },
     "Reset this session (deletes its browsing data)" : {
       "comment" : "Label for a button that resets a saved browsing session.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -286385,6 +286658,7 @@
       }
     },
     "Reset This Space…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -287273,6 +287547,9 @@
           }
         }
       }
+    },
+    "Restart This Lesson" : {
+
     },
     "Restart to Apply" : {
       "extractionState" : "manual",
@@ -288434,6 +288711,9 @@
     "Result (preview)" : {
 
     },
+    "Result actions" : {
+
+    },
     "Result copied" : {
 
     },
@@ -289531,9 +289811,6 @@
           }
         }
       }
-    },
-    "Reusable instructions, automatically available to every custom agent" : {
-
     },
     "Reusable prompt shortcuts invoked by typing / in the chat input" : {
       "localizations" : {
@@ -290835,6 +291112,7 @@
       }
     },
     "Review manifest and install" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -293306,9 +293584,6 @@
         }
       }
     },
-    "Run (⌘Return)" : {
-
-    },
     "Run %@" : {
 
     },
@@ -293704,12 +293979,6 @@
     "Run Again" : {
 
     },
-    "Run again (⌘Return)" : {
-
-    },
-    "Run Again with This Input" : {
-
-    },
     "Run Agent" : {
       "localizations" : {
         "de" : {
@@ -293843,11 +294112,9 @@
     "Run by hand" : {
 
     },
-    "Run by me" : {
-
-    },
     "Run code and commands in an isolated sandbox." : {
       "comment" : "Section title for a feature group related to running code and commands in a sandbox.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -294369,9 +294636,6 @@
         }
       }
     },
-    "Run it" : {
-
-    },
     "Run it on %@ without installing a copy. Its owner approves each run." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -294580,9 +294844,6 @@
           }
         }
       }
-    },
-    "Run now (⌘Return)" : {
-
     },
     "Run on %@" : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
@@ -295990,9 +296251,6 @@
         }
       }
     },
-    "Running now" : {
-
-    },
     "Running Now" : {
 
     },
@@ -296796,9 +297054,6 @@
         }
       }
     },
-    "Runs of your saved workflows appear here. Test runs stay in the Draft." : {
-
-    },
     "Runs of your shared agents that teammates' Osaurus instances dispatched to this Mac over a workspace relay." : {
 
     },
@@ -297097,6 +297352,20 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "自動執行"
+          }
+        }
+      }
+    },
+    "Runs on Its Own" : {
+
+    },
+    "Runs on a cloud provider; its input leaves this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs on a cloud provider; its input leaves this Mac."
           }
         }
       }
@@ -297458,9 +297727,6 @@
           }
         }
       }
-    },
-    "Runs this agent starts, and runs of its workflows, appear here." : {
-
     },
     "Runs this automation starts never fire it again, and neither do test runs. The error, the failed step and the run id are trigger values." : {
 
@@ -299145,6 +299411,7 @@
       }
     },
     "Sandbox not running" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -299298,6 +299565,7 @@
       }
     },
     "Sandbox running" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -299378,6 +299646,7 @@
       }
     },
     "Sandbox starting..." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -299492,6 +299761,7 @@
       }
     },
     "Sandbox stopped" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -299532,6 +299802,7 @@
       }
     },
     "Sandbox stopped with an error" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -299687,6 +299958,7 @@
       }
     },
     "Sandbox unavailable — stdio MCP skipped" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -300023,6 +300295,9 @@
     "Save %@" : {
       "comment" : "Button label for saving a draft.",
       "isCommentAutoGenerated" : true
+    },
+    "Save a copy as a file to pass it on. Only its author can publish it." : {
+
     },
     "Save a copy as a file to send" : {
 
@@ -301258,6 +301533,9 @@
     "Saved answers, secret values, bindings, run history, and absolute paths are left out." : {
 
     },
+    "Saved as defaults" : {
+
+    },
     "Saved as version %lld of %@ so the file and your library match." : {
       "localizations" : {
         "en" : {
@@ -301552,6 +301830,7 @@
     },
     "Saved to the macOS Keychain when you load from Telegram, test the connection, or press Done." : {
       "comment" : "A description below the \"Paste the bot token\" section, explaining that the token is saved to the macOS Keychain when the user loads it from Telegram, tests the connection, or presses \"Done\".",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -301588,6 +301867,7 @@
     },
     "Saved to the macOS Keychain when you press “Load from Discord”, Test Connection, or Done." : {
       "comment" : "A description of how the bot token is stored on the user's machine.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -302542,9 +302822,6 @@
       "comment" : "Text describing the workflow creation process.",
       "isCommentAutoGenerated" : true
     },
-    "Say what you want done and Osaurus builds the workflow." : {
-
-    },
     "Say what you want done in your own words. Osaurus builds it and tries it with you." : {
 
     },
@@ -302993,6 +303270,7 @@
       }
     },
     "Scheduled agents" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -304132,6 +304410,7 @@
       }
     },
     "Script" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -305486,6 +305765,7 @@
       }
     },
     "Search model name or provider" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -305928,6 +306208,9 @@
           }
         }
       }
+    },
+    "Search runs" : {
+
     },
     "Search services" : {
       "comment" : "A label displayed in a search field.",
@@ -307634,9 +307917,6 @@
         }
       }
     },
-    "See all" : {
-
-    },
     "See All" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -307750,19 +308030,12 @@
     "See last run" : {
 
     },
-    "See my day" : {
-      "comment" : "Name of the first task, for the Start card.",
-      "isCommentAutoGenerated" : true
-    },
     "See Run" : {
 
     },
     "See this step's settings" : {
       "comment" : "Label for a button that opens a step's settings.",
       "isCommentAutoGenerated" : true
-    },
-    "See what happened" : {
-
     },
     "See What Happened" : {
 
@@ -308279,6 +308552,7 @@
       }
     },
     "Select a model to use it now. Star it to keep it in your list." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -311984,6 +312258,7 @@
       }
     },
     "Server is running" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -312756,6 +313031,7 @@
       }
     },
     "Set per agent in the agent's Sandbox settings. When agents with different settings share the sandbox, it filters each one's web traffic separately and blocks other connections." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -312893,9 +313169,6 @@
         }
       }
     },
-    "Set up" : {
-
-    },
     "Set Up" : {
 
     },
@@ -312982,6 +313255,7 @@
       }
     },
     "Set Up Osaurus" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -313050,6 +313324,7 @@
       }
     },
     "Set Up Osaurus: %lld left" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -313083,7 +313358,11 @@
         }
       }
     },
+    "Set Up Pack" : {
+
+    },
     "Set up recurring or delayed self-running tasks with notifications" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -313454,6 +313733,7 @@
       }
     },
     "Set up your Osaurus identity first (Settings → Identity)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -313529,6 +313809,7 @@
     },
     "Setting up sandbox" : {
       "comment" : "The title of the view that appears when the user is setting up their Mac sandbox.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -313566,6 +313847,9 @@
     "Setting up sandbox…" : {
       "comment" : "A label displayed in the sandbox card while the sandbox is being set up.",
       "isCommentAutoGenerated" : true
+    },
+    "Setting up the sandbox" : {
+
     },
     "Settings" : {
       "localizations" : {
@@ -314957,7 +315241,6 @@
     },
     "Share Theme" : {
       "comment" : "A label for a button that triggers the sharing of a theme.",
-      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -314991,6 +315274,9 @@
           }
         }
       }
+    },
+    "Share This Version… saves a copy as a file. Only its author can publish it." : {
+
     },
     "Share to workspace…" : {
       "localizations" : {
@@ -315689,6 +315975,9 @@
           }
         }
       }
+    },
+    "Shared by Me" : {
+
     },
     "Shared by your identity from another device. Reached through the relay like a teammate's agent." : {
       "localizations" : {
@@ -316867,13 +317156,6 @@
         }
       }
     },
-    "Short videos and guides from the Osaurus team. Each opens in your browser." : {
-      "comment" : "Description of the tutorials section.",
-      "isCommentAutoGenerated" : true
-    },
-    "Short videos and guides." : {
-
-    },
     "Short-lived stdio probe" : {
       "localizations" : {
         "de" : {
@@ -316907,6 +317189,9 @@
           }
         }
       }
+    },
+    "Short, hands-on lessons that show you around Osaurus." : {
+
     },
     "Shortcuts" : {
 
@@ -317046,6 +317331,7 @@
       "isCommentAutoGenerated" : true
     },
     "Show a code on this Mac, then scan it with the Osaurus app on your iPhone, or paste its link on another Mac." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -317355,6 +317641,9 @@
     "Show all %lld steps" : {
 
     },
+    "Show All %lld Workflows" : {
+
+    },
     "Show all the steps again" : {
 
     },
@@ -317559,6 +317848,9 @@
         }
       }
     },
+    "Show collections" : {
+
+    },
     "Show details" : {
       "comment" : "Text that appears in a button to show advanced details about a feature.",
       "isCommentAutoGenerated" : true,
@@ -317751,6 +318043,9 @@
     "Show fewer details" : {
       "comment" : "A button that hides more details.",
       "isCommentAutoGenerated" : true
+    },
+    "Show Fewer Drafts" : {
+
     },
     "Show file changes" : {
 
@@ -318112,6 +318407,9 @@
         }
       }
     },
+    "Show library" : {
+
+    },
     "Show menu" : {
 
     },
@@ -318157,10 +318455,6 @@
     },
     "Show more" : {
 
-    },
-    "Show My Day" : {
-      "comment" : "Button title that starts the task that shows the user's day.",
-      "isCommentAutoGenerated" : true
     },
     "Show Notifications" : {
       "localizations" : {
@@ -318359,6 +318653,7 @@
       }
     },
     "Show Space in Finder" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -318531,9 +318826,6 @@
           }
         }
       }
-    },
-    "Show workflows" : {
-
     },
     "Show workspace" : {
       "extractionState" : "manual",
@@ -319124,6 +319416,9 @@
     "Shows its latest result as it is." : {
 
     },
+    "Shows the details" : {
+
+    },
     "Shows the next step" : {
       "localizations" : {
         "de" : {
@@ -319307,6 +319602,7 @@
     },
     "Sign in — Osaurus Browser" : {
       "comment" : "Title of the browser window when used for login.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -321101,6 +321397,7 @@
 
     },
     "Sign-ins happen in a browser window you type into directly — agents never see or ask for your passwords." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -321992,6 +322289,7 @@
       }
     },
     "Simulator" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -322661,9 +322959,6 @@
         }
       }
     },
-    "Skills are reusable instructions that every custom agent can use automatically." : {
-
-    },
     "Skills that govern tool groups" : {
       "localizations" : {
         "de" : {
@@ -322817,10 +323112,6 @@
           }
         }
       }
-    },
-    "Skip for now" : {
-      "comment" : "Text for a button that lets the user skip the start card and move on.",
-      "isCommentAutoGenerated" : true
     },
     "Skip mail already read in your mail app." : {
 
@@ -323741,6 +324032,7 @@
       }
     },
     "Slash Commands" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -323822,42 +324114,6 @@
     },
     "Slot \"%@\"" : {
 
-    },
-    "Slot %@ has no model yet." : {
-      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slot %@ has no model yet."
-          }
-        }
-      }
-    },
-    "Slot %@ runs on a cloud provider; its input leaves this Mac." : {
-      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slot %@ runs on a cloud provider; its input leaves this Mac."
-          }
-        }
-      }
-    },
-    "Slot %@ runs on this Mac." : {
-      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slot %@ runs on this Mac."
-          }
-        }
-      }
     },
     "Slot id" : {
 
@@ -324480,6 +324736,7 @@
       }
     },
     "Some items failed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -324724,6 +324981,9 @@
         }
       }
     },
+    "Someone else made this workflow, so updating it to a new version later replaces the widget." : {
+
+    },
     "Someone is using your shared agent" : {
       "localizations" : {
         "de" : {
@@ -324837,6 +325097,7 @@
 
     },
     "Something went wrong" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -324977,6 +325238,7 @@
       }
     },
     "Something went wrong with sync. Save a support report from Sharing → Devices → Support and send it to us." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -325194,9 +325456,6 @@
         }
       }
     },
-    "Sort By" : {
-
-    },
     "Sort by %@" : {
       "comment" : "A button that sorts a column in a list of settings. The argument is the name of the column.",
       "isCommentAutoGenerated" : true
@@ -325234,9 +325493,6 @@
           }
         }
       }
-    },
-    "Sort By: %@" : {
-
     },
     "Sort models" : {
       "extractionState" : "stale",
@@ -325279,10 +325535,6 @@
         }
       }
     },
-    "Sort my downloads" : {
-      "comment" : "Title of a task that sorts the user's Downloads.",
-      "isCommentAutoGenerated" : true
-    },
     "Sort: " : {
       "extractionState" : "stale",
       "localizations" : {
@@ -325317,6 +325569,9 @@
           }
         }
       }
+    },
+    "Sort: %@" : {
+
     },
     "Source" : {
       "localizations" : {
@@ -325709,6 +325964,7 @@
       }
     },
     "Space: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -325752,6 +326008,7 @@
 
     },
     "Spaces could not be read" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -326564,6 +326821,7 @@
 
     },
     "Spoken Voice" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -327613,6 +327871,12 @@
         }
       }
     },
+    "Start Designing" : {
+
+    },
+    "Start every run of this workflow with what is filled in now. Change them under Steps → How It Works." : {
+
+    },
     "Start free trial" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -328510,6 +328774,12 @@
         }
       }
     },
+    "Started by Anyone" : {
+
+    },
+    "Started by You" : {
+
+    },
     "Started from “%@” (%@)" : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
       "extractionState" : "manual",
@@ -328600,6 +328870,9 @@
         }
       }
     },
+    "Starter" : {
+
+    },
     "Starters" : {
       "comment" : "Title of a section of the sidebar listing built-in workflow templates.",
       "isCommentAutoGenerated" : true
@@ -328653,6 +328926,7 @@
       "isCommentAutoGenerated" : true
     },
     "Starting host API bridge" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -329270,6 +329544,9 @@
     "Stays on this Mac" : {
 
     },
+    "Stays on your Mac" : {
+
+    },
     "stdio" : {
       "comment" : "A label for a provider transport method.",
       "isCommentAutoGenerated" : true
@@ -329417,6 +329694,7 @@
       }
     },
     "Stdio MCP servers need env vars" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -329627,6 +329905,9 @@
         }
       }
     },
+    "Step %lld" : {
+
+    },
     "Step %lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -329670,6 +329951,9 @@
           }
         }
       }
+    },
+    "step %lld, %@" : {
+
     },
     "Step %lld: %@" : {
 
@@ -330657,9 +330941,6 @@
           }
         }
       }
-    },
-    "Stopped %@" : {
-
     },
     "Stopped after %@ pages (`max_pages`); more may remain." : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
@@ -335413,9 +335694,6 @@
     "Tags" : {
 
     },
-    "Tags help you find it in the sidebar's search." : {
-
-    },
     "Tail" : {
       "localizations" : {
         "de" : {
@@ -336617,6 +336895,9 @@
           }
         }
       }
+    },
+    "teammates" : {
+
     },
     "Teammates and remote callers on a shared agent." : {
       "localizations" : {
@@ -340166,6 +340447,7 @@
       }
     },
     "That Space no longer exists." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -340305,10 +340587,6 @@
         }
       }
     },
-    "That's it. This now lives on Home, and you can ask Osaurus for anything else." : {
-      "comment" : "A description of the end of the setup process.",
-      "isCommentAutoGenerated" : true
-    },
     "the “%@” workflow" : {
       "localizations" : {
         "de" : {
@@ -340407,6 +340685,9 @@
 
     },
     "The %lld steps it follows" : {
+
+    },
+    "The %lld workflows move into it." : {
 
     },
     "The `mcp__osaurus__*` tools are this agent's Osaurus tools: its plugins, apps, and settings, run by Osaurus with its permission checks. Use them for anything they cover instead of working around them. Tools named in your instructions that aren't among them are not present on this run." : {
@@ -341206,6 +341487,7 @@
       }
     },
     "The agent was still replying in this conversation, and this automation skips new messages while it replies. To keep them, let it hold messages in the automation's Queueing step." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -341651,6 +341933,9 @@
       "comment" : "Text displayed in a note when the Architect can find and fix the problem.",
       "isCommentAutoGenerated" : true
     },
+    "The Architect opens and starts designing a Home widget that shows the latest result of %@ at a glance. It starts working right away, using the Architect's model, so this can use credits when that model runs in the cloud." : {
+
+    },
     "The Architect stopped before it was done. Finish it, or say what's missing in the chat." : {
       "comment" : "Note displayed when the Architect stops before the workflow is fully built.",
       "isCommentAutoGenerated" : true
@@ -341667,6 +341952,7 @@
       "isCommentAutoGenerated" : true
     },
     "The automation's agent no longer exists. Pick a different agent for it in Automations." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -341741,6 +342027,7 @@
       }
     },
     "The automation's workflow is no longer installed. Pick another workflow in Automations." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -341927,10 +342214,6 @@
           }
         }
       }
-    },
-    "The browser is now a native feature. This plugin's tools and skill are no longer loaded — enable Browser Use on a custom agent under Abilities → Subagents, and manage sessions in Settings → Computer & Browser Use → Browser Use. You can uninstall this plugin." : {
-      "comment" : "A description of the consequences of uninstalling a plugin that has been superseded by a native feature.",
-      "isCommentAutoGenerated" : true
     },
     "The browser is now a native feature. This plugin's tools and skill are no longer loaded — enable Browser Use on a custom agent under Abilities → Subagents, and manage sessions in Settings → Browser Use. You can uninstall this plugin." : {
 
@@ -342916,6 +343199,7 @@
       }
     },
     "The conversation database is damaged. Reset it under General → Advanced → Data & Storage → Stores Needing Attention, then add this Mac again in Sharing → Devices to download your conversations from your other devices." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -343369,6 +343653,7 @@
       }
     },
     "The current model is text-only." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -343530,6 +343815,7 @@
 
     },
     "The Default Space can't be changed this way." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -344350,6 +344636,9 @@
         }
       }
     },
+    "The first setup downloads everything once and takes a few minutes. After that, the sandbox starts in seconds." : {
+
+    },
     "The first start downloads the Linux runtime; later starts take a few seconds." : {
       "localizations" : {
         "de" : {
@@ -344904,6 +345193,9 @@
         }
       }
     },
+    "The last run didn’t finish, so this is the one before it." : {
+
+    },
     "The last run failed." : {
 
     },
@@ -345232,6 +345524,7 @@
 
     },
     "The matching automation is turned off. Turn it on in Automations." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -345450,6 +345743,7 @@
       }
     },
     "The message did not pass the automation's Only When filter." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -347521,6 +347815,7 @@
 
     },
     "The reply stayed in Osaurus because Reply Automatically is off for this automation. Turn it on in the automation's Reply step to post replies back." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -350474,6 +350769,9 @@
     "The workflow is signed by a different Osaurus ID than the one sharing it." : {
 
     },
+    "The workflow moves into it." : {
+
+    },
     "The workflow needs setup: " : {
       "localizations" : {
         "de" : {
@@ -351089,7 +351387,6 @@
 
     },
     "Theme" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -351272,6 +351569,7 @@
 
     },
     "These `.mcp.json` entries were malformed (no `command` and no `url`) and couldn't be imported:" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -351307,6 +351605,7 @@
     },
     "These agents had no machine-readable schedule and were created disabled. Tap one to set a cron expression:" : {
       "comment" : "A message explaining that some agents need their schedules configured.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -351371,6 +351670,7 @@
       }
     },
     "These artifacts couldn't be installed:" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -351597,6 +351897,7 @@
     },
     "These providers use OAuth and were created disabled. Tap one to open its editor and complete sign-in:" : {
       "comment" : "Notice displayed in the GitHub Import Sheet when some MCP providers need OAuth sign-in.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -351673,6 +351974,7 @@
       }
     },
     "These servers ship with placeholder credentials. Tap one to open its editor and paste a real token:" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -351707,6 +352009,7 @@
       }
     },
     "These stdio MCP servers were imported into the Osaurus sandbox but ship with `${VAR}` placeholders for sensitive env vars. Tap one to open its editor:" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -351755,9 +352058,6 @@
     "they are switched off for this agent — tell the user to turn on \"Use Osaurus Tools\" in this agent's Claude Code Options" : {
       "comment" : "The message to display to the user when they've disabled Osaurus tools in their agent's Claude Code Options.",
       "isCommentAutoGenerated" : true
-    },
-    "They are read-only. You cannot change Osaurus's configuration; describe the change the user should make instead." : {
-      "shouldTranslate" : false
     },
     "They lose access to the workspace's shared agents and workspace credits, and any agents they shared are revoked." : {
       "localizations" : {
@@ -352229,8 +352529,12 @@
     "This agent and Server Concurrent Sessions share one configured local limit. Existing engine work and the memory check can queue or split it into smaller waves at run time. Different local models run one model at a time. Remote subagents use the separate remote limit and run concurrently." : {
 
     },
+    "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Browser Use." : {
+
+    },
     "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Browser." : {
       "comment" : "A footnote explaining the purpose of the browser-use capability.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -352264,10 +352568,6 @@
           }
         }
       }
-    },
-    "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Computer & Browser Use → Browser Use." : {
-      "comment" : "A footnote explaining that the browser profile for this agent is isolated and can be viewed in the browser use settings.",
-      "isCommentAutoGenerated" : true
     },
     "This agent has %lld more plugin tools than channel messages preload. The extra tools may not respond over this channel. Narrow the agent's tool selection to make every tool available." : {
       "comment" : "A warning banner that appears when an agent has more plugin tools than the channel preload limit. The argument is the number of overflow tools.",
@@ -352552,6 +352852,7 @@
       }
     },
     "This agent isn't on any channel yet. Open a channel under Channels and add it there." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -353740,6 +354041,7 @@
 
     },
     "This deletes everything in this Space, including its chats, agents, settings, and saved keys, then restarts Osaurus into setup. Other Spaces are not affected." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -354696,6 +354998,7 @@
       }
     },
     "This Mac isn't running agents for your other devices. Turn on Run Agents for My Other Devices in Sharing → Devices on this Mac to use its agents here." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -355111,6 +355414,7 @@
       }
     },
     "This Mac was restored from a backup. Enter your recovery phrase in Sharing → Devices to read its chats." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -355256,6 +355560,7 @@
 
     },
     "This Mac's Messages app, allowlisted chats only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -355426,6 +355731,7 @@
       }
     },
     "This Mac's synced conversations and sync keys are removed, and it starts over as a new device. Your conversations stay on your other devices; pair this Mac again to get them back. Conversations that only existed on this Mac are lost." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -355463,6 +355769,7 @@
 
     },
     "This message was already handled by the automation." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -355854,6 +356161,9 @@
     "This Osaurus ID can't publish workflows." : {
 
     },
+    "This pack also lists %@, which Osaurus does not run." : {
+
+    },
     "This permanently deletes %@'s browsing data — cookies, sign-ins, and history. The agent starts over with a fresh profile." : {
       "comment" : "A message in an alert that lets the user know that resetting a browser session is destructive and will delete the user's browsing data.",
       "isCommentAutoGenerated" : true,
@@ -356001,6 +356311,7 @@
       }
     },
     "This permanently deletes the Space and everything in it, including its saved keys." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -356035,6 +356346,7 @@
       }
     },
     "This permanently deletes the Space and everything in it, including its saved keys. Osaurus will restart in the Default Space." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -356069,6 +356381,7 @@
       }
     },
     "This plugin declared an option you can configure (1 field)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -356104,6 +356417,7 @@
     },
     "This plugin declared configuration options. Non-sensitive values are stored locally; sensitive ones are kept in the system Keychain." : {
       "comment" : "A description below the list of user config",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -356176,6 +356490,7 @@
       }
     },
     "This plugin declared options you can configure (%lld fields)." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -356211,6 +356526,7 @@
     },
     "This plugin declared: %@. Osaurus stores the metadata but does not yet execute these surfaces." : {
       "comment" : "A paragraph explaining that some features of a plugin are not yet supported by Osaurus. The content inside the parentheses is a list of feature names separated by commas.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -356247,6 +356563,7 @@
     },
     "This plugin isn't in the bundled catalog yet. Install to import its skills, agents, commands, and MCP servers, or open the homepage to learn more." : {
       "comment" : "A message displayed when the marketplace catalog does not yet classify a plugin.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -357587,6 +357904,7 @@
 
     },
     "This Space is open in another Osaurus app (%@). Switch that app to a different Space first." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -359722,6 +360040,9 @@
         }
       }
     },
+    "Through an agent you shared that can start it. It runs on this Mac and asks you first." : {
+
+    },
     "Through Osaurus servers" : {
       "localizations" : {
         "de" : {
@@ -360092,6 +360413,9 @@
           }
         }
       }
+    },
+    "Time elapsed" : {
+
     },
     "Time it fired" : {
       "localizations" : {
@@ -360872,10 +361196,6 @@
     "Today, %@" : {
 
     },
-    "Today's events, what's due, and anything that needs a reply." : {
-      "comment" : "Description of the \"See my day\" task: a list of events, tasks, and emails for the day.",
-      "isCommentAutoGenerated" : true
-    },
     "Todo" : {
       "localizations" : {
         "de" : {
@@ -361445,6 +361765,7 @@
     },
     "Tokens are saved to the macOS Keychain when you load from Slack, test the connection, or press Done." : {
       "comment" : "A footer note explaining that Slack tokens are stored in the macOS Keychain.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -363099,6 +363420,9 @@
           }
         }
       }
+    },
+    "Tools it calls" : {
+
     },
     "Tools it used" : {
 
@@ -365227,7 +365551,6 @@
     },
     "Truncated" : {
       "comment" : "Swift localization key; translations need review.",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -365269,6 +365592,7 @@
     },
     "Trust preview" : {
       "comment" : "A section header for the trust preview in the detail view.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -365522,9 +365846,6 @@
         }
       }
     },
-    "Try again (⌘Return)" : {
-
-    },
     "Try again, or open Credits to review your Cloud settings." : {
       "localizations" : {
         "de" : {
@@ -365724,14 +366045,7 @@
         }
       }
     },
-    "Try something else" : {
-      "comment" : "Text for a button that lets the user try something else.",
-      "isCommentAutoGenerated" : true
-    },
     "Try widening the time range or clearing a filter." : {
-
-    },
-    "Try your first workflow" : {
 
     },
     "Trying" : {
@@ -366048,6 +366362,7 @@
       }
     },
     "Turn It On" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -366340,6 +366655,7 @@
       }
     },
     "Turn On Anywhere" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -366819,6 +367135,7 @@
     },
     "Turn this on per agent: open the agent's Subagents tab, enable Computer Use, and use the Share screen context option (on by default). Requires Accessibility." : {
       "comment" : "Note in Settings > Computer Use explaining that screen context is now enabled per agent.",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -367033,10 +367350,6 @@
     "Turns what you describe into steps you can run again and again." : {
 
     },
-    "Tutorials" : {
-      "comment" : "Title of the tutorials sheet.",
-      "isCommentAutoGenerated" : true
-    },
     "type" : {
       "localizations" : {
         "en" : {
@@ -367090,6 +367403,7 @@
       }
     },
     "Type / to open commands. ↑↓ to navigate, ↵ to select, Esc to dismiss." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -367416,6 +367730,7 @@
     },
     "Typing pauses for your approval; submitting, purchasing, sending, or clearing data always asks first." : {
       "comment" : "Description of the \"consent\" aspect of Browser Use, focusing on the typing pauses and the requirement to approve form submissions, purchases, sends, or clears of data.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -368029,6 +368344,9 @@
       "comment" : "The message of an alert that is shown when the user confirms uninstalling a workflow.",
       "isCommentAutoGenerated" : true
     },
+    "Uninstall %lld workflows? Their saved answers and run history on this Mac are deleted. Teammates' workflows are only removed from your list." : {
+
+    },
     "Uninstall Plugin" : {
       "localizations" : {
         "de" : {
@@ -368106,7 +368424,16 @@
     "Uninstall Workflow" : {
 
     },
+    "Uninstall Workflows" : {
+
+    },
+    "Uninstall…" : {
+
+    },
     "Uninstalled \"%@\"" : {
+
+    },
+    "Uninstalled %lld workflows" : {
 
     },
     "UNIQUE" : {
@@ -368576,6 +368903,7 @@
       }
     },
     "Unload After" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -369166,6 +369494,7 @@
       }
     },
     "Unpair this iPhone?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -371145,10 +371474,6 @@
         }
       }
     },
-    "Update My Workflow?" : {
-      "comment" : "Title of a prompt card that appears when the user is updating a workflow.",
-      "isCommentAutoGenerated" : true
-    },
     "Update them all at once" : {
       "localizations" : {
         "de" : {
@@ -371183,6 +371508,9 @@
         }
       }
     },
+    "Update Theme" : {
+
+    },
     "Update this model in the application that manages its files." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -371194,7 +371522,7 @@
         }
       }
     },
-    "Update to v%lld" : {
+    "Update to v%lld…" : {
 
     },
     "Update Workflow" : {
@@ -371662,10 +371990,6 @@
           }
         }
       }
-    },
-    "Updating keeps it on this Mac, set up the way you tried it." : {
-      "comment" : "Footnote for the Add to My Workflows? card, when the user is updating a workflow.",
-      "isCommentAutoGenerated" : true
     },
     "Updating the database" : {
       "localizations" : {
@@ -372648,6 +372972,7 @@
       "isCommentAutoGenerated" : true
     },
     "Use a different service" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -374648,10 +374973,6 @@
     "Uses" : {
 
     },
-    "Uses %@" : {
-      "comment" : "Text describing a home-based AI assistant.",
-      "isCommentAutoGenerated" : true
-    },
     "Uses %@ (MCP)" : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
       "extractionState" : "manual",
@@ -374709,10 +375030,6 @@
     },
     "Uses a model and tools" : {
       "comment" : "Text describing the kind of workflow step when the node uses a model and tools.",
-      "isCommentAutoGenerated" : true
-    },
-    "Uses a project folder" : {
-      "comment" : "What the task uses, in the chip beside the title.",
       "isCommentAutoGenerated" : true
     },
     "Uses admin rights" : {
@@ -374783,14 +375100,6 @@
         }
       }
     },
-    "Uses Calendar, Reminders and Mail" : {
-      "comment" : "Chip beside the title that says what the task uses.",
-      "isCommentAutoGenerated" : true
-    },
-    "Uses Downloads" : {
-      "comment" : "What the task uses, Downloads.",
-      "isCommentAutoGenerated" : true
-    },
     "uses its own key for %@" : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
       "extractionState" : "manual",
@@ -374802,10 +375111,6 @@
           }
         }
       }
-    },
-    "Uses Mail" : {
-      "comment" : "What the task uses, in the chip beside the title.",
-      "isCommentAutoGenerated" : true
     },
     "Uses secret %@" : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
@@ -376329,6 +376634,9 @@
     "Version %lld" : {
 
     },
+    "Version %lld · %@" : {
+
+    },
     "Version %lld is already published. Publish this as version %lld." : {
       "localizations" : {
         "en" : {
@@ -376348,6 +376656,9 @@
           }
         }
       }
+    },
+    "Version %lld is available" : {
+
     },
     "Version %lld is in your Templates. Share it as a file, or publish a page you control." : {
 
@@ -376469,6 +376780,9 @@
           }
         }
       }
+    },
+    "Version %lld isn't on the Store yet." : {
+
     },
     "Version %lld of this template is already here with different content." : {
 
@@ -377759,6 +378073,7 @@
       }
     },
     "Voice Detection Error: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -377793,6 +378108,7 @@
       }
     },
     "Voice Detection: Disabled — Click to enable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -377827,6 +378143,7 @@
       }
     },
     "Voice Detection: Listening — Click to disable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -377861,6 +378178,7 @@
       }
     },
     "Voice Detection: No model selected" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -377895,6 +378213,7 @@
       }
     },
     "Voice Detection: Not configured (Select agents in settings)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -377929,6 +378248,7 @@
       }
     },
     "Voice Detection: Ready — Click to disable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -377963,6 +378283,7 @@
       }
     },
     "Voice Detection: Starting..." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -378104,6 +378425,7 @@
     },
     "Voice output is set under Voice on this agent's main page; the greeting text and personality are in Appearance → Empty State." : {
       "comment" : "Footnote under the Abilities page pointing to the agent's Voice and Empty State settings.",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -378246,6 +378568,7 @@
       }
     },
     "Voice Temperature" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -379970,6 +380293,9 @@
         }
       }
     },
+    "Waiting for You" : {
+
+    },
     "Waiting for you to approve %@" : {
       "localizations" : {
         "de" : {
@@ -380003,9 +380329,6 @@
           }
         }
       }
-    },
-    "Waiting for you to confirm the same number on %@." : {
-
     },
     "Waiting for your answer" : {
       "comment" : "Text describing the status of a workflow run that is awaiting user input.",
@@ -380232,6 +380555,7 @@
       }
     },
     "Waiting for your other devices" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -380442,6 +380766,7 @@
       }
     },
     "Waiting to reach your other devices" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -380582,6 +380907,9 @@
           }
         }
       }
+    },
+    "Waits until this Mac has what it needs" : {
+
     },
     "Wake on Request" : {
       "comment" : "Toggle that enables the server to reload weights automatically when a new request arrives.",
@@ -380911,9 +381239,6 @@
       }
     },
     "Want an agent to answer messages on Slack, Discord or another channel? Add a routing rule on that channel in Channels." : {
-
-    },
-    "Want this to run on its own?" : {
 
     },
     "Warm" : {
@@ -381320,6 +381645,9 @@
         }
       }
     },
+    "Watch Live opens a small window with the live page. It stays open between runs until you close it. Take Over pauses the agent and gives you the page; Resume hands it back. Stop a run from its card in chat or from that window." : {
+
+    },
     "Watch This Folder" : {
 
     },
@@ -381538,9 +381866,6 @@
           }
         }
       }
-    },
-    "Ways to Automate" : {
-
     },
     "We could not estimate running memory yet. Check the download size or try another version." : {
 
@@ -381972,6 +382297,7 @@
       }
     },
     "Web Researcher" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -382670,6 +382996,9 @@
       "comment" : "A description of a test run of a workflow.",
       "isCommentAutoGenerated" : true
     },
+    "What an agent would see right now. It's built from on-screen text only — no screenshots — and is scrubbed by the Privacy Filter before it reaches a cloud model." : {
+
+    },
     "What came in since yesterday" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -382803,10 +383132,6 @@
           }
         }
       }
-    },
-    "What changed this week and what is not saved to git yet." : {
-      "comment" : "Text describing what the task does.",
-      "isCommentAutoGenerated" : true
     },
     "What chats in this project have learned, shared across every agent." : {
       "localizations" : {
@@ -383369,9 +383694,6 @@
       "comment" : "Section title for the \"What it does\" part of the preview sheet.",
       "isCommentAutoGenerated" : true
     },
-    "What It Does" : {
-
-    },
     "What it does and who it's for" : {
 
     },
@@ -383422,6 +383744,7 @@
       }
     },
     "What It Is" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -383455,6 +383778,9 @@
         }
       }
     },
+    "What it is told" : {
+
+    },
     "What it made" : {
 
     },
@@ -383465,6 +383791,9 @@
 
     },
     "What it needs access to: %@, and %lld more" : {
+
+    },
+    "What it needs and uses on this Mac." : {
 
     },
     "What it passed on" : {
@@ -383637,10 +383966,6 @@
         }
       }
     },
-    "What needs a reply, sorted from the rest." : {
-      "comment" : "What to do when the user needs to sort emails.",
-      "isCommentAutoGenerated" : true
-    },
     "What Osaurus knows about you, and overrides it must always follow." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -383713,10 +384038,6 @@
     },
     "What should change in %@?" : {
 
-    },
-    "What should it look into?" : {
-      "comment" : "Label for a text field in the access view, asking the user to enter what the task should investigate.",
-      "isCommentAutoGenerated" : true
     },
     "What should it use each time?" : {
 
@@ -384395,10 +384716,6 @@
       "comment" : "Title of the first section of the Architect chat, before the user has drafted anything.",
       "isCommentAutoGenerated" : true
     },
-    "What would you like to try first?" : {
-      "comment" : "A heading for the first part of the home start card.",
-      "isCommentAutoGenerated" : true
-    },
     "What you answered, and what timed out, in Insights → Interactions" : {
       "localizations" : {
         "de" : {
@@ -384470,12 +384787,15 @@
         }
       }
     },
+    "what you fill in to start it" : {
+
+    },
+    "What you fill in to start it" : {
+
+    },
     "What you'll see" : {
       "comment" : "A label displayed under the dialog preview.",
       "isCommentAutoGenerated" : true
-    },
-    "What your automations ran" : {
-
     },
     "What's configured?" : {
       "localizations" : {
@@ -385233,6 +385553,9 @@
     "When a site posts something new…" : {
 
     },
+    "When a teammate asks a shared agent" : {
+
+    },
     "When a URL is called (local or relay)" : {
       "localizations" : {
         "de" : {
@@ -385572,9 +385895,6 @@
           }
         }
       }
-    },
-    "When It Runs" : {
-
     },
     "When new mail arrives" : {
 
@@ -385988,6 +386308,7 @@
 
     },
     "When to evict a loaded model from RAM, and how long to keep it warm after the last request." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -386097,6 +386418,12 @@
         }
       }
     },
+    "When you ask %@" : {
+
+    },
+    "When you ask an agent" : {
+
+    },
     "When you come back to this Mac after this Mac answered a chat from your iPhone, that chat opens in front." : {
       "localizations" : {
         "de" : {
@@ -386143,7 +386470,11 @@
         }
       }
     },
+    "When you start it" : {
+
+    },
     "When you turn it on for an agent, Browser Use lets that agent browse the web for you — navigating pages, reading content, filling forms, and working through a goal step by step, with every action shown in a live feed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -386178,6 +386509,7 @@
       }
     },
     "When you turn it on for an agent, Computer Use lets that agent operate macOS apps for you — working through a goal step by step and showing every action in a live feed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -387102,6 +387434,9 @@
         }
       }
     },
+    "Who and What Can Start It" : {
+
+    },
     "Who answers" : {
       "localizations" : {
         "de" : {
@@ -387279,9 +387614,6 @@
           }
         }
       }
-    },
-    "Who Can Start It" : {
-
     },
     "Who Can Use It" : {
       "comment" : "Keys (credentials) UI.",
@@ -388278,6 +388610,7 @@
       }
     },
     "Work on files in the mounted folder: read, edit, search, run commands, commit" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -389082,10 +389415,6 @@
         }
       }
     },
-    "Workflows other people made for mail, meetings, research and more, ready to add." : {
-      "comment" : "A description of the content of the Store.",
-      "isCommentAutoGenerated" : true
-    },
     "Workflows other people made, ready to add in one click." : {
 
     },
@@ -389123,7 +389452,13 @@
         }
       }
     },
+    "Workflows with an automation: a schedule, a folder, or an event." : {
+
+    },
     "Workflows you add show here with their widgets." : {
+
+    },
+    "Workflows you've published to the Osaurus Store." : {
 
     },
     "Workflows your workspaces share show up here." : {
@@ -389732,6 +390067,7 @@
 
     },
     "Workspace Assistant" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -390495,10 +390831,6 @@
           }
         }
       }
-    },
-    "Wrap up my day" : {
-      "comment" : "Title of a task that wraps up the day.",
-      "isCommentAutoGenerated" : true
     },
     "Writable Channel IDs" : {
       "localizations" : {
@@ -392480,9 +392812,6 @@
         }
       }
     },
-    "You can inspect this Osaurus install through these tools: %@. They are the only Osaurus tools available — others named in your instructions are not present on this run." : {
-      "shouldTranslate" : false
-    },
     "You can keep chatting with Osaurus Cloud." : {
       "comment" : "Polished pending-local-setup status copy.",
       "extractionState" : "manual",
@@ -392535,6 +392864,9 @@
     "You can keep using this copy — worst case the MTP speed-up stays off." : {
 
     },
+    "You can leave this page. Setup keeps going, and an agent waiting on the sandbox carries on once it's ready." : {
+
+    },
     "You can read this conversation; new messages send once %@ is back online." : {
       "localizations" : {
         "de" : {
@@ -392571,10 +392903,6 @@
     },
     "You can remove them any time." : {
 
-    },
-    "You can show it again in Customize Home." : {
-      "comment" : "Text for a help bubble that appears when tapping the \"Show again\" link in the Getting started section.",
-      "isCommentAutoGenerated" : true
     },
     "You can still read this conversation." : {
       "localizations" : {
@@ -392618,6 +392946,7 @@
     },
     "You can stop a run at any time from the activity feed in chat." : {
       "comment" : "Description of the \"Stop run\" feature in the Computer Use settings.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -393055,13 +393384,10 @@
       "comment" : "\"You get\" is a placeholder.",
       "isCommentAutoGenerated" : true
     },
-    "You get: %@." : {
-
-    },
     "You give" : {
 
     },
-    "You give it: %@." : {
+    "You give it %@" : {
 
     },
     "You have 3 open reports" : {
@@ -393366,6 +393692,9 @@
         }
       }
     },
+    "You share the recipe, never your data." : {
+
+    },
     "You shared %@ with the workspace" : {
       "localizations" : {
         "de" : {
@@ -393399,6 +393728,9 @@
           }
         }
       }
+    },
+    "You start it" : {
+
     },
     "You started a run on %@" : {
       "localizations" : {
@@ -395381,9 +395713,6 @@
     "Your author page" : {
 
     },
-    "Your Automations" : {
-
-    },
     "Your balance is %@. Add credits to keep chatting." : {
       "comment" : "Message in the out-of-credits modal shown in chat; the placeholder is the current balance.",
       "localizations" : {
@@ -395560,6 +395889,7 @@
       }
     },
     "Your chats stay on this Mac, but they no longer sync. Sign out in Sharing → Devices to add it again." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -396167,10 +396497,6 @@
         }
       }
     },
-    "Your first result" : {
-      "comment" : "Text for the header of the first result in the Home Start card.",
-      "isCommentAutoGenerated" : true
-    },
     "Your first task" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -396621,11 +396947,8 @@
         }
       }
     },
-    "Your iPhone joined this Mac's sync. With Same Network it reaches this Mac only on the same Wi-Fi. Anywhere (Beta) also connects through Osaurus relay and discovery servers, so your iPhone can use this Mac's agents from any network, cellular included. Chats stay end-to-end encrypted. You can change this in Settings → Developer Tools → Sync → Find Devices." : {
-      "comment" : "Message in the alert that explains the benefits of turning on \"Anywhere\" (Beta).",
-      "isCommentAutoGenerated" : true
-    },
     "Your iPhone uses Sync now. Add it in Sharing → Devices." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -396753,6 +397076,7 @@
 
     },
     "Your Mac can't take a pairing right now. %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -396855,6 +397179,7 @@
       }
     },
     "Your Macs and iPhones in one end-to-end encrypted account, with no account to create" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -397600,10 +397925,6 @@
         }
       }
     },
-    "Your private model is downloading. You can look something up or ask a question now; the rest waits until it is ready." : {
-      "comment" : "Text displayed in a notice when the user's private model is downloading.",
-      "isCommentAutoGenerated" : true
-    },
     "Your private model is paused" : {
       "comment" : "Polished pending-local-setup status copy.",
       "extractionState" : "manual",
@@ -397987,6 +398308,12 @@
           }
         }
       }
+    },
+    "Your run failed %@: %@." : {
+
+    },
+    "Your run failed %@." : {
+
     },
     "Your run on %@ ended early" : {
       "localizations" : {
@@ -399607,10 +399934,6 @@
           }
         }
       }
-    },
-    "For example:" : {
-      "comment" : "A label that describes the examples of topics that can be entered in the \"What should it look into?\" field.",
-      "isCommentAutoGenerated" : true
     },
     "Garbled or repeating output" : {
       "localizations" : {
@@ -401734,10 +402057,6 @@
         }
       }
     },
-    "This isn't installed anymore." : {
-      "comment" : "Error message when trying to start a workflow that's no longer installed.",
-      "isCommentAutoGenerated" : true
-    },
     "This report has all the images it can hold." : {
       "localizations" : {
         "de" : {
@@ -401879,10 +402198,6 @@
           }
         }
       }
-    },
-    "Try next" : {
-      "comment" : "A heading for the next steps after the user's task.",
-      "isCommentAutoGenerated" : true
     },
     "Up to %lld screenshots or photos. You can also drop or paste them into the box above." : {
       "localizations" : {
@@ -402441,10 +402756,6 @@
           }
         }
       }
-    },
-    "You can bring this back from Customize Home." : {
-      "comment" : "Help text for the button that lets the user skip the start card and return to the Customize Home screen.",
-      "isCommentAutoGenerated" : true
     },
     "iOS Version" : {
       "localizations" : {
@@ -403164,9 +403475,6 @@
       "comment" : "Text displayed in a workflow's progress bar when it is getting ready.",
       "isCommentAutoGenerated" : true
     },
-    "Getting started" : {
-
-    },
     "Image editing model" : {
       "comment" : "The name of the image editing model.",
       "isCommentAutoGenerated" : true
@@ -403232,9 +403540,6 @@
     "Less than a minute left" : {
       "comment" : "Text describing the remaining time when the remaining time is less than a minute.",
       "isCommentAutoGenerated" : true
-    },
-    "Let %@ run on its own" : {
-
     },
     "Let it reach the internet" : {
       "comment" : "Title of a workflow step that lets a workflow reach the internet.",
@@ -403322,10 +403627,6 @@
     },
     "%@ needs one answer" : {
       "comment" : "A toast that appears when a workflow needs one answer. The argument is the name of the workflow.",
-      "isCommentAutoGenerated" : true
-    },
-    "%@ needs setting up first." : {
-      "comment" : "Text displayed in a warning banner at the top of the screen when a task is blocked. The argument is the name of the task.",
       "isCommentAutoGenerated" : true
     },
     "%lld quick questions first." : {
@@ -403662,6 +403963,7 @@
       }
     },
     "Connect cloud AI services such as Anthropic, Google or OpenAI" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -403696,6 +403998,7 @@
       }
     },
     "%lld providers added" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -403810,6 +404113,7 @@
       }
     },
     "%lld models available" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -403844,6 +404148,7 @@
       }
     },
     "Folder to use" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -403951,6 +404256,9 @@
         }
       }
     },
+    "Search %@" : {
+
+    },
     "Check Files" : {
       "localizations" : {
         "de" : {
@@ -403986,6 +404294,7 @@
       }
     },
     "Connect a provider to use cloud models in chat." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -404196,6 +404505,7 @@
       }
     },
     "%lld of %lld connected · %@ · %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -404304,6 +404614,7 @@
       }
     },
     "Put a Wan video model in your models folder, connect Venice as a provider, or turn on Osaurus Cloud once it offers video." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -404448,9 +404759,6 @@
         }
       }
     },
-    "Video, %lld min" : {
-
-    },
     "Paste a Hugging Face link to a chat or image model. Osaurus puts it in the right tab." : {
       "localizations" : {
         "de" : {
@@ -404486,6 +404794,7 @@
       }
     },
     "Connection Status" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -405363,6 +405672,7 @@
       }
     },
     "1 provider added" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -406831,6 +407141,9 @@
           }
         }
       }
+    },
+    "New workflows started here are filed here. Being in a collection never changes who can start a workflow." : {
+
     },
     "Run Workflow (Run Page)" : {
       "localizations" : {
@@ -408524,6 +408837,9 @@
     "Look for nearby Macs again" : {
 
     },
+    "Look Up" : {
+
+    },
     "Models you download to this Mac appear here." : {
 
     },
@@ -408543,30 +408859,6 @@
 
     },
     "Stop Sharing All Models" : {
-
-    },
-    "Check for Updates…" : {
-
-    },
-    "Community" : {
-
-    },
-    "Model Helper" : {
-
-    },
-    "Osaurus for iOS" : {
-
-    },
-    "Report a Bug…" : {
-
-    },
-    "Request a Feature" : {
-
-    },
-    "Send Feedback" : {
-
-    },
-    "Themes…" : {
 
     },
     "Anyone can find it, preview its colors, and install it. Themes hold colors, type and layout choices only." : {

@@ -74,7 +74,7 @@ enum ArchitectLauncher {
         return nil
     }
 
-    /// "Ask Osaurus to Fix It" on a failed run: opens the workflow for
+    /// "Fix It" on a failed run: opens the workflow for
     /// editing, hands the run to the draft so `workflow_runs` and
     /// `workflow_test` `from_run` default to it, and sends the brief, so the
     /// Architect starts reading the run and proposing a fix right away.
@@ -99,6 +99,15 @@ enum ArchitectLauncher {
         else { return }
         WorkflowDraftStore.shared.requestWidget(draft.id)
         state.session.send(designWidgetBrief(workflow.definition))
+    }
+
+    /// What Design a Widget says before it opens the Architect, which starts
+    /// working (and can spend credits) the moment it opens. A new version of a
+    /// workflow someone else made replaces its widgets, so that is said too.
+    static func designWidgetExplainer(_ name: String, madeByYou: Bool) -> String {
+        let explainer = L("The Architect opens and starts designing a Home widget that shows the latest result of \(name) at a glance. It starts working right away, using the Architect's model, so this can use credits when that model runs in the cloud.")
+        guard !madeByYou else { return explainer }
+        return explainer + " " + L("Someone else made this workflow, so updating it to a new version later replaces the widget.")
     }
 
     /// What the person asks for when they press Design a widget.
@@ -157,14 +166,18 @@ enum ArchitectLauncher {
         return true
     }
 
-    /// A fresh, empty draft in a new Architect chat.
-    static func newWorkflow(in state: ChatWindowState) {
+    /// A fresh, empty draft in a new Architect chat, filed in
+    /// `collectionID` once kept.
+    static func newWorkflow(in state: ChatWindowState, collectionID: UUID? = nil) {
         defer { state.showWorkflowDetail() }
         defer { state.showInspector(.draft) }
         discardUntouchedDraft(in: state)
         state.startNewChat(with: Agent.architectId)
         guard let sessionID = ensureSessionID(state.session) else { return }
         seed(sessionID: sessionID, from: nil)
+        if let collectionID, let draft = WorkflowDraftStore.shared.draft(forSession: sessionID) {
+            WorkflowDraftStore.shared.setCollection(collectionID, ids: [draft.id])
+        }
     }
 
     /// Resume the conversation already owned by this draft. A blank draft
@@ -191,6 +204,20 @@ enum ArchitectLauncher {
     /// draft stops first, so it cannot bring the draft back.
     static func delete(_ draft: WorkflowDraft, stopping session: ChatSession) {
         if session.isStreaming { session.stop() }
+        WorkflowDraftStore.shared.delete(draft.id)
+    }
+
+    /// Delete Draft… from the Workflows sidebar: its chat may be writing
+    /// in any window's tab or on its own, and stops there first.
+    static func delete(_ draft: WorkflowDraft) {
+        if let id = draft.sessionID.flatMap(UUID.init(uuidString:)) {
+            let manager = ChatWindowManager.shared
+            let open = manager.sessions(forSessionId: id) + [manager.session(forSessionId: id)].compactMap { $0 }
+            for session in open where session.isStreaming { session.stop() }
+            if let task = BackgroundTaskManager.shared.liveTask(forSessionId: id) {
+                BackgroundTaskManager.shared.cancelTask(task.id)
+            }
+        }
         WorkflowDraftStore.shared.delete(draft.id)
     }
 

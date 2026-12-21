@@ -781,6 +781,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // routes on first launch) and arm the schedule and folder sources
         // before channel transports start delivering messages.
         EventManager.shared.start()
+        #if DEBUG
+            WorkflowSeedLibrary.seedIfAsked()
+        #endif
 
         // Surface the first run of an n8n workflow as a toast even when
         // Settings is closed (approve-on-first-contact).

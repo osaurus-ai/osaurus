@@ -52,19 +52,24 @@ enum AutomationDefaults {
         }
     }
 
-    /// Required inputs nothing fills each time.
-    static func missingInputs(schema: JSONValue, mapping: [String: String]) -> [DialogField] {
+    /// Required inputs nothing fills each time: not the mapping, and not
+    /// the workflow's starting values.
+    static func missingInputs(
+        schema: JSONValue, mapping: [String: String], defaults: [String: JSONValue] = [:]
+    ) -> [DialogField] {
         WorkflowInputBinding.missingRequired(
-            fields: WorkflowFormFields.fields(fromInputSchema: schema), mapping: mapping)
+            fields: WorkflowFormFields.fields(fromInputSchema: schema), mapping: mapping
+        ).filter { defaults[$0.key] == nil }
     }
 
     static func event(
-        workflowID: UUID, workflowName: String, inputSchema: JSONValue, source: EventSource, now: Date = Date()
+        workflowID: UUID, workflowName: String, inputSchema: JSONValue, inputDefaults: [String: JSONValue] = [:],
+        source: EventSource, now: Date = Date()
     ) -> OsaurusEvent {
         let mapping = inputMapping(schema: inputSchema, kind: source.kind)
         return OsaurusEvent(
             name: name(workflowName: workflowName, kind: source.kind),
-            isEnabled: missingInputs(schema: inputSchema, mapping: mapping).isEmpty,
+            isEnabled: missingInputs(schema: inputSchema, mapping: mapping, defaults: inputDefaults).isEmpty,
             source: source,
             action: .workflow(WorkflowEventAction(workflowID: workflowID, inputMapping: mapping)),
             createdAt: now, updatedAt: now)
@@ -73,12 +78,14 @@ enum AutomationDefaults {
     /// Whether a one-click automation of this kind would start on.
     static func startsOn(_ workflow: InstalledWorkflow, kind: EventSourceKind) -> Bool {
         let schema = workflow.definition.inputSchema
-        return missingInputs(schema: schema, mapping: inputMapping(schema: schema, kind: kind)).isEmpty
+        return missingInputs(
+            schema: schema, mapping: inputMapping(schema: schema, kind: kind), defaults: workflow.inputDefaults
+        ).isEmpty
     }
 
     static func event(for workflow: InstalledWorkflow, source: EventSource) -> OsaurusEvent {
         event(
             workflowID: workflow.id, workflowName: workflow.name,
-            inputSchema: workflow.definition.inputSchema, source: source)
+            inputSchema: workflow.definition.inputSchema, inputDefaults: workflow.inputDefaults, source: source)
     }
 }

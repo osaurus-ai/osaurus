@@ -260,6 +260,10 @@ struct WorkflowsWindowRenderTests {
         published.listed = true
         WorkflowRegistryRecordStore.shared.set(published)
 
+        let daily = WorkflowCollectionStore.shared.create(name: "Daily")
+        installed.setCollection(daily.id, ids: [inbox.id, digest.id])
+        try installed.setPinned(true, id: digest.id)
+
         let drafts = WorkflowDraftStore.shared
         let draftSession = UUID()
         _ = drafts.create(
@@ -280,6 +284,7 @@ struct WorkflowsWindowRenderTests {
             WorkflowRegistryRecordStore.shared.remove(templateID: digest.templateID)
         }
         WorkflowDraftStore.shared.resetForTesting()
+        for collection in WorkflowCollectionStore.shared.collections { WorkflowCollectionStore.shared.delete(collection.id) }
         // The run database outlives the test root: open runs left in it
         // would read as abandoned to later tests.
         for workflow in InstalledWorkflowStore.shared.workflows {
@@ -327,6 +332,12 @@ struct WorkflowsWindowRenderTests {
                 WindowFrame(windowState: window, content: WorkflowsWithSidebar(window: window))
             }
 
+            window.showWorkflowsActivity(.init(focusRunning: true))
+            try await renderEverywhere("02-workflows-activity", height: 1100) {
+                WindowFrame(windowState: window, content: WorkflowsWithSidebar(window: window))
+            }
+
+            window.showWorkflowsHome()
             try Self.installed(seeded.inbox.id).map { try InstalledWorkflowStore.shared.setPinned(true, id: $0.id) }
             window.showWorkflowsHome(tab: .drafts)
             try await renderEverywhere("03-workflows-sidebar-pinned-and-drafts") {
@@ -787,6 +798,329 @@ struct WorkflowsWindowRenderTests {
                     onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
                     actionMenu: { _ in EmptyView() })
             }
+        }
+    }
+
+    /// A workflow's page with its form under Run With, the last run's
+    /// result, and a settings search opening Who Can Start It.
+    @Test func workflowPage_runWithResultAndOpenSetting() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer {
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            var definition = Self.noInput(["Lay out both sides", "Export the PDF"])
+            definition.inputSchema = Self.businessCardInput
+            definition.outputSchema = JSONValue.parse(
+                #"{"type": "object", "properties": {"summary": {"type": "string", "title": "Summary"}}}"#)!
+            let workflow = try installed.install(
+                Template(
+                    name: "Business Card Maker",
+                    summary: "Designs a two-sided business card and exports a print-ready PDF with bleed.",
+                    payload: .workflow(definition)),
+                bindings: InstallBindings())
+            var done = Self.run(workflow, .completed, ago: 3600, took: 72)
+            done.input = .object(Self.businessCardPrefill)
+            done.output = .object([
+                "summary": .string(
+                    "A standard card for Maya Chen, Landscape Architect: name and title on the front, contact details on the back, 250 copies with bleed."
+                )
+            ])
+            WorkflowRunStore.shared.record(done)
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            try await renderLooks("27-workflow-page-run-with-result", width: 1200, height: 1100, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.teammatesCanRun"
+            try await renderLooks("28-workflow-page-open-setting", width: 1200, height: 1100, page)
+        }
+    }
+
+    /// A long workflow on each tab: Run with an 18-field form, required
+    /// fields first and the rest under More Details; Steps with 20
+    /// numbered steps; Automations; Versions with three saved versions.
+    @Test func workflowPage_tabsWithLongFormAndSteps() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer {
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            let steps = [
+                "Ask about the character", "Roll the stats", "Pick a race", "Pick a class", "Choose a background",
+                "Choose skills", "Choose spells", "Pick equipment", "Work out armour class", "Work out hit points",
+                "Write the backstory", "Write personality traits", "Write ideals and bonds", "Name the character",
+                "Describe the look", "Make the portrait", "Check the portrait", "Lay out the sheet",
+                "Export the PDF", "Save to Characters",
+            ]
+            var definition = Self.noInput(steps)
+            definition.inputSchema = Self.characterInput
+            let base = Template(
+                name: "D&D Character Forge", summary: "Builds a character sheet and portrait from a few choices.",
+                payload: .workflow(definition))
+            try TemplateStore.shared.save(base, changelog: "First version.")
+            try TemplateStore.shared.save(base, changelog: "Adds a portrait step.\n- Asks for a portrait style")
+            let latest = try TemplateStore.shared.save(
+                base,
+                changelog: "- Exports the sheet as a PDF\n- Saves it to Characters\n- Asks fewer questions up front")
+            let workflow = try installed.install(latest, bindings: InstallBindings())
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 3600, took: 23))
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 86_400 * 2, took: 180))
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            try await renderLooks("41-workflow-page-run-long-form", width: 1200, height: 1100, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.whatItDoes"
+            try await renderLooks("42-workflow-page-steps", width: 1200, height: 1300, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.teammatesCanRun"
+            try await renderLooks("43-workflow-page-automations-1200", width: 1200, height: 1000, page)
+            try await renderLooks("43-workflow-page-automations-860", width: 860, height: 1300, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.pageVersions"
+            try await renderLooks("44-workflow-page-versions-1200", width: 1200, height: 900, page)
+            try await renderLooks("44-workflow-page-versions-860", width: 860, height: 1300, page)
+            SettingsHighlightCoordinator.shared.pending = "workflows.tags"
+            try await renderLooks("45-workflow-page-tags", width: 1200, height: 500, page)
+        }
+    }
+
+    /// A published workflow with starting defaults, one agent and
+    /// teammates allowed: the Sharing card on Run, the
+    /// named list of who and what starts it, and How It Works with a step
+    /// open on the model it runs on.
+    @Test func workflowPage_sharedAgentsAndDefaults() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let workflow = try installed.install(WF.template(WF.intake(), name: "Client Intake"), bindings: InstallBindings())
+            try installed.setInputDefaults(["client": .string("Acme")], id: workflow.id)
+            try installed.setTeammatesCanRun(true, id: workflow.id)
+            var agent = Agent(name: "Ops Desk")
+            agent.settings.enabledWorkflowIDs = [workflow.id]
+            AgentManager.shared.add(agent)
+            let spare = Agent(name: "Research Desk")
+            AgentManager.shared.add(spare)
+            var published = WorkflowRegistryRecord(
+                templateID: workflow.templateID, registryID: "reg-intake", slug: "client-intake", version: 1,
+                contentHash: "sha256:00", url: URL(string: "https://web.test/w/client-intake")!,
+                rawURL: URL(string: "https://registry.test/raw")!, deepLink: URL(string: "osaurus://templates-import")!,
+                address: "0xabc", registry: WorkflowRegistryRecordStore.registryKey(WorkflowsRegistryAPIClient.defaultBaseURL),
+                sharedAt: Date().addingTimeInterval(-86_400 * 3))
+            published.registryLatestVersion = 1
+            published.liveVersion = 1
+            published.installCount = 12
+            WorkflowRegistryRecordStore.shared.set(published)
+            defer {
+                Task {
+                    _ = await AgentManager.shared.delete(id: agent.id)
+                    _ = await AgentManager.shared.delete(id: spare.id)
+                }
+                WorkflowRegistryRecordStore.shared.remove(templateID: workflow.templateID)
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 3600, took: 12))
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            for width: CGFloat in [860, 1200] {
+                SettingsHighlightCoordinator.shared.pending = "workflows.sharing"
+                try await renderLooks("46-workflow-page-sharing-\(Int(width))", width: width, height: 1000, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.agentsCanRun"
+                try await renderLooks("47-workflow-page-who-starts-it-\(Int(width))", width: width, height: 1000, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.stepModel"
+                try await renderLooks("48-workflow-page-how-it-works-\(Int(width))", width: width, height: 1000, page)
+            }
+        }
+    }
+
+    private static let characterInput = JSONValue.parse(
+        #"""
+        {"type": "object", "required": ["name", "race", "class", "level"],
+         "properties": {
+          "name": {"type": "string", "title": "Character name"},
+          "race": {"type": "string", "title": "Race", "enum": ["Human", "Elf", "Dwarf", "Halfling", "Tiefling"]},
+          "class": {"type": "string", "title": "Class", "enum": ["Fighter", "Wizard", "Rogue", "Cleric", "Bard"]},
+          "level": {"type": "integer", "title": "Level", "default": 1},
+          "background": {"type": "string", "title": "Background"},
+          "alignment": {"type": "string", "title": "Alignment"},
+          "age": {"type": "integer", "title": "Age"},
+          "height": {"type": "string", "title": "Height"},
+          "eyes": {"type": "string", "title": "Eyes"},
+          "hair": {"type": "string", "title": "Hair"},
+          "homeland": {"type": "string", "title": "Homeland"},
+          "deity": {"type": "string", "title": "Deity"},
+          "traits": {"type": "string", "title": "Personality traits"},
+          "ideals": {"type": "string", "title": "Ideals"},
+          "bonds": {"type": "string", "title": "Bonds"},
+          "flaws": {"type": "string", "title": "Flaws"},
+          "art_style": {"type": "string", "title": "Portrait style"},
+          "notes": {"type": "string", "title": "Anything else"}
+         }}
+        """#)!
+
+    /// The side column with When It Runs, the header's collection and tags,
+    /// and Versions with its store listing, at
+    /// the narrowest width that still shows it beside the reading column.
+    @Test func workflowPage_openSettingsStayInTheirColumn() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let workflow = try installed.install(
+                WF.template(Self.noInput(["Read pull requests", "Write the digest", "Post to Slack"]), name: "GitHub to Slack Digest"),
+                bindings: InstallBindings())
+            try installed.setTags(["dev", "work"], id: workflow.id)
+            let event = EventManager.shared.create(
+                OsaurusEvent(
+                    name: "Digest \(UUID().uuidString.prefix(6))", isEnabled: false,
+                    source: .schedule(ScheduleSourceConfig(frequency: .daily(hour: 9, minute: 0))),
+                    action: .workflow(WorkflowEventAction(workflowID: workflow.id))))
+            var published = WorkflowRegistryRecord(
+                templateID: workflow.templateID, registryID: "reg-digest", slug: "github-to-slack-digest", version: 1,
+                contentHash: "sha256:00", url: URL(string: "https://web.test/w/github-to-slack-digest")!,
+                rawURL: URL(string: "https://registry.test/raw")!, deepLink: URL(string: "osaurus://templates-import")!,
+                address: "0xabc", registry: WorkflowRegistryRecordStore.registryKey(WorkflowsRegistryAPIClient.defaultBaseURL),
+                sharedAt: Date().addingTimeInterval(-86_400 * 3))
+            published.registryLatestVersion = 1
+            published.liveVersion = 1
+            published.installCount = 214
+            published.review = WorkflowsRegistryReview(
+                status: .rejected, version: 1, message: "Add an example run so people can see what it posts.",
+                submittedAt: Date().addingTimeInterval(-86_400 * 2), decidedAt: Date().addingTimeInterval(-86_400))
+            WorkflowRegistryRecordStore.shared.set(published)
+            defer {
+                _ = EventManager.shared.delete(id: event.id)
+                WorkflowRegistryRecordStore.shared.remove(templateID: workflow.templateID)
+                SettingsHighlightCoordinator.shared.pending = nil
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            let automation = WorkflowCaller(kind: .event, eventID: event.id, eventName: event.name)
+            WorkflowRunStore.shared.record(Self.run(workflow, .failed, ago: 3600, took: 60, caller: automation))
+            WorkflowRunStore.shared.record(Self.run(workflow, .completed, ago: 86_400, took: 60, caller: automation))
+            let page = {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
+            for width: CGFloat in [860, 1200] {
+                SettingsHighlightCoordinator.shared.pending = "workflows.automate"
+                try await renderLooks("29-workflow-page-when-it-runs-\(Int(width))", width: width, height: 900, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.tags"
+                try await renderLooks("30-workflow-page-collection-\(Int(width))", width: width, height: 900, page)
+                SettingsHighlightCoordinator.shared.pending = "workflows.pageVersions"
+                try await renderLooks("31-workflow-page-versions-published-\(Int(width))", width: width, height: 900, page)
+            }
+        }
+    }
+
+    /// A run's steps: a short run that worked with its steps open, a short
+    /// run that failed partway, and a long one.
+    @Test func runSteps_shortOpenFailedAndLong() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            defer { Self.tearDown(nil) }
+            let short = try installed.install(
+                WF.template(Self.noInput(["Read today's calendar", "Read new email", "Read the news", "Write the brief"]), name: "Daily Brief"),
+                bindings: InstallBindings())
+            var worked = Self.run(short, .completed, ago: 60, took: 8)
+            for id in short.definition.nodes.map(\.id) {
+                worked.update(id) {
+                    $0.output = .object(["resumed_at": .string("2026-12-20T06:11:29Z"), "waited_seconds": .number(2)])
+                }
+            }
+            let long = try installed.install(
+                WF.template(Self.noInput((1...32).map { "Process section \($0) of the quarterly report" }), name: "Report Builder"),
+                bindings: InstallBindings())
+            let steps = { (run: WorkflowRun, definition: WorkflowDefinition, open: Set<String>) in
+                ScrollView {
+                    WorkflowRunView(run: run, definition: definition, showsOutput: false, header: .none, initiallyOpen: open)
+                        .padding(24)
+                }
+            }
+            try await renderLooks("31-run-steps-open", width: 620, height: 620) {
+                steps(worked, short.definition, Set(short.definition.nodes.map(\.id)))
+            }
+            try await renderLooks("32-run-steps-failed", width: 620, height: 420) {
+                steps(Self.run(short, .failed, ago: 60, took: 9), short.definition, [])
+            }
+            try await renderLooks("33-run-steps-long", width: 620, height: 1400) {
+                steps(Self.run(long, .failed, ago: 60, took: 90), long.definition, [])
+            }
+        }
+    }
+
+    @Test func flowView_numbersTimeAndSelectedStep() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            defer { Self.tearDown(nil) }
+            let workflow = try installed.install(
+                WF.template(
+                    Self.noInput(["Ask about the character", "Roll the stats", "Write the backstory", "Choose a class"]),
+                    name: "D&D Character Forge"),
+                bindings: InstallBindings())
+            let ids = workflow.definition.nodes.map(\.id)
+            var run = Self.run(workflow, .completed, ago: 60, took: 22)
+            for id in ids {
+                run.update(id) {
+                    $0.output = .object(["resumed_at": .string("2026-12-20T06:11:29Z"), "waited_seconds": .number(2)])
+                }
+            }
+            run.update(ids[3]) { $0.finishedAt = $0.startedAt?.addingTimeInterval(14.4) }
+            WorkflowRunStore.shared.record(run)
+            defer { WorkflowRunStore.shared.deleteRuns(ids: [run.id]) }
+
+            try await renderLooks("60-flow-view", width: 1200, height: 560) {
+                WorkflowFlowViewer(root: .run(runID: run.id, workflowID: workflow.id))
+            }
+            let snapshot = try #require(WorkflowFlowSnapshot.resolve(.run(runID: run.id, workflowID: workflow.id)))
+            var model = WorkflowFlowCanvas.Model(
+                definition: workflow.definition, rows: WorkflowFlowLayout.rows(workflow.definition), run: run,
+                compact: false, selected: ids[1])
+            model.numbers = WorkflowFlowStory.numbers(workflow.definition)
+            model.time = WorkflowFlowStory.timeShare(run)
+            try await renderLooks("61-flow-canvas-selected", width: 1500, height: 360) {
+                FlowCanvasHost(model: model)
+            }
+            try await renderLooks("62-flow-inspector", width: WorkflowFlowInspector.width, height: 620) {
+                WorkflowFlowInspector(
+                    snapshot: snapshot, node: workflow.definition.nodes[3], badges: [], modelName: nil,
+                    canOpenNested: false, onEdit: { _ in }, onAsk: nil, onOpenNested: {}, onSelect: { _ in },
+                    onClose: {})
+            }
+        }
+    }
+
+    /// The canvas with the frames it reports, so its lines draw.
+    private struct FlowCanvasHost: View {
+        let model: WorkflowFlowCanvas.Model
+        @State private var frames: [String: CGRect] = [:]
+
+        var body: some View {
+            WorkflowFlowCanvas(
+                model: model, frames: $frames, expandedMaps: .constant([]), openEdge: .constant(nil),
+                onSelect: { _ in }, onOpenNested: { _ in })
         }
     }
 

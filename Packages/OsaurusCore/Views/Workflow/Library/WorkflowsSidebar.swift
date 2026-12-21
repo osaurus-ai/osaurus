@@ -3,11 +3,16 @@
 //  osaurus
 //
 //  The Workflows destination's sidebar, in the column the chat sidebar
-//  uses: search, Home, then Pinned, All Workflows (with New Workflow's +),
-//  Drafts and Workspaces, each folding like the chat sidebar's groups,
-//  with the Osaurus Store at the foot. Each workflow row
-//  says how it runs in a few words and has Automate and Run beside it.
-//  What it lists comes from `WorkflowsSidebarModel`.
+//  uses: search, Home, Activity and New Workflow, which never scroll away,
+//  then Drafts (the untouched ones folded), Pinned, the Library's smart
+//  groups, Collections and Workspaces, each folding like the chat
+//  sidebar's groups, with the Osaurus Store at the foot. Searching lists
+//  the matching workflows instead of the library. Rows are one line: a
+//  mark says where a draft stands or how a workflow runs, and hovering
+//  says it in words. Workflow rows have Automate and Run beside them on
+//  hover; collections take workflows dragged onto them.
+//  What it lists comes from `WorkflowsSidebarModel` and
+//  `WorkflowsLibraryModel`.
 //
 
 import AppKit
@@ -27,13 +32,17 @@ struct WorkflowsSidebar: View {
     @ObservedObject private var registryRecords = WorkflowRegistryRecordStore.shared
     @ObservedObject private var drafts = WorkflowDraftStore.shared
     @ObservedObject private var workspaces = WorkspacesService.shared
+    @ObservedObject private var collections = WorkflowCollectionStore.shared
 
     let width: CGFloat
     let selection: ChatWindowState.WorkflowsSidebarSelection
-    /// Wraps an installed workflow's row with its context menu.
-    let workflowMenu: (InstalledWorkflow, AnyView) -> AnyView
+    /// A workflow row's ⋯ menu content.
+    let menu: (WorkflowsSidebarModel.RowKind) -> AnyView
     let onRun: (WorkflowsSidebarModel.Row) -> Void
     let onDeleteDraft: (WorkflowDraft) -> Void
+    let onNewCollection: () -> Void
+    /// A library drag's payload dropped on a collection.
+    let onDropOnCollection: (String, UUID) -> Void
 
     static let storeURL = URL(string: "https://store.osaurus.ai/")!
 
@@ -46,36 +55,39 @@ struct WorkflowsSidebar: View {
     @State private var searchText = ""
     @State private var query = ""
     @AppStorage("workflowsSidebar.pinnedCollapsed") private var pinnedCollapsed = false
-    @AppStorage("workflowsSidebar.allCollapsed") private var allCollapsed = false
     @AppStorage("workflowsSidebar.draftsCollapsed") private var draftsCollapsed = false
+    @AppStorage("workflowsSidebar.libraryCollapsed") private var libraryCollapsed = false
+    @AppStorage("workflowsSidebar.collectionsCollapsed") private var collectionsCollapsed = false
     @AppStorage("workflowsSidebar.workspacesCollapsed") private var workspacesCollapsed = false
-    @AppStorage("workflowsSidebar.sort") private var sortStorage = WorkflowsSidebarSort.name.rawValue
-    /// My Order, as row sort keys joined by commas.
-    @AppStorage("workflowsSidebar.manualOrder") private var manualOrderStorage = ""
+    @State private var showsMoreDrafts = false
+    /// The collection a drag is over.
+    @State private var dropTarget: UUID?
 
-    /// All Workflows while a row is dragged; nil otherwise.
-    @State private var dragOrder: [WorkflowsSidebarModel.Row]?
-    @State private var draggingKey: String?
-    @State private var dragOffset: CGFloat = 0
-    /// How far live swaps have already moved the dragged row this drag.
-    @State private var dragSwapped: CGFloat = 0
-    @State private var rowHeights: [String: CGFloat] = [:]
-
-    private var sort: WorkflowsSidebarSort { WorkflowsSidebarSort(rawValue: sortStorage) ?? .name }
-    private var manualOrder: [String] { manualOrderStorage.split(separator: ",").map(String.init) }
+    private var publishedTemplateIDs: Set<UUID> {
+        Set(installed.workflows.map(\.templateID).filter { registryRecords.record(for: $0) != nil })
+    }
 
     private var model: WorkflowsSidebarModel {
         WorkflowsSidebarModel.make(
             workflows: installed.workflows,
             hostedLinks: hostedLinks.links,
             automations: overview.automationFacts,
-            publishedTemplateIDs: Set(installed.workflows.map(\.templateID).filter { registryRecords.record(for: $0) != nil }),
+            publishedTemplateIDs: publishedTemplateIDs,
             drafts: drafts.libraryDrafts,
             workspaces: workspaces.workspaces.map { .init(id: $0.id, name: $0.name) },
             query: query,
-            sort: sort,
+            sort: .name,
+            lastRunAt: overview.lastRunAt)
+    }
+
+    private var libraryItems: [WorkflowLibraryItem] {
+        WorkflowsLibraryModel.items(
+            workflows: installed.workflows,
+            hostedLinks: hostedLinks.links,
+            automations: overview.automationFacts,
+            publishedTemplateIDs: publishedTemplateIDs,
             lastRunAt: overview.lastRunAt,
-            manualOrder: manualOrder)
+            origin: { installed.origin(of: $0) })
     }
 
     var body: some View {
@@ -85,13 +97,17 @@ struct WorkflowsSidebar: View {
             showsBorder: false
         ) {
             searchRow
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                destinationRow(L("Home"), icon: "house", isSelected: selection == .home) {
+                    windowState.selectWorkflowsPage(nil)
+                }
+                activityRow
+                newWorkflowRow
+            }
+            .padding(.horizontal, theme.space.s16)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: theme.space.s2) {
-                        destinationRow(L("Home"), icon: "house", isSelected: selection == .home) {
-                            windowState.selectWorkflowsPage(nil)
-                        }
-                        activityRow
                         list(model)
                     }
                     .padding(.horizontal, theme.space.s16)
@@ -107,7 +123,20 @@ struct WorkflowsSidebar: View {
         .accessibilityLabel(Text("Workflows", bundle: .module))
     }
 
-    // MARK: Search
+    // MARK: Search and the fixed rows
+
+    /// With Home and Activity above the scroll, so it never scrolls away;
+    /// ⌘N does the same from any Workflows page.
+    private var newWorkflowRow: some View {
+        NavigatorLinkRow(
+            icon: "sparkles", title: L("New Workflow"), isSelected: selection == .create,
+            action: {
+                windowState.isWorkflowsDrawerPresented = false
+                withAnimation(theme.motion.quick) { windowState.showNewWorkflow() }
+            }
+        )
+        .help(AppShortcut.newWorkflow.help(L("Describe a task and Osaurus builds it")))
+    }
 
     private var searchRow: some View {
         SearchField(text: $searchText, placeholder: "Search workflows", fillsAvailableWidth: true)
@@ -148,6 +177,29 @@ struct WorkflowsSidebar: View {
     @ViewBuilder
     private func list(_ model: WorkflowsSidebarModel) -> some View {
         let searching = !query.isEmpty
+        if !model.drafts.isEmpty || !model.moreDrafts.isEmpty {
+            WorkflowsSidebarGroupHeader(
+                title: L("Drafts"), isCollapsed: $draftsCollapsed, isSearching: searching,
+                help: (show: L("Show drafts"), hide: L("Hide drafts")))
+                .id(WorkflowsSidebarSection.drafts)
+                .settingsLandingAnchor("workflows.drafts")
+            if !draftsCollapsed || searching {
+                ForEach(model.drafts) { draftRow($0, isFolded: false) }
+                if !model.moreDrafts.isEmpty {
+                    let showsMore = showsMoreDrafts || searching
+                    if !searching {
+                        WorkflowsSidebarFoldRow(
+                            title: showsMore
+                                ? L("Show Fewer Drafts") : L("More Drafts (\(model.moreDrafts.count))"),
+                            help: L("Older drafts")
+                        ) {
+                            withAnimation(theme.motion.quick) { showsMoreDrafts.toggle() }
+                        }
+                    }
+                    if showsMore { ForEach(model.moreDrafts) { draftRow($0, isFolded: true) } }
+                }
+            }
+        }
         if !model.pinned.isEmpty {
             WorkflowsSidebarGroupHeader(
                 title: L("Pinned"), isCollapsed: $pinnedCollapsed, isSearching: searching,
@@ -156,37 +208,16 @@ struct WorkflowsSidebar: View {
                 .settingsLandingAnchor("workflows.pin")
             if !pinnedCollapsed || searching { ForEach(model.pinned) { workflowRow($0) } }
         }
-        if !model.all.isEmpty || !searching {
-            WorkflowsSidebarGroupHeader(
-                title: L("All Workflows"), isCollapsed: $allCollapsed, isSearching: searching,
-                help: (show: L("Show workflows"), hide: L("Hide workflows")),
-                workflowIDs: model.all.compactMap(\.workflowID)
-            ) { isHovered in
-                sortMenu
-                    .opacity(isHovered ? 1 : 0)
-                    .allowsHitTesting(isHovered)
-                SettingsIconButton(
-                    "plus", help: AppShortcut.newWorkflow.help(L("New Workflow")), size: .extraSmall, role: .tertiary
-                ) {
-                    windowState.isWorkflowsDrawerPresented = false
-                    windowState.showNewWorkflow()
-                }
-                .accessibilityLabel(Text("New Workflow", bundle: .module))
+        if searching {
+            if !model.all.isEmpty {
+                WorkflowsSidebarGroupHeader(
+                    title: L("Workflows"), isCollapsed: .constant(false), isSearching: true,
+                    help: (show: "", hide: ""))
+                ForEach(model.all) { workflowRow($0) }
             }
-            .settingsLandingAnchor("workflows.all")
-            if !allCollapsed || searching {
-                ForEach(dragOrder ?? model.all) { row in
-                    reorderable(row, in: model.all, enabled: !searching)
-                }
-            }
-        }
-        if !model.drafts.isEmpty {
-            WorkflowsSidebarGroupHeader(
-                title: L("Drafts"), isCollapsed: $draftsCollapsed, isSearching: searching,
-                help: (show: L("Show drafts"), hide: L("Hide drafts")))
-                .id(WorkflowsSidebarSection.drafts)
-                .settingsLandingAnchor("workflows.drafts")
-            if !draftsCollapsed || searching { ForEach(model.drafts) { draftRow($0) } }
+        } else {
+            libraryGroup
+            collectionsGroup
         }
         if !model.workspaces.isEmpty {
             WorkflowsSidebarGroupHeader(
@@ -207,6 +238,72 @@ struct WorkflowsSidebar: View {
                 query = ""
             }
             .padding(.top, theme.space.s24)
+        }
+    }
+
+    /// All Workflows and the smart groups. Needs Attention shows only
+    /// while something needs it; Shared by Me and From the Store only
+    /// once they hold something.
+    @ViewBuilder
+    private var libraryGroup: some View {
+        let items = libraryItems
+        WorkflowsSidebarGroupHeader(
+            title: L("Library"), isCollapsed: $libraryCollapsed, isSearching: false,
+            help: (show: L("Show library"), hide: L("Hide library")))
+            .settingsLandingAnchor("workflows.library")
+        if !libraryCollapsed {
+            ForEach(WorkflowLibraryScope.smartGroups, id: \.self) { scope in
+                let count = WorkflowsLibraryModel.count(items, in: scope)
+                if scope == .all || scope == .runsOnItsOwn || count > 0 {
+                    WorkflowsSidebarPlaceRow(
+                        icon: scope.icon, title: scope.title, count: count,
+                        countIsAlert: scope == .needsAttention,
+                        isSelected: selection == .library(scope)
+                    ) {
+                        windowState.selectWorkflowsPage(.library(scope), fromSidebar: true)
+                    }
+                    .settingsLandingAnchor("workflows.library.\(scope.token ?? "all")")
+                }
+            }
+        }
+    }
+
+    /// The person's collections, with + to make one. A collection takes
+    /// workflows dragged onto it.
+    @ViewBuilder
+    private var collectionsGroup: some View {
+        let items = libraryItems
+        WorkflowsSidebarGroupHeader(
+            title: L("Collections"), isCollapsed: $collectionsCollapsed, isSearching: false,
+            help: (show: L("Show collections"), hide: L("Hide collections"))
+        ) { _ in
+            SidebarRowActionButton(icon: "plus", help: "New Collection", action: onNewCollection)
+                .accessibilityLabel(Text("New Collection", bundle: .module))
+        }
+        .settingsLandingAnchor("workflows.collections")
+        if !collectionsCollapsed {
+            if collections.collections.isEmpty {
+                WorkflowsSidebarFoldRow(
+                    title: L("New Collection…"), help: L("Group workflows however you like"), action: onNewCollection)
+            }
+            ForEach(collections.collections) { collection in
+                WorkflowsSidebarPlaceRow(
+                    face: collection.face, title: collection.name,
+                    count: WorkflowsLibraryModel.count(items, in: .collection(collection.id)),
+                    isSelected: selection == .library(.collection(collection.id)),
+                    isDropTarget: dropTarget == collection.id
+                ) {
+                    windowState.selectWorkflowsPage(.library(.collection(collection.id)), fromSidebar: true)
+                }
+                .onDrop(
+                    of: [.plainText],
+                    isTargeted: Binding(
+                        get: { dropTarget == collection.id },
+                        set: { dropTarget = $0 ? collection.id : (dropTarget == collection.id ? nil : dropTarget) })
+                ) { providers in
+                    WorkflowsLibraryDrop.loadPayload(providers) { onDropOnCollection($0, collection.id) }
+                }
+            }
         }
     }
 
@@ -234,30 +331,7 @@ struct WorkflowsSidebar: View {
                         },
                         onClose: close))
             })
-        switch row.kind {
-        case .installed(let id):
-            if let workflow = installed.workflow(id: id) {
-                workflowMenu(workflow, AnyView(label))
-            }
-        case .hosted(let id):
-            label.assignedContextMenu {
-                Button { hostedLinks.setPinned(!row.isPinned, id: id) } label: {
-                    Label(row.isPinned ? L("Unpin") : L("Pin"), systemImage: row.isPinned ? "pin.slash" : "pin")
-                }
-                Button { onRun(row) } label: { Label(L("Run…"), systemImage: "play") }
-                Toggle(
-                    L("Osaurus can run this for you"),
-                    isOn: Binding(
-                        get: { hostedLinks.link(id: id)?.orchestratorVisible ?? false },
-                        set: { hostedLinks.setOrchestratorVisible($0, id: id) })
-                )
-                .settingsCheckbox()
-                Divider()
-                Button(role: .destructive) { hostedLinks.remove(id: id) } label: {
-                    Label(L("Remove from My Workflows"), systemImage: "minus.circle")
-                }
-            }
-        }
+        label.assignedContextMenu { menu(row.kind) }
     }
 
     private func open(_ row: WorkflowsSidebarModel.Row) {
@@ -267,104 +341,23 @@ struct WorkflowsSidebar: View {
         }
     }
 
-    private func draftRow(_ draft: WorkflowsSidebarModel.DraftRow) -> some View {
+    private func draftRow(_ draft: WorkflowsSidebarModel.DraftRow, isFolded: Bool) -> some View {
         let resume = {
-            if let stored = drafts.libraryDrafts.first(where: { $0.id == draft.id }) {
+            if let stored = drafts.draft(id: draft.id) {
                 windowState.isWorkflowsDrawerPresented = false
                 ArchitectLauncher.resume(stored, in: windowState)
             }
         }
         let delete = {
-            if let stored = drafts.libraryDrafts.first(where: { $0.id == draft.id }) { onDeleteDraft(stored) }
+            if let stored = drafts.draft(id: draft.id) { onDeleteDraft(stored) }
         }
-        return WorkflowsSidebarDraftRow(name: draft.name, onOpen: resume, onDelete: delete) {
+        return WorkflowsSidebarDraftRow(draft: draft, isFolded: isFolded, onOpen: resume, onDelete: delete) {
             Button(action: resume) { Label(L("Continue Editing"), systemImage: "pencil.and.outline") }
             Divider()
             Button(role: .destructive, action: delete) {
                 Label(L("Delete Draft…"), systemImage: "trash")
             }
         }
-    }
-
-    // MARK: Sort and reorder
-
-    private var sortMenu: some View {
-        let size = theme.assignedMetric(SettingsButtonSize.extraSmall.assignment("height"), fallback: theme.space.s24)
-        return AssignedActionMenu(accessibilityLabel: L("Sort By")) {
-            ForEach(WorkflowsSidebarSort.allCases, id: \.self) { option in
-                Button {
-                    withAnimation(theme.motion.quick) { sortStorage = option.rawValue }
-                } label: {
-                    if option == sort {
-                        Label(option.title, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: option.title)
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
-        }
-        .buttonStyle(SettingsIconButtonStyle(size: .extraSmall, role: .tertiary))
-        .frame(width: size, height: size)
-        .help(L("Sort By: \(sort.title)"))
-    }
-
-    /// A row of All Workflows that can be dragged into a new place, which
-    /// switches the list to My Order. A search's results don't move.
-    private func reorderable(
-        _ row: WorkflowsSidebarModel.Row, in rows: [WorkflowsSidebarModel.Row], enabled: Bool
-    ) -> some View {
-        let isDragging = draggingKey == row.sortKey
-        return workflowRow(row)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[row.sortKey] = $0 }
-            .offset(y: isDragging ? dragOffset : 0)
-            .zIndex(isDragging ? 1 : 0)
-            .gesture(
-                DragGesture(minimumDistance: 4, coordinateSpace: .global)
-                    .onChanged { drag(row.sortKey, in: rows, translation: $0.translation.height) }
-                    .onEnded { _ in endDrag() },
-                including: enabled ? .all : .subviews)
-    }
-
-    private func drag(_ key: String, in rows: [WorkflowsSidebarModel.Row], translation: CGFloat) {
-        if draggingKey != key {
-            draggingKey = key
-            dragOrder = rows
-            dragOffset = 0
-            dragSwapped = 0
-        }
-        guard var order = dragOrder, var index = order.firstIndex(where: { $0.sortKey == key }) else { return }
-        func pitch(_ row: WorkflowsSidebarModel.Row) -> CGFloat { (rowHeights[row.sortKey] ?? theme.space.s40) + theme.space.s2 }
-        var offset = translation - dragSwapped
-        while index < order.count - 1, offset > pitch(order[index + 1]) / 2 {
-            let step = pitch(order[index + 1])
-            order.swapAt(index, index + 1)
-            index += 1
-            dragSwapped += step
-            offset -= step
-        }
-        while index > 0, offset < -pitch(order[index - 1]) / 2 {
-            let step = pitch(order[index - 1])
-            order.swapAt(index, index - 1)
-            index -= 1
-            dragSwapped -= step
-            offset += step
-        }
-        if index == 0 { offset = max(offset, 0) }
-        if index == order.count - 1 { offset = min(offset, 0) }
-        dragOrder = order
-        dragOffset = offset
-    }
-
-    private func endDrag() {
-        if let order = dragOrder {
-            manualOrderStorage = order.map(\.sortKey).joined(separator: ",")
-            sortStorage = WorkflowsSidebarSort.manual.rawValue
-        }
-        withAnimation(theme.motion.springAnimation(responseMultiplier: 0.8)) { dragOffset = 0 }
-        draggingKey = nil
-        dragOrder = nil
     }
 
     private func destinationRow(
@@ -488,27 +481,28 @@ struct WorkflowsSidebarWorkflowRow: View {
             }
             .frame(width: NavigatorRowMetrics.iconColumn, height: theme.space.s16)
             .help(going?.shortLine ?? WorkflowStatusMark.label(row.status))
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                HStack(spacing: theme.space.s4) {
-                    Text(verbatim: row.name)
-                        .componentInspectionText(41, role: .label, fallback: .caption, weight: 500, theme: theme)
-                        .foregroundStyle(theme.text.primary)
-                        .lineLimit(1)
-                    if row.isPublished {
-                        Image(systemName: "globe")
-                            .glyphSize(.micro, weight: .semibold)
-                            .foregroundStyle(theme.text.tertiary)
-                            .help(L("Published"))
-                            .accessibilityLabel(Text("Published", bundle: .module))
-                    }
-                }
-                Text(verbatim: going?.shortLine ?? row.subtitle)
-                    .componentInspectionText(41, role: .caption, fallback: .micro, theme: theme)
-                    .foregroundStyle(subtitleInk(going))
+            HStack(spacing: theme.space.s4) {
+                Text(verbatim: row.name)
+                    .textStyle(.label)
+                    .foregroundStyle(theme.text.primary)
                     .lineLimit(1)
+                if row.isPublished {
+                    Image(systemName: "globe")
+                        .glyphSize(.micro, weight: .semibold)
+                        .foregroundStyle(theme.text.tertiary)
+                        .help(L("Published"))
+                        .accessibilityLabel(Text("Published", bundle: .module))
+                }
+                if row.isNew {
+                    Text("New", bundle: .module)
+                        .componentInspectionText(41, role: .caption, fallback: .micro, weight: 600, theme: theme)
+                        .foregroundStyle(theme.statusInk(.info))
+                        .help(L("Added in the last few minutes"))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .help(row.name)
+            .help(Text(verbatim: "\(row.name) · \(going?.shortLine ?? row.subtitle)"))
+            .accessibilityValue(Text(verbatim: going?.shortLine ?? row.subtitle))
             .navigatorKeyboardRow(activate: onOpen)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -518,18 +512,12 @@ struct WorkflowsSidebarWorkflowRow: View {
         }
         .padding(.leading, NavigatorRowMetrics.leadingInset)
         .padding(.trailing, NavigatorRowMetrics.trailingInset)
-        .padding(.vertical, theme.space.s4)
-        .frame(minHeight: NavigatorRowMetrics.rowHeight)
+        .frame(height: NavigatorRowMetrics.rowHeight)
         .sidebarRowChrome(isSelected: isSelected, isHovered: isHovered)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .onPreferenceChange(AssignedDescendantFocusKey.self) { containsFocus = $0 }
         .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
-    }
-
-    private func subtitleInk(_ going: WorkflowLiveRuns.Summary?) -> Color {
-        if let going { return going.isWaitingOnYou ? theme.statusInk(.warning) : theme.text.secondary }
-        return row.status == .problem ? theme.statusInk(.error) : theme.text.secondary
     }
 
     @ViewBuilder
@@ -578,12 +566,109 @@ struct WorkflowsSidebarWorkflowRow: View {
     }
 }
 
-/// A draft: click to keep editing it. On hover, the chat rows' ⋯ opens
-/// the same menu as a right-click. Not a `NavigatorLinkRow`: a menu
-/// inside that row's button would not get its own click.
+/// A place in the library: a smart group (a plain glyph) or a collection
+/// (its own symbol and color), with how many workflows it holds. A
+/// collection lights up while workflows are dragged over it.
+private struct WorkflowsSidebarPlaceRow: View {
+    @Environment(\.theme) private var theme
+    var icon: String?
+    var face: WorkflowFace?
+    let title: String
+    let count: Int
+    var countIsAlert = false
+    let isSelected: Bool
+    var isDropTarget = false
+    let action: () -> Void
+    @State private var isHovered = false
+
+    init(
+        icon: String? = nil, face: WorkflowFace? = nil, title: String, count: Int, countIsAlert: Bool = false,
+        isSelected: Bool, isDropTarget: Bool = false, action: @escaping () -> Void
+    ) {
+        self.icon = icon
+        self.face = face
+        self.title = title
+        self.count = count
+        self.countIsAlert = countIsAlert
+        self.isSelected = isSelected
+        self.isDropTarget = isDropTarget
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.space.s0) {
+                Image(systemName: face?.glyph ?? icon ?? "folder")
+                    .glyphSize(.footnote)
+                    .foregroundStyle(
+                        face.map { theme.dataInk($0.color.ink) }
+                            ?? (isSelected ? theme.text.primary : theme.text.secondary))
+                    .frame(width: NavigatorRowMetrics.iconColumn)
+                    .padding(.leading, NavigatorRowMetrics.leadingInset)
+                    .padding(.trailing, NavigatorRowMetrics.iconGap)
+                Text(verbatim: title)
+                    .textStyle(.label)
+                    .foregroundStyle(isSelected ? theme.text.primary : theme.text.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: "\(count)")
+                    .textStyle(.caption, weight: countIsAlert ? 600 : nil)
+                    .monospacedDigit()
+                    .foregroundStyle(countIsAlert ? theme.statusInk(.error) : theme.text.tertiary)
+                    .padding(.trailing, NavigatorRowMetrics.trailingInset)
+            }
+            .frame(height: NavigatorRowMetrics.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sidebarRowChrome(isSelected: isSelected || isDropTarget, isHovered: isHovered, compactChatStyle: true)
+        .navigatorKeyboardRow(activate: action)
+        .onHover { isHovered = $0 }
+        .help(Text(verbatim: title))
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: "\(count)"))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Shows or hides the drafts past the newest few.
+private struct WorkflowsSidebarFoldRow: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let help: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(verbatim: title)
+                .textStyle(.caption)
+                .foregroundStyle(isHovered ? theme.text.secondary : theme.text.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, NavigatorRowMetrics.leadingInset + NavigatorRowMetrics.iconColumn
+                    + NavigatorRowMetrics.iconGap)
+                .frame(minHeight: NavigatorRowMetrics.rowHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { isHovered = $0 }
+    }
+}
+
+/// A draft and where it stands: click to keep editing it. On hover, the
+/// chat rows' ⋯ opens the same menu as a right-click. Not a
+/// `NavigatorLinkRow`: a menu inside that row's button would not get its
+/// own click. Reads its chat and its test itself, so a draft that changes
+/// redraws only its row.
 private struct WorkflowsSidebarDraftRow<Menu: View>: View {
     @Environment(\.theme) private var theme
-    let name: String
+    @ObservedObject private var store = WorkflowDraftStore.shared
+    @ObservedObject private var runs = WorkflowRunStore.shared
+    @ObservedObject private var activity = SessionActivityMonitor.shared
+    let draft: WorkflowsSidebarModel.DraftRow
+    let isFolded: Bool
     let onOpen: () -> Void
     let onDelete: () -> Void
     @ViewBuilder let menu: () -> Menu
@@ -592,24 +677,40 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
 
     private var showsMenu: Bool { isHovered || containsFocus }
 
+    private var state: WorkflowsSidebarModel.DraftState {
+        guard let stored = store.draft(id: draft.id) else { return .draft }
+        let latest = stored.testRunIDs.last.flatMap { runs.run(id: $0) }
+        return WorkflowsSidebarModel.DraftState.derive(
+            kind: DraftRevisionCache.status(stored, latest: latest).kind,
+            chat: draft.sessionID.flatMap { activity.status(for: $0) },
+            isEditing: draft.isEditing)
+    }
+
+    /// What hovering says: the name, where it stands, and when a folded one was last touched.
+    private func hoverText(_ state: WorkflowsSidebarModel.DraftState) -> String {
+        guard isFolded else { return "\(draft.name) · \(state.label)" }
+        let day = WorkflowRunWords.day(draft.updatedAt, now: Date(), style: .current)
+        return "\(draft.name) · \(state.label) · \(L("Last changed \(day)"))"
+    }
+
     var body: some View {
         let control = theme.assignedMetric(SettingsButtonSize.extraSmall.assignment("height"), fallback: theme.space.s24)
+        let state = state
         return HStack(spacing: theme.space.s0) {
             HStack(spacing: theme.space.s0) {
-                Image(systemName: "pencil.and.outline")
-                    .glyphSize(.footnote)
-                    .foregroundStyle(theme.text.secondary)
+                WorkflowDraftStateMark(state: state)
                     .frame(width: NavigatorRowMetrics.iconColumn)
                     .padding(.leading, NavigatorRowMetrics.leadingInset)
                     .padding(.trailing, NavigatorRowMetrics.iconGap)
-                Text(verbatim: name)
+                Text(verbatim: draft.name)
                     .textStyle(.label)
-                    .foregroundStyle(theme.text.secondary)
+                    .foregroundStyle(isFolded ? theme.text.secondary : theme.text.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .help(Text(verbatim: name))
+            .help(Text(verbatim: hoverText(state)))
+            .accessibilityValue(Text(verbatim: state.label))
             .navigatorKeyboardRow(activate: onOpen)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
@@ -635,6 +736,44 @@ private struct WorkflowsSidebarDraftRow<Menu: View>: View {
         .onHover { isHovered = $0 }
         .assignedContextMenu(chatMenu: true, menuItems: menu)
         .environment(\.assignedMenuAppearance, .chatContext)
+    }
+}
+
+/// Where a draft stands, never by color alone: a spinner while its chat
+/// or test is going, then a glyph for each state.
+struct WorkflowDraftStateMark: View {
+    @Environment(\.theme) private var theme
+    let state: WorkflowsSidebarModel.DraftState
+
+    var body: some View {
+        Group {
+            switch state {
+            case .building, .testing:
+                SettingsSpinner(size: .mini)
+            case .needsYou:
+                glyph("hand.raised.fill", theme.statusInk(.warning))
+            case .couldNotFinish:
+                glyph("exclamationmark.circle.fill", theme.statusInk(.error))
+            case .editing:
+                glyph("pencil.circle", theme.statusInk(.info))
+            case .readyToKeep:
+                glyph("checkmark.circle.fill", theme.statusInk(.success))
+            case .readyToTry:
+                glyph("play.circle", theme.statusInk(.success))
+            case .draft:
+                glyph("pencil.and.outline", theme.text.tertiary)
+            }
+        }
+        .frame(width: theme.space.s16, height: theme.space.s16)
+        .help(state.label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: state.label))
+    }
+
+    private func glyph(_ name: String, _ ink: Color) -> some View {
+        Image(systemName: name)
+            .glyphSize(.footnote, weight: .semibold)
+            .foregroundStyle(ink)
     }
 }
 

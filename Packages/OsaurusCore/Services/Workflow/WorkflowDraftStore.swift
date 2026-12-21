@@ -396,6 +396,17 @@ public final class WorkflowDraftStore: ObservableObject {
         }
     }
 
+    /// Files the drafts in `collectionID` (nil for No collection), so
+    /// keeping a new workflow lands it there.
+    /// Filing isn't an edit: the draft keeps its last-changed date.
+    public func setCollection(_ collectionID: UUID?, ids: Set<UUID>) {
+        for id in ids {
+            guard var draft = drafts[id], draft.collectionID != collectionID else { continue }
+            draft.collectionID = collectionID
+            write(draft)
+        }
+    }
+
     /// A note for the Architect's next turn that is not a definition edit.
     public func notePending(_ id: UUID, _ line: String) {
         mutate(id) { $0.pendingUserEdits.append(line) }

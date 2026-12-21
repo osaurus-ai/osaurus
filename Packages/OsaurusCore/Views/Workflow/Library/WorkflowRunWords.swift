@@ -15,7 +15,8 @@ import Foundation
 enum WorkflowStatusLine {
     static func line(
         needsSetup: Bool, liveRun: WorkflowLiveRuns.Summary? = nil, liveStepName: String? = nil,
-        needsAttention: Bool = false, automations: [OsaurusEvent], lastRun: WorkflowRun?, now: Date = Date(),
+        needsAttention: Bool = false, automations: [OsaurusEvent], lastRun: WorkflowRun?,
+        now: Date = Date(),
         style: AutomationSentence.Style = .current
     ) -> (text: String, tone: ThemeStatusKind?) {
         if needsSetup { return (L("Finish setup to run."), .warning) }
@@ -43,7 +44,8 @@ enum WorkflowStatusLine {
 enum WorkflowAutomationState {
     static func line(
         _ event: OsaurusEvent, latestSettled: EventRun? = nil, needsSetup: Bool = false, inputsMissing: Bool = false,
-        hasTargetProblem: Bool = false, now: Date = Date(), style: AutomationSentence.Style = .current
+        hasTargetProblem: Bool = false, now: Date = Date(),
+        style: AutomationSentence.Style = .current
     ) -> (text: String, tone: ThemeStatusKind?) {
         if inputsMissing { return (L("Off until you fill in what it uses."), .warning) }
         guard event.isEnabled else {

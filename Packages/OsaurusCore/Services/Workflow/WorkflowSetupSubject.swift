@@ -101,6 +101,12 @@ extension WorkflowSetupSubject {
                 keeping: working.bindings.secrets)
             installed.agentStepsAllowed = working.agentStepsAllowed
             if let source = working.source { installed.source = source }
+            // Setup installs what came from elsewhere, so it is never the
+            // person's own, signed or not.
+            if installed.origin == nil {
+                let inferred = InstalledWorkflowStore.inferOrigin(installed)
+                installed.origin = inferred == .mine ? .file : inferred
+            }
             try store.save(installed)
             return store.workflow(id: installed.id) ?? installed
         case .setup(let id):

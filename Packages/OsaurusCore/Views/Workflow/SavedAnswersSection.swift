@@ -11,6 +11,8 @@ import SwiftUI
 struct SavedAnswersSection: View {
     let workflowID: UUID
     let definition: WorkflowDefinition
+    /// Only the answers this step asks for, under the step's own heading.
+    var nodeID: String? = nil
 
     @ObservedObject private var store = SavedAnswersStore.shared
     @State private var editing: String?
@@ -24,9 +26,29 @@ struct SavedAnswersSection: View {
         var id: String { SavedAnswersStore.key(nodeID: nodeID, fieldKey: field.key) }
     }
 
+    /// Whether the workflow asks for anything it remembers.
+    static func remembers(_ definition: WorkflowDefinition) -> Bool {
+        !rememberedFields(definition).isEmpty
+    }
+
+    private var rememberedFields: [Entry] {
+        Self.rememberedFields(definition).filter { nodeID == nil || $0.nodeID == nodeID }
+    }
+
+    /// Whether `node` asks for anything it remembers.
+    static func remembers(_ node: WorkflowNode) -> Bool {
+        guard case .dialog(let spec) = node.kind else { return false }
+        return spec.fields.contains { field in
+            switch field.persistence {
+            case .remember, .alwaysAsk(prefillLast: true): return true
+            case .alwaysAsk(prefillLast: false): return false
+            }
+        }
+    }
+
     /// Every remembered or prefill-last field the workflow asks for, with
     /// the node that asks it.
-    private var rememberedFields: [Entry] {
+    private static func rememberedFields(_ definition: WorkflowDefinition) -> [Entry] {
         definition.nodes.flatMap { node -> [Entry] in
             guard case .dialog(let spec) = node.kind else { return [] }
             return spec.fields.compactMap { field in
@@ -47,18 +69,20 @@ struct SavedAnswersSection: View {
         let _ = store.revision
         let saved = Dictionary(uniqueKeysWithValues: store.all(workflowID: workflowID).map { ($0.id, $0) })
         return VStack(alignment: .leading, spacing: theme.space.s10) {
-            HStack {
-                Text("Saved Answers", bundle: .module)
-                    .textStyle(.body, weight: 600)
-                    .foregroundColor(theme.text.primary)
-                Spacer()
-                if !saved.isEmpty {
-                    Button {
-                        store.clearAll(workflowID: workflowID)
-                    } label: {
-                        Text("Clear All", bundle: .module)
+            if nodeID == nil {
+                HStack {
+                    Text("Remembered Answers", bundle: .module)
+                        .textStyle(.body, weight: 600)
+                        .foregroundColor(theme.text.primary)
+                    Spacer()
+                    if !saved.isEmpty {
+                        Button {
+                            store.clearAll(workflowID: workflowID)
+                        } label: {
+                            Text("Clear All", bundle: .module)
+                        }
+                        .assignedSettingsButtonStyle(.secondary)
                     }
-                    .assignedSettingsButtonStyle(.secondary)
                 }
             }
             Text(
@@ -80,7 +104,7 @@ struct SavedAnswersSection: View {
                 }
             }
         }
-        .settingsLandingAnchor("workflows.savedAnswers")
+        .settingsLandingAnchor(nodeID == nil ? "workflows.savedAnswers" : nil)
     }
 
     private func saveEdit(_ nodeID: String, _ field: DialogField) {

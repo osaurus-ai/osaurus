@@ -56,14 +56,16 @@ enum WorkflowLocalStart {
         guard let workflow = InstalledWorkflowStore.shared.workflow(id: workflowID) else { return .failure(.notFound) }
         let setup = report(workflow)
         if setup.hasBlockers { return .failure(.needsSetup(setup.summary)) }
-        switch input(schema: workflow.definition.inputSchema, text: text, values: values) {
+        switch input(schema: workflow.definition.inputSchema, text: text, values: values, defaults: workflow.inputDefaults) {
         case .failure(let failure): return .failure(failure)
         case .success(let input):
             return .success(launch(workflow, input, WorkflowCaller(kind: .user, background: true)))
         }
     }
 
-    static func input(schema: JSONValue, text: String?, values: JSONValue?) -> Result<JSONValue, Failure> {
+    static func input(
+        schema: JSONValue, text: String?, values: JSONValue?, defaults: [String: JSONValue] = [:]
+    ) -> Result<JSONValue, Failure> {
         var given: [String: JSONValue] = [:]
         if let values {
             guard let object = values.objectValue else {
@@ -83,6 +85,7 @@ enum WorkflowLocalStart {
         for field in WorkflowFormFields.fields(fromInputSchema: schema) {
             if let value = field.defaultValue { input[field.key] = value }
         }
+        input.merge(defaults) { _, starting in starting }
         input.merge(given) { _, new in new }
         let value = JSONValue.object(input)
         let issues = JSONSchemaValidator.validate(value, against: schema)

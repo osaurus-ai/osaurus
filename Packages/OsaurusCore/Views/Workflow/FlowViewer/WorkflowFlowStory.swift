@@ -79,6 +79,13 @@ enum WorkflowFlowStory {
             if fields.isEmpty { return nil }
             if case .array? = fields["items"] { return peek(fields["items"], limit: limit) }
             if fields.count == 1, let only = fields.values.first { return peek(only, limit: limit) }
+            if case .fields(let shown) = WorkflowValueShape.make(value) {
+                let simple = shown.compactMap { field -> String? in
+                    guard case .text(let text) = field.shape else { return nil }
+                    return "\(field.label) \(firstLine(text))"
+                }
+                if !simple.isEmpty { return clip(simple.prefix(2).joined(separator: " · "), limit) }
+            }
             let text = WorkflowSummary.preview(value, limit: limit)
             return text.isEmpty ? nil : text
         case .number, .bool:
@@ -153,6 +160,63 @@ enum WorkflowFlowStory {
             }
             if list.contains(where: { $0.kind == .network || $0.kind == .browser }) { out.online.append(id) }
         }
+        return out
+    }
+
+    // MARK: - Order, sources, and time
+
+    /// Each step's place in the order it runs, from 1, as the workflow's
+    /// page lists them.
+    static func numbers(_ def: WorkflowDefinition) -> [String: Int] {
+        Dictionary(
+            WorkflowSummary.steps(def).enumerated().map { ($0.element.id, $0.offset + 1) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Where a step's data comes from: the starting form, and the steps
+    /// whose results it reads, in run order.
+    struct Sources: Equatable {
+        var form = false
+        var steps: [String] = []
+        var isEmpty: Bool { !form && steps.isEmpty }
+    }
+
+    static func sources(of node: WorkflowNode, in def: WorkflowDefinition) -> Sources {
+        guard let data = try? JSONEncoder().encode(node), let text = String(data: data, encoding: .utf8) else {
+            return Sources()
+        }
+        var out = Sources()
+        var read: Set<String> = []
+        for raw in BindingRenderer.references(in: text) {
+            switch BindingRenderer.parse(reference: raw) {
+            case .input?: out.form = true
+            case .node(let id, _)? where id != node.id: read.insert(id)
+            default: break
+            }
+        }
+        out.steps = WorkflowSummary.steps(def).map(\.id).filter(read.contains)
+        return out
+    }
+
+    /// How a run's time split between its steps: each finished step's
+    /// share of the time all of them took, and the one that took longest.
+    /// Empty until two steps have finished, when there's nothing to compare.
+    struct TimeShare: Equatable {
+        var shares: [String: Double] = [:]
+        var longest: String?
+    }
+
+    static func timeShare(_ run: WorkflowRun?) -> TimeShare {
+        let timed = (run?.nodes ?? []).compactMap { record -> (String, Int)? in
+            guard record.status == .done || record.status == .failed, let ms = record.durationMs, ms > 0 else {
+                return nil
+            }
+            return (record.nodeID, ms)
+        }
+        let total = timed.reduce(0) { $0 + $1.1 }
+        guard timed.count >= 2, total > 0 else { return TimeShare() }
+        var out = TimeShare()
+        for (id, ms) in timed { out.shares[id, default: 0] += Double(ms) / Double(total) }
+        out.longest = timed.max { $0.1 < $1.1 }?.0
         return out
     }
 

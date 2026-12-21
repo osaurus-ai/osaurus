@@ -197,14 +197,14 @@ struct ArchitectPreviewPanel: View {
                 if let draft, drafted {
                     draftedItems(draft, trying: phase == .trying)
                 } else if let onBrowse {
-                    Button(action: onBrowse) { Text("Change a Saved Workflow…", bundle: .module) }
+                    Button(action: onBrowse) { Label(L("Change a Saved Workflow…"), systemImage: "arrow.triangle.swap") }
                 }
                 if deletes {
                     Divider()
                     Button(role: .destructive) {
                         confirmsDelete = true
                     } label: {
-                        Text("Delete Draft…", bundle: .module)
+                        Label(L("Delete Draft…"), systemImage: "trash")
                     }
                 }
             }
@@ -218,13 +218,13 @@ struct ArchitectPreviewPanel: View {
         Button {
             drafts.undo(draft.id)
         } label: {
-            Text(verbatim: WorkflowStepActions.undoTitle(draft) ?? L("Undo"))
+            Label(WorkflowStepActions.undoTitle(draft) ?? L("Undo"), systemImage: "arrow.uturn.backward")
         }
         .disabled(draft.history.isEmpty || trying)
         Button {
             onSetUp?(draft)
         } label: {
-            Text("Set Up…", bundle: .module)
+            Label(L("Set Up…"), systemImage: "checklist")
         }
         .disabled(trying)
         if draft.templateID != nil {
@@ -232,7 +232,7 @@ struct ArchitectPreviewPanel: View {
             Button {
                 drafts.detach(draft.id)
             } label: {
-                Text("Save as New Workflow", bundle: .module)
+                Label(L("Save as New Workflow"), systemImage: "plus.square.on.square")
             }
             .disabled(trying)
         }
@@ -629,9 +629,11 @@ struct ArchitectPreviewPanel: View {
                     if draft.definition.examples.count > 1 {
                         SettingsMenuButton(.tertiary, "Fill with Example", size: .compact) {
                             ForEach(draft.definition.examples, id: \.name) { example in
-                                Button(example.name) {
+                                Button {
                                     values = WorkflowFormFields.initialValues(fields, prefill: example.input.objectValue ?? [:])
                                     issues = [:]
+                                } label: {
+                                    Label(example.name, systemImage: "text.badge.plus")
                                 }
                             }
                         }

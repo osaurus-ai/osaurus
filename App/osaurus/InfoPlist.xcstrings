@@ -271,37 +271,37 @@
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus nutzt das lokale Netzwerk, um deine Chats mit deinen anderen Geräten zu synchronisieren und sich mit Agenten auf ihnen zu verbinden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Osaurus uses the local network to sync your chats with your other devices and to connect to agents running on them."
+            "value" : "Osaurus uses the local network to sync your chats with your other devices, to connect to agents running on them, and to share model files with Macs nearby."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus는 로컬 네트워크를 사용해 다른 기기와 채팅을 동기화하고 그 기기에서 실행 중인 에이전트에 연결합니다."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus использует локальную сеть, чтобы синхронизировать ваши чаты с другими вашими устройствами и подключаться к агентам на них."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus 使用本地网络与你的其他设备同步聊天，并连接在这些设备上运行的智能体。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus 使用本地網路與你的其他裝置同步聊天，並連接在這些裝置上執行的智慧代理。"
           }
         }

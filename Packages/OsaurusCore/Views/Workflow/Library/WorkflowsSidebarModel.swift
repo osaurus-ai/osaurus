@@ -3,9 +3,10 @@
 //  osaurus
 //
 //  What the Workflows sidebar lists, from plain values so it is testable:
-//  Pinned, All Workflows (installed and teammates' hosted links), Drafts
-//  and Workspaces, each workflow with its status and the few words that
-//  say how it runs. The view draws it; `WorkflowsOverviewModel` feeds it.
+//  Drafts (recent, then older), Pinned, All Workflows (installed and
+//  teammates' hosted links) and Workspaces, each workflow with its status
+//  and the few words that say how it runs, each draft with where it
+//  stands. The view draws it; `WorkflowsOverviewModel` feeds it.
 //
 
 import Foundation
@@ -20,6 +21,15 @@ enum WorkflowsSidebarSort: String, CaseIterable, Sendable {
         case .lastRun: return L("Last Run")
         case .dateAdded: return L("Date Added")
         case .manual: return L("My Order")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .name: return "textformat"
+        case .lastRun: return "clock"
+        case .dateAdded: return "calendar"
+        case .manual: return "hand.draw"
         }
     }
 }
@@ -51,6 +61,8 @@ struct WorkflowsSidebarModel: Equatable {
         let status: Status
         let isPinned: Bool
         let isPublished: Bool
+        /// Kept or installed in the last `newMarkDuration`.
+        var isNew = false
         /// Hosted links can't be automated or shared from here.
         var canAutomate: Bool { if case .installed = kind { return true } else { return false } }
         var id: RowKind { kind }
@@ -72,7 +84,57 @@ struct WorkflowsSidebarModel: Equatable {
     struct DraftRow: Equatable, Identifiable, Sendable {
         let id: UUID
         let name: String
+        var updatedAt = Date.distantPast
+        /// Changes to a saved workflow rather than a new one.
+        var isEditing = false
+        var sessionID: UUID?
     }
+
+    /// Where a draft stands, in the sidebar's words: its chat first (still
+    /// writing, or asking you something), then its test, then what it is.
+    enum DraftState: Equatable, Sendable {
+        case building, needsYou, testing, couldNotFinish, editing, readyToKeep, readyToTry, draft
+
+        static func derive(kind: DraftStatus.Kind, chat: SessionActivityMonitor.Status?, isEditing: Bool)
+            -> DraftState
+        {
+            switch chat {
+            case .waitingForInput?: return .needsYou
+            case .working?: return .building
+            case nil: break
+            }
+            switch kind {
+            case .testing: return .testing
+            case .needsSetup: return .needsYou
+            case .testFailed: return .couldNotFinish
+            default: break
+            }
+            if isEditing { return .editing }
+            switch kind {
+            case .tested: return .readyToKeep
+            case .ready: return .readyToTry
+            default: return .draft
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .building: return L("Building…")
+            case .needsYou: return L("Needs you")
+            case .testing: return L("Testing…")
+            case .couldNotFinish: return L("Couldn't finish")
+            case .editing: return L("Editing")
+            case .readyToKeep: return L("Ready to keep")
+            case .readyToTry: return L("Ready to try")
+            case .draft: return L("Draft")
+            }
+        }
+    }
+
+    /// The newest drafts the sidebar lists; the rest fold into More Drafts.
+    static let shownDraftCount = 3
+    /// How long a workflow just kept or installed wears its New mark.
+    static let newMarkDuration: TimeInterval = 10 * 60
 
     struct WorkspaceRow: Equatable, Identifiable, Sendable {
         let id: String
@@ -91,10 +153,14 @@ struct WorkflowsSidebarModel: Equatable {
 
     var pinned: [Row] = []
     var all: [Row] = []
+    /// Newest first: the `shownDraftCount` newest, then the rest.
     var drafts: [DraftRow] = []
+    var moreDrafts: [DraftRow] = []
     var workspaces: [WorkspaceRow] = []
 
-    var isEmpty: Bool { pinned.isEmpty && all.isEmpty && drafts.isEmpty && workspaces.isEmpty }
+    var isEmpty: Bool {
+        pinned.isEmpty && all.isEmpty && drafts.isEmpty && moreDrafts.isEmpty && workspaces.isEmpty
+    }
 
     /// `automations` maps a workflow id to its workflow-action automations,
     /// oldest first. A non-empty `query` matches names (and an installed
@@ -141,10 +207,15 @@ struct WorkflowsSidebarModel: Equatable {
         }
         model.pinned = pinned.sorted { pinOrder($0.at, $0.row, $1.at, $1.row) }.map(\.row)
         model.all = order(unpinned, by: sort, added: added, lastRunAt: lastRunAt, manualOrder: manualOrder)
-        model.drafts = drafts.sorted { $0.updatedAt > $1.updatedAt }.compactMap { draft in
+        let draftRows = drafts.sorted { $0.updatedAt > $1.updatedAt }.compactMap { draft -> DraftRow? in
             let name = draft.name.isEmpty ? L("Untitled Workflow") : draft.name
-            return matches(name) ? DraftRow(id: draft.id, name: name) : nil
+            guard matches(name) else { return nil }
+            return DraftRow(
+                id: draft.id, name: name, updatedAt: draft.updatedAt, isEditing: draft.templateID != nil,
+                sessionID: draft.sessionID.flatMap(UUID.init(uuidString:)))
         }
+        model.drafts = Array(draftRows.prefix(shownDraftCount))
+        model.moreDrafts = Array(draftRows.dropFirst(shownDraftCount))
         model.workspaces = workspaces.filter { matches($0.name) }
         return model
     }
@@ -210,7 +281,8 @@ struct WorkflowsSidebarModel: Equatable {
         return Row(
             kind: .installed(workflow.id), name: workflow.name,
             subtitle: subtitle(status: status, automations: automations, lastRunAt: lastRunAt, now: now, style: style),
-            status: status, isPinned: workflow.isPinned, isPublished: isPublished)
+            status: status, isPinned: workflow.isPinned, isPublished: isPublished,
+            isNew: now.timeIntervalSince(workflow.createdAt) < newMarkDuration)
     }
 
     /// The worst state among the workflow's automations that are on. One

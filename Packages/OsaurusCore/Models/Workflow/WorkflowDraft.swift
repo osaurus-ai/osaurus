@@ -48,6 +48,9 @@ public struct WorkflowDraft: Codable, Equatable, Sendable, Identifiable {
     public var widgetRequested = false
     /// The person dismissed the preview's `Show this on Home?` row.
     public var widgetOfferDismissed = false
+    /// The collection New Workflow was started from; keeping a new
+    /// workflow files it there. Never exported.
+    public var collectionID: UUID?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -88,6 +91,7 @@ public struct WorkflowDraft: Codable, Equatable, Sendable, Identifiable {
         case repairRunID = "repair_run_id"
         case widgetRequested = "widget_requested"
         case widgetOfferDismissed = "widget_offer_dismissed"
+        case collectionID = "collection_id"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -111,6 +115,7 @@ public struct WorkflowDraft: Codable, Equatable, Sendable, Identifiable {
         repairRunID = try c.decodeIfPresent(UUID.self, forKey: .repairRunID)
         widgetRequested = try c.decodeIfPresent(Bool.self, forKey: .widgetRequested) ?? false
         widgetOfferDismissed = try c.decodeIfPresent(Bool.self, forKey: .widgetOfferDismissed) ?? false
+        collectionID = try c.decodeIfPresent(UUID.self, forKey: .collectionID)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }

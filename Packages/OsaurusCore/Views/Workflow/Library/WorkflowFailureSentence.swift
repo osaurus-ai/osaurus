@@ -35,6 +35,16 @@ enum WorkflowActivityRemedy: Equatable {
         case .fixAutomation: return L("Open Automation")
         }
     }
+
+    var icon: String {
+        switch self {
+        case .fix: return "wrench.and.screwdriver"
+        case .signInAgain: return "person.badge.key"
+        case .setUp: return "checklist"
+        case .addKeys, .replaceKey: return "key"
+        case .fixAutomation: return "bolt"
+        }
+    }
 }
 
 struct WorkflowFailureExplanation: Equatable {
