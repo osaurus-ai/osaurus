@@ -139,6 +139,7 @@ private struct OverviewTabContent: View {
 
     var body: some View {
         ServerStatusCard()
+        ServerStartPolicySection()
         SettingsDrillInList(items: ServerTab.drillInItems, onSelect: onSelect)
         AccessKeysSection()
         LocalRouterSpendSection()
@@ -250,6 +251,38 @@ private struct ServerStatusCard: View {
                     Task { await server.startServer() }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Start and Stop
+
+private struct ServerStartPolicySection: View {
+    @EnvironmentObject var server: ServerController
+
+    var body: some View {
+        SettingsSection(title: "Start and Stop") {
+            SettingsPickerRow(
+                title: "When Osaurus Opens",
+                description: "Keep It Off leaves the server stopped until you start it here or run osaurus serve.",
+                anchorId: "server.startOnLaunch",
+                selection: Binding(
+                    get: { server.configuration.startServerOnLaunch },
+                    set: { server.setStartPolicy(onLaunch: $0, whenAsked: server.configuration.startServerWhenAsked) }
+                ),
+                options: [.init(true, "Start the Server"), .init(false, "Keep It Off")]
+            )
+
+            SettingsToggle(
+                title: "Start When Asked",
+                description:
+                    "Lets Shortcuts and the osaurus command turn the server on when it's off. Off, they report that the server is off instead.",
+                anchorId: "server.startWhenAsked",
+                isOn: Binding(
+                    get: { server.configuration.startServerWhenAsked },
+                    set: { server.setStartPolicy(onLaunch: server.configuration.startServerOnLaunch, whenAsked: $0) }
+                )
+            )
         }
     }
 }

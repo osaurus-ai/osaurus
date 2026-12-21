@@ -37,6 +37,22 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     /// Expose the server to the local network (0.0.0.0) or keep it on localhost (127.0.0.1)
     public var exposeToNetwork: Bool
 
+    /// BSD name of the adapter whose address Osaurus shows and shares
+    /// (`en0`, `utun4`). Nil is Automatic: the first Wi-Fi or Ethernet adapter.
+    public var networkInterface: String?
+
+    /// While exposed, listen only on `networkInterface` (plus 127.0.0.1)
+    /// instead of every adapter. Ignored when `networkInterface` is nil.
+    public var bindToNetworkInterface: Bool
+
+    /// Start the server when Osaurus opens. Off keeps it stopped until the
+    /// user, `osaurus serve`, or (with `startServerWhenAsked`) a request
+    /// turns it on.
+    public var startServerOnLaunch: Bool
+
+    /// Let Shortcuts and the `osaurus` command turn on a stopped server.
+    public var startServerWhenAsked: Bool
+
     /// Start Osaurus automatically at login
     public var startAtLogin: Bool
 
@@ -107,6 +123,10 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case port
         case exposeToNetwork
+        case networkInterface
+        case bindToNetworkInterface
+        case startServerOnLaunch
+        case startServerWhenAsked
         case startAtLogin
         case hideDockIcon
         case appearanceMode
@@ -133,6 +153,18 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         self.port = try container.decodeIfPresent(Int.self, forKey: .port) ?? defaults.port
         self.exposeToNetwork =
             try container.decodeIfPresent(Bool.self, forKey: .exposeToNetwork) ?? defaults.exposeToNetwork
+        self.networkInterface = Self.normalizedNetworkInterface(
+            try? container.decodeIfPresent(String.self, forKey: .networkInterface)
+        )
+        self.bindToNetworkInterface =
+            (try? container.decodeIfPresent(Bool.self, forKey: .bindToNetworkInterface))
+            ?? defaults.bindToNetworkInterface
+        self.startServerOnLaunch =
+            (try? container.decodeIfPresent(Bool.self, forKey: .startServerOnLaunch))
+            ?? defaults.startServerOnLaunch
+        self.startServerWhenAsked =
+            (try? container.decodeIfPresent(Bool.self, forKey: .startServerWhenAsked))
+            ?? defaults.startServerWhenAsked
         self.startAtLogin =
             try container.decodeIfPresent(Bool.self, forKey: .startAtLogin) ?? defaults.startAtLogin
         self.hideDockIcon =
@@ -200,6 +232,10 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(port, forKey: .port)
         try container.encode(exposeToNetwork, forKey: .exposeToNetwork)
+        try container.encodeIfPresent(networkInterface, forKey: .networkInterface)
+        try container.encode(bindToNetworkInterface, forKey: .bindToNetworkInterface)
+        try container.encode(startServerOnLaunch, forKey: .startServerOnLaunch)
+        try container.encode(startServerWhenAsked, forKey: .startServerWhenAsked)
         try container.encode(startAtLogin, forKey: .startAtLogin)
         try container.encode(hideDockIcon, forKey: .hideDockIcon)
         try container.encode(appearanceMode, forKey: .appearanceMode)
@@ -227,6 +263,10 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     public init(
         port: Int,
         exposeToNetwork: Bool,
+        networkInterface: String? = nil,
+        bindToNetworkInterface: Bool = false,
+        startServerOnLaunch: Bool = true,
+        startServerWhenAsked: Bool = true,
         startAtLogin: Bool,
         hideDockIcon: Bool = false,
         appearanceMode: AppearanceMode = .system,
@@ -248,6 +288,10 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     ) {
         self.port = port
         self.exposeToNetwork = exposeToNetwork
+        self.networkInterface = Self.normalizedNetworkInterface(networkInterface)
+        self.bindToNetworkInterface = bindToNetworkInterface
+        self.startServerOnLaunch = startServerOnLaunch
+        self.startServerWhenAsked = startServerWhenAsked
         self.startAtLogin = startAtLogin
         self.hideDockIcon = hideDockIcon
         self.appearanceMode = appearanceMode
@@ -336,6 +380,18 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     public static func clampedFontSizeMultiplier(_ value: Double) -> Double {
         guard value.isFinite else { return 1.0 }
         return min(max(value, fontSizeMultiplierRange.lowerBound), fontSizeMultiplierRange.upperBound)
+    }
+
+    static func normalizedNetworkInterface(_ name: String?) -> String? {
+        guard let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    /// Whether the server should listen only on the chosen adapter.
+    public var restrictsToNetworkInterface: Bool {
+        exposeToNetwork && bindToNetworkInterface && networkInterface != nil
     }
 
     /// Validates if the port is in valid range

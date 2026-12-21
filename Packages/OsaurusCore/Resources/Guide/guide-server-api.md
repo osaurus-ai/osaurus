@@ -14,6 +14,7 @@ Osaurus runs a local HTTP server so other apps, scripts, and SDKs can use your m
 - List models: `GET /v1/models` — the models exposed in Server → Exposed Models: downloaded local models, connected remote provider models, and `foundation` (Apple's on-device model) when available.
 - Chat: `POST /v1/chat/completions` (SSE streaming with `stream: true`). Also `POST /v1/responses` (Open Responses), Anthropic's `POST /v1/messages`, and Ollama's `/api/chat`.
 - OpenAI SDK: set `base_url="http://127.0.0.1:1337/v1"` and any placeholder key (e.g. `"osaurus"`) on loopback; use a real access key from the Server tab if network exposure is on, or to reach anything beyond inference.
+- **Expose to Network** (Server → Server Settings → Connection) lets other devices reach the API on every network adapter. To serve through one adapter only, choose it under **Network Adapter** and turn on **Only Listen on This Adapter**; `127.0.0.1` keeps working on this Mac.
 
 ## Local access
 
@@ -64,6 +65,10 @@ OpenAI's Codex CLI can run against your local models. Settings → Server → Ov
 - `POST /agents/{id}/run` runs a full server-side agent loop (what in-app chat uses): the agent executes its own tools, with memory and context. Tool iterations follow Settings → Chat → Advanced → Max Tool Attempts (30 by default, up to 120).
 - Tools set to Ask are declined on an HTTP run, since nobody can click the card, except for your iPhone and the approved `osaurus agent run` in a terminal, which answer it.
 - Dangerous tools (`file_write`, `file_edit`, `shell_run`, `git_commit`, …) are denied to external HTTP callers by default. An authenticated remote run (Secure Channel, agent-scoped key) of an agent with a working folder gets `file_read`, `file_write` and `file_edit` confined to that folder.
+
+## Turning the server off
+
+`osaurus stop` turns the server off until Osaurus next opens; Server → Overview → **When Osaurus Opens** → **Keep It Off** keeps it off at launch too. **Start When Asked** (on by default) lets Shortcuts and the `osaurus` command turn it back on; off, they fail with "The Osaurus server is off". `osaurus serve` always starts it. Chat in Osaurus and Sync with your iPhone work with the server off; everything on this page needs it on.
 
 ## Sessions and caching
 

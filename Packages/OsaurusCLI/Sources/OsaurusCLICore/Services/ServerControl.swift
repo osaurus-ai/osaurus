@@ -63,21 +63,40 @@ public struct ServerControl {
         return false
     }
 
+    static let startWhenAskedNotification = "com.dinoki.osaurus.control.startWhenAsked"
+
+    static let serverOffMessage =
+        "The Osaurus server is off. Turn it on from Server in Osaurus, run `osaurus serve`, "
+        + "or turn on Start When Asked.\n"
+
     /// Ensures the server is answering and returns the port. Launches the
-    /// app only when it is not running; a running app gets time to answer.
+    /// app only when it is not running; a running app gets time to answer
+    /// and, with Start When Asked on, is asked to turn its server on.
     /// Exits the process with failure when the server does not come up.
     @MainActor
     public static func ensureServerReadyOrExit() async -> Int {
         let port = Configuration.resolveConfiguredPort() ?? 1337
+        let policy = Configuration.resolveServerStartPolicy()
         let state = await AppControl.launchAppIfNeeded(port: port)
         switch state {
         case .healthy:
             return port
         case .appNotRunning:
+            guard policy.onLaunch || policy.whenAsked else {
+                fputs(serverOffMessage, stderr)
+                break
+            }
             if await waitForHealth(port: port, seconds: 20) { return port }
             fputs("Osaurus did not start its server on port \(port). Run `osaurus doctor` for details.\n", stderr)
         case .appRunningNotAnswering:
+            if policy.whenAsked {
+                AppControl.postDistributedNotification(name: startWhenAskedNotification, userInfo: [:])
+            }
             if await waitForHealth(port: port, seconds: 8) { return port }
+            if !policy.whenAsked {
+                fputs(serverOffMessage, stderr)
+                break
+            }
             fputs(
                 "Osaurus is running but its server is not answering on port \(port). "
                     + "Start it with `osaurus serve`, or run `osaurus doctor` if it is stuck.\n",

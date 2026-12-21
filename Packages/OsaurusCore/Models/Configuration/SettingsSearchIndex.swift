@@ -749,6 +749,27 @@ public enum SettingsSearchIndex {
                 "Whether the osaurus command was allowed to call this server without an access key, with Revoke. Not installing the command (Command Line Tool) and not the access key list."
         ),
         .init(
+            id: "server.startOnLaunch",
+            tab: .server,
+            section: "Overview",
+            title: "When Osaurus Opens",
+            keywords: [
+                "start server", "keep it off", "keep server off", "server off", "turn off server", "disable server",
+                "start at launch", "auto start server", "stop server",
+            ],
+            disambiguation:
+                "Start the Server or Keep It Off when Osaurus opens. osaurus stop turns it off until Osaurus next opens. Not Start at Login, which opens the app."
+        ),
+        .init(
+            id: "server.startWhenAsked",
+            tab: .server,
+            section: "Overview",
+            title: "Start When Asked",
+            keywords: ["wake server", "shortcuts start server", "osaurus command start", "server on demand", "siri"],
+            disambiguation:
+                "Lets Shortcuts and the osaurus command turn a stopped server on. Off, they report that the server is off. osaurus serve and the Start Server button always work."
+        ),
+        .init(
             id: "settings.general.reset",
             tab: .settings,
             section: "Danger Zone",
@@ -1830,6 +1851,47 @@ public enum SettingsSearchIndex {
             title: "Port & Network",
             keywords: ["port", "expose", "network", "host", "bind"],
             subTab: "connection"
+        ),
+        .init(
+            id: "server.connection.port",
+            tab: .server,
+            section: "Connection",
+            title: "Listening Port",
+            keywords: ["port", "server port", "1337", "11434", "change port"],
+            subTab: "connection"
+        ),
+        .init(
+            id: "server.connection.expose",
+            tab: .server,
+            section: "Connection",
+            title: "Expose to Network",
+            keywords: ["lan", "0.0.0.0", "local network", "other devices", "phone", "remote access"],
+            subTab: "connection",
+            disambiguation:
+                "Serves other devices on your network. Not Sharing → Access → Remote Access, which reaches agents from outside your network."
+        ),
+        .init(
+            id: "server.connection.networkAdapter",
+            tab: .server,
+            section: "Connection",
+            title: "Network Adapter",
+            keywords: [
+                "network interface", "adapter", "ip address", "wifi", "wi-fi", "ethernet", "tailscale", "vpn", "en0",
+                "lan address",
+            ],
+            subTab: "connection",
+            disambiguation:
+                "Picks which adapter's address Osaurus shows and shares. Shown only while Expose to Network is on."
+        ),
+        .init(
+            id: "server.connection.listenOnlyOnAdapter",
+            tab: .server,
+            section: "Connection",
+            title: "Only Listen on This Adapter",
+            keywords: ["bind interface", "bind address", "restrict network", "single adapter", "listen address"],
+            subTab: "connection",
+            disambiguation:
+                "Stops other adapters reaching the server; this Mac still connects through 127.0.0.1. Needs a Network Adapter other than Automatic."
         ),
         .init(
             id: "server.cors",

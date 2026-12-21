@@ -80,6 +80,36 @@ public struct Configuration {
         }
     }
 
+    /// When Osaurus Opens and Start When Asked from the app's server
+    /// settings. Both default to on, matching the app.
+    public struct ServerStartPolicy: Equatable, Sendable {
+        public var onLaunch: Bool
+        public var whenAsked: Bool
+    }
+
+    public static func resolveServerStartPolicy() -> ServerStartPolicy {
+        let candidates: [URL] = [
+            root().appendingPathComponent("config/server.json"),
+            root().appendingPathComponent("ServerConfiguration.json"),
+        ]
+        guard let configURL = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+            let data = try? Data(contentsOf: configURL)
+        else { return ServerStartPolicy(onLaunch: true, whenAsked: true) }
+        return serverStartPolicy(from: data)
+    }
+
+    static func serverStartPolicy(from data: Data) -> ServerStartPolicy {
+        struct PartialConfig: Decodable {
+            let startServerOnLaunch: Bool?
+            let startServerWhenAsked: Bool?
+        }
+        let cfg = try? JSONDecoder().decode(PartialConfig.self, from: data)
+        return ServerStartPolicy(
+            onLaunch: cfg?.startServerOnLaunch ?? true,
+            whenAsked: cfg?.startServerWhenAsked ?? true
+        )
+    }
+
     struct ModelsDirectoryResolution: Equatable, Sendable {
         let url: URL
         let source: String

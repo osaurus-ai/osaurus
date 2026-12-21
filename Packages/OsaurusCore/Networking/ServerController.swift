@@ -22,6 +22,9 @@ final class ServerController: ObservableObject {
     @Published var lastErrorMessage: String?
     @Published var serverHealth: ServerHealth = .stopped
     @Published var localNetworkAddress: String = "127.0.0.1"
+    /// Set while Only Listen on This Adapter is on but the chosen adapter is
+    /// down, so the server is reachable from this Mac only.
+    @Published var networkAdapterWarning: String?
     @Published var configuration: ServerConfiguration = .default
     /// Canonical vmlx runtime settings (network/cache/concurrency/etc.).
     /// The Server → Settings tab edits this; `configuration` is
@@ -132,6 +135,10 @@ final class ServerController: ObservableObject {
 
     private var serverActor: OsaurusServer?
     private var runtimeSettingsCancellable: AnyCancellable?
+    /// Addresses the running server listens on; empty while stopped.
+    private var listeningHosts: [String] = []
+    private var networkChangeWatcher: NetworkChangeWatcher?
+    private var networkChangeTask: Task<Void, Never>?
 
     // Singleton holder to allow async access to the current controller instance when injected as EnvironmentObject
     @MainActor
@@ -167,16 +174,51 @@ final class ServerController: ObservableObject {
     /// launching), in which case callers fall back to retry-with-backoff.
     static func ensureRunning() async {
         guard let controller = ServerControllerHolder.shared.controller else { return }
-        if !controller.isRunning {
-            await controller.startServer()
-        }
+        await controller.startWhenAsked()
     }
 
     /// Why the server isn't taking requests, or nil while it is (or before
     /// a controller is wired, when there is nothing to tell yet).
     static func notRunningReason() -> String? {
         guard let controller = ServerControllerHolder.shared.controller, !controller.isRunning else { return nil }
-        return controller.lastErrorMessage ?? L("The server isn't running.")
+        if let error = controller.lastErrorMessage { return error }
+        return controller.configuration.startServerWhenAsked
+            ? L("The server isn't running.")
+            : Self.serverOffMessage
+    }
+
+    /// True when the server is stopped and Start When Asked is off, so a
+    /// request should say so instead of waiting for it.
+    static func isOffByChoice() -> Bool {
+        guard let controller = ServerControllerHolder.shared.controller else { return false }
+        return !controller.isRunning && !controller.configuration.startServerWhenAsked
+    }
+
+    static var serverOffMessage: String {
+        L("The Osaurus server is off. Turn it on from Server in Osaurus, or allow Start When Asked.")
+    }
+
+    /// Whether the server starts as Osaurus opens. A launch by the
+    /// `osaurus` command is a request, so Start When Asked covers it too.
+    nonisolated static func startsOnLaunch(_ configuration: ServerConfiguration, launchedByCLI: Bool) -> Bool {
+        configuration.startServerOnLaunch || (launchedByCLI && configuration.startServerWhenAsked)
+    }
+
+    /// Starts a stopped server for a Shortcut or the `osaurus` command,
+    /// unless the user turned off Start When Asked.
+    func startWhenAsked() async {
+        guard !isRunning, configuration.startServerWhenAsked else { return }
+        await startServer()
+    }
+
+    /// Saves When Osaurus Opens and Start When Asked. Neither changes
+    /// whether the server is running now.
+    func setStartPolicy(onLaunch: Bool, whenAsked: Bool) {
+        guard configuration.startServerOnLaunch != onLaunch || configuration.startServerWhenAsked != whenAsked
+        else { return }
+        configuration.startServerOnLaunch = onLaunch
+        configuration.startServerWhenAsked = whenAsked
+        saveConfiguration()
     }
 
     /// Starts the server with current configuration
@@ -191,13 +233,14 @@ final class ServerController: ObservableObject {
         serverHealth = .starting
 
         do {
-            let bindHost = configuration.exposeToNetwork ? "0.0.0.0" : "127.0.0.1"
-            self.localNetworkAddress =
-                configuration.exposeToNetwork ? self.getLocalIPAddress() : "127.0.0.1"
+            var plan = Self.listeningPlan(for: configuration, adapters: NetworkInterfaces.list())
+            let bindHost = plan.hosts.joined(separator: ",")
+            self.localNetworkAddress = plan.displayAddress
+            self.networkAdapterWarning = plan.unavailableAdapter.map(Self.unavailableAdapterMessage)
 
             print("[Osaurus] Starting NIO server on \(bindHost):\(configuration.port)")
             MobileConnectLog.write(
-                "server: starting on \(bindHost):\(configuration.port) exposeToNetwork=\(configuration.exposeToNetwork) lan=\(localNetworkAddress)"
+                "server: starting on \(bindHost):\(configuration.port) exposeToNetwork=\(configuration.exposeToNetwork) adapter=\(configuration.networkInterface ?? "automatic") listenOnlyOnAdapter=\(configuration.bindToNetworkInterface) lan=\(localNetworkAddress)"
             )
 
             // Ensure any previous instance is shut down
@@ -211,7 +254,7 @@ final class ServerController: ObservableObject {
             while true {
                 do {
                     try await server.start(
-                        .init(host: bindHost, port: configuration.port, trustLoopback: !configuration.exposeToNetwork),
+                        Self.serverConfig(for: plan, configuration: configuration),
                         serverConfiguration: self.configuration
                     )
                     break
@@ -222,16 +265,30 @@ final class ServerController: ObservableObject {
                     attempt += 1
                     try await Task.sleep(nanoseconds: 1_000_000_000)
                     server = OsaurusServer()
+                } catch {
+                    // The adapter lost its address between reading it and
+                    // binding it: serve this Mac rather than nobody.
+                    guard let fallback = Self.fallbackPlan(after: error, from: plan, configuration: configuration)
+                    else { throw error }
+                    MobileConnectLog.write(
+                        "server: \(plan.hosts.joined(separator: ",")) not available (\(error)), serving this Mac only"
+                    )
+                    plan = fallback
+                    localNetworkAddress = plan.displayAddress
+                    networkAdapterWarning = plan.unavailableAdapter.map(Self.unavailableAdapterMessage)
+                    server = OsaurusServer()
                 }
             }
             self.serverActor = server
+            self.listeningHosts = plan.hosts
 
             // Update state
             isRunning = true
+            updateNetworkPathMonitor()
             serverHealth = .running
             lastErrorMessage = nil
             FeatureTelemetry.serverStarted()
-            MobileConnectLog.write("server: listening on \(bindHost):\(configuration.port)")
+            MobileConnectLog.write("server: listening on \(plan.hosts.joined(separator: ",")):\(configuration.port)")
             print("[Osaurus] NIO server started successfully on port \(configuration.port)")
             // One-line record of the effective inference policy so any
             // benchmark or bug report can state exactly which knobs were in
@@ -288,6 +345,9 @@ final class ServerController: ObservableObject {
         }
 
         localNetworkAddress = "127.0.0.1"
+        listeningHosts = []
+        networkAdapterWarning = nil
+        if !isRestarting { updateNetworkPathMonitor() }
 
         if !isRestarting { serverHealth = .stopped }
         print("[Osaurus] Server stopped successfully")
@@ -314,6 +374,9 @@ final class ServerController: ObservableObject {
         }
 
         localNetworkAddress = "127.0.0.1"
+        listeningHosts = []
+        networkAdapterWarning = nil
+        updateNetworkPathMonitor()
 
         print("[Osaurus] Server shutdown completed")
     }
@@ -632,6 +695,8 @@ final class ServerController: ObservableObject {
         print("[Osaurus] Failed to start server: \(error)")
         MobileConnectLog.write("server: FAILED to start on port \(configuration.port): \(error)")
         isRunning = false
+        listeningHosts = []
+        updateNetworkPathMonitor()
         let desc = error.localizedDescription.lowercased()
         if Self.isAddressInUse(error) {
             lastErrorMessage =
@@ -647,9 +712,16 @@ final class ServerController: ObservableObject {
     /// Binds tried, a second apart, while the port is in use.
     private static let bindAttempts = 6
 
-    private static func isAddressInUse(_ error: Error) -> Bool {
+    nonisolated static func isAddressInUse(_ error: Error) -> Bool {
         let desc = "\(error) \(error.localizedDescription)".lowercased()
         return desc.contains("address already in use") || desc.contains("eaddrinuse") || desc.contains("errno: 48")
+    }
+
+    /// `EADDRNOTAVAIL`: no adapter holds the address any more.
+    nonisolated static func isAddressNotAvailable(_ error: Error) -> Bool {
+        let desc = "\(error) \(error.localizedDescription)".lowercased()
+        return desc.contains("can't assign requested address") || desc.contains("eaddrnotavail")
+            || desc.contains("errno: 49")
     }
 
     private func stopServerIfNeeded() async throws {
@@ -658,7 +730,157 @@ final class ServerController: ObservableObject {
         }
     }
 
-    private func getLocalIPAddress() -> String {
-        LocalNetworkAddress.primaryIPv4()
+    // MARK: - Network adapter
+
+    /// Where the server listens and which address it shows.
+    struct ListeningPlan: Equatable, Sendable {
+        let hosts: [String]
+        let displayAddress: String
+        /// The chosen adapter, when Only Listen on This Adapter is on but the
+        /// adapter has no IPv4 address. The server then serves this Mac only.
+        let unavailableAdapter: String?
+    }
+
+    nonisolated static func listeningPlan(
+        for configuration: ServerConfiguration,
+        adapters: [NetworkAdapter]
+    ) -> ListeningPlan {
+        guard configuration.exposeToNetwork else {
+            return ListeningPlan(hosts: ["127.0.0.1"], displayAddress: "127.0.0.1", unavailableAdapter: nil)
+        }
+        guard configuration.restrictsToNetworkInterface, let name = configuration.networkInterface else {
+            return ListeningPlan(
+                hosts: ["0.0.0.0"],
+                displayAddress: NetworkInterfaces.primaryIPv4(
+                    preferred: configuration.networkInterface,
+                    among: adapters
+                ),
+                unavailableAdapter: nil
+            )
+        }
+        guard let ipv4 = adapters.first(where: { $0.name == name })?.ipv4 else {
+            return ListeningPlan(hosts: ["127.0.0.1"], displayAddress: "127.0.0.1", unavailableAdapter: name)
+        }
+        return ListeningPlan(hosts: ["127.0.0.1", ipv4], displayAddress: ipv4, unavailableAdapter: nil)
+    }
+
+    /// What the NIO server is started with. Loopback callers are trusted
+    /// only while nothing but this Mac can connect.
+    nonisolated static func serverConfig(
+        for plan: ListeningPlan,
+        configuration: ServerConfiguration
+    ) -> OsaurusServer.Config {
+        var boundInterfaces: [String: String] = [:]
+        if configuration.restrictsToNetworkInterface, let name = configuration.networkInterface {
+            for host in plan.hosts where host != "127.0.0.1" {
+                boundInterfaces[host] = name
+            }
+        }
+        return OsaurusServer.Config(
+            host: plan.hosts[0],
+            additionalHosts: Array(plan.hosts.dropFirst()),
+            boundInterfaces: boundInterfaces,
+            port: configuration.port,
+            trustLoopback: !configuration.exposeToNetwork
+        )
+    }
+
+    /// The plan to retry with when binding the chosen adapter's address
+    /// failed because the adapter no longer holds it. Never widens access.
+    nonisolated static func fallbackPlan(
+        after error: Error,
+        from plan: ListeningPlan,
+        configuration: ServerConfiguration
+    ) -> ListeningPlan? {
+        guard configuration.restrictsToNetworkInterface, plan.hosts.count > 1, isAddressNotAvailable(error)
+        else { return nil }
+        return listeningPlan(for: configuration, adapters: [])
+    }
+
+    nonisolated static func unavailableAdapterMessage(_ name: String) -> String {
+        String(
+            format: L("Network adapter %@ isn't connected, so Osaurus is serving this Mac only. It listens on the adapter again when it reconnects."),
+            name
+        )
+    }
+
+    /// Whether a change of adapter fields alone changes where a running
+    /// server listens. A display-only change just refreshes the address.
+    nonisolated static func networkAdapterChangeRequiresRestart(
+        previous: ServerConfiguration,
+        next: ServerConfiguration
+    ) -> Bool {
+        guard previous.restrictsToNetworkInterface || next.restrictsToNetworkInterface else { return false }
+        return previous.restrictsToNetworkInterface != next.restrictsToNetworkInterface
+            || previous.networkInterface != next.networkInterface
+    }
+
+    /// Applies a saved change of Network Adapter or Only Listen on This
+    /// Adapter. `serverAlreadyRestarted` skips a second restart when the same
+    /// save also changed the port or exposure.
+    func applyNetworkAdapterChange(from previous: ServerConfiguration, serverAlreadyRestarted: Bool) async {
+        guard isRunning, !serverAlreadyRestarted else { return }
+        guard previous.networkInterface != configuration.networkInterface
+            || previous.bindToNetworkInterface != configuration.bindToNetworkInterface
+        else { return }
+        if Self.networkAdapterChangeRequiresRestart(previous: previous, next: configuration) {
+            await restartServer()
+        } else {
+            refreshNetworkAddress()
+        }
+    }
+
+    /// Watches for adapters coming, going or changing address while the
+    /// server is exposed, so the shown address stays current and a
+    /// single-adapter listener follows its adapter.
+    private func updateNetworkPathMonitor() {
+        let wanted = isRunning && configuration.exposeToNetwork
+        if wanted, networkChangeWatcher == nil {
+            networkChangeWatcher = NetworkChangeWatcher { [weak self] in
+                Task { @MainActor [weak self] in self?.scheduleNetworkChange() }
+            }
+        } else if !wanted, networkChangeWatcher != nil {
+            networkChangeWatcher = nil
+            networkChangeTask?.cancel()
+            networkChangeTask = nil
+        }
+    }
+
+    /// Debounced: Wi-Fi roaming and DHCP renewals report several path
+    /// changes in a burst, and each would otherwise restart the server.
+    private func scheduleNetworkChange() {
+        networkChangeTask?.cancel()
+        networkChangeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.handleNetworkChange()
+        }
+    }
+
+    private func handleNetworkChange() async {
+        // A restart reads the adapters before it binds; a change landing
+        // after that read would otherwise be lost until the next one.
+        if isRestarting {
+            scheduleNetworkChange()
+            return
+        }
+        guard isRunning, configuration.exposeToNetwork else { return }
+        let plan = Self.listeningPlan(for: configuration, adapters: NetworkInterfaces.list())
+        if plan.hosts != listeningHosts {
+            MobileConnectLog.write(
+                "server: network changed, listening on \(plan.hosts.joined(separator: ",")) instead of \(listeningHosts.joined(separator: ","))"
+            )
+            await restartServer()
+        } else {
+            localNetworkAddress = plan.displayAddress
+            networkAdapterWarning = plan.unavailableAdapter.map(Self.unavailableAdapterMessage)
+        }
+    }
+
+    private func refreshNetworkAddress() {
+        guard isRunning else { return }
+        let plan = Self.listeningPlan(for: configuration, adapters: NetworkInterfaces.list())
+        localNetworkAddress = plan.displayAddress
+        networkAdapterWarning = plan.unavailableAdapter.map(Self.unavailableAdapterMessage)
     }
 }

@@ -1,8 +1,44 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "The Osaurus server is off. Turn it on from Server in Osaurus, or allow Start When Asked." : {
+      "comment" : "Settings and server UI text (ServerController.swift)."
+    },
+    "Start and Stop" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "When Osaurus Opens" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Keep It Off leaves the server stopped until you start it here or run osaurus serve." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Start the Server" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Keep It Off" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Start When Asked" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Lets Shortcuts and the osaurus command turn the server on when it's off. Off, they report that the server is off instead." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
     "Hide Wrapped" : {
       "comment" : "Tooltip and accessibility label for the X beside the Your Wrapped chip on the new-chat greeting; hides the chip and the seasonal snow for this year."
+    },
+    "Only Listen on This Adapter" : {
+      "comment" : "Settings and server UI text (ConnectionSection.swift)."
+    },
+    "%@ (Not connected)" : {
+      "comment" : "Settings and server UI text (ConnectionSection.swift)."
+    },
+    "Network adapter %@ isn't connected, so Osaurus is serving this Mac only. It listens on the adapter again when it reconnects." : {
+      "comment" : "Settings and server UI text (ServerController.swift)."
+    },
+    "VPN" : {
+      "comment" : "Settings and server UI text (NetworkInterfaces.swift)."
     },
     "The agent made no progress for %lld minutes, so the run was stopped." : {
       "localizations" : {

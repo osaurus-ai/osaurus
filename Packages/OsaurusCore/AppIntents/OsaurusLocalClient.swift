@@ -16,6 +16,7 @@ import Foundation
 /// Errors surfaced to the App Intents layer in a user-readable form.
 public enum OsaurusLocalClientError: LocalizedError {
     case serverUnreachable
+    case serverOff
     case badResponse(status: Int, body: String)
     case emptyReply
 
@@ -23,6 +24,8 @@ public enum OsaurusLocalClientError: LocalizedError {
         switch self {
         case .serverUnreachable:
             return "Osaurus isn't reachable. Open Osaurus and make sure its local server is running."
+        case .serverOff:
+            return "The Osaurus server is off. Turn it on from Server in Osaurus, or allow Start When Asked."
         case .badResponse(let status, let body):
             let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
@@ -200,6 +203,7 @@ public final class OsaurusLocalClient: Sendable {
         // Fast headless server-up path: bring the embedded server up on the
         // live controller instance (no-op if it is already starting).
         await ServerController.ensureRunning()
+        if await ServerController.isOffByChoice() { throw OsaurusLocalClientError.serverOff }
 
         // Retry with short backoff (~2s total). The port may change once the
         // server actually binds, so re-resolve the base URL on each attempt.

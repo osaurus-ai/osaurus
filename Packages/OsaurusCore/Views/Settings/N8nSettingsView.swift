@@ -1378,8 +1378,9 @@ struct N8nSettingsView: View {
         serverExposedToNetwork = configuration.exposeToNetwork
         globalWritesEnabled = ChannelWriteKillSwitch.shared.snapshot().writeEnabled
         if configuration.exposeToNetwork {
+            let preferred = configuration.networkInterface
             Task.detached {
-                let address = LocalNetworkAddress.primaryIPv4()
+                let address = NetworkInterfaces.primaryIPv4(preferred: preferred)
                 await MainActor.run { lanAddress = address }
             }
         }
