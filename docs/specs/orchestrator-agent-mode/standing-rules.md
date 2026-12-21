@@ -67,6 +67,10 @@ Answers to the follow-up questions:
 - resume: "I'll keep Osaurus closed; you delete the stale ~/Library/Caches/osaurus-evals folder, then rerun AgentLoopFrontier on the branch, the main reference, and the comparison"
 - stage1: "Commit it now to a local agent-mode/stage-1 branch on top of stage-0, without pushing or opening a PR"
 
+## After the tenth stop (answered Dec 20, about 15:30 UTC-8)
+
+- reference: "main e22745cc9 plus only the two harness commits (eb34e4473, 60084fd54) in a separate worktree; run its three suites, compare, then start the Stage 1 cloud arms"
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
