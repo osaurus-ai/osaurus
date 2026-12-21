@@ -844,5 +844,828 @@ struct TrexAuxiliaryBackendsTests {
         )
     }
 
+    // MARK: - 6. F4 Fixes: Embeddings (nomic_bert, gemma3*, GGUF on TREX)
+
+    @Test func embeddingDetectionAdmitsNomicBertGemma3AndGGUFWhenTrexIsActive() async throws {
+        try await TrexBackendRegistryTestLock.shared.withLock {
+            let prevSettings = LocalRuntimeBackendStore.shared.settings()
+            let prevEmbedding = LocalRuntimeBackends.trexEmbedding
+            let prevInspector = LocalRuntimeBackends.trexBundleInspector
+            defer {
+                LocalRuntimeBackendStore.shared.save(prevSettings)
+                LocalRuntimeBackends.registerTrexEmbedding(prevEmbedding)
+                LocalRuntimeBackends.registerTrexBundleInspector(prevInspector)
+            }
+
+            TrexRegistration.register()
+            TrexAuxiliaryRegistration.registerIfAvailable()
+
+            let nomicDir = try makeTempDir("embed-nomic")
+            let gemmaTextDir = try makeTempDir("embed-gemma3-text")
+            let gemmaDir = try makeTempDir("embed-gemma3")
+            let gemmaNDir = try makeTempDir("embed-gemma3n")
+            let ggufDir = try makeTempDir("embed-gguf")
+            defer {
+                for d in [nomicDir, gemmaTextDir, gemmaDir, gemmaNDir, ggufDir] {
+                    try? FileManager.default.removeItem(at: d)
+                }
+            }
+
+            for (dir, modelType) in [
+                (nomicDir, "nomic_bert"),
+                (gemmaTextDir, "gemma3_text"),
+                (gemmaDir, "gemma3"),
+                (gemmaNDir, "gemma3n"),
+            ] {
+                try writeJSON(dir.appendingPathComponent("config.json"), [
+                    "model_type": modelType,
+                    "hidden_size": 768,
+                    "max_position_embeddings": 2048,
+                ])
+                try Data(repeating: 1, count: 64).write(to: dir.appendingPathComponent("model.safetensors"))
+                try Data("{}".utf8).write(to: dir.appendingPathComponent("tokenizer.json"))
+            }
+
+            // Minimal valid GGUF v3 header with architecture + embedding_length (no config.json, no safetensors).
+            try writeMinimalGGUF(
+                to: ggufDir.appendingPathComponent("nomic-embed.gguf"),
+                architecture: "nomic_bert",
+                embeddingLength: 768,
+                contextLength: 2048
+            )
+
+            // On vMLX, nomic_bert & gemma3* remain refused.
+            var vmlxSettings = prevSettings
+            vmlxSettings.defaultChoice = .vmlx
+            vmlxSettings.modelOverrides = [:]
+            LocalRuntimeBackendStore.shared.save(vmlxSettings)
+            #expect(!EmbeddingDetection.runtimeSupport(at: nomicDir, modelId: "nomic-ai/nomic-embed-text-v1.5").isSupported)
+            #expect(!EmbeddingDetection.runtimeSupport(at: gemmaTextDir, modelId: "google/embeddinggemma-300m").isSupported)
+            #expect(!EmbeddingDetection.runtimeSupport(at: ggufDir, modelId: "custom/nomic-gguf").isSupported)
+
+            // Per-model TREX override admits nomic_bert and gemma3* when modelId is supplied.
+            var perModelSettings = vmlxSettings
+            perModelSettings.modelOverrides["nomic-ai/nomic-embed-text-v1.5"] = .trex
+            perModelSettings.modelOverrides["google/embeddinggemma-300m"] = .trex
+            LocalRuntimeBackendStore.shared.save(perModelSettings)
+
+            #expect(
+                EmbeddingDetection.runtimeSupport(at: nomicDir, modelId: "nomic-ai/nomic-embed-text-v1.5")
+                    == .transformer(modelType: "nomic_bert")
+            )
+            #expect(
+                EmbeddingDetection.runtimeSupport(at: gemmaTextDir, modelId: "google/embeddinggemma-300m")
+                    == .transformer(modelType: "gemma3_text")
+            )
+            let nomicProfile = try EmbeddingProfileResolver.profile(
+                modelId: "nomic-ai/nomic-embed-text-v1.5",
+                directory: nomicDir,
+                catalogEntry: nil
+            ).get()
+            #expect(nomicProfile.modelType == "nomic_bert")
+            #expect(nomicProfile.dimension == 768)
+
+            // Global TREX admits gemma3, gemma3n, and GGUF embedders without config.json.
+            var trexSettings = prevSettings
+            trexSettings.defaultChoice = .trex
+            trexSettings.modelOverrides = [:]
+            LocalRuntimeBackendStore.shared.save(trexSettings)
+
+            #expect(EmbeddingDetection.runtimeSupport(at: gemmaDir) == .transformer(modelType: "gemma3"))
+            #expect(EmbeddingDetection.runtimeSupport(at: gemmaNDir) == .transformer(modelType: "gemma3n"))
+
+            LocalRuntimeBackends.registerTrexBundleInspector(
+                StubGGUFEmbeddingInspector(directory: ggufDir, modelType: "nomic_bert", contextLength: 2048)
+            )
+            #expect(
+                EmbeddingDetection.runtimeSupport(at: ggufDir, modelId: "custom/nomic-gguf")
+                    == .transformer(modelType: "nomic_bert")
+            )
+            let ggufProfile = try EmbeddingProfileResolver.resolve(
+                settings: EmbeddingSettings(
+                    selectedModelId: "custom/nomic-gguf",
+                    selectedModelPath: ggufDir.path
+                ),
+                locate: { _ in nil }
+            ).get()
+            #expect(ggufProfile.backend == .transformer)
+            #expect(ggufProfile.modelType == "nomic_bert")
+            #expect(ggufProfile.dimension == 768)
+            #expect(ggufProfile.maxSequenceLength == 2048)
+            #expect(ggufProfile.weightBytes > 0)
+        }
+    }
+
+    // MARK: - 7. F4 Fixes: PrivacyFilter Fail-Closed & Active-Engine isLoaded
+
+    @Test func privacyFilterEngineFailsClosedOnTrexRampartAIguardAndTracksActiveEngineIsLoaded() async throws {
+        try await OsaurusTestGlobals.withPathsLock {
+            try await TrexBackendRegistryTestLock.shared.withLock {
+            let prevSettings = LocalRuntimeBackendStore.shared.settings()
+            let prevPrivacy = LocalRuntimeBackends.trexPrivacyNER
+            let prevRoot = OsaurusPaths.overrideRoot
+            let tempRoot = try makeTempDir("privacy-root")
+            OsaurusPaths.overrideRoot = tempRoot
+            await MainActor.run { PrivacyFilterEngine.shared.unload() }
+            defer {
+                OsaurusPaths.overrideRoot = prevRoot
+                LocalRuntimeBackendStore.shared.save(prevSettings)
+                LocalRuntimeBackends.registerTrexPrivacyNER(prevPrivacy)
+                try? FileManager.default.removeItem(at: tempRoot)
+            }
+
+            // Create minimal on-disk required files for Rampart & AIguard bundles.
+            let rampartDir = RampartModelManager.directoryURL()
+            try FileManager.default.createDirectory(at: rampartDir, withIntermediateDirectories: true)
+            for file in RampartModelManager.requiredFiles {
+                try Data("{}".utf8).write(to: rampartDir.appendingPathComponent(file))
+            }
+            let aiguardDir = AIguardModelManager.directoryURL()
+            try FileManager.default.createDirectory(at: aiguardDir, withIntermediateDirectories: true)
+            for file in AIguardModelManager.requiredFiles {
+                try Data("{}".utf8).write(to: aiguardDir.appendingPathComponent(file))
+            }
+
+            let mockBackend = MockTrexPrivacyNERBackend(failOnKinds: [.rampart, .aiguard])
+            LocalRuntimeBackends.registerTrexPrivacyNER(mockBackend)
+            var trexSettings = prevSettings
+            trexSettings.defaultChoice = .trex
+            trexSettings.modelOverrides = [:]
+            LocalRuntimeBackendStore.shared.save(trexSettings)
+
+            // Warm via managers must hit TREX (no vMLX GPU double-load).
+            try await RampartModelManager.shared.loadIfNeeded()
+            try await AIguardModelManager.shared.loadIfNeeded()
+            let loadedKinds = await mockBackend.loadedKinds
+            #expect(loadedKinds.contains(.rampart))
+            #expect(loadedKinds.contains(.aiguard))
+
+            // FAIL CLOSED: TREX errors on .rampart and .aiguard MUST throw detectionFailed (never []).
+            let map = RedactionMap(conversationID: UUID())
+            do {
+                _ = try await PrivacyFilterEngine.shared.detect(
+                    in: "Contact Alice Smith immediately.",
+                    map: map,
+                    skipCodeBlocks: false,
+                    useModel: true,
+                    backend: .rampart
+                )
+                Issue.record("Expected Rampart TREX error to fail closed with detectionFailed")
+            } catch let error as PrivacyFilterEngineError {
+                guard case .detectionFailed(let detail) = error else {
+                    Issue.record("Expected detectionFailed, got \(error)")
+                    return
+                }
+                #expect(detail.contains("simulated rampart failure"))
+            }
+
+            do {
+                _ = try await PrivacyFilterEngine.shared.detect(
+                    in: "联系人张三",
+                    map: map,
+                    skipCodeBlocks: false,
+                    useModel: true,
+                    backend: .aiguard
+                )
+                Issue.record("Expected AIguard TREX error to fail closed with detectionFailed")
+            } catch let error as PrivacyFilterEngineError {
+                guard case .detectionFailed(let detail) = error else {
+                    Issue.record("Expected detectionFailed, got \(error)")
+                    return
+                }
+                #expect(detail.contains("simulated aiguard failure"))
+            }
+
+            // Engine-switch tracking: load .openai on TREX -> isLoaded true on .trex, false on .vmlx.
+            let openAIDir = try makeTempDir("openai-pf")
+            defer { try? FileManager.default.removeItem(at: openAIDir) }
+            try await PrivacyFilterEngine.shared.loadIfNeeded(bundle: openAIDir)
+            let loadedOnTrex = await MainActor.run { PrivacyFilterEngine.shared.isLoaded }
+            #expect(loadedOnTrex == true)
+
+            var vmlxSettings = trexSettings
+            vmlxSettings.defaultChoice = .vmlx
+            LocalRuntimeBackendStore.shared.save(vmlxSettings)
+            let loadedOnVmlx = await MainActor.run { PrivacyFilterEngine.shared.isLoaded }
+            #expect(loadedOnVmlx == false)
+
+            // Switching back to TREX sees the still-loaded TREX directory until unloaded.
+            LocalRuntimeBackendStore.shared.save(trexSettings)
+            let loadedBackOnTrex = await MainActor.run { PrivacyFilterEngine.shared.isLoaded }
+            #expect(loadedBackOnTrex == true)
+
+            await MainActor.run { PrivacyFilterEngine.shared.unload() }
+            let afterUnload = await MainActor.run { PrivacyFilterEngine.shared.isLoaded }
+            #expect(afterUnload == false)
+
+            // Empty-token self-test must fail closed on non-empty input.
+            #expect(throws: PrivacyFilterEngineError.self) {
+                try TrexPrivacyNERBackend.validateOpenAITokens([], text: "Alice Smith", expectedLabelCount: 6)
+            }
+            }
+        }
+    }
+
+    // MARK: - 8. F4 Fixes: Decision Single-Pass Batching & JANG Vision Config
+
+    @Test func decisionSinglePassMultiQuestionBatchingAndJangVisionDetection() async throws {
+        // JANG layout `decision/decision_config.json` vision detection.
+        let jangVisionDir = try makeTempDir("decision-jang-vision")
+        let jangBoxDir = try makeTempDir("decision-jang-box")
+        let rootVisionDir = try makeTempDir("decision-root-vision")
+        let jangTextOnlyDir = try makeTempDir("decision-jang-text")
+        defer {
+            for d in [jangVisionDir, jangBoxDir, rootVisionDir, jangTextOnlyDir] {
+                try? FileManager.default.removeItem(at: d)
+            }
+        }
+
+        try writeJSON(jangVisionDir.appendingPathComponent("decision/decision_config.json"), [
+            "has_vision": true,
+            "attention_mode": "prefix_bidir",
+        ])
+        try writeJSON(jangBoxDir.appendingPathComponent("decision/decision_config.json"), [
+            "systemone": ["question_types": ["choice", "box"]],
+        ])
+        try writeJSON(rootVisionDir.appendingPathComponent("decision_config.json"), [
+            "has_vision": true,
+        ])
+        try writeJSON(jangTextOnlyDir.appendingPathComponent("decision/decision_config.json"), [
+            "has_vision": false,
+            "systemone": ["question_types": ["choice", "score"]],
+        ])
+
+        #expect(TrexDecisionBackend.bundleDeclaresVision(at: jangVisionDir) == true)
+        #expect(TrexDecisionBackend.bundleDeclaresVision(at: jangBoxDir) == true)
+        #expect(TrexDecisionBackend.bundleDeclaresVision(at: rootVisionDir) == true)
+        #expect(TrexDecisionBackend.bundleDeclaresVision(at: jangTextOnlyDir) == false)
+
+        // Single-pass batching submits ALL valid questions (choice + score + box) in ONE call.
+        let recorder = DecisionBatchCallRecorder()
+        let questions: [TrexDecisionBackend.BatchQuestion] = [
+            .init(
+                key: "q_choice",
+                type: "choice",
+                isBox: false,
+                boxInstructions: nil,
+                rawQuestionJson: #"{"type":"choice","instructions":"Pick","criteria":["a","b"]}"#,
+                preValidationError: nil
+            ),
+            .init(
+                key: "q_score",
+                type: "score",
+                isBox: false,
+                boxInstructions: nil,
+                rawQuestionJson: #"{"type":"score","instructions":"Rate","criteria":["low","high"]}"#,
+                preValidationError: nil
+            ),
+            .init(
+                key: "q_box",
+                type: "box",
+                isBox: true,
+                boxInstructions: "Find the cat",
+                rawQuestionJson: #"{"type":"box","instructions":"Find the cat"}"#,
+                preValidationError: nil
+            ),
+            .init(
+                key: "q_pre_err",
+                type: "choice",
+                isBox: false,
+                boxInstructions: nil,
+                rawQuestionJson: #"{}"#,
+                preValidationError: "missing criteria"
+            ),
+        ]
+
+        let batchResponse = """
+        {
+          "answers": {
+            "q_choice": {"type": "choice", "choice": "a", "confidence": 0.91},
+            "q_score": {"type": "score", "score": 0.75},
+            "q_box": {"type": "box", "box": {"top": 0.1, "bottom": 0.5, "left": 0.2, "right": 0.7}, "confidence": 0.89}
+          },
+          "usage": {
+            "input_tokens": 180,
+            "state_tokens": 100,
+            "output_tokens": 0
+          }
+        }
+        """
+
+        let encoded = try await TrexDecisionBackend.runBatchExecution(
+            directory: jangVisionDir,
+            modelName: "d3-vision",
+            stateJson: #"{"topic":"pets"}"#,
+            questions: questions,
+            hasVision: true,
+            imageCount: 1,
+            videoCount: 0,
+            isPrefixBidirectional: true,
+            decideBatch: { _, combinedJson in
+                await recorder.recordBatch(combinedJson)
+                return batchResponse
+            },
+            decideSingle: { _, _ in
+                await recorder.recordSingle()
+                Issue.record("decideSingle should not run when batched call succeeds")
+                return "{}"
+            },
+            decideBox: { _, _ in
+                await recorder.recordBox()
+                Issue.record("decideBox should not run when batched call succeeds")
+                return "{}"
+            }
+        )
+
+        #expect(await recorder.batchCalls.count == 1)
+        #expect(await recorder.singleCalls == 0)
+        #expect(await recorder.boxCalls == 0)
+
+        let combinedPayload = try #require(await recorder.batchCalls.first)
+        let combinedObj = try JSONDecoder().decode(OsaurusCore.JSONValue.self, from: Data(combinedPayload.utf8))
+        if case .object(let map) = combinedObj {
+            #expect(Set(map.keys) == Set(["q_choice", "q_score", "q_box"]))
+        } else {
+            Issue.record("Expected combined JSON object")
+        }
+
+        let decoded = try JSONDecoder().decode(OsaurusCore.JSONValue.self, from: encoded)
+        guard case .object(let root) = decoded,
+            case .object(let answers)? = root["answers"],
+            case .object(let usage)? = root["usage"]
+        else {
+            Issue.record("Malformed batch response")
+            return
+        }
+        #expect(usage["input_tokens"] == .number(180))
+        #expect(answers["q_choice"] != nil)
+        #expect(answers["q_score"] != nil)
+        #expect(answers["q_box"] != nil)
+        if case .object(let preErr)? = answers["q_pre_err"] {
+            #expect(preErr["error"] == .string("invalid_question"))
+        } else {
+            Issue.record("Expected pre-validation error entry for q_pre_err")
+        }
+
+        // Invalid-question error on batch falls back per-question to isolate the bad entry.
+        let fallbackRecorder = DecisionBatchCallRecorder()
+        let fallbackData = try await TrexDecisionBackend.runBatchExecution(
+            directory: jangTextOnlyDir,
+            modelName: "d3-text",
+            stateJson: #"{}"#,
+            questions: [
+                .init(
+                    key: "q_ok",
+                    type: "choice",
+                    isBox: false,
+                    boxInstructions: nil,
+                    rawQuestionJson: #"{"type":"choice","instructions":"Ok","criteria":["y","n"]}"#,
+                    preValidationError: nil
+                ),
+                .init(
+                    key: "q_bad",
+                    type: "choice",
+                    isBox: false,
+                    boxInstructions: nil,
+                    rawQuestionJson: #"{"type":"choice","instructions":"Bad","criteria":[]}"#,
+                    preValidationError: nil
+                ),
+            ],
+            hasVision: false,
+            imageCount: 0,
+            videoCount: 0,
+            isPrefixBidirectional: true,
+            decideBatch: { _, combined in
+                await fallbackRecorder.recordBatch(combined)
+                throw TrexError.InvalidArgument(
+                    message: "empty criteria",
+                    parameter: "questions.q_bad",
+                    remedy: "provide at least two criteria"
+                )
+            },
+            decideSingle: { _, wrapped in
+                await fallbackRecorder.recordSingle()
+                if wrapped.contains("q_bad") {
+                    throw TrexError.InvalidArgument(
+                        message: "empty criteria",
+                        parameter: "questions.q_bad",
+                        remedy: "provide at least two criteria"
+                    )
+                }
+                return #"{"answers":{"q_ok":{"type":"choice","choice":"y"}},"usage":{"input_tokens":50,"state_tokens":20}}"#
+            },
+            decideBox: { _, _ in "{}" }
+        )
+        #expect(await fallbackRecorder.batchCalls.count == 1)
+        #expect(await fallbackRecorder.singleCalls == 2)
+        let fallbackRoot = try JSONDecoder().decode(OsaurusCore.JSONValue.self, from: fallbackData)
+        if case .object(let obj) = fallbackRoot, case .object(let fbAnswers)? = obj["answers"] {
+            if case .object(let okAns)? = fbAnswers["q_ok"] {
+                #expect(okAns["choice"] == .string("y"))
+            } else {
+                Issue.record("Expected valid answer for q_ok after fallback")
+            }
+            if case .object(let badAns)? = fbAnswers["q_bad"] {
+                #expect(badAns["error"] == .string("invalid_question"))
+            } else {
+                Issue.record("Expected invalid_question error for q_bad after fallback")
+            }
+        }
+    }
+
+    // MARK: - 9. F4 Fixes: Image & Video (MiniMax-H3 audio, base64 audio, I2V, dynamic durations, TREX-only image families)
+
+    @Test func imageVideoMiniMaxH3AudioValidationSuppressionBase64I2VAndDynamicDurations() async throws {
+        try await TrexBackendRegistryTestLock.shared.withLock {
+            let prevSettings = LocalRuntimeBackendStore.shared.settings()
+            let prevImageVideo = LocalRuntimeBackends.trexImageVideo
+            defer {
+                LocalRuntimeBackendStore.shared.save(prevSettings)
+                LocalRuntimeBackends.registerTrexImageVideo(prevImageVideo)
+            }
+
+            TrexAuxiliaryRegistration.registerIfAvailable()
+
+            let root = try makeTempDir("f4-media-root")
+            defer { try? FileManager.default.removeItem(at: root) }
+
+            // 1. MiniMax-H3 Turbo bundle (joint A/V + dual T2V/I2V + dynamic durations)
+            let minimaxDir = root.appendingPathComponent("minimax-h3-turbo", isDirectory: true)
+            try writeJSON(minimaxDir.appendingPathComponent("model_index.json"), [
+                "_class_name": "MiniMaxH3Pipeline",
+                "is_turbo": true,
+            ])
+            try writeJSON(minimaxDir.appendingPathComponent("scheduler/scheduler_config.json"), [
+                "num_train_timesteps": 1000,
+                "flow_shift": 12.0,
+                "is_turbo": true,
+                "default_steps": 8,
+            ])
+            try writeJSON(minimaxDir.appendingPathComponent("audio_vae/config.json"), [
+                "sample_rate": 32000,
+            ])
+            try writeSafetensors(minimaxDir.appendingPathComponent("transformer/model.safetensors"), tensors: [
+                ("w", "F8_E4M3", [8], Data(repeating: 0, count: 8)),
+            ])
+
+            // 2. SD3.5 image bundle (TREX-only family not registered in vMLXFlux)
+            let sd35Dir = root.appendingPathComponent("sd3.5-large", isDirectory: true)
+            try writeJSON(sd35Dir.appendingPathComponent("model_index.json"), [
+                "_class_name": "StableDiffusion3Pipeline",
+                "transformer": ["diffusers", "SD3Transformer2DModel"],
+                "vae": ["diffusers", "AutoencoderKL"],
+                "text_encoder": ["transformers", "CLIPTextModelWithProjection"],
+            ])
+            try writeJSON(sd35Dir.appendingPathComponent("transformer/config.json"), [
+                "_class_name": "SD3Transformer2DModel",
+                "in_channels": 16,
+                "out_channels": 16,
+                "num_layers": 38,
+                "num_attention_heads": 38,
+                "attention_head_dim": 64,
+                "joint_attention_dim": 4096,
+                "pooled_projection_dim": 2048,
+                "caption_projection_dim": 2432,
+                "patch_size": 2,
+            ])
+            try writeSafetensors(sd35Dir.appendingPathComponent("transformer/model.safetensors"), tensors: [
+                ("w", "BF16", [4], Data(repeating: 0, count: 8)),
+            ])
+
+            // Verify pure-I2V vs dual T2V+I2V pipeline inference.
+            #expect(
+                TrexImageVideoBackend.inferSupportsTextToVideo(
+                    family: "wan",
+                    pipeline: "WanImageToVideoPipeline",
+                    kind: "video_gen",
+                    supportsI2V: true
+                ) == false
+            )
+            #expect(
+                TrexImageVideoBackend.inferSupportsTextToVideo(
+                    family: "wan",
+                    pipeline: "i2v",
+                    kind: "video_gen",
+                    supportsI2V: true
+                ) == false
+            )
+            #expect(
+                TrexImageVideoBackend.inferSupportsTextToVideo(
+                    family: "wan",
+                    pipeline: "ti2v",
+                    kind: "video_gen",
+                    supportsI2V: true
+                ) == true
+            )
+            #expect(
+                TrexImageVideoBackend.inferSupportsTextToVideo(
+                    family: "minimax_h3",
+                    pipeline: "MiniMaxH3Pipeline",
+                    kind: "video_gen",
+                    supportsI2V: true
+                ) == true
+            )
+
+            // Verify dynamic duration generation (non-Wan does NOT hardcode Wan 2.1's 3.0625s/5.0625s).
+            let minimaxInspection = try TrexImageVideoBackend.inspectDirectory(minimaxDir)
+            let minimaxDurations = TrexImageVideoBackend.supportedDurations(for: minimaxInspection)
+            #expect(!minimaxDurations.isEmpty)
+            #expect(minimaxDurations != ["3.0625s", "5.0625s"])
+
+            // Verify audio: false suppresses output WAV muxing while true/nil preserves it.
+            let sampleWAV = LocalMediaCodecs.encodePCMToWAV(samples: [0.0, 0.25, -0.25, 0.0], sampleRate: 16000)
+            #expect(TrexImageVideoBackend.effectiveOutputAudioWAV(requestedAudio: false, outputAudioWAV: sampleWAV) == nil)
+            #expect(TrexImageVideoBackend.effectiveOutputAudioWAV(requestedAudio: true, outputAudioWAV: sampleWAV) == sampleWAV)
+            #expect(TrexImageVideoBackend.effectiveOutputAudioWAV(requestedAudio: nil, outputAudioWAV: sampleWAV) == sampleWAV)
+
+            // Verify base64 `data:audio/wav;base64,...` decoding in mapVideoRequest.
+            let audioDataURL = "data:audio/wav;base64,\(sampleWAV.base64EncodedString())"
+            let mappedWithAudio = try TrexImageVideoBackend.mapVideoRequest(
+                MediaVideoGenerationRequest(
+                    target: MediaModelTarget(backend: .local, modelID: "minimax-h3-turbo"),
+                    prompt: "ocean waves",
+                    referenceAudioURLs: [audioDataURL],
+                    duration: "2s",
+                    audio: true,
+                    turbo: true,
+                    fps: 24,
+                    steps: 8
+                ),
+                inspection: minimaxInspection
+            )
+            #expect(mappedWithAudio.refAudioWav == sampleWAV)
+            #expect(mappedWithAudio.turbo == true)
+
+            // Malformed base64 audio data URL fails closed.
+            #expect(throws: MediaGenerationError.self) {
+                _ = try TrexImageVideoBackend.decodeReferenceAudio("data:text/plain;base64,aGVsbG8=")
+            }
+
+            // Per-model discovery works EVEN when global defaultChoice is `.automatic` (vMLX).
+            var autoSettings = prevSettings
+            autoSettings.defaultChoice = .automatic
+            autoSettings.modelOverrides = [
+                "minimax-h3-turbo": .trex,
+                "sd3.5-large": .trex,
+            ]
+            LocalRuntimeBackendStore.shared.save(autoSettings)
+
+            let service = ImageGenerationService()
+            let discoveredModels = try await service.availableModels(in: root)
+            #expect(discoveredModels.contains { $0.id == "sd3.5-large" && $0.ready })
+            #expect(discoveredModels.contains { $0.id == "minimax-h3-turbo" && $0.ready })
+
+            // availableVideoModels emits BOTH .textToVideo and .imageToVideo for dual MiniMax-H3
+            // with dynamic durations and audio/turbo capabilities.
+            let videoModels = try await service.availableVideoModels(in: root)
+            let minimaxEntries = videoModels.filter { $0.target.modelID == "minimax-h3-turbo" }
+            #expect(Set(minimaxEntries.map(\.kind)) == Set([.textToVideo, .imageToVideo]))
+            for entry in minimaxEntries {
+                #expect(entry.constraints.supportsAudio == true)
+                #expect(entry.constraints.audioConfigurable == true)
+                #expect(entry.constraints.supportsTurbo == true)
+                #expect(entry.constraints.durations == minimaxDurations)
+            }
+
+            // MiniMax-H3 `audio: true` validates cleanly through ImageGenerationService.validateVideo.
+            let validatedInfo = try await service.validateVideo(
+                MediaVideoGenerationRequest(
+                    target: MediaModelTarget(backend: .local, modelID: "minimax-h3-turbo"),
+                    prompt: "rain on tin roof",
+                    referenceAudioURLs: [audioDataURL],
+                    duration: "2s",
+                    audio: true,
+                    turbo: true,
+                    fps: 24,
+                    steps: 8
+                ),
+                in: root
+            )
+            #expect(validatedInfo.id == "minimax-h3-turbo")
+            #expect(validatedInfo.kind == "videoGen")
+
+            // TREX-only image family (`sd3.5-large`) resolves cleanly in samplingCapabilities & generateHTTP.
+            let sampling = try await service.samplingCapabilities(for: "sd3.5-large", in: root)
+            #expect(!sampling.samplers.isEmpty || sampling.maxSourceImages >= 1)
+
+            let stubMediaBackend = StubTrexImageVideoBackend()
+            LocalRuntimeBackends.registerTrexImageVideo(stubMediaBackend)
+            let dto = try JSONDecoder().decode(
+                ImageGenerationRequestDTO.self,
+                from: Data(#"{"model":"sd3.5-large","prompt":"alpine sunrise"}"#.utf8)
+            )
+            let prepared = await service.generateHTTP(
+                dto,
+                modelID: "sd3.5-large",
+                jobID: "test-sd35-job",
+                in: root
+            )
+            #expect(prepared.width != nil && prepared.height != nil)
+            for try await _ in prepared.stream {}
+            #expect(await stubMediaBackend.generatedModels == ["sd3.5-large"])
+        }
+    }
+
+    // MARK: - F4 test helpers
+
+    private func writeMinimalGGUF(
+        to url: URL,
+        architecture: String,
+        embeddingLength: UInt32,
+        contextLength: UInt32
+    ) throws {
+        var data = Data()
+        data.append(contentsOf: "GGUF".utf8)
+        func appendLE<T: FixedWidthInteger>(_ value: T) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        func appendGGUFString(_ string: String) {
+            let utf8 = Data(string.utf8)
+            appendLE(UInt64(utf8.count))
+            data.append(utf8)
+        }
+        appendLE(UInt32(3))  // GGUF v3
+        appendLE(UInt64(0))  // tensor_count
+        appendLE(UInt64(3))  // metadata_kv_count
+
+        // 1. general.architecture (STRING = 8)
+        appendGGUFString("general.architecture")
+        appendLE(UInt32(8))
+        appendGGUFString(architecture)
+
+        // 2. <arch>.embedding_length (UINT32 = 4)
+        appendGGUFString("\(architecture).embedding_length")
+        appendLE(UInt32(4))
+        appendLE(embeddingLength)
+
+        // 3. <arch>.context_length (UINT32 = 4)
+        appendGGUFString("\(architecture).context_length")
+        appendLE(UInt32(4))
+        appendLE(contextLength)
+
+        try data.write(to: url)
+    }
+
     #endif
 }
+
+#if canImport(TrexLM)
+private struct StubGGUFEmbeddingInspector: LocalBundleInspector {
+    let engine: LocalInferenceEngine = .trex
+    let directory: URL
+    let modelType: String
+    let contextLength: Int
+
+    func inspect(directory: URL) throws -> LocalBundleInspection {
+        LocalBundleInspection(
+            directory: directory,
+            modelType: modelType,
+            format: .gguf,
+            supportedEngines: [.trex],
+            modalities: LocalBundleModalities(text: true, embedding: true),
+            totalWeightBytes: 1024,
+            gpuResidentWeightBytes: 1024,
+            contextLength: contextLength
+        )
+    }
+
+    func canLoad(directory: URL) -> Bool {
+        directory.standardizedFileURL == self.directory.standardizedFileURL
+    }
+}
+
+private actor MockTrexPrivacyNERBackend: LocalPrivacyNERBackend {
+    nonisolated let engine: LocalInferenceEngine = .trex
+    private let failOnKinds: Set<LocalPrivacyNERModelKind>
+    private(set) var loadedKinds: Set<LocalPrivacyNERModelKind> = []
+
+    enum SimulatedError: LocalizedError {
+        case failure(String)
+        var errorDescription: String? {
+            if case .failure(let msg) = self { return msg }
+            return nil
+        }
+    }
+
+    init(failOnKinds: Set<LocalPrivacyNERModelKind>) {
+        self.failOnKinds = failOnKinds
+    }
+
+    func loadIfNeeded(kind: LocalPrivacyNERModelKind, directory: URL) async throws {
+        loadedKinds.insert(kind)
+    }
+
+    func isLoaded(kind: LocalPrivacyNERModelKind, directory: URL) async -> Bool {
+        loadedKinds.contains(kind)
+    }
+
+    func detectEntities(
+        kind: LocalPrivacyNERModelKind,
+        directory: URL,
+        text: String
+    ) async throws -> [LocalPrivacyNERSpan] {
+        if failOnKinds.contains(kind) {
+            throw SimulatedError.failure("simulated \(kind.rawValue) failure")
+        }
+        return []
+    }
+
+    func classifyTokenLogits(
+        kind: LocalPrivacyNERModelKind,
+        directory: URL,
+        inputIds: [Int]
+    ) async throws -> LocalPrivacyTokenLogits {
+        LocalPrivacyTokenLogits(logits: [])
+    }
+
+    func unload(kind: LocalPrivacyNERModelKind?) async {
+        if let kind {
+            loadedKinds.remove(kind)
+        } else {
+            loadedKinds.removeAll()
+        }
+    }
+}
+
+private actor DecisionBatchCallRecorder {
+    private(set) var batchCalls: [String] = []
+    private(set) var singleCalls = 0
+    private(set) var boxCalls = 0
+
+    func recordBatch(_ json: String) {
+        batchCalls.append(json)
+    }
+
+    func recordSingle() {
+        singleCalls += 1
+    }
+
+    func recordBox() {
+        boxCalls += 1
+    }
+}
+
+private actor StubTrexImageVideoBackend: LocalImageVideoBackend {
+    nonisolated let engine: LocalInferenceEngine = .trex
+    private(set) var generatedModels: [String] = []
+
+    func inspect(directory: URL) async throws -> LocalMediaBundleInspection {
+        try TrexImageVideoBackend.inspectDirectory(directory).bundle
+    }
+
+    func serves(model: String) async -> Bool { true }
+
+    nonisolated func generate(
+        _ params: ImageGenerationParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                await self.recordGenerate(params.model)
+                continuation.yield(.cancelled)
+                continuation.finish()
+            }
+        }
+    }
+
+    nonisolated func edit(
+        _ params: ImageEditParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.cancelled)
+            continuation.finish()
+        }
+    }
+
+    nonisolated func upscale(
+        _ params: ImageUpscaleParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.cancelled)
+            continuation.finish()
+        }
+    }
+
+    func generateVideo(
+        _ request: MediaVideoGenerationRequest,
+        jobID: String?,
+        interrupt: InterruptToken?,
+        progress: @escaping @Sendable (MediaGenerationEvent) -> Void
+    ) async throws -> GeneratedMedia {
+        throw CancellationError()
+    }
+
+    func cancel(jobID: String) async {}
+    func unload() async {}
+
+    private func recordGenerate(_ model: String) {
+        generatedModels.append(model)
+    }
+}
+#endif

@@ -363,11 +363,18 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             || normalizedPath.hasPrefix("/events/")
     }
 
+    /// Open local TREX probability probe routes (same loopback policy as `/chat/completions`).
+    private static func isOpenLocalTrexProbeRoute(method: HTTPMethod, path normalizedPath: String) -> Bool {
+        method == .POST
+            && (normalizedPath == "/trex/probes/next-token" || normalizedPath == "/trex/probes/choice")
+    }
+
     /// Whether a caller on this Mac must prove ownership (app token, CLI
     /// token or access key) and a browser origin must be listed by name.
     private func localKeyRequired(method: HTTPMethod, path normalizedPath: String) -> Bool {
         !Self.publicPaths.contains(normalizedPath) && !Self.isSelfAuthenticatingRoute(normalizedPath)
             && !LocalAPIKeyPolicy.isOpenLocalRoute(method: method, path: normalizedPath)
+            && !Self.isOpenLocalTrexProbeRoute(method: method, path: normalizedPath)
     }
 
     init(
@@ -1133,6 +1140,10 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 handleChatCompletions(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/completions" || path == "/v1/completions" {
                 handleCompletions(head: head, context: context, startTime: startTime, userAgent: userAgent)
+            } else if head.method == .POST, path == "/trex/probes/next-token" {
+                handleTrexNextTokenProbe(head: head, context: context, startTime: startTime, userAgent: userAgent)
+            } else if head.method == .POST, path == "/trex/probes/choice" {
+                handleTrexChoiceProbe(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/generate" {
                 handleOllamaGenerate(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/chat" {
@@ -1473,8 +1484,19 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             let cached = await ModelRuntime.shared.cachedModelSummaries(refreshTopology: true)
             let lastMemorySafetyLoadDecision =
                 await ModelRuntime.shared.lastMemorySafetyLoadDecisionSnapshot()
-            let batchDiagnostics = await MLXBatchAdapter.snapshotDiagnostics()
-            let trexStats = await Self.collectTrexTelemetrySnapshot().jsonObject()
+            let batchDiagnostics = await ModelRuntime.batchDiagnosticsSnapshot()
+            let trexSnapshot = await Self.collectTrexTelemetrySnapshot()
+            let trexStats = trexSnapshot.jsonObject()
+            let trexResidentSet = Set(trexSnapshot.residentModels.map { $0.lowercased() })
+            let trexTopologyByName = Dictionary(
+                uniqueKeysWithValues: trexSnapshot.cacheTopologies.map { ($0.modelName.lowercased(), $0) }
+            )
+            var trexUsageByName: [String: LocalPrefixCacheUsage] = [:]
+            if let trex = LocalRuntimeBackends.trexText {
+                for name in trexSnapshot.residentModels {
+                    trexUsageByName[name.lowercased()] = await trex.cacheUsage(modelName: name)
+                }
+            }
             let inferenceActivities = await InferenceActivityRegistry.shared.snapshot()
             let turboQuantTransitions =
                 await MLXBatchAdapter.turboQuantCacheTransitionsSnapshot()
@@ -1538,7 +1560,144 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     row["active_cache_policy"] = NSNull()
                 }
                 guard let stats = summary.cacheStats else {
-                    row["cache_enabled"] = false
+                    let lowerName = summary.name.lowercased()
+                    let trexUsage = trexUsageByName[lowerName]
+                    let trexTopo = trexTopologyByName[lowerName]
+                    let isTrexModel =
+                        summary.engineLabel == "TREX"
+                        || trexResidentSet.contains(lowerName)
+                        || trexTopo != nil
+                        || trexUsage != nil
+                    guard isTrexModel else {
+                        row["cache_enabled"] = false
+                        return row
+                    }
+
+                    let active = summary.activeCachePolicy
+                    let ramEnabled =
+                        active?.pagedRAMEnabled
+                        ?? ((trexUsage?.ramBudgetBytes ?? 0) > 0 || (trexUsage?.ramBytes ?? 0) > 0)
+                    let diskEnabled =
+                        active?.diskL2Enabled
+                        ?? (trexUsage?.diskDirectory != nil
+                            || (trexUsage?.diskBudgetBytes ?? 0) > 0
+                            || (trexUsage?.diskBytes ?? 0) > 0)
+                    let cacheEnabled =
+                        ramEnabled || diskEnabled
+                        || (trexUsage?.hitCount ?? 0) > 0
+                        || (trexUsage?.missCount ?? 0) > 0
+                    row["engine"] = "TREX"
+                    row["cache_enabled"] = cacheEnabled
+                    let isHybrid =
+                        (trexTopo?.recurrentLayerCount ?? 0) > 0
+                        || (trexTopo?.slidingWindowLayerCount ?? 0) > 0
+                    row["is_hybrid"] = isHybrid
+                    row["is_paged_incompatible"] = false
+                    row["requires_paged_boundary_companion"] = false
+                    if let topology = summary.cacheTopology {
+                        row["cache_topology"] = Self.cacheTopologyJSONObject(topology)
+                        row["effective_kv_mode"] = ModelRuntime.cacheKVModeTag(
+                            for: ServerRuntimeSettingsStore.snapshot().cache,
+                            modelName: summary.name,
+                            cacheTopology: topology
+                        )
+                    } else if let trexTopo {
+                        row["cache_topology"] = [
+                            "layer_count": trexTopo.layerCount,
+                            "kv_layer_count": trexTopo.kvLayerCount,
+                            "recurrent_layer_count": trexTopo.recurrentLayerCount,
+                            "sliding_window_layer_count": trexTopo.slidingWindowLayerCount,
+                            "kv_quantization_bits": trexTopo.kvQuantizationBits as Any? ?? NSNull(),
+                            "supports_exact_disk_restore": trexTopo.supportsExactDiskRestore,
+                            "requires_ssm_companion_state": trexTopo.recurrentLayerCount > 0,
+                            "requires_disk_backed_restore": trexTopo.supportsExactDiskRestore,
+                            "summary": trexTopo.summary,
+                        ] as [String: Any]
+                        let kvMode: String
+                        if let bits = trexTopo.kvQuantizationBits {
+                            switch bits {
+                            case 2: kvMode = "tq2"
+                            case 4: kvMode = "tq4"
+                            case 8: kvMode = "q8"
+                            default: kvMode = "fp16"
+                            }
+                        } else {
+                            kvMode = ModelRuntime.cacheKVModeTag(
+                                for: ServerRuntimeSettingsStore.snapshot().cache,
+                                modelName: summary.name,
+                                cacheTopology: nil
+                            )
+                        }
+                        row["effective_kv_mode"] = kvMode
+                    } else {
+                        row["effective_kv_mode"] = ModelRuntime.cacheKVModeTag(
+                            for: ServerRuntimeSettingsStore.snapshot().cache,
+                            modelName: summary.name,
+                            cacheTopology: nil
+                        )
+                    }
+
+                    let totalHits = Int(clamping: trexUsage?.hitCount ?? 0)
+                    let totalMisses = Int(clamping: trexUsage?.missCount ?? 0)
+                    let ramHits = summary.residentRAMStats?.hits ?? (diskEnabled ? 0 : totalHits)
+                    let diskHits = max(0, totalHits - ramHits)
+                    let ramBytes = Int(
+                        clamping: trexUsage?.ramBytes ?? UInt64(max(0, summary.residentRAMStats?.bytes ?? 0))
+                    )
+                    let ramEntries = trexUsage?.ramEntryCount ?? summary.residentRAMStats?.entries ?? 0
+                    let ramBudgetBytes = Int(
+                        clamping: trexUsage?.ramBudgetBytes
+                            ?? UInt64(max(0, summary.residentRAMStats?.budgetBytes ?? 0))
+                    )
+                    let diskBytes = Int(clamping: trexUsage?.diskBytes ?? 0)
+                    let diskEntries = trexUsage?.diskEntryCount ?? 0
+
+                    row["paged_cache"] = [
+                        "enabled": ramEnabled,
+                        "entries": ramEntries,
+                        "bytes": ramBytes,
+                        "budget_bytes": ramBudgetBytes,
+                        "hits": ramHits,
+                        "misses": totalMisses,
+                    ] as [String: Any]
+                    row["resident_ram"] = [
+                        "enabled": ramEnabled,
+                        "entries": ramEntries,
+                        "bytes": ramBytes,
+                        "hits": ramHits,
+                        "budget_bytes": ramBudgetBytes,
+                    ] as [String: Any]
+
+                    var disk: [String: Any] = [
+                        "enabled": diskEnabled,
+                        "hits": diskHits,
+                        "misses": totalMisses,
+                        "stores": diskEntries,
+                        "current_payload_bytes": diskBytes,
+                        "current_entry_count": diskEntries,
+                        "restored_tokens": Int(clamping: trexUsage?.restoredTokenCount ?? 0),
+                        "resident_ram_entries": ramEntries,
+                        "resident_ram_bytes": ramBytes,
+                        "resident_ram_hits": ramHits,
+                        "resident_ram_budget_bytes": ramBudgetBytes,
+                    ]
+                    if let quota = trexUsage?.diskBudgetBytes {
+                        disk["max_size_bytes"] = Int(clamping: quota)
+                    } else if let maxGB = active?.diskL2MaxGB, maxGB > 0 {
+                        disk["max_size_bytes"] = Int(maxGB * 1_073_741_824.0)
+                    }
+                    if let dir = trexUsage?.diskDirectory ?? summary.cacheDiskDirectory {
+                        disk["directory"] = dir.path
+                    }
+                    row["block_disk_store"] = disk
+
+                    aggregate["prefix_hits", default: 0] += totalHits
+                    aggregate["prefix_misses", default: 0] += totalMisses
+                    aggregate["paged_hits", default: 0] += ramHits
+                    aggregate["paged_misses", default: 0] += totalMisses
+                    aggregate["disk_l2_hits", default: 0] += diskHits
+                    aggregate["disk_l2_misses", default: 0] += totalMisses
+                    aggregate["disk_l2_stores", default: 0] += diskEntries
                     return row
                 }
 
@@ -2122,7 +2281,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             if let trex = LocalRuntimeBackends.trexText {
                 let nextMaxBatch =
                     next.concurrency.continuousBatching
-                    ? max(1, next.concurrency.maxConcurrentSequences ?? 1)
+                    ? max(
+                        1,
+                        next.concurrency.maxConcurrentSequences
+                            ?? next.resolvedMemorySafetyPlan().concurrency.maxConcurrentSequences
+                            ?? 1
+                    )
                     : 1
                 await trex.updateMaxBatchSize(nextMaxBatch, modelName: nil)
                 let backendSpecEnabled = LocalRuntimeBackendStore.shared.settings().trexSpeculation != .off
@@ -4165,6 +4329,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             return ["generations", "edits", "upscale"].contains(components[1])
         case ("videos", 2):
             return ["quote", "generations"].contains(components[1])
+        case ("trex", 3):
+            return components[1] == "probes"
+                && (components[2] == "next-token" || components[2] == "choice")
         default:
             return false
         }
@@ -12399,6 +12566,19 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         let text: String
         let index: Int
         let finish_reason: String?
+        let logprobs: CompletionLogprobs?
+
+        init(
+            text: String,
+            index: Int,
+            finish_reason: String?,
+            logprobs: CompletionLogprobs? = nil
+        ) {
+            self.text = text
+            self.index = index
+            self.finish_reason = finish_reason
+            self.logprobs = logprobs
+        }
     }
     private struct CompletionUsageDTO: Encodable {
         let prompt_tokens: Int
@@ -12512,6 +12692,37 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             return
         }
 
+        let resolvedEngine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: req.model,
+            modelName: req.model
+        )
+        if let reason = RequestValidator.repetitionPenaltyReason(req.repetitionPenalty)
+            ?? RequestValidator.completionLogprobsReason(req.logprobs, engine: resolvedEngine)
+        {
+            let body = Self.errorBody(
+                .openai(type: "invalid_request_error"),
+                message: reason
+            )
+            sendResponse(
+                context: context,
+                version: head.version,
+                status: .badRequest,
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: body
+            )
+            logRequest(
+                method: "POST",
+                path: "/completions",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                responseStatus: 400,
+                startTime: startTime,
+                errorMessage: reason
+            )
+            return
+        }
+
         let accept = head.headers.first(name: "Accept") ?? ""
         let wantsSSE = (req.stream ?? false) || accept.contains("text/event-stream")
         let created = Int(Date().timeIntervalSince1970)
@@ -12519,13 +12730,31 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         let model = req.model
         let prompt = req.prompt
         let stop = req.stop
+        let seedBits: UInt64? = req.seed.map { UInt64(bitPattern: Int64($0)) }
+        let wantsLogprobs: Bool? = req.logprobs != nil ? true : nil
         let params = GenerationParameters(
             temperature: req.temperature,
             maxTokens: req.resolvedMaxTokens,
             maxTokensExplicit: req.maxTokens != nil,
             topPOverride: req.topP,
-            topKOverride: req.topK
+            topKOverride: req.topK,
+            minPOverride: req.minP,
+            repetitionPenalty: req.repetitionPenalty,
+            frequencyPenalty: req.frequencyPenalty,
+            presencePenalty: req.presencePenalty,
+            seed: seedBits,
+            logprobs: wantsLogprobs,
+            topLogprobs: req.logprobs
         )
+        let directTrexDirectory: URL? = {
+            guard resolvedEngine == .trex, req.logprobs != nil, LocalRuntimeBackends.trexText != nil else {
+                return nil
+            }
+            if let found = ModelManager.findInstalledMLXModel(named: model) {
+                return found.localDirectory
+            }
+            return ExternalModelLocator.path(forId: model)
+        }()
         let promptTokens = TokenEstimator.estimate(prompt)
         let cors = stateRef.value.corsHeaders
         let loop = context.eventLoop
@@ -12566,41 +12795,124 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 defer { keepaliveTask.cancel() }
                 defer { admissionToken.release() }
                 var accumulated = ""
+                var logprobOffset = 0
                 var finishReason = "stop"
                 var actualPromptTokens: Int?
                 var actualCompletionTokens: Int?
                 do {
-                    let stream = try await MLXService.shared.streamRawCompletion(
-                        prompt: prompt,
-                        parameters: params,
-                        requestedModel: model,
-                        stopSequences: stop
-                    )
-                    if disconnected.value { throw CancellationError() }
-                    for try await delta in stream {
-                        if disconnected.value { throw CancellationError() }
-                        if let count = StreamingInputTokenHint.decode(delta) {
-                            actualPromptTokens = count
-                            continue
-                        }
-                        if let stats = StreamingStatsHint.decode(delta) {
-                            actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
-                            actualCompletionTokens = stats.tokenCount
-                            finishReason = stats.stopReason ?? finishReason
-                            continue
-                        }
-                        if delta.isEmpty || StreamingToolHint.isSentinel(delta) { continue }
-                        accumulated += delta
-                        let chunk = CompletionResponseDTO(
-                            id: responseId,
-                            object: "text_completion",
-                            created: created,
+                    if let trexDir = directTrexDirectory, let trex = LocalRuntimeBackends.trexText {
+                        let trexReq = Self.makeDirectTrexRawCompletionRequest(
                             model: model,
-                            choices: [CompletionChoiceDTO(text: delta, index: 0, finish_reason: nil)],
-                            usage: nil
+                            directory: trexDir,
+                            prompt: prompt,
+                            parameters: params,
+                            stopSequences: stop
                         )
-                        if let json = Self.encodeCompletionJSON(chunk) {
-                            hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
+                        let eventStream = try await trex.generate(trexReq)
+                        if disconnected.value { throw CancellationError() }
+                        for try await ev in eventStream.events {
+                            if disconnected.value { throw CancellationError() }
+                            switch ev {
+                            case .inputTokenCount(let count):
+                                actualPromptTokens = count
+                            case .tokens(let delta) where !delta.isEmpty:
+                                accumulated += delta
+                                let chunk = CompletionResponseDTO(
+                                    id: responseId,
+                                    object: "text_completion",
+                                    created: created,
+                                    model: model,
+                                    choices: [CompletionChoiceDTO(text: delta, index: 0, finish_reason: nil)],
+                                    usage: nil
+                                )
+                                if let json = Self.encodeCompletionJSON(chunk) {
+                                    hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
+                                }
+                            case .logprobs(let items) where !items.isEmpty:
+                                let compLogprobs = CompletionLogprobs(from: items, startingOffset: logprobOffset)
+                                logprobOffset += items.reduce(0) { $0 + $1.token.count }
+                                let chunk = CompletionResponseDTO(
+                                    id: responseId,
+                                    object: "text_completion",
+                                    created: created,
+                                    model: model,
+                                    choices: [
+                                        CompletionChoiceDTO(
+                                            text: "",
+                                            index: 0,
+                                            finish_reason: nil,
+                                            logprobs: compLogprobs
+                                        )
+                                    ],
+                                    usage: nil
+                                )
+                                if let json = Self.encodeCompletionJSON(chunk) {
+                                    hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
+                                }
+                            case .completionInfo(let count, _, _, let reason, _, _):
+                                actualCompletionTokens = count
+                                if let reason, !reason.isEmpty { finishReason = reason }
+                            default:
+                                break
+                            }
+                        }
+                        await eventStream.waitForProducerDrain()
+                    } else {
+                        let stream = try await MLXService.shared.streamRawCompletion(
+                            prompt: prompt,
+                            parameters: params,
+                            requestedModel: model,
+                            stopSequences: stop
+                        )
+                        if disconnected.value { throw CancellationError() }
+                        for try await delta in stream {
+                            if disconnected.value { throw CancellationError() }
+                            if let count = StreamingInputTokenHint.decode(delta) {
+                                actualPromptTokens = count
+                                continue
+                            }
+                            if let stats = StreamingStatsHint.decode(delta) {
+                                actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
+                                actualCompletionTokens = stats.tokenCount
+                                finishReason = stats.stopReason ?? finishReason
+                                continue
+                            }
+                            if let items = StreamingLogprobsHint.decode(delta), !items.isEmpty {
+                                let compLogprobs = CompletionLogprobs(from: items, startingOffset: logprobOffset)
+                                logprobOffset += items.reduce(0) { $0 + $1.token.count }
+                                let chunk = CompletionResponseDTO(
+                                    id: responseId,
+                                    object: "text_completion",
+                                    created: created,
+                                    model: model,
+                                    choices: [
+                                        CompletionChoiceDTO(
+                                            text: "",
+                                            index: 0,
+                                            finish_reason: nil,
+                                            logprobs: compLogprobs
+                                        )
+                                    ],
+                                    usage: nil
+                                )
+                                if let json = Self.encodeCompletionJSON(chunk) {
+                                    hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
+                                }
+                                continue
+                            }
+                            if delta.isEmpty || StreamingToolHint.isSentinel(delta) { continue }
+                            accumulated += delta
+                            let chunk = CompletionResponseDTO(
+                                id: responseId,
+                                object: "text_completion",
+                                created: created,
+                                model: model,
+                                choices: [CompletionChoiceDTO(text: delta, index: 0, finish_reason: nil)],
+                                usage: nil
+                            )
+                            if let json = Self.encodeCompletionJSON(chunk) {
+                                hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
+                            }
                         }
                     }
                 } catch {
@@ -12659,37 +12971,78 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         runRequestTask(priority: .userInitiated) {
             defer { admissionToken.release() }
             do {
-                let stream = try await MLXService.shared.streamRawCompletion(
-                    prompt: prompt,
-                    parameters: params,
-                    requestedModel: model,
-                    stopSequences: stop
-                )
                 var text = ""
+                var collectedLogprobs: [LocalStreamTokenLogprob] = []
                 var actualPromptTokens: Int?
                 var actualCompletionTokens: Int?
                 var finishReason = "stop"
-                for try await delta in stream {
-                    if let count = StreamingInputTokenHint.decode(delta) {
-                        actualPromptTokens = count
-                        continue
+                if let trexDir = directTrexDirectory, let trex = LocalRuntimeBackends.trexText {
+                    let trexReq = Self.makeDirectTrexRawCompletionRequest(
+                        model: model,
+                        directory: trexDir,
+                        prompt: prompt,
+                        parameters: params,
+                        stopSequences: stop
+                    )
+                    let eventStream = try await trex.generate(trexReq)
+                    for try await ev in eventStream.events {
+                        switch ev {
+                        case .inputTokenCount(let count):
+                            actualPromptTokens = count
+                        case .tokens(let delta):
+                            text += delta
+                        case .logprobs(let items):
+                            collectedLogprobs.append(contentsOf: items)
+                        case .completionInfo(let count, _, _, let reason, _, _):
+                            actualCompletionTokens = count
+                            if let reason, !reason.isEmpty { finishReason = reason }
+                        default:
+                            break
+                        }
                     }
-                    if let stats = StreamingStatsHint.decode(delta) {
-                        actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
-                        actualCompletionTokens = stats.tokenCount
-                        finishReason = stats.stopReason ?? finishReason
-                        continue
+                    await eventStream.waitForProducerDrain()
+                } else {
+                    let stream = try await MLXService.shared.streamRawCompletion(
+                        prompt: prompt,
+                        parameters: params,
+                        requestedModel: model,
+                        stopSequences: stop
+                    )
+                    for try await delta in stream {
+                        if let count = StreamingInputTokenHint.decode(delta) {
+                            actualPromptTokens = count
+                            continue
+                        }
+                        if let stats = StreamingStatsHint.decode(delta) {
+                            actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
+                            actualCompletionTokens = stats.tokenCount
+                            finishReason = stats.stopReason ?? finishReason
+                            continue
+                        }
+                        if let items = StreamingLogprobsHint.decode(delta) {
+                            collectedLogprobs.append(contentsOf: items)
+                            continue
+                        }
+                        if !StreamingToolHint.isSentinel(delta) { text += delta }
                     }
-                    if !StreamingToolHint.isSentinel(delta) { text += delta }
                 }
                 let resolvedPromptTokens = actualPromptTokens ?? promptTokens
                 let completionTokens = actualCompletionTokens ?? TokenEstimator.estimate(text)
+                let completionLogprobs: CompletionLogprobs? =
+                    collectedLogprobs.isEmpty ? nil : CompletionLogprobs(from: collectedLogprobs)
                 let response = CompletionResponseDTO(
                     id: responseId,
                     object: "text_completion",
                     created: created,
                     model: model,
-                    choices: [CompletionChoiceDTO(text: text, index: 0, finish_reason: finishReason)],
+                    choices: [
+                        CompletionChoiceDTO(
+                            text: text,
+                            index: 0,
+                            finish_reason: finishReason,
+                            logprobs: completionLogprobs
+                        )
+                    ],
                     usage: CompletionUsageDTO(
                         prompt_tokens: resolvedPromptTokens,
                         completion_tokens: completionTokens,
@@ -12747,6 +13100,732 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     responseStatus: Int(status.code),
                     startTime: startTime,
                     model: model,
+                    errorMessage: message
+                )
+            }
+        }
+    }
+
+    private static func makeDirectTrexRawCompletionRequest(
+        model: String,
+        directory: URL,
+        prompt: String,
+        parameters: GenerationParameters,
+        stopSequences: [String]
+    ) -> LocalGenerationRequest {
+        let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
+        let backendSettings = LocalRuntimeBackendStore.shared.settings()
+        let safetyPlan = runtimeSettings.resolvedMemorySafetyPlan()
+        let maxBatch =
+            runtimeSettings.concurrency.continuousBatching
+            ? max(
+                1,
+                runtimeSettings.concurrency.maxConcurrentSequences
+                    ?? safetyPlan.concurrency.maxConcurrentSequences
+                    ?? 1
+            )
+            : 1
+        let cachePlan: LocalPrefixCachePlan = {
+            let cache = safetyPlan.cache
+            guard cache.prefix.enabled else { return .off }
+            let baseDir = ModelRuntime.diskCacheDirectoryForDisplay(for: cache)
+            let ssdDir = baseDir.standardizedFileURL.appendingPathComponent("trex_prefix", isDirectory: true)
+            let ssdBudget: UInt64 = {
+                if let gb = cache.blockDisk.maxSizeGB, gb.isFinite, gb > 0 {
+                    return UInt64((gb * 1_073_741_824.0).rounded())
+                }
+                return 0
+            }()
+            let ramBudget: UInt64? = cache.prefix.memoryLimitMB.map { UInt64(max(0, $0)) * 1_048_576 }
+            if cache.pagedKV.enabled && cache.blockDisk.enabled {
+                return .tiered(ramBudgetBytes: ramBudget, ssdDirectory: ssdDir, ssdBudgetBytes: ssdBudget)
+            } else if cache.pagedKV.enabled {
+                return .ram(budgetBytes: ramBudget)
+            } else if cache.blockDisk.enabled {
+                return .ssd(directory: ssdDir, budgetBytes: ssdBudget)
+            }
+            return .off
+        }()
+        let sampling = LocalResolvedSampling(
+            temperature: parameters.temperature,
+            maxTokens: parameters.maxTokens,
+            topP: parameters.topPOverride,
+            topK: parameters.topKOverride,
+            minP: parameters.minPOverride,
+            repetitionPenalty: parameters.repetitionPenalty,
+            presencePenalty: parameters.presencePenalty,
+            frequencyPenalty: parameters.frequencyPenalty,
+            seed: parameters.seed
+        )
+        return LocalGenerationRequest(
+            modelId: model,
+            modelName: model,
+            directory: directory,
+            messages: [],
+            rawPrompt: prompt,
+            tools: nil,
+            templateContext: [:],
+            sampling: sampling,
+            maxTokensExplicit: parameters.maxTokensExplicit,
+            stopSequences: stopSequences,
+            prefixCache: cachePlan,
+            suppressProgressUI: parameters.suppressProgressUI,
+            interactive: true,
+            maxBatchSize: maxBatch,
+            speculationEnabled: parameters.speculativeDecoding
+                ?? (runtimeSettings.mtp.mode != .off && backendSettings.trexSpeculation != .off ? nil : false),
+            auxiliaryCacheIntent: parameters.auxiliaryCacheIntent,
+            logprobs: parameters.logprobs,
+            topLogprobs: parameters.topLogprobs,
+            logitBias: parameters.logitBias,
+            suppressedTokens: parameters.suppressedTokens,
+            doSample: parameters.doSample,
+            ignoreEos: parameters.ignoreEos
+        )
+    }
+
+    // MARK: - TREX Probability Probe Endpoints (/v1/trex/probes/*)
+
+    private struct TrexProbeClassSpec: Decodable, Sendable {
+        let name: String
+        let tokens: [String]
+        let tokenIds: [Int]
+
+        private enum CodingKeys: String, CodingKey {
+            case name
+            case classKey = "class"
+            case tokens
+            case token_ids
+        }
+
+        init(from decoder: Decoder) throws {
+            if let single = try? decoder.singleValueContainer(),
+                let text = try? single.decode(String.self)
+            {
+                self.name = text
+                self.tokens = [text]
+                self.tokenIds = []
+                return
+            }
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let resolvedName =
+                try c.decodeIfPresent(String.self, forKey: .name)
+                ?? c.decodeIfPresent(String.self, forKey: .classKey)
+                ?? ""
+            self.name = resolvedName
+            let explicitTokens = try c.decodeIfPresent([String].self, forKey: .tokens) ?? []
+            self.tokens = explicitTokens.isEmpty && !resolvedName.isEmpty ? [resolvedName] : explicitTokens
+            self.tokenIds = try c.decodeIfPresent([Int].self, forKey: .token_ids) ?? []
+        }
+
+        var nativeTokenClass: LocalProbeTokenClass? {
+            if !tokenIds.isEmpty {
+                return .tokens(tokenIds)
+            }
+            switch name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "tool_call_start", "toolcallstart":
+                return .toolCallStart
+            case "reasoning_start", "reasoningstart":
+                return .reasoningStart
+            case "end_of_turn", "endofturn":
+                return .endOfTurn
+            default:
+                return nil
+            }
+        }
+    }
+
+    private struct TrexNextTokenProbeHTTPRequest: Decodable, Sendable {
+        let model: String
+        let messages: [ChatMessage]?
+        let prompt: String?
+        let top_k: Int?
+        let classes: [TrexProbeClassSpec]?
+        let tools: [Tool]?
+        let thinking: Bool?
+        let reasoning_effort: String?
+        let skip_prefix_cache: Bool?
+        let warm_prefix: Bool?
+        let reject_active_reasoning: Bool?
+        let chat_template_kwargs: [String: JSONValue]?
+    }
+
+    private struct TrexChoiceSlotSpec: Decodable, Sendable {
+        let tool: String?
+        let argument: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case type, tool, argument
+        }
+
+        init(from decoder: Decoder) throws {
+            if let single = try? decoder.singleValueContainer(),
+                let text = try? single.decode(String.self)
+            {
+                _ = text
+                self.tool = nil
+                self.argument = nil
+                return
+            }
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.tool = try c.decodeIfPresent(String.self, forKey: .tool)
+            self.argument = try c.decodeIfPresent(String.self, forKey: .argument)
+        }
+    }
+
+    private struct TrexChoiceProbeHTTPRequest: Decodable, Sendable {
+        let model: String
+        let messages: [ChatMessage]?
+        let prompt: String?
+        let candidates: [String]
+        let slot: TrexChoiceSlotSpec?
+        let tools: [Tool]?
+        let thinking: Bool?
+        let reasoning_effort: String?
+        let skip_prefix_cache: Bool?
+        let warm_prefix: Bool?
+        let max_forward_steps: Int?
+        let chat_template_kwargs: [String: JSONValue]?
+    }
+
+    private static func makeProbeLocalMessages(from messages: [ChatMessage]) -> [LocalChatMessage] {
+        messages.map { msg in
+            let role: LocalChatMessage.Role
+            switch msg.role.lowercased() {
+            case "system": role = .system
+            case "developer": role = .developer
+            case "assistant": role = .assistant
+            case "tool": role = .tool
+            default: role = .user
+            }
+            let calls: [LocalChatMessage.ToolCallRecord] = (msg.tool_calls ?? []).map { tc in
+                LocalChatMessage.ToolCallRecord(
+                    id: tc.id,
+                    name: tc.function.name,
+                    argumentsJSON: tc.function.arguments
+                )
+            }
+            var media: [LocalMediaAttachment] = []
+            for urlString in msg.imageUrls {
+                if urlString.prefix(5).lowercased() == "data:",
+                    let comma = urlString.firstIndex(of: ",")
+                {
+                    let meta = String(urlString[urlString.index(urlString.startIndex, offsetBy: 5) ..< comma])
+                    let mime = meta.split(separator: ";").first.map(String.init) ?? "image/png"
+                    let b64 = String(urlString[urlString.index(after: comma)...])
+                    if let decoded = Data(base64Encoded: b64) {
+                        media.append(.imageData(decoded, mimeType: mime))
+                    }
+                } else if let url = URL(string: urlString) {
+                    media.append(.imageURL(url))
+                }
+            }
+            return LocalChatMessage(
+                role: role,
+                content: msg.content ?? "",
+                reasoningContent: msg.reasoning_content,
+                toolCalls: calls,
+                toolCallId: msg.tool_call_id,
+                mediaAttachments: media
+            )
+        }
+    }
+
+    private static func makeProbeToolDictionaries(from tools: [Tool]?) -> [[String: JSONValue]]? {
+        guard let tools, !tools.isEmpty else { return nil }
+        return tools.map { tool in
+            var fn: [String: JSONValue] = [
+                "name": .string(tool.function.name)
+            ]
+            if let description = tool.function.description {
+                fn["description"] = .string(description)
+            }
+            if let parameters = tool.function.parameters {
+                fn["parameters"] = parameters
+            }
+            return [
+                "type": .string(tool.type),
+                "function": .object(fn),
+            ]
+        }
+    }
+
+    private static func probeClassLogprobs(
+        classes: [TrexProbeClassSpec],
+        nativeMasses: [LocalTokenClassMass] = [],
+        topTokens: [LocalTokenLogProb]
+    ) -> [[String: Any]] {
+        guard !classes.isEmpty else { return [] }
+        return classes.map { spec in
+            if let nativeClass = spec.nativeTokenClass,
+                let native = nativeMasses.first(where: { $0.tokenClass == nativeClass })
+            {
+                let finiteLP = native.logProb.isFinite ? native.logProb : -1e9
+                let prob = native.prob.isFinite ? min(1.0, max(0.0, native.prob)) : 0.0
+                return [
+                    "class": spec.name,
+                    "logprob": finiteLP,
+                    "prob": prob,
+                    "token_ids": native.tokenIds,
+                ] as [String: Any]
+            }
+            let normalizedTargets = Set(
+                spec.tokens.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                    .filter { !$0.isEmpty }
+            )
+            let matched = topTokens.filter { tok in
+                let normalizedToken = tok.token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return normalizedTargets.contains(normalizedToken) || spec.tokens.contains(tok.token)
+            }
+            let tokenIds = matched.map(\.tokenId)
+            guard !matched.isEmpty else {
+                return [
+                    "class": spec.name,
+                    "logprob": -1e9,
+                    "prob": 0.0,
+                    "token_ids": tokenIds,
+                ] as [String: Any]
+            }
+            let maxLP = matched.map { Double($0.logProb) }.max() ?? -1e9
+            let sumExp = matched.reduce(0.0) { acc, item in
+                acc + exp(Double(item.logProb) - maxLP)
+            }
+            let lse = maxLP + log(max(sumExp, Double.leastNonzeroMagnitude))
+            let finiteLP = lse.isFinite ? lse : -1e9
+            let prob = finiteLP > -700 ? min(1.0, max(0.0, exp(finiteLP))) : 0.0
+            return [
+                "class": spec.name,
+                "logprob": finiteLP,
+                "prob": prob,
+                "token_ids": tokenIds,
+            ] as [String: Any]
+        }
+    }
+
+    private func handleTrexNextTokenProbe(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        startTime: Date,
+        userAgent: String?
+    ) {
+        let data: Data
+        let requestBodyString: String?
+        if let body = stateRef.value.requestBodyBuffer {
+            var bodyCopy = body
+            let bytes = bodyCopy.readBytes(length: bodyCopy.readableBytes) ?? []
+            data = Data(bytes)
+            requestBodyString = String(decoding: data, as: UTF8.self)
+        } else {
+            data = Data()
+            requestBodyString = nil
+        }
+
+        let req: TrexNextTokenProbeHTTPRequest
+        do {
+            req = try JSONDecoder().decode(TrexNextTokenProbeHTTPRequest.self, from: data)
+        } catch {
+            let body = Self.errorBody(
+                .openai(type: "invalid_request_error"),
+                message: "Invalid next-token probe request format."
+            )
+            sendResponse(
+                context: context,
+                version: head.version,
+                status: .badRequest,
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: body
+            )
+            logRequest(
+                method: "POST",
+                path: "/trex/probes/next-token",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                responseStatus: 400,
+                startTime: startTime,
+                errorMessage: "Invalid next-token probe request"
+            )
+            return
+        }
+
+        let modelName = req.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasMessages = !(req.messages?.isEmpty ?? true)
+        let hasPrompt = !(req.prompt?.isEmpty ?? true)
+        guard !modelName.isEmpty, hasMessages || hasPrompt else {
+            let body = Self.errorBody(
+                .openai(type: "invalid_request_error"),
+                message: "Fields 'model' and either 'messages' or 'prompt' are required."
+            )
+            sendResponse(
+                context: context,
+                version: head.version,
+                status: .badRequest,
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: body
+            )
+            logRequest(
+                method: "POST",
+                path: "/trex/probes/next-token",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                responseStatus: 400,
+                startTime: startTime,
+                errorMessage: "Missing model or prompt/messages"
+            )
+            return
+        }
+
+        let topK = req.top_k ?? 16
+        guard topK >= 1, topK <= 256 else {
+            let body = Self.errorBody(
+                .openai(type: "invalid_request_error"),
+                message: "Parameter 'top_k' must be between 1 and 256."
+            )
+            sendResponse(
+                context: context,
+                version: head.version,
+                status: .badRequest,
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: body
+            )
+            logRequest(
+                method: "POST",
+                path: "/trex/probes/next-token",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                responseStatus: 400,
+                startTime: startTime,
+                model: modelName,
+                errorMessage: "Invalid top_k"
+            )
+            return
+        }
+
+        guard
+            let admissionToken = acquireInferenceAdmissionOrReject(
+                context: context,
+                version: head.version,
+                flavor: .openai(type: "server_overloaded"),
+                path: "/trex/probes/next-token",
+                method: "POST",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                startTime: startTime,
+                model: modelName
+            )
+        else { return }
+
+        let localMessages = Self.makeProbeLocalMessages(from: req.messages ?? [])
+        let localTools = Self.makeProbeToolDictionaries(from: req.tools)
+        let warmPrefix = req.skip_prefix_cache == true ? false : (req.warm_prefix ?? false)
+        let requestedClasses = req.classes ?? []
+        let nativeClasses = requestedClasses.compactMap(\.nativeTokenClass)
+        let probeRequest = LocalNextTokenProbeRequest(
+            modelName: modelName,
+            directory: nil,
+            messages: localMessages,
+            rawPrompt: hasMessages ? nil : req.prompt,
+            tools: localTools,
+            templateContext: req.chat_template_kwargs ?? [:],
+            thinking: req.thinking,
+            reasoningEffort: req.reasoning_effort,
+            warmPrefix: warmPrefix,
+            rejectActiveReasoning: req.reject_active_reasoning ?? false,
+            topK: topK,
+            classes: nativeClasses
+        )
+        let cors = stateRef.value.corsHeaders
+        let loop = context.eventLoop
+        let ctx = NIOLoopBound(context, eventLoop: loop)
+        let hop = Self.makeHop(channel: context.channel, loop: loop)
+        let logSelf = self
+        let version = head.version
+        let logUserAgent = userAgent
+        let logRequestBody = requestBodyString
+
+        runRequestTask(priority: .userInitiated) {
+            defer { admissionToken.release() }
+            do {
+                let result = try await ModelRuntime.shared.probeNextToken(probeRequest)
+                let topPayload: [[String: Any]] = result.topTokens.map { item in
+                    let lp = Double(item.logProb)
+                    return [
+                        "token_id": item.tokenId,
+                        "token": item.token,
+                        "logprob": lp.isFinite ? lp : -1e9,
+                    ]
+                }
+                let classPayload = Self.probeClassLogprobs(
+                    classes: requestedClasses,
+                    nativeMasses: result.classLogprobs,
+                    topTokens: result.topTokens
+                )
+                let obj: [String: Any] = [
+                    "model": modelName,
+                    "top": topPayload,
+                    "class_logprob": classPayload,
+                    "source": "trex",
+                    "prompt_tokens": result.promptTokenCount,
+                    "reasoning_open": result.reasoningOpen,
+                    "restored_tokens": result.restoredTokenCount,
+                ]
+                let jsonData = try JSONSerialization.data(withJSONObject: obj, options: .osaurusCanonical)
+                let body = String(decoding: jsonData, as: UTF8.self)
+                let headers: [(String, String)] =
+                    [("Content-Type", "application/json; charset=utf-8")] + cors
+                hop {
+                    Self.writeFullResponse(
+                        ctx: ctx,
+                        version: version,
+                        status: .ok,
+                        headers: headers,
+                        body: body
+                    )
+                }
+                logSelf.logRequest(
+                    method: "POST",
+                    path: "/trex/probes/next-token",
+                    userAgent: logUserAgent,
+                    requestBody: logRequestBody,
+                    responseBody: body,
+                    responseStatus: 200,
+                    startTime: startTime,
+                    model: modelName,
+                    tokensInput: result.promptTokenCount,
+                    tokensOutput: 0,
+                    inputTokenSource: .reported,
+                    outputTokenSource: .reported
+                )
+            } catch {
+                let message = error.localizedDescription
+                let status = Self.localRuntimeHTTPStatus(for: error)
+                let body = Self.errorBody(.openai(type: Self.openAIErrorType(for: error)), message: message)
+                let headers: [(String, String)] =
+                    [("Content-Type", "application/json; charset=utf-8")] + cors
+                hop {
+                    Self.writeFullResponse(
+                        ctx: ctx,
+                        version: version,
+                        status: status,
+                        headers: headers,
+                        body: body
+                    )
+                }
+                logSelf.logRequest(
+                    method: "POST",
+                    path: "/trex/probes/next-token",
+                    userAgent: logUserAgent,
+                    requestBody: logRequestBody,
+                    responseStatus: Int(status.code),
+                    startTime: startTime,
+                    model: modelName,
+                    errorMessage: message
+                )
+            }
+        }
+    }
+
+    private func handleTrexChoiceProbe(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        startTime: Date,
+        userAgent: String?
+    ) {
+        let data: Data
+        let requestBodyString: String?
+        if let body = stateRef.value.requestBodyBuffer {
+            var bodyCopy = body
+            let bytes = bodyCopy.readBytes(length: bodyCopy.readableBytes) ?? []
+            data = Data(bytes)
+            requestBodyString = String(decoding: data, as: UTF8.self)
+        } else {
+            data = Data()
+            requestBodyString = nil
+        }
+
+        let req: TrexChoiceProbeHTTPRequest
+        do {
+            req = try JSONDecoder().decode(TrexChoiceProbeHTTPRequest.self, from: data)
+        } catch {
+            let body = Self.errorBody(
+                .openai(type: "invalid_request_error"),
+                message: "Invalid choice probe request format."
+            )
+            sendResponse(
+                context: context,
+                version: head.version,
+                status: .badRequest,
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: body
+            )
+            logRequest(
+                method: "POST",
+                path: "/trex/probes/choice",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                responseStatus: 400,
+                startTime: startTime,
+                errorMessage: "Invalid choice probe request"
+            )
+            return
+        }
+
+        let modelName = req.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasMessages = !(req.messages?.isEmpty ?? true)
+        let hasPrompt = !(req.prompt?.isEmpty ?? true)
+        guard !modelName.isEmpty, hasMessages || hasPrompt, !req.candidates.isEmpty else {
+            let body = Self.errorBody(
+                .openai(type: "invalid_request_error"),
+                message: "Fields 'model', non-empty 'candidates', and either 'messages' or 'prompt' are required."
+            )
+            sendResponse(
+                context: context,
+                version: head.version,
+                status: .badRequest,
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: body
+            )
+            logRequest(
+                method: "POST",
+                path: "/trex/probes/choice",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                responseStatus: 400,
+                startTime: startTime,
+                errorMessage: "Missing model, candidates, or prompt/messages"
+            )
+            return
+        }
+
+        guard
+            let admissionToken = acquireInferenceAdmissionOrReject(
+                context: context,
+                version: head.version,
+                flavor: .openai(type: "server_overloaded"),
+                path: "/trex/probes/choice",
+                method: "POST",
+                userAgent: userAgent,
+                requestBody: requestBodyString,
+                startTime: startTime,
+                model: modelName
+            )
+        else { return }
+
+        let localMessages = Self.makeProbeLocalMessages(from: req.messages ?? [])
+        let localTools = Self.makeProbeToolDictionaries(from: req.tools)
+        let warmPrefix = req.skip_prefix_cache == true ? false : (req.warm_prefix ?? false)
+        let probeRequest = LocalChoiceProbeRequest(
+            modelName: modelName,
+            directory: nil,
+            messages: localMessages,
+            rawPrompt: hasMessages ? nil : req.prompt,
+            tools: localTools,
+            templateContext: req.chat_template_kwargs ?? [:],
+            thinking: req.thinking,
+            reasoningEffort: req.reasoning_effort,
+            slotTool: req.slot?.tool,
+            slotArgument: req.slot?.argument,
+            warmPrefix: warmPrefix,
+            maxForwardSteps: req.max_forward_steps,
+            choices: req.candidates
+        )
+        let cors = stateRef.value.corsHeaders
+        let loop = context.eventLoop
+        let ctx = NIOLoopBound(context, eventLoop: loop)
+        let hop = Self.makeHop(channel: context.channel, loop: loop)
+        let logSelf = self
+        let version = head.version
+        let logUserAgent = userAgent
+        let logRequestBody = requestBodyString
+
+        runRequestTask(priority: .userInitiated) {
+            defer { admissionToken.release() }
+            do {
+                let result = try await ModelRuntime.shared.probeChoice(probeRequest)
+                let finiteLPs: [Double] = result.scores.map { score in
+                    let lp = Double(score.logProb)
+                    return lp.isFinite ? lp : -1e9
+                }
+                let maxLP = finiteLPs.max() ?? 0.0
+                let exps = finiteLPs.map { exp($0 - maxLP) }
+                let sumExp = exps.reduce(0.0, +)
+
+                var logprobByCandidate: [String: Double] = [:]
+                var candidatePayloads: [[String: Any]] = []
+                candidatePayloads.reserveCapacity(result.scores.count)
+                var forwardSteps = 0
+                for (idx, score) in result.scores.enumerated() {
+                    let lp = finiteLPs[idx]
+                    let normLP = score.tokenCount > 0 ? lp / Double(score.tokenCount) : lp
+                    let prob = sumExp > 0 ? (exps[idx] / sumExp) : 0.0
+                    logprobByCandidate[score.choice] = lp
+                    forwardSteps += max(0, score.tokenCount)
+                    candidatePayloads.append([
+                        "candidate": score.choice,
+                        "logprob": lp,
+                        "raw_logprob": lp,
+                        "normalized_logprob": normLP,
+                        "prob": prob,
+                        "token_count": score.tokenCount,
+                    ])
+                }
+                let obj: [String: Any] = [
+                    "model": modelName,
+                    "candidates": candidatePayloads,
+                    "logprob": logprobByCandidate,
+                    "best_index": result.bestIndex as Any? ?? NSNull(),
+                    "forward_steps": forwardSteps,
+                    "prompt_tokens": result.promptTokenCount,
+                ]
+                let jsonData = try JSONSerialization.data(withJSONObject: obj, options: .osaurusCanonical)
+                let body = String(decoding: jsonData, as: UTF8.self)
+                let headers: [(String, String)] =
+                    [("Content-Type", "application/json; charset=utf-8")] + cors
+                hop {
+                    Self.writeFullResponse(
+                        ctx: ctx,
+                        version: version,
+                        status: .ok,
+                        headers: headers,
+                        body: body
+                    )
+                }
+                logSelf.logRequest(
+                    method: "POST",
+                    path: "/trex/probes/choice",
+                    userAgent: logUserAgent,
+                    requestBody: logRequestBody,
+                    responseBody: body,
+                    responseStatus: 200,
+                    startTime: startTime,
+                    model: modelName,
+                    tokensInput: result.promptTokenCount,
+                    tokensOutput: 0,
+                    inputTokenSource: .reported,
+                    outputTokenSource: .reported
+                )
+            } catch {
+                let message = error.localizedDescription
+                let status = Self.localRuntimeHTTPStatus(for: error)
+                let body = Self.errorBody(.openai(type: Self.openAIErrorType(for: error)), message: message)
+                let headers: [(String, String)] =
+                    [("Content-Type", "application/json; charset=utf-8")] + cors
+                hop {
+                    Self.writeFullResponse(
+                        ctx: ctx,
+                        version: version,
+                        status: status,
+                        headers: headers,
+                        body: body
+                    )
+                }
+                logSelf.logRequest(
+                    method: "POST",
+                    path: "/trex/probes/choice",
+                    userAgent: logUserAgent,
+                    requestBody: logRequestBody,
+                    responseStatus: Int(status.code),
+                    startTime: startTime,
+                    model: modelName,
                     errorMessage: message
                 )
             }
@@ -13128,6 +14207,13 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                             accumulatedContent += text
                             if let chunk = contentCoalescer.append(text) {
                                 hop { writerBound.value.writeContent(chunk, model: model, responseId: responseId, created: created, context: ctx.value) }
+                            }
+                        case .logprobs(let items):
+                            if !items.isEmpty {
+                                if let pending = contentCoalescer.flush() {
+                                    hop { writerBound.value.writeContent(pending, model: model, responseId: responseId, created: created, context: ctx.value) }
+                                }
+                                hop { writerBound.value.writeLogprobs(items, model: model, responseId: responseId, created: created, context: ctx.value) }
                             }
                         case .responseCompleted: break generation
                         default: break
@@ -14205,6 +15291,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             modelName: req.model
         )
         return RequestValidator.responseFormatReason(req.response_format, engine: engine)
+            ?? RequestValidator.logitBiasReason(req.logit_bias)
             ?? RequestValidator.unsupportedSamplerReason(
                 n: req.n,
                 responseFormatType: req.response_format?.type,
@@ -14560,7 +15647,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             let batchDiagFetch: BatchDiagnosticsSnapshot?? = await Self.awaitWithDeadline(
                 nanoseconds: 1_000_000_000
             ) {
-                await MLXBatchAdapter.snapshotDiagnostics()
+                await ModelRuntime.batchDiagnosticsSnapshot()
             }
             let batchDiagTimedOut = (batchDiagFetch == nil)
             let batchDiagnostics = Self.healthBatchDiagnosticsObject(

@@ -395,6 +395,33 @@ final class SSEResponseWriter: ResponseWriter {
         writeSSEChunk(chunk, context: context)
     }
 
+    /// Emit per-token log-probabilities on OpenAI's `choices[0].logprobs` field.
+    @inline(__always)
+    func writeLogprobs(
+        _ items: [LocalStreamTokenLogprob],
+        model: String,
+        responseId: String,
+        created: Int,
+        context: ChannelHandlerContext
+    ) {
+        guard !items.isEmpty else { return }
+        let chunk = ChatCompletionChunk(
+            id: responseId,
+            created: created,
+            model: model,
+            choices: [
+                StreamChoice(
+                    index: 0,
+                    delta: DeltaContent(),
+                    finish_reason: nil,
+                    logprobs: ChatLogprobs(from: items)
+                )
+            ],
+            system_fingerprint: nil
+        )
+        writeSSEChunk(chunk, context: context)
+    }
+
     // MARK: - Tool calling (OpenAI-style streaming deltas)
 
     @inline(__always)

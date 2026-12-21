@@ -25,6 +25,8 @@ extension OsaurusEvalsCLI {
 
     @MainActor
     static func runServe(_ args: [String]) async -> Int32 {
+        LocalRuntimeBootstrap.registerBackends()
+
         var port = 1347
         var model: String?
         var index = 0

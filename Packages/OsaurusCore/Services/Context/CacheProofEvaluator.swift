@@ -543,13 +543,13 @@ public enum CacheProofEvaluator {
 
         let after = await ModelRuntime.batchDiagnosticsSnapshot()
         guard let after else {
-            // No engine ever resolved: the route never touched local MLX,
+            // No engine ever resolved: the route never touched a local engine,
             // so there is no cache telemetry to score.
             return CacheProofTranscript(
                 visibleTurns: visibleTurns,
                 error: runError,
                 skipReason: runError == nil
-                    ? "no local MLX engine resolved for '\(resolvedModel)'; cache telemetry unavailable" : nil,
+                    ? "no local engine resolved for '\(resolvedModel)'; cache telemetry unavailable" : nil,
                 decodeTokensPerSecond: lastDecodeTps,
                 footprintAfterTurnMb: footprintAfterTurnMb,
                 turnMetrics: turnMetrics,
@@ -587,6 +587,15 @@ public enum CacheProofEvaluator {
     ) -> (bytes: UInt64, attribution: String)? {
         guard let installed = ModelManager.findInstalledMLXModel(named: model)
         else { return nil }
+        if LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: installed.id,
+            modelName: installed.name
+        ) == .trex {
+            // `requiredResidentSafetensorsBytes` reflects vMLX's mmap-vs-resident
+            // safetensors contract; TREX manages residency/expert streaming independently.
+            return nil
+        }
         let facts = LoadBundleFacts.inspect(bundleURL: installed.localDirectory)
         guard facts.requiresResidentSafetensors,
             facts.totalSafetensorsBytes > 0

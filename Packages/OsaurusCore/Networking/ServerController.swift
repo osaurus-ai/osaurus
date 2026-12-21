@@ -524,6 +524,20 @@ final class ServerController: ObservableObject {
             unloadedModelCount = 0
             await ModelRuntime.shared.refreshDiskCacheCaps()
         }
+        if !loadedModelRefreshNeeded || Self.onlySpeculativeLoadInputsChanged(previous: previousRuntimeSettings, next: settings) {
+            if previousRuntimeSettings.concurrency != settings.concurrency
+                || previousRuntimeSettings.memorySafety != settings.memorySafety,
+                let trex = LocalRuntimeBackends.trexText
+            {
+                let maxBatch: Int
+                #if canImport(TrexLM)
+                    maxBatch = TrexTextBackend.resolvedMaxBatchSize(runtimeSettings: settings)
+                #else
+                    maxBatch = ServerRuntimeSettingsStore.resolvedBatchEngineMaxBatchSize(for: settings)
+                #endif
+                await trex.updateMaxBatchSize(maxBatch, modelName: nil)
+            }
+        }
         if restartWasRequested {
             await restartServer()
         }

@@ -84,10 +84,37 @@ public enum TrexNgramPlacement: String, Codable, CaseIterable, Sendable, Equatab
 
 /// TREX compute accelerator selection.
 public enum TrexAcceleratorMode: String, Codable, CaseIterable, Sendable, Equatable, Hashable {
-    case auto
-    case metal
-    case nax
-    case cpu
+    case auto = "auto"
+    case metal = "metal"
+    case aneCoreml = "ane-coreml"
+
+    public var displayName: String {
+        switch self {
+        case .auto: return "Auto"
+        case .metal: return "Metal"
+        case .aneCoreml: return "ANE / CoreML"
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        switch raw {
+        case "auto", "cpu":
+            self = .auto
+        case "metal", "nax":
+            self = .metal
+        case "ane-coreml", "ane_coreml", "anecoreml":
+            self = .aneCoreml
+        default:
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unknown TrexAcceleratorMode: \(raw)"
+            )
+        }
+    }
 }
 
 /// Persisted local runtime selection and TREX load options.
@@ -144,6 +171,13 @@ public struct LocalRuntimeBackendSettings: Codable, Equatable, Sendable {
     /// the next request for a TREX-resident model.
     public var trexLoadSignature: String {
         "\(trexMemory.rawValue)/\(trexSpeculation.rawValue)/\(trexNgramPlacement.rawValue)/\(trexAccelerator.rawValue)"
+    }
+
+    /// Signature of weight-placement TREX options that always require reloading
+    /// weights (excludes `trexSpeculation`, which can toggle hot on draft-loaded
+    /// containers).
+    public var trexWeightLoadSignature: String {
+        "\(trexMemory.rawValue)/\(trexNgramPlacement.rawValue)/\(trexAccelerator.rawValue)"
     }
 }
 

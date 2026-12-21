@@ -220,11 +220,16 @@ enum ModelCompatibilityDiagnostics {
         bundleURL: URL?,
         externalSource: String?
     ) -> Report {
+        let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: modelId,
+            modelName: modelName
+        )
         let source = sourceStatus(
             isLocal: bundleURL != nil,
             externalSource: externalSource
         )
-        let localBundle = localBundleStatus(bundleURL: bundleURL)
+        let localBundle = localBundleStatus(bundleURL: bundleURL, engine: engine)
         let config = localBundle.config
         let runtime = runtimeStatus(
             modelId: modelId,
@@ -232,7 +237,8 @@ enum ModelCompatibilityDiagnostics {
             modelTypeHint: modelTypeHint,
             source: source,
             localBundle: localBundle,
-            config: config
+            config: config,
+            engine: engine
         )
         let preflight = preflightStatus(runtime: runtime)
         let toolUse = toolUseStatus(
@@ -302,7 +308,10 @@ enum ModelCompatibilityDiagnostics {
         )
     }
 
-    private static func localBundleStatus(bundleURL: URL?) -> LocalBundleStatus {
+    private static func localBundleStatus(
+        bundleURL: URL?,
+        engine: LocalInferenceEngine
+    ) -> LocalBundleStatus {
         guard let bundleURL else {
             return LocalBundleStatus(
                 kind: .notDownloaded,
@@ -314,10 +323,44 @@ enum ModelCompatibilityDiagnostics {
         }
 
         let config = readConfigSummary(at: bundleURL)
+        if engine == .trex,
+            LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            inspector.canLoad(directory: bundleURL)
+        {
+            let inspection = try? inspector.inspect(directory: bundleURL)
+            let effectiveConfig: ConfigSummary? = config ?? inspection.map {
+                ConfigSummary(
+                    modelType: $0.modelType,
+                    textModelType: nil,
+                    architectures: [],
+                    hasVisionConfig: $0.modalities.vision,
+                    hasJANGConfig: FileManager.default.fileExists(
+                        atPath: bundleURL.appendingPathComponent("jang_config.json").path
+                    ),
+                    hasJANGTQSidecar: FileManager.default.fileExists(
+                        atPath: bundleURL.appendingPathComponent("jangtq_runtime.safetensors").path
+                    ),
+                    tokenizer: readTokenizerSummary(at: bundleURL),
+                    generation: readGenerationSummary(at: bundleURL),
+                    toolCalling: readToolCallingSummary(at: bundleURL)
+                )
+            }
+            let formatLabel = inspection?.format.rawValue.uppercased() ?? "TREX"
+            return LocalBundleStatus(
+                kind: .available,
+                title: L("Bundle complete"),
+                detail: L("Bundle validated for TREX (\(formatLabel))."),
+                path: bundleURL.path,
+                config: effectiveConfig
+            )
+        }
+
         let validation = ExternalModelLocator.bundleDiagnostic(
             at: bundleURL,
             root: bundleURL,
-            enforceSymlinkContainment: false
+            enforceSymlinkContainment: false,
+            admitTrexBundles: engine == .trex && LocalRuntimeBackends.isTrexLinked
         )
         if validation.isValid {
             return LocalBundleStatus(
@@ -344,7 +387,8 @@ enum ModelCompatibilityDiagnostics {
         modelTypeHint: String?,
         source: SourceStatus,
         localBundle: LocalBundleStatus,
-        config: ConfigSummary?
+        config: ConfigSummary?,
+        engine: LocalInferenceEngine
     ) -> RuntimeStatus {
         if let path = localBundle.path,
             let failure = ModelManifest.loadFailure(at: URL(fileURLWithPath: path))
@@ -360,7 +404,9 @@ enum ModelCompatibilityDiagnostics {
             modelId: modelId,
             modelName: modelName,
             modelTypeHint: modelTypeHint,
-            config: config
+            config: config,
+            bundlePath: localBundle.path,
+            engine: engine
         ) {
             return blocker
         }
@@ -384,9 +430,13 @@ enum ModelCompatibilityDiagnostics {
             // A bundle can have every required file yet still be a non-MLX
             // (e.g. PyTorch / transformers) safetensors export co-mingled in a
             // shared model store — it passes discovery but vmlx cannot load it.
-            // Block it here with a clear reason instead of an opaque load crash.
+            // On TREX, `TrexBundleInspector.canLoad` admits GGUF, EXL3, NVFP4,
+            // FP8, JANG*, and MLX bundles.
             if let path = localBundle.path,
-                !ModelFormatDetection.isMLXFormat(at: URL(fileURLWithPath: path))
+                !ModelFormatDetection.isMLXFormat(
+                    at: URL(fileURLWithPath: path),
+                    modelId: modelId
+                )
             {
                 return RuntimeStatus(
                     kind: .blocked,
@@ -531,8 +581,19 @@ enum ModelCompatibilityDiagnostics {
         modelId: String,
         modelName: String,
         modelTypeHint: String?,
-        config: ConfigSummary?
+        config: ConfigSummary?,
+        bundlePath: String?,
+        engine: LocalInferenceEngine
     ) -> RuntimeStatus? {
+        if engine == .trex,
+            LocalRuntimeBackends.isTrexLinked,
+            let bundlePath,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            inspector.canLoad(directory: URL(fileURLWithPath: bundlePath))
+        {
+            return nil
+        }
+
         let modelTypes = [
             modelTypeHint,
             config?.modelType,

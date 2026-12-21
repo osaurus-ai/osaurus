@@ -276,9 +276,22 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         request: ResponsesInferenceRequest,
         trace: TTFTTrace?
     ) async throws -> Dispatch {
-        if let reason = RequestValidator.responseFormatReason(request.generation.outputFormat)
+        let resolvedEngine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: request.model,
+            modelName: request.model
+        )
+        if let reason = RequestValidator.responseFormatReason(
+            request.generation.outputFormat,
+            engine: resolvedEngine
+        )
             ?? RequestValidator.unsupportedSamplerReason(
-                n: nil, responseFormatType: request.generation.outputFormat?.type)
+                n: nil,
+                responseFormatType: request.generation.outputFormat?.type,
+                logprobs: request.generation.logprobs,
+                topLogprobs: request.generation.topLogprobs,
+                engine: resolvedEngine
+            )
         {
             throw EngineError(kind: .invalidStructuredOutput(reason))
         }
@@ -287,6 +300,20 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         if jsonSchema != nil && request.generation.stop?.isEmpty == false {
             throw EngineError(kind: .invalidStructuredOutput(
                 "JSON schema output cannot be combined with text stop strings; completion uses the schema and EOS."))
+        }
+        if !request.generation.toolArgumentConstraints.isEmpty {
+            if resolvedEngine != .trex {
+                throw EngineError(kind: .invalidStructuredOutput(
+                    "Per-tool argument schema constraints require the TREX runtime."))
+            }
+            for constraint in request.generation.toolArgumentConstraints {
+                do {
+                    try RequestValidator.validateJSONSchema(constraint.schemaJSON, engine: resolvedEngine)
+                } catch {
+                    throw EngineError(kind: .invalidStructuredOutput(
+                        "Unsupported JSON schema for tool '\(constraint.tool)': \(error.localizedDescription)"))
+                }
+            }
         }
         if jsonSchema != nil && (request.context.runAsRemoteAgent || request.tools?.isEmpty == false) {
             throw EngineError(kind: .invalidStructuredOutput(
@@ -417,8 +444,21 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 && !request.context.warmupPrefill && !request.context.suppressProgressUI
                 ? request.context.alignmentRepairModel : nil,
             preserveExistingResidencyOwner: request.context.preserveExistingResidencyOwner,
+            auxiliaryCacheIntent: request.context.auxiliaryCacheIntent,
             collectCompleteToolResponse: inferenceSource == .httpAPI && !request.context.isAgentRequest,
-            responsesProviderOptions: request.providerOptions
+            responsesProviderOptions: request.providerOptions,
+            logprobs: request.generation.logprobs,
+            topLogprobs: request.generation.topLogprobs,
+            logitBias: request.generation.logitBias,
+            suppressedTokens: request.generation.suppressedTokens,
+            doSample: request.generation.doSample,
+            ignoreEos: request.generation.ignoreEos,
+            cacheSalt: request.generation.cacheSalt,
+            promptCacheKey: request.generation.promptCacheKey,
+            skipPrefixCache: request.generation.skipPrefixCache,
+            toolArgumentConstraints: request.generation.toolArgumentConstraints,
+            choicePriors: request.generation.choicePriors,
+            parallelToolCalls: request.generation.parallelToolCalls ?? request.providerOptions?.parallelToolCalls
         )
         if request.context.runAsRemoteAgent { params.remoteAgentCallerId = request.context.remoteAgentCallerId }
         params.reasoningBudgetTokens = request.generation.reasoningBudgetTokens
@@ -2007,6 +2047,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 var toolStepTokensPerSecond: Double?
                 var toolStepTokenCount: Int?
                 var toolStepCachedInputTokens: Int?
+                var toolStepLogprobs: [LocalStreamTokenLogprob] = []
                 var text = ""
                 var reasoning = ""
                 do {
@@ -2038,6 +2079,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                             if let stopReason = stats.stopReason, !stopReason.isEmpty {
                                 terminalStopReason = stopReason
                             }
+                            continue
+                        }
+                        if let logprobItems = StreamingLogprobsHint.decode(delta) {
+                            toolStepLogprobs.append(contentsOf: logprobItems)
                             continue
                         }
                         if let reasoningDelta = StreamingReasoningHint.decode(delta) {
@@ -2076,7 +2121,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                             tool_call_id: nil,
                             reasoning_content: reasoning.isEmpty ? nil : reasoning
                         ),
-                        finish_reason: terminalStopReason
+                        finish_reason: terminalStopReason,
+                        logprobs: toolStepLogprobs.isEmpty ? nil : ChatLogprobs(from: toolStepLogprobs)
                     )
                     let usage = Usage(
                         prompt_tokens: resolvedInputTokens,
@@ -2197,6 +2243,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             )
             var text = ""
             var reasoning = ""
+            var collectedLogprobs: [LocalStreamTokenLogprob] = []
             var terminalStopReason = "stop"
             var authoritativeOutputTokens: Int?
             var authoritativeTokensPerSecond: Double?
@@ -2222,6 +2269,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                     }
                     continue
                 }
+                if let logprobItems = StreamingLogprobsHint.decode(delta) {
+                    collectedLogprobs.append(contentsOf: logprobItems)
+                    continue
+                }
                 if let reasoningDelta = StreamingReasoningHint.decode(delta) {
                     reasoning += reasoningDelta
                     continue
@@ -2244,7 +2295,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                     tool_call_id: nil,
                     reasoning_content: reasoning.isEmpty ? nil : reasoning
                 ),
-                finish_reason: terminalStopReason
+                finish_reason: terminalStopReason,
+                logprobs: collectedLogprobs.isEmpty ? nil : ChatLogprobs(from: collectedLogprobs)
             )
             let usage = Usage(
                 prompt_tokens: resolvedInputTokens,

@@ -20,7 +20,11 @@ actor DecisionService {
         }
         guard let name = request["model"]?.string,
             let installed = ModelManager.findInstalledMLXModel(named: name),
-            DecisionBundle.isDecisionModel(at: installed.localDirectory)
+            Self.isDecisionBundle(
+                at: installed.localDirectory,
+                modelId: installed.id,
+                modelName: installed.name
+            )
         else {
             throw DecisionRuntimeError.invalid("System One requires an installed decision model")
         }
@@ -41,7 +45,11 @@ actor DecisionService {
         let request = try DecisionJSON.parse(data)
         guard let name = request["model"]?.string,
             let installed = ModelManager.findInstalledMLXModel(named: name),
-            DecisionBundle.isDecisionModel(at: installed.localDirectory),
+            Self.isDecisionBundle(
+                at: installed.localDirectory,
+                modelId: installed.id,
+                modelName: installed.name
+            ),
             let questions = request["questions"]?.entries, !questions.isEmpty
         else {
             throw DecisionRuntimeError.invalid(
@@ -54,6 +62,41 @@ actor DecisionService {
             )
         }
         let directory = installed.localDirectory
+        guard FileManager.default.fileExists(atPath: directory.path) else {
+            throw DecisionRuntimeError.invalid("Decision model bundle is missing on disk")
+        }
+
+        // Check TREX routing BEFORE vMLX-only compatibility and shard-manifest checks so
+        // TREX-native layouts (GGUF, JANG*, FP8, root decision_config.json) are never blocked.
+        if LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .decision,
+            modelId: installed.id,
+            modelName: installed.name
+        ) == .trex,
+            let trexBackend = LocalRuntimeBackends.trexDecision
+        {
+            let isPrefixBidirectional = Self.bundleUsesPrefixBidirectionalAttention(at: directory)
+            let access = try await ModelRuntime.shared.beginModelDeletionProtectedAccess(
+                modelID: installed.id,
+                modelName: installed.name
+            )
+            do {
+                let result = try await executeWithTrex(
+                    backend: trexBackend,
+                    request: request,
+                    questions: questions,
+                    directory: directory,
+                    name: installed.id,
+                    isPrefixBidirectional: isPrefixBidirectional
+                )
+                await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
+                return result
+            } catch {
+                await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
+                throw error
+            }
+        }
+
         let metadata = try DecisionBundle(directory: directory)
         let compatibility = ModelCompatibilityDiagnostics.report(
             modelId: installed.id,
@@ -89,29 +132,6 @@ actor DecisionService {
             modelID: installed.id,
             modelName: installed.name
         )
-        if LocalRuntimeBackendStore.shared.resolvedEngine(
-            for: .decision,
-            modelId: installed.id,
-            modelName: installed.name
-        ) == .trex,
-            let trexBackend = LocalRuntimeBackends.trexDecision
-        {
-            do {
-                let result = try await executeWithTrex(
-                    backend: trexBackend,
-                    request: request,
-                    questions: questions,
-                    directory: directory,
-                    name: installed.id,
-                    metadata: metadata
-                )
-                await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
-                return result
-            } catch {
-                await ModelRuntime.shared.finishModelDeletionProtectedAccess(access)
-                throw error
-            }
-        }
         do {
             try await MetalGate.shared.enterDecision()
         } catch {
@@ -287,13 +307,53 @@ actor DecisionService {
             throw error
         }
     }
+    private nonisolated static func isDecisionBundle(
+        at directory: URL,
+        modelId: String,
+        modelName: String
+    ) -> Bool {
+        if DecisionBundle.isDecisionModel(at: directory) {
+            return true
+        }
+        guard LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .decision,
+            modelId: modelId,
+            modelName: modelName
+        ) == .trex else {
+            return false
+        }
+        if let inspected = try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: directory),
+            inspected.modalities.decision
+        {
+            return true
+        }
+        let fm = FileManager.default
+        return fm.fileExists(atPath: directory.appendingPathComponent("decision/decision_config.json").path)
+            || fm.fileExists(atPath: directory.appendingPathComponent("decision_config.json").path)
+    }
+
+    private nonisolated static func bundleUsesPrefixBidirectionalAttention(at directory: URL) -> Bool {
+        if let bundle = try? DecisionBundle(directory: directory) {
+            return bundle.configuration.attentionMode == .prefixBidirectional
+        }
+        for relativePath in ["decision/decision_config.json", "decision_config.json"] {
+            if let data = try? Data(contentsOf: directory.appendingPathComponent(relativePath)),
+                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let mode = (json["attention_mode"] as? String)?.lowercased()
+            {
+                return mode == "prefix_bidir" || mode == "prefix_bidirectional"
+            }
+        }
+        return false
+    }
+
     private func executeWithTrex(
         backend: any LocalDecisionBackend,
         request: DecisionJSON,
         questions: [(String, DecisionJSON)],
         directory: URL,
         name: String,
-        metadata: DecisionBundle
+        isPrefixBidirectional: Bool
     ) async throws -> Data {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(
             "osaurus-decision-" + UUID().uuidString
@@ -303,7 +363,6 @@ actor DecisionService {
         let images = try materialize(request["images"], media: "image", directory: temporary)
         let videos = try materialize(request["videos"], media: "video", directory: temporary)
         let state = request["state"] ?? .null
-        let isPrefixBidirectional = metadata.configuration.attentionMode == .prefixBidirectional
 
         #if canImport(TrexLM)
             if let concrete = backend as? TrexDecisionBackend {

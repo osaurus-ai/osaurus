@@ -373,8 +373,13 @@ public enum StructuredOutputCapability {
             for: model,
             providerType: providerType,
             isLocalMLX: local != nil,
-            localTokenizerSupported: local.map { LocalGrammarTokenizerProbe.supports(bundle: $0.localDirectory) }
-                ?? false,
+            localTokenizerSupported: local.map {
+                LocalGrammarTokenizerProbe.supports(
+                    bundle: $0.localDirectory,
+                    modelId: $0.id,
+                    modelName: $0.name
+                )
+            } ?? false,
             foundationAvailable: FoundationModelService.defaultModelAvailability().unavailableReason == nil,
             schemas: schemas)
     }

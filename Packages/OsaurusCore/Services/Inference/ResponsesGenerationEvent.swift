@@ -9,6 +9,8 @@ enum ResponsesGenerationEvent: Sendable {
     case reasoningDelta(String)
     case prefillProgress(PrefillProgressState)
     case toolEnvelopeDelta(String)
+    /// Per-token log-probabilities streamed live from engines that support them (TREX).
+    case logprobs([LocalStreamTokenLogprob])
     case functionCallAdded(ResponsesFunctionCall)
     case functionNamePreview(String)
     case functionPreviewReset
@@ -152,7 +154,9 @@ enum ResponsesGenerationStream {
                         }
                         continuation.yield(.toolEnvelopeDelta(delta))
                     case .logprobs(let items):
+                        guard !items.isEmpty else { break }
                         collectedLogprobs.append(contentsOf: items)
+                        continuation.yield(.logprobs(items))
                     case .completionMetadata(let metadata):
                         completionMetadata = metadata
                     case .toolInvocation(let name, let arguments):

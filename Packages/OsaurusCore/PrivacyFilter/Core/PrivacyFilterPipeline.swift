@@ -461,7 +461,20 @@ enum PrivacyFilterPipeline {
             case .rampart:
                 if RampartModelManager.bundleExists() {
                     do {
-                        try await RampartModelManager.shared.loadIfNeeded()
+                        if LocalRuntimeBackendStore.shared.resolvedEngine(
+                            for: .privacyNER,
+                            modelId: RampartModelManager.repoId,
+                            modelName: PrivacyAIBackend.rampart.rawValue
+                        ) == .trex,
+                            let trex = LocalRuntimeBackends.trexPrivacyNER
+                        {
+                            try await trex.loadIfNeeded(
+                                kind: .rampart,
+                                directory: RampartModelManager.directoryURL()
+                            )
+                        } else {
+                            try await RampartModelManager.shared.loadIfNeeded()
+                        }
                         ready = true
                     } catch {
                         loadError = error.localizedDescription
@@ -472,7 +485,20 @@ enum PrivacyFilterPipeline {
             case .aiguard:
                 if AIguardModelManager.bundleExists() {
                     do {
-                        try await AIguardModelManager.shared.loadIfNeeded()
+                        if LocalRuntimeBackendStore.shared.resolvedEngine(
+                            for: .privacyNER,
+                            modelId: AIguardModelManager.repoId,
+                            modelName: PrivacyAIBackend.aiguard.rawValue
+                        ) == .trex,
+                            let trex = LocalRuntimeBackends.trexPrivacyNER
+                        {
+                            try await trex.loadIfNeeded(
+                                kind: .aiguard,
+                                directory: AIguardModelManager.directoryURL()
+                            )
+                        } else {
+                            try await AIguardModelManager.shared.loadIfNeeded()
+                        }
                         ready = true
                     } catch {
                         loadError = error.localizedDescription

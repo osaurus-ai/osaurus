@@ -207,8 +207,19 @@ struct EmbeddingBundleInfo: Equatable, Sendable {
 
     var hasWeights: Bool { weightBytes > 0 }
 
-    static func read(at directory: URL) -> EmbeddingBundleInfo? {
-        guard let config = jsonObject(directory.appendingPathComponent("config.json")) else { return nil }
+    static func isBundleDirectory(_ directory: URL, allowTrexGGUF: Bool) -> Bool {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: directory.appendingPathComponent("config.json").path) {
+            return true
+        }
+        guard allowTrexGGUF else { return false }
+        if !ggufFiles(in: directory).isEmpty {
+            return true
+        }
+        return LocalRuntimeBackends.trexBundleInspector?.canLoad(directory: directory) == true
+    }
+
+    static func read(at directory: URL, allowTrexInspection: Bool = false) -> EmbeddingBundleInfo? {
         let fm = FileManager.default
         func exists(_ name: String) -> Bool {
             fm.fileExists(atPath: directory.appendingPathComponent(name).path)
@@ -217,7 +228,6 @@ struct EmbeddingBundleInfo: Equatable, Sendable {
         let poolingConfig = jsonObject(directory.appendingPathComponent("1_Pooling/config.json"))
         let stConfig = jsonObject(directory.appendingPathComponent("config_sentence_transformers.json"))
         let sbertConfig = jsonObject(directory.appendingPathComponent("sentence_bert_config.json"))
-        let textConfig = config["text_config"] as? [String: Any]
 
         var prompts: [String: String] = [:]
         if let raw = stConfig?["prompts"] as? [String: Any] {
@@ -226,30 +236,84 @@ struct EmbeddingBundleInfo: Equatable, Sendable {
             }
         }
 
-        let hasTokenizer =
+        let hasStandaloneTokenizer =
             exists("tokenizer.json")
             || exists("tokenizer.model") || exists("spiece.model")
             || (exists("vocab.txt") || exists("vocab.json"))
 
+        if let config = jsonObject(directory.appendingPathComponent("config.json")) {
+            let textConfig = config["text_config"] as? [String: Any]
+            let safetensorsSize = safetensorsBytes(in: directory)
+            let ggufSize = allowTrexInspection ? ggufBytes(in: directory) : 0
+            let ggufMeta = (allowTrexInspection && ggufSize > 0) ? readGGUFMetadata(in: directory) : nil
+            let inspected = (allowTrexInspection && safetensorsSize == 0)
+                ? (try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: directory))
+                : nil
+
+            let resolvedModelType =
+                (config["model_type"] as? String)?.lowercased()
+                ?? inspected?.modelType?.lowercased()
+                ?? ggufMeta?.architecture?.lowercased()
+            let resolvedHiddenSize =
+                int(config["hidden_size"]) ?? int(config["hidden_dim"]) ?? int(config["d_model"])
+                ?? int(textConfig?["hidden_size"]) ?? ggufMeta?.embeddingLength
+            let resolvedWeightBytes: Int64 =
+                safetensorsSize > 0
+                ? safetensorsSize
+                : (ggufSize > 0 ? ggufSize : Int64(clamping: inspected?.totalWeightBytes ?? 0))
+
+            return EmbeddingBundleInfo(
+                modelType: resolvedModelType,
+                architectures: config["architectures"] as? [String] ?? [],
+                hiddenSize: resolvedHiddenSize,
+                maxPositionEmbeddings: int(config["max_position_embeddings"])
+                    ?? int(textConfig?["max_position_embeddings"])
+                    ?? inspected?.contextLength
+                    ?? ggufMeta?.contextLength,
+                padTokenId: int(config["pad_token_id"]) ?? ggufMeta?.padTokenId,
+                layerCount: int(config["num_hidden_layers"]) ?? int(config["n_layer"])
+                    ?? int(textConfig?["num_hidden_layers"]) ?? ggufMeta?.layerCount,
+                headCount: int(config["num_attention_heads"]) ?? int(config["n_head"])
+                    ?? int(textConfig?["num_attention_heads"]) ?? ggufMeta?.headCount,
+                declaredPooling: poolingConfig.flatMap(pooling(from:)) ?? ggufMeta?.pooling,
+                prompts: prompts,
+                maxSequenceLength: int(sbertConfig?["max_seq_length"]),
+                hasVisionConfig: config["vision_config"] != nil,
+                hasSentenceTransformersMarkers: exists("modules.json") || poolingConfig != nil || stConfig != nil,
+                hasTokenizer: hasStandaloneTokenizer || ggufSize > 0,
+                weightBytes: resolvedWeightBytes
+            )
+        }
+
+        // GGUF or TREX-inspectable embedding bundle without config.json.
+        guard allowTrexInspection else { return nil }
+        let ggufSize = ggufBytes(in: directory)
+        let inspector = LocalRuntimeBackends.trexBundleInspector
+        let inspected = try? inspector?.inspect(directory: directory)
+        let canLoad = (inspected?.supportedEngines.contains(.trex) == true)
+            || (inspector?.canLoad(directory: directory) == true)
+        guard ggufSize > 0 || canLoad else { return nil }
+
+        let ggufMeta = ggufSize > 0 ? readGGUFMetadata(in: directory) : nil
+        let resolvedModelType = (inspected?.modelType ?? ggufMeta?.architecture)?.lowercased()
+        let resolvedWeightBytes: Int64 =
+            ggufSize > 0 ? ggufSize : Int64(clamping: inspected?.totalWeightBytes ?? 0)
+
         return EmbeddingBundleInfo(
-            modelType: (config["model_type"] as? String)?.lowercased(),
-            architectures: config["architectures"] as? [String] ?? [],
-            hiddenSize: int(config["hidden_size"]) ?? int(config["hidden_dim"]) ?? int(config["d_model"])
-                ?? int(textConfig?["hidden_size"]),
-            maxPositionEmbeddings: int(config["max_position_embeddings"])
-                ?? int(textConfig?["max_position_embeddings"]),
-            padTokenId: int(config["pad_token_id"]),
-            layerCount: int(config["num_hidden_layers"]) ?? int(config["n_layer"])
-                ?? int(textConfig?["num_hidden_layers"]),
-            headCount: int(config["num_attention_heads"]) ?? int(config["n_head"])
-                ?? int(textConfig?["num_attention_heads"]),
-            declaredPooling: poolingConfig.flatMap(pooling(from:)),
+            modelType: resolvedModelType,
+            architectures: [],
+            hiddenSize: ggufMeta?.embeddingLength,
+            maxPositionEmbeddings: inspected?.contextLength ?? ggufMeta?.contextLength,
+            padTokenId: ggufMeta?.padTokenId,
+            layerCount: ggufMeta?.layerCount,
+            headCount: ggufMeta?.headCount,
+            declaredPooling: poolingConfig.flatMap(pooling(from:)) ?? ggufMeta?.pooling,
             prompts: prompts,
             maxSequenceLength: int(sbertConfig?["max_seq_length"]),
-            hasVisionConfig: config["vision_config"] != nil,
+            hasVisionConfig: inspected?.modalities.vision ?? false,
             hasSentenceTransformersMarkers: exists("modules.json") || poolingConfig != nil || stConfig != nil,
-            hasTokenizer: hasTokenizer,
-            weightBytes: safetensorsBytes(in: directory)
+            hasTokenizer: hasStandaloneTokenizer || ggufSize > 0,
+            weightBytes: resolvedWeightBytes
         )
     }
 
@@ -295,6 +359,189 @@ struct EmbeddingBundleInfo: Equatable, Sendable {
             return total + Int64(size)
         }
     }
+
+    private static func ggufFiles(in directory: URL) -> [URL] {
+        let fm = FileManager.default
+        guard
+            let entries = try? fm.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])
+        else { return [] }
+        return entries
+            .filter { $0.pathExtension.lowercased() == "gguf" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private static func ggufBytes(in directory: URL) -> Int64 {
+        ggufFiles(in: directory).reduce(Int64(0)) { total, url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return total + Int64(size)
+        }
+    }
+
+    private struct GGUFMetadata {
+        var architecture: String?
+        var embeddingLength: Int?
+        var contextLength: Int?
+        var layerCount: Int?
+        var headCount: Int?
+        var padTokenId: Int?
+        var pooling: EmbeddingPooling?
+    }
+
+    /// Reads essential embedding metadata (`general.architecture`,
+    /// `<arch>.embedding_length`, `<arch>.context_length`, `<arch>.block_count`,
+    /// `<arch>.attention.head_count`, `<arch>.pooling_type`) directly from the
+    /// first `.gguf` header without loading tensor payloads.
+    private static func readGGUFMetadata(in directory: URL) -> GGUFMetadata? {
+        guard let url = ggufFiles(in: directory).first,
+            let handle = try? FileHandle(forReadingFrom: url)
+        else { return nil }
+        defer { try? handle.close() }
+
+        let fileSize = (try? handle.seekToEnd()) ?? 0
+        guard fileSize >= 24 else { return nil }
+        try? handle.seek(toOffset: 0)
+
+        func readExact(_ count: Int) -> Data? {
+            guard count >= 0, let data = try? handle.read(upToCount: count), data.count == count else {
+                return nil
+            }
+            return data
+        }
+
+        func readU32() -> UInt32? {
+            guard let data = readExact(4) else { return nil }
+            return data.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian }
+        }
+
+        func readU64() -> UInt64? {
+            guard let data = readExact(8) else { return nil }
+            return data.withUnsafeBytes { $0.loadUnaligned(as: UInt64.self).littleEndian }
+        }
+
+        func readString(maxLength: Int = 1_048_576) -> String? {
+            guard let rawLen = readU64(), rawLen <= UInt64(maxLength) else { return nil }
+            let len = Int(rawLen)
+            if len == 0 { return "" }
+            guard let data = readExact(len) else { return nil }
+            return String(data: data, encoding: .utf8)
+        }
+
+        func skipBytes(_ count: UInt64) -> Bool {
+            guard let current = try? handle.offset() else { return false }
+            let (next, overflow) = current.addingReportingOverflow(count)
+            guard !overflow, next <= fileSize else { return false }
+            return (try? handle.seek(toOffset: next)) != nil
+        }
+
+        func fixedWidth(for valueType: UInt32) -> UInt64? {
+            switch valueType {
+            case 0, 1, 7: return 1  // UINT8, INT8, BOOL
+            case 2, 3: return 2     // UINT16, INT16
+            case 4, 5, 6: return 4  // UINT32, INT32, FLOAT32
+            case 10, 11, 12: return 8  // UINT64, INT64, FLOAT64
+            default: return nil
+            }
+        }
+
+        func skipValue(type: UInt32, depth: Int = 0) -> Bool {
+            guard depth < 8 else { return false }
+            if let width = fixedWidth(for: type) {
+                return skipBytes(width)
+            }
+            switch type {
+            case 8:  // STRING
+                guard let len = readU64() else { return false }
+                return skipBytes(len)
+            case 9:  // ARRAY
+                guard let elemType = readU32(), let count = readU64() else { return false }
+                if let elemWidth = fixedWidth(for: elemType) {
+                    let (bytes, overflow) = count.multipliedReportingOverflow(by: elemWidth)
+                    guard !overflow else { return false }
+                    return skipBytes(bytes)
+                }
+                guard count <= 2_000_000 else { return false }
+                for _ in 0 ..< count {
+                    if !skipValue(type: elemType, depth: depth + 1) { return false }
+                }
+                return true
+            default:
+                return false
+            }
+        }
+
+        func readIntValue(type: UInt32) -> Int? {
+            switch type {
+            case 0: return readExact(1).map { Int($0[0]) }
+            case 1: return readExact(1).map { Int(Int8(bitPattern: $0[0])) }
+            case 2: return readExact(2).map { Int($0.withUnsafeBytes { $0.loadUnaligned(as: UInt16.self).littleEndian }) }
+            case 3: return readExact(2).map { Int($0.withUnsafeBytes { $0.loadUnaligned(as: Int16.self).littleEndian }) }
+            case 4: return readU32().map { Int($0) }
+            case 5: return readExact(4).map { Int($0.withUnsafeBytes { $0.loadUnaligned(as: Int32.self).littleEndian }) }
+            case 10: return readU64().flatMap { Int(exactly: $0) }
+            case 11: return readExact(8).map { Int($0.withUnsafeBytes { $0.loadUnaligned(as: Int64.self).littleEndian }) }
+            default: return nil
+            }
+        }
+
+        guard let magic = readExact(4), String(data: magic, encoding: .ascii) == "GGUF" else {
+            return nil
+        }
+        guard let version = readU32(), (2 ... 3).contains(version) else { return nil }
+        guard readU64() != nil, let kvCount = readU64(), kvCount <= 65_536 else { return nil }
+
+        var meta = GGUFMetadata()
+        for _ in 0 ..< kvCount {
+            guard let key = readString(maxLength: 4096), let valueType = readU32() else { break }
+            if key == "general.architecture", valueType == 8 {
+                meta.architecture = readString(maxLength: 256)
+            } else if key.hasSuffix(".embedding_length") {
+                if let value = readIntValue(type: valueType) {
+                    meta.embeddingLength = value
+                } else if !skipValue(type: valueType) {
+                    break
+                }
+            } else if key.hasSuffix(".context_length") {
+                if let value = readIntValue(type: valueType) {
+                    meta.contextLength = value
+                } else if !skipValue(type: valueType) {
+                    break
+                }
+            } else if key.hasSuffix(".block_count") {
+                if let value = readIntValue(type: valueType) {
+                    meta.layerCount = value
+                } else if !skipValue(type: valueType) {
+                    break
+                }
+            } else if key.hasSuffix(".attention.head_count") {
+                if let value = readIntValue(type: valueType) {
+                    meta.headCount = value
+                } else if !skipValue(type: valueType) {
+                    break
+                }
+            } else if key == "tokenizer.ggml.padding_token_id" {
+                if let value = readIntValue(type: valueType) {
+                    meta.padTokenId = value
+                } else if !skipValue(type: valueType) {
+                    break
+                }
+            } else if key.hasSuffix(".pooling_type") {
+                if let value = readIntValue(type: valueType) {
+                    switch value {
+                    case 1: meta.pooling = .mean
+                    case 2: meta.pooling = .firstToken
+                    case 3: meta.pooling = .lastToken
+                    default: break
+                    }
+                } else if !skipValue(type: valueType) {
+                    break
+                }
+            } else {
+                if !skipValue(type: valueType) { break }
+            }
+        }
+        return meta
+    }
 }
 
 // MARK: - Resolution
@@ -314,11 +561,13 @@ enum EmbeddingProfileResolver {
         guard let modelId = settings.selectedModelId, !EmbeddingProfile.isBuiltInId(modelId) else {
             return .success(.builtIn)
         }
+        let allowTrex = EmbeddingDetection.isTrexEmbeddingSelected(modelId: modelId)
         let stored = settings.selectedModelPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let candidates = [stored, locate(modelId)].compactMap { $0 }
         guard
-            let directory = candidates.first(where: {
-                FileManager.default.fileExists(atPath: $0.appendingPathComponent("config.json").path)
+            let directory = candidates.first(where: { dir in
+                let useTrex = allowTrex || EmbeddingDetection.isTrexEmbeddingSelected(directory: dir, modelId: modelId)
+                return EmbeddingBundleInfo.isBundleDirectory(dir, allowTrexGGUF: useTrex)
             })
         else {
             return .failure(.modelNotInstalled(modelId: modelId))
@@ -331,11 +580,16 @@ enum EmbeddingProfileResolver {
         directory: URL,
         catalogEntry: EmbeddingModelCatalog.Entry?
     ) -> Result<EmbeddingProfile, EmbeddingProfileError> {
-        guard let info = EmbeddingBundleInfo.read(at: directory) else {
+        let useTrex = EmbeddingDetection.isTrexEmbeddingSelected(directory: directory, modelId: modelId)
+        guard let info = EmbeddingBundleInfo.read(at: directory, allowTrexInspection: useTrex) else {
             return .failure(.modelNotInstalled(modelId: modelId))
         }
         guard info.hasWeights else {
-            return .failure(.unsupportedModel(modelId: modelId, reason: "the bundle has no safetensors weights."))
+            return .failure(
+                .unsupportedModel(
+                    modelId: modelId,
+                    reason: useTrex ? "the bundle has no model weights." : "the bundle has no safetensors weights."
+                ))
         }
         guard info.hasTokenizer else {
             return .failure(.unsupportedModel(modelId: modelId, reason: "the bundle has no tokenizer."))
@@ -343,7 +597,7 @@ enum EmbeddingProfileResolver {
 
         let backend: EmbeddingBackend
         let modelType: String
-        switch EmbeddingDetection.runtimeSupport(of: info, directory: directory) {
+        switch EmbeddingDetection.runtimeSupport(of: info, directory: directory, modelId: modelId) {
         case .model2vec:
             backend = .model2vec
             modelType = "model2vec"
@@ -356,7 +610,12 @@ enum EmbeddingProfileResolver {
 
         guard let dimension = info.hiddenSize ?? catalogEntry?.dimension, dimension > 0 else {
             return .failure(
-                .unsupportedModel(modelId: modelId, reason: "config.json does not declare a hidden size."))
+                .unsupportedModel(
+                    modelId: modelId,
+                    reason: useTrex
+                        ? "the bundle does not declare an embedding hidden size."
+                        : "config.json does not declare a hidden size."
+                ))
         }
 
         let positionOffset =
@@ -399,7 +658,8 @@ enum EmbeddingProfileResolver {
         let managed = modelId.split(separator: "/").reduce(DirectoryPickerService.effectiveModelsDirectory()) {
             $0.appendingPathComponent(String($1), isDirectory: true)
         }
-        if FileManager.default.fileExists(atPath: managed.appendingPathComponent("config.json").path) {
+        let allowTrex = EmbeddingDetection.isTrexEmbeddingSelected(directory: managed, modelId: modelId)
+        if EmbeddingBundleInfo.isBundleDirectory(managed, allowTrexGGUF: allowTrex) {
             return managed
         }
         return ExternalModelLocator.path(forId: modelId)

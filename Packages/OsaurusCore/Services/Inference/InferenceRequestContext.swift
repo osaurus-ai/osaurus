@@ -47,4 +47,7 @@ struct InferenceRequestContext: Sendable {
     var backgroundModelLoad: Bool = false
     var alignmentRepairModel: String? = nil
     var preserveExistingResidencyOwner: Bool = false
+    /// Internal utility/probe turn that restores prefix caches without persisting
+    /// new checkpoints to RAM or SSD (`trex_prefix`).
+    var auxiliaryCacheIntent: Bool = false
 }

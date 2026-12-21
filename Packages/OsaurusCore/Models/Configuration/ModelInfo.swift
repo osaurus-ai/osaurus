@@ -178,11 +178,14 @@ extension ModelInfo {
 
         let info = load(from: directory, modelId: modelId)
         if let info {
-            let configPath = directory.appendingPathComponent("config.json").path
+            let configCandidate = directory.appendingPathComponent("config.json").path
+            let trackedPath = FileManager.default.fileExists(atPath: configCandidate)
+                ? configCandidate
+                : directory.path
             let entry = CacheEntry(
                 info: info,
-                configPath: configPath,
-                configModDate: fileModificationDate(atPath: configPath)
+                configPath: trackedPath,
+                configModDate: fileModificationDate(atPath: trackedPath)
             )
             cacheLock.lock()
             cache[modelId] = entry
@@ -259,15 +262,64 @@ extension ModelInfo {
             ModelInfo.cache.removeAll(keepingCapacity: true)
             ModelInfo.cacheLock.unlock()
         }
+        NotificationCenter.default.addObserver(
+            forName: LocalRuntimeBackendStore.didChangeNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            ModelInfo.cacheLock.lock()
+            ModelInfo.cache.removeAll(keepingCapacity: true)
+            ModelInfo.cacheLock.unlock()
+        }
     }
 
-    /// Load model info from a local directory
+    /// Load model info from a local directory (or standalone GGUF file on TREX)
     static func load(from directory: URL, modelId: String) -> ModelInfo? {
         let configURL = directory.appendingPathComponent("config.json")
         guard let configData = try? Data(contentsOf: configURL),
             let config = try? JSONSerialization.jsonObject(with: configData) as? [String: Any]
         else {
-            return nil
+            guard LocalRuntimeBackends.isTrexLinked,
+                let inspector = LocalRuntimeBackends.trexBundleInspector,
+                let inspection = try? inspector.inspect(directory: directory)
+            else {
+                return nil
+            }
+            let architecture = inspection.modelType
+            let contextLength = inspection.contextLength
+            let parameterCount = ModelMetadataParser.parameterCount(from: modelId)
+            let quantization = ModelMetadataParser.quantizationOllama(from: modelId)
+
+            var capabilities = ["completion"]
+            if inspection.modalities.vision || VLMDetection.isVLM(at: directory, modelId: modelId) {
+                capabilities.append("vision")
+            }
+            if MLXService.supportsLocalToolCalling(
+                modelName: modelId,
+                modelId: modelId,
+                modelDirectory: directory
+            ) {
+                capabilities.append("tools")
+            }
+            if inspection.reasoning.supportsThinking
+                || LocalReasoningCapability.detect(at: directory).supportsThinking
+            {
+                capabilities.append("thinking")
+            }
+
+            let details = ModelDetails(
+                architecture: architecture,
+                parameters: parameterCount,
+                contextLength: contextLength,
+                embeddingLength: nil,
+                quantization: quantization
+            )
+            return ModelInfo(
+                name: modelId,
+                model: details,
+                capabilities: capabilities,
+                parameters: loadGenerationParameters(from: directory)
+            )
         }
 
         // Extract architecture
@@ -286,7 +338,7 @@ extension ModelInfo {
         // tools, thinking). Reuses the same detectors the runtime consults, so
         // /api/show reports what a request against this bundle actually gets.
         var capabilities = ["completion"]
-        if VLMDetection.isVLM(at: directory) {
+        if VLMDetection.isVLM(at: directory, modelId: modelId) {
             capabilities.append("vision")
         }
         if MLXService.supportsLocalToolCalling(
@@ -321,6 +373,23 @@ extension ModelInfo {
 
     // MARK: - Private Helpers
 
+    private static func isInspectableModelPath(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return false }
+        if isDir.boolValue,
+            fm.fileExists(atPath: url.appendingPathComponent("config.json").path)
+        {
+            return true
+        }
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector
+        {
+            return inspector.canLoad(directory: url)
+        }
+        return false
+    }
+
     private static func findModelDirectory(for modelId: String) -> URL? {
         let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -328,26 +397,37 @@ extension ModelInfo {
         let root = DirectoryPickerService.effectiveModelsDirectory()
         let fm = FileManager.default
 
-        // If modelId contains "/", try as full path (org/repo)
+        // If modelId contains "/", try as full path (org/repo or org/model.gguf)
         if trimmed.contains("/") {
             let parts = trimmed.split(separator: "/").map(String.init)
-            let url = parts.reduce(root) { partial, component in
+            let dirURL = parts.reduce(root) { partial, component in
                 partial.appendingPathComponent(component, isDirectory: true)
             }
-            if fm.fileExists(atPath: url.appendingPathComponent("config.json").path) {
-                return url
+            if isInspectableModelPath(dirURL) {
+                return dirURL
+            }
+            if let last = parts.last, last.lowercased().hasSuffix(".gguf") {
+                let fileURL = parts.dropLast().reduce(root) { partial, component in
+                    partial.appendingPathComponent(component, isDirectory: true)
+                }.appendingPathComponent(last, isDirectory: false)
+                if isInspectableModelPath(fileURL) {
+                    return fileURL
+                }
             }
         }
 
         // Org-less bundles live directly under the models root
-        // (e.g. `<root>/DeepSeek-V4-Flash-0731-JANG`). Without this probe the
-        // org scan below treats the bundle itself as an org directory and
-        // never matches, ModelInfo resolves nil, and every consumer of
-        // bundle metadata silently falls back — observed live as the context
-        // chip (and the runtime trim budget) using the 128k default for a
-        // 1,048,576-token model.
-        let direct = root.appendingPathComponent(trimmed, isDirectory: true)
-        if fm.fileExists(atPath: direct.appendingPathComponent("config.json").path) {
+        // (e.g. `<root>/DeepSeek-V4-Flash-0731-JANG` or `<root>/model.gguf`).
+        // Without this probe the org scan below treats the bundle itself as an
+        // org directory and never matches, ModelInfo resolves nil, and every
+        // consumer of bundle metadata silently falls back — observed live as
+        // the context chip (and the runtime trim budget) using the 128k default
+        // for a 1,048,576-token model.
+        let direct = root.appendingPathComponent(
+            trimmed,
+            isDirectory: !trimmed.lowercased().hasSuffix(".gguf")
+        )
+        if isInspectableModelPath(direct) {
             return direct
         }
 
@@ -370,10 +450,8 @@ extension ModelInfo {
                 ) {
                     for repoURL in repos {
                         let repoName = repoURL.lastPathComponent.lowercased()
-                        if repoName == lowerName {
-                            if fm.fileExists(atPath: repoURL.appendingPathComponent("config.json").path) {
-                                return repoURL
-                            }
+                        if repoName == lowerName, isInspectableModelPath(repoURL) {
+                            return repoURL
                         }
                     }
                 }
@@ -394,7 +472,7 @@ extension ModelInfo {
         // (issue #2629).
         if let installed = ModelManager.findInstalledMLXModelFromCache(named: trimmed) {
             let directory = installed.localDirectory
-            if fm.fileExists(atPath: directory.appendingPathComponent("config.json").path) {
+            if isInspectableModelPath(directory) {
                 return directory
             }
         }

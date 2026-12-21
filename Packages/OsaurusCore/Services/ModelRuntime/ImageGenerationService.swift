@@ -64,6 +64,7 @@ public actor ImageGenerationService {
         let directory: URL
         let engineName: String
         let kind: ModelKind?
+        var isTrexResolved: Bool = false
     }
 
     enum StreamCheckpoint: Sendable, Hashable {
@@ -121,11 +122,14 @@ public actor ImageGenerationService {
         }
     }
 
-    private nonisolated func trexImageVideoBackend(for modelName: String) -> (any LocalImageVideoBackend)? {
+    private nonisolated func trexImageVideoBackend(
+        for modelName: String,
+        alternateName: String? = nil
+    ) -> (any LocalImageVideoBackend)? {
         guard LocalRuntimeBackendStore.shared.resolvedEngine(
             for: .imageVideo,
             modelId: modelName,
-            modelName: modelName
+            modelName: alternateName ?? modelName
         ) == .trex,
             let backend = LocalRuntimeBackends.trexImageVideo
         else { return nil }
@@ -147,9 +151,20 @@ public actor ImageGenerationService {
         public let bytes: Int64
     }
 
-    /// The resident image model, or nil when nothing is loaded.
-    public func loadedModelSummary() -> LoadedModelSummary? {
-        guard let name = loadedDirectoryName, let dir = loadedDirectoryURL else { return nil }
+    /// The resident image or video model (vMLX or TREX), or nil when nothing is loaded.
+    public func loadedModelSummary() async -> LoadedModelSummary? {
+        if let name = loadedDirectoryName, let dir = loadedDirectoryURL {
+            return LoadedModelSummary(name: name, bytes: Self.directorySizeBytes(at: dir))
+        }
+        #if canImport(TrexLM)
+            if testResolve == nil, let trexSummary = await TrexImageVideoBackend.shared.loadedModelSummary() {
+                return trexSummary
+            }
+        #endif
+        return nil
+    }
+
+    private nonisolated static func directorySizeBytes(at dir: URL) -> Int64 {
         var bytes: Int64 = 0
         if let enumerator = FileManager.default.enumerator(
             at: dir, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])
@@ -158,7 +173,7 @@ public actor ImageGenerationService {
                 bytes += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             }
         }
-        return LoadedModelSummary(name: name, bytes: bytes)
+        return bytes
     }
 
     /// Memory-pressure unload: releases the resident image model only when
@@ -296,6 +311,7 @@ public actor ImageGenerationService {
         let rootModifiedSeconds: Int
         let rootModifiedNanoseconds: Int
         let generation: UInt64
+        let trexAvailable: Bool
     }
 
     private struct Scan {
@@ -309,6 +325,7 @@ public actor ImageGenerationService {
     private static let scanGenerationLock = NSLock()
     nonisolated(unsafe) private static var scanGeneration: UInt64 = 0
     nonisolated(unsafe) private static var scanObserver: NSObjectProtocol?
+    nonisolated(unsafe) private static var backendObserver: NSObjectProtocol?
 
     /// Drops the cached scan; the next listing walks the root again.
     nonisolated static func invalidateScanCache() {
@@ -320,6 +337,11 @@ public actor ImageGenerationService {
             if scanObserver == nil {
                 scanObserver = NotificationCenter.default.addObserver(
                     forName: .localModelsChanged, object: nil, queue: nil
+                ) { _ in ImageGenerationService.invalidateScanCache() }
+            }
+            if backendObserver == nil {
+                backendObserver = NotificationCenter.default.addObserver(
+                    forName: LocalRuntimeBackendStore.didChangeNotification, object: nil, queue: nil
                 ) { _ in ImageGenerationService.invalidateScanCache() }
             }
             return scanGeneration
@@ -334,7 +356,8 @@ public actor ImageGenerationService {
             root: root.path,
             rootModifiedSeconds: statted ? info.st_mtimespec.tv_sec : -1,
             rootModifiedNanoseconds: statted ? info.st_mtimespec.tv_nsec : -1,
-            generation: Self.currentScanGeneration()
+            generation: Self.currentScanGeneration(),
+            trexAvailable: LocalRuntimeBackends.isTrexImageVideoAvailable
         )
         if let scan, scan.key == key { return scan }
         let fresh = Scan(key: key, locals: try MLXStudioModelStore(root: root).scan(), infos: nil)
@@ -367,84 +390,132 @@ public actor ImageGenerationService {
 
     func availableModels(in root: URL) throws -> [ImageModelInfo] {
         let scan = try cachedScan(root: root)
-        var infos: [ImageModelInfo]
         if let cached = scan.infos {
-            infos = cached
-        } else {
-            infos = scan.locals.map { Self.info(for: $0) }
-            self.scan?.infos = infos
+            return cached
         }
+        let vmlxInfos = scan.locals.map { Self.info(for: $0) }
         #if canImport(TrexLM)
-            if LocalRuntimeBackendStore.shared.resolvedEngine(
-                for: .imageVideo,
-                modelId: "*",
-                modelName: nil
-            ) == .trex, LocalRuntimeBackends.trexImageVideo != nil {
-                var byId = Dictionary(uniqueKeysWithValues: infos.map { ($0.id, $0) })
+            let infos: [ImageModelInfo]
+            if LocalRuntimeBackends.isTrexImageVideoAvailable {
+                var byId = Dictionary(uniqueKeysWithValues: vmlxInfos.map { ($0.id, $0) })
                 for inspected in TrexImageVideoBackend.scanBundles(in: root) {
                     let info = inspected.bundle.info
-                    if let existing = byId[info.id], existing.ready { continue }
+                    let usesTrex = LocalRuntimeBackendStore.shared.resolvedEngine(
+                        for: .imageVideo,
+                        modelId: info.id,
+                        modelName: info.displayName
+                    ) == .trex
+                    if let existing = byId[info.id], existing.ready, !usesTrex {
+                        continue
+                    }
                     byId[info.id] = info
                 }
                 infos = byId.values.sorted {
                     $0.id.localizedCaseInsensitiveCompare($1.id) == .orderedAscending
                 }
+            } else {
+                infos = vmlxInfos
             }
+        #else
+            let infos = vmlxInfos
         #endif
+        self.scan?.infos = infos
         return infos
     }
 
     func availableVideoModels() throws -> [MediaModelInfo] {
-        var models = try cachedScan(root: Self.imageModelsRoot()).locals.compactMap { local -> MediaModelInfo? in
+        try availableVideoModels(in: Self.imageModelsRoot())
+    }
+
+    func availableVideoModels(in root: URL) throws -> [MediaModelInfo] {
+        var models: [MediaModelInfo] = []
+        var seen = Set<String>()
+        for local in try cachedScan(root: root).locals {
             guard local.canEnterNativeLoadPath, local.canonicalName == "wan-2.1",
                 let data = try? Data(contentsOf: local.directory.appendingPathComponent("config.json")),
                 let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let type = config["model_type"] as? String, ["t2v", "i2v"].contains(type) else { return nil }
-            return MediaModelInfo(target: MediaModelTarget(backend: .local, modelID: local.directoryName),
-                displayName: local.directoryName, providerName: "Local (MLX)",
-                kind: type == "i2v" ? .imageToVideo : .textToVideo,
-                constraints: MediaModelConstraints(aspectRatios: ["16:9", "9:16", "1:1"],
-                    defaultAspectRatio: "16:9", resolutions: ["480p", "720p"], defaultResolution: "480p",
-                    durations: ["3.0625s", "5.0625s"], defaultSteps: 50, dimensionDivisor: 16),
-                pricing: nil, privacy: "Runs on this Mac", offline: false, deprecatedAt: nil)
+                let type = config["model_type"] as? String, ["t2v", "i2v"].contains(type)
+            else { continue }
+            let usesTrex = LocalRuntimeBackends.isTrexImageVideoAvailable
+                && LocalRuntimeBackendStore.shared.resolvedEngine(
+                    for: .imageVideo,
+                    modelId: local.directoryName,
+                    modelName: local.displayName
+                ) == .trex
+            if usesTrex { continue }
+            let kind: MediaGenerationKind = type == "i2v" ? .imageToVideo : .textToVideo
+            let key = "\(local.directoryName)::\(kind.rawValue)"
+            guard seen.insert(key).inserted else { continue }
+            models.append(
+                MediaModelInfo(
+                    target: MediaModelTarget(backend: .local, modelID: local.directoryName),
+                    displayName: local.directoryName,
+                    providerName: "Local (MLX)",
+                    kind: kind,
+                    constraints: MediaModelConstraints(
+                        aspectRatios: ["16:9", "9:16", "1:1"],
+                        defaultAspectRatio: "16:9",
+                        resolutions: ["480p", "720p"],
+                        defaultResolution: "480p",
+                        durations: ["3.0625s", "5.0625s"],
+                        defaultSteps: 50,
+                        dimensionDivisor: 16
+                    ),
+                    pricing: nil,
+                    privacy: "Runs on this Mac",
+                    offline: false,
+                    deprecatedAt: nil
+                )
+            )
         }
         #if canImport(TrexLM)
-            if LocalRuntimeBackendStore.shared.resolvedEngine(
-                for: .imageVideo,
-                modelId: "*",
-                modelName: nil
-            ) == .trex, LocalRuntimeBackends.trexImageVideo != nil {
-                var seen = Set(models.map(\.target.modelID))
-                for inspected in TrexImageVideoBackend.scanBundles(in: Self.imageModelsRoot())
+            if LocalRuntimeBackends.isTrexImageVideoAvailable {
+                for inspected in TrexImageVideoBackend.scanBundles(in: root)
                 where inspected.kind == "videoGen" {
                     let id = inspected.bundle.info.id
-                    guard seen.insert(id).inserted else { continue }
-                    let kind: MediaGenerationKind = inspected.supportsI2V && !inspected.bundle.supportsTextToVideo
-                        ? .imageToVideo : .textToVideo
-                    models.append(
-                        MediaModelInfo(
-                            target: MediaModelTarget(backend: .local, modelID: id),
-                            displayName: id,
-                            providerName: "Local (TREX)",
-                            kind: kind,
-                            constraints: MediaModelConstraints(
-                                aspectRatios: ["16:9", "9:16", "1:1"],
-                                defaultAspectRatio: "16:9",
-                                resolutions: ["480p", "720p"],
-                                defaultResolution: "480p",
-                                durations: ["3.0625s", "5.0625s"],
-                                defaultSteps: inspected.defaultSteps,
-                                dimensionDivisor: 16,
-                                supportsAudio: inspected.supportsAudio,
-                                audioConfigurable: inspected.supportsAudio,
-                                supportsTurbo: inspected.supportsTurbo
-                            ),
-                            pricing: nil,
-                            privacy: "Runs on this Mac",
-                            offline: false,
-                            deprecatedAt: nil
-                        )
+                    let durations = TrexImageVideoBackend.supportedDurations(for: inspected)
+                    let resolutions = TrexImageVideoBackend.supportedResolutions(for: inspected)
+                    let defaultResolution = TrexImageVideoBackend.defaultResolutionLabel(for: inspected)
+                    var emittedKinds: [MediaGenerationKind] = []
+                    if inspected.bundle.supportsTextToVideo {
+                        emittedKinds.append(.textToVideo)
+                    }
+                    if inspected.supportsI2V {
+                        emittedKinds.append(.imageToVideo)
+                    }
+                    if emittedKinds.isEmpty {
+                        emittedKinds.append(.textToVideo)
+                    }
+                    let constraints = MediaModelConstraints(
+                        aspectRatios: ["16:9", "9:16", "1:1"],
+                        defaultAspectRatio: "16:9",
+                        resolutions: resolutions,
+                        defaultResolution: defaultResolution,
+                        durations: durations,
+                        defaultSteps: inspected.defaultSteps,
+                        dimensionDivisor: 16,
+                        supportsAudio: inspected.supportsAudio,
+                        audioConfigurable: inspected.supportsAudio,
+                        maxSourceImages: inspected.supportsRefImages ? max(1, inspected.maxRefImages) : nil,
+                        supportsTurbo: inspected.supportsTurbo
                     )
+                    for kind in emittedKinds {
+                        let key = "\(id)::\(kind.rawValue)"
+                        guard seen.insert(key).inserted else { continue }
+                        models.append(
+                            MediaModelInfo(
+                                target: MediaModelTarget(backend: .local, modelID: id),
+                                displayName: id,
+                                providerName: "Local (TREX)",
+                                kind: kind,
+                                constraints: constraints,
+                                pricing: nil,
+                                privacy: "Runs on this Mac",
+                                offline: false,
+                                deprecatedAt: nil
+                            )
+                        )
+                    }
                 }
             }
         #endif
@@ -452,8 +523,28 @@ public actor ImageGenerationService {
     }
 
     func validateVideo(_ request: MediaVideoGenerationRequest) throws -> ImageModelInfo {
+        try validateVideo(request, in: Self.imageModelsRoot())
+    }
+
+    func validateVideo(_ request: MediaVideoGenerationRequest, in root: URL) throws -> ImageModelInfo {
+        #if canImport(TrexLM)
+            if testResolve == nil, trexImageVideoBackend(for: request.target.modelID) != nil {
+                guard let dir = TrexImageVideoBackend.resolveModelDirectory(
+                    for: request.target.modelID,
+                    in: root
+                ) else {
+                    throw ImageGenerationError.modelNotFound(request.target.modelID)
+                }
+                let inspection = try TrexImageVideoBackend.inspectDirectory(dir)
+                guard inspection.kind == "videoGen" else {
+                    throw ImageGenerationError.wrongModelKind(expected: "videoGen", actual: inspection.kind)
+                }
+                _ = try TrexImageVideoBackend.validateVideoRequest(request, inspection: inspection)
+                return inspection.bundle.info
+            }
+        #endif
         _ = try LocalVideoRequestPolicy(request)
-        let target = try resolveLoadTarget(request.target.modelID)
+        let target = try resolveLoadTarget(request.target.modelID, in: root)
         guard target.info.ready, target.kind == .videoGen, target.engineName == "wan-2.1" else {
             throw ImageGenerationError.invalidRequest("A complete native Wan 2.1 bundle is required.")
         }
@@ -604,11 +695,14 @@ public actor ImageGenerationService {
     // The HTTP factory resolves one exact store target, then passes that SAME
     // target into the existing gated load/validate path. No second lookup,
     // preflight weight load, or residency change is introduced.
-    func generateHTTP(_ request: ImageGenerationRequestDTO, modelID: String, jobID: String)
-        -> ImageHTTPPreparedJob
-    {
+    func generateHTTP(
+        _ request: ImageGenerationRequestDTO,
+        modelID: String,
+        jobID: String,
+        in root: URL? = nil
+    ) -> ImageHTTPPreparedJob {
         do {
-            let target = try resolveLoadTarget(modelID)
+            let target = try resolveLoadTarget(modelID, in: root)
             let params = try ImageHTTPParameterBuilder.generation(request, info: target.info)
             return ImageHTTPPreparedJob(stream: generate(params, jobID: jobID, resolvedTarget: target),
                 width: params.width ?? target.info.defaultWidth ?? 1024,
@@ -618,11 +712,15 @@ public actor ImageGenerationService {
         }
     }
 
-    func editHTTP(_ request: ImageEditRequestDTO, modelID: String, decodedSources: [Data?], jobID: String)
-        -> ImageHTTPPreparedJob
-    {
+    func editHTTP(
+        _ request: ImageEditRequestDTO,
+        modelID: String,
+        decodedSources: [Data?],
+        jobID: String,
+        in root: URL? = nil
+    ) -> ImageHTTPPreparedJob {
         do {
-            let target = try resolveLoadTarget(modelID)
+            let target = try resolveLoadTarget(modelID, in: root)
             let params = try ImageHTTPParameterBuilder.edit(request, info: target.info,
                 decodedSources: decodedSources)
             return ImageHTTPPreparedJob(stream: edit(params, jobID: jobID, resolvedTarget: target),
@@ -676,11 +774,18 @@ public actor ImageGenerationService {
     }
 
     func estimatedPeakBytes(for params: ImageEditParameters, resolvedTarget: LoadTarget? = nil) async throws -> Int64 {
-        if testPeakEstimate == nil, resolvedTarget == nil, trexImageVideoBackend(for: params.model) != nil {
-            #if canImport(TrexLM)
+        #if canImport(TrexLM)
+            if testPeakEstimate == nil,
+                resolvedTarget?.isTrexResolved == true
+                    || (resolvedTarget == nil && trexImageVideoBackend(for: params.model) != nil)
+            {
+                if let dir = resolvedTarget?.directory {
+                    let inspected = try TrexImageVideoBackend.inspectDirectory(dir)
+                    return Int64(clamping: inspected.estimatedPeakBytes)
+                }
                 return try TrexImageVideoBackend.estimatedPeakBytes(for: params.model, in: Self.imageModelsRoot())
-            #endif
-        }
+            }
+        #endif
         let target = try resolvedTarget ?? resolveLoadTarget(params.model)
         let limits = try ModelRegistry.lookup(name: target.engineName)?.limits?(target.directory)
         // Validate app-only fields before the caller admits the job or unloads
@@ -727,7 +832,10 @@ public actor ImageGenerationService {
     private func generate(
         _ params: ImageGenerationParameters, jobID: String?, resolvedTarget: LoadTarget?, interrupt: InterruptToken? = nil
     ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
-        if testResolve == nil, let trex = trexImageVideoBackend(for: params.model) {
+        if testResolve == nil,
+            let trex = (resolvedTarget?.isTrexResolved == true ? LocalRuntimeBackends.trexImageVideo : nil)
+                ?? trexImageVideoBackend(for: params.model, alternateName: resolvedTarget?.info.id)
+        {
             return trex.generate(params, jobID: jobID, interrupt: interrupt)
         }
         let producerInterrupt = FluxInterrupt()
@@ -798,7 +906,10 @@ public actor ImageGenerationService {
     private func edit(
         _ params: ImageEditParameters, jobID: String?, resolvedTarget: LoadTarget?, interrupt: InterruptToken? = nil
     ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
-        if testResolve == nil, let trex = trexImageVideoBackend(for: params.model) {
+        if testResolve == nil,
+            let trex = (resolvedTarget?.isTrexResolved == true ? LocalRuntimeBackends.trexImageVideo : nil)
+                ?? trexImageVideoBackend(for: params.model, alternateName: resolvedTarget?.info.id)
+        {
             return trex.edit(params, jobID: jobID, interrupt: interrupt)
         }
         let producerInterrupt = FluxInterrupt()
@@ -1167,19 +1278,88 @@ public actor ImageGenerationService {
         return MLXErrorRecovery.errorSince(epoch)
     }
 
-    func samplingCapabilities(for modelID: String) throws -> ImageSamplingCapabilities {
-        let target = try resolveLoadTarget(modelID)
+    func samplingCapabilities(for modelID: String, in root: URL? = nil) throws -> ImageSamplingCapabilities {
+        let target: LoadTarget
+        do {
+            target = try resolveLoadTarget(modelID, in: root)
+        } catch {
+            #if canImport(TrexLM)
+                let searchRoot = root ?? Self.imageModelsRoot()
+                if LocalRuntimeBackends.isTrexImageVideoAvailable,
+                    let dir = TrexImageVideoBackend.resolveModelDirectory(for: modelID, in: searchRoot),
+                    let inspected = try? TrexImageVideoBackend.inspectDirectory(dir),
+                    let limits = inspected.bundle.info.requestLimits
+                {
+                    return ImageSamplingCapabilities(
+                        samplers: limits.samplers,
+                        schedulers: limits.schedulers,
+                        supportsShift: limits.supportsShift,
+                        maxSourceImages: max(1, limits.maximumSourceImages)
+                    )
+                }
+            #endif
+            throw error
+        }
+        if target.isTrexResolved, let limits = target.info.requestLimits {
+            return ImageSamplingCapabilities(
+                samplers: limits.samplers,
+                schedulers: limits.schedulers,
+                supportsShift: limits.supportsShift,
+                maxSourceImages: max(1, limits.maximumSourceImages)
+            )
+        }
         guard let limits = try ModelRegistry.lookup(name: target.engineName)?.limits?(target.directory) else {
+            if let requestLimits = target.info.requestLimits {
+                return ImageSamplingCapabilities(
+                    samplers: requestLimits.samplers,
+                    schedulers: requestLimits.schedulers,
+                    supportsShift: requestLimits.supportsShift,
+                    maxSourceImages: max(1, requestLimits.maximumSourceImages)
+                )
+            }
             return ImageSamplingCapabilities()
         }
         return ImageSamplingCapabilities(samplers: limits.samplers,
             schedulers: limits.schedulers, supportsShift: limits.supportsShift, maxSourceImages: limits.maxSourceImages)
     }
 
-    private func resolveLoadTarget(_ requestedModel: String) throws -> LoadTarget {
+    private func resolveTrexLoadTarget(_ requestedModel: String, in root: URL) throws -> LoadTarget? {
+        #if canImport(TrexLM)
+            guard LocalRuntimeBackends.isTrexImageVideoAvailable else { return nil }
+            let resolvedForRequested = trexImageVideoBackend(for: requestedModel) != nil
+            guard let dir = TrexImageVideoBackend.resolveModelDirectory(for: requestedModel, in: root) else {
+                if resolvedForRequested {
+                    throw ImageGenerationError.modelNotFound(requestedModel)
+                }
+                return nil
+            }
+            let resolvedForDir = resolvedForRequested
+                || trexImageVideoBackend(for: requestedModel, alternateName: dir.lastPathComponent) != nil
+            guard resolvedForDir else { return nil }
+            let inspection = try TrexImageVideoBackend.inspectDirectory(dir)
+            let kind = ModelKind(rawValue: inspection.kind)
+            let engineName = inspection.bundle.info.canonicalName ?? inspection.family
+            return LoadTarget(
+                info: inspection.bundle.info,
+                directory: dir,
+                engineName: engineName,
+                kind: kind,
+                isTrexResolved: true
+            )
+        #else
+            return nil
+        #endif
+    }
+
+    private func resolveLoadTarget(_ requestedModel: String, in root: URL? = nil) throws -> LoadTarget {
         if let testResolve { return try testResolve(requestedModel) }
+        let searchRoot = root ?? Self.imageModelsRoot()
+        if let trexTarget = try resolveTrexLoadTarget(requestedModel, in: searchRoot) {
+            return trexTarget
+        }
         ensureRegistered()
-        guard let local = try store().resolve(name: requestedModel) else {
+        let modelStore = root.map { MLXStudioModelStore(root: $0) } ?? store()
+        guard let local = try modelStore.resolve(name: requestedModel) else {
             throw ImageGenerationError.modelNotFound(requestedModel)
         }
         guard let canonical = local.canonicalName else {

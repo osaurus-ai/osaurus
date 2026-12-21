@@ -45,6 +45,9 @@ enum LocalVisionEvidence {
     private nonisolated(unsafe) static let observer: NSObjectProtocol = NotificationCenter.default.addObserver(
         forName: .localModelsChanged, object: nil, queue: nil
     ) { _ in invalidate() }
+    private nonisolated(unsafe) static let backendObserver: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: LocalRuntimeBackendStore.didChangeNotification, object: nil, queue: nil
+    ) { _ in invalidate() }
 
     static func invalidate() {
         lock.lock()
@@ -53,9 +56,16 @@ enum LocalVisionEvidence {
         lock.unlock()
     }
 
-    static func inspect(_ directory: URL, refresh: Bool = false) -> Result {
+    static func inspect(_ directory: URL, modelId: String? = nil, refresh: Bool = false) -> Result {
         _ = observer
-        let key = directory.path
+        _ = backendObserver
+        let modelName = directory.lastPathComponent
+        let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: modelId ?? modelName,
+            modelName: modelName
+        )
+        let key = "\(engine.rawValue):\(directory.path)"
         let processorVersion = VLMProcessorTypeRegistry.shared.registrationVersion
         lock.lock()
         lastProcessorVersion = processorVersion
@@ -63,7 +73,7 @@ enum LocalVisionEvidence {
         let cached = cache[key]
         lock.unlock()
         if !refresh, let cached, cached.processorVersion == processorVersion { return cached.result }
-        let result = read(directory)
+        let result = read(directory, modelId: modelId, engine: engine)
         lock.lock()
         // An invalidation while reading must not republish the old generation.
         if version == generation,
@@ -97,9 +107,16 @@ enum LocalVisionEvidence {
     /// version is compared against the snapshot `inspect` records off-main;
     /// before the first background read there is no snapshot, so this misses
     /// and the warm read initializes the registry on `warmQueue`.
-    static func cachedOrWarm(_ directory: URL) -> Result? {
+    static func cachedOrWarm(_ directory: URL, modelId: String? = nil) -> Result? {
         _ = observer
-        let key = directory.path
+        _ = backendObserver
+        let modelName = directory.lastPathComponent
+        let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: modelId ?? modelName,
+            modelName: modelName
+        )
+        let key = "\(engine.rawValue):\(directory.path)"
         lock.lock()
         if let processorVersion = lastProcessorVersion,
             let cached = cache[key], cached.processorVersion == processorVersion
@@ -111,7 +128,7 @@ enum LocalVisionEvidence {
         lock.unlock()
         if shouldStart {
             warmQueue.async {
-                _ = inspect(directory)
+                _ = inspect(directory, modelId: modelId)
                 lock.lock()
                 inFlight.remove(key)
                 lock.unlock()
@@ -154,7 +171,30 @@ enum LocalVisionEvidence {
         return json
     }
 
-    private static func read(_ directory: URL) -> Result {
+    private static func trexInspectionResult(_ directory: URL) -> Result? {
+        guard LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: directory)
+        else { return nil }
+        let mt = inspection.modelType ?? ""
+        let hasVision = inspection.modalities.vision
+        let hasAudio = inspection.modalities.audio
+        let hasVideo = inspection.modalities.video
+        let reason =
+            hasVision
+            ? "Image input is backed by TREX bundle inspection (\(inspection.format.rawValue))."
+            : "TREX bundle inspection reports no vision modality for this bundle."
+        return Result(
+            modelType: mt,
+            hasVision: hasVision,
+            reason: reason,
+            tensorNames: [],
+            hasNativeAudio: hasAudio,
+            hasNativeVideo: hasVideo
+        )
+    }
+
+    private static func read(_ directory: URL, modelId: String?, engine: LocalInferenceEngine) -> Result {
         var modelType = ""
         var names = Set<String>()
         var nativeAudio = false
@@ -163,7 +203,13 @@ enum LocalVisionEvidence {
             Result(modelType: modelType, hasVision: supported, reason: reason, tensorNames: names,
                    hasNativeAudio: nativeAudio, hasNativeVideo: nativeVideo)
         }
+        if engine == .trex, let trexResult = trexInspectionResult(directory) {
+            return trexResult
+        }
         guard let config = object(directory.appendingPathComponent("config.json")) else {
+            if let trexResult = trexInspectionResult(directory) {
+                return trexResult
+            }
             return result(false, "The installed bundle has no readable config.json.")
         }
         let omni = object(directory.appendingPathComponent("config_omni.json"))
@@ -192,7 +238,7 @@ enum LocalVisionEvidence {
             } catch {
                 return result(false, "Cannot verify the installed vision weights: \(error.localizedDescription)")
             }
-            guard ModelFormatDetection.isMLXFormat(at: directory, refresh: true) else {
+            guard ModelFormatDetection.isMLXFormat(at: directory, modelId: modelId, refresh: true) else {
                 return result(false, "The installed weight format is rejected by the local runtime preflight.")
             }
             let required = ["vision.patch_embed.proj.weight", "vision.norm.weight", "aligner.w1.weight",
@@ -225,7 +271,7 @@ enum LocalVisionEvidence {
             } catch {
                 return result(false, "Cannot verify the installed vision weights: \(error.localizedDescription)")
             }
-            guard ModelFormatDetection.isMLXFormat(at: directory, refresh: true) else {
+            guard ModelFormatDetection.isMLXFormat(at: directory, modelId: modelId, refresh: true) else {
                 return result(false, "The installed weight format is rejected by the local runtime preflight.")
             }
             let layouts: [(tower: String, projIn: String, projOut: String)] = [
@@ -275,7 +321,7 @@ enum LocalVisionEvidence {
             } catch {
                 return result(false, "Cannot verify the installed vision weights: \(error.localizedDescription)")
             }
-            guard ModelFormatDetection.isMLXFormat(at: directory, refresh: true) else {
+            guard ModelFormatDetection.isMLXFormat(at: directory, modelId: modelId, refresh: true) else {
                 return result(false, "The installed weight format is rejected by the local runtime preflight.")
             }
             let tower = "vision_tower.vision_model."
@@ -327,7 +373,7 @@ enum LocalVisionEvidence {
         } catch {
             return result(false, "Cannot verify the installed vision weights: \(error.localizedDescription)")
         }
-        guard ModelFormatDetection.isMLXFormat(at: directory, refresh: true) else {
+        guard ModelFormatDetection.isMLXFormat(at: directory, modelId: modelId, refresh: true) else {
             return result(false, "The installed weight format is rejected by the local runtime preflight.")
         }
         if ["nemotron_h_omni", "nemotronh_nano_omni_reasoning_v3"].contains(modelType.lowercased()) {

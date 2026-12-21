@@ -54,6 +54,18 @@ struct ResponsesGenerationOptions: Sendable, Encodable {
     /// Explicit caller ceiling on reasoning tokens. Nil never derives one.
     var reasoningBudgetTokens: Int? = nil
     var templateKwargs: [String: JSONValue]? = nil
+    var logprobs: Bool? = nil
+    var topLogprobs: Int? = nil
+    var logitBias: [Int: Float]? = nil
+    var suppressedTokens: [Int]? = nil
+    var doSample: Bool? = nil
+    var ignoreEos: Bool = false
+    var cacheSalt: String? = nil
+    var promptCacheKey: String? = nil
+    var skipPrefixCache: Bool = false
+    var parallelToolCalls: Bool? = nil
+    var toolArgumentConstraints: [LocalToolArgumentConstraint] = []
+    var choicePriors: [LocalChoicePrior] = []
 }
 
 extension ResponsesInferenceRequest {
@@ -84,6 +96,20 @@ extension ResponsesInferenceRequest {
         request.reasoning_effort = generation.reasoningEffort
         request.thinking_token_budget = generation.reasoningBudgetTokens
         request.chat_template_kwargs = generation.templateKwargs
+        request.logprobs = generation.logprobs
+        request.top_logprobs = generation.topLogprobs
+        request.logit_bias = generation.logitBias.map { bias in
+            Dictionary(uniqueKeysWithValues: bias.map { (String($0.key), $0.value) })
+        }
+        request.suppressed_tokens = generation.suppressedTokens
+        request.do_sample = generation.doSample
+        request.ignore_eos = generation.ignoreEos
+        request.cache_salt = generation.cacheSalt
+        request.prompt_cache_key = generation.promptCacheKey
+        request.skip_prefix_cache = generation.skipPrefixCache
+        request.parallel_tool_calls = generation.parallelToolCalls
+        request.tool_argument_constraints = generation.toolArgumentConstraints
+        request.choice_priors = generation.choicePriors
         request.inferenceContext = context
         return request
     }
@@ -93,6 +119,16 @@ extension ResponsesInferenceRequest {
     init(chatCompletion request: ChatCompletionRequest) {
         model = request.model
         input = request.messages
+        let parsedLogitBias: [Int: Float]? = request.logit_bias.map { raw in
+            var mapped: [Int: Float] = [:]
+            mapped.reserveCapacity(raw.count)
+            for (key, value) in raw {
+                if let tokenID = Int(key.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    mapped[tokenID] = value
+                }
+            }
+            return mapped
+        }
         generation = ResponsesGenerationOptions(
             temperature: request.temperature,
             maxOutputTokens: request.resolvedMaxTokens,
@@ -108,7 +144,19 @@ extension ResponsesInferenceRequest {
             enableThinking: request.enable_thinking,
             reasoningEffort: request.reasoning_effort,
             reasoningBudgetTokens: request.thinking_token_budget,
-            templateKwargs: request.chat_template_kwargs
+            templateKwargs: request.chat_template_kwargs,
+            logprobs: request.logprobs,
+            topLogprobs: request.top_logprobs,
+            logitBias: parsedLogitBias,
+            suppressedTokens: request.suppressed_tokens,
+            doSample: request.do_sample,
+            ignoreEos: request.ignore_eos,
+            cacheSalt: request.cache_salt,
+            promptCacheKey: request.prompt_cache_key,
+            skipPrefixCache: request.skip_prefix_cache,
+            parallelToolCalls: request.parallel_tool_calls,
+            toolArgumentConstraints: request.tool_argument_constraints,
+            choicePriors: request.choice_priors
         )
         tools = request.tools
         toolChoice = request.tool_choice

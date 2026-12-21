@@ -181,21 +181,95 @@ enum ExternalModelLocator {
         case customModelFolder = "Custom model folder"
     }
 
+    // MARK: - TREX Bundle Helpers
+
+    private static func isTrexLoadable(at url: URL) -> Bool {
+        guard LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector
+        else { return false }
+        return inspector.canLoad(directory: url)
+    }
+
+    private static func entryURL(for bundlePath: String) -> URL {
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: bundlePath, isDirectory: &isDir) {
+            return URL(fileURLWithPath: bundlePath, isDirectory: isDir.boolValue)
+        }
+        return URL(
+            fileURLWithPath: bundlePath,
+            isDirectory: !bundlePath.lowercased().hasSuffix(".gguf")
+        )
+    }
+
+    /// Sidecar multimodal projectors (`mmproj*.gguf`) and secondary split GGUF
+    /// shards (`*-00002-of-NNNNN.gguf`) belong to a bundle, not standalone models.
+    private static func isGGUFSidecarOrSecondaryShard(_ filename: String) -> Bool {
+        let lower = filename.lowercased()
+        if lower.contains("mmproj") { return true }
+        if lower.range(of: #"-\d{5}-of-\d{5}\.gguf$"#, options: .regularExpression) != nil,
+            lower.range(of: #"-00001-of-\d{5}\.gguf$"#, options: .regularExpression) == nil
+        {
+            return true
+        }
+        return false
+    }
+
+    /// True when `directory` lacks `config.json` and contains subdirectories or
+    /// multiple independent `.gguf` files (i.e. a library/publisher folder
+    /// rather than a single GGUF model bundle).
+    private static func isGGUFContainerDirectory(_ directory: URL) -> Bool {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: directory.appendingPathComponent("config.json").path),
+            let items = try? fm.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )
+        else { return false }
+
+        var distinctMainGGUFs = 0
+        for item in items {
+            let resolved = item.resolvingSymlinksInPath()
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: resolved.path, isDirectory: &isDir) else { continue }
+            if isDir.boolValue {
+                return true
+            }
+            if item.pathExtension.lowercased() == "gguf",
+                !isGGUFSidecarOrSecondaryShard(item.lastPathComponent)
+            {
+                distinctMainGGUFs += 1
+                if distinctMainGGUFs > 1 { return true }
+            }
+        }
+        return false
+    }
+
     // MARK: - Public read API (hot path)
 
-    /// Absolute bundle directory for `id`, if a still-valid external model
-    /// is registered. Cheap: only re-confirms `config.json` exists so a
-    /// stale manifest entry (source deleted out from under us) doesn't
-    /// resolve to a missing path.
+    /// Absolute bundle directory (or standalone `.gguf` file on TREX) for `id`,
+    /// if a still-valid external model is registered. Cheap: re-confirms
+    /// `config.json` exists (or TREX inspector acceptance when TREX is linked)
+    /// so a stale manifest entry doesn't resolve to a missing path.
     static func path(forId id: String) -> URL? {
         lock.lock()
         let entry = loadedLocked()[id.lowercased()]
         lock.unlock()
         guard let entry else { return nil }
-        let url = URL(fileURLWithPath: entry.bundlePath, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: url.appendingPathComponent("config.json").path)
-        else { return nil }
-        return url
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: entry.bundlePath, isDirectory: &isDir) else {
+            return nil
+        }
+        let url = URL(fileURLWithPath: entry.bundlePath, isDirectory: isDir.boolValue)
+        if isDir.boolValue,
+            FileManager.default.fileExists(atPath: url.appendingPathComponent("config.json").path)
+        {
+            return url
+        }
+        if LocalRuntimeBackends.isTrexLinked, isTrexLoadable(at: url) {
+            return url
+        }
+        return nil
     }
 
     /// The registered entry for `id`, whether or not its bundle is still on disk.
@@ -272,7 +346,7 @@ enum ExternalModelLocator {
         lock.unlock()
         beforeModelsBuildForTests?()
         let built = entries.compactMap { entry -> MLXModel? in
-            let bundleDirectory = URL(fileURLWithPath: entry.bundlePath, isDirectory: true)
+            let bundleDirectory = entryURL(for: entry.bundlePath)
             let candidate = MLXModel(
                 id: entry.id, name: "", description: "", downloadURL: "", bundleDirectory: bundleDirectory)
             // Recheck only when materializing a new catalog, never in a view
@@ -280,15 +354,36 @@ enum ExternalModelLocator {
             let ready = bundlePresence(at: bundleDirectory) == .present && candidate.computeIsDownloadedFromDisk()
             MLXModelDownloadCache.set(ready, for: candidate.downloadCacheKey)
             guard ready else { return nil }
+            let hasConfig = FileManager.default.fileExists(
+                atPath: bundleDirectory.appendingPathComponent("config.json").path
+            )
+            let localModelType = VLMDetection.readModelType(at: bundleDirectory)
+            let localWeightBytes = MLXModel.localBundleWeightSizeBytes(at: bundleDirectory)
+            let localDownloadBytes = MLXModel.localBundleDownloadSizeBytes(at: bundleDirectory)
+            let localSSDBytes = ModelSSDResidency.localSSDResidentBytes(at: bundleDirectory)
+            let trexInspection: LocalBundleInspection? = {
+                guard LocalRuntimeBackends.isTrexLinked,
+                    (!hasConfig || localModelType == nil || localWeightBytes == nil),
+                    let inspector = LocalRuntimeBackends.trexBundleInspector
+                else { return nil }
+                return try? inspector.inspect(directory: bundleDirectory)
+            }()
+            let weightBytes = localWeightBytes ?? trexInspection.flatMap {
+                $0.totalWeightBytes > 0 ? Int64(clamping: $0.totalWeightBytes) : nil
+            }
+            let downloadBytes = localDownloadBytes ?? weightBytes
+            let ssdBytes = localSSDBytes ?? trexInspection.flatMap {
+                $0.ssdResidentBytes > 0 ? Int64(clamping: $0.ssdResidentBytes) : nil
+            }
+            let modelType = localModelType ?? trexInspection?.modelType
             return MLXModel(
                 id: entry.id,
                 name: ModelMetadataParser.friendlyName(from: entry.id),
                 description: "Found in \(entry.source).",
                 downloadURL: "https://huggingface.co/\(entry.id)",
-                downloadSizeBytes: MLXModel.localBundleDownloadSizeBytes(at: bundleDirectory)
-                    ?? MLXModel.localBundleWeightSizeBytes(at: bundleDirectory),
-                weightSizeBytes: MLXModel.localBundleWeightSizeBytes(at: bundleDirectory),
-                ssdResidentBytes: ModelSSDResidency.localSSDResidentBytes(at: bundleDirectory),
+                downloadSizeBytes: downloadBytes,
+                weightSizeBytes: weightBytes,
+                ssdResidentBytes: ssdBytes,
                 // The persisted external registry intentionally stores only
                 // identity/path/provenance. Rehydrate architecture from the
                 // authoritative bundle here; otherwise an external model is
@@ -296,7 +391,7 @@ enum ExternalModelLocator {
                 // Chat-family routing and structural agent contracts would
                 // then silently differ from the same bundle installed under
                 // Osaurus's managed model directory.
-                modelType: VLMDetection.readModelType(at: bundleDirectory),
+                modelType: modelType,
                 bundleDirectory: bundleDirectory,
                 externalSource: entry.source
             )
@@ -368,6 +463,21 @@ enum ExternalModelLocator {
     static func bundlePresence(at directory: URL) -> BundlePresence {
         let descriptor = Darwin.open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard descriptor >= 0 else {
+            if errno == ENOTDIR, LocalRuntimeBackends.isTrexLinked,
+                directory.pathExtension.lowercased() == "gguf"
+            {
+                var fileInfo = stat()
+                if lstat(directory.path, &fileInfo) == 0 {
+                    if fileInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFLNK),
+                        stat(directory.path, &fileInfo) != 0
+                    {
+                        return .unavailable
+                    }
+                    if fileInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) {
+                        return isTrexLoadable(at: directory) ? .present : .missingConfig
+                    }
+                }
+            }
             return errno == ENOENT || errno == ENOTDIR ? .missingDirectory : .unavailable
         }
         defer { _ = Darwin.close(descriptor) }
@@ -380,7 +490,13 @@ enum ExternalModelLocator {
             }
             return .present
         }
-        return errno == ENOENT ? .missingConfig : .unavailable
+        if errno == ENOENT {
+            if LocalRuntimeBackends.isTrexLinked, isTrexLoadable(at: directory) {
+                return .present
+            }
+            return .missingConfig
+        }
+        return .unavailable
     }
 
     /// Remove a positively missing config in a reachable bundle. A whole missing
@@ -396,7 +512,7 @@ enum ExternalModelLocator {
 
         var missing: [String: String] = [:]
         for (key, entry) in snapshot {
-            let directory = URL(fileURLWithPath: entry.bundlePath, isDirectory: true)
+            let directory = entryURL(for: entry.bundlePath)
             if probe(directory) == .missingConfig { missing[key] = entry.bundlePath }
         }
         guard !missing.isEmpty else {
@@ -477,7 +593,7 @@ enum ExternalModelLocator {
             {
                 continue // An explicit root replacement must not retain or probe the old root.
             }
-            let directory = URL(fileURLWithPath: entry.bundlePath, isDirectory: true)
+            let directory = entryURL(for: entry.bundlePath)
             let presence = probe(directory)
             if presence == .missingConfig { continue }
             func owns(_ root: URL) -> Bool {
@@ -706,7 +822,18 @@ enum ExternalModelLocator {
                 continue
             }
             let diagnostic = bundleDiagnostic(at: snapshotDir, root: root)
-            guard diagnostic.isValid else {
+            let validForSnapshot: Bool
+            if diagnostic.isValid {
+                validForSnapshot = true
+            } else if LocalRuntimeBackends.isTrexLinked,
+                diagnostic.reason != .symlinkEscapesRoot,
+                isTrexLoadable(at: snapshotDir)
+            {
+                validForSnapshot = true
+            } else {
+                validForSnapshot = false
+            }
+            guard validForSnapshot else {
                 skipped.append(
                     Skipped(
                         repoId: repoId,
@@ -866,9 +993,37 @@ enum ExternalModelLocator {
                 }
                 let resolved = entry.resolvingSymlinksInPath()
                 var isDir: ObjCBool = false
-                guard fm.fileExists(atPath: resolved.path, isDirectory: &isDir), isDir.boolValue
-                else { continue }
+                guard fm.fileExists(atPath: resolved.path, isDirectory: &isDir) else { continue }
                 let components = prefix + [entry.lastPathComponent]
+                if !isDir.boolValue {
+                    guard LocalRuntimeBackends.isTrexLinked,
+                        entry.pathExtension.lowercased() == "gguf",
+                        !isGGUFSidecarOrSecondaryShard(entry.lastPathComponent)
+                    else { continue }
+                    guard isContained(resolved, in: root) else {
+                        skipped.append(
+                            Skipped(
+                                repoId: components.joined(separator: "/"),
+                                path: resolved.path,
+                                reason: .symlinkEscapesRoot,
+                                detail: "A GGUF file resolves outside the scan root."
+                            )
+                        )
+                        continue
+                    }
+                    if isTrexLoadable(at: resolved) {
+                        results.append(
+                            Discovered(
+                                id: components.joined(separator: "/"),
+                                bundlePath: resolved.standardizedFileURL.path,
+                                revision: nil,
+                                source: source.rawValue,
+                                scanRootPath: root.standardizedFileURL.path
+                            )
+                        )
+                    }
+                    continue
+                }
                 let diagnostic = bundleDiagnostic(at: resolved, root: root)
                 if diagnostic.isValid {
                     let id = components.joined(separator: "/")
@@ -923,13 +1078,43 @@ enum ExternalModelLocator {
     static func bundleDiagnostic(
         at dir: URL,
         root: URL,
-        enforceSymlinkContainment: Bool = true
+        enforceSymlinkContainment: Bool = true,
+        admitTrexBundles: Bool = LocalRuntimeBackends.isTrexLinked
     ) -> BundleDiagnostic {
         let fm = FileManager.default
         // Directory enumeration can return ENOTDIR for a URL naming a symlink,
         // even though individual config/tokenizer probes succeed through it.
         // Resolve the bundle itself just as discovery resolves its scan root.
         let directory = dir.resolvingSymlinksInPath().standardizedFileURL
+
+        var isDir: ObjCBool = false
+        if fm.fileExists(atPath: directory.path, isDirectory: &isDir), !isDir.boolValue {
+            guard directory.pathExtension.lowercased() == "gguf" else {
+                return BundleDiagnostic(
+                    isValid: false,
+                    reason: .missingConfig,
+                    detail: "config.json is required for MLX bundle discovery.",
+                    isCandidate: false
+                )
+            }
+            if enforceSymlinkContainment && !isContained(directory, in: root) {
+                return BundleDiagnostic(
+                    isValid: false,
+                    reason: .symlinkEscapesRoot,
+                    detail: "A GGUF file resolves outside the scan root.",
+                    isCandidate: true
+                )
+            }
+            if admitTrexBundles, isTrexLoadable(at: directory) {
+                return BundleDiagnostic(isValid: true, reason: nil, detail: nil, isCandidate: true)
+            }
+            return BundleDiagnostic(
+                isValid: false,
+                reason: .ggufOnly,
+                detail: "GGUF files are present, but the MLX runtime requires safetensors weights.",
+                isCandidate: true
+            )
+        }
 
         enum Probe {
             case present
@@ -966,11 +1151,17 @@ enum ExternalModelLocator {
         var weightEscapesRoot = false
         if let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             for item in items {
-                if item.pathExtension == "gguf" {
-                    sawGGUF = true
+                let ext = item.pathExtension.lowercased()
+                if ext == "gguf" {
+                    let resolved = item.resolvingSymlinksInPath().standardizedFileURL
+                    if !enforceSymlinkContainment || isContained(resolved, in: root) {
+                        sawGGUF = true
+                    } else {
+                        weightEscapesRoot = true
+                    }
                     continue
                 }
-                guard item.pathExtension == "safetensors" else { continue }
+                guard ext == "safetensors" else { continue }
                 let resolved = item.resolvingSymlinksInPath().standardizedFileURL
                 if !enforceSymlinkContainment || isContained(resolved, in: root) {
                     sawSafetensors = true
@@ -995,15 +1186,6 @@ enum ExternalModelLocator {
                 isCandidate: true
             )
         }
-        guard config == .present else {
-            return BundleDiagnostic(
-                isValid: false,
-                reason: .missingConfig,
-                detail: "config.json is required for MLX bundle discovery.",
-                isCandidate: isCandidate
-            )
-        }
-
         if tokenizerProbes.contains(.escapesRoot) {
             return BundleDiagnostic(
                 isValid: false,
@@ -1012,45 +1194,61 @@ enum ExternalModelLocator {
                 isCandidate: true
             )
         }
-        let hasTokenizer =
-            tokenizerJSON == .present
-            || (merges == .present && (vocabJSON == .present || vocabTXT == .present))
-            || tokenizerModel == .present
-            || spieceModel == .present
-        guard hasTokenizer else {
-            return BundleDiagnostic(
-                isValid: false,
-                reason: .missingTokenizer,
-                detail:
-                    "Expected tokenizer.json, BPE merges/vocab files, tokenizer.model, or spiece.model.",
-                isCandidate: true
-            )
-        }
-
         if weightEscapesRoot {
             return BundleDiagnostic(
                 isValid: false,
                 reason: .symlinkEscapesRoot,
-                detail: "A safetensors file resolves outside the scan root.",
+                detail: "A weight file resolves outside the scan root.",
                 isCandidate: true
             )
         }
-        if sawSafetensors {
-            return BundleDiagnostic(isValid: true, reason: nil, detail: nil, isCandidate: true)
-        }
-        if sawGGUF {
+
+        if config == .present {
+            let hasTokenizer =
+                tokenizerJSON == .present
+                || (merges == .present && (vocabJSON == .present || vocabTXT == .present))
+                || tokenizerModel == .present
+                || spieceModel == .present
+            if hasTokenizer && sawSafetensors {
+                return BundleDiagnostic(isValid: true, reason: nil, detail: nil, isCandidate: true)
+            }
+            if admitTrexBundles, !isGGUFContainerDirectory(directory), isTrexLoadable(at: directory) {
+                return BundleDiagnostic(isValid: true, reason: nil, detail: nil, isCandidate: true)
+            }
+            if !hasTokenizer {
+                return BundleDiagnostic(
+                    isValid: false,
+                    reason: .missingTokenizer,
+                    detail:
+                        "Expected tokenizer.json, BPE merges/vocab files, tokenizer.model, or spiece.model.",
+                    isCandidate: true
+                )
+            }
+            if sawGGUF {
+                return BundleDiagnostic(
+                    isValid: false,
+                    reason: .ggufOnly,
+                    detail: "GGUF files are present, but the MLX runtime requires safetensors weights.",
+                    isCandidate: true
+                )
+            }
             return BundleDiagnostic(
                 isValid: false,
-                reason: .ggufOnly,
-                detail: "GGUF files are present, but the MLX runtime requires safetensors weights.",
+                reason: .missingSafetensors,
+                detail: "Expected at least one .safetensors weight file.",
                 isCandidate: true
             )
         }
+
+        if admitTrexBundles, !isGGUFContainerDirectory(directory), isTrexLoadable(at: directory) {
+            return BundleDiagnostic(isValid: true, reason: nil, detail: nil, isCandidate: true)
+        }
+
         return BundleDiagnostic(
             isValid: false,
-            reason: .missingSafetensors,
-            detail: "Expected at least one .safetensors weight file.",
-            isCandidate: true
+            reason: .missingConfig,
+            detail: "config.json is required for MLX bundle discovery.",
+            isCandidate: isCandidate
         )
     }
 

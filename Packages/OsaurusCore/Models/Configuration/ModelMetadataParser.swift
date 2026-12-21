@@ -120,9 +120,11 @@ enum ModelMetadataParser {
     private static let simpleNameDropRegexes: [NSRegularExpression] = {
         let patterns: [String] = [
             #"(?i)\bmxfp\d+\b"#,  // mxfp4
-            #"(?i)\bfp(16|32)\b"#,  // fp16 / fp32
+            #"(?i)\bnvfp\d+\b"#,  // nvfp4
+            #"(?i)\bfp(8|16|32)\b"#,  // fp8 / fp16 / fp32
             #"(?i)\bbf16\b"#,
-            #"(?i)\bq\d+(_[a-z0-9]+)*\b"#,  // q4_0, q8_k_m
+            #"(?i)\bexl3\b"#,
+            #"(?i)\bi?q\d+(_[a-z0-9]+)*\b"#,  // q4_0, q4_k_m, q8_k_m, iq4_xs
             #"(?i)\b\d+-?bit\b"#,  // 4bit, 4-bit, 8-bit
             #"(?i)\bternary\b"#,  // ternary / two-bit storage variant
             #"(?i)\bmlx\b"#,
@@ -194,15 +196,17 @@ enum ModelMetadataParser {
     private static let variantSegmentRegexes: [NSRegularExpression] = {
         let patterns = [
             #"^mxfp\d+$"#,  // MXFP4 / MXFP8
+            #"^nvfp\d+$"#,  // NVFP4
             #"^qat$"#,  // quantization-aware-training marker
             #"^jangtq[_0-9a-z]*$"#,  // JANGTQ / JANGTQ4 / JANGTQ_K TurboQuant
             #"^jang_?\d+[a-z]?$"#,  // JANG_4M / JANG_2S mixed precision
             #"^jang(?:ht|h)(?:\d+(?:\.\d+)?)?$"#,  // JANGH / JANGHT packed variants
             #"^jang$"#,  // plain affine JANG storage
+            #"^exl3$"#,  // EXL3 format marker
             #"^ternary$"#,  // ternary / two-bit storage variant
             #"^\d+-?bit$"#,  // 4bit / 8bit / 4-bit
-            #"^(fp16|bf16|fp32)$"#,
-            #"^q\d+(_[a-z0-9]+)*$"#,  // GGUF-style q4_0 / q8_k_m
+            #"^(fp8|fp16|bf16|fp32)$"#,
+            #"^i?q\d+(_[a-z0-9]+)*$"#,  // GGUF-style q4_0 / q4_k_m / q8_k_m / iq4_xs
             #"^mtp$"#,  // multi-token-prediction speculative decode build
             #"^mlx$"#,
         ]
@@ -301,6 +305,12 @@ enum ModelMetadataParser {
             return String(text[match]).uppercased()
         }
         if let match = text.range(
+            of: #"nvfp(\d+)"#,
+            options: .regularExpression
+        ) {
+            return String(text[match]).uppercased()
+        }
+        if let match = text.range(
             of: #"jangtq[_0-9a-z]*"#,
             options: .regularExpression
         ) {
@@ -326,6 +336,29 @@ enum ModelMetadataParser {
         ) {
             return String(text[match]).uppercased().replacingOccurrences(of: "_", with: " ")
         }
+        // EXL3 precision labels (`EXL3`, `EXL3-4.0bpw`, `EXL3_3.5bpw`).
+        if let match = text.range(
+            of: #"(?:^|[-_/.])exl3(?:[-_]\d+(?:\.\d+)?bpw)?(?=$|[-_/.])"#,
+            options: .regularExpression
+        ) {
+            let trimmed = String(text[match])
+                .trimmingCharacters(in: CharacterSet(charactersIn: "-_/."))
+            let parts = trimmed.split(whereSeparator: { $0 == "-" || $0 == "_" })
+            if parts.count == 2 {
+                return "EXL3 \(parts[1])"
+            }
+            return "EXL3"
+        }
+        // GGUF quantization labels (`Q2_K`, `Q3_K`, `Q4_K_M`, `Q4_K_S`, `Q5_K_M`,
+        // `Q6_K`, `Q8_0`, `IQ4_XS`, `IQ4_NL`, `Q4_0`, etc.).
+        if let match = text.range(
+            of: #"(?:^|[-_/.])(?:i?q)[1-8](?:_[01k]|_(?:xxs|xs|s|m|l|xl|nl))(?:_(?:xxs|xs|s|m|l|xl))?(?=$|[-_/.])"#,
+            options: .regularExpression
+        ) {
+            let trimmed = String(text[match])
+                .trimmingCharacters(in: CharacterSet(charactersIn: "-_/."))
+            return trimmed.uppercased()
+        }
         // Bonsai's ternary checkpoint uses plain affine JANG storage. Ternary
         // is the useful precision label; the trailing `JANG` token identifies
         // the storage format rather than a separate model family.
@@ -335,6 +368,12 @@ enum ModelMetadataParser {
             options: .regularExpression
         ) != nil {
             return "JANG"
+        }
+        if text.range(
+            of: #"(?:^|[-_/.])fp8(?=$|[-_/.])"#,
+            options: .regularExpression
+        ) != nil {
+            return "FP8"
         }
         if text.contains("fp16") { return "FP16" }
         if text.contains("bf16") { return "BF16" }

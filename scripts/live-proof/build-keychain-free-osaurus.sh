@@ -31,13 +31,27 @@ echo "bundle_seal=ad-hoc-keychain-free"
 echo "bundle_id=$BUNDLE_ID"
 echo "user_defaults_domain=$BUNDLE_ID"
 
+TEMP_SECRETS=0
+if [[ ! -f "$ROOT/App/osaurus/Secrets.xcconfig" ]]; then
+  : > "$ROOT/App/osaurus/Secrets.xcconfig"
+  TEMP_SECRETS=1
+fi
+cleanup_secrets() {
+  if [[ "$TEMP_SECRETS" == "1" ]]; then
+    rm -f "$ROOT/App/osaurus/Secrets.xcconfig"
+  fi
+}
+trap cleanup_secrets EXIT
+
 env \
   DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
   xcodebuild \
     -workspace "$ROOT/osaurus.xcworkspace" \
     -scheme osaurus-cli \
     -configuration Release \
-    -jobs 2 \
+    -jobs 4 \
+    -skipPackagePluginValidation \
+    -skipMacroValidation \
     -derivedDataPath "$DERIVED_DATA" \
     ENABLE_CODE_COVERAGE=NO \
     CLANG_COVERAGE_MAPPING=NO \
@@ -54,7 +68,9 @@ env \
     -workspace "$ROOT/osaurus.xcworkspace" \
     -scheme osaurus \
     -configuration Release \
-    -jobs 2 \
+    -jobs 4 \
+    -skipPackagePluginValidation \
+    -skipMacroValidation \
     -derivedDataPath "$DERIVED_DATA" \
     ENABLE_CODE_COVERAGE=NO \
     CLANG_COVERAGE_MAPPING=NO \
@@ -90,6 +106,23 @@ fi
 mkdir -p "$APP/Contents/Helpers"
 cp "$CLI" "$APP/Contents/Helpers/osaurus"
 "$ROOT/scripts/build/strip_luxtts_g2p.sh" "$APP"
+
+# Ensure dynamic TrexFFI.framework is embedded when TrexLM is vendored.
+TREX_FW_SRC=""
+for candidate in \
+  "$DERIVED_DATA/Build/Products/Release/TrexFFI.framework" \
+  "$DERIVED_DATA/Build/Products/Release/PackageFrameworks/TrexFFI.framework" \
+  "$ROOT/Packages/Vendor/TrexLM/TrexFFI.xcframework/macos-arm64/TrexFFI.framework"; do
+  if [[ -d "$candidate" ]]; then
+    TREX_FW_SRC="$candidate"
+    break
+  fi
+done
+if [[ -n "$TREX_FW_SRC" ]]; then
+  mkdir -p "$APP/Contents/Frameworks"
+  rm -rf "$APP/Contents/Frameworks/TrexFFI.framework"
+  ditto "$TREX_FW_SRC" "$APP/Contents/Frameworks/TrexFFI.framework"
+fi
 
 # macOS 26 rejects the raw CODE_SIGNING_ALLOWED=NO bundle for UI launch
 # because app resources are not sealed. This ad-hoc seal uses no identity,

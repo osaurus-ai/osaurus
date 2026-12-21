@@ -520,6 +520,7 @@ struct ServerSettingsTabContent: View {
         reset.maxRequestBodyBytes = defaults.maxRequestBodyBytes
         reset.maxPairingBodyBytes = defaults.maxPairingBodyBytes
         draftLegacy = reset
+        LocalRuntimeBackendStore.shared.reset()
     }
 
     private func save() async {

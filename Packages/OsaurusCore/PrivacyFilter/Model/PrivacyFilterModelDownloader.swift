@@ -242,6 +242,8 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
         currentTask?.cancel()
         currentTask = nil
         try? PrivacyFilterModelBundle.clean()
+        PrivacyFilterEngine.shared.unload()
+        Task { await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .openAIPrivacyFilter) }
         state = .idle
     }
 

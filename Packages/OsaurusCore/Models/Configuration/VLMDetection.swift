@@ -12,8 +12,8 @@ import MLXVLM
 
 enum VLMDetection {
     /// Actual installed evidence, shared with send/preflight and API metadata.
-    static func isVLM(at directory: URL) -> Bool {
-        LocalVisionEvidence.inspect(directory).hasVision
+    static func isVLM(at directory: URL, modelId: String? = nil) -> Bool {
+        LocalVisionEvidence.inspect(directory, modelId: modelId).hasVision
     }
 
     /// Check if a model_type string is a known VLM architecture.
@@ -36,12 +36,22 @@ enum VLMDetection {
     /// Returns false if the model is not downloaded locally.
     static func isVLM(modelId: String) -> Bool {
         guard let directory = localDirectory(forModelId: modelId) else { return false }
-        return isVLM(at: directory)
+        return isVLM(at: directory, modelId: modelId)
     }
 
-    /// Read model_type from a model's local config.json.
+    /// Read model_type from a model's local config.json, falling back to
+    /// `TrexBundleInspector` for config-less bundles (GGUF) when TREX is linked.
     static func readModelType(at directory: URL) -> String? {
-        readConfigJSON(at: directory)?["model_type"] as? String
+        if let modelType = readConfigJSON(at: directory)?["model_type"] as? String {
+            return modelType
+        }
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: directory)
+        {
+            return inspection.modelType
+        }
+        return nil
     }
 
     // MARK: - Private
@@ -65,10 +75,26 @@ enum VLMDetection {
         let parts = id.split(separator: "/").map(String.init)
         let base = DirectoryPickerService.effectiveModelsDirectory()
         let url = parts.reduce(base) { $0.appendingPathComponent($1, isDirectory: true) }
-        guard
-            FileManager.default.fileExists(
-                atPath: url.appendingPathComponent("config.json", isDirectory: false).path)
-        else { return nil }
-        return url
+        if FileManager.default.fileExists(
+            atPath: url.appendingPathComponent("config.json", isDirectory: false).path)
+        {
+            return url
+        }
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector
+        {
+            if inspector.canLoad(directory: url) {
+                return url
+            }
+            if let last = parts.last, last.lowercased().hasSuffix(".gguf") {
+                let fileURL = parts.dropLast().reduce(base) {
+                    $0.appendingPathComponent($1, isDirectory: true)
+                }.appendingPathComponent(last, isDirectory: false)
+                if inspector.canLoad(directory: fileURL) {
+                    return fileURL
+                }
+            }
+        }
+        return nil
     }
 }

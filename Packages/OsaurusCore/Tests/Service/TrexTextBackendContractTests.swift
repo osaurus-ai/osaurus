@@ -840,7 +840,7 @@ struct TrexTextBackendContractTests {
         #expect(prefillEvents.count == 2)
         #expect(prefillEvents[0].stage == .cacheRestore)
         #expect(prefillEvents[0].completedUnitCount == 768)
-        #expect(prefillEvents[0].detail == "ssd")
+        #expect(prefillEvents[0].detail == "disk")
 
         // Reasoning, toolCallProgress, toolInvocation (raw JSON intact), tokens survived
         #expect(mapped.contains { if case .reasoning("Evaluating tool choice") = $0 { return true }; return false })
@@ -929,5 +929,553 @@ struct TrexTextBackendContractTests {
         let refused = SafeDiskCachePurge.stageClearTrexPrefixCache(in: root).result
         #expect(refused.error != nil)
     }
+
+    // MARK: - 9. Telemetry Field Inversion Fixes (No workingSetBytes / checkpointBytes / unusedBytes)
+
+    @Test func memoryTelemetryNeverUsesWorkingSetCheckpointOrUnusedBytes() {
+        let gib: UInt64 = 1_073_741_824
+        let mib: UInt64 = 1_048_576
+        let modalities = TrexModalities(
+            text: .loaded,
+            vision: .absent,
+            video: .absent,
+            audio: .absent,
+            engram: .absent
+        )
+        let mem = TrexMemoryTelemetry(
+            processFootprintBytes: 12 * gib,
+            processPeakFootprintBytes: 14 * gib,
+            processResidentBytes: 11 * gib,
+            graphicsFootprintBytes: 6 * gib,
+            hostStagingBytes: 64 * mib,
+            expertRamBytes: 1 * gib,
+            ngramRamBytes: 512 * mib,
+            gpuAllocatedBytes: 5 * gib,
+            workingSetBytes: 115 * gib,  // MTLDevice.recommendedMaxWorkingSetSize — must NEVER be used!
+            holdsResidency: true,
+            checkpointBytes: 8 * gib,    // Must NEVER be added to kvCacheRAMBytes!
+            unusedBytes: 4 * gib,        // Must NEVER be used as cachePoolBytes!
+            loadFootprintBeforeBytes: 2 * gib,
+            loadFootprintAfterBytes: 10 * gib,
+            loadGpuAllocatedBytes: 6 * gib,
+            modalities: modalities
+        )
+        let ssd = TrexSsdCacheUsage(
+            directory: "/tmp/cache/trex_prefix",
+            root: "/tmp/cache",
+            quotaBytes: 10 * gib,
+            sharedQuota: true,
+            lowWatermark: 0.9,
+            writeBehind: true,
+            usedBytes: 1 * gib,
+            scopeEntries: 4,
+            scopeBytes: 1 * gib,
+            stableRootEntries: 1,
+            stableRootBytes: 256 * mib,
+            untaggedEntries: 0,
+            untaggedBytes: 0,
+            sessions: [],
+            scopes: []
+        )
+        let usage = TrexCacheUsage(
+            model: "test-model",
+            policy: "ram+ssd",
+            ramEntries: 3,
+            ramBytes: 256 * mib,
+            ramBudgetBytes: 512 * mib,
+            pendingEntries: 0,
+            pendingBytes: 0,
+            lookups: 10,
+            hitsVram: 0,
+            hitsRam: 5,
+            hitsPending: 0,
+            hitsSsd: 2,
+            misses: 3,
+            bytesWritten: 1 * gib,
+            skippedWrites: 0,
+            deferredWrites: 0,
+            chainedWrites: 0,
+            chainSavedBytes: 0,
+            writeFailures: 0,
+            corruptEntries: 0,
+            evictedEntries: 0,
+            evictedBytes: 0,
+            ramEvictions: 0,
+            ssd: ssd,
+            usageJson: "{}"
+        )
+
+        // Prefers loadGpuAllocatedBytes + expertRamBytes + ngramRamBytes
+        let expectedLoadBytes = (6 * gib) + (1 * gib) + (512 * mib)
+        #expect(
+            TrexTextBackend.computeResidentWeightBytes(
+                telemetry: mem,
+                fallbackGPUWeightBytes: 999
+            ) == expectedLoadBytes
+        )
+
+        let combined = TrexTextBackend.combineMemoryTelemetry(
+            mem: mem,
+            usage: usage,
+            fallbackResidentWeightBytes: 999,
+            ssdStreamedBytes: 20 * gib
+        )
+        #expect(combined.residentWeightBytes == expectedLoadBytes)
+        #expect(combined.residentWeightBytes != 115 * gib)
+        #expect(combined.kvCacheRAMBytes == 256 * mib)
+        #expect(combined.cachePoolBytes == 64 * mib)
+        #expect(combined.activeGPUBytes == 5 * gib)
+        #expect(combined.peakGPUBytes == 14 * gib)
+        #expect(combined.kvCacheDiskBytes == 1 * gib)
+        #expect(combined.ssdStreamedBytes == 20 * gib)
+
+        // Fallback order when loadGpuAllocatedBytes == 0: live gpuAllocatedBytes -> delta -> inspection
+        var liveOnly = mem
+        liveOnly.loadGpuAllocatedBytes = 0
+        liveOnly.expertRamBytes = 0
+        liveOnly.ngramRamBytes = 0
+        #expect(
+            TrexTextBackend.computeResidentWeightBytes(
+                telemetry: liveOnly,
+                fallbackGPUWeightBytes: 999
+            ) == 5 * gib
+        )
+        var deltaOnly = liveOnly
+        deltaOnly.gpuAllocatedBytes = 0
+        #expect(
+            TrexTextBackend.computeResidentWeightBytes(
+                telemetry: deltaOnly,
+                fallbackGPUWeightBytes: 999
+            ) == 8 * gib
+        )
+        var inspectionOnly = deltaOnly
+        inspectionOnly.loadFootprintAfterBytes = 1 * gib
+        #expect(
+            TrexTextBackend.computeResidentWeightBytes(
+                telemetry: inspectionOnly,
+                fallbackGPUWeightBytes: 999
+            ) == 999
+        )
+    }
+
+    // MARK: - 10. Hot Speculation Toggle vs Reload & Disk Cache Writability
+
+    @Test func speculationReuseKeepsDraftLoadedContainerHotAndReloadsOnDrafterChangeOrMissingHead() {
+        let dir = URL(fileURLWithPath: "/tmp/models/spec-model", isDirectory: true)
+        let sig = "sig-v1"
+
+        // Draft head loaded: Off <-> On stays hot
+        #expect(
+            TrexTextBackend.canReuseLoadedEntry(
+                loadedSignature: sig,
+                loadedDirectory: dir,
+                hadDraftHeadLoaded: true,
+                loadedSpecDraftPath: "/tmp/dflash2-a",
+                loadedSpecDepth: nil,
+                nextSignature: sig,
+                nextDirectory: dir,
+                wantSpeculation: false,
+                requestedDraftPath: nil,
+                requestedSpecDepth: nil
+            ) == true
+        )
+        #expect(
+            TrexTextBackend.canReuseLoadedEntry(
+                loadedSignature: sig,
+                loadedDirectory: dir,
+                hadDraftHeadLoaded: true,
+                loadedSpecDraftPath: "/tmp/dflash2-a",
+                loadedSpecDepth: nil,
+                nextSignature: sig,
+                nextDirectory: dir,
+                wantSpeculation: true,
+                requestedDraftPath: "/tmp/dflash2-a",
+                requestedSpecDepth: nil
+            ) == true
+        )
+        // Changing drafter path while On requires reload
+        #expect(
+            TrexTextBackend.canReuseLoadedEntry(
+                loadedSignature: sig,
+                loadedDirectory: dir,
+                hadDraftHeadLoaded: true,
+                loadedSpecDraftPath: "/tmp/dflash2-a",
+                loadedSpecDepth: nil,
+                nextSignature: sig,
+                nextDirectory: dir,
+                wantSpeculation: true,
+                requestedDraftPath: "/tmp/dflash2-b",
+                requestedSpecDepth: nil
+            ) == false
+        )
+        // Enabling speculation when no draft head was loaded requires reload
+        #expect(
+            TrexTextBackend.canReuseLoadedEntry(
+                loadedSignature: sig,
+                loadedDirectory: dir,
+                hadDraftHeadLoaded: false,
+                loadedSpecDraftPath: nil,
+                loadedSpecDepth: nil,
+                nextSignature: sig,
+                nextDirectory: dir,
+                wantSpeculation: true,
+                requestedDraftPath: nil,
+                requestedSpecDepth: nil
+            ) == false
+        )
+    }
+
+    @Test func unwritableDiskCacheDirectoryDowngradesCleanlyToRamOnly() {
+        let modelDir = URL(fileURLWithPath: "/tmp/models/test-model", isDirectory: true)
+        let devNullSentinel = URL(fileURLWithPath: "/dev/null/osaurus-evals-memory-only-kv", isDirectory: true)
+        #expect(TrexTextBackend.isDiskCacheDirectoryUsable(devNullSentinel) == false)
+
+        var runtime = VMLXServerRuntimeSettings()
+        runtime.cache.prefix.enabled = true
+        runtime.cache.pagedKV.enabled = false
+        runtime.cache.blockDisk.enabled = true
+
+        let cfg = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/test-model",
+            modelName: "test-model",
+            directory: modelDir,
+            runtimeSettings: runtime,
+            backendSettings: LocalRuntimeBackendSettings(defaultChoice: .trex),
+            effectiveDiskCacheDir: devNullSentinel
+        )
+        #expect(cfg.prefixCache?.policy == .ram)
+        #expect(cfg.prefixCache?.directory == nil)
+        #expect(cfg.prefixCache?.writeBehind == false)
+        #expect(cfg.prefixCache?.ssdMiB == nil)
+        #expect(cfg.prefixCache?.ssdMaxPct == nil)
+        #expect((cfg.prefixCache?.ramMiB ?? 0) > 0)
+    }
+
+    // MARK: - 11. Probe toolChoiceJson, Stripped Template Kwargs, Empty Stops & Topology Mapping
+
+    @Test func probeTemplateExtractionForwardsToolChoiceAndStripsHoistedThinking() throws {
+        let autoFields = try TrexTextBackend.extractProbeTemplateFields(
+            from: [
+                "tool_choice": .string("auto"),
+                "enable_thinking": .bool(true),
+                "reasoning_effort": .string("high"),
+                "preserve_thinking": .bool(true),
+            ],
+            explicitThinking: nil,
+            explicitReasoningEffort: nil
+        )
+        #expect(autoFields.toolChoiceJSON == "\"auto\"")
+        #expect(autoFields.thinking == true)
+        #expect(autoFields.reasoningEffort == "high")
+        #expect(autoFields.templateKwargsJSON?.contains("preserve_thinking") == true)
+        #expect(autoFields.templateKwargsJSON?.contains("tool_choice") != true)
+        #expect(autoFields.templateKwargsJSON?.contains("enable_thinking") != true)
+        #expect(autoFields.templateKwargsJSON?.contains("reasoning_effort") != true)
+
+        let fnFields = try TrexTextBackend.extractProbeTemplateFields(
+            from: [
+                "tool_choice": .string("required"),
+                "tool_choice_name": .string("read_file"),
+            ],
+            explicitThinking: false,
+            explicitReasoningEffort: "low"
+        )
+        #expect(fnFields.toolChoiceJSON?.contains("read_file") == true)
+        #expect(fnFields.thinking == false)
+        #expect(fnFields.reasoningEffort == "low")
+        #expect(fnFields.templateKwargsJSON == nil)
+
+        // Empty stop strings are stripped and hoisted thinking/effort never double-apply in UserInput
+        let req = LocalGenerationRequest(
+            modelId: "org/m",
+            modelName: "m",
+            directory: URL(fileURLWithPath: "/tmp/m"),
+            messages: [LocalChatMessage(role: .user, content: "hi")],
+            templateContext: [
+                "enable_thinking": .bool(true),
+                "reasoning_effort": .string("medium"),
+                "preserve_thinking": .bool(true),
+            ],
+            stopSequences: ["", "END", ""]
+        )
+        let params = TrexTextBackend.makeGenerateParameters(from: req)
+        #expect(params.extraStopStrings == ["END"])
+        #expect(params.thinking == true)
+        #expect(params.reasoningEffort == "medium")
+
+        let topo = TrexCacheTopology(
+            layerCount: 40,
+            kvLayerCount: 16,
+            slidingWindowLayerCount: 8,
+            recurrentLayerCount: 24,
+            effectiveKvQuant: "tq4"
+        )
+        let mappedTopo = TrexTextBackend.mapCacheTopology(topo)
+        #expect(mappedTopo.layerCount == 40)
+        #expect(mappedTopo.turboQuantKVLayerCount == 8)
+        #expect(mappedTopo.rotatingKVLayerCount == 8)
+        #expect(mappedTopo.mambaLayerCount == 24)
+        #expect(mappedTopo.requiresSSMCompanionState == true)
+    }
+
+    @Test func acceleratorModeMapsAneCoremlCleanly() {
+        #expect(TrexTextBackend.resolvedAcceleratorMode(.auto) == "auto")
+        #expect(TrexTextBackend.resolvedAcceleratorMode(.metal) == "metal")
+        #expect(TrexTextBackend.resolvedAcceleratorMode(.aneCoreml) == "ane-coreml")
+    }
     #endif
+
+    // MARK: - 12. Engine-Neutral Contract Tests (Bootstrap, Accelerator Decoding, Sampling, Memory Safety, Purge, GGUF Discovery)
+
+    @Test func localRuntimeBootstrapRegistersAllCompiledBackends() async {
+        await TrexBackendRegistryTestLock.shared.withLock {
+            LocalRuntimeBootstrap.registerBackends()
+            #if canImport(TrexLM)
+                #expect(LocalRuntimeBackends.trexText != nil)
+                #expect(LocalRuntimeBackends.trexBundleInspector != nil)
+                #expect(LocalRuntimeBackends.trexEmbedding != nil)
+                #expect(LocalRuntimeBackends.trexDecision != nil)
+                #expect(LocalRuntimeBackends.trexPrivacyNER != nil)
+                #expect(LocalRuntimeBackends.trexImageVideo != nil)
+            #else
+                #expect(LocalRuntimeBackends.trexText == nil)
+                #expect(LocalRuntimeBackends.trexBundleInspector == nil)
+            #endif
+        }
+    }
+
+    @Test func acceleratorModeDecodesAneCoremlAndLegacyPersistedValues() throws {
+        #expect(TrexAcceleratorMode.aneCoreml.rawValue == "ane-coreml")
+        #expect(TrexAcceleratorMode.aneCoreml.displayName == "ANE / CoreML")
+
+        let decode: (String) throws -> TrexAcceleratorMode = { raw in
+            try JSONDecoder().decode(TrexAcceleratorMode.self, from: Data("\"\(raw)\"".utf8))
+        }
+        #expect(try decode("auto") == .auto)
+        #expect(try decode("metal") == .metal)
+        #expect(try decode("ane-coreml") == .aneCoreml)
+        #expect(try decode("nax") == .metal)
+        #expect(try decode("cpu") == .auto)
+    }
+
+    @Test func samplingMergeTemplateHoistingAndMemorySafetyExclusionOfSSDBytes() throws {
+        // Sampling: per-request overrides runtime defaults; nil when both unset preserves bundle defaults
+        var defaults = VMLXServerGenerationDefaults()
+        defaults.temperature = 0.7
+        defaults.topP = 0.9
+        defaults.topK = 50
+        defaults.minP = 0.04
+        defaults.repetitionPenalty = 1.1
+        defaults.maxTokens = 1024
+
+        let implicitParams = GenerationParameters(
+            temperature: 0.2,
+            maxTokens: 256,
+            maxTokensExplicit: false,
+            samplingParametersAreImplicit: true,
+            modelOptions: ["preserveThinking": .bool(true)],
+            templateKwargs: [
+                "enable_thinking": .bool(true),
+                "reasoning_effort": .string("high"),
+            ]
+        )
+        let merged = ModelRuntime.resolveTrexSampling(parameters: implicitParams, runtimeDefaults: defaults)
+        #expect(merged.temperature == Float(0.7))
+        #expect(merged.topP == Float(0.9))
+        #expect(merged.topK == 50)
+        #expect(merged.minP == Float(0.04))
+        #expect(merged.repetitionPenalty == Float(1.1))
+        #expect(merged.maxTokens == 1024)
+
+        let emptyDefaults = VMLXServerGenerationDefaults()
+        let unsetMerged = ModelRuntime.resolveTrexSampling(parameters: implicitParams, runtimeDefaults: emptyDefaults)
+        #expect(unsetMerged.temperature == nil)
+        #expect(unsetMerged.topP == nil)
+        #expect(unsetMerged.topK == nil)
+        #expect(unsetMerged.minP == nil)
+        #expect(unsetMerged.repetitionPenalty == nil)
+        #expect(unsetMerged.maxTokens == nil)
+
+        // Template context: preserveThinking forwarded, enable_thinking & reasoning_effort stripped
+        let tpl = ModelRuntime.resolveTrexTemplateAndThinking(parameters: implicitParams, toolChoice: .auto)
+        #expect(tpl.thinking == true)
+        #expect(tpl.reasoningEffort == "high")
+        #expect(tpl.templateContext["preserve_thinking"] == .bool(true))
+        #expect(tpl.templateContext["enable_thinking"] == nil)
+        #expect(tpl.templateContext["reasoning_effort"] == nil)
+        #expect(tpl.templateContext["tool_choice"] == .string("auto"))
+
+        // Memory Safety admission excludes ssdResidentBytes
+        let gib: UInt64 = 1_073_741_824
+        var strictSettings = VMLXServerRuntimeSettings()
+        strictSettings.memorySafety.mode = .strict
+        strictSettings.memorySafety.customPhysicalMemoryFraction = 0.50
+        let fakeDir = URL(fileURLWithPath: "/tmp/fake-trex-bundle", isDirectory: true)
+        let hostRAM = ProcessInfo.processInfo.physicalMemory
+
+        // 2 GB GPU + 2× hostRAM SSD-resident must be ALLOWED because ssdResidentBytes is excluded
+        let ssdStreamedInspection = LocalBundleInspection(
+            directory: fakeDir,
+            modelType: "qwen3",
+            format: .jangtq,
+            supportedEngines: [.trex],
+            totalWeightBytes: 2 * gib + hostRAM * 2,
+            gpuResidentWeightBytes: 2 * gib,
+            ssdResidentBytes: hostRAM * 2
+        )
+        let allowed = ModelRuntime.evaluateTrexMemorySafetyAdmission(
+            modelName: "ssd-streamed",
+            directory: fakeDir,
+            runtimeSettings: strictSettings,
+            inspectionOverride: ssdStreamedInspection,
+            physicalMemoryBytes: hostRAM
+        )
+        #expect(allowed.refusal == nil)
+        #expect(allowed.decision.allowed == true)
+
+        // 2× hostRAM GPU resident must be REFUSED on 50% budget
+        let oversizedInspection = LocalBundleInspection(
+            directory: fakeDir,
+            modelType: "qwen3",
+            format: .mlx,
+            supportedEngines: [.trex],
+            totalWeightBytes: hostRAM * 2,
+            gpuResidentWeightBytes: hostRAM * 2,
+            ssdResidentBytes: 0
+        )
+        let refused = ModelRuntime.evaluateTrexMemorySafetyAdmission(
+            modelName: "too-big",
+            directory: fakeDir,
+            runtimeSettings: strictSettings,
+            inspectionOverride: oversizedInspection,
+            physicalMemoryBytes: hostRAM
+        )
+        #expect(refused.refusal != nil)
+        #expect(refused.decision.allowed == false)
+    }
+
+    @Test func safeDiskCachePurgeTreatsEmptyDirectoryAsZeroBytesAndResolvesGGUFFiles() throws {
+        let root = try makeTempDir(prefix: "empty-cache-purge")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        // First clear on empty directory (and 2nd click after clearing trex_prefix) succeeds with 0 bytes
+        let emptyResult = SafeDiskCachePurge.clear(directory: root)
+        #expect(emptyResult.error == nil)
+        #expect(emptyResult.reclaimedBytes == 0)
+        #expect(emptyResult.removedFiles == 0)
+
+        // trexPrefixCacheBytes measures regular files inside trex_prefix
+        let trexDir = root.appendingPathComponent("trex_prefix", isDirectory: true)
+        try FileManager.default.createDirectory(at: trexDir, withIntermediateDirectories: true)
+        try Data(repeating: 0x42, count: 2048).write(to: trexDir.appendingPathComponent("slot.bin"))
+        #expect(SafeDiskCachePurge.trexPrefixCacheBytes(in: root) == 2048)
+
+        let firstClear = SafeDiskCachePurge.clear(directory: root)
+        #expect(firstClear.error == nil)
+        #expect(firstClear.reclaimedBytes == 2048)
+        let secondClear = SafeDiskCachePurge.clear(directory: root)
+        #expect(secondClear.error == nil)
+        #expect(secondClear.reclaimedBytes == 0)
+
+        // Standalone .gguf file discovery via resolveLocalModelDirectory
+        let modelsRoot = try makeTempDir(prefix: "gguf-discovery")
+        defer { try? FileManager.default.removeItem(at: modelsRoot) }
+        let orgDir = modelsRoot.appendingPathComponent("bartowski", isDirectory: true)
+        try FileManager.default.createDirectory(at: orgDir, withIntermediateDirectories: true)
+        let ggufURL = orgDir.appendingPathComponent("Llama-3.2-1B-Q4.gguf")
+        try writeMinimalGGUF(at: ggufURL, architecture: "llama")
+
+        #expect(
+            ModelRuntime.resolveLocalModelDirectory(forModelId: "bartowski/Llama-3.2-1B-Q4.gguf", in: modelsRoot)?
+                .resolvingSymlinksInPath() == ggufURL.resolvingSymlinksInPath()
+        )
+        #expect(
+            ModelRuntime.resolveLocalModelDirectory(forModelId: "bartowski/Llama-3.2-1B-Q4", in: modelsRoot)?
+                .resolvingSymlinksInPath() == ggufURL.resolvingSymlinksInPath()
+        )
+        #expect(
+            ModelRuntime.resolveLocalModelDirectory(forModelId: "Llama-3.2-1B-Q4", in: modelsRoot)?
+                .resolvingSymlinksInPath() == ggufURL.resolvingSymlinksInPath()
+        )
+
+        // BatchDiagnosticsSnapshot merge combines vMLX + TREX counters without double-counting loadedModelCount
+        let vmlxSnap = BatchDiagnosticsSnapshot(
+            pendingCount: 1,
+            activeCount: 1,
+            activeHighWatermark: 2,
+            configuredEngineCapacity: 2,
+            nominalAvailableCapacity: 1,
+            engineCapacitySummary: "vmlx-m: 2",
+            decodeSplitCount: 0,
+            turboQuantCompressions: 0,
+            isAcceptingRequests: true,
+            loadedModelCount: 2,
+            prefixHits: 3,
+            diskL2Hits: 1,
+            diskL2Stores: 2
+        )
+        let trexSnap = BatchDiagnosticsSnapshot(
+            pendingCount: 0,
+            activeCount: 2,
+            activeHighWatermark: 3,
+            configuredEngineCapacity: 4,
+            nominalAvailableCapacity: 2,
+            engineCapacitySummary: "trex-m: 4",
+            decodeSplitCount: 0,
+            turboQuantCompressions: 0,
+            isAcceptingRequests: true,
+            loadedModelCount: 1,
+            hybridModelCount: 1,
+            prefixHits: 7,
+            diskL2Hits: 4,
+            diskL2Stores: 5
+        )
+        let merged = try #require(ModelRuntime.mergeBatchDiagnosticsSnapshots(vmlxSnap, trexSnap))
+        #expect(merged.activeCount == 3)
+        #expect(merged.activeHighWatermark == 3)
+        #expect(merged.loadedModelCount == 2)
+        #expect(merged.hybridModelCount == 1)
+        #expect(merged.prefixHits == 10)
+        #expect(merged.diskL2Hits == 5)
+        #expect(merged.diskL2Stores == 7)
+    }
+
+    @Test("Prefill tier normalization, speculation receipt parsing, and full-vocab probe classes")
+    func prefillTierSpeculationSummaryAndProbeClassContract() {
+        #if canImport(TrexLM)
+        // SSD progress detail normalizes to Osaurus's "disk" label while RAM stays "ram".
+        #expect(TrexTextBackend.normalizePrefillDetail("ssd") == "disk")
+        #expect(TrexTextBackend.normalizePrefillDetail("SSD") == "disk")
+        #expect(TrexTextBackend.normalizePrefillDetail("ram") == "ram")
+        #expect(TrexTextBackend.normalizePrefillDetail(nil) == nil)
+
+        // extractSpeculationSummary reads TREX load receipt's `effective` / `proposer` keys
+        // so AR-only models ("effective": "off") never show a false Spec badge in UI.
+        let arReceipt = #"{"speculation":{"requested":"auto","effective":"off","depth":null}}"#
+        #expect(TrexTextBackend.extractSpeculationSummary(fromReceiptJSON: arReceipt) == "off")
+
+        let dflashReceipt = #"{"speculation":{"requested":"auto","effective":"dflash2","depth":4}}"#
+        #expect(TrexTextBackend.extractSpeculationSummary(fromReceiptJSON: dflashReceipt) == "dflash2")
+        #endif
+
+        // LocalNextTokenProbeRequest / Result carry full-vocab classes and reasoning/restore metadata.
+        let req = LocalNextTokenProbeRequest(
+            modelName: "qwen3-0.6b-4bit",
+            messages: [LocalChatMessage(role: .user, content: "hi")],
+            topK: 5,
+            classes: [.toolCallStart, .reasoningStart, .endOfTurn, .tokens([42])]
+        )
+        #expect(req.classes.count == 4)
+        let res = LocalNextTokenProbeResult(
+            promptTokenCount: 12,
+            topTokens: [LocalTokenLogProb(tokenId: 1, token: "hi", logProb: -0.5)],
+            classLogprobs: [
+                LocalTokenClassMass(tokenClass: .toolCallStart, logProb: -2.0, prob: 0.135, tokenIds: [151657])
+            ],
+            reasoningOpen: false,
+            restoredTokenCount: 10
+        )
+        #expect(res.classLogprobs.first?.tokenIds == [151657])
+        #expect(res.restoredTokenCount == 10)
+    }
 }

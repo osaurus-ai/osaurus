@@ -46,6 +46,59 @@ enum LocalGrammarTokenizerProbe {
         return value
     }
 
+    /// Engine-aware check: when the resolved engine for `(modelId, modelName)` is
+    /// `.trex` and TREX's bundle inspector is registered, consult TREX's native
+    /// bundle inspection (`supportsGrammar` / `canLoad`) instead of rejecting
+    /// non-ByteLevel BPE or GGUF bundles.
+    static func supports(
+        bundle directory: URL,
+        modelId: String,
+        modelName: String? = nil,
+        engine: LocalInferenceEngine? = nil
+    ) -> Bool {
+        let resolvedEngine =
+            engine
+            ?? LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .text,
+                modelId: modelId,
+                modelName: modelName ?? modelId
+            )
+
+        if resolvedEngine == .trex, let inspector = LocalRuntimeBackends.trexBundleInspector {
+            let key = "trex::\(directory.standardizedFileURL.path)"
+            lock.lock()
+            if let cached = cache[key] {
+                lock.unlock()
+                return cached
+            }
+            lock.unlock()
+            let value = trexBundleSupportsGrammar(in: directory, inspector: inspector)
+            lock.lock()
+            cache[key] = value
+            lock.unlock()
+            return value
+        }
+
+        return supports(bundle: directory)
+    }
+
+    private static func trexBundleSupportsGrammar(
+        in directory: URL,
+        inspector: any LocalBundleInspector
+    ) -> Bool {
+        #if canImport(TrexLM)
+            if let trexInspector = inspector as? TrexBundleInspector,
+                let raw = try? trexInspector.inspectRaw(directory: directory)
+            {
+                return raw.supported && raw.supportsGrammar
+            }
+        #endif
+        if let inspection = try? inspector.inspect(directory: directory) {
+            return inspection.supportedEngines.contains(.trex)
+        }
+        return inspector.canLoad(directory: directory)
+    }
+
     /// Test hook: forget every cached answer.
     static func resetCache() {
         lock.lock()

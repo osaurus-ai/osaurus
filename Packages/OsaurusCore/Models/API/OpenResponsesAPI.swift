@@ -1428,15 +1428,18 @@ extension OpenResponsesRequest {
         request.generation.presencePenalty = presence_penalty
         request.generation.enableThinking = enable_thinking
         request.generation.templateKwargs = chat_template_kwargs
+        request.generation.parallelToolCalls = parallel_tool_calls
         if let format = text?.format {
             request.generation.outputFormat = ResponseFormat(type: format.type,
                 json_schema: format.schema.map { ResponseJSONSchema(name: format.name ?? "",
                     description: format.description, schema: $0, strict: format.strict) })
         }
-        request.sessionID = prompt_cache_key.flatMap {
+        let normalizedPromptCacheKey = prompt_cache_key.flatMap {
             let key = $0.trimmingCharacters(in: .whitespacesAndNewlines)
             return key.isEmpty ? nil : key
         }
+        request.generation.promptCacheKey = normalizedPromptCacheKey
+        request.sessionID = normalizedPromptCacheKey
         return request
     }
 }
@@ -1518,9 +1521,15 @@ extension ResponsesGenerationResult {
         }
         let messageData = try JSONEncoder.osaurusCanonical().encode(assistant)
         let message = try JSONSerialization.jsonObject(with: messageData)
+        var choiceObject: [String: Any] = ["index": 0, "message": message, "finish_reason": finish]
+        if !completion.logprobs.isEmpty {
+            let chatLogprobs = ChatLogprobs(from: completion.logprobs)
+            let logprobsData = try JSONEncoder.osaurusCanonical().encode(chatLogprobs)
+            choiceObject["logprobs"] = try JSONSerialization.jsonObject(with: logprobsData)
+        }
         var object: [String: Any] = ["id": completion.responseID, "object": "chat.completion",
             "created": Int(Date().timeIntervalSince1970), "model": model,
-            "choices": [["index": 0, "message": message, "finish_reason": finish]]]
+            "choices": [choiceObject]]
         object["generation_metrics"] = try JSONSerialization.jsonObject(
             with: JSONEncoder.osaurusCanonical().encode(
                 generationMetrics(requestedReasoningBudget: requestedReasoningBudget)))
@@ -1743,6 +1752,8 @@ extension OpenResponsesRequest {
         request.repetition_penalty = repetition_penalty
         request.enable_thinking = enable_thinking
         request.chat_template_kwargs = chat_template_kwargs
+        request.parallel_tool_calls = parallel_tool_calls
+        request.prompt_cache_key = request.session_id
         if let format = text?.format {
             request.response_format = ResponseFormat(type: format.type,
                 json_schema: format.schema.map {

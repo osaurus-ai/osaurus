@@ -20,3 +20,15 @@ enum TrexRegistration {
         #endif
     }
 }
+
+/// Public entry point for host apps and headless CLIs (`osaurus-evals`) to
+/// register all compiled local runtime backends before resolving engines.
+public enum LocalRuntimeBootstrap {
+    /// Registers TREX text/VLM, bundle inspection, and auxiliary domain
+    /// backends when `TrexLM` is linked into this build. Safe to call
+    /// repeatedly (idempotent).
+    public static func registerBackends() {
+        TrexRegistration.register()
+        TrexAuxiliaryRegistration.registerIfAvailable()
+    }
+}

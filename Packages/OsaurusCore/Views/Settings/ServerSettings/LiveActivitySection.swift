@@ -18,6 +18,7 @@ struct LiveActivitySection: View {
     /// depth 3 and getting depth 1 because acceptance collapsed — that the
     /// load-scoped MTP section (a request, not a result) cannot show.
     @State private var lastMTP: [String: MTPStatsSummary] = [:]
+    @State private var loadedModels: [ModelRuntime.ModelCacheSummary] = []
     @State private var inferenceActivities: [InferenceActivitySnapshot] = []
     @State private var refreshTimer: Timer?
     @Environment(\.theme) private var theme
@@ -27,10 +28,16 @@ struct LiveActivitySection: View {
             section: .liveActivity,
             status: .engineReady,
             blurb:
-                "Aggregated BatchEngine readout across every model loaded right now. Refreshes every 2 seconds.",
+                "Live inference readout across every loaded local model (vMLX and TREX). Refreshes every 2 seconds.",
             spacing: theme.space.s16
         ) {
-            BatchDiagnosticsView(snapshot: snapshot)
+            if snapshot != nil || loadedModels.isEmpty {
+                BatchDiagnosticsView(snapshot: snapshot)
+            }
+
+            if !loadedModels.isEmpty {
+                residentModelsReadout
+            }
 
             inferenceActivityReadout
 
@@ -44,6 +51,94 @@ struct LiveActivitySection: View {
         }
         .onAppear { start() }
         .onDisappear { stop() }
+        .onReceive(NotificationCenter.default.publisher(for: .modelRuntimeResidencyChanged)) { _ in
+            refresh()
+        }
+    }
+
+    private var residentModelsReadout: some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            Text(L("Resident models"))
+                .font(SettingsFont.smallLabel)
+                .foregroundColor(theme.text.secondary)
+
+            ForEach(loadedModels, id: \.name) { item in
+                HStack(alignment: .center, spacing: theme.space.s8) {
+                    VStack(alignment: .leading, spacing: theme.space.s2) {
+                        HStack(spacing: theme.space.s6) {
+                            Text(verbatim: item.name)
+                                .font(SettingsFont.smallLabel)
+                                .foregroundColor(theme.text.primary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            if let engine = Self.engineBadgeText(for: item) {
+                                StatusChip(
+                                    engine,
+                                    tone: engine.caseInsensitiveCompare("TREX") == .orderedSame ? .info : .neutral
+                                )
+                            }
+                            if item.isCurrent {
+                                StatusChip(L("Active"), tone: .success, showsDot: true)
+                            }
+                            if let spec = Self.speculationBadgeText(for: item) {
+                                StatusChip(spec, tone: .accent, icon: "hare")
+                            }
+                        }
+                        Text(verbatim: Self.residentDetailLine(for: item))
+                            .font(SettingsFont.footnote.monospacedDigit())
+                            .foregroundColor(theme.text.tertiary)
+                            .textSelection(.enabled)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, theme.space.s8)
+                .padding(.vertical, theme.space.s6)
+                .settingsChrome(.inset)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static func engineBadgeText(for item: ModelRuntime.ModelCacheSummary) -> String? {
+        guard let label = item.engineLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !label.isEmpty
+        else { return nil }
+        return label
+    }
+
+    private static func speculationBadgeText(for item: ModelRuntime.ModelCacheSummary) -> String? {
+        guard let raw = item.draftStrategyDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else { return nil }
+        let lower = raw.lowercased()
+        if lower == "none" || lower == "off" || lower == "disabled" {
+            return nil
+        }
+        if lower.hasPrefix("trex:") {
+            let suffix = raw.dropFirst("trex:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+            let suffixLower = suffix.lowercased()
+            if suffixLower.isEmpty || suffixLower == "none" || suffixLower == "off"
+                || suffixLower == "disabled" || suffixLower == "auto" || suffixLower == "ar"
+            {
+                return nil
+            }
+            return suffixLower == "auto" ? "Spec" : suffix
+        }
+        return raw
+    }
+
+    private static func residentDetailLine(for item: ModelRuntime.ModelCacheSummary) -> String {
+        var parts: [String] = []
+        if item.bytes > 0 {
+            parts.append(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .memory))
+        } else {
+            parts.append("~0 MB")
+        }
+        if let ram = item.residentRAMStats, ram.bytes > 0 || ram.entries > 0 {
+            let ramUsed = ByteCountFormatter.string(fromByteCount: Int64(ram.bytes), countStyle: .memory)
+            parts.append("RAM cache \(ramUsed) (\(ram.entries) entries, \(ram.hits) hits)")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var inferenceActivityReadout: some View {
@@ -260,6 +355,7 @@ struct LiveActivitySection: View {
     private func refresh() {
         Task { @MainActor in
             snapshot = await MLXBatchAdapter.snapshotDiagnostics()
+            loadedModels = await ModelRuntime.shared.cachedModelSummaries()
             effectiveGeneration =
                 await MLXBatchAdapter.lastEffectiveGenerationSettingsSnapshot()
             lastMTP = await MLXBatchAdapter.lastMTPStatsSnapshot()

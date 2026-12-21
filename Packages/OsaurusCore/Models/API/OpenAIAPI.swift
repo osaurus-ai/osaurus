@@ -640,15 +640,25 @@ struct CompletionRequest: Decodable, Sendable {
     let temperature: Float?
     let topP: Float?
     let topK: Int?
+    let minP: Float?
+    let repetitionPenalty: Float?
+    let frequencyPenalty: Float?
+    let presencePenalty: Float?
+    let seed: Int?
+    let logprobs: Int?
     let stop: [String]
     let stream: Bool?
     let streamOptions: StreamOptions?
 
     private enum CodingKeys: String, CodingKey {
-        case model, prompt, prefix, suffix, middle, temperature, stop, stream
+        case model, prompt, prefix, suffix, middle, temperature, stop, stream, seed, logprobs
         case maxTokens = "max_tokens"
         case topP = "top_p"
         case topK = "top_k"
+        case minP = "min_p"
+        case repetitionPenalty = "repetition_penalty"
+        case frequencyPenalty = "frequency_penalty"
+        case presencePenalty = "presence_penalty"
         case streamOptions = "stream_options"
     }
 
@@ -668,6 +678,12 @@ struct CompletionRequest: Decodable, Sendable {
         temperature = try? c.decodeIfPresent(Float.self, forKey: .temperature)
         topP = try? c.decodeIfPresent(Float.self, forKey: .topP)
         topK = try? c.decodeIfPresent(Int.self, forKey: .topK)
+        minP = try? c.decodeIfPresent(Float.self, forKey: .minP)
+        repetitionPenalty = try? c.decodeIfPresent(Float.self, forKey: .repetitionPenalty)
+        frequencyPenalty = try? c.decodeIfPresent(Float.self, forKey: .frequencyPenalty)
+        presencePenalty = try? c.decodeIfPresent(Float.self, forKey: .presencePenalty)
+        seed = try? c.decodeIfPresent(Int.self, forKey: .seed)
+        logprobs = try? c.decodeIfPresent(Int.self, forKey: .logprobs)
         // `stop` may be a string or an array of strings.
         if let s = try? c.decode(String.self, forKey: .stop) {
             stop = [s]
@@ -789,12 +805,23 @@ struct ChatCompletionRequest: Codable, Sendable {
     /// `{"include_usage": true}` instructs the SSE producer to emit a
     /// final chunk carrying `usage` (prompt/completion/total tokens).
     var stream_options: StreamOptions? = nil
-    /// OpenAI `logprobs`/`top_logprobs`. Neither local MLX decode nor the
-    /// remote proxy surfaces token log-probabilities, so these are decoded
-    /// purely for request validation: a truthy value is rejected with a
-    /// typed 400 instead of being silently dropped.
+    /// OpenAI `logprobs`/`top_logprobs`. Supported natively on TREX (0...20)
+    /// and explicitly rejected with a typed 400 on vMLX / remote proxies.
     var logprobs: Bool? = nil
     var top_logprobs: Int? = nil
+    /// OpenAI `parallel_tool_calls`. Omitted (`nil`) preserves bundle/engine default.
+    var parallel_tool_calls: Bool? = nil
+    /// OpenAI `logit_bias` keyed by stringified token ID (`-100.0...100.0`).
+    var logit_bias: [String: Float]? = nil
+    /// TREX local-runtime extensions (decoded only; never forwarded to remote OpenAI wires).
+    var suppressed_tokens: [Int]? = nil
+    var do_sample: Bool? = nil
+    var ignore_eos: Bool = false
+    var cache_salt: String? = nil
+    var prompt_cache_key: String? = nil
+    var skip_prefix_cache: Bool = false
+    var tool_argument_constraints: [LocalToolArgumentConstraint] = []
+    var choice_priors: [LocalChoicePrior] = []
     /// Host execution state is independent of the public chat/Responses wire body.
     /// Copy it as one value across adapters so new controls cannot be dropped.
     var inferenceContext = InferenceRequestContext()
@@ -956,6 +983,10 @@ struct ChatCompletionRequest: Codable, Sendable {
         get { inferenceContext.preserveExistingResidencyOwner }
         set { inferenceContext.preserveExistingResidencyOwner = newValue }
     }
+    var auxiliaryCacheIntent: Bool {
+        get { inferenceContext.auxiliaryCacheIntent }
+        set { inferenceContext.auxiliaryCacheIntent = newValue }
+    }
 
     /// Resolved max tokens, preferring max_tokens then max_completion_tokens.
     var resolvedMaxTokens: Int? { max_tokens ?? max_completion_tokens }
@@ -966,8 +997,86 @@ struct ChatCompletionRequest: Codable, Sendable {
         case frequency_penalty, presence_penalty, stop, n
         case tools, tool_choice, session_id
         case seed, response_format, stream_options
-        case logprobs, top_logprobs
+        case logprobs, top_logprobs, parallel_tool_calls, logit_bias
         case enable_thinking, reasoning_effort, chat_template_kwargs
+    }
+
+    /// Local TREX generation extensions, decoded only: never encoded onto remote
+    /// OpenAI-compatible provider wires so remote payloads remain strictly compliant.
+    private enum TrexExtensionCodingKeys: String, CodingKey {
+        case suppressed_tokens, do_sample, ignore_eos
+        case cache_salt, prompt_cache_key, skip_prefix_cache
+        case tool_argument_constraints, choice_priors
+    }
+
+    private struct InboundChoicePrior: Decodable {
+        let tool: String?
+        let argument: String
+        let logWeight: [String: Double]
+        let capNats: Double
+
+        private enum CodingKeys: String, CodingKey {
+            case tool, argument
+            case log_weight, logWeight
+            case cap_nats, capNats
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            tool = try c.decodeIfPresent(String.self, forKey: .tool)
+            argument = try c.decode(String.self, forKey: .argument)
+            if let lw = try c.decodeIfPresent([String: Double].self, forKey: .log_weight) {
+                logWeight = lw
+            } else {
+                logWeight = try c.decode([String: Double].self, forKey: .logWeight)
+            }
+            if let cap = try c.decodeIfPresent(Double.self, forKey: .cap_nats) {
+                capNats = cap
+            } else {
+                capNats = try c.decodeIfPresent(Double.self, forKey: .capNats) ?? 0
+            }
+        }
+
+        var local: LocalChoicePrior {
+            LocalChoicePrior(tool: tool, argument: argument, logWeight: logWeight, capNats: capNats)
+        }
+    }
+
+    private struct InboundToolArgumentConstraint: Decodable {
+        let tool: String
+        let schemaJSON: String
+        let choicePrior: LocalChoicePrior?
+
+        private enum CodingKeys: String, CodingKey {
+            case tool
+            case schema, schema_json, schemaJSON
+            case choice_prior, choicePrior
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            tool = try c.decode(String.self, forKey: .tool)
+            if let raw = try c.decodeIfPresent(String.self, forKey: .schema_json)
+                ?? c.decodeIfPresent(String.self, forKey: .schemaJSON)
+            {
+                schemaJSON = raw
+            } else if let raw = try? c.decodeIfPresent(String.self, forKey: .schema) {
+                schemaJSON = raw
+            } else {
+                let schemaValue = try c.decode(JSONValue.self, forKey: .schema)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys]
+                schemaJSON = String(decoding: try encoder.encode(schemaValue), as: UTF8.self)
+            }
+            let prior =
+                try c.decodeIfPresent(InboundChoicePrior.self, forKey: .choice_prior)
+                ?? c.decodeIfPresent(InboundChoicePrior.self, forKey: .choicePrior)
+            choicePrior = prior?.local
+        }
+
+        var local: LocalToolArgumentConstraint {
+            LocalToolArgumentConstraint(tool: tool, schemaJSON: schemaJSON, choicePrior: choicePrior)
+        }
     }
 
     /// Osaurus Connect fields, decoded only: they belong to this Mac and are
@@ -1029,6 +1138,16 @@ struct ChatCompletionRequest: Codable, Sendable {
         copy.chat_template_kwargs = chat_template_kwargs
         copy.logprobs = logprobs
         copy.top_logprobs = top_logprobs
+        copy.parallel_tool_calls = parallel_tool_calls
+        copy.logit_bias = logit_bias
+        copy.suppressed_tokens = suppressed_tokens
+        copy.do_sample = do_sample
+        copy.ignore_eos = ignore_eos
+        copy.cache_salt = cache_salt
+        copy.prompt_cache_key = prompt_cache_key
+        copy.skip_prefix_cache = skip_prefix_cache
+        copy.tool_argument_constraints = tool_argument_constraints
+        copy.choice_priors = choice_priors
         return copy
     }
 
@@ -1067,6 +1186,16 @@ struct ChatCompletionRequest: Codable, Sendable {
         copy.chat_template_kwargs = chat_template_kwargs
         copy.logprobs = logprobs
         copy.top_logprobs = top_logprobs
+        copy.parallel_tool_calls = parallel_tool_calls
+        copy.logit_bias = logit_bias
+        copy.suppressed_tokens = suppressed_tokens
+        copy.do_sample = do_sample
+        copy.ignore_eos = ignore_eos
+        copy.cache_salt = cache_salt
+        copy.prompt_cache_key = prompt_cache_key
+        copy.skip_prefix_cache = skip_prefix_cache
+        copy.tool_argument_constraints = tool_argument_constraints
+        copy.choice_priors = choice_priors
         return copy
     }
 }
@@ -1112,10 +1241,28 @@ extension ChatCompletionRequest {
         stream_options = try container.decodeIfPresent(StreamOptions.self, forKey: .stream_options)
         logprobs = try container.decodeIfPresent(Bool.self, forKey: .logprobs)
         top_logprobs = try container.decodeIfPresent(Int.self, forKey: .top_logprobs)
+        parallel_tool_calls = try container.decodeIfPresent(Bool.self, forKey: .parallel_tool_calls)
+        logit_bias = try container.decodeIfPresent([String: Float].self, forKey: .logit_bias)
         enable_thinking = try container.decodeIfPresent(Bool.self, forKey: .enable_thinking)
         reasoning_effort = try container.decodeIfPresent(String.self, forKey: .reasoning_effort)
         chat_template_kwargs = try? container.decodeIfPresent([String: JSONValue].self, forKey: .chat_template_kwargs)
         try ChatTemplateParameters.validate(chat_template_kwargs)
+        if let trexContainer = try? decoder.container(keyedBy: TrexExtensionCodingKeys.self) {
+            suppressed_tokens = try? trexContainer.decodeIfPresent([Int].self, forKey: .suppressed_tokens)
+            do_sample = try? trexContainer.decodeIfPresent(Bool.self, forKey: .do_sample)
+            ignore_eos = (try? trexContainer.decodeIfPresent(Bool.self, forKey: .ignore_eos)) ?? false
+            cache_salt = try? trexContainer.decodeIfPresent(String.self, forKey: .cache_salt)
+            prompt_cache_key = try? trexContainer.decodeIfPresent(String.self, forKey: .prompt_cache_key)
+            skip_prefix_cache = (try? trexContainer.decodeIfPresent(Bool.self, forKey: .skip_prefix_cache)) ?? false
+            tool_argument_constraints =
+                (try? trexContainer.decodeIfPresent(
+                    [InboundToolArgumentConstraint].self, forKey: .tool_argument_constraints
+                ))?.map(\.local) ?? []
+            choice_priors =
+                (try? trexContainer.decodeIfPresent(
+                    [InboundChoicePrior].self, forKey: .choice_priors
+                ))?.map(\.local) ?? []
+        }
         // DeepSeek-V4.1: clients written for vmlx-py / vLLM switch thinking with
         // `chat_template_kwargs.enable_thinking` (or DeepSeek's `thinking`) and
         // the effort with `chat_template_kwargs.reasoning_effort`. Without this the
@@ -1218,11 +1365,140 @@ struct StreamOptions: Codable, Sendable, Equatable {
     let include_usage: Bool?
 }
 
+/// One alternative token candidate in OpenAI `choices[].logprobs.content[].top_logprobs`.
+public struct ChatTopLogprob: Codable, Sendable, Equatable {
+    public let token: String
+    public let logprob: Double
+    public let bytes: [Int]?
+
+    public init(token: String, logprob: Double, bytes: [Int]? = nil) {
+        self.token = token
+        self.logprob = logprob
+        self.bytes = bytes
+    }
+
+    public init(from local: LocalTopTokenLogprob) {
+        self.token = local.token
+        self.logprob = Self.finiteLogprob(Double(local.logprob))
+        if !local.bytes.isEmpty {
+            self.bytes = local.bytes.map(Int.init)
+        } else if !local.token.isEmpty {
+            self.bytes = Array(local.token.utf8).map(Int.init)
+        } else {
+            self.bytes = nil
+        }
+    }
+
+    fileprivate static func finiteLogprob(_ value: Double) -> Double {
+        if value.isFinite { return value }
+        return value.sign == .minus ? -1e9 : 0.0
+    }
+}
+
+/// One emitted token entry in OpenAI `choices[].logprobs.content[]`.
+public struct ChatLogprobsToken: Codable, Sendable, Equatable {
+    public let token: String
+    public let logprob: Double
+    public let bytes: [Int]?
+    public let top_logprobs: [ChatTopLogprob]
+
+    public init(
+        token: String,
+        logprob: Double,
+        bytes: [Int]? = nil,
+        top_logprobs: [ChatTopLogprob] = []
+    ) {
+        self.token = token
+        self.logprob = logprob
+        self.bytes = bytes
+        self.top_logprobs = top_logprobs
+    }
+
+    public init(from local: LocalStreamTokenLogprob) {
+        self.token = local.token
+        self.logprob = ChatTopLogprob.finiteLogprob(Double(local.logprob))
+        if !local.bytes.isEmpty {
+            self.bytes = local.bytes.map(Int.init)
+        } else if !local.token.isEmpty {
+            self.bytes = Array(local.token.utf8).map(Int.init)
+        } else {
+            self.bytes = nil
+        }
+        self.top_logprobs = local.topLogprobs.map(ChatTopLogprob.init(from:))
+    }
+}
+
+/// OpenAI Chat Completions `choices[].logprobs` container.
+public struct ChatLogprobs: Codable, Sendable, Equatable {
+    public let content: [ChatLogprobsToken]?
+
+    public init(content: [ChatLogprobsToken]?) {
+        self.content = content
+    }
+
+    public init(from items: [LocalStreamTokenLogprob]) {
+        self.content = items.map(ChatLogprobsToken.init(from:))
+    }
+}
+
+/// OpenAI legacy `/v1/completions` `choices[].logprobs` container.
+public struct CompletionLogprobs: Codable, Sendable, Equatable {
+    public let tokens: [String]
+    public let token_logprobs: [Double]
+    public let top_logprobs: [[String: Double]]
+    public let text_offset: [Int]
+
+    public init(
+        tokens: [String],
+        token_logprobs: [Double],
+        top_logprobs: [[String: Double]],
+        text_offset: [Int]
+    ) {
+        self.tokens = tokens
+        self.token_logprobs = token_logprobs
+        self.top_logprobs = top_logprobs
+        self.text_offset = text_offset
+    }
+
+    public init(from items: [LocalStreamTokenLogprob], startingOffset: Int = 0) {
+        var tokens: [String] = []
+        var tokenLogprobs: [Double] = []
+        var topLogprobs: [[String: Double]] = []
+        var offsets: [Int] = []
+        var offset = startingOffset
+        tokens.reserveCapacity(items.count)
+        tokenLogprobs.reserveCapacity(items.count)
+        topLogprobs.reserveCapacity(items.count)
+        offsets.reserveCapacity(items.count)
+        for item in items {
+            let lp = ChatTopLogprob.finiteLogprob(Double(item.logprob))
+            tokens.append(item.token)
+            tokenLogprobs.append(lp)
+            var topMap: [String: Double] = [:]
+            for alt in item.topLogprobs {
+                topMap[alt.token] = ChatTopLogprob.finiteLogprob(Double(alt.logprob))
+            }
+            if topMap.isEmpty {
+                topMap[item.token] = lp
+            }
+            topLogprobs.append(topMap)
+            offsets.append(offset)
+            offset += item.token.count
+        }
+        self.tokens = tokens
+        self.token_logprobs = tokenLogprobs
+        self.top_logprobs = topLogprobs
+        self.text_offset = offsets
+    }
+}
+
 /// Chat completion choice
 struct ChatChoice: Codable, Sendable {
     let index: Int
     let message: ChatMessage
     let finish_reason: String
+    /// Omitted from JSON when `nil` so non-logprob responses remain byte-identical.
+    var logprobs: ChatLogprobs? = nil
 }
 
 /// Token usage information
@@ -1412,11 +1688,19 @@ struct StreamChoice: Codable, Sendable {
     /// writers always populate it.
     let delta: DeltaContent?
     let finish_reason: String?
+    /// Omitted from JSON when `nil` so non-logprob chunks remain byte-identical.
+    var logprobs: ChatLogprobs? = nil
 
-    init(index: Int, delta: DeltaContent, finish_reason: String?) {
+    init(
+        index: Int,
+        delta: DeltaContent,
+        finish_reason: String?,
+        logprobs: ChatLogprobs? = nil
+    ) {
         self.index = index
         self.delta = delta
         self.finish_reason = finish_reason
+        self.logprobs = logprobs
     }
 }
 

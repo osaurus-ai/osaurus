@@ -38,11 +38,20 @@ enum SafeDiskCachePurge {
             let hasIndex = fm.fileExists(atPath: index.path)
             let hasTrexPrefix = fm.fileExists(atPath: trexPrefix.path)
             if !hasIndex {
-                guard hasTrexPrefix else {
-                    throw failure("No cache index found. Unrecognized files were left untouched.")
+                if hasTrexPrefix {
+                    let (trexResult, trexStaged) = stageClearTrexPrefixCache(in: root)
+                    return (trexResult, trexStaged)
                 }
-                let (trexResult, trexStaged) = stageClearTrexPrefixCache(in: root)
-                return (trexResult, trexStaged)
+                // An already-empty cache directory (for example, a second click
+                // after clearing a TREX-only cache or a newly created root) has
+                // nothing to clear and succeeds with 0 bytes reclaimed. Any
+                // unrecognized file still fails closed.
+                let remaining = try fm.contentsOfDirectory(atPath: root.path)
+                    .filter { $0 != ".DS_Store" && !$0.hasSuffix(".evict.rm") }
+                if remaining.isEmpty {
+                    return (result, stagedForUnlink)
+                }
+                throw failure("No cache index found. Unrecognized files were left untouched.")
             }
             guard try index.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
             else { throw failure("Refusing a linked cache index.") }
@@ -186,6 +195,41 @@ enum SafeDiskCachePurge {
             result.error = error.localizedDescription
         }
         return (result, stagedForUnlink)
+    }
+
+    /// Measures regular file bytes inside `<rootDirectory>/trex_prefix` without
+    /// following symlinks. Returns 0 when the directory is absent or invalid.
+    static func trexPrefixCacheBytes(in rootDirectory: URL) -> Int64 {
+        let fm = FileManager.default
+        let trexDir = rootDirectory.standardizedFileURL
+            .appendingPathComponent("trex_prefix", isDirectory: true)
+        guard fm.fileExists(atPath: trexDir.path),
+            let dirValues = try? trexDir.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]),
+            dirValues.isSymbolicLink != true,
+            dirValues.isDirectory == true
+        else { return 0 }
+
+        var total: Int64 = 0
+        if let enumerator = fm.enumerator(
+            at: trexDir,
+            includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey],
+            options: [.skipsPackageDescendants]
+        ) {
+            for case let url as URL in enumerator {
+                guard
+                    let values = try? url.resourceValues(
+                        forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey]
+                    ),
+                    values.isSymbolicLink != true,
+                    values.isRegularFile == true,
+                    let size = values.fileSize,
+                    size > 0
+                else { continue }
+                let (next, overflow) = total.addingReportingOverflow(Int64(size))
+                total = overflow ? .max : next
+            }
+        }
+        return total
     }
 
     /// Safely stages `<rootDirectory>/trex_prefix` for off-lock unlinking.

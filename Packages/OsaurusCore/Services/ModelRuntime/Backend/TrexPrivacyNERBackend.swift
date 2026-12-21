@@ -428,6 +428,31 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         }
     }
 
+    /// Validates OpenAI PrivacyFilter token classifications before BIOES decoding:
+    /// non-empty input must emit at least one token, every token must have exact
+    /// label width, and every logit must be finite.
+    public nonisolated static func validateOpenAITokens(
+        _ tokens: [TrexTokenClassification],
+        text: String,
+        expectedLabelCount: Int
+    ) throws {
+        if !text.isEmpty && tokens.isEmpty {
+            throw PrivacyFilterEngineError.selfTestFailed(
+                "TREX returned zero token classifications for non-empty input"
+            )
+        }
+        for token in tokens {
+            guard token.logits.count == expectedLabelCount else {
+                throw PrivacyFilterEngineError.selfTestFailed(
+                    "logit width \(token.logits.count) != expected \(expectedLabelCount)"
+                )
+            }
+            guard token.logits.allSatisfy(\.isFinite) else {
+                throw PrivacyFilterEngineError.selfTestFailed("non-finite logit emitted by TREX")
+            }
+        }
+    }
+
     /// OpenAI PrivacyFilter path preserving exact `Entity` spans (trimmed text +
     /// full token `Range<String.Index>`) via `TrexLM.classifyTokens` ->
     /// Swift `BIOESDecoder` + `viterbi_calibration.json` + `SpanBuilder`.
@@ -448,17 +473,8 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
             throw error
         }
 
-        // Validate finite, well-shaped logits (parity with PrivacyFilterEngine self-test).
-        for token in tokens {
-            guard token.logits.count == bundle.labels.count else {
-                throw PrivacyFilterEngineError.selfTestFailed(
-                    "logit width \(token.logits.count) != expected \(bundle.labels.count)"
-                )
-            }
-            guard token.logits.allSatisfy(\.isFinite) else {
-                throw PrivacyFilterEngineError.selfTestFailed("non-finite logit emitted by TREX")
-            }
-        }
+        // Validate non-empty, finite, well-shaped logits (parity with PrivacyFilterEngine self-test).
+        try Self.validateOpenAITokens(tokens, text: text, expectedLabelCount: bundle.labels.count)
 
         return Self.decodeOpenAIPrivacyTokens(
             tokens,

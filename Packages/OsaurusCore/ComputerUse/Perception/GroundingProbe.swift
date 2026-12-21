@@ -64,11 +64,14 @@ public enum ComputerUseGroundingProbe {
                 return ComputerUseLoop.ModelStepResult(call: ModelActionCall(id: "scripted-\(index)", arguments: args))
             }
         } else {
-            let engine = ChatEngine(
+            let baseEngine = ChatEngine(
                 source: ChatExecutionContext.currentSessionSource?.inferenceSource ?? .chatUI,
                 activitySource: .agent,
                 privacyReviewMode: .autoScrub
             )
+            // Tag calibration probes as auxiliary so throwaway synthetic-screen
+            // prompts never persist checkpoints into SSD `trex_prefix`.
+            let engine = AuxiliaryCacheEngine(base: baseEngine)
             let sessionId = "cu-grounding-\(UUID().uuidString)"
             step = { messages in
                 try await ComputerUseLoop.modelStep(
@@ -140,5 +143,17 @@ public enum ComputerUseGroundingProbe {
             decodeTokensPerSecond: speeds,
             errors: errors
         )
+    }
+
+    private struct AuxiliaryCacheEngine: ResponsesEngineProtocol {
+        let base: any ResponsesEngineProtocol
+
+        func streamResponses(request: ResponsesInferenceRequest) async throws
+            -> AsyncThrowingStream<ResponsesGenerationEvent, Error>
+        {
+            var tagged = request
+            tagged.context.auxiliaryCacheIntent = true
+            return try await base.streamResponses(request: tagged)
+        }
     }
 }

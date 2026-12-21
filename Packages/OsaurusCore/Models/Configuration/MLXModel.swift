@@ -198,6 +198,17 @@ struct MLXModel: Identifiable, Codable {
     nonisolated static func localBundleWeightSizeBytes(at directory: URL) -> Int64? {
         let fm = FileManager.default
         let root = directory.resolvingSymlinksInPath()
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: root.path, isDirectory: &isDir) else { return nil }
+        if !isDir.boolValue {
+            if root.pathExtension.lowercased() == "gguf",
+                let values = try? root.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true, let size = values.fileSize, size > 0
+            {
+                return Int64(size)
+            }
+            return nil
+        }
         if let entries = try? fm.contentsOfDirectory(
             at: root,
             includingPropertiesForKeys: nil,
@@ -209,6 +220,21 @@ struct MLXModel: Identifiable, Codable {
                 for shard in shards {
                     guard
                         let values = try? shard.resolvingSymlinksInPath().resourceValues(
+                            forKeys: [.isRegularFileKey, .fileSizeKey]),
+                        values.isRegularFile == true, let size = values.fileSize, size > 0
+                    else { return nil }
+                    let sum = total.addingReportingOverflow(Int64(size))
+                    guard !sum.overflow else { return nil }
+                    total = sum.partialValue
+                }
+                return total
+            }
+            let ggufFiles = entries.filter { $0.pathExtension.lowercased() == "gguf" }
+            if !ggufFiles.isEmpty {
+                var total: Int64 = 0
+                for file in ggufFiles {
+                    guard
+                        let values = try? file.resolvingSymlinksInPath().resourceValues(
                             forKeys: [.isRegularFileKey, .fileSizeKey]),
                         values.isRegularFile == true, let size = values.fileSize, size > 0
                     else { return nil }
@@ -232,6 +258,13 @@ struct MLXModel: Identifiable, Codable {
                 (metadata["total_size"] as? NSNumber)?.int64Value
                 ?? (metadata["total_size"] as? String).flatMap(Int64.init)
             if let total, total > 0 { return total }
+        }
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: root),
+            inspection.totalWeightBytes > 0
+        {
+            return Int64(clamping: inspection.totalWeightBytes)
         }
         return nil
     }
@@ -262,6 +295,17 @@ struct MLXModel: Identifiable, Codable {
     nonisolated static func localBundleDownloadSizeBytes(at directory: URL) -> Int64? {
         let root = directory.resolvingSymlinksInPath()
         let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: root.path, isDirectory: &isDir) else { return nil }
+        if !isDir.boolValue {
+            if root.pathExtension.lowercased() == "gguf",
+                let values = try? root.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true, let size = values.fileSize, size > 0
+            {
+                return Int64(size)
+            }
+            return nil
+        }
         guard
             let enumerator = fm.enumerator(
                 at: root,
@@ -272,7 +316,8 @@ struct MLXModel: Identifiable, Codable {
         var total: Int64 = 0
         var hasTargetWeights = false
         for case let url as URL in enumerator {
-            guard ["json", "jinja", "txt", "model", "safetensors"].contains(url.pathExtension.lowercased()) else {
+            let ext = url.pathExtension.lowercased()
+            guard ["json", "jinja", "txt", "model", "safetensors", "gguf"].contains(ext) else {
                 continue
             }
             guard
@@ -284,14 +329,22 @@ struct MLXModel: Identifiable, Codable {
             // Enumeration can spell /var as /private/var. Canonicalize the logical parent,
             // not the shard destination: HF cache weight symlinks can point outside the bundle.
             if url.deletingLastPathComponent().resolvingSymlinksInPath().path == root.path,
-                url.pathExtension == "safetensors", size > 0 {
+                (ext == "safetensors" || ext == "gguf"), size > 0 {
                 hasTargetWeights = true
             }
             let sum = total.addingReportingOverflow(Int64(size))
             guard !sum.overflow else { return nil }
             total = sum.partialValue
         }
-        return hasTargetWeights && total > 0 ? total : nil
+        if hasTargetWeights && total > 0 { return total }
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: root),
+            inspection.totalWeightBytes > 0
+        {
+            return Int64(clamping: inspection.totalWeightBytes)
+        }
+        return nil
     }
 
     /// Returns a copy carrying the bundle's SSD-resident (n-gram) byte count.
@@ -521,6 +574,19 @@ struct MLXModel: Identifiable, Codable {
     /// file mutation) can bypass the cache.
     func computeIsDownloadedFromDisk() -> Bool {
         let directory = localDirectory
+        let fm = FileManager.default
+        let resolved = directory.resolvingSymlinksInPath()
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: resolved.path, isDirectory: &isDir) else {
+            return false
+        }
+        if !isDir.boolValue {
+            guard LocalRuntimeBackends.isTrexLinked,
+                resolved.pathExtension.lowercased() == "gguf",
+                let inspector = LocalRuntimeBackends.trexBundleInspector
+            else { return false }
+            return inspector.canLoad(directory: resolved)
+        }
 
         // Enumerate the bundle directory once and test membership against the
         // resulting set, rather than issuing a `fileExists` probe per
@@ -529,43 +595,43 @@ struct MLXModel: Identifiable, Codable {
         // probed shard counts 2...256 — and `isDownloaded` is read straight
         // from SwiftUI body getters, enough to trip the main-thread hang
         // watchdog on a cold or slow disk.
-        guard
-            let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
-        else {
-            return false
+        if let names = try? fm.contentsOfDirectory(atPath: resolved.path) {
+            let entries = Set(names)
+
+            if entries.contains("config.json") {
+                let hasTokenizerJSON = entries.contains("tokenizer.json")
+                let hasBPE =
+                    entries.contains("merges.txt")
+                    && (entries.contains("vocab.json") || entries.contains("vocab.txt"))
+                let hasSentencePiece =
+                    entries.contains("tokenizer.model") || entries.contains("spiece.model")
+                if hasTokenizerJSON || hasBPE || hasSentencePiece {
+                    let directWeightSentinels: Set<String> = [
+                        "model.safetensors",
+                        "weights.safetensors",
+                        "model-00001-of-00001.safetensors",
+                        "weights-00001-of-00001.safetensors",
+                    ]
+                    if !entries.isDisjoint(with: directWeightSentinels)
+                        || entries.contains("model.safetensors.index.json")
+                        || entries.contains("pytorch_model.safetensors.index.json")
+                        || entries.contains(where: { name in
+                            name.hasPrefix("model-00001-of-") && name.hasSuffix(".safetensors")
+                        })
+                    {
+                        return true
+                    }
+                }
+            }
         }
-        let entries = Set(names)
 
-        guard entries.contains("config.json") else { return false }
-
-        let hasTokenizerJSON = entries.contains("tokenizer.json")
-        let hasBPE =
-            entries.contains("merges.txt")
-            && (entries.contains("vocab.json") || entries.contains("vocab.txt"))
-        let hasSentencePiece =
-            entries.contains("tokenizer.model") || entries.contains("spiece.model")
-        let hasTokenizerAssets = hasTokenizerJSON || hasBPE || hasSentencePiece
-        guard hasTokenizerAssets else { return false }
-
-        let directWeightSentinels: Set<String> = [
-            "model.safetensors",
-            "weights.safetensors",
-            "model-00001-of-00001.safetensors",
-            "weights-00001-of-00001.safetensors",
-        ]
-        if !entries.isDisjoint(with: directWeightSentinels) {
-            return true
-        }
-        if entries.contains("model.safetensors.index.json")
-            || entries.contains("pytorch_model.safetensors.index.json")
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            inspector.canLoad(directory: resolved)
         {
             return true
         }
-        // Any first shard of a multi-file safetensors export
-        // (model-00001-of-NNNNN.safetensors) is sufficient proof of weights.
-        return entries.contains { name in
-            name.hasPrefix("model-00001-of-") && name.hasSuffix(".safetensors")
-        }
+        return false
     }
 
     /// Approximate download timestamp based on directory creation/modification time
@@ -633,8 +699,19 @@ struct MLXModel: Identifiable, Codable {
     var hasAudioTensors: Bool {
         let key = downloadCacheKey
         if let cached = MLXModelDownloadCache.cachedAudio(for: key) { return cached }
-        let value =
-            isDownloaded && ModelMediaCapabilities.bundleCarriesAudio(directory: localDirectory)
+        var value = false
+        if isDownloaded {
+            value = ModelMediaCapabilities.bundleCarriesAudio(directory: localDirectory, modelId: id)
+            if !value,
+                !FileManager.default.fileExists(
+                    atPath: localDirectory.appendingPathComponent("config.json").path),
+                LocalRuntimeBackends.isTrexLinked,
+                let inspector = LocalRuntimeBackends.trexBundleInspector,
+                let inspection = try? inspector.inspect(directory: localDirectory)
+            {
+                value = inspection.modalities.audio
+            }
+        }
         MLXModelDownloadCache.setAudio(value, for: key)
         return value
     }
@@ -646,26 +723,40 @@ struct MLXModel: Identifiable, Codable {
     /// Never reads the bundle on the calling thread. nil while the evidence
     /// is loading; `LocalVisionEvidence.evidenceReady` fires when it lands.
     var mediaCapabilitiesSnapshot: ModelMediaCapabilities.Capabilities? {
-        ModelMediaCapabilities.cachedFrom(directory: localDirectory)
+        ModelMediaCapabilities.cachedFrom(directory: localDirectory, modelId: id)
     }
 
     /// Direct (uncached) VLM detection used by `isVLM`.
     func computeIsVLM() -> Bool {
-        if isDownloaded { return VLMDetection.isVLM(at: localDirectory) }
+        if isDownloaded {
+            if VLMDetection.isVLM(at: localDirectory, modelId: id) {
+                return true
+            }
+            if !FileManager.default.fileExists(
+                atPath: localDirectory.appendingPathComponent("config.json").path),
+                LocalRuntimeBackends.isTrexLinked,
+                let inspector = LocalRuntimeBackends.trexBundleInspector,
+                let inspection = try? inspector.inspect(directory: localDirectory)
+            {
+                return inspection.modalities.vision
+            }
+            return false
+        }
         if let mt = modelType { return VLMDetection.isVLM(modelType: mt) }
         return VLMDetection.isVLM(modelId: id)
     }
 
-    /// Whether the on-disk bundle is in MLX format and therefore loadable by
-    /// the local engine (vmlx). Catalog entries that aren't on disk yet return
-    /// `true` — they're curated MLX builds and there's nothing to inspect; the
-    /// check only matters for downloaded/external bundles co-mingled in a
-    /// shared model store. Verdict is cached per directory by
-    /// `ModelFormatDetection` (dropped on `.localModelsChanged`), so reading it
-    /// per row stays cheap.
+    /// Whether the on-disk bundle is loadable by the active local engine (MLX
+    /// on vMLX; GGUF/EXL3/NVFP4/MXFP4/8/JANG*/MLX via `TrexBundleInspector`
+    /// when TREX is linked and selected). Catalog entries that aren't on disk
+    /// yet return `true` — they're curated builds and there's nothing to
+    /// inspect; the check only matters for downloaded/external bundles
+    /// co-mingled in a shared model store. Verdict is cached per directory and
+    /// engine by `ModelFormatDetection` (dropped on `.localModelsChanged` and
+    /// backend changes), so reading it per row stays cheap.
     var isMLXFormat: Bool {
         guard isDownloaded else { return true }
-        return ModelFormatDetection.isMLXFormat(at: localDirectory)
+        return ModelFormatDetection.isMLXFormat(at: localDirectory, modelId: id)
     }
 
     /// A non-generative decision task declared by the publisher or local bundle.
@@ -774,13 +865,33 @@ struct MLXModel: Identifiable, Codable {
         }
         guard let quant = quantization?.lowercased() else { return 0.5 }
 
-        // MXFP / FP8 precision formats encode the bit-width in the suffix and
-        // don't carry an "N-bit" substring. MXFP8 is an 8-bit-class format
-        // (~1.0 byte/param); the old `8-bit` substring check missed `mxfp8`
-        // and under-estimated every MXFP8 model at ~half its real footprint.
+        // MXFP / NVFP4 / FP8 precision formats encode the bit-width in the suffix and
+        // don't carry an "N-bit" substring. MXFP8 / FP8 are 8-bit-class formats
+        // (~1.0 byte/param); MXFP4 / NVFP4 are 4-bit-class (~0.5 byte/param).
         if quant.contains("mxfp8") || quant.contains("fp8") { return 1.0 }
-        if quant.contains("mxfp4") { return 0.5 }
+        if quant.contains("mxfp4") || quant.contains("nvfp4") { return 0.5 }
         if quant == "ternary" { return 0.25 }
+
+        // EXL3 labels optionally carry bits-per-weight (e.g. "exl3 4.0bpw").
+        if quant.contains("exl3") {
+            if let range = quant.range(of: #"\d+(?:\.\d+)?(?=\s*bpw)"#, options: .regularExpression),
+                let bpw = Double(quant[range]), bpw > 0
+            {
+                return bpw / 8.0
+            }
+            return 0.5
+        }
+
+        // GGUF quantization labels (`q2_k`, `q3_k`, `q4_k_m`, `q5_k_m`, `q6_k`,
+        // `q8_0`, `iq4_xs`, etc.).
+        if quant.hasPrefix("iq1") { return 0.25 }
+        if quant.hasPrefix("q2_") || quant.hasPrefix("iq2") { return 0.3125 }
+        if quant.hasPrefix("q3_") || quant.hasPrefix("iq3") { return 0.4375 }
+        if quant.hasPrefix("iq4") || quant.hasPrefix("q4_0") || quant.hasPrefix("q4_1") { return 0.5 }
+        if quant.hasPrefix("q4_k") { return 0.5625 }
+        if quant.hasPrefix("q5_") { return 0.6875 }
+        if quant.hasPrefix("q6_k") || quant.hasPrefix("q6_") { return 0.8125 }
+        if quant.hasPrefix("q8_") { return 1.0 }
 
         let bitWidths: [(String, Double)] = [
             ("1-bit", 0.125), ("2-bit", 0.25), ("3-bit", 0.375), ("4-bit", 0.5),

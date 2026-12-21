@@ -303,15 +303,57 @@ private struct MenuBarLoadedModels: View {
         }
     }
 
+    private static func engineBadgeText(for item: ModelRuntime.ModelCacheSummary) -> String? {
+        guard let label = item.engineLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !label.isEmpty
+        else { return nil }
+        return label
+    }
+
+    private static func speculationBadgeText(for item: ModelRuntime.ModelCacheSummary) -> String? {
+        guard let raw = item.draftStrategyDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else { return nil }
+        let lower = raw.lowercased()
+        if lower == "none" || lower == "off" || lower == "disabled" {
+            return nil
+        }
+        if lower.hasPrefix("trex:") {
+            let suffix = raw.dropFirst("trex:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+            let suffixLower = suffix.lowercased()
+            if suffixLower.isEmpty || suffixLower == "none" || suffixLower == "off" || suffixLower == "disabled" {
+                return nil
+            }
+            return suffixLower == "auto" ? "Spec" : suffix
+        }
+        return raw
+    }
+
     private func row(_ item: ModelRuntime.ModelCacheSummary) -> some View {
         let isUnloading = unloadingNames.contains(item.name)
+        let engineBadge = Self.engineBadgeText(for: item)
+        let speculationBadge = Self.speculationBadgeText(for: item)
         return HStack(spacing: theme.space.s8) {
-            Text(verbatim: item.name)
-                .font(SettingsFont.compactLabel)
-                .foregroundColor(theme.text.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(item.name)
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                HStack(spacing: theme.space.s4) {
+                    Text(verbatim: item.name)
+                        .font(SettingsFont.compactLabel)
+                        .foregroundColor(theme.text.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(item.name)
+                    if let engineBadge {
+                        StatusChip(
+                            engineBadge,
+                            tone: engineBadge.caseInsensitiveCompare("TREX") == .orderedSame
+                                ? .info : .neutral
+                        )
+                    }
+                }
+                if let speculationBadge {
+                    StatusChip(speculationBadge, tone: .accent, icon: "hare")
+                }
+            }
             Spacer(minLength: theme.space.s4)
             Text(verbatim: ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .memory))
                 .font(SettingsFont.monoSmall)

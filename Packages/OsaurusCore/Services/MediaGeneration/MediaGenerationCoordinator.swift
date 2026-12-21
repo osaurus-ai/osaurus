@@ -360,29 +360,7 @@ actor MediaGenerationCoordinator {
     }
 
     func allVideoModels() async -> [MediaModelInfo] {
-        var result: [MediaModelInfo] = []
-        let localModels = (try? await ImageGenerationService.shared.availableModels()) ?? []
-        for model in localModels where model.kind == "videoGen" {
-            for kind in [MediaGenerationKind.textToVideo, MediaGenerationKind.imageToVideo] {
-                result.append(
-                    MediaModelInfo(
-                        target: MediaModelTarget(backend: .local, modelID: model.id),
-                        displayName: model.displayName,
-                        providerName: "Local",
-                        kind: kind,
-                        constraints: MediaModelConstraints(
-                            defaultSteps: model.defaultSteps,
-                            supportsNegativePrompt: true,
-                            supportsTurbo: true
-                        ),
-                        pricing: nil,
-                        privacy: "private",
-                        offline: !model.ready,
-                        deprecatedAt: nil
-                    )
-                )
-            }
-        }
+        var result: [MediaModelInfo] = (try? await ImageGenerationService.shared.availableVideoModels()) ?? []
         let remoteModels = await MainActor.run {
             RemoteProviderManager.shared.cachedMediaModels().flatMap(\.models)
         }
@@ -945,6 +923,16 @@ actor MediaGenerationCoordinator {
             )
         }
         if request.target.backend == .local {
+            #if canImport(TrexLM)
+                if LocalRuntimeBackendStore.shared.resolvedEngine(
+                    for: .imageVideo,
+                    modelId: request.target.modelID,
+                    modelName: request.target.modelID
+                ) == .trex, LocalRuntimeBackends.trexImageVideo != nil {
+                    _ = try await ImageGenerationService.shared.validateVideo(request)
+                    return
+                }
+            #endif
             _ = try LocalVideoRequestPolicy(request)
             return
         }

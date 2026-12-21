@@ -26,6 +26,7 @@ struct ResponsesGenerationStreamTests {
             case .drained: order.append("drained")
             case .compatibilityStreamClosed: order.append("compatibilityClosed")
             case .drainFailed: order.append("drainFailed")
+            case .logprobs: order.append("logprobs")
             case .functionNamePreview, .functionPreviewReset, .functionArgumentsPreview, .providerOutputItem,
                 .reasoningItem, .anthropicThinkingBlock, .providerEvent, .billing, .artifacts, .agentTool, .ownerApproval, .participantMessage, .remoteToolCompleted, .compatibilityMetadata:
                 order.append("metadata")

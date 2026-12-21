@@ -216,10 +216,66 @@ enum DeclaredReasoningEffort {
         {
             return declared
         }
-        if let template = LocalReasoningCapability.readChatTemplate(at: dir) {
-            return templateDerivedDeclaration(template: template)
+        if let template = LocalReasoningCapability.readChatTemplate(at: dir),
+            let derived = templateDerivedDeclaration(template: template)
+        {
+            return derived
+        }
+        if let trex = trexDeclaration(at: dir) {
+            return trex
         }
         return nil
+    }
+
+    /// Fallback for GGUF and TREX-inspectable checkpoints whose reasoning
+    /// effort tiers are exposed via `TrexBundleInspector`.
+    private static func trexDeclaration(at dir: URL) -> Declaration? {
+        guard LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: dir)
+        else { return nil }
+        return declaration(from: inspection.reasoning)
+    }
+
+    static func declaration(from reasoning: LocalBundleReasoningCapability) -> Declaration? {
+        let cleaned = reasoning.reasoningEffortLevels
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+        guard !cleaned.isEmpty else { return nil }
+
+        let offTokens: Set<String> = ["off", "none", "no_think", "nothink", "disabled"]
+        let offEffort = cleaned.first { offTokens.contains($0) }
+        var seen: Set<String> = []
+        var levels = cleaned.filter { !offTokens.contains($0) && seen.insert($0).inserted }
+        guard !levels.isEmpty else { return nil }
+        levels.sort { (ladderRank($0) ?? Int.max) < (ladderRank($1) ?? Int.max) }
+
+        if let offEffort {
+            var kwargs: [String: [String: ReasoningModeValue]] = [
+                "none": ["reasoning_effort": .string(offEffort)]
+            ]
+            for level in levels {
+                kwargs[level] = ["reasoning_effort": .string(level)]
+            }
+            return Declaration(
+                control: .modeKwargs(levels, defaultLevel: nil, kwargs: kwargs),
+                preserveThinking: nil
+            )
+        }
+        if reasoning.hasEnableThinkingKwarg {
+            return Declaration(
+                control: .levels(levels, defaultLevel: nil),
+                preserveThinking: nil
+            )
+        }
+        var kwargs: [String: [String: ReasoningModeValue]] = [:]
+        for level in levels {
+            kwargs[level] = ["reasoning_effort": .string(level)]
+        }
+        return Declaration(
+            control: .modeKwargs(levels, defaultLevel: nil, kwargs: kwargs),
+            preserveThinking: nil
+        )
     }
 
     // MARK: - jang_config parse (pure, testable)

@@ -215,14 +215,14 @@ public enum ModelMediaCapabilities {
     /// invalidates on localModelsChanged; avoid a second memo that could hide
     /// a refreshed preflight result from the composer.
     public static func from(directory: URL, modelId: String) -> Capabilities {
-        let evidence = LocalVisionEvidence.inspect(directory)
+        let evidence = LocalVisionEvidence.inspect(directory, modelId: modelId)
         return capabilities(evidence)
     }
 
     /// Cache-only counterpart of `from(directory:modelId:)` for view getters.
     /// nil means the bundle read is still pending off-main.
-    public static func cachedFrom(directory: URL) -> Capabilities? {
-        LocalVisionEvidence.cachedOrWarm(directory).map(capabilities)
+    public static func cachedFrom(directory: URL, modelId: String? = nil) -> Capabilities? {
+        LocalVisionEvidence.cachedOrWarm(directory, modelId: modelId).map(capabilities)
     }
 
     private static func capabilities(_ evidence: LocalVisionEvidence.Result) -> Capabilities {
@@ -235,7 +235,7 @@ public enum ModelMediaCapabilities {
     }
 
     public static func descriptor(directory: URL, modelId: String, refresh: Bool = false) -> Descriptor {
-        let evidence = LocalVisionEvidence.inspect(directory, refresh: refresh)
+        let evidence = LocalVisionEvidence.inspect(directory, modelId: modelId, refresh: refresh)
         let caps = capabilities(evidence)
         let base = buildDescriptor(modelId: modelId, capabilities: caps, source: "installed bundle evidence")
         return Descriptor(modelId: modelId, capabilities: caps,
@@ -243,8 +243,8 @@ public enum ModelMediaCapabilities {
                          reason: evidence.reason), video: base.video, audio: base.audio)
     }
 
-    public static func bundleCarriesAudio(directory: URL) -> Bool {
-        capabilities(LocalVisionEvidence.inspect(directory)).supportsAudio
+    public static func bundleCarriesAudio(directory: URL, modelId: String? = nil) -> Bool {
+        capabilities(LocalVisionEvidence.inspect(directory, modelId: modelId)).supportsAudio
     }
 
     struct UnsupportedAttachment: LocalizedError {

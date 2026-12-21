@@ -50,6 +50,7 @@ public enum LocalAPIKeyPolicy {
         "/show",
         "/chat/completions", "/completions", "/generate", "/chat", "/messages", "/responses",
         "/embeddings", "/embed", "/audio/transcriptions", "/systemone",
+        "/trex/probes/next-token", "/trex/probes/choice",
         "/images/generations", "/images/edits", "/images/upscale", "/images/cancel",
         "/videos/generations", "/videos/quote", "/videos/cancel",
     ]

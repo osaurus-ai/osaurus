@@ -195,6 +195,43 @@ public enum RequestValidator {
         }
         return nil
     }
+
+    /// Validates OpenAI `logit_bias` dictionary keys (integer token IDs) and
+    /// values (finite floats in `-100...100`).
+    static func logitBiasReason(_ logitBias: [String: Float]?) -> String? {
+        guard let logitBias else { return nil }
+        for (rawKey, bias) in logitBias {
+            let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard Int(trimmed) != nil else {
+                return "Parameter 'logit_bias' keys must be integer token IDs (invalid key '\(rawKey)')."
+            }
+            guard bias.isFinite, bias >= -100.0, bias <= 100.0 else {
+                return "Parameter 'logit_bias' values must be finite numbers between -100 and 100."
+            }
+        }
+        return nil
+    }
+
+    /// Validates OpenAI legacy `/v1/completions` `logprobs` integer count.
+    static func completionLogprobsReason(
+        _ logprobs: Int?,
+        engine: LocalInferenceEngine = .vmlx
+    ) -> String? {
+        guard let logprobs else { return nil }
+        if engine == .trex {
+            if logprobs < 0 || logprobs > 20 {
+                return "Parameter 'logprobs' must be between 0 and 20."
+            }
+            return nil
+        }
+        if logprobs > 0 {
+            return "Parameter 'logprobs' is not supported."
+        }
+        if logprobs < 0 {
+            return "Parameter 'logprobs' must be non-negative."
+        }
+        return nil
+    }
 }
 
 /// Finds untouched JSON value spans along a short object-key path. It does not

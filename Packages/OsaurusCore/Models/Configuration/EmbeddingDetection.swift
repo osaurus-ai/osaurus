@@ -74,12 +74,20 @@ enum EmbeddingDetection {
     /// Qwen3-Embedding conversions) are recognized by `EmbeddingModelCatalog`.
     static func isEmbedding(at directory: URL) -> Bool {
         cachedVerdict("dir:\(directory.path)") {
-            guard let json = readConfigJSON(at: directory) else { return false }
-            if json["vision_config"] != nil { return false }
-            if hasSentenceTransformersMarkers(at: directory) {
+            if let json = readConfigJSON(at: directory) {
+                if json["vision_config"] != nil { return false }
+                if hasSentenceTransformersMarkers(at: directory) {
+                    return true
+                }
+                return isEmbeddingConfig(json)
+            }
+            if let inspected = try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: directory),
+                !inspected.modalities.vision,
+                inspected.modalities.embedding
+            {
                 return true
             }
-            return isEmbeddingConfig(json)
+            return false
         }
     }
 
@@ -125,39 +133,97 @@ enum EmbeddingDetection {
         ]
     }()
 
-    /// Whether Osaurus can run the bundle at `directory` as its embedding model.
-    static func runtimeSupport(at directory: URL) -> RuntimeSupport {
-        guard let info = EmbeddingBundleInfo.read(at: directory) else {
-            return .unsupported(reason: "the bundle has no readable config.json.")
-        }
-        return runtimeSupport(of: info, directory: directory)
+    /// Whether the active local runtime for embeddings resolves to TREX for `modelId`/`directory`.
+    static func isTrexEmbeddingSelected(directory: URL? = nil, modelId: String? = nil) -> Bool {
+        guard LocalRuntimeBackends.isTrexEmbeddingAvailable else { return false }
+        let resolvedModelId = modelId ?? directory?.lastPathComponent ?? "*"
+        let resolvedModelName = directory?.lastPathComponent
+        return LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .embedding,
+            modelId: resolvedModelId,
+            modelName: resolvedModelName
+        ) == .trex
     }
 
-    static func runtimeSupport(of info: EmbeddingBundleInfo, directory: URL? = nil) -> RuntimeSupport {
+    /// Whether Osaurus can run the bundle at `directory` as its embedding model.
+    static func runtimeSupport(at directory: URL, modelId: String? = nil) -> RuntimeSupport {
+        let useTrex = isTrexEmbeddingSelected(directory: directory, modelId: modelId)
+        if let info = EmbeddingBundleInfo.read(at: directory, allowTrexInspection: useTrex) {
+            return runtimeSupport(of: info, directory: directory, modelId: modelId)
+        }
+        if useTrex,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            inspector.canLoad(directory: directory)
+        {
+            let inspected = try? inspector.inspect(directory: directory)
+            if inspected?.modalities.vision == true {
+                return .unsupported(reason: "vision-language bundles can't be used for text embeddings.")
+            }
+            let modelType = inspected?.modelType?.lowercased() ?? "gguf"
+            if modelType == "model2vec" {
+                return .model2vec
+            }
+            return .transformer(modelType: modelType)
+        }
+        return .unsupported(reason: "the bundle has no readable config.json.")
+    }
+
+    static func runtimeSupport(
+        of info: EmbeddingBundleInfo,
+        directory: URL? = nil,
+        modelId: String? = nil
+    ) -> RuntimeSupport {
         if info.hasVisionConfig {
             return .unsupported(reason: "vision-language bundles can't be used for text embeddings.")
         }
-        guard let modelType = info.modelType else {
-            return .unsupported(reason: "config.json does not declare a model_type.")
-        }
-        if modelType == "model2vec" {
-            if let directory {
-                let fm = FileManager.default
-                let required = ["model.safetensors", "tokenizer.json"]
-                guard required.allSatisfy({ fm.fileExists(atPath: directory.appendingPathComponent($0).path) })
-                else {
-                    return .unsupported(reason: "Model2Vec bundles need model.safetensors and tokenizer.json.")
+        let useTrex = isTrexEmbeddingSelected(directory: directory, modelId: modelId)
+        if let modelType = info.modelType {
+            if modelType == "model2vec" {
+                if let directory {
+                    let fm = FileManager.default
+                    let required = ["model.safetensors", "tokenizer.json"]
+                    guard required.allSatisfy({ fm.fileExists(atPath: directory.appendingPathComponent($0).path) })
+                    else {
+                        return .unsupported(reason: "Model2Vec bundles need model.safetensors and tokenizer.json.")
+                    }
                 }
+                return .model2vec
             }
-            return .model2vec
+            let normalized = modelType.replacingOccurrences(of: "-", with: "_")
+            let isKnownTransformer =
+                transformerModelTypes.contains(modelType) || transformerModelTypes.contains(normalized)
+            if useTrex {
+                if isKnownTransformer {
+                    return .transformer(modelType: modelType)
+                }
+                if let directory,
+                    let inspector = LocalRuntimeBackends.trexBundleInspector,
+                    inspector.canLoad(directory: directory)
+                {
+                    return .transformer(modelType: modelType)
+                }
+                return .unsupported(reason: "the \(modelType) architecture isn't supported by the TREX embedding runtime.")
+            }
+            guard isKnownTransformer else {
+                return .unsupported(reason: "the \(modelType) architecture isn't supported by the MLX embedding runtime.")
+            }
+            if let reason = unloadableModelTypes[modelType] ?? unloadableModelTypes[normalized] {
+                return .unsupported(reason: reason)
+            }
+            return .transformer(modelType: modelType)
         }
-        guard transformerModelTypes.contains(modelType) else {
-            return .unsupported(reason: "the \(modelType) architecture isn't supported by the MLX embedding runtime.")
+        if useTrex,
+            let directory,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            inspector.canLoad(directory: directory)
+        {
+            let inspectedType = (try? inspector.inspect(directory: directory))?.modelType?.lowercased() ?? "gguf"
+            if inspectedType == "model2vec" {
+                return .model2vec
+            }
+            return .transformer(modelType: inspectedType)
         }
-        if let reason = unloadableModelTypes[modelType] {
-            return .unsupported(reason: reason)
-        }
-        return .transformer(modelType: modelType)
+        return .unsupported(reason: "config.json does not declare a model_type.")
     }
 
     /// Pure classifier over a parsed config.json. Exposed for tests.

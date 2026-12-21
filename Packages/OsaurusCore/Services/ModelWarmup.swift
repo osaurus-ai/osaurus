@@ -89,11 +89,12 @@ public enum ModelWarmup {
         // which GPU matmul/attention/sampling kernels compile — so a no-tool
         // warm-up compiles the same kernels the scored, tool-carrying requests
         // hit. Output is discarded.
-        let request = ResponsesInferenceRequest(
+        var request = ResponsesInferenceRequest(
             model: trimmed,
             input: [ChatMessage(role: "user", content: "Hi")],
             generation: ResponsesGenerationOptions(temperature: 0.0, maxOutputTokens: 8)
         )
+        request.context.auxiliaryCacheIntent = true
 
         let startedAt = Date()
         log("warm-up start model=\(trimmed) (compiling kernels off the request path)")

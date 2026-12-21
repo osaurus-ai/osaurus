@@ -245,6 +245,7 @@ public final class RampartModelManager: ObservableObject {
         cancel()
         try? FileManager.default.removeItem(at: Self.directoryURL())
         state = .idle
+        Task { await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .rampart) }
     }
 
     /// Exposed separately from `downloadBundle` so tests can inspect the
@@ -303,16 +304,57 @@ public final class RampartModelManager: ObservableObject {
 
     // MARK: - Load + detect
 
-    /// Load the model into the detector if the bundle is present.
+    private func activeTrexBackend() -> (any LocalPrivacyNERBackend)? {
+        guard LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .privacyNER,
+            modelId: Self.repoId,
+            modelName: PrivacyAIBackend.rampart.rawValue
+        ) == .trex,
+            let trex = LocalRuntimeBackends.trexPrivacyNER
+        else { return nil }
+        return trex
+    }
+
+    /// Load the model into the active detector (TREX or vMLX) if the bundle is present.
     public func loadIfNeeded() async throws {
         let dir = Self.directoryURL()
         guard Self.bundleExists(at: dir) else { throw RampartModelError.bundleMissing }
+        if let trex = activeTrexBackend() {
+            try await trex.loadIfNeeded(kind: .rampart, directory: dir)
+            return
+        }
         try await detector.loadIfNeeded(bundle: dir)
     }
 
     /// Model NER spans for `text`, mapped to the pipeline's categories.
     /// Best-effort warms the bundle once; returns `[]` if unavailable.
     public func modelSpans(in text: String) async -> [(category: EntityCategory, range: Range<String.Index>)] {
+        if let trex = activeTrexBackend() {
+            guard Self.bundleExists() else { return [] }
+            let spans = (try? await trex.detectEntities(
+                kind: .rampart,
+                directory: Self.directoryURL(),
+                text: text
+            )) ?? []
+            return spans.compactMap { span in
+                guard let category = span.category,
+                    span.characterRange.lowerBound >= 0,
+                    span.characterRange.lowerBound < span.characterRange.upperBound,
+                    let lo = text.index(
+                        text.startIndex,
+                        offsetBy: span.characterRange.lowerBound,
+                        limitedBy: text.endIndex
+                    ),
+                    let hi = text.index(
+                        text.startIndex,
+                        offsetBy: span.characterRange.upperBound,
+                        limitedBy: text.endIndex
+                    ),
+                    lo < hi
+                else { return nil }
+                return (category, lo ..< hi)
+            }
+        }
         if !(await detector.isLoaded) {
             guard Self.bundleExists() else { return [] }
             try? await loadIfNeeded()

@@ -554,6 +554,11 @@ public enum EvalBootstrap {
     }
 
     public static func run(_ plan: EvalBootstrapPlan) async {
+        // Register optional local runtime backends (TREX text, inspector, and
+        // auxiliary domains) unconditionally so `OSAURUS_ENGINE=trex` executes on
+        // TREX instead of silently falling back to vMLX in out-of-process CLIs.
+        LocalRuntimeBootstrap.registerBackends()
+
         // Make the self-declared simulated-RAM target profile real before any
         // model loads. Must run BEFORE the KV-regime override so an explicit
         // OSAURUS_EVALS_DISK_L2_CAP_GB still wins over the profile's safe

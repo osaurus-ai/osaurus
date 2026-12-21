@@ -177,6 +177,31 @@ struct GenerationParameters: Sendable {
     /// typed error when the output budget ended the generation.
     let requireCompleteOutput: Bool
 
+    /// Emit per-token log-probabilities when the active engine supports them (TREX).
+    public var logprobs: Bool? = nil
+    /// Number of top alternative token log-probabilities per emitted token (`0...20`).
+    public var topLogprobs: Int? = nil
+    /// Additive per-token logit bias keyed by token ID (`-100.0...100.0`).
+    public var logitBias: [Int: Float]? = nil
+    /// Token IDs excluded from every next-token distribution.
+    public var suppressedTokens: [Int]? = nil
+    /// Explicit sampling toggle (`nil` lets temperature/bundle defaults decide).
+    public var doSample: Bool? = nil
+    /// Continue generating past EOS/stop tokens until `maxTokens` or stop string.
+    public var ignoreEos: Bool = false
+    /// Per-request prefix-cache isolation salt mixed into the cache digest.
+    public var cacheSalt: String? = nil
+    /// OpenAI prompt-cache session affinity key.
+    public var promptCacheKey: String? = nil
+    /// Bypass prefix-cache lookup and capture for this request.
+    public var skipPrefixCache: Bool = false
+    /// Per-tool JSON schema constraints and optional capped choice priors.
+    public var toolArgumentConstraints: [LocalToolArgumentConstraint] = []
+    /// Top-level per-argument capped choice priors.
+    public var choicePriors: [LocalChoicePrior] = []
+    /// Control whether the model may emit multiple parallel tool calls in one turn.
+    public var parallelToolCalls: Bool? = nil
+
     init(
         temperature: Float?,
         maxTokens: Int,
@@ -214,7 +239,19 @@ struct GenerationParameters: Sendable {
         auxiliaryCacheIntent: Bool = false,
         collectCompleteToolResponse: Bool = false,
         requireCompleteOutput: Bool = false,
-        responsesProviderOptions: ResponsesProviderOptions? = nil
+        responsesProviderOptions: ResponsesProviderOptions? = nil,
+        logprobs: Bool? = nil,
+        topLogprobs: Int? = nil,
+        logitBias: [Int: Float]? = nil,
+        suppressedTokens: [Int]? = nil,
+        doSample: Bool? = nil,
+        ignoreEos: Bool = false,
+        cacheSalt: String? = nil,
+        promptCacheKey: String? = nil,
+        skipPrefixCache: Bool = false,
+        toolArgumentConstraints: [LocalToolArgumentConstraint] = [],
+        choicePriors: [LocalChoicePrior] = [],
+        parallelToolCalls: Bool? = nil
     ) {
         self.responsesProviderOptions = responsesProviderOptions
         self.temperature = temperature
@@ -253,6 +290,18 @@ struct GenerationParameters: Sendable {
         self.auxiliaryCacheIntent = auxiliaryCacheIntent
         self.collectCompleteToolResponse = collectCompleteToolResponse
         self.requireCompleteOutput = requireCompleteOutput
+        self.logprobs = logprobs
+        self.topLogprobs = topLogprobs
+        self.logitBias = logitBias
+        self.suppressedTokens = suppressedTokens
+        self.doSample = doSample
+        self.ignoreEos = ignoreEos
+        self.cacheSalt = cacheSalt
+        self.promptCacheKey = promptCacheKey
+        self.skipPrefixCache = skipPrefixCache
+        self.toolArgumentConstraints = toolArgumentConstraints
+        self.choicePriors = choicePriors
+        self.parallelToolCalls = parallelToolCalls
     }
 }
 
@@ -787,6 +836,27 @@ enum StreamingBillingHint: Sendable {
         let json = String(delta.dropFirst(billingPrefix.count))
         guard let data = json.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(RouterBillingSummary.self, from: data)
+    }
+}
+
+/// In-band signaling for per-token log-probabilities on legacy string-delta
+/// streams (e.g. `/v1/completions` and `completeChat`). Uses the shared `\u{FFFE}`
+/// sentinel prefix so consumers that do not decode logprobs automatically skip it.
+enum StreamingLogprobsHint: Sendable {
+    private static let prefix = "\u{FFFE}logprobs:"
+
+    static func encode(_ items: [LocalStreamTokenLogprob]) -> String {
+        guard let data = try? JSONEncoder().encode(items),
+            let json = String(data: data, encoding: .utf8)
+        else { return prefix + "[]" }
+        return prefix + json
+    }
+
+    static func decode(_ delta: String) -> [LocalStreamTokenLogprob]? {
+        guard delta.hasPrefix(prefix) else { return nil }
+        let json = String(delta.dropFirst(prefix.count))
+        guard let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([LocalStreamTokenLogprob].self, from: data)
     }
 }
 

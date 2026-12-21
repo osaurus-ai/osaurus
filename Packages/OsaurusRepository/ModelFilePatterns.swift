@@ -17,6 +17,7 @@ public enum ModelFilePatterns {
         "*.txt",
         "*.model",
         "*.safetensors",
+        "*.gguf",
     ]
 
     /// Names skipped even when a pattern matches.

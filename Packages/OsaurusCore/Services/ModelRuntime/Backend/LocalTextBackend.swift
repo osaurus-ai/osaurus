@@ -400,6 +400,34 @@ public struct LocalGenerationRequest: Sendable, Equatable {
     }
 }
 
+/// Named or explicit-token-id probability class for `probeNextToken`.
+public enum LocalProbeTokenClass: Codable, Sendable, Equatable, Hashable {
+    case toolCallStart
+    case reasoningStart
+    case endOfTurn
+    case tokens([Int])
+}
+
+/// Full-vocabulary probability mass for a requested `LocalProbeTokenClass`.
+public struct LocalTokenClassMass: Codable, Sendable, Equatable {
+    public var tokenClass: LocalProbeTokenClass
+    public var logProb: Double
+    public var prob: Double
+    public var tokenIds: [Int]
+
+    public init(
+        tokenClass: LocalProbeTokenClass,
+        logProb: Double,
+        prob: Double,
+        tokenIds: [Int]
+    ) {
+        self.tokenClass = tokenClass
+        self.logProb = logProb
+        self.prob = prob
+        self.tokenIds = tokenIds
+    }
+}
+
 /// Request to score the next-token distribution at the end of a prompt.
 public struct LocalNextTokenProbeRequest: Sendable, Equatable {
     public var modelName: String
@@ -413,6 +441,7 @@ public struct LocalNextTokenProbeRequest: Sendable, Equatable {
     public var warmPrefix: Bool
     public var rejectActiveReasoning: Bool
     public var topK: Int
+    public var classes: [LocalProbeTokenClass]
 
     public init(
         modelName: String,
@@ -425,7 +454,8 @@ public struct LocalNextTokenProbeRequest: Sendable, Equatable {
         reasoningEffort: String? = nil,
         warmPrefix: Bool = false,
         rejectActiveReasoning: Bool = false,
-        topK: Int = 16
+        topK: Int = 16,
+        classes: [LocalProbeTokenClass] = []
     ) {
         self.modelName = modelName
         self.directory = directory
@@ -438,6 +468,7 @@ public struct LocalNextTokenProbeRequest: Sendable, Equatable {
         self.warmPrefix = warmPrefix
         self.rejectActiveReasoning = rejectActiveReasoning
         self.topK = topK
+        self.classes = classes
     }
 }
 
@@ -456,10 +487,22 @@ public struct LocalTokenLogProb: Codable, Sendable, Equatable {
 public struct LocalNextTokenProbeResult: Codable, Sendable, Equatable {
     public var promptTokenCount: Int
     public var topTokens: [LocalTokenLogProb]
+    public var classLogprobs: [LocalTokenClassMass]
+    public var reasoningOpen: Bool
+    public var restoredTokenCount: Int
 
-    public init(promptTokenCount: Int, topTokens: [LocalTokenLogProb]) {
+    public init(
+        promptTokenCount: Int,
+        topTokens: [LocalTokenLogProb],
+        classLogprobs: [LocalTokenClassMass] = [],
+        reasoningOpen: Bool = false,
+        restoredTokenCount: Int = 0
+    ) {
         self.promptTokenCount = promptTokenCount
         self.topTokens = topTokens
+        self.classLogprobs = classLogprobs
+        self.reasoningOpen = reasoningOpen
+        self.restoredTokenCount = restoredTokenCount
     }
 }
 
@@ -627,6 +670,44 @@ public struct LocalMemoryTelemetry: Codable, Sendable, Equatable {
     }
 }
 
+/// Engine-neutral continuous-batch admission capacity snapshot for one resident model.
+public struct LocalBatchCapacitySnapshot: Sendable, Equatable {
+    public var modelName: String
+    public var requestedMaximum: Int
+    public var architectureMaximum: Int?
+    public var configuredMaximum: Int
+    public var activeCount: Int
+    public var pendingCount: Int
+    public var nominalAvailableCount: Int
+    public var activeHighWatermark: Int
+    public var isAcceptingRequests: Bool
+    public var isShutdown: Bool
+
+    public init(
+        modelName: String,
+        requestedMaximum: Int,
+        architectureMaximum: Int? = nil,
+        configuredMaximum: Int,
+        activeCount: Int,
+        pendingCount: Int,
+        nominalAvailableCount: Int,
+        activeHighWatermark: Int,
+        isAcceptingRequests: Bool,
+        isShutdown: Bool
+    ) {
+        self.modelName = modelName
+        self.requestedMaximum = requestedMaximum
+        self.architectureMaximum = architectureMaximum
+        self.configuredMaximum = configuredMaximum
+        self.activeCount = activeCount
+        self.pendingCount = pendingCount
+        self.nominalAvailableCount = nominalAvailableCount
+        self.activeHighWatermark = activeHighWatermark
+        self.isAcceptingRequests = isAcceptingRequests
+        self.isShutdown = isShutdown
+    }
+}
+
 /// Engine-neutral summary of a loaded model's KV / recurrent / SWA cache topology.
 public struct LocalCacheTopologySnapshot: Codable, Sendable, Equatable {
     public var modelName: String
@@ -710,13 +791,43 @@ protocol LocalTextBackend: Sendable {
     /// Updates the SSD prefix-cache byte quota live without unloading models.
     func updateDiskQuota(budgetBytes: UInt64, directory: URL?) async
 
+    /// Updates the SSD prefix-cache quota using explicit MiB or volume percentage.
+    func updateDiskQuota(ssdMiB: UInt64?, ssdMaxPct: Float?, directory: URL?) async
+
     /// Updates maximum continuous-batch concurrency.
     func updateMaxBatchSize(_ maxBatchSize: Int, modelName: String?) async
+
+    /// Current continuous-batch capacity snapshot for `modelName`, or `nil` if not resident.
+    func batchCapacitySnapshot(modelName: String) async -> LocalBatchCapacitySnapshot?
+
+    /// Aggregated diagnostics snapshot across this backend's resident and retired models.
+    func diagnosticsSnapshot() async -> BatchDiagnosticsSnapshot?
 
     /// Toggles speculative decoding for subsequent requests.
     func setSpeculationEnabled(_ enabled: Bool, modelName: String?) async
 
-    /// Cancels active generations (all models when `modelName` is `nil`).
+    /// Names of resident models that must be unloaded because a speculative-decoding
+    /// change requires reloading weights (e.g. drafter path changed or enabling
+    /// speculation when no draft head was loaded). Models that can stay hot are
+    /// updated in place.
+    func modelsRequiringReloadForSpeculativeChange(
+        speculationEnabled: Bool,
+        draftPath: String?,
+        specDepth: Int?
+    ) async -> [String]
+
+    /// Names of resident models that must be unloaded because TREX backend settings
+    /// changed (e.g. memory/ngram/accelerator changed, or enabling speculation when
+    /// no draft head was loaded). Models whose speculation can toggle hot are
+    /// updated in place.
+    func modelsRequiringReloadForBackendSettingsChange(
+        backendSettings: LocalRuntimeBackendSettings,
+        speculationEnabled: Bool,
+        draftPath: String?,
+        specDepth: Int?
+    ) async -> [String]
+
+    /// Cancels active generations and in-flight loads (all models when `modelName` is `nil`).
     func cancel(modelName: String?) async
 
     /// Unloads one resident model; returns `true` if it was resident.
@@ -729,6 +840,53 @@ protocol LocalTextBackend: Sendable {
     /// Names of models currently resident on this backend.
     func residentModelNames() async -> [String]
 
+    /// Names of models with an in-flight cold load on this backend.
+    func loadingModelNames() async -> [String]
+
     /// Drains active work and releases all backend resources for clean process exit.
     func shutdown() async
+}
+
+extension LocalTextBackend {
+    func updateDiskQuota(ssdMiB: UInt64?, ssdMaxPct: Float?, directory: URL?) async {
+        if let ssdMiB {
+            await updateDiskQuota(budgetBytes: ssdMiB &* 1_048_576, directory: directory)
+        }
+    }
+
+    func batchCapacitySnapshot(modelName: String) async -> LocalBatchCapacitySnapshot? {
+        nil
+    }
+
+    func diagnosticsSnapshot() async -> BatchDiagnosticsSnapshot? {
+        nil
+    }
+
+    func modelsRequiringReloadForSpeculativeChange(
+        speculationEnabled: Bool,
+        draftPath: String?,
+        specDepth: Int?
+    ) async -> [String] {
+        _ = draftPath
+        _ = specDepth
+        await setSpeculationEnabled(speculationEnabled, modelName: nil)
+        return []
+    }
+
+    func modelsRequiringReloadForBackendSettingsChange(
+        backendSettings: LocalRuntimeBackendSettings,
+        speculationEnabled: Bool,
+        draftPath: String?,
+        specDepth: Int?
+    ) async -> [String] {
+        _ = backendSettings
+        _ = speculationEnabled
+        _ = draftPath
+        _ = specDepth
+        return await residentModelNames()
+    }
+
+    func loadingModelNames() async -> [String] {
+        []
+    }
 }

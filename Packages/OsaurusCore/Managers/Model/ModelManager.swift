@@ -256,6 +256,20 @@ public final class ModelManager: NSObject, ObservableObject {
             }
             .store(in: &cancellables)
 
+        NotificationCenter.default.publisher(for: LocalRuntimeBackendStore.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MLXModelDownloadCache.invalidateAll()
+                Self.invalidateLocalModelsCache()
+                if !RuntimeEnvironment.isUnderTests && !Self.skipBackgroundOrgFetchForTests {
+                    Task.detached(priority: .utility) {
+                        ExternalModelLocator.rescan()
+                    }
+                }
+                self?.refreshDownloadStates()
+            }
+            .store(in: &cancellables)
+
         // Download progress publishes are coalesced at the source
         // (`ModelDownloadService.shouldPublishProgress`), so forward as-is.
         downloadService.objectWillChange
@@ -379,7 +393,7 @@ public final class ModelManager: NSObject, ObservableObject {
             // Diffusers/mflux bundles intentionally have nested configs, not
             // the root config required by the language-model downloader.
             if let directId = Self.parseHuggingFaceRepoId(from: query), !directId.isEmpty,
-                !Self.isGGUFRepo(id: directId)
+                (!Self.isGGUFRepo(id: directId) || Self.allowsGGUFCatalogRepos)
             {
                 let isImage = await ImageModelDownloadService.isImageRepo(directId)
                 guard !Task.isCancelled else { return }
@@ -443,7 +457,7 @@ public final class ModelManager: NSObject, ObservableObject {
             let allowedMapped: [MLXModel] = byId.values.compactMap { hf in
                 guard allow.contains(hf.id.lowercased()),
                     Self.isChatCatalogEligible(id: hf.id, pipelineTag: hf.pipeline_tag, tags: hf.tags),
-                    !Self.isGGUFRepo(id: hf.id, tags: hf.tags)
+                    (!Self.isGGUFRepo(id: hf.id, tags: hf.tags) || Self.allowsGGUFCatalogRepos)
                 else {
                     return nil
                 }
@@ -502,7 +516,9 @@ public final class ModelManager: NSObject, ObservableObject {
         // if we fell through `findExistingModel` above, this OsaurusAI id is unknown so reject
         if trimmed.lowercased().hasPrefix("osaurusai/") { return nil }
 
-        guard trimmed.lowercased().hasPrefix("mlx-community/") || Self.nameLooksLikeMLX(trimmed)
+        guard trimmed.lowercased().hasPrefix("mlx-community/")
+            || Self.nameLooksLikeMLX(trimmed)
+            || (Self.allowsGGUFCatalogRepos && Self.isGGUFRepo(id: trimmed))
         else { return nil }
 
         let model = MLXModel(
@@ -1517,9 +1533,22 @@ extension ModelManager {
         ]
     }
 
-    /// GGUF repos are published for the Windows build. The Mac app has no
-    /// GGUF inference engine, so they never belong in this catalog, however
-    /// they were found (org listing, search, or a pasted repo id).
+    /// True when TREX text execution is linked and registered AND the active
+    /// global runtime choice is `.trex` (or `OSAURUS_ENGINE=trex`). Keeps
+    /// vMLX-only default filtering intact while admitting GGUF repos when the
+    /// user explicitly runs on TREX.
+    nonisolated static var allowsGGUFCatalogRepos: Bool {
+        guard LocalRuntimeBackends.isTrexTextAvailable else { return false }
+        if let env = LocalRuntimeBackendPolicy.parseEnvironmentOverride(
+            ProcessInfo.processInfo.environment[LocalRuntimeBackendPolicy.envVarName]
+        ) {
+            return env == .trex
+        }
+        return LocalRuntimeBackendStore.shared.settings().defaultChoice == .trex
+    }
+
+    /// GGUF repos are excluded on vMLX-only configurations, and admitted when
+    /// TREX text execution is available and selected globally.
     nonisolated static func isGGUFRepo(id: String, tags: [String]? = nil) -> Bool {
         if id.lowercased().contains("gguf") { return true }
         return tags?.contains { $0.lowercased() == "gguf" } ?? false
@@ -1531,7 +1560,7 @@ extension ModelManager {
     /// another Settings panel.
     nonisolated static func isChatCatalogEligible(id: String, pipelineTag: String?, tags: [String]? = nil) -> Bool {
         if panelOwnedOrgIds.contains(id.lowercased()) { return false }
-        if isGGUFRepo(id: id, tags: tags) { return false }
+        if isGGUFRepo(id: id, tags: tags), !allowsGGUFCatalogRepos { return false }
         guard let tag = pipelineTag?.lowercased(), !tag.isEmpty else { return true }
         return chatCapablePipelineTags.contains(tag)
     }
@@ -2172,6 +2201,7 @@ extension ModelManager {
         localModelsCacheGen &+= 1
         localModelsCacheCondition.broadcast()
         localModelsCacheCondition.unlock()
+        MLXModelDownloadCache.invalidateAll()
         LocalReasoningCapability.invalidate()
         LocalGenerationDefaults.invalidate()
     }
@@ -2442,6 +2472,37 @@ extension ModelManager {
             return resolved
         }
 
+        func isGGUFSidecarOrSecondaryShard(_ filename: String) -> Bool {
+            let lower = filename.lowercased()
+            if lower.contains("mmproj") { return true }
+            if lower.range(of: #"-\d{5}-of-\d{5}\.gguf$"#, options: .regularExpression) != nil,
+                lower.range(of: #"-00001-of-\d{5}\.gguf$"#, options: .regularExpression) == nil
+            {
+                return true
+            }
+            return false
+        }
+
+        /// True when a config-less directory holds subdirectories or multiple
+        /// independent `.gguf` models (i.e. a publisher/library container that
+        /// should be descended into rather than registered as one bundle).
+        func isGGUFContainerDirectory(_ dir: URL) -> Bool {
+            guard !exists(dir, "config.json"),
+                let names = directoryEntryNames(dir)
+            else { return false }
+            var distinctGGUFs = 0
+            for name in names where !name.hasPrefix(".") {
+                if name.lowercased().hasSuffix(".gguf") {
+                    if isGGUFSidecarOrSecondaryShard(name) { continue }
+                    distinctGGUFs += 1
+                    if distinctGGUFs > 1 { return true }
+                } else if resolvedDirectory(dir.appendingPathComponent(name)) != nil {
+                    return true
+                }
+            }
+            return false
+        }
+
         /// True when TREX is linked, registered, and selected for `id`/`name`,
         /// and `TrexBundleInspector` confirms the bundle at `url` (GGUF, EXL3,
         /// NVFP4, MXFP4/8, JANG*, MLX, etc.) can be loaded.
@@ -2487,6 +2548,9 @@ extension ModelManager {
                         }
                     }
                 }
+            }
+            if isGGUFContainerDirectory(dir) {
+                return false
             }
             return isTrexAdmittedBundle(dir, id: id, name: name)
         }
@@ -2575,6 +2639,7 @@ extension ModelManager {
             for entryName in entryNames where !entryName.hasPrefix(".") {
                 let rawEntry = root.appendingPathComponent(entryName)
                 if entryName.lowercased().hasSuffix(".gguf") {
+                    guard !isGGUFSidecarOrSecondaryShard(entryName) else { continue }
                     let resolvedFile = rawEntry.resolvingSymlinksInPath()
                     var isDir: ObjCBool = false
                     if fm.fileExists(atPath: resolvedFile.path, isDirectory: &isDir), !isDir.boolValue {
@@ -2588,6 +2653,9 @@ extension ModelManager {
                                 (try? resolvedFile.resourceValues(forKeys: [.fileSizeKey]).fileSize)
                                 .map(Int64.init)
                                 ?? inspection.map { Int64(clamping: $0.totalWeightBytes) }
+                            let logicalURL = nameComponents.dropLast().reduce(inventoryRoot) {
+                                $0.appendingPathComponent($1, isDirectory: true)
+                            }.appendingPathComponent(entryName, isDirectory: false)
                             let model = MLXModel(
                                 id: id,
                                 name: ModelMetadataParser.friendlyName(from: id),
@@ -2595,9 +2663,11 @@ extension ModelManager {
                                 downloadURL: "https://huggingface.co/\(id)",
                                 downloadSizeBytes: fileSize,
                                 weightSizeBytes: fileSize,
-                                ssdResidentBytes: inspection.map { Int64(clamping: $0.ssdResidentBytes) },
+                                ssdResidentBytes: inspection.flatMap {
+                                    $0.ssdResidentBytes > 0 ? Int64(clamping: $0.ssdResidentBytes) : nil
+                                },
                                 modelType: inspection?.modelType,
-                                bundleDirectory: inventoryRoot.appendingPathComponent(id, isDirectory: false)
+                                bundleDirectory: logicalURL
                             )
                             models.append(model)
                         }

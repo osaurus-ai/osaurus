@@ -188,16 +188,26 @@ enum LocalReasoningCapability {
             )
             let declared = generationConfigDeclaredThinkingOn(at: dir)
                 ?? jangThinkingDeclaredDefault(at: dir)
+            let resolved: Capability
             if let metadataDefault = declared ?? readTemplateDefaultThinkingOn(at: dir) {
-                return Capability(
+                resolved = Capability(
                     supportsThinking: analyzed.supportsThinking,
                     hasEnableThinkingKwarg: analyzed.hasEnableThinkingKwarg,
                     templateInjectsThinkTag: analyzed.templateInjectsThinkTag,
                     defaultThinkingOn: metadataDefault,
-                    declaredDefaultThinkingOn: declared
+                    declaredDefaultThinkingOn: declared,
+                    preservesOmittedThinking: analyzed.preservesOmittedThinking
                 )
+            } else {
+                resolved = analyzed
             }
-            return analyzed
+            if resolved != .none {
+                return resolved
+            }
+            if let trex = trexReasoningCapability(at: dir) {
+                return trex
+            }
+            return resolved
         }
         // Fallback for JANG bundles that ship no chat template (DSV4-Flash
         // ships `encoding/encoding_dsv4.py` instead; the JANG converter
@@ -218,7 +228,29 @@ enum LocalReasoningCapability {
         if let declaredCapability {
             return declaredCapability
         }
+        // Fallback for GGUF and other TREX-inspectable bundles whose reasoning
+        // metadata lives in container headers rather than HF sidecar files.
+        if let trex = trexReasoningCapability(at: dir) {
+            return trex
+        }
         return .none
+    }
+
+    private static func trexReasoningCapability(at dir: URL) -> Capability? {
+        guard LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: dir),
+            inspection.reasoning.supportsThinking
+        else { return nil }
+        let r = inspection.reasoning
+        return Capability(
+            supportsThinking: r.supportsThinking,
+            hasEnableThinkingKwarg: r.hasEnableThinkingKwarg,
+            templateInjectsThinkTag: r.templateInjectsThinkTag,
+            defaultThinkingOn: r.defaultThinkingOn,
+            declaredDefaultThinkingOn: r.declaredDefaultThinkingOn,
+            preservesOmittedThinking: r.preservesOmittedThinking
+        )
     }
 
     /// ERNIE ships a native renderer, so there is no Jinja template to scan.
@@ -593,7 +625,7 @@ enum LocalReasoningCapability {
     /// wire contract (HF transformers applies the same key when the caller
     /// omits `enable_thinking`) and `AgentReasoningPolicy` honors it even on
     /// agent/tool surfaces. This takes precedence over JANG metadata.
-    private static func generationConfigDeclaredThinkingOn(at dir: URL) -> Bool? {
+    static func generationConfigDeclaredThinkingOn(at dir: URL) -> Bool? {
         guard
             let data = readSmallConfigFile(dir.appendingPathComponent("generation_config.json")),
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -608,7 +640,7 @@ enum LocalReasoningCapability {
     /// omission on agent requests as well as chat; explicit user choices still
     /// win. MiMo V2.6 ships this shape with default=true and a template that
     /// selects the direct rail only when enable_thinking is explicitly false.
-    private static func jangThinkingDeclaredDefault(at dir: URL) -> Bool? {
+    static func jangThinkingDeclaredDefault(at dir: URL) -> Bool? {
         guard
             let data = readSmallConfigFile(dir.appendingPathComponent("jang_config.json")),
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

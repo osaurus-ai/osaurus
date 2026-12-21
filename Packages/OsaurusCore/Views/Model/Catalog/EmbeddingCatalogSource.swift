@@ -54,6 +54,7 @@ final class EmbeddingCatalogSource: LocalModelCatalogSource {
             .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: .localModelsChanged)
             .merge(with: NotificationCenter.default.publisher(for: .embeddingSettingsChanged))
+            .merge(with: NotificationCenter.default.publisher(for: LocalRuntimeBackendStore.didChangeNotification))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.scanInstalled() }
             .store(in: &subscriptions)
@@ -212,7 +213,7 @@ final class EmbeddingCatalogSource: LocalModelCatalogSource {
             facts.append(.init(label: "Family", value: entry.family))
             facts.append(.init(label: "Languages", value: entry.languages == "English" ? L("English") : L("Multilingual")))
         }
-        facts.append(.init(label: "Engine", value: Self.engineName(support: support, family: entry?.family)))
+        facts.append(.init(label: "Engine", value: Self.engineName(modelId: id, support: support, family: entry?.family)))
         if entry == nil { facts.append(.init(label: "Source", value: id)) }
         if let directory {
             facts.append(.init(label: "Location", value: directory.path))
@@ -283,12 +284,25 @@ final class EmbeddingCatalogSource: LocalModelCatalogSource {
         return item
     }
 
-    private static func engineName(support: EmbeddingDetection.RuntimeSupport?, family: String?) -> String {
+    private static func engineName(
+        modelId: String,
+        support: EmbeddingDetection.RuntimeSupport?,
+        family: String?
+    ) -> String {
+        let modelName = modelId.split(separator: "/").last.map(String.init)
+        let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .embedding,
+            modelId: modelId,
+            modelName: modelName
+        )
+        let isTrex = engine == .trex
+        let runtimeTag = isTrex ? "TREX" : "MLX"
+        let embeddersLabel = isTrex ? "TREX Embedders" : "MLX Embedders"
         switch support {
-        case .model2vec: return "Model2Vec (MLX)"
-        case .transformer(let type): return "MLX Embedders (\(type))"
+        case .model2vec: return "Model2Vec (\(runtimeTag))"
+        case .transformer(let type): return "\(embeddersLabel) (\(type))"
         case .unsupported: return L("Not supported")
-        case nil: return family == "Model2Vec" ? "Model2Vec (MLX)" : "MLX Embedders"
+        case nil: return family == "Model2Vec" ? "Model2Vec (\(runtimeTag))" : embeddersLabel
         }
     }
 }

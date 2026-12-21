@@ -18,10 +18,14 @@ struct ResponsesGenerationAccumulator: Sendable {
     var traces: [StreamingAgentToolHint.Trace] = []
     var toolsDone: [StreamingToolHint.ToolCallDone] = []
     var metadata: [String] = []
+    var logprobs: [LocalStreamTokenLogprob] = []
     private var drainStatus: DrainStatus = .notObserved
 
     func result() throws -> ResponsesGenerationResult {
-        guard let completion else { throw CollectionError.missingCompletion }
+        guard var completion else { throw CollectionError.missingCompletion }
+        if completion.logprobs.isEmpty && !logprobs.isEmpty {
+            completion.logprobs = logprobs
+        }
         return ResponsesGenerationResult(
             text: text,
             reasoning: reasoning,
@@ -48,6 +52,9 @@ struct ResponsesGenerationAccumulator: Sendable {
         case .reasoningDelta(let delta):
             guard completion == nil else { throw CollectionError.outputAfterCompletion }
             reasoning += delta
+        case .logprobs(let items):
+            guard completion == nil else { throw CollectionError.outputAfterCompletion }
+            logprobs.append(contentsOf: items)
         case .providerOutputItem(let item):
             guard completion == nil else { throw CollectionError.outputAfterCompletion }
             items.append(item)

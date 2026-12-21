@@ -150,14 +150,13 @@ struct InferenceRuntimeSection: View {
             SettingsRow(
                 title: "TREX Accelerator Mode",
                 description:
-                    "Compute backend used by TREX. Auto selects the fastest qualified Apple Silicon path (Metal 4 / NAX on M5+, Metal 3 on M1–M4). Metal and CPU are available as diagnostic fallbacks.",
+                    "Compute backend used by TREX. Automatic selects the fastest qualified Apple Silicon path (Metal 4 / NAX on M5+, Metal 3 on M1–M4). Metal forces the GPU path; ANE / CoreML routes eligible workloads through the Apple Neural Engine.",
                 anchorId: "settings.server.runtime.trexAccelerator"
             ) {
                 SettingsMenuPicker(selection: binding(\.trexAccelerator)) {
-                    Text(L("Auto")).tag(TrexAcceleratorMode.auto)
+                    Text(L("Automatic")).tag(TrexAcceleratorMode.auto)
                     Text(verbatim: "Metal").tag(TrexAcceleratorMode.metal)
-                    Text(verbatim: "Metal 4 / NAX").tag(TrexAcceleratorMode.nax)
-                    Text(verbatim: "CPU").tag(TrexAcceleratorMode.cpu)
+                    Text(verbatim: "ANE / CoreML").tag(TrexAcceleratorMode.aneCoreml)
                 }
                 .accessibilityIdentifier("server.runtime.trexAccelerator")
             }
@@ -177,6 +176,14 @@ struct InferenceRuntimeSection: View {
             NotificationCenter.default.publisher(for: LocalRuntimeBackendStore.didChangeNotification)
         ) { _ in
             settings = LocalRuntimeBackendStore.shared.settings()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .localModelsChanged)
+        ) { _ in
+            Task {
+                installed = await ModelManager.discoverLocalModelsOffMain()
+                    .sorted { $0.id.localizedCaseInsensitiveCompare($1.id) == .orderedAscending }
+            }
         }
     }
 

@@ -226,6 +226,34 @@ private struct ModelCacheRow: View {
 
     @State private var isHovered = false
 
+    private var engineBadgeText: String? {
+        guard let label = item.engineLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !label.isEmpty
+        else { return nil }
+        return label
+    }
+
+    private var speculationBadgeText: String? {
+        guard let raw = item.draftStrategyDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else { return nil }
+        let lower = raw.lowercased()
+        if lower == "none" || lower == "off" || lower == "disabled" {
+            return nil
+        }
+        if lower.hasPrefix("trex:") {
+            let suffix = raw.dropFirst("trex:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+            let suffixLower = suffix.lowercased()
+            if suffixLower.isEmpty || suffixLower == "none" || suffixLower == "off"
+                || suffixLower == "disabled" || suffixLower == "auto" || suffixLower == "ar"
+            {
+                return nil
+            }
+            return suffixLower == "auto" ? "Spec" : suffix
+        }
+        return raw
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: theme.space.s10) {
             VStack(alignment: .leading, spacing: theme.space.s4) {
@@ -238,11 +266,25 @@ private struct ModelCacheRow: View {
                     if item.isCurrent {
                         StatusChip(L("Active"), tone: .success, showsDot: true)
                     }
+
+                    if let engineBadgeText {
+                        StatusChip(
+                            engineBadgeText,
+                            tone: engineBadgeText.caseInsensitiveCompare("TREX") == .orderedSame
+                                ? .info : .neutral
+                        )
+                    }
                 }
 
-                Text(formatBytes(item.bytes))
-                    .font(SettingsFont.monoSmall)
-                    .foregroundColor(theme.text.tertiary)
+                HStack(spacing: theme.space.s6) {
+                    Text(formatBytes(item.bytes))
+                        .font(SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.tertiary)
+
+                    if let speculationBadgeText {
+                        StatusChip(speculationBadgeText, tone: .accent, icon: "hare")
+                    }
+                }
             }
 
             Spacer()

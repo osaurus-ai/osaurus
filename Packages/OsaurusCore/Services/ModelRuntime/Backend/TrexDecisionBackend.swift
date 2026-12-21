@@ -97,8 +97,9 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
         }
     }
 
-    /// Fast metadata probe checking whether `config.json` or `decision_config.json`
-    /// declares vision support without loading GPU weights.
+    /// Fast metadata probe checking whether `config.json`, `decision/decision_config.json`
+    /// (JANG layout), or `decision_config.json` (root layout) declares vision support
+    /// without loading GPU weights.
     public nonisolated static func bundleDeclaresVision(at directory: URL) -> Bool {
         if let configData = try? Data(contentsOf: directory.appendingPathComponent("config.json")),
             let config = try? JSONSerialization.jsonObject(with: configData) as? [String: Any]
@@ -107,17 +108,19 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
                 return true
             }
         }
-        if let decisionData = try? Data(contentsOf: directory.appendingPathComponent("decision_config.json")),
-            let decision = try? JSONSerialization.jsonObject(with: decisionData) as? [String: Any]
-        {
-            if let hasVision = decision["has_vision"] as? Bool, hasVision {
-                return true
-            }
-            if let systemone = decision["systemone"] as? [String: Any],
-                let types = systemone["question_types"] as? [String],
-                types.contains("box")
+        for relativePath in ["decision/decision_config.json", "decision_config.json"] {
+            if let decisionData = try? Data(contentsOf: directory.appendingPathComponent(relativePath)),
+                let decision = try? JSONSerialization.jsonObject(with: decisionData) as? [String: Any]
             {
-                return true
+                if let hasVision = decision["has_vision"] as? Bool, hasVision {
+                    return true
+                }
+                if let systemone = decision["systemone"] as? [String: Any],
+                    let types = systemone["question_types"] as? [String],
+                    types.contains("box")
+                {
+                    return true
+                }
             }
         }
         return false
@@ -364,8 +367,276 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
         let preValidationError: String?
     }
 
+    /// Combines multiple valid `BatchQuestion` entries into a single ordered JSON object
+    /// (`{ "<k1>": <q1>, "<k2>": <q2>, ... }`) for one-pass `decide_with_media` execution.
+    nonisolated static func combineQuestionsJSON(_ questions: [BatchQuestion]) throws -> String {
+        let entries = try questions.map { question -> String in
+            let encodedKey = try encodeJSON(.string(question.key))
+            return "\(encodedKey): \(question.rawQuestionJson)"
+        }
+        return "{\(entries.joined(separator: ", "))}"
+    }
+
+    /// Parses the serialized JSON returned by a multi-question `DecisionContainer.decide(...)`
+    /// call, verifying that every expected question key is present in `answers`.
+    nonisolated static func parseBatchDecisionResponse(
+        _ responseJson: String,
+        expectedKeys: [String]
+    ) throws -> (answers: [String: JSONValue], inputTokens: Int) {
+        let data = Data(responseJson.utf8)
+        let root: JSONValue
+        do {
+            root = try JSONDecoder().decode(JSONValue.self, from: data)
+        } catch {
+            throw TrexDecisionError.invalidResponse("Malformed JSON: \(error.localizedDescription)")
+        }
+        guard case .object(let obj) = root else {
+            throw TrexDecisionError.invalidResponse("Expected top-level JSON object")
+        }
+        guard case .object(let rawAnswers)? = obj["answers"] else {
+            throw TrexDecisionError.invalidResponse("Missing 'answers' object in decision response")
+        }
+        var answers: [String: JSONValue] = [:]
+        answers.reserveCapacity(expectedKeys.count)
+        for key in expectedKeys {
+            guard let answer = rawAnswers[key] else {
+                throw TrexDecisionError.invalidResponse(
+                    "Missing answers[\"\(key)\"] in decision response"
+                )
+            }
+            answers[key] = answer
+        }
+        var inputTokens = 0
+        if case .object(let usage)? = obj["usage"],
+            case .number(let n)? = usage["input_tokens"]
+        {
+            inputTokens = Int(n)
+        }
+        return (answers, inputTokens)
+    }
+
+    /// True when an error returned by batched `decide_with_media` reflects an invalid
+    /// or unsupported question that warrants per-question isolation fallback.
+    nonisolated static func isInvalidQuestionError(_ error: Error) -> Bool {
+        if let trexError = error as? TrexError {
+            switch trexError {
+            case .InvalidArgument, .Unsupported:
+                return true
+            case .InvalidModel, .NotFound, .Backend, .Io, .QueueFull, .Internal, .Cancelled:
+                return false
+            }
+        }
+        if let decisionError = error as? TrexDecisionError {
+            switch decisionError {
+            case .invalidRequest, .missingVisionWeights:
+                return true
+            case .invalidResponse, .mediaDecodeFailed:
+                return false
+            }
+        }
+        return false
+    }
+
+    /// Pure single-pass batch orchestrator (unit-tested with mock closures).
+    /// Submits ALL valid questions (including `choice`, `noul`, `score`, and `box`) in ONE
+    /// batched `decideBatch` call so media is encoded once and shared `state_tokens` under
+    /// `prefix_bidir` are accounted accurately by TREX Rust. Falls back per-question ONLY
+    /// when a multi-question batched call throws an invalid-question error.
+    nonisolated static func runBatchExecution(
+        directory: URL,
+        modelName: String,
+        stateJson: String,
+        questions: [BatchQuestion],
+        hasVision: Bool,
+        imageCount: Int,
+        videoCount: Int,
+        isPrefixBidirectional: Bool,
+        decideBatch: @Sendable (_ stateJson: String, _ questionsJson: String) async throws -> String,
+        decideSingle: @Sendable (_ stateJson: String, _ questionJson: String) async throws -> String,
+        decideBox: @Sendable (_ stateJson: String, _ instructions: String) async throws -> String
+    ) async throws -> Data {
+        var answers: [String: JSONValue] = [:]
+        var validQuestions: [BatchQuestion] = []
+        validQuestions.reserveCapacity(questions.count)
+
+        for question in questions {
+            if let preError = question.preValidationError {
+                answers[question.key] = .object([
+                    "type": .string(question.type),
+                    "error": .string("invalid_question"),
+                    "reason": .string(preError),
+                    "message": .string(preError),
+                ])
+                continue
+            }
+            if question.isBox {
+                guard question.boxInstructions != nil else {
+                    let message =
+                        "This endpoint supports image Box with type and instructions; video at/track are not implemented"
+                    answers[question.key] = .object([
+                        "type": .string("box"),
+                        "error": .string("invalid_question"),
+                        "reason": .string(message),
+                        "message": .string(message),
+                    ])
+                    continue
+                }
+                do {
+                    try Self.validateVisionRequirement(
+                        hasVision: hasVision,
+                        imageCount: imageCount,
+                        videoCount: videoCount,
+                        isBox: true,
+                        directory: directory
+                    )
+                } catch {
+                    answers[question.key] = .object([
+                        "type": .string("box"),
+                        "error": .string("invalid_question"),
+                        "reason": .string(error.localizedDescription),
+                        "message": .string(error.localizedDescription),
+                    ])
+                    continue
+                }
+            }
+            validQuestions.append(question)
+        }
+
+        var totalTokens = 0
+        if !validQuestions.isEmpty {
+            try Task.checkCancellation()
+            let combinedJson = try Self.combineQuestionsJSON(validQuestions)
+            do {
+                let responseJson = try await decideBatch(stateJson, combinedJson)
+                let parsed = try Self.parseBatchDecisionResponse(
+                    responseJson,
+                    expectedKeys: validQuestions.map(\.key)
+                )
+                for (key, value) in parsed.answers {
+                    answers[key] = value
+                }
+                totalTokens = parsed.inputTokens
+                Self.logger.info(
+                    "[Decision/TREX] model=\(modelName, privacy: .public) batch_questions=\(validQuestions.count) input_tokens=\(totalTokens)"
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch TrexError.Cancelled {
+                throw CancellationError()
+            } catch {
+                guard Self.isInvalidQuestionError(error) else {
+                    throw error
+                }
+                if validQuestions.count == 1 {
+                    let only = validQuestions[0]
+                    answers[only.key] = .object([
+                        "type": .string(only.type),
+                        "error": .string("invalid_question"),
+                        "reason": .string(error.localizedDescription),
+                        "message": .string(error.localizedDescription),
+                    ])
+                } else {
+                    // Isolate invalid question(s) per-question so valid questions still succeed.
+                    var completed = 0
+                    for question in validQuestions {
+                        try Task.checkCancellation()
+                        if question.isBox {
+                            do {
+                                guard let instructions = question.boxInstructions else {
+                                    throw TrexDecisionError.invalidRequest(
+                                        "This endpoint supports image Box with type and instructions; video at/track are not implemented"
+                                    )
+                                }
+                                let started = ContinuousClock.now
+                                let responseJson = try await decideBox(stateJson, instructions)
+                                let elapsed = Self.elapsedSeconds(since: started)
+                                let boxResult = try Self.parseDecisionBoxResponse(
+                                    responseJson,
+                                    elapsedSeconds: elapsed
+                                )
+                                totalTokens += boxResult.inputTokens
+                                if completed > 0 && isPrefixBidirectional {
+                                    totalTokens = max(0, totalTokens - boxResult.stateTokens)
+                                }
+                                completed += 1
+                                answers[question.key] = .object([
+                                    "type": .string("box"),
+                                    "box": .object(boxResult.box.mapValues(JSONValue.number)),
+                                    "confidence": .number(boxResult.confidence),
+                                ])
+                                Self.logger.info(
+                                    "[Decision/TREX] model=\(modelName, privacy: .public) question=\(question.key, privacy: .public) type=box input_tokens=\(boxResult.inputTokens)"
+                                )
+                            } catch is CancellationError {
+                                throw CancellationError()
+                            } catch TrexError.Cancelled {
+                                throw CancellationError()
+                            } catch {
+                                answers[question.key] = .object([
+                                    "type": .string("box"),
+                                    "error": .string("invalid_question"),
+                                    "reason": .string(error.localizedDescription),
+                                    "message": .string(error.localizedDescription),
+                                ])
+                            }
+                            continue
+                        }
+
+                        do {
+                            let wrapped = "{\(try Self.encodeJSON(.string(question.key))): \(question.rawQuestionJson)}"
+                            let started = ContinuousClock.now
+                            let responseJson = try await decideSingle(stateJson, wrapped)
+                            let elapsed = Self.elapsedSeconds(since: started)
+                            let result = try Self.parseDecisionResponse(
+                                responseJson,
+                                questionKey: question.key,
+                                elapsedSeconds: elapsed
+                            )
+                            totalTokens += result.inputTokens
+                            if completed > 0 && isPrefixBidirectional {
+                                totalTokens = max(0, totalTokens - result.stateTokens)
+                            }
+                            completed += 1
+                            answers[question.key] = result.answer
+                            Self.logger.info(
+                                "[Decision/TREX] model=\(modelName, privacy: .public) question=\(question.key, privacy: .public) input_tokens=\(result.inputTokens)"
+                            )
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch TrexError.Cancelled {
+                            throw CancellationError()
+                        } catch {
+                            let errorCode = Self.isInvalidQuestionError(error)
+                                ? "invalid_question"
+                                : "invalid_model_output"
+                            answers[question.key] = .object([
+                                "type": .string(question.type),
+                                "error": .string(errorCode),
+                                "reason": .string(error.localizedDescription),
+                                "message": .string(error.localizedDescription),
+                            ])
+                        }
+                    }
+                }
+            }
+        }
+
+        let response = JSONValue.object([
+            "model": .string(modelName),
+            "answers": .object(answers),
+            "usage": .object([
+                "input_tokens": .number(Double(totalTokens)),
+                "output_tokens": .number(0),
+            ]),
+        ])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(response)
+    }
+
     /// Executes an entire HTTP System One decision request in a single `MetalGate`
-    /// hold and a single `DecisionContainer` load/unload lifecycle.
+    /// hold, a single `DecisionContainer` load/unload lifecycle, and a single
+    /// `decide_with_media` pass across all valid questions.
     func executeBatch(
         directory: URL,
         modelName: String,
@@ -394,121 +665,40 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
                 )
             }
 
-            var answers: [String: JSONValue] = [:]
-            var totalTokens = 0
-            var completed = 0
-
-            for question in questions {
-                try Task.checkCancellation()
-                if let preError = question.preValidationError {
-                    answers[question.key] = .object([
-                        "type": .string(question.type),
-                        "error": .string("invalid_question"),
-                        "reason": .string(preError),
-                        "message": .string(preError),
-                    ])
-                    continue
-                }
-
-                if question.isBox {
-                    do {
-                        guard let instructions = question.boxInstructions else {
-                            throw TrexDecisionError.invalidRequest(
-                                "This endpoint supports image Box with type and instructions; video at/track are not implemented"
-                            )
-                        }
-                        try Self.validateVisionRequirement(
-                            hasVision: hasVision,
-                            imageCount: media.images.count,
-                            videoCount: media.videos.count,
-                            isBox: true,
-                            directory: directory
-                        )
-                        let started = ContinuousClock.now
-                        let responseJson = try await loaded.decideBox(
-                            stateJson: stateJson,
-                            instructions: instructions,
-                            images: media.images,
-                            videos: media.videos
-                        )
-                        let elapsed = Self.elapsedSeconds(since: started)
-                        let boxResult = try Self.parseDecisionBoxResponse(
-                            responseJson,
-                            elapsedSeconds: elapsed
-                        )
-                        totalTokens += boxResult.inputTokens
-                        if completed > 0 && isPrefixBidirectional {
-                            totalTokens = max(0, totalTokens - boxResult.stateTokens)
-                        }
-                        completed += 1
-                        answers[question.key] = .object([
-                            "type": .string("box"),
-                            "box": .object(boxResult.box.mapValues(JSONValue.number)),
-                            "confidence": .number(boxResult.confidence),
-                        ])
-                        Self.logger.info(
-                            "[Decision/TREX] model=\(modelName, privacy: .public) question=\(question.key, privacy: .public) type=box input_tokens=\(boxResult.inputTokens)"
-                        )
-                    } catch is CancellationError {
-                        throw CancellationError()
-                    } catch {
-                        answers[question.key] = .object([
-                            "type": .string("box"),
-                            "error": .string("invalid_question"),
-                            "reason": .string(error.localizedDescription),
-                            "message": .string(error.localizedDescription),
-                        ])
-                    }
-                    continue
-                }
-
-                do {
-                    let wrapped = "{\(try Self.encodeJSON(.string(question.key))): \(question.rawQuestionJson)}"
-                    let started = ContinuousClock.now
-                    let responseJson = try await loaded.decide(
-                        stateJson: stateJson,
-                        questionsJson: wrapped,
+            let data = try await Self.runBatchExecution(
+                directory: directory,
+                modelName: modelName,
+                stateJson: stateJson,
+                questions: questions,
+                hasVision: hasVision,
+                imageCount: media.images.count,
+                videoCount: media.videos.count,
+                isPrefixBidirectional: isPrefixBidirectional,
+                decideBatch: { state, combinedQuestions in
+                    try await loaded.decide(
+                        stateJson: state,
+                        questionsJson: combinedQuestions,
                         images: media.images,
                         videos: media.videos
                     )
-                    let elapsed = Self.elapsedSeconds(since: started)
-                    let result = try Self.parseDecisionResponse(
-                        responseJson,
-                        questionKey: question.key,
-                        elapsedSeconds: elapsed
+                },
+                decideSingle: { state, wrappedQuestion in
+                    try await loaded.decide(
+                        stateJson: state,
+                        questionsJson: wrappedQuestion,
+                        images: media.images,
+                        videos: media.videos
                     )
-                    totalTokens += result.inputTokens
-                    if completed > 0 && isPrefixBidirectional {
-                        totalTokens = max(0, totalTokens - result.stateTokens)
-                    }
-                    completed += 1
-                    answers[question.key] = result.answer
-                    Self.logger.info(
-                        "[Decision/TREX] model=\(modelName, privacy: .public) question=\(question.key, privacy: .public) input_tokens=\(result.inputTokens)"
+                },
+                decideBox: { state, instructions in
+                    try await loaded.decideBox(
+                        stateJson: state,
+                        instructions: instructions,
+                        images: media.images,
+                        videos: media.videos
                     )
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    answers[question.key] = .object([
-                        "type": .string(question.type),
-                        "error": .string("invalid_model_output"),
-                        "reason": .string(error.localizedDescription),
-                        "message": .string(error.localizedDescription),
-                    ])
                 }
-            }
-
-            let response = JSONValue.object([
-                "model": .string(modelName),
-                "answers": .object(answers),
-                "usage": .object([
-                    "input_tokens": .number(Double(totalTokens)),
-                    "output_tokens": .number(0),
-                ]),
-            ])
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            let data = try encoder.encode(response)
+            )
             await loaded.unload()
             container = nil
             await gate.exitDecision()

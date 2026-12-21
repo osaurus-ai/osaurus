@@ -2547,8 +2547,24 @@ extension FloatingInputCard {
     /// at all. Capability means the status names a REAL head: a mode that
     /// implies weights, and a nonzero tensor count.
     nonisolated static func statusIndicatesNativeMTPHead(_ status: String?) -> Bool {
-        guard let status, status.hasPrefix("mtp: ") else { return false }
-        let mode = status.dropFirst("mtp: ".count)
+        guard let raw = status?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return false
+        }
+        let lower = raw.lowercased()
+        if lower.hasPrefix("trex: ") {
+            let mode = lower.dropFirst("trex: ".count)
+                .prefix(while: { $0 != "," && $0 != "(" })
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !mode.isEmpty else { return false }
+            switch mode {
+            case "off", "none", "unknown", "unavailable", "disabled", "ar", "false":
+                return false
+            default:
+                return true
+            }
+        }
+        guard raw.hasPrefix("mtp: ") else { return false }
+        let mode = raw.dropFirst("mtp: ".count)
             .prefix(while: { $0 != "," })
         switch mode {
         case "none", "unknown", "metadata_only_missing_weights":
@@ -2556,8 +2572,8 @@ extension FloatingInputCard {
         default:
             break
         }
-        if let range = status.range(of: "tensors=") {
-            let digits = status[range.upperBound...].prefix(while: \.isNumber)
+        if let range = raw.range(of: "tensors=") {
+            let digits = raw[range.upperBound...].prefix(while: \.isNumber)
             if let count = Int(digits) { return count > 0 }
         }
         // A mode that implies a head but no parseable tensor count: trust
@@ -2731,6 +2747,49 @@ extension FloatingInputCard {
                 blocked.formUnion(
                     inspected.filter(\.speculationBlocked).map { Self.mtpIdentity($0.name) }
                 )
+                // Also inspect TREX-selected bundles (including GGUF/EXL3/NVFP4)
+                // via `TrexBundleInspector` so native MTP and bundled drafters
+                // surface before, during, and after load on TREX.
+                let trexInspected: [(identity: String, badge: String?)] = await Task.detached(priority: .utility) {
+                    guard LocalRuntimeBackends.isTrexLinked,
+                        let inspector = LocalRuntimeBackends.trexBundleInspector
+                    else { return [] }
+                    return candidateNames.compactMap { name in
+                        guard LocalRuntimeBackendStore.shared.resolvedEngine(
+                            for: .text,
+                            modelId: name,
+                            modelName: name
+                        ) == .trex,
+                            let directory = LocalReasoningCapability.localDirectory(forModelId: name),
+                            let inspection = try? inspector.inspect(directory: directory)
+                        else { return nil }
+                        let spec = inspection.speculation
+                        guard spec.supportsNativeMTP || spec.bundledDrafterKind != nil else { return nil }
+                        let badge: String?
+                        if let drafter = spec.bundledDrafterKind {
+                            let lower = drafter.lowercased()
+                            if lower.contains("dflash") {
+                                badge = "DFlash 2"
+                            } else if lower.contains("dspark") {
+                                badge = "DSpark"
+                            } else if lower.contains("eagle") {
+                                badge = "Eagle 3"
+                            } else {
+                                badge = drafter
+                            }
+                        } else {
+                            badge = "Native MTP"
+                        }
+                        return (Self.mtpIdentity(name), badge)
+                    }
+                }.value
+                for entry in trexInspected {
+                    capable.insert(entry.identity)
+                    familyDefaultOn.insert(entry.identity)
+                    if let badge = entry.badge {
+                        methodBadges[entry.identity] = badge
+                    }
+                }
             }
             let residentIdentities = Set(summaries.map { Self.mtpIdentity($0.name) })
             blocked.subtract(residentIdentities)
@@ -9711,6 +9770,37 @@ private struct FloatingCreditsChip: View {
 /// view just renders the passed values. `breakdown` is a closure so the
 /// panel's content is computed only while it is open.
 private struct FloatingContextChip: View {
+    /// Sums regular file sizes under `<rootDirectory>/trex_prefix` (skipping
+    /// symlinks) so the Chat Context popover reflects real TREX SSD cache usage
+    /// alongside vMLX's `cache_index.db`.
+    private nonisolated static func trexPrefixCacheBytes(in rootDirectory: URL) -> Int64 {
+        let fm = FileManager.default
+        let trexDir = rootDirectory.standardizedFileURL
+            .appendingPathComponent("trex_prefix", isDirectory: true)
+        guard let dirValues = try? trexDir.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]),
+            dirValues.isSymbolicLink != true,
+            dirValues.isDirectory == true,
+            let enumerator = fm.enumerator(
+                at: trexDir,
+                includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey],
+                options: [.skipsPackageDescendants]
+            )
+        else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            guard let values = try? url.resourceValues(
+                forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .fileSizeKey]
+            ),
+                values.isSymbolicLink != true,
+                values.isRegularFile == true,
+                let size = values.fileSize, size > 0
+            else { continue }
+            let (sum, overflow) = total.addingReportingOverflow(Int64(size))
+            total = overflow ? Int64.max : sum
+        }
+        return total
+    }
+
     /// Read the shared disk-cache gauge. Returns nil when no quota is
     /// configured (disk cache off), so the popover hides the section rather
     /// than showing a meaningless 0 GB.
@@ -9719,22 +9809,40 @@ private struct FloatingContextChip: View {
         let directory = ModelRuntime.cacheDiskDirectoryOverride(for: settings.cache)
         let dir = ModelRuntime.diskCacheDirectoryForDisplay(for: settings.cache)
         let volume = DiskCacheVolumeSnapshot.read(directory: dir)
+        let trexBytes = trexPrefixCacheBytes(in: dir)
         guard directory != nil else {
+            let (combined, overflow) = (volume.ownBytes ?? 0).addingReportingOverflow(trexBytes)
             return DiskCacheUsage(
-                usedBytes: Int(clamping: volume.ownBytes ?? 0), maxBytes: 0,
+                usedBytes: Int(clamping: overflow ? Int64.max : combined), maxBytes: 0,
                 evictions: 0, isDisabled: true
             )
         }
         if let snapshot = await ModelRuntime.shared.diskCacheQuotaSnapshots(
             matching: settings.cache, modelName: model, session: session
         ).first {
-            return snapshot.usage
+            guard trexBytes > 0, snapshot.directory.lastPathComponent != "trex_prefix" else {
+                return snapshot.usage
+            }
+            let base = snapshot.usage
+            let (sum, overflow) = base.usedBytes.addingReportingOverflow(Int(clamping: trexBytes))
+            return DiskCacheUsage(
+                usedBytes: overflow ? Int.max : sum,
+                maxBytes: base.maxBytes,
+                evictions: base.evictions,
+                isDisabled: base.isDisabled,
+                pressureKind: base.pressureKind,
+                pressureChainId: base.pressureChainId,
+                pressureSeq: base.pressureSeq
+            )
         }
-        // No resident model: report indexed ownership, not unrelated files in the directory.
-        guard let ownBytes = volume.ownBytes else { return nil }
+        // No resident model (or TREX-only): report indexed vMLX ownership plus
+        // `<dir>/trex_prefix` files under the shared cache cap.
+        guard volume.ownBytes != nil || trexBytes > 0 else { return nil }
+        let (combined, overflow) = (volume.ownBytes ?? 0).addingReportingOverflow(trexBytes)
         let resolution = ModelRuntime.diskCacheCap(for: settings.cache, directory: dir)
         return DiskCacheUsage(
-            usedBytes: Int(clamping: ownBytes), maxBytes: Int(clamping: resolution.capBytes),
+            usedBytes: Int(clamping: overflow ? Int64.max : combined),
+            maxBytes: Int(clamping: resolution.capBytes),
             evictions: 0
         )
     }

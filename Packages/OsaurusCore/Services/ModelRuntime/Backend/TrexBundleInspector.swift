@@ -110,15 +110,7 @@ public struct TrexBundleInspector: LocalBundleInspector, Sendable {
             bundledDrafterDirectory: bundledDrafterDir
         )
 
-        let reasoning = LocalBundleReasoningCapability(
-            supportsThinking: raw.supportsThinking,
-            hasEnableThinkingKwarg: raw.thinkingToggleable,
-            defaultThinkingOn: raw.supportsThinking,
-            declaredDefaultThinkingOn: nil,
-            preservesOmittedThinking: raw.preservesOmittedThinking,
-            templateInjectsThinkTag: false,
-            reasoningEffortLevels: raw.reasoningEfforts
-        )
+        let reasoning = resolveReasoningCapability(raw: raw, directory: directory)
 
         let supportedEngines: Set<LocalInferenceEngine> = raw.supported ? [.trex] : []
 
@@ -134,6 +126,104 @@ public struct TrexBundleInspector: LocalBundleInspector, Sendable {
             speculation: speculation,
             reasoning: reasoning,
             contextLength: raw.contextLength.map(Int.init)
+        )
+    }
+
+    /// Derives honest thinking default / omission semantics from TREX's
+    /// inspection plus any on-disk `generation_config.json`, `jang_config.json`,
+    /// `config.json`, and `chat_template.jinja` / `tokenizer_config.json`.
+    /// Never blindly equates `defaultThinkingOn` to `raw.supportsThinking`, so
+    /// default-OFF (e.g. Gemma-4) and adaptive omitted-mode (e.g. MiniMax-M3.1)
+    /// checkpoints are not misreported as default-ON.
+    static func resolveReasoningCapability(
+        raw: TrexBundleInspection,
+        directory: URL
+    ) -> LocalBundleReasoningCapability {
+        guard raw.supportsThinking else {
+            return LocalBundleReasoningCapability(
+                supportsThinking: false,
+                hasEnableThinkingKwarg: false,
+                defaultThinkingOn: false,
+                declaredDefaultThinkingOn: nil,
+                preservesOmittedThinking: false,
+                templateInjectsThinkTag: false,
+                reasoningEffortLevels: raw.reasoningEfforts
+            )
+        }
+
+        var isDir: ObjCBool = false
+        let isDirectory =
+            FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir) && isDir.boolValue
+
+        var declaredDefault: Bool? = nil
+        var jangDefault: Bool? = nil
+        var configDefault: Bool? = nil
+        var templateAnalyzed: LocalReasoningCapability.Capability? = nil
+
+        if isDirectory {
+            declaredDefault =
+                LocalReasoningCapability.generationConfigDeclaredThinkingOn(at: directory)
+                ?? LocalReasoningCapability.jangThinkingDeclaredDefault(at: directory)
+
+            if let jangData = LocalReasoningCapability.readSmallConfigFile(
+                directory.appendingPathComponent("jang_config.json")
+            ) {
+                jangDefault = LocalReasoningCapability.jangConfigDefaultThinkingOn(data: jangData)
+            }
+
+            if let configData = LocalReasoningCapability.readSmallConfigFile(
+                directory.appendingPathComponent("config.json")
+            ),
+                let configObj = try? JSONSerialization.jsonObject(with: configData) as? [String: Any]
+            {
+                if let explicit = configObj["default_thinking"] as? Bool {
+                    configDefault = explicit
+                } else if let caps = configObj["capabilities"] as? [String: Any],
+                    let explicit = caps["default_thinking"] as? Bool
+                {
+                    configDefault = explicit
+                }
+            }
+
+            if let template = LocalReasoningCapability.readChatTemplate(at: directory) {
+                templateAnalyzed = LocalReasoningCapability.analyze(template: template)
+            }
+        }
+
+        let preservesOmitted =
+            raw.preservesOmittedThinking || (templateAnalyzed?.preservesOmittedThinking ?? false)
+        let hasToggle =
+            raw.thinkingToggleable || (templateAnalyzed?.hasEnableThinkingKwarg ?? false)
+        let injectsTag = templateAnalyzed?.templateInjectsThinkTag ?? false
+
+        let defaultThinkingOn: Bool
+        if let declaredDefault {
+            defaultThinkingOn = declaredDefault
+        } else if preservesOmitted {
+            // Adaptive/omission-preserving models (e.g. MiniMax-M3.1) have a
+            // native omitted default mode rather than unconditional ON.
+            defaultThinkingOn = false
+        } else if let jangDefault {
+            defaultThinkingOn = jangDefault
+        } else if let configDefault {
+            defaultThinkingOn = configDefault
+        } else if let templateAnalyzed {
+            defaultThinkingOn = templateAnalyzed.defaultThinkingOn
+        } else {
+            // Config-less standalone checkpoint (e.g. GGUF without external
+            // template): always-thinking non-toggleable models default ON,
+            // while toggleable models stay conservative (OFF) unless proven.
+            defaultThinkingOn = !hasToggle
+        }
+
+        return LocalBundleReasoningCapability(
+            supportsThinking: true,
+            hasEnableThinkingKwarg: hasToggle,
+            defaultThinkingOn: defaultThinkingOn,
+            declaredDefaultThinkingOn: declaredDefault,
+            preservesOmittedThinking: preservesOmitted,
+            templateInjectsThinkTag: injectsTag,
+            reasoningEffortLevels: raw.reasoningEfforts
         )
     }
 

@@ -45,10 +45,15 @@ public final class PrivacyFilterEngine {
 
     private init() {}
 
-    /// True once `loadIfNeeded(bundle:)` has succeeded at least once
-    /// for the current process. Used by the settings UI to disable
+    /// True once `loadIfNeeded(bundle:)` has succeeded for the currently active
+    /// runtime engine (TREX or vMLX). Used by the settings UI to disable
     /// the master toggle until the bundle is available.
-    public var isLoaded: Bool { kit != nil || trexLoadedDirectory != nil }
+    public var isLoaded: Bool {
+        if activeTrexPrivacyBackend(for: .openai) != nil {
+            return trexLoadedDirectory != nil
+        }
+        return kit != nil
+    }
 
     /// Bundle directory the kit was loaded from, useful for the
     /// settings "Model location" affordance.
@@ -77,6 +82,11 @@ public final class PrivacyFilterEngine {
     /// the new bundle without restarting the app).
     public func loadIfNeeded(bundle directory: URL) async throws {
         if let trex = activeTrexPrivacyBackend(for: .openai) {
+            // Drop any opposite-engine (vMLX) weights before loading on TREX so
+            // both 2.8 GB classifiers are never resident on GPU simultaneously.
+            if self.kit != nil {
+                self.kit = nil
+            }
             if let current = loadedBundleDirectory, current == directory, trexLoadedDirectory == directory {
                 return
             }
@@ -107,6 +117,13 @@ public final class PrivacyFilterEngine {
                 throw PrivacyFilterEngineError.selfTestFailed(error.localizedDescription)
             }
             return
+        }
+
+        // Switching away from TREX back to vMLX: unload TREX weights first so
+        // both engines are never resident on GPU at the same time.
+        if self.trexLoadedDirectory != nil {
+            self.trexLoadedDirectory = nil
+            await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .openAIPrivacyFilter)
         }
 
         if let current = loadedBundleDirectory, current == directory, kit != nil {
@@ -158,7 +175,7 @@ public final class PrivacyFilterEngine {
     /// before any user message is classified.
     private func runSelfTest() async throws {
         let probe = "My name is Alice Smith and my email is alice@example.com."
-        if let dir = trexLoadedDirectory, let trex = LocalRuntimeBackends.trexPrivacyNER {
+        if let trex = activeTrexPrivacyBackend(for: .openai), let dir = trexLoadedDirectory {
             do {
                 #if canImport(TrexLM)
                     if let concrete = trex as? TrexPrivacyNERBackend {
@@ -263,7 +280,7 @@ public final class PrivacyFilterEngine {
         if useModel {
             switch backend {
             case .openai:
-                guard kit != nil || trexLoadedDirectory != nil else { throw PrivacyFilterEngineError.notLoaded }
+                guard isLoaded else { throw PrivacyFilterEngineError.notLoaded }
             case .rampart:
                 guard RampartModelManager.bundleExists() else {
                     throw PrivacyFilterEngineError.notLoaded
@@ -312,7 +329,9 @@ public final class PrivacyFilterEngine {
                 switch backend {
                 case .openai:
                     if let trex = activeTrexPrivacyBackend(for: .openai) {
-                        let bundleDir = trexLoadedDirectory ?? loadedBundleDirectory ?? PrivacyFilterModelBundle.directoryURL()
+                        guard let bundleDir = trexLoadedDirectory else {
+                            throw PrivacyFilterEngineError.notLoaded
+                        }
                         do {
                             #if canImport(TrexLM)
                                 if let concrete = trex as? TrexPrivacyNERBackend {
@@ -362,11 +381,16 @@ public final class PrivacyFilterEngine {
                     }
                 case .rampart:
                     if let trex = activeTrexPrivacyBackend(for: .rampart) {
-                        let spans = (try? await trex.detectEntities(
-                            kind: .rampart,
-                            directory: RampartModelManager.directoryURL(),
-                            text: pieceText
-                        )) ?? []
+                        let spans: [LocalPrivacyNERSpan]
+                        do {
+                            spans = try await trex.detectEntities(
+                                kind: .rampart,
+                                directory: RampartModelManager.directoryURL(),
+                                text: pieceText
+                            )
+                        } catch {
+                            throw PrivacyFilterEngineError.detectionFailed(error.localizedDescription)
+                        }
                         modelRawCount += spans.count
                         for span in spans {
                             guard let category = span.category,
@@ -381,11 +405,16 @@ public final class PrivacyFilterEngine {
                     for span in spans { appendSpan(span.category, span.range) }
                 case .aiguard:
                     if let trex = activeTrexPrivacyBackend(for: .aiguard) {
-                        let spans = (try? await trex.detectEntities(
-                            kind: .aiguard,
-                            directory: AIguardModelManager.directoryURL(),
-                            text: pieceText
-                        )) ?? []
+                        let spans: [LocalPrivacyNERSpan]
+                        do {
+                            spans = try await trex.detectEntities(
+                                kind: .aiguard,
+                                directory: AIguardModelManager.directoryURL(),
+                                text: pieceText
+                            )
+                        } catch {
+                            throw PrivacyFilterEngineError.detectionFailed(error.localizedDescription)
+                        }
                         modelRawCount += spans.count
                         for span in spans {
                             guard let category = span.category,

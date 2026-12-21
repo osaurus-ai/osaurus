@@ -49,10 +49,31 @@ struct TrexMediaInspection: Sendable, Equatable {
     let supportsAudio: Bool
     let audioSampleRate: Int?
     let supportsI2V: Bool
+    let supportsFlf2v: Bool
     let supportsRefImages: Bool
+    let maxRefImages: Int
     let totalWeightBytes: UInt64
     let estimatedPeakBytes: UInt64
     let quantizationLabel: String?
+
+    var videoPolicyCapabilities: LocalVideoRequestPolicy.VideoCapabilities {
+        LocalVideoRequestPolicy.VideoCapabilities(
+            family: family,
+            defaultWidth: defaultWidth > 0 ? defaultWidth : 832,
+            defaultHeight: defaultHeight > 0 ? defaultHeight : 480,
+            defaultFrames: defaultFrames ?? 49,
+            defaultFPS: max(1, Int((defaultFps ?? 16).rounded())),
+            defaultSteps: max(1, defaultSteps),
+            defaultGuidance: defaultGuidance,
+            supportsAudio: supportsAudio,
+            supportsTextToVideo: bundle.supportsTextToVideo,
+            supportsImageToVideo: supportsI2V,
+            supportsTurbo: supportsTurbo,
+            supportsRefImages: supportsRefImages,
+            maxRefImages: maxRefImages,
+            supportsFlf2v: supportsFlf2v
+        )
+    }
 }
 
 actor TrexImageVideoBackend: LocalImageVideoBackend {
@@ -199,7 +220,220 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
         return name
     }
 
-    // MARK: - Request mapping helpers (unit-tested)
+    // MARK: - Request mapping & validation helpers (unit-tested)
+
+    /// Suppresses audio WAV muxing when the caller explicitly requested `audio == false`.
+    nonisolated static func effectiveOutputAudioWAV(
+        requestedAudio: Bool?,
+        outputAudioWAV: Data?
+    ) -> Data? {
+        if requestedAudio == false { return nil }
+        return outputAudioWAV
+    }
+
+    /// Decodes a reference audio string from either a base64 `data:audio/...;base64,...`
+    /// data URL or a local file URL / filesystem path.
+    nonisolated static func decodeReferenceAudio(_ rawRef: String) throws -> Data? {
+        let trimmed = rawRef.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lowered = trimmed.lowercased()
+        if lowered.hasPrefix("data:") {
+            guard let comma = trimmed.firstIndex(of: ",") else {
+                throw MediaGenerationError.invalidRequest("Reference audio data URL is malformed.")
+            }
+            let header = trimmed[..<comma].lowercased()
+            guard header.hasPrefix("data:audio/"), header.contains(";base64") else {
+                throw MediaGenerationError.invalidRequest(
+                    "Reference audio data URL must be a base64-encoded data:audio/... URL."
+                )
+            }
+            let payload = String(trimmed[trimmed.index(after: comma)...])
+            guard let decoded = Data(base64Encoded: payload, options: [.ignoreUnknownCharacters]),
+                !decoded.isEmpty
+            else {
+                throw MediaGenerationError.invalidRequest(
+                    "Reference audio base64 payload could not be decoded."
+                )
+            }
+            return decoded
+        }
+        let url = lowered.hasPrefix("file://")
+            ? URL(string: trimmed)
+            : URL(fileURLWithPath: trimmed)
+        guard let url, url.isFileURL else {
+            throw MediaGenerationError.invalidRequest(
+                "Reference audio must be a local file path or base64 data:audio/... URL."
+            )
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw MediaGenerationError.invalidRequest(
+                "Reference audio file not found: \(url.lastPathComponent)"
+            )
+        }
+        return try Data(contentsOf: url)
+    }
+
+    /// Validates image generation `turbo`, sampling, dimension, and step parameters
+    /// against zero-GPU-load bundle capabilities.
+    nonisolated static func validateImageGenerate(
+        _ params: ImageGenerationParameters,
+        inspection: TrexMediaInspection
+    ) throws {
+        guard (1 ... 8).contains(params.numImages) else {
+            throw ImageGenerationError.invalidRequest("numImages must be between 1 and 8")
+        }
+        if params.turbo == true && !inspection.supportsTurbo {
+            throw ImageGenerationError.invalidRequest(
+                "turbo mode is not supported by \(inspection.family)"
+            )
+        }
+        if let guidance = params.guidance, !guidance.isFinite || guidance < 0 {
+            throw ImageGenerationError.invalidRequest("guidance must be finite and non-negative")
+        }
+        if let limits = inspection.bundle.info.requestLimits {
+            try validateImageSamplingAndGeometry(
+                width: params.width,
+                height: params.height,
+                steps: params.steps,
+                sampler: params.sampler,
+                scheduler: params.scheduler,
+                shift: params.shift,
+                family: inspection.family,
+                limits: limits
+            )
+        }
+    }
+
+    /// Validates image edit `turbo`, sampling, mask, strength, reference-count, and geometry
+    /// parameters against zero-GPU-load bundle capabilities.
+    nonisolated static func validateImageEdit(
+        _ params: ImageEditParameters,
+        inspection: TrexMediaInspection
+    ) throws {
+        guard !params.sourceImages.isEmpty else {
+            throw ImageGenerationError.invalidRequest("edit requires at least one source image")
+        }
+        if params.turbo == true && !inspection.supportsTurbo {
+            throw ImageGenerationError.invalidRequest(
+                "turbo mode is not supported by \(inspection.family)"
+            )
+        }
+        if let guidance = params.guidance, !guidance.isFinite || guidance < 0 {
+            throw ImageGenerationError.invalidRequest("guidance must be finite and non-negative")
+        }
+        if let strength = params.strength, !strength.isFinite || strength <= 0 || strength > 1 {
+            throw ImageGenerationError.invalidRequest("strength must be finite and in (0, 1]")
+        }
+        if let limits = inspection.bundle.info.requestLimits {
+            if limits.maximumSourceImages > 0 && params.sourceImages.count > limits.maximumSourceImages {
+                throw ImageGenerationError.invalidRequest(
+                    "\(inspection.family) supports at most \(limits.maximumSourceImages) source image(s)"
+                )
+            }
+            if params.maskImage != nil && !limits.supportsMask {
+                throw ImageGenerationError.invalidRequest(
+                    "mask editing is not supported by \(inspection.family)"
+                )
+            }
+            try validateImageSamplingAndGeometry(
+                width: params.width,
+                height: params.height,
+                steps: params.steps,
+                sampler: params.sampler,
+                scheduler: params.scheduler,
+                shift: params.shift,
+                family: inspection.family,
+                limits: limits
+            )
+        }
+    }
+
+    private nonisolated static func validateImageSamplingAndGeometry(
+        width: Int?,
+        height: Int?,
+        steps: Int?,
+        sampler: String?,
+        scheduler: String?,
+        shift: Float?,
+        family: String,
+        limits: ImageRequestLimits
+    ) throws {
+        let multiple = max(1, limits.dimensionMultiple)
+        let minDim = max(16, limits.minimumDimension)
+        for side in [width, height].compactMap({ $0 }) {
+            guard side >= minDim, side % multiple == 0 else {
+                throw ImageGenerationError.invalidRequest(
+                    "\(family) dimensions must be multiples of \(multiple) and at least \(minDim)"
+                )
+            }
+        }
+        if let steps {
+            guard steps >= limits.minimumSteps else {
+                throw ImageGenerationError.invalidRequest(
+                    "\(family) requires at least \(limits.minimumSteps) step(s)"
+                )
+            }
+            if let maxSteps = limits.maximumSteps, steps > maxSteps {
+                throw ImageGenerationError.invalidRequest(
+                    "\(family) supports at most \(maxSteps) step(s)"
+                )
+            }
+        }
+        if let sampler, !sampler.isEmpty, !limits.samplers.isEmpty {
+            let allowed = limits.samplers.contains {
+                $0.caseInsensitiveCompare(sampler) == .orderedSame
+            }
+            guard allowed else {
+                throw ImageGenerationError.invalidRequest(
+                    "Unsupported sampler '\(sampler)' for \(family); supported: \(limits.samplers.joined(separator: ", "))"
+                )
+            }
+        }
+        if let scheduler, !scheduler.isEmpty, !limits.schedulers.isEmpty {
+            let allowed = limits.schedulers.contains {
+                $0.caseInsensitiveCompare(scheduler) == .orderedSame
+            }
+            guard allowed else {
+                throw ImageGenerationError.invalidRequest(
+                    "Unsupported scheduler '\(scheduler)' for \(family); supported: \(limits.schedulers.joined(separator: ", "))"
+                )
+            }
+        }
+        if let shift {
+            guard shift.isFinite else {
+                throw ImageGenerationError.invalidRequest("shift must be finite")
+            }
+            guard limits.supportsShift else {
+                throw ImageGenerationError.invalidRequest(
+                    "Custom flow shift is not supported by \(family)"
+                )
+            }
+        }
+    }
+
+    /// Validates a local video request against zero-GPU-load TREX bundle capabilities
+    /// (audio, I2V/T2V, turbo, reference images, last frame, reference audio, dimensions,
+    /// and family frame rules).
+    @discardableResult
+    nonisolated static func validateVideoRequest(
+        _ request: MediaVideoGenerationRequest,
+        inspection: TrexMediaInspection
+    ) throws -> LocalVideoRequestPolicy {
+        let policy = try LocalVideoRequestPolicy(request, capabilities: inspection.videoPolicyCapabilities)
+        if let source = request.sourceImage {
+            try ImageHTTPParameterBuilder.validateSourceImages([source])
+        }
+        if let lastFrame = request.lastFrameImage {
+            try ImageHTTPParameterBuilder.validateSourceImages([lastFrame])
+        }
+        if !request.referenceImages.isEmpty {
+            try ImageHTTPParameterBuilder.validateSourceImages(request.referenceImages.map(\.data))
+        }
+        if let audioRef = request.referenceAudioURLs.first, !audioRef.isEmpty {
+            _ = try decodeReferenceAudio(audioRef)
+        }
+        return policy
+    }
 
     nonisolated static func mapImageGenerateRequest(
         _ params: ImageGenerationParameters,
@@ -263,15 +497,58 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                 "\(inspection.family) bundle does not support joint audio generation."
             )
         }
-
-        var refAudioWav: Data?
-        if let audioRef = request.referenceAudioURLs.first, !audioRef.isEmpty {
-            let url = audioRef.hasPrefix("file://")
-                ? URL(string: audioRef)
-                : URL(fileURLWithPath: audioRef)
-            if let url, url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
-                refAudioWav = try Data(contentsOf: url)
+        if request.turbo == true && !inspection.supportsTurbo {
+            throw MediaGenerationError.invalidRequest(
+                "\(inspection.family) bundle does not support turbo mode."
+            )
+        }
+        if request.sourceImage != nil && !inspection.supportsI2V {
+            throw MediaGenerationError.invalidRequest(
+                "\(inspection.family) bundle does not support image-to-video generation."
+            )
+        }
+        if request.sourceImage == nil && !inspection.bundle.supportsTextToVideo {
+            throw MediaGenerationError.invalidRequest(
+                "\(inspection.family) bundle requires a source image for image-to-video generation."
+            )
+        }
+        if !request.referenceImages.isEmpty {
+            guard inspection.supportsRefImages else {
+                throw MediaGenerationError.invalidRequest(
+                    "\(inspection.family) bundle does not support reference images."
+                )
             }
+            if inspection.maxRefImages > 0 && request.referenceImages.count > inspection.maxRefImages {
+                throw MediaGenerationError.invalidRequest(
+                    "\(inspection.family) bundle supports at most \(inspection.maxRefImages) reference image(s)."
+                )
+            }
+        }
+        if request.lastFrameImage != nil && !inspection.supportsFlf2v {
+            throw MediaGenerationError.invalidRequest(
+                "\(inspection.family) bundle does not support last-frame conditioning."
+            )
+        }
+        if !request.referenceAudioURLs.isEmpty && !inspection.supportsAudio {
+            throw MediaGenerationError.invalidRequest(
+                "\(inspection.family) bundle does not support reference audio."
+            )
+        }
+
+        let refAudioWav: Data?
+        if let audioRef = request.referenceAudioURLs.first, !audioRef.isEmpty {
+            refAudioWav = try decodeReferenceAudio(audioRef)
+        } else {
+            refAudioWav = nil
+        }
+
+        let resolvedTurbo: Bool?
+        if let explicitTurbo = request.turbo {
+            resolvedTurbo = explicitTurbo
+        } else if inspection.defaultTurbo {
+            resolvedTurbo = true
+        } else {
+            resolvedTurbo = nil
         }
 
         return TrexVideoRequest(
@@ -284,7 +561,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             steps: UInt32(clamping: max(1, resolvedSteps)),
             guidance: resolvedGuidance,
             seed: request.seed,
-            turbo: request.turbo ?? (inspection.defaultTurbo ? true : nil),
+            turbo: resolvedTurbo,
             firstImagePng: request.sourceImage,
             lastImagePng: request.lastFrameImage,
             refImagesPng: request.referenceImages.map(\.data),
@@ -320,9 +597,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             strength: nil,
             scale: nil
         ) { inspection in
-            guard (1 ... 8).contains(params.numImages) else {
-                throw ImageGenerationError.invalidRequest("numImages must be between 1 and 8")
-            }
+            try Self.validateImageGenerate(params, inspection: inspection)
             return Self.mapImageGenerateRequest(params, info: inspection.bundle.info)
         }
     }
@@ -343,9 +618,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             strength: params.strength,
             scale: nil
         ) { inspection in
-            guard !params.sourceImages.isEmpty else {
-                throw ImageGenerationError.invalidRequest("edit requires at least one source image")
-            }
+            try Self.validateImageEdit(params, inspection: inspection)
             return Self.mapImageEditRequest(params, info: inspection.bundle.info)
         }
     }
@@ -463,7 +736,10 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                 try await LocalMediaCodecs.muxFramesToMP4(
                     framesPNG: output.framesPng,
                     fps: Double(output.fps),
-                    audioWAV: output.audioWav,
+                    audioWAV: Self.effectiveOutputAudioWAV(
+                        requestedAudio: request.audio,
+                        outputAudioWAV: output.audioWav
+                    ),
                     outputURL: outputURL
                 )
 
@@ -897,7 +1173,12 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
         let osaurusKind = normalizeKind(raw.kind)
         let canonical = canonicalImageName(family: raw.family, variant: raw.variant)
         let quantBits = parseQuantizationBits(raw.quantizationLabel)
-        let supportsTurbo = raw.variant.lowercased().contains("turbo") || raw.family.lowercased().contains("turbo")
+        let familyLower = raw.family.lowercased()
+        let variantLower = raw.variant.lowercased()
+        let supportsTurbo = variantLower.contains("turbo")
+            || familyLower.contains("turbo")
+            || variantLower.contains("schnell")
+            || variantLower.contains("sprint")
 
         let limits = ImageRequestLimits(
             minimumSteps: 1,
@@ -982,11 +1263,122 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             supportsAudio: false,
             audioSampleRate: nil,
             supportsI2V: false,
+            supportsFlf2v: false,
             supportsRefImages: raw.limits.maxSourceImages > 0,
+            maxRefImages: Int(raw.limits.maxSourceImages),
             totalWeightBytes: raw.totalWeightBytes,
             estimatedPeakBytes: raw.estimatedPeakBytes,
             quantizationLabel: raw.quantizationLabel
         )
+    }
+
+    /// Infers whether a video bundle supports text-to-video from its pipeline/kind metadata
+    /// rather than hardcoding `true`. Pure I2V / FLF2V pipelines return `false`; dual T2V+I2V
+    /// pipelines (e.g. MiniMax-H3, LTX-2, Wan 2.2 TI2V) return `true`.
+    nonisolated static func inferSupportsTextToVideo(
+        family: String,
+        pipeline: String,
+        kind: String,
+        supportsI2V: Bool
+    ) -> Bool {
+        let pNorm = pipeline
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+            .replacingOccurrences(of: " ", with: "_")
+        let kNorm = kind
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+
+        if pNorm.contains("ti2v")
+            || pNorm.contains("t2v")
+            || pNorm.contains("text_to_video")
+            || pNorm.contains("texttovideo")
+            || kNorm.contains("ti2v")
+            || kNorm.contains("t2v")
+        {
+            return true
+        }
+        if pNorm.contains("i2v")
+            || pNorm.contains("flf2v")
+            || pNorm.contains("image_to_video")
+            || pNorm.contains("imagetovideo")
+            || kNorm.contains("i2v")
+            || kNorm.contains("image_to_video")
+            || kNorm.contains("imagetovideo")
+        {
+            return false
+        }
+        _ = (family, supportsI2V)
+        return true
+    }
+
+    /// Formats a video duration in seconds without trailing decimal zeros (e.g. `3.0625s`, `5s`).
+    nonisolated static func formatDurationSeconds(_ seconds: Double) -> String {
+        let rounded4 = (seconds * 10_000).rounded() / 10_000
+        if abs(rounded4 - rounded4.rounded()) < 1e-6 {
+            return "\(Int(rounded4.rounded()))s"
+        }
+        var str = String(format: "%.4f", rounded4)
+        while str.hasSuffix("0") { str.removeLast() }
+        if str.hasSuffix(".") { str.removeLast() }
+        return "\(str)s"
+    }
+
+    /// Derives supported duration labels dynamically from the bundle's `defaultFrames`
+    /// and `defaultFps` instead of hardcoding Wan 2.1's `["3.0625s", "5.0625s"]`.
+    nonisolated static func supportedDurations(for inspection: TrexMediaInspection) -> [String] {
+        let fps = Double(inspection.defaultFps ?? 16)
+        let defaultFrames = inspection.defaultFrames ?? 49
+        guard fps > 0, defaultFrames > 0 else { return ["3.0625s", "5.0625s"] }
+
+        let familyLower = inspection.family.lowercased()
+        let candidateFrames: [Int]
+        if familyLower == "wan" {
+            candidateFrames = [49, 81, defaultFrames]
+        } else if familyLower.contains("ltx") {
+            let half = max(9, (((defaultFrames / 2) - 1) / 8) * 8 + 1)
+            candidateFrames = [half, defaultFrames]
+        } else if defaultFrames >= 32 {
+            let half: Int
+            if defaultFrames % 4 == 1 {
+                half = max(5, (((defaultFrames / 2) - 1) / 4) * 4 + 1)
+            } else {
+                half = max(1, defaultFrames / 2)
+            }
+            candidateFrames = [half, defaultFrames]
+        } else {
+            candidateFrames = [defaultFrames]
+        }
+
+        var seen = Set<String>()
+        var durations: [String] = []
+        for frames in candidateFrames.sorted() where frames > 0 {
+            let label = formatDurationSeconds(Double(frames) / fps)
+            if seen.insert(label).inserted {
+                durations.append(label)
+            }
+        }
+        return durations
+    }
+
+    nonisolated static func supportedResolutions(for inspection: TrexMediaInspection) -> [String] {
+        var resolutions = ["480p", "720p"]
+        let defaultLabel = defaultResolutionLabel(for: inspection)
+        if !resolutions.contains(defaultLabel) {
+            resolutions.append(defaultLabel)
+        }
+        return resolutions
+    }
+
+    nonisolated static func defaultResolutionLabel(for inspection: TrexMediaInspection) -> String {
+        let shortSide = min(inspection.defaultWidth, inspection.defaultHeight)
+        if shortSide >= 1000 { return "1080p" }
+        if shortSide >= 750 { return "768p" }
+        if shortSide >= 680 { return "720p" }
+        if shortSide >= 520 { return "540p" }
+        return "480p"
     }
 
     private nonisolated static func mapVideoInspection(
@@ -996,6 +1388,12 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
         let osaurusKind = normalizeKind(raw.kind)
         let canonical = canonicalVideoName(family: raw.family, pipeline: raw.pipeline)
         let quantBits = parseQuantizationBits(raw.quantizationLabel)
+        let supportsTextToVideo = inferSupportsTextToVideo(
+            family: raw.family,
+            pipeline: raw.pipeline,
+            kind: raw.kind,
+            supportsI2V: raw.supportsI2v
+        )
 
         let capabilities = ImageModelCapabilities(
             textToImage: false,
@@ -1033,7 +1431,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             supportsTextToImage: false,
             supportsImageEdit: false,
             supportsUpscale: false,
-            supportsTextToVideo: true,
+            supportsTextToVideo: supportsTextToVideo,
             supportsImageToVideo: raw.supportsI2v,
             estimatedWeightBytes: raw.totalWeightBytes
         )
@@ -1056,7 +1454,9 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             supportsAudio: raw.supportsAudio,
             audioSampleRate: raw.audioSampleRate.map(Int.init),
             supportsI2V: raw.supportsI2v,
+            supportsFlf2v: raw.supportsFlf2v,
             supportsRefImages: raw.supportsRefImages,
+            maxRefImages: Int(raw.maxRefImages),
             totalWeightBytes: raw.totalWeightBytes,
             estimatedPeakBytes: raw.estimatedPeakBytes,
             quantizationLabel: raw.quantizationLabel
@@ -1085,8 +1485,13 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
 
     private nonisolated static func canonicalVideoName(family: String, pipeline: String) -> String {
         switch family.lowercased() {
-        case "wan": return "wan-2.1"
+        case "wan":
+            let p = pipeline.lowercased()
+            return (p.contains("2.2") || p.contains("22")) ? "wan-2.2" : "wan-2.1"
         case "minimax_h3": return "minimax-h3"
+        case "ltx2", "ltx_2", "ltx": return "ltx-2"
+        case "hunyuan", "hunyuan_video": return "hunyuan-video"
+        case "cogvideox": return "cogvideox"
         default: return pipeline.isEmpty ? family : pipeline
         }
     }
@@ -1113,13 +1518,26 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
         guard request.resolution != nil || request.aspectRatio != nil else {
             return (request.width ?? defaultW, request.height ?? defaultH)
         }
-        switch (request.resolution ?? "480p", request.aspectRatio ?? "16:9") {
+        switch ((request.resolution ?? "480p").lowercased(), request.aspectRatio ?? "16:9") {
         case ("480p", "16:9"): return (request.width ?? 832, request.height ?? 480)
         case ("480p", "9:16"): return (request.width ?? 480, request.height ?? 832)
         case ("480p", "1:1"): return (request.width ?? 480, request.height ?? 480)
+        case ("480p", "4:3"): return (request.width ?? 640, request.height ?? 480)
+        case ("480p", "3:4"): return (request.width ?? 480, request.height ?? 640)
+        case ("540p", "16:9"): return (request.width ?? 960, request.height ?? 544)
+        case ("540p", "9:16"): return (request.width ?? 544, request.height ?? 960)
+        case ("540p", "1:1"): return (request.width ?? 544, request.height ?? 544)
         case ("720p", "16:9"): return (request.width ?? 1280, request.height ?? 720)
         case ("720p", "9:16"): return (request.width ?? 720, request.height ?? 1280)
         case ("720p", "1:1"): return (request.width ?? 720, request.height ?? 720)
+        case ("720p", "4:3"): return (request.width ?? 960, request.height ?? 720)
+        case ("720p", "3:4"): return (request.width ?? 720, request.height ?? 960)
+        case ("768p", "16:9"): return (request.width ?? 1360, request.height ?? 768)
+        case ("768p", "9:16"): return (request.width ?? 768, request.height ?? 1360)
+        case ("768p", "1:1"): return (request.width ?? 768, request.height ?? 768)
+        case ("1080p", "16:9"): return (request.width ?? 1920, request.height ?? 1088)
+        case ("1080p", "9:16"): return (request.width ?? 1088, request.height ?? 1920)
+        case ("1080p", "1:1"): return (request.width ?? 1088, request.height ?? 1088)
         default: return (request.width ?? defaultW, request.height ?? defaultH)
         }
     }

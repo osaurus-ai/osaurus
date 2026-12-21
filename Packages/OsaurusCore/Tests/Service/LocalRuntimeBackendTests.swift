@@ -174,7 +174,7 @@ struct LocalRuntimeBackendTests {
             $0.trexMemory = .ssd
             $0.trexSpeculation = .off
             $0.trexNgramPlacement = .ram
-            $0.trexAccelerator = .nax
+            $0.trexAccelerator = .aneCoreml
         }
         store.setOverride(.vmlx, modelId: "org/a")
         store.setOverride(.trex, modelId: "org/b")
@@ -185,9 +185,9 @@ struct LocalRuntimeBackendTests {
         #expect(reloaded.trexMemory == .ssd)
         #expect(reloaded.trexSpeculation == .off)
         #expect(reloaded.trexNgramPlacement == .ram)
-        #expect(reloaded.trexAccelerator == .nax)
+        #expect(reloaded.trexAccelerator == .aneCoreml)
         #expect(reloaded.modelOverrides == ["org/a": .vmlx, "org/b": .trex])
-        #expect(reloaded.trexLoadSignature == "ssd/off/ram/nax")
+        #expect(reloaded.trexLoadSignature == "ssd/off/ram/ane-coreml")
 
         // Removing one override preserves the others.
         store.setOverride(nil, modelId: "org/a")
