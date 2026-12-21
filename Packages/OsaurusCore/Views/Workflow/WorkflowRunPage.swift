@@ -564,11 +564,31 @@ struct WorkflowRunInputsSection: View {
                 .transition(.opacity)
             } else {
                 ForEach(fields) { field in
-                    SettingsValueRow(title: field.label, value: field.text, verbatimTitle: true)
+                    if field.text.contains(where: \.isNewline) {
+                        stacked(field)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            SettingsValueRow(title: field.label, value: field.text, verbatimTitle: true)
+                            stacked(field)
+                        }
+                    }
                 }
             }
         }
         .animation(theme.motion.quick, value: form == nil)
+    }
+
+    /// A value too long for one line beside its label (a pasted email)
+    /// goes under it instead, so the label stays readable.
+    private func stacked(_ field: WorkflowOutputLayout.Field) -> some View {
+        SettingsRow(title: field.label, verbatimTitle: true) {
+            Text(verbatim: field.text)
+                .foregroundStyle(theme.text.secondary)
+                .lineLimit(6)
+                .textSelection(.enabled)
+        } trailing: {
+            EmptyView()
+        }
     }
 
     private func edit() {

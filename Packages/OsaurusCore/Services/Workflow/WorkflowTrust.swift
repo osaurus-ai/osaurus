@@ -160,9 +160,9 @@ public enum WorkflowStepRisk {
         }
         func model(_ slot: String, agentic: Bool) {
             switch locality(slot) {
-            case .cloud: add(.cloudModel, L("Cloud model"), detail: L("Slot \(slot) runs on a cloud provider; its input leaves this Mac."), tone: .caution)
-            case .local: add(.localModel, L("Local model"), detail: L("Slot \(slot) runs on this Mac."), tone: .neutral)
-            case .unbound: add(.localModel, L("Model not chosen"), detail: L("Slot \(slot) has no model yet."), tone: .neutral)
+            case .cloud: add(.cloudModel, L("Cloud model"), detail: L("Runs on a cloud provider; its input leaves this Mac."), tone: .caution)
+            case .local: add(.localModel, L("Local model"), detail: L("Runs on this Mac; nothing leaves it."), tone: .neutral)
+            case .unbound: add(.localModel, L("Model not chosen"), detail: L("It runs once a model is chosen."), tone: .neutral)
             }
             if agentic { add(.agentic, L("Decides its own tool calls"), tone: .caution) }
         }

@@ -87,11 +87,13 @@ struct WorkflowAutomationsSection: View {
     }
 
     /// "Every weekday at 9:00 AM, Osaurus and Research"; "Only you" when
-    /// nothing but the person starts it.
+    /// nothing but the person starts it. Automations that are off start
+    /// nothing, so they are left out.
     @MainActor
     static func startSummary(_ workflow: InstalledWorkflow, automations: [OsaurusEvent]) -> String {
         var parts: [String] = []
-        if !automations.isEmpty { parts.append(summary(automations)) }
+        let on = automations.filter(\.isEnabled)
+        if !on.isEmpty { parts.append(summary(on)) }
         for asker in askers(workflow) {
             switch asker {
             case .osaurus: parts.append(L("Osaurus"))
@@ -835,8 +837,8 @@ struct WorkflowFeedDraftCard: View {
                 SettingsTextField(
                     placeholder: L("The site's feed address, like https://example.com/feed"),
                     text: $url, icon: "dot.radiowaves.up.forward",
-                    isInvalid: !trimmed.isEmpty && !isValid, autofocus: true)
-                    .onSubmit { if isValid { onSave(trimmed) } }
+                    isInvalid: !trimmed.isEmpty && !isValid, autofocus: true,
+                    onSubmit: { if isValid { onSave(trimmed) } })
                 SettingsButton(.secondary, "Cancel", size: .small, action: onCancel)
                 SettingsButton(.primary, "Save", size: .small) { onSave(trimmed) }
                     .disabled(!isValid)

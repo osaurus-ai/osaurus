@@ -162,9 +162,11 @@ struct ConfigHistorySection: View {
                 hint: "Named versions are always kept.",
                 verbatimLabel: true
             ) {
-                SettingsTextField(placeholder: L("For example: Before the trip"), text: $nameDraft)
+                SettingsTextField(
+                    placeholder: L("For example: Before the trip"), text: $nameDraft,
+                    onSubmit: { saveName(snapshot) }
+                )
                     .frame(minWidth: 240)
-                    .onSubmit { saveName(snapshot) }
             }
             HStack {
                 Spacer()

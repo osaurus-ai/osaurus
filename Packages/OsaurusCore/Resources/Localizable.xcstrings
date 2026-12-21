@@ -5283,6 +5283,17 @@
         }
       }
     },
+    "It runs once a model is chosen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It runs once a model is chosen."
+          }
+        }
+      }
+    },
     "It stops receiving your chats and erases its copy the next time it connects." : {
       "localizations" : {
         "de" : {
@@ -297348,6 +297359,17 @@
     "Runs on Its Own" : {
 
     },
+    "Runs on a cloud provider; its input leaves this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs on a cloud provider; its input leaves this Mac."
+          }
+        }
+      }
+    },
     "runs on the %@ of every month at %@" : {
 
     },
@@ -324092,42 +324114,6 @@
     },
     "Slot \"%@\"" : {
 
-    },
-    "Slot %@ has no model yet." : {
-      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slot %@ has no model yet."
-          }
-        }
-      }
-    },
-    "Slot %@ runs on a cloud provider; its input leaves this Mac." : {
-      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slot %@ runs on a cloud provider; its input leaves this Mac."
-          }
-        }
-      }
-    },
-    "Slot %@ runs on this Mac." : {
-      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slot %@ runs on this Mac."
-          }
-        }
-      }
     },
     "Slot id" : {
 

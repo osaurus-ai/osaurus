@@ -92,6 +92,27 @@ struct WorkflowPageTests {
         #expect(choices(0, false) == (agent: false, timeAndEvent: true))
         #expect(choices(1, false) == (agent: false, timeAndEvent: false))
     }
+
+    @Test func atAGlanceLeavesOutAutomationsThatAreOff() throws {
+        let store = InstalledWorkflowStore.shared
+        let installed = try install()
+        defer { store.delete(id: installed.id) }
+        func event(_ source: EventSource, on: Bool) -> OsaurusEvent {
+            var event = OsaurusEvent(
+                name: "E", source: source, action: .workflow(WorkflowEventAction(workflowID: installed.id)))
+            event.isEnabled = on
+            return event
+        }
+        let daily = EventSource.schedule(ScheduleSourceConfig(frequency: .daily(hour: 9, minute: 0)))
+        let weekly = EventSource.schedule(ScheduleSourceConfig(frequency: .weekly(dayOfWeek: 2, hour: 9, minute: 0)))
+        let summary = { WorkflowAutomationsSection.startSummary(installed, automations: $0) }
+        let nobody = summary([])
+
+        #expect(summary([event(daily, on: false), event(weekly, on: false)]) == nobody, "off starts nothing")
+        let one = summary([event(daily, on: false), event(weekly, on: true)])
+        #expect(one.hasPrefix(AutomationSentence.short(event(weekly, on: true))))
+        #expect(!one.contains("more"), "the off one is not counted")
+    }
 }
 
 @MainActor

@@ -301,6 +301,10 @@ struct WorkflowDetailPage<Actions: View>: View {
                 Button { onMove(nil) } label: {
                     Label(L("No Collection"), systemImage: current == nil ? "checkmark" : "tray")
                 }
+                Divider()
+                Button(action: menuActions(workflow).moveToNewCollection) {
+                    Label(L("New Collection…"), systemImage: "folder.badge.plus")
+                }
             } label: {
                 libraryChip(current?.name ?? L("No Collection"), icon: current?.face.glyph ?? "tray")
             }
@@ -353,8 +357,9 @@ struct WorkflowDetailPage<Actions: View>: View {
             Text("Tags", bundle: .module)
                 .font(SettingsFont.compactLabel)
                 .foregroundStyle(theme.text.primary)
-            SettingsTextField(placeholder: L("finance, weekly, reports"), text: $tagText, autofocus: true)
-                .onSubmit { commitTags(workflow) }
+            SettingsTextField(
+                placeholder: L("finance, weekly, reports"), text: $tagText, autofocus: true,
+                onSubmit: { commitTags(workflow) })
             note(L("Separate tags with commas, up to \(InstalledWorkflow.maximumTags). They stay on this Mac."))
             HStack(spacing: theme.space.s8) {
                 Spacer()
@@ -793,7 +798,9 @@ struct WorkflowDetailPage<Actions: View>: View {
                 SettingsSection(title: "The Full View", layout: .plain) {
                     VStack(alignment: .leading, spacing: theme.space.s12) {
                         note(L("Every step on one canvas, with what each one passes on and how long it took last time."))
-                        WorkflowFlowViewerButton(source: .workflow(workflow.id))
+                        WorkflowFlowViewerButton(
+                            source: model.recordedRuns.first.map { .run(runID: $0.id, workflowID: workflow.id) }
+                                ?? .workflow(workflow.id))
                     }
                     .padding(theme.space.s16)
                     .frame(maxWidth: .infinity, alignment: .leading)

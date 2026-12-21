@@ -107,6 +107,8 @@ struct SettingsTextField: View {
     var autofocus: Bool
     var focus: FocusState<Bool>.Binding?
     var onEditingChanged: ((Bool) -> Void)?
+    /// Return in the field. A single-line field is an AppKit text field, so
+    /// an `.onSubmit` modifier on this view never runs; pass the action here.
     var onSubmit: (() -> Void)?
     /// A control inside the field at its trailing edge, such as a send
     /// button.

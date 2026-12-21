@@ -741,8 +741,9 @@ private struct DeferredRenameField: View {
     }
 
     var body: some View {
-        SettingsTextField(placeholder: placeholder, text: $text, monospaced: true, focus: $isFocused)
-            .onSubmit { commit() }
+        SettingsTextField(
+            placeholder: placeholder, text: $text, monospaced: true, focus: $isFocused, onSubmit: { commit() }
+        )
             .onChange(of: isFocused) {
                 if !isFocused { commit() }
             }
