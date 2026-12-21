@@ -773,8 +773,11 @@ The Mac applies each request once, through the same calls its own editor makes, 
 - Each request runs at most once. The Mac records a request id in a local file before applying
   it, so a request never runs twice: not after the results are lost or trimmed, not after a
   relaunch, and not if the Mac quits mid-request.
+- The Mac takes a list only signed by the device its namespace names, a current device the Mac
+  allows to use it. An unsigned list is ignored.
 - **Older Macs.** A Mac without `per_device_answers` reads only `ai.osaurus.manage-request/1`
-  and answers in `ai.osaurus.manage-result/1`. New Macs still read those for one release.
+  and answers in `ai.osaurus.manage-result/1`. A Mac on osaurus-sync 0.2.0-beta.7 or later no
+  longer reads those.
 
 ### 5.2 The models message (`manage_models`)
 

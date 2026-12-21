@@ -7,7 +7,9 @@
 //  count only from their device's own namespace, signed by that device, while
 //  it's still in the account. A hosted run's stop, tool approvals and secret
 //  answers count only signed by a current device on this Mac's list, and only
-//  for the run, approval or prompt they name.
+//  for the run, approval or prompt they name. Manage requests count only from
+//  their device's own namespace, signed by that device, a current device on
+//  this Mac's list.
 //
 
 import Foundation
@@ -178,6 +180,55 @@ struct SyncLiveAnswerTests {
         #expect(queue.pending(scope: scope).map(\.id) == [second.id], "the earlier prompt's answer, read for a later one")
         apply(try answer(second, signedBy: "active"))
         #expect(await secondValue.value == "sk-\(second.id.uuidString.lowercased())")
+    }
+
+    // MARK: - Manage requests
+
+    @Test func aManageRequestCountsOnlySignedByAnActiveDeviceOnTheListInItsOwnNamespace() async throws {
+        let now = SyncHostedRunContract.nowMs()
+        // `second` is a current device on the list too, so a list in its namespace counts only signed by it.
+        let devices = hostDevices + [device("second")]
+        let allowed = SyncControlList(allowed: ["active", "removed", "second"])
+        func requests(_ id: String) -> SyncDeviceFeedContract.ManageRequests {
+            SyncDeviceFeedContract.ManageRequests(requests: [
+                .init(id: id, op: .setFavorite, key: "m", favorite: true, requestedMs: now),
+                .init(id: id + "-call", op: .cancelCallback, requestedMs: now),
+            ])
+        }
+        let ns = SyncDeviceFeedContract.manageRequestNamespace(device:)
+        let refused: [(String, AppDataEntry)] = [
+            ("unsigned", try entry(ns("active"), requests("unsigned"), signedBy: nil)),
+            (
+                "the shared list",
+                try entry(SyncDeviceFeedContract.manageRequestNamespace, requests("shared"), signedBy: "active")
+            ),
+            ("a removed device", try entry(ns("removed"), requests("removed"), signedBy: "removed")),
+            ("a device off the list", try entry(ns("offList"), requests("offList"), signedBy: "offList")),
+            ("another user's device", try entry(ns("member"), requests("member"), signedBy: "member")),
+            ("another device's namespace", try entry(ns("second"), requests("second"), signedBy: "active")),
+        ]
+        func sources(_ entries: [AppDataEntry]) -> [SyncManageFeed.RequestSource] {
+            SyncManageFeed.sources(in: conversation(entries), me: "mac", devices: devices, allowed: allowed)
+        }
+        for (what, refused) in refused {
+            #expect(sources([refused]).isEmpty, "\(what)")
+        }
+        let active = try entry(ns("active"), requests("active"), signedBy: "active")
+        let read = sources(refused.map(\.1) + [active])
+        #expect(read.map(\.device) == ["active"])
+        #expect(read.first?.requests.map(\.id) == ["active", "active-call"])
+
+        var ledger = SyncManageFeed.Ledger()
+        var ran: [String] = []
+        for source in read {
+            _ = await SyncManageFeed.apply(
+                source: source, ledger: &ledger, nowMs: now, save: { _ in },
+                perform: { request in
+                    ran.append(request.id)
+                    return .init(ok: true, doneMs: now)
+                })
+        }
+        #expect(ran == ["active", "active-call"])
     }
 }
 
