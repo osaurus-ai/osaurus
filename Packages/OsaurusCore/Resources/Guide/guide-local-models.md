@@ -38,7 +38,7 @@ remain errors. Metadata checks never download or replace model weights.
 
 - Bigger models are smarter but slower and need more RAM; quantized variants (4-bit/8-bit) trade a little quality for much lower memory.
 - The Models catalog is curated for Osaurus (tool calling, reasoning, and template support are validated), and the OsaurusAI page on Hugging Face hosts optimized bundles.
-- Temperature, top-k, and the other sampling values come from each model bundle's own configuration unless you explicitly override them in Server → Server Settings → Sampling Defaults.
+- Temperature, top-k, and the other sampling values come from each model bundle's own configuration unless you explicitly override them in Server → Generation → Sampling Defaults.
 
 ## Download size and estimated memory
 
@@ -74,7 +74,7 @@ restores bundle-aware policy, so a capable bundle can show Adaptive again.
 Legacy manual depths migrate to Adaptive and are re-evaluated by runtime admission.
 
 On is a request, not proof of active speculation. Unsupported media and
-schema-constrained requests run AR. Server → Server Settings → **Speculative Decoding**
+schema-constrained requests run AR. Server → Performance → **Speculative Decoding**
 shows the loaded model's actual resolution and reason. Sampling stays bundle-driven
 unless explicitly overridden. Remote models do not expose this local control.
 
@@ -84,10 +84,10 @@ On macOS 26+ with Apple Intelligence, the on-device Apple Foundation model is av
 
 ## Model memory and loading
 
-- Models load when you start typing or on first use, and stay loaded while you use them. When they unload (Unload Model, Idle Limit) and Load Model While Typing are configured in Server → Server Settings → Model Memory.
-- RAM-safety settings (Server → Server Settings → Memory Safety) govern load admission and cache caps so a large model can't take down the system.
+- Models load when you start typing or on first use, and stay loaded while you use them. When they unload (Unload Model, Idle Limit) and Load Model While Typing are configured in Server → Memory & Power → Model Memory.
+- RAM-safety settings (Server → Memory & Power → Memory Safety) govern load admission and cache caps so a large model can't take down the system.
 - If a model is too large for available RAM, Osaurus refuses the load instead of letting the system swap or crash. The reply ends with a notice: **Try Again**, **Free Up Memory** (unloads other loaded models and releases cached memory first), and **Open Setting** for Server → Memory Safety → **Mode**.
-- With no output limit set (the agent's **Max Output Tokens**, the request's `max_tokens`, or Server → Server Settings → Sampling Defaults → max tokens) and none shipped by the model, a local model's reply step may use the rest of the chat's context window: the model's window, lowered by the agent's or Server → Server Settings → Cache → **Context Window Cap**, and kept inside the KV cap from Memory Safety. A step that runs long can always be stopped with **Stop**.
+- With no output limit set (the agent's **Max Output Tokens**, the request's `max_tokens`, or Server → Generation → Sampling Defaults → max tokens) and none shipped by the model, a local model's reply step may use the rest of the chat's context window: the model's window, lowered by the agent's or Server → Performance → Cache → **Context Window Cap**, and kept inside the KV cap from Memory Safety. A step that runs long can always be stopped with **Stop**.
 - Built-in helpers (Configurator, the Architect, and built-in workers) cap each reply step's output at **Max output tokens per subagent** (Agents → Delegation → Limits) so their memory check prices a bounded run. If Osaurus quits unexpectedly while a local model loads or replies, the next launch shows a one-time notice on that chat.
 
 Automatic checks of installed official OsaurusAI repositories run periodically without downloading model files. Use **Automatically Check Model Updates** in Models → Model Defaults → Downloads & Updates to opt out. Manual detail checks and explicit Verify/Repair/Update actions remain available. Metadata matching does not replace file verification.

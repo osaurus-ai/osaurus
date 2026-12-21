@@ -2,7 +2,7 @@
 //  MultimodalSection.swift
 //  osaurus
 //
-//  Multimodal (vision/audio/video) toggles for the Server → Settings
+//  Multimodal (vision/audio/video) toggles for the Server settings pages
 //  tab. Enforcement lives in `validateRequest(...)`; the Auto default
 //  follows the loaded model's capabilities.
 //

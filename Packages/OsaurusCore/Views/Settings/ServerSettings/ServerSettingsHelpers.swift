@@ -2,10 +2,10 @@
 //  ServerSettingsHelpers.swift
 //  osaurus
 //
-//  Shared SwiftUI helpers for the Server → Settings tab:
+//  Shared SwiftUI helpers for the Server settings pages:
 //
-//  • `ServerSettingsCard` — the consistent card wrapper used by every
-//    section. Pulls title + icon from `ServerSettingsSection` and only
+//  • `ServerSettingsCard` — the grouped section used by every draft
+//    section. Pulls its title from `ServerSettingsSection` and only
 //    surfaces a status chip for `needsBridge` / `future` controls.
 //  • `ServerSettingsPlannedBanner` — inline "Planned" callout used
 //    inside sections to flag fields vmlx persists today but Osaurus
@@ -20,10 +20,10 @@ import SwiftUI
 
 // MARK: - Section card
 
-/// Card wrapper used by every Server → Settings section. Renders a
-/// proper card header (title + subtitle), only surfacing the
-/// engineering-state status chip when the controls aren't fully wired
-/// yet (`partial`, `needsBridge`, `future`).
+/// Grouped section used by every Server settings draft section: title and
+/// subtitle above one group, surfacing the engineering-state status chip
+/// only when the controls aren't fully wired yet (`partial`, `needsBridge`,
+/// `future`).
 ///
 /// `status` of `.engineReady` or `.hostOwned` is the common case and
 /// shows no chip — the title speaks for itself. Partial, Planned, or
@@ -33,10 +33,7 @@ struct ServerSettingsCard<Content: View>: View {
     let section: ServerSettingsSection
     let status: ServerSettingsStatusBadge.Status
     let blurb: String
-    var spacing: CGFloat = 18
     @ViewBuilder let content: () -> Content
-
-    @Environment(\.theme) private var theme
 
     private var shouldShowChip: Bool {
         switch status {
@@ -46,41 +43,16 @@ struct ServerSettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing) {
-            header
+        SettingsSection(
+            title: section.title,
+            subtitle: blurb.isEmpty ? nil : blurb,
+            verbatimTitle: true
+        ) {
+            if shouldShowChip {
+                ServerSettingsStatusBadge(status: status)
+            }
+        } content: {
             content()
-        }
-        .padding(theme.space.s16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .settingsChrome(.card)
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: theme.space.s4) {
-            HStack(spacing: theme.space.s10) {
-                Image(systemName: section.icon)
-                    .glyphSize(.body, weight: .semibold)
-                    .foregroundColor(theme.text.link)
-                    .frame(width: 20)
-
-                Text(LocalizedStringKey(section.title), bundle: .module)
-                    .font(SettingsFont.cardTitle)
-                    .foregroundColor(theme.text.primary)
-
-                if shouldShowChip {
-                    ServerSettingsStatusBadge(status: status)
-                }
-
-                Spacer(minLength: 0)
-            }
-
-            if !blurb.isEmpty {
-                Text(LocalizedStringKey(blurb), bundle: .module)
-                    .font(SettingsFont.caption)
-                    .foregroundColor(theme.text.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, theme.space.s32)
-            }
         }
     }
 }
@@ -125,6 +97,7 @@ struct OptionalIntField: View {
             placeholder: placeholder,
             help: help,
             anchorId: anchorId,
+            inline: true,
             onEditingChanged: { editing in
                 if !editing { text = Self.stringValue(value) }
             }
@@ -187,6 +160,7 @@ struct OptionalDoubleField: View {
             ),
             placeholder: placeholder,
             help: help,
+            inline: true,
             onEditingChanged: { editing in
                 if editing { editor.beginEditing() } else { commit() }
             }

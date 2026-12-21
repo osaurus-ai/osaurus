@@ -19,10 +19,10 @@ public enum ServerHealth: Equatable {
     /// User-friendly description of the current server state
     var displayTitle: String {
         switch self {
-        case .stopped: return L("Server Stopped")
+        case .stopped: return L("Server Off")
         case .starting: return L("Starting Server...")
         case .restarting: return L("Restarting Server...")
-        case .running: return L("Server Running")
+        case .running: return L("Server On")
         case .stopping: return L("Stopping Server...")
         case .error: return L("Server Error")
         }
@@ -31,10 +31,10 @@ public enum ServerHealth: Equatable {
     /// Short status description
     var statusDescription: String {
         switch self {
-        case .stopped: return L("Stopped")
+        case .stopped: return L("Off")
         case .starting: return L("Starting...")
         case .restarting: return L("Restarting...")
-        case .running: return L("Running")
+        case .running: return L("On")
         case .stopping: return L("Stopping...")
         case .error: return L("Error")
         }

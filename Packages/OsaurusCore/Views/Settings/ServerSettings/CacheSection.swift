@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  Cache controls (prefix / paged KV / disk / codec / per-session
-//  window / SSM rederive) for the Server → Settings tab. Bridged
+//  window / SSM rederive) for the Server settings pages. Bridged
 //  end-to-end through `settings.cacheCoordinatorConfig(...)` inside
 //  `ModelRuntime.buildCacheCoordinatorConfig`.
 //
@@ -27,75 +27,76 @@ struct CacheSection: View {
     @State private var diskCacheResolution: DiskCacheCapPolicy.Resolution?
 
     var body: some View {
-        ServerSettingsCard(
-            section: .cache,
-            status: .engineReady,
-            blurb:
-                "One place for conversation limits, live KV retention, paged RAM, and SSD-backed prefix reuse. Model maximum and conversation budget are not KV-cache capacity."
-        ) {
-            SettingsFieldRow(label: "Context & KV Policy") {
+        VStack(alignment: .leading, spacing: theme.settingsSectionGap) {
+            ServerSettingsCard(
+                section: .cache,
+                status: .engineReady,
+                blurb:
+                    "One place for conversation limits, live KV retention, paged RAM, and SSD-backed prefix reuse. Model maximum and conversation budget are not KV-cache capacity."
+            ) {
+                SettingsToggle(
+                    title: "Prefix Cache",
+                    description:
+                        "Reuse cached prompt prefixes across requests for faster TTFT. When off, GPU and disk reuse are also disabled.",
+                    isOn: $draft.cache.prefix.enabled
+                )
+                .settingsLandingAnchor("settings.server.prefixCache")
+
+                SettingsToggle(
+                    title: "Re-derive SSM State After Generation",
+                    description:
+                        "Hybrid Mamba models only. On by default so SSM companion state can be restored with prefix/L2 cache hits.",
+                    isOn: $draft.cache.enableSSMReDerive
+                )
+                .settingsLandingAnchor("settings.server.ssmReDerive")
+            }
+
+            SettingsSection(title: "Context & KV Policy") {
                 contextAndKVPolicyControls
             }
 
-
-            SettingsToggle(
-                title: "Prefix Cache",
-                description:
-                    "Reuse cached prompt prefixes across requests for faster TTFT. When off, GPU and disk reuse are also disabled.",
-                isOn: $draft.cache.prefix.enabled
-            )
-            .settingsLandingAnchor("settings.server.prefixCache")
-
-
-            SettingsFieldRow(label: "In-RAM Cache (Paged / Resident KV)") {
-                VStack(alignment: .leading, spacing: theme.space.s12) {
-                    SettingsToggle(
-                        title: "Enable In-RAM Cache",
-                        description:
-                            "Optional hot tier held in RAM (off by default, allocates lazily per turn with zero upfront preallocation). Required to enable FP8 or TurboQuant KV compression. SSD cache can still restore prefixes across requests when this is off.",
-                        isOn: $draft.cache.pagedKV.enabled
-                    )
-                    .settingsLandingAnchor("settings.server.gpuCache")
-
-                    OptionalIntField(
-                        label: "Block Size (tokens)",
-                        placeholder: "Blank = engine default (64)",
-                        help: "Tokens per paged block.",
-                        value: $draft.cache.pagedKV.blockSize
-                    )
-                    .settingsLandingAnchor("settings.server.gpuCacheBlockSize")
-
-                    OptionalIntField(
-                        label: "Max Blocks",
-                        placeholder: "Blank = engine default (1000)",
-                        help: "Upper bound on GPU cache memory.",
-                        value: $draft.cache.pagedKV.maxBlocks
-                    )
-                    .settingsLandingAnchor("settings.server.gpuCacheMaxBlocks")
-                }
+            SettingsSection(
+                title: "Current Policy",
+                subtitle: "What is saved, what changes on Save, and what loaded models use now."
+            ) {
+                currentPolicyRows
             }
 
+            SettingsSection(title: "In-RAM Cache (Paged / Resident KV)") {
+                SettingsToggle(
+                    title: "Enable In-RAM Cache",
+                    description:
+                        "Optional hot tier held in RAM (off by default, allocates lazily per turn with zero upfront preallocation). Required to enable FP8 or TurboQuant KV compression. SSD cache can still restore prefixes across requests when this is off.",
+                    isOn: $draft.cache.pagedKV.enabled
+                )
+                .settingsLandingAnchor("settings.server.gpuCache")
 
-            SettingsFieldRow(label: "SSD Cache (L2)") {
-                diskCacheControls
+                OptionalIntField(
+                    label: "Block Size (tokens)",
+                    placeholder: "Default (64)",
+                    help: "Tokens per paged block.",
+                    value: $draft.cache.pagedKV.blockSize
+                )
+                .settingsLandingAnchor("settings.server.gpuCacheBlockSize")
+
+                OptionalIntField(
+                    label: "Max Blocks",
+                    placeholder: "Default (1000)",
+                    help: "Upper bound on GPU cache memory.",
+                    value: $draft.cache.pagedKV.maxBlocks
+                )
+                .settingsLandingAnchor("settings.server.gpuCacheMaxBlocks")
             }
 
-
-            SettingsFieldRow(label: "On-the-fly Compression") {
+            SettingsSection(title: "On-the-fly Compression") {
                 liveKVCodecControls
             }
 
+            SettingsSection(title: "SSD Cache (L2)") {
+                diskCacheControls
+            }
 
-            SettingsToggle(
-                title: "Re-derive SSM State After Generation",
-                description:
-                    "Hybrid Mamba models only. On by default so SSM companion state can be restored with prefix/L2 cache hits.",
-                isOn: $draft.cache.enableSSMReDerive
-            )
-            .settingsLandingAnchor("settings.server.ssmReDerive")
-
-
-            SettingsFieldRow(label: "Planned Cache Controls") {
+            SettingsSection(title: "Planned Cache Controls") {
                 plannedControls
             }
         }
@@ -124,114 +125,121 @@ struct CacheSection: View {
 
     // MARK: - Subviews
 
+    @ViewBuilder
     private var contextAndKVPolicyControls: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            policyRow(
-                label: "Model maximum",
-                value: "Per selected model",
-                detail:
-                    "Read from the active model's bundle metadata and shown in that chat's Context Budget popover."
-            )
-            policyRow(
-                label: "Usable conversation budget",
-                value: "\(Int(ContextBudgetManager.safetyMargin * 100))% of model maximum",
-                detail:
-                    "The chat compactor reserves the remaining margin for token-estimation error. This is not the KV retention cap."
-            )
+        SettingsValueRow(
+            title: "Model Maximum",
+            value: L("Per selected model"),
+            description:
+                "Read from the active model's bundle metadata and shown in that chat's Context Budget popover."
+        )
+        SettingsValueRow(
+            title: "Usable Conversation Budget",
+            value: String(format: L("%d%% of model maximum"), Int(ContextBudgetManager.safetyMargin * 100)),
+            description:
+                "The chat compactor reserves the remaining margin for token-estimation error. This is not the KV retention cap."
+        )
 
-            OptionalIntField(
-                label: "Unknown-Model Metadata Fallback (tokens)",
-                placeholder: "Default 128 000",
-                help:
-                    "Used only when a model/provider does not report a context maximum. Changing it applies to the next request; known local bundle metadata still wins.",
-                value: $metadataFallbackTokens,
-                clamp: 2_048 ... 4_194_304
-            )
-            .settingsLandingAnchor("settings.server.contextMetadataFallback")
+        OptionalIntField(
+            label: "Unknown-Model Metadata Fallback (tokens)",
+            placeholder: "Default 128 000",
+            help:
+                "Used only when a model/provider does not report a context maximum. Changing it applies to the next request; known local bundle metadata still wins.",
+            value: $metadataFallbackTokens,
+            clamp: 2_048 ... 4_194_304
+        )
+        .settingsLandingAnchor("settings.server.contextMetadataFallback")
 
-            // The fallback above cannot constrain a local bundle — metadata
-            // wins. This is the field that actually lowers the window, so it
-            // needs its own control or the user has no way to reach it.
-            OptionalIntField(
-                label: "Context Window Cap (tokens)",
-                placeholder: "Blank = follow the model",
-                help:
-                    "Applied as min(cap, model maximum), so it can only ever LOWER the window — a smaller window prefills faster and costs less KV per turn. Unlike the fallback above, this DOES constrain local bundles.",
-                value: $contextLengthCap,
-                clamp: 2_048 ... 4_194_304
-            )
-            .settingsLandingAnchor("settings.chat.contextLength")
+        // The fallback above cannot constrain a local bundle — metadata
+        // wins. This is the field that actually lowers the window, so it
+        // needs its own control or the user has no way to reach it.
+        OptionalIntField(
+            label: "Context Window Cap (tokens)",
+            placeholder: "Follows the model",
+            help:
+                "Applied as min(cap, model maximum), so it can only ever LOWER the window — a smaller window prefills faster and costs less KV per turn. Unlike the fallback above, this DOES constrain local bundles.",
+            value: $contextLengthCap,
+            clamp: 2_048 ... 4_194_304
+        )
+        .settingsLandingAnchor("settings.chat.contextLength")
 
-            OptionalIntField(
-                label: "KV Retention Override (tokens)",
-                placeholder: "Blank = Memory Safety profile",
-                help:
-                    "The one explicit per-session KV retention override. Blank lets Memory Safety resolve the cap. Saving a changed cap unloads resident models so their next load cannot retain stale coordinator settings.",
-                value: $draft.cache.defaultMaxKVSize,
-                clamp: 1_024 ... 4_194_304
-            )
-            .settingsLandingAnchor("settings.server.kvRetention")
+        OptionalIntField(
+            label: "KV Retention Override (tokens)",
+            placeholder: "Memory Safety profile",
+            help:
+                "The one explicit per-session KV retention override. Blank lets Memory Safety resolve the cap. Saving a changed cap unloads resident models so their next load cannot retain stale coordinator settings.",
+            value: $draft.cache.defaultMaxKVSize,
+            clamp: 1_024 ... 4_194_304
+        )
+        .settingsLandingAnchor("settings.server.kvRetention")
 
-            OptionalDoubleField(
-                label: "Long-Prompt Window Multiplier",
-                placeholder: "Default 2.0",
-                help:
-                    "A blank request inherits the KV cap only after its prompt exceeds (resolved cap × multiplier).",
-                value: longPromptBinding,
-                format: "%.2f"
-            )
+        OptionalDoubleField(
+            label: "Long-Prompt Window Multiplier",
+            placeholder: "Default 2.0",
+            help:
+                "A blank request inherits the KV cap only after its prompt exceeds (resolved cap × multiplier).",
+            value: longPromptBinding,
+            format: "%.2f"
+        )
+    }
 
+    @ViewBuilder
+    private var currentPolicyRows: some View {
+        SettingsValueRow(
+            title: "Saved Metadata Fallback",
+            value: tokenSummary(savedMetadataFallbackTokens, defaultValue: 128_000),
+            description: "Currently persisted for unknown-metadata models.",
+            monospaced: true
+        )
+        SettingsValueRow(
+            title: "Saved Context Window Cap",
+            value: savedContextLengthCap.map { "\($0.formatted()) tokens" } ?? L("Follows the model"),
+            description: savedContextLengthCap == nil
+                ? "No cap saved — each model uses its own declared maximum."
+                : "Lowers every model whose maximum exceeds it.",
+            monospaced: true
+        )
+        SettingsValueRow(
+            title: "Saved Resolved KV Cap",
+            value: tokenSummary(savedResolvedKVCap),
+            description:
+                savedSettings.cache.defaultMaxKVSize == nil
+                ? "Resolved from the saved Memory Safety profile."
+                : "Resolved from the saved explicit Cache override.",
+            monospaced: true
+        )
 
-            policyRow(
-                label: "Saved metadata fallback",
-                value: tokenSummary(savedMetadataFallbackTokens, defaultValue: 128_000),
-                detail: "Currently persisted for unknown-metadata models."
+        if pendingResolvedKVCap != savedResolvedKVCap
+            || metadataFallbackTokens != savedMetadataFallbackTokens
+        {
+            SettingsValueRow(
+                title: "Pending After Save",
+                value:
+                    "fallback \(tokenSummary(metadataFallbackTokens, defaultValue: 128_000)); KV \(tokenSummary(pendingResolvedKVCap))",
+                description:
+                    "Unsaved draft. A KV-policy change unloads resident models; an unknown-model fallback change applies on the next request.",
+                monospaced: true
             )
-            policyRow(
-                label: "Saved context window cap",
-                value: savedContextLengthCap.map { "\($0) tokens" } ?? "Follow the model",
-                detail: savedContextLengthCap == nil
-                    ? "No cap saved — each model uses its own declared maximum."
-                    : "Lowers every model whose maximum exceeds it."
-            )
-            policyRow(
-                label: "Saved resolved KV cap",
-                value: tokenSummary(savedResolvedKVCap),
-                detail:
-                    savedSettings.cache.defaultMaxKVSize == nil
-                    ? "Resolved from the saved Memory Safety profile."
-                    : "Resolved from the saved explicit Cache override."
-            )
+        }
 
-            if pendingResolvedKVCap != savedResolvedKVCap
-                || metadataFallbackTokens != savedMetadataFallbackTokens
-            {
-                policyRow(
-                    label: "Pending after Save",
-                    value:
-                        "fallback \(tokenSummary(metadataFallbackTokens, defaultValue: 128_000)); KV \(tokenSummary(pendingResolvedKVCap))",
-                    detail:
-                        "Unsaved draft. A KV-policy change unloads resident models; an unknown-model fallback change applies on the next request."
-                )
-            }
-
-            if loadedModels.isEmpty {
-                policyRow(
-                    label: "Active loaded policy",
-                    value: "No model loaded",
-                    detail: "The next local model load will capture the saved resolved policy."
-                )
-            } else {
-                ForEach(loadedModels, id: \.name) { model in
-                    if let active = model.activeCachePolicy {
-                        policyRow(
-                            label: "Active · \(model.name)",
-                            value:
-                                "KV \(tokenSummary(active.maxKVSize)); RAM \(active.pagedRAMEnabled ? "on" : "off"); SSD \(active.diskL2Enabled ? diskSizeSummary(active.diskL2MaxGB) : "off")",
-                            detail:
-                                "Live coordinator policy, including saved disk-size changes. It is not inferred from the unsaved draft."
-                        )
-                    }
+        if loadedModels.isEmpty {
+            SettingsValueRow(
+                title: "Active Loaded Policy",
+                value: L("No model loaded"),
+                description: "The next local model load will capture the saved resolved policy."
+            )
+        } else {
+            ForEach(loadedModels, id: \.name) { model in
+                if let active = model.activeCachePolicy {
+                    SettingsValueRow(
+                        title: String(format: L("Active · %@"), model.name),
+                        value:
+                            "KV \(tokenSummary(active.maxKVSize)); RAM \(active.pagedRAMEnabled ? "on" : "off"); SSD \(active.diskL2Enabled ? diskSizeSummary(active.diskL2MaxGB) : "off")",
+                        description:
+                            "Live coordinator policy, including saved disk-size changes. It is not inferred from the unsaved draft.",
+                        monospaced: true,
+                        verbatimTitle: true
+                    )
                 }
             }
         }
@@ -289,89 +297,86 @@ struct CacheSection: View {
         Self.hasUnsavedDiskCacheDirectory(draft: draft.cache, saved: savedSettings.cache)
     }
 
+    @ViewBuilder
     private var diskCacheControls: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            SettingsToggle(
-                title: "Disk Cache",
-                description:
-                    "Persist content-addressed prompt checkpoints on SSD. Works with paged RAM cache off and restores the longest matching prefix after restart; turn off to disable disk reuse.",
-                isOn: $draft.cache.blockDisk.enabled
-            )
-            .settingsLandingAnchor("settings.server.diskCache")
-            OptionalDoubleField(
-                label: "Disk Cache Size (% of disk)",
-                placeholder: "Blank = Automatic (30% of available space)",
-                help: "Automatic uses 30% of free space plus this cache's own bytes. An explicit percentage uses total disk size without a free-space cap. This is a maximum cache size, not reserved space. Saving updates loaded models without unloading them; a lower cap applies on the next cache write.",
-                value: diskCachePercentBinding,
-                format: "%g"
-            )
-            .settingsLandingAnchor("settings.server.diskCacheSize")
-            Button {
+        SettingsToggle(
+            title: "Disk Cache",
+            description:
+                "Persist content-addressed prompt checkpoints on SSD. Works with paged RAM cache off and restores the longest matching prefix after restart; turn off to disable disk reuse.",
+            isOn: $draft.cache.blockDisk.enabled
+        )
+        .settingsLandingAnchor("settings.server.diskCache")
+
+        OptionalDoubleField(
+            label: "Disk Cache Size (% of disk)",
+            placeholder: "Automatic",
+            help: "Automatic uses 30% of free space plus this cache's own bytes. An explicit percentage uses total disk size without a free-space cap. This is a maximum cache size, not reserved space. Saving updates loaded models without unloading them; a lower cap applies on the next cache write.",
+            value: diskCachePercentBinding,
+            format: "%g"
+        )
+        .settingsLandingAnchor("settings.server.diskCacheSize")
+
+        SettingsRow(title: "Effective Size") {
+            Text(verbatim: resolvedDiskCacheLabel)
+                .font(SettingsFont.rowDescription)
+                .foregroundColor(hasDiskSpaceWarning ? theme.status.error.foreground : theme.text.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } trailing: {
+            SettingsButton(.secondary, "Use Automatic Cache Size", size: .compact) {
                 draft.cache.blockDisk.maxSizePercent = nil
                 draft.cache.blockDisk.maxSizeGB = nil
                 draft.cache.legacyDisk.maxSizeGB = nil
-            } label: {
-                Text("Use Automatic Cache Size", bundle: .module)
             }
             .disabled(draft.cache.blockDisk.maxSizePercent == nil
                 && draft.cache.blockDisk.maxSizeGB == nil && draft.cache.legacyDisk.maxSizeGB == nil)
             .settingsLandingAnchor("settings.server.diskCacheAutomatic")
-            Text(verbatim: resolvedDiskCacheLabel)
-                .font(SettingsFont.footnote)
-                .foregroundColor(hasDiskSpaceWarning ? theme.status.error.foreground : .secondary)
-            HStack(spacing: theme.space.s10) {
-                Button {
-                    Task {
-                        guard !hasUnsavedDiskCacheDirectory else { return }
-                        isClearingDiskCache = true
-                        let result = await ModelRuntime.shared.clearDiskCaches()
-                        clearedCacheSummary =
-                            result.error
-                            ?? (result.reclaimedBytes > 0
-                                ? String(
-                                    format: L("Cleared %@"),
-                                    DiskCacheUsage.format(bytes: result.reclaimedBytes)
-                                )
-                                : L("Cache was already empty"))
-                        isClearingDiskCache = false
-                    }
-                } label: {
-                    if isClearingDiskCache {
-                        SettingsSpinner()
-                    } else {
-                        Text("Clear SSD Cache", bundle: .module)
-                    }
-                }
-                .disabled(isClearingDiskCache || hasUnsavedDiskCacheDirectory)
-                .accessibilityLabel(Text("Clear SSD Cache", bundle: .module))
-                .settingsLandingAnchor("settings.server.clearDiskCache")
-                if let clearedCacheSummary {
-                    Text(verbatim: clearedCacheSummary)
-                        .textStyle(.micro)
-                        .foregroundStyle(theme.text.secondary)
-                }
-            }
-            if hasUnsavedDiskCacheDirectory {
-                Text("Save directory changes before clearing the SSD cache.", bundle: .module)
-                    .textStyle(.micro)
-                    .foregroundStyle(theme.text.secondary)
-            }
-            Text(
-                "Clears indexed conversation cache files. Chats and models are not deleted. Unrecognized files are left untouched; future replies may rebuild a cold cache.",
-                bundle: .module
-            )
-            .textStyle(.micro)
-            .foregroundStyle(theme.text.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-
-            OptionalStringField(
-                label: "Disk Cache Directory",
-                placeholder: "Blank = Osaurus default cache directory",
-                help: "Absolute path or ~/... path for persisted disk-cache entries.",
-                value: $draft.cache.blockDisk.directory
-            )
-            .settingsLandingAnchor("settings.server.diskCacheDirectory")
         }
+
+        SettingsRow(
+            title: "Clear SSD Cache",
+            description: clearDiskCacheDescription,
+            verbatimDescription: true
+        ) {
+            SettingsButton(.secondary, "Clear SSD Cache", isLoading: isClearingDiskCache, size: .compact) {
+                Task {
+                    guard !hasUnsavedDiskCacheDirectory else { return }
+                    isClearingDiskCache = true
+                    let result = await ModelRuntime.shared.clearDiskCaches()
+                    clearedCacheSummary =
+                        result.error
+                        ?? (result.reclaimedBytes > 0
+                            ? String(
+                                format: L("Cleared %@"),
+                                DiskCacheUsage.format(bytes: result.reclaimedBytes)
+                            )
+                            : L("Cache was already empty"))
+                    isClearingDiskCache = false
+                }
+            }
+            .disabled(isClearingDiskCache || hasUnsavedDiskCacheDirectory)
+            .settingsLandingAnchor("settings.server.clearDiskCache")
+        }
+
+        OptionalStringField(
+            label: "Disk Cache Directory",
+            placeholder: "Osaurus default cache directory",
+            help: "Absolute path or ~/... path for persisted disk-cache entries.",
+            value: $draft.cache.blockDisk.directory
+        )
+        .settingsLandingAnchor("settings.server.diskCacheDirectory")
+    }
+
+    private var clearDiskCacheDescription: String {
+        var lines = [
+            L("Clears indexed conversation cache files. Chats and models are not deleted. Unrecognized files are left untouched; future replies may rebuild a cold cache.")
+        ]
+        if hasUnsavedDiskCacheDirectory {
+            lines.append(L("Save directory changes before clearing the SSD cache."))
+        }
+        if let clearedCacheSummary {
+            lines.append(clearedCacheSummary)
+        }
+        return lines.joined(separator: "\n")
     }
 
     private var inRAMCacheEnabled: Bool {
@@ -403,83 +408,79 @@ struct CacheSection: View {
 
     @ViewBuilder
     private var liveKVCodecControls: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            SettingsRow(
-                title: "Codec",
-                description: inRAMCacheEnabled
-                    ? "Engine Selected defaults to INT8 (~2× smaller, faster decode & cache) on standard models and native format on MLA/DeepSeek models. With In-RAM Cache on, FP8 and TurboQuant (custom bits) are also available."
-                    : "Engine Selected defaults to INT8 (~2× smaller, faster decode & SSD cache) on standard models and native format on MLA/DeepSeek models. Switch to Native FP16 here, or enable In-RAM Cache above for FP8 or TurboQuant."
-            ) {
-                SettingsMenuPicker(selection: $draft.cache.liveKVCodec) {
-                    ForEach(availableLiveKVCodecs, id: \.self) { codec in
-                        Text(liveKVCodecLabel(codec))
-                            .tag(codec)
-                    }
+        SettingsRow(
+            title: "Codec",
+            description: inRAMCacheEnabled
+                ? "Engine Selected defaults to INT8 (~2× smaller, faster decode & cache) on standard models and native format on MLA/DeepSeek models. With In-RAM Cache on, FP8 and TurboQuant (custom bits) are also available."
+                : "Engine Selected defaults to INT8 (~2× smaller, faster decode & SSD cache) on standard models and native format on MLA/DeepSeek models. Switch to Native FP16 here, or enable In-RAM Cache above for FP8 or TurboQuant."
+        ) {
+            SettingsMenuPicker(selection: $draft.cache.liveKVCodec) {
+                ForEach(availableLiveKVCodecs, id: \.self) { codec in
+                    Text(liveKVCodecLabel(codec))
+                        .tag(codec)
                 }
             }
-            .onChange(of: draft.cache.pagedKV.enabled) { _, enabled in
-                if !enabled, draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant {
-                    draft.cache.liveKVCodec = .engineSelected
-                }
+        }
+        .onChange(of: draft.cache.pagedKV.enabled) { _, enabled in
+            if !enabled, draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant {
+                draft.cache.liveKVCodec = .engineSelected
             }
-            .onChange(of: draft.cache.prefix.enabled) { _, enabled in
-                if !enabled, draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant {
-                    draft.cache.liveKVCodec = .engineSelected
-                }
+        }
+        .onChange(of: draft.cache.prefix.enabled) { _, enabled in
+            if !enabled, draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant {
+                draft.cache.liveKVCodec = .engineSelected
             }
-            .onChange(of: draft.cache.liveKVCodec) { _, codec in
-                if codec == .turboQuant,
-                    draft.cache.turboQuantKeyBits == nil,
-                    draft.cache.turboQuantValueBits == nil
-                {
-                    draft.cache.turboQuantKeyBits = 3
-                    draft.cache.turboQuantValueBits = 3
-                }
+        }
+        .onChange(of: draft.cache.liveKVCodec) { _, codec in
+            if codec == .turboQuant,
+                draft.cache.turboQuantKeyBits == nil,
+                draft.cache.turboQuantValueBits == nil
+            {
+                draft.cache.turboQuantKeyBits = 3
+                draft.cache.turboQuantValueBits = 3
             }
+        }
 
-            if inRAMCacheEnabled && draft.cache.liveKVCodec == .turboQuant {
-                OptionalIntField(
-                    label: "TurboQuant Key Bits (2–8)",
-                    placeholder: "Required",
-                    help: "Quantization bit width for the key cache.",
-                    value: $draft.cache.turboQuantKeyBits,
-                    clamp: 2 ... 8
-                )
+        if inRAMCacheEnabled && draft.cache.liveKVCodec == .turboQuant {
+            OptionalIntField(
+                label: "TurboQuant Key Bits (2–8)",
+                placeholder: "Required",
+                help: "Quantization bit width for the key cache.",
+                value: $draft.cache.turboQuantKeyBits,
+                clamp: 2 ... 8
+            )
 
-                OptionalIntField(
-                    label: "TurboQuant Value Bits (2–8)",
-                    placeholder: "Required",
-                    help: "Quantization bit width for the value cache.",
-                    value: $draft.cache.turboQuantValueBits,
-                    clamp: 2 ... 8
-                )
-            }
+            OptionalIntField(
+                label: "TurboQuant Value Bits (2–8)",
+                placeholder: "Required",
+                help: "Quantization bit width for the value cache.",
+                value: $draft.cache.turboQuantValueBits,
+                clamp: 2 ... 8
+            )
         }
     }
 
     @ViewBuilder
     private var plannedControls: some View {
-        VStack(alignment: .leading, spacing: theme.space.s10) {
-            ServerSettingsPlannedBanner(
-                blurb:
-                    "Persisted today; the cache coordinator does not yet consume these. Ships in a follow-up."
-            )
+        ServerSettingsPlannedBanner(
+            blurb:
+                "Persisted today; the cache coordinator does not yet consume these. Ships in a follow-up."
+        )
 
-            SettingsToggle(
-                title: "Legacy Entry-Count Cache",
-                description:
-                    "Use the older entry-count prefix cache instead of the new heap-based one.",
-                isOn: $draft.cache.prefix.legacyEntryCountCache
-            )
+        SettingsToggle(
+            title: "Legacy Entry-Count Cache",
+            description:
+                "Use the older entry-count prefix cache instead of the new heap-based one.",
+            isOn: $draft.cache.prefix.legacyEntryCountCache
+        )
 
-            SettingsRow(
-                title: "Stored KV Codec",
-                description: "Codec used when serializing KV blocks to disk."
-            ) {
-                SettingsMenuPicker(selection: $draft.cache.storedKVCodec) {
-                    ForEach(VMLXStoredKVCacheCodec.allCases, id: \.self) { codec in
-                        Text(codec.rawValue.capitalized).tag(codec)
-                    }
+        SettingsRow(
+            title: "Stored KV Codec",
+            description: "Codec used when serializing KV blocks to disk."
+        ) {
+            SettingsMenuPicker(selection: $draft.cache.storedKVCodec) {
+                ForEach(VMLXStoredKVCacheCodec.allCases, id: \.self) { codec in
+                    Text(codec.rawValue.capitalized).tag(codec)
                 }
             }
         }
@@ -518,26 +519,5 @@ struct CacheSection: View {
 
     private func diskSizeSummary(_ gigabytes: Double) -> String {
         String(format: "%.1f GB", gigabytes)
-    }
-
-    private func policyRow(label: String, value: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s2) {
-            HStack(alignment: .firstTextBaseline, spacing: theme.space.s12) {
-                Text(LocalizedStringKey(label), bundle: .module)
-                    .font(SettingsFont.smallLabel)
-                    .foregroundStyle(theme.text.secondary)
-                Spacer()
-                Text(value)
-                    .font(SettingsFont.monoSmall)
-                    .multilineTextAlignment(.trailing)
-                    .textSelection(.enabled)
-            }
-            Text(LocalizedStringKey(detail), bundle: .module)
-                .font(SettingsFont.footnote)
-                .foregroundStyle(theme.text.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(theme.space.s8)
-        .settingsChrome(.inset)
     }
 }

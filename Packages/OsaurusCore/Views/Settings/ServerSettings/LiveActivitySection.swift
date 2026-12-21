@@ -27,8 +27,7 @@ struct LiveActivitySection: View {
             section: .liveActivity,
             status: .engineReady,
             blurb:
-                "Aggregated BatchEngine readout across every model loaded right now. Refreshes every 2 seconds.",
-            spacing: theme.space.s16
+                "Aggregated BatchEngine readout across every model loaded right now. Refreshes every 2 seconds."
         ) {
             BatchDiagnosticsView(snapshot: snapshot)
 

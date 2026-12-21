@@ -15,37 +15,78 @@ import UniformTypeIdentifiers
 /// `overview` is the page itself.
 enum ServerTab: String, CaseIterable, SettingsDrillInItem {
     case overview = "Overview"
+    case network = "Network"
+    case generation = "Generation"
+    case performance = "Performance"
+    case memoryPower = "Memory"
     case models = "Models"
-    case settings = "Settings"
+    case connectApps = "Connect Apps"
     case apiReference = "API Reference"
 
     var id: String { rawValue }
 
-    static let drillInItems: [ServerTab] = [.settings, .models, .apiReference]
+    static let drillInItems: [ServerTab] = [
+        .network, .generation, .performance, .memoryPower, .models, .connectApps, .apiReference,
+    ]
 
     var title: String {
         switch self {
         case .overview: return L("Overview")
+        case .network: return L("Network & Access")
+        case .generation: return L("Generation")
+        case .performance: return L("Performance")
+        case .memoryPower: return L("Memory & Power")
         case .models: return L("Exposed Models")
-        case .settings: return L("Server Settings")
+        case .connectApps: return L("Connect Apps")
         case .apiReference: return L("API Reference")
+        }
+    }
+
+    /// English title, also the page step in settings-search breadcrumbs.
+    var catalogTitle: String {
+        switch self {
+        case .overview: return "Overview"
+        case .network: return "Network & Access"
+        case .generation: return "Generation"
+        case .performance: return "Performance"
+        case .memoryPower: return "Memory & Power"
+        case .models: return "Exposed Models"
+        case .connectApps: return "Connect Apps"
+        case .apiReference: return "API Reference"
         }
     }
 
     var icon: String {
         switch self {
         case .overview: return "server.rack"
+        case .network: return "network"
+        case .generation: return "slider.horizontal.3"
+        case .performance: return "speedometer"
+        case .memoryPower: return "memorychip"
         case .models: return "cube.box"
-        case .settings: return "slider.horizontal.3"
+        case .connectApps: return "terminal"
         case .apiReference: return "book.closed"
+        }
+    }
+
+    /// Settings-search anchor for pages whose catalog row is the page itself.
+    var landingAnchor: String? {
+        switch self {
+        case .models: return "server.exposedModels"
+        case .apiReference: return "server.apiReference"
+        default: return nil
         }
     }
 
     var subtitle: String {
         switch self {
         case .overview: return ""
+        case .network: return L("Port, who can connect, network adapter, access keys and request limits.")
+        case .generation: return L("Default sampling, tools and templates, and image, audio and video input.")
+        case .performance: return L("Concurrency, cache, decode speed and speculative decoding.")
+        case .memoryPower: return L("Memory safety, when models unload, and sleep.")
         case .models: return L("Which models the HTTP API lists and serves.")
-        case .settings: return L("Connection, sampling defaults, cache, concurrency, memory safety and more.")
+        case .connectApps: return L("Install the osaurus command and set up Codex CLI.")
         case .apiReference: return L("Every endpoint, with copyable examples.")
         }
     }
@@ -76,24 +117,49 @@ struct ServerView: View {
 
     @State private var selection: ServerTab?
     @State private var searchText: String = ""
+    @State private var settingsTabs: [ServerTab: ServerSettingsTab] = [:]
+    @State private var apiCategory: APIReferenceCategoryTab = .all
 
-    /// A settings-search result targeting a Server section opens Server
-    /// Settings (the inner section scroll + glow is handled by the content).
+    init(selection: ServerTab? = nil, settingsTab: ServerSettingsTab? = nil) {
+        _selection = State(initialValue: selection)
+        _settingsTabs = State(initialValue: settingsTab.map { [$0.page: $0] } ?? [:])
+    }
+
+    /// A settings-search result targeting a Server section opens the page
+    /// and tab that hold it (the inner section scroll + glow is handled by
+    /// the content).
     private func focusSettingsIfRequested() {
-        if managementState.serverSectionRequest != nil {
-            selection = .settings
+        guard let raw = managementState.serverSectionRequest else { return }
+        if let section = ServerSettingsSection(rawValue: raw) {
+            settingsTabs[section.page] = section.tab
+            selection = section.page
+        } else if let page = ServerTab(rawValue: raw) {
+            selection = page == .overview ? nil : page
+            managementState.serverSectionRequest = nil
         }
+    }
+
+    private func settingsTab(for page: ServerTab) -> Binding<ServerSettingsTab> {
+        Binding(
+            get: { settingsTabs[page] ?? page.settingsTabs.first ?? .connection },
+            set: { settingsTabs[page] = $0 }
+        )
     }
 
     var body: some View {
         SettingsDrillInHost(rootTitle: L("Server"), selection: $selection) {
             SettingsPage {
-                SettingsPageHeader(title: "Server", subtitle: "Local API server, exposed models and API reference")
+                SettingsPageHeader(title: "Server", subtitle: "The local API that lets apps and devices use your models")
             } content: {
                 OverviewTabContent(onSelect: { selection = $0 })
             }
         } detail: { item in
-            detail(item)
+            ServerSubPage(
+                page: item,
+                searchText: $searchText,
+                settingsTab: settingsTab(for: item),
+                apiCategory: $apiCategory
+            )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
@@ -104,32 +170,6 @@ struct ServerView: View {
         }
         .onChange(of: selection) { _, _ in searchText = "" }
     }
-
-    @ViewBuilder
-    private func detail(_ item: ServerTab) -> some View {
-        VStack(spacing: theme.space.s0) {
-            SettingsPageHeader(
-                title: item.title,
-                subtitle: item.subtitle,
-                toolbar: {
-                    if item == .models || item == .apiReference {
-                        SettingsHeaderToolbar(
-                            searchText: $searchText,
-                            searchPlaceholder: item == .models ? "Search models" : "Search endpoints"
-                        )
-                    }
-                }
-            )
-            switch item {
-            case .overview, .settings:
-                ServerSettingsTabContent()
-            case .models:
-                ServerModelsTabContent(searchText: searchText)
-            case .apiReference:
-                APIReferenceTabContent(searchText: searchText)
-            }
-        }
-    }
 }
 
 // MARK: - Overview Tab Content
@@ -139,12 +179,8 @@ private struct OverviewTabContent: View {
 
     var body: some View {
         ServerStatusCard()
+        ServerAddressesSection(onChangeWhoCanConnect: { onSelect(.network) })
         SettingsDrillInList(items: ServerTab.drillInItems, onSelect: onSelect)
-        AccessKeysSection()
-        LocalRouterSpendSection()
-        CommandLineToolSection()
-        CLIAccessSection()
-        CodexCLISetupSection()
         SettingsSection(title: "Remote Access") {
             SettingsLinkRow(
                 title: "Remote Access and Model Sharing",
@@ -165,7 +201,7 @@ private struct OverviewTabContent: View {
 /// Opt-in for key-less loopback Router spend. Off by default so a local
 /// process can't spend credits through the unauthenticated loopback API;
 /// callers with a valid access key are always allowed regardless.
-private struct LocalRouterSpendSection: View {
+struct LocalRouterSpendSection: View {
     @Environment(\.theme) private var theme
     @State private var isEnabled = OsaurusRouter.allowsUnkeyedLoopbackSpend
 
@@ -190,7 +226,7 @@ private struct LocalRouterSpendSection: View {
 
 /// Approvals the owner gave the `osaurus` CLI from the Allow prompt
 /// (`CLIAccessStore`). Revoke makes every command ask again.
-private struct CLIAccessSection: View {
+struct CLIAccessSection: View {
     @State private var approvals: [CLIAccessStore.Approval] = []
 
     var body: some View {
@@ -236,18 +272,182 @@ private struct ServerStatusCard: View {
         "http://\(server.localNetworkAddress):\(server.port)"
     }
 
+    private var canStart: Bool {
+        switch server.serverHealth {
+        case .stopped, .error: return true
+        default: return false
+        }
+    }
+
+    private var tint: Color {
+        switch server.serverHealth {
+        case .running: return theme.status.success.foreground
+        case .stopped: return theme.text.tertiary
+        case .starting, .restarting, .stopping: return theme.status.warning.foreground
+        case .error: return theme.status.error.foreground
+        }
+    }
+
+    private var detail: String {
+        switch server.serverHealth {
+        case .error(let message): return message
+        case .running, .stopped: return serverURL
+        default: return server.serverHealth.statusDescription
+        }
+    }
+
     var body: some View {
-        SettingsStatusHero(
-            title: "Status",
-            icon: "antenna.radiowaves.left.and.right",
-            valueLabel: "Server URL",
-            value: serverURL
-        ) {
-            ServerStatusBadge(health: server.serverHealth)
-        } actions: {
-            if !server.isRunning && server.serverHealth == .stopped {
-                SettingsButton(.primary, "Start Server", icon: "play.fill") {
-                    Task { await server.startServer() }
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            SettingsGroup {
+                LibraryRow(
+                    title: server.serverHealth.displayTitle,
+                    subtitle: detail,
+                    monospacedSubtitle: server.serverHealth == .running || server.serverHealth == .stopped,
+                    leading: { SettingsIconTile(icon: "server.rack", size: 32, tint: tint) },
+                    trailing: {
+                    if server.serverHealth == .running {
+                        SettingsIconButton("doc.on.doc", help: "Copy Server URL") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(serverURL, forType: .string)
+                        }
+                        SettingsButton(.secondary, "Stop Server", icon: "stop.fill") {
+                            Task { await server.stopServer() }
+                        }
+                    } else if canStart {
+                        SettingsButton(.primary, "Start Server", icon: "play.fill") {
+                            Task { await server.startServer() }
+                        }
+                    }
+                    }
+                )
+                SettingsStatStrip(stats: stats(now: context.date))
+            }
+        }
+        .settingsLandingAnchor("server.status")
+    }
+
+    private func stats(now: Date) -> [SettingsStat] {
+        let running = server.isRunning
+        return [
+            SettingsStat(
+                label: "Who Can Connect",
+                value: ServerOverviewCopy.audience(isRunning: running, exposed: server.configuration.exposeToNetwork),
+                icon: "person.2"
+            ),
+            SettingsStat(label: "Port", value: String(server.port), icon: "number"),
+            SettingsStat(
+                label: "Uptime",
+                value: server.startedAt.map { ServerOverviewCopy.uptime(since: $0, now: now) } ?? "—",
+                icon: "clock"
+            ),
+            SettingsStat(
+                label: "Requests Now",
+                value: running ? String(server.activeRequestCount) : "—",
+                icon: "arrow.left.arrow.right"
+            ),
+        ]
+    }
+}
+
+// MARK: - Who can connect
+
+/// Plain-language answers to "who can reach my server right now?", for the
+/// Server overview.
+enum ServerOverviewCopy {
+    static func whoCanConnect(isRunning: Bool, configuration: ServerConfiguration, address: String) -> String {
+        guard isRunning else {
+            return L("Off. Chat in Osaurus and Sync with your iPhone still work.")
+        }
+        guard configuration.exposeToNetwork else {
+            return L(
+                "Only this Mac: Osaurus, Shortcuts, the osaurus command, and apps like Cursor or Codex. Other devices can't connect."
+            )
+        }
+        return String(format: L("This Mac and devices on your network, at %@."), address)
+    }
+
+    /// The short answer for the overview's stat strip.
+    static func audience(isRunning: Bool, exposed: Bool) -> String {
+        guard isRunning else { return L("No One") }
+        return exposed ? L("Your Network") : L("This Mac")
+    }
+
+    static func uptime(since start: Date, now: Date) -> String {
+        let seconds = max(0, now.timeIntervalSince(start))
+        guard seconds >= 60 else { return L("Just now") }
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .abbreviated
+        formatter.maximumUnitCount = 2
+        formatter.allowedUnits = seconds >= 86_400 ? [.day, .hour] : [.hour, .minute]
+        return formatter.string(from: seconds) ?? "—"
+    }
+
+    struct Address: Equatable, Identifiable {
+        let title: String
+        let detail: String
+        let url: String
+        var id: String { url }
+    }
+
+    /// Every URL the running server answers on.
+    static func addresses(exposed: Bool, port: Int, networkAddress: String) -> [Address] {
+        var rows = [
+            Address(
+                title: L("This Mac"),
+                detail: L("Apps, Shortcuts and the osaurus command on this Mac"),
+                url: "http://127.0.0.1:\(port)"
+            )
+        ]
+        if exposed, networkAddress != "127.0.0.1" {
+            rows.append(
+                Address(
+                    title: L("Your Network"),
+                    detail: L("Phones, iPads and other devices on your network"),
+                    url: "http://\(networkAddress):\(port)"
+                )
+            )
+        }
+        return rows
+    }
+}
+
+/// Where the running server can be reached, and who that lets in.
+private struct ServerAddressesSection: View {
+    let onChangeWhoCanConnect: () -> Void
+    @EnvironmentObject var server: ServerController
+
+    var body: some View {
+        SettingsSection(title: "Addresses") {
+            SettingsRow(
+                title: "Who Can Connect",
+                description: ServerOverviewCopy.whoCanConnect(
+                    isRunning: server.isRunning,
+                    configuration: server.configuration,
+                    address: server.localNetworkAddress
+                ),
+                anchorId: "server.whoCanConnect",
+                verbatimDescription: true
+            ) {
+                SettingsButton(.secondary, "Change", size: .compact, action: onChangeWhoCanConnect)
+            }
+
+            if server.isRunning {
+                ForEach(
+                    ServerOverviewCopy.addresses(
+                        exposed: server.configuration.exposeToNetwork,
+                        port: server.port,
+                        networkAddress: server.localNetworkAddress
+                    )
+                ) { address in
+                    SettingsValueRow(
+                        title: address.title,
+                        value: address.url,
+                        description: address.detail,
+                        monospaced: true,
+                        copyable: true,
+                        verbatimTitle: true,
+                        verbatimDescription: true
+                    )
                 }
             }
         }
@@ -256,7 +456,7 @@ private struct ServerStatusCard: View {
 
 // MARK: - Access Keys Section
 
-private struct AccessKeysSection: View {
+struct AccessKeysSection: View {
     @Environment(\.theme) private var theme
     @EnvironmentObject var server: ServerController
 
@@ -276,7 +476,9 @@ private struct AccessKeysSection: View {
     @State private var didLoadAccessKeys = false
 
     var body: some View {
-        SettingsSection(title: "Access Keys", subtitle: accessKeySummaryKey, layout: .plain) {
+        SettingsSection(
+            title: "Access Keys", subtitle: accessKeySummaryKey, anchorId: "server.accessKeys", layout: .plain
+        ) {
             SettingsIconButton("arrow.clockwise", help: "Refresh", size: .compact) {
                 Task { await reloadAccessKeys(readKeychain: true) }
             }
@@ -487,7 +689,7 @@ private struct AccessKeysSection: View {
 /// render, so a port or exposure change is reflected immediately. Writing
 /// goes through `CodexCLIConfiguration.write`, which refuses (rather than
 /// duplicates) when the user already defines the provider by hand.
-private struct CodexCLISetupSection: View {
+struct CodexCLISetupSection: View {
     @Environment(\.theme) private var theme
     @EnvironmentObject var server: ServerController
 
@@ -709,11 +911,65 @@ private enum ContextSizeResolverBridge {
 
 // MARK: - API Reference Tab Content
 
-private struct APIReferenceTabContent: View {
+/// API Reference header tabs: every endpoint, or one category.
+enum APIReferenceCategoryTab: Hashable, CaseIterable, AnimatedTabItem {
+    case all
+    case core
+    case chat
+    case embeddings
+    case audio
+    case memory
+    case agents
+    case workflows
+    case mcp
+
+    var category: APIEndpoint.EndpointCategory? {
+        switch self {
+        case .all: return nil
+        case .core: return .core
+        case .chat: return .chat
+        case .embeddings: return .embeddings
+        case .audio: return .audio
+        case .memory: return .memory
+        case .agents: return .agents
+        case .workflows: return .workflows
+        case .mcp: return .mcp
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .all: return L("All")
+        case .core: return L("Core")
+        case .chat: return L("Chat")
+        case .embeddings: return L("Embeddings")
+        case .audio: return L("Audio")
+        case .memory: return L("Memory")
+        case .agents: return L("Agents")
+        case .workflows: return L("Workflows")
+        case .mcp: return "MCP"
+        }
+    }
+
+    /// While searching, each tab shows how many endpoints match so a hit on
+    /// another tab is never hidden.
+    static func matchCounts(query: String) -> [Self: Int]? {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        let matches = APIEndpoint.allEndpoints.filter { $0.matches(query) }
+        return Dictionary(
+            uniqueKeysWithValues: allCases.map { tab in
+                (tab, matches.filter { tab.category == nil || $0.category == tab.category }.count)
+            })
+    }
+}
+
+struct APIReferenceTabContent: View {
     @Environment(\.theme) private var theme
     @EnvironmentObject var server: ServerController
 
     let searchText: String
+    let category: APIEndpoint.EndpointCategory?
 
     @State private var expandedEndpoint: String?
     @State private var editablePayloads: [String: String] = [:]
@@ -746,15 +1002,10 @@ private struct APIReferenceTabContent: View {
     }
 
     private var filteredGroups: [(category: APIEndpoint.EndpointCategory, endpoints: [APIEndpoint])] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !query.isEmpty else { return APIEndpoint.groupedEndpoints }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return APIEndpoint.groupedEndpoints.compactMap { group in
-            let filtered = group.endpoints.filter {
-                $0.path.lowercased().contains(query)
-                    || $0.description.lowercased().contains(query)
-                    || $0.method.lowercased().contains(query)
-                    || ($0.compatibility?.lowercased().contains(query) ?? false)
-            }
+            guard category == nil || group.category == category else { return nil }
+            let filtered = query.isEmpty ? group.endpoints : group.endpoints.filter { $0.matches(query) }
             guard !filtered.isEmpty else { return nil }
             return (category: group.category, endpoints: filtered)
         }
@@ -762,91 +1013,80 @@ private struct APIReferenceTabContent: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: theme.space.s24) {
+            SettingsPageContent {
                 if !server.isRunning {
-                    serverStoppedBanner
+                    SettingsCallout(
+                        icon: "exclamationmark.triangle.fill",
+                        title: "The server is off",
+                        message: "Turn it on to send test requests. You can still copy any endpoint.",
+                        tone: .warning
+                    ) {
+                        SettingsButton(.primary, "Start Server", icon: "play.fill", size: .compact) {
+                            Task { await server.startServer() }
+                        }
+                    }
                 }
-                endpointsCard
-                documentationSection
+
+                SettingsSection(
+                    title: "Base URL",
+                    subtitle: "Works with OpenAI, Anthropic, Ollama and Open Responses clients."
+                ) {
+                    SettingsValueRow(
+                        title: "This Mac",
+                        value: testURL,
+                        monospaced: true,
+                        copyable: true
+                    )
+                    if server.configuration.exposeToNetwork {
+                        SettingsValueRow(
+                            title: "Your Network",
+                            value: serverURL,
+                            description: "Devices on your network need an access key.",
+                            monospaced: true,
+                            copyable: true
+                        )
+                    }
+                }
+
+                let groups = filteredGroups
+                if groups.isEmpty {
+                    SettingsEmptyState(inline: "magnifyingglass", title: "No endpoints match your search.")
+                } else {
+                    ForEach(groups, id: \.category.rawValue) { group in
+                        endpointCategoryGroup(group)
+                    }
+                }
+
+                SettingsSection(title: "Documentation") {
+                    SettingsLinkRow(
+                        title: "Osaurus Docs",
+                        description: "Guides for building with Osaurus, with the full API reference.",
+                        icon: "arrow.up.right.square",
+                        actionTitle: "Open Documentation"
+                    ) {
+                        if let url = URL(string: "https://docs.osaurus.ai/") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
             }
-            .padding(.vertical, theme.space.s24)
-            .settingsPageColumn()
         }
     }
 
     // MARK: - Sections
 
-    private var serverStoppedBanner: some View {
-        HStack(spacing: theme.space.s10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .glyphSize(.label, weight: .semibold)
-                .foregroundColor(theme.status.warning.foreground)
-            SettingsRowText(compact: true) {
-                Text("Server is not running", bundle: .module)
-                    .foregroundColor(theme.status.warning.foreground)
-            } description: {
-                Text("Start the server from the Overview tab to test endpoints.", bundle: .module)
-                    .foregroundColor(theme.text.secondary)
-            }
-            Spacer()
-        }
-        .padding(theme.space.s12)
-        .settingsChrome(.status(.warning))
-    }
-
-    private var endpointsCard: some View {
-        VStack(alignment: .leading, spacing: theme.space.s16) {
-            Label {
-                Text("API Endpoints", bundle: .module)
-            } icon: {
-                Image(systemName: "arrow.left.arrow.right")
-            }
-            .textStyle(.label, weight: 600)
-            .foregroundColor(theme.text.primary)
-
-            Text("Available endpoints on your Osaurus server. Expand to test directly.", bundle: .module)
-                .font(SettingsFont.caption)
-                .foregroundColor(theme.text.secondary)
-
-            let groups = filteredGroups
-
-            if groups.isEmpty {
-                HStack(spacing: theme.space.s8) {
-                    Image(systemName: "magnifyingglass")
-                        .glyphSize(.body)
-                        .foregroundColor(theme.text.tertiary)
-                    Text("No endpoints match \"\(searchText)\"", bundle: .module)
-                        .font(SettingsFont.caption)
-                        .foregroundColor(theme.text.tertiary)
-                }
-                .padding(theme.space.s12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                VStack(spacing: theme.space.s16) {
-                    ForEach(groups, id: \.category.rawValue) { group in
-                        endpointCategoryGroup(group)
-                    }
-                }
-            }
-        }
-        .padding(theme.space.s16)
-        .settingsChrome(.inset)
-    }
-
     private func endpointCategoryGroup(
         _ group: (category: APIEndpoint.EndpointCategory, endpoints: [APIEndpoint])
     ) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            HStack(spacing: theme.space.s6) {
-                Image(systemName: group.category.icon)
-                    .glyphSize(.micro, weight: .semibold)
-                    .foregroundColor(theme.dataInk(group.category.ink))
-                Text(group.category.rawValue)
-                    .font(SettingsFont.smallLabel)
-                    .foregroundColor(theme.text.secondary)
-            }
-            .padding(.leading, theme.space.s4)
-
+        SettingsSection(
+            title: APIReferenceCategoryTab.allCases.first { $0.category == group.category }?.title
+                ?? group.category.rawValue,
+            caption: group.endpoints.count == 1
+                ? L("1 endpoint") : String(format: L("%d endpoints"), group.endpoints.count),
+            layout: .plain,
+            verbatimTitle: true,
+            icon: group.category.icon
+        ) {
             VStack(spacing: theme.space.s2) {
                 ForEach(group.endpoints, id: \.id) { endpoint in
                     if endpoint.isAudioEndpoint {
@@ -887,36 +1127,6 @@ private struct APIReferenceTabContent: View {
                 }
             }
         }
-    }
-
-    private var documentationSection: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            Label {
-                Text("Documentation", bundle: .module)
-            } icon: {
-                Image(systemName: "book")
-            }
-            .textStyle(.label, weight: 600)
-            .foregroundColor(theme.text.primary)
-
-            Text("Learn how to integrate Osaurus into your applications.", bundle: .module)
-                .font(SettingsFont.caption)
-                .foregroundColor(theme.text.secondary)
-
-            Button(action: {
-                if let url = URL(string: "https://docs.osaurus.ai/") {
-                    NSWorkspace.shared.open(url)
-                }
-            }) {
-                HStack(spacing: theme.space.s8) {
-                    Image(systemName: "arrow.up.right.square")
-                    Text("Open Documentation", bundle: .module)
-                }
-            }
-            .assignedSettingsButtonStyle(.primary)
-        }
-        .padding(theme.space.s16)
-        .settingsChrome(.inset)
     }
 
     // MARK: - Actions
@@ -1045,6 +1255,14 @@ struct APIEndpoint {
 
     var id: String { "\(method) \(path)" }
     var hasPathParameters: Bool { path.contains("{") }
+
+    func matches(_ query: String) -> Bool {
+        let query = query.lowercased()
+        return path.lowercased().contains(query)
+            || description.lowercased().contains(query)
+            || method.lowercased().contains(query)
+            || (compatibility?.lowercased().contains(query) ?? false)
+    }
 
     init(
         method: String,
@@ -1436,24 +1654,6 @@ extension APIEndpoint: Equatable {
 }
 
 // MARK: - Server Status Badge
-
-private struct ServerStatusBadge: View {
-    @Environment(\.theme) private var theme
-    let health: ServerHealth
-
-    var body: some View {
-        StatusChip(health.statusDescription, tint: statusColor, showsDot: true)
-    }
-
-    private var statusColor: Color {
-        switch health {
-        case .running: return theme.status.success.foreground
-        case .stopped: return theme.text.tertiary
-        case .starting, .restarting, .stopping: return theme.status.warning.foreground
-        case .error: return theme.status.error.foreground
-        }
-    }
-}
 
 // MARK: - Shared Endpoint Row Header
 

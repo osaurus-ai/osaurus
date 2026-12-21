@@ -20,7 +20,7 @@ Memory is what Osaurus learns from your conversations. Knowledge is what you tea
 - External Memory Provider (the **External Memory Provider** section of the Memory page's Settings tab): turn on **Use External Memory Provider** to add recall from one local MCP memory server (Basic Memory, the Knowledge Graph Memory Server, Cognee, or a custom server's tools) next to built-in memory. Add the server under Tools & MCP first; only stdio servers and servers on localhost are offered, so memory stays on this Mac. Its results appear under their own "From <server>" heading inside the same Memory Budget. If it is slower than **Recall Timeout** or fails, the turn continues with built-in memory only. **Save Conversations to Provider** sends your own exchanges (not delegated or automated ones) to the server's store tool. One store is shared by every agent with memory on; agents with memory off never query it.
 - Settings you can change (also via the assistant): enabled, memory budget tokens, retention days. Config: `~/.osaurus/config/memory.json`; data: `~/.osaurus/memory/memory.sqlite`.
 - Note: the raw `POST /v1/chat/completions` API does not inject memory; in-app chat and `POST /agents/{id}/run` do.
-- Memory is NOT the server prompt/KV cache. The on-disk prompt cache (persists prompt prefixes across restarts) is a Server toggle in Settings → Server → Server Settings → Cache; it is not part of the declarative configuration document.
+- Memory is NOT the server prompt/KV cache. The on-disk prompt cache (persists prompt prefixes across restarts) is a Server toggle in Settings → Server → Performance → Cache; it is not part of the declarative configuration document.
 
 ## Knowledge
 
