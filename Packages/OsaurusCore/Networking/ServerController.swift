@@ -755,24 +755,6 @@ final class ServerController: ObservableObject {
         return listeningPlan(for: configuration, adapters: [])
     }
 
-    enum BonjourAdvertising: Equatable, Sendable {
-        case nowhere
-        case everyAdapter
-        case onlyOn(String)
-    }
-
-    /// Where the legacy iPhone pairing service is advertised once the server
-    /// is exposed: never on an adapter the server does not listen on.
-    nonisolated static func bonjourAdvertising(
-        for configuration: ServerConfiguration,
-        plan: ListeningPlan
-    ) -> BonjourAdvertising {
-        guard configuration.restrictsToNetworkInterface, let name = configuration.networkInterface else {
-            return .everyAdapter
-        }
-        return plan.unavailableAdapter == nil ? .onlyOn(name) : .nowhere
-    }
-
     nonisolated static func unavailableAdapterMessage(_ name: String) -> String {
         String(
             format: L("Network adapter %@ isn't connected, so Osaurus is serving this Mac only. It listens on the adapter again when it reconnects."),

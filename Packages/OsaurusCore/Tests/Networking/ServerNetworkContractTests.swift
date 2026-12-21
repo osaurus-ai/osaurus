@@ -112,7 +112,6 @@ struct ServerNetworkLegacyParityTests {
                 #expect(plan.hosts == [expose ? "0.0.0.0" : "127.0.0.1"])
                 #expect(plan.unavailableAdapter == nil)
                 #expect(ServerController.serverConfig(for: plan, configuration: config).trustLoopback == !expose)
-                #expect(ServerController.bonjourAdvertising(for: config, plan: plan) == .everyAdapter)
             }
         }
     }
@@ -187,22 +186,6 @@ struct ServerNetworkContractTests {
         }
     }
 
-    @Test func pairingServiceIsNeverAdvertisedWhereTheServerDoesNotListen() {
-        Fixtures.eachCase { config, adapters, plan in
-            guard config.exposeToNetwork else { return }
-            let context = Fixtures.describe(config, adapters)
-            switch ServerController.bonjourAdvertising(for: config, plan: plan) {
-            case .everyAdapter:
-                #expect(plan.hosts == ["0.0.0.0"], "\(context)")
-            case .onlyOn(let name):
-                let ipv4 = adapters.first { $0.name == name }?.ipv4
-                #expect(name == config.networkInterface, "\(context)")
-                #expect(ipv4.map(plan.hosts.contains) == true, "\(context)")
-            case .nowhere:
-                #expect(plan.unavailableAdapter != nil, "\(context)")
-            }
-        }
-    }
 }
 
 // MARK: - Real sockets
