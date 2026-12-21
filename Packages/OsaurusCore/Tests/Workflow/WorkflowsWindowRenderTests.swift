@@ -912,6 +912,8 @@ struct WorkflowsWindowRenderTests {
             var agent = Agent(name: "Ops Desk")
             agent.settings.enabledWorkflowIDs = [workflow.id]
             AgentManager.shared.add(agent)
+            let spare = Agent(name: "Research Desk")
+            AgentManager.shared.add(spare)
             var published = WorkflowRegistryRecord(
                 templateID: workflow.templateID, registryID: "reg-intake", slug: "client-intake", version: 1,
                 contentHash: "sha256:00", url: URL(string: "https://web.test/w/client-intake")!,
@@ -923,7 +925,10 @@ struct WorkflowsWindowRenderTests {
             published.installCount = 12
             WorkflowRegistryRecordStore.shared.set(published)
             defer {
-                Task { _ = await AgentManager.shared.delete(id: agent.id) }
+                Task {
+                    _ = await AgentManager.shared.delete(id: agent.id)
+                    _ = await AgentManager.shared.delete(id: spare.id)
+                }
                 WorkflowRegistryRecordStore.shared.remove(templateID: workflow.templateID)
                 SettingsHighlightCoordinator.shared.pending = nil
                 Self.tearDown(nil)

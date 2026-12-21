@@ -193,7 +193,7 @@ struct WorkflowAutomationsSection: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
-            Text("Want this to run on its own?", bundle: .module)
+            Text("Add a way to start it", bundle: .module)
                 .font(SettingsFont.rowDescription)
                 .foregroundStyle(theme.text.secondary)
             VStack(spacing: theme.space.s0) {
@@ -203,6 +203,18 @@ struct WorkflowAutomationsSection: View {
                     choice(icon: "sparkles", title: suggested.title, detail: L("Suggested for this workflow")) {
                         apply(suggested.kind)
                     }
+                    ThemeHairlineDivider(color: theme.border.subtle)
+                }
+                let others = agentsLeft
+                if !others.isEmpty {
+                    AssignedActionMenu(accessibilityLabel: L("When you ask an agent")) {
+                        agentsMenu(others)
+                    } label: {
+                        choiceLabel(
+                            icon: "person.crop.circle", title: L("When you ask an agent"),
+                            detail: L("Pick one that can start it in its chats"))
+                    }
+                    .buttonStyle(.plain)
                     ThemeHairlineDivider(color: theme.border.subtle)
                 }
                 choice(icon: "calendar.badge.clock", title: L("At a time I choose"), detail: L("Pick the days and the time")) {
@@ -257,9 +269,23 @@ struct WorkflowAutomationsSection: View {
 
     // MARK: Also run it
 
+    /// Custom agents that can't start it yet.
+    private var agentsLeft: [Agent] {
+        agents.agents.filter { !$0.isBuiltIn && !$0.settings.enabledWorkflowIDs.contains(workflow.id) }
+    }
+
+    @ViewBuilder
+    private func agentsMenu(_ others: [Agent]) -> some View {
+        ForEach(others) { agent in
+            Button { WorkflowListModel.add(workflow.id, for: agent.id) } label: {
+                Label(agent.displayName, systemImage: "person.crop.circle")
+            }
+        }
+    }
+
     /// Who else may ask for it, then another time, then every other way.
     private func alsoRunIt(_ askers: [Asker]) -> some View {
-        let others = agents.agents.filter { !$0.isBuiltIn && !$0.settings.enabledWorkflowIDs.contains(workflow.id) }
+        let others = agentsLeft
         return SettingsMenuButton(.tertiary, "Add Another Way", icon: "plus", size: .compact) {
             if !askers.contains(.osaurus) {
                 Button {
@@ -270,11 +296,7 @@ struct WorkflowAutomationsSection: View {
             }
             if !others.isEmpty {
                 Menu {
-                    ForEach(others) { agent in
-                        Button { WorkflowListModel.add(workflow.id, for: agent.id) } label: {
-                            Label(agent.displayName, systemImage: "person.crop.circle")
-                        }
-                    }
+                    agentsMenu(others)
                 } label: {
                     Label(L("When you ask an agent"), systemImage: "person.crop.circle")
                 }

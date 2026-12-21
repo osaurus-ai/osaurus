@@ -6535,10 +6535,10 @@ public enum SettingsSearchIndex {
             section: "Workflow Details",
             title: "When you ask an agent",
             keywords: [
-                "enable workflow for agent", "give an agent a workflow", "agent workflows", "which agents can run this",
+                "enable workflow for agent", "give an agent a workflow", "give an agent access", "pick one that can start it", "agent workflows", "which agents can run this",
                 "agents that can use it", "workflow tool", "workflow_", "abilities workflows",
             ],
-            disambiguation: "Per workflow, on its page under Automations → Who and What Can Start It: Add Another Way → When you ask an agent, then pick the agent, and it can start this workflow from its chats (as its workflow_<name> tool). Each agent shows as a named item, When you ask <agent>; Remove on hover takes it away. The same list is on each agent under Abilities → Workflows, so either place changes both."
+            disambiguation: "Per workflow, on its page under Automations → Who and What Can Start It: When you ask an agent (under Add a way to start it while it has no automations, or in Add Another Way), then pick the agent, and it can start this workflow from its chats (as its workflow_<name> tool). Each agent shows as a named item, When you ask <agent>; Remove on hover takes it away. The same list is on each agent under Abilities → Workflows, so either place changes both."
         ),
         .init(
             id: "workflows.pause",
@@ -6642,7 +6642,7 @@ public enum SettingsSearchIndex {
             section: "Workflow Details",
             title: "Who and What Can Start It",
             keywords: [
-                "when it runs", "when should this run", "want this to run on its own", "run on its own", "run automatically", "automate workflow", "schedule workflow", "every weekday",
+                "when it runs", "when should this run", "add a way to start it", "want this to run on its own", "run on its own", "run automatically", "automate workflow", "schedule workflow", "every weekday",
                 "every morning", "run at a time", "when a file shows up", "watch a folder", "when osaurus opens",
                 "when a site posts", "feed", "also run it", "more ways", "add another way", "stop an automation", "remove automation",
                 "what should it use each time", "workflow inputs for automation",

@@ -680,7 +680,7 @@ struct SettingsSearchSelfFindProbe {
             ("rename workflow", "workflows.rename"),
             ("edit workflow", "workflows.edit"),
             ("Who and What Can Start It", "workflows.automate.schedule"),
-            ("Want this to run on its own?", "workflows.automate.schedule"),
+            ("Add a way to start it", "workflows.automate.schedule"),
             ("Add Another Way", "workflows.automate.schedule"),
             ("What should it use each time?", "workflows.automate.schedule"),
             ("Recent Runs", "workflows.recentRuns"),
