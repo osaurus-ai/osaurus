@@ -50,18 +50,17 @@ struct WorkflowMenuModel: Equatable {
         if !facts.onOwnPage { top.append(.open) }
         top.append(.run)
         top.append(.pause(isPaused: facts.isPaused))
-        let isMine = facts.origin == .mine
-        if facts.latestRunFailed && isMine { top.append(.fixIt) }
+        if facts.latestRunFailed { top.append(.fixIt) }
         if facts.needsSetup { top.append(.setUp) }
         top.append(.edit)
-        if isMine { top.append(.designWidget) }
+        top.append(.designWidget)
         if let version = facts.updateVersion { top.append(.update(version: version)) }
 
         var organize: [Item] = [.pin(isPinned: facts.isPinned), .moveTo, .rename]
         if !facts.needsSetup { organize.append(.setUp) }
 
         var share: [Item] = [.saveAsFile]
-        if facts.hasPublishedRecord || isMine { share.append(.publishing) }
+        if facts.hasPublishedRecord || facts.origin == .mine { share.append(.publishing) }
 
         sections = [top, organize, share, [.uninstall]]
     }

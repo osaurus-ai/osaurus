@@ -711,15 +711,12 @@ struct WorkflowFlowStepCard: View {
 
     /// The step's share of the run's time, so the slow steps stand out.
     private func timeBar(_ share: Double) -> some View {
-        Capsule()
-            .fill(theme.border.subtle)
-            .frame(width: Self.timeBarWidth, height: theme.space.s4)
-            .overlay(alignment: .leading) {
-                Capsule()
-                    .fill(isLongest ? theme.statusInk(.warning) : theme.text.tertiary)
-                    .frame(width: max(theme.space.s4, Self.timeBarWidth * share))
-            }
-            .accessibilityHidden(true)
+        SettingsProgressBar(
+            value: max(share, 0.1), tint: isLongest ? theme.statusInk(.warning) : theme.text.tertiary,
+            height: theme.space.s4
+        )
+        .frame(width: Self.timeBarWidth)
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder

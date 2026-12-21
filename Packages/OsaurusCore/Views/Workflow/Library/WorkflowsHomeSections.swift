@@ -143,10 +143,9 @@ struct WorkflowsHomeSections: View {
         }
     }
 
-    /// Fix It hands a failed run to the Architect, for workflows you made.
+    /// Fix It hands a failed run to the Architect.
     private func canFix(_ runID: UUID?, _ row: WorkflowsHomeModel.NeedsYou) -> Bool {
-        guard runID != nil, let workflow = installed.workflow(id: row.workflowID) else { return false }
-        return installed.origin(of: workflow) == .mine
+        runID != nil && installed.workflow(id: row.workflowID) != nil
     }
 
     private func fixIt(_ runID: UUID, _ row: WorkflowsHomeModel.NeedsYou) -> WorkflowsNeedsYouAction {

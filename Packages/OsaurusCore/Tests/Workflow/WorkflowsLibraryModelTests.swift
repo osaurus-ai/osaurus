@@ -172,12 +172,16 @@ struct WorkflowMenuModelTests {
             ])
     }
 
-    @Test
-    func someoneElsesWorkflow_hasNoFixWidgetOrPublish_untilItHasARecord() {
+    @Test @MainActor
+    func someoneElsesWorkflow_canBeFixedAndGetAWidget_butNotPublishedUntilItHasARecord() {
         let store = WorkflowMenuModel(.init(origin: .store, latestRunFailed: true))
-        #expect(!store.items.contains(.fixIt))
-        #expect(!store.items.contains(.designWidget))
+        #expect(store.items.contains(.fixIt))
+        #expect(store.items.contains(.designWidget))
         #expect(!store.items.contains(.publishing))
+        let mine = ArchitectLauncher.designWidgetExplainer("Brief", madeByYou: true)
+        let theirs = ArchitectLauncher.designWidgetExplainer("Brief", madeByYou: false)
+        #expect(!mine.contains("replaces the widget"))
+        #expect(theirs.hasPrefix(mine) && theirs.contains("replaces the widget"))
         #expect(WorkflowMenuModel(.init(origin: .file, hasPublishedRecord: true)).items.contains(.publishing))
     }
 

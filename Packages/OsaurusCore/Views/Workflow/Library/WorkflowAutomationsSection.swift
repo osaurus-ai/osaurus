@@ -640,8 +640,8 @@ struct WorkflowAutomationCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if isHighlighted {
-                RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                    .fill(theme.surface.selected)
+                Color.clear
+                    .settingsChrome(.selected, radius: theme.radius.small)
                     .padding(.horizontal, -theme.space.s8)
             }
         }

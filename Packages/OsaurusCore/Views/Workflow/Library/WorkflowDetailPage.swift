@@ -388,7 +388,7 @@ struct WorkflowDetailPage<Actions: View>: View {
             }
         }
         .padding(theme.space.s16)
-        .frame(width: 300)
+        .frame(minWidth: 300)
     }
 
     private func metaText(_ text: String, icon: String? = nil) -> some View {
@@ -690,7 +690,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                         .overlay {
                             if isNew {
                                 RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
-                                    .strokeBorder(theme.statusInk(.success), lineWidth: 1)
+                                    .strokeBorder(theme.statusInk(.success), lineWidth: theme.stroke.default)
                             }
                         }
                 }

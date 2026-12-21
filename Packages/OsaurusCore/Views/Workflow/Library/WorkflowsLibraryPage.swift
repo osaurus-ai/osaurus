@@ -312,7 +312,7 @@ struct WorkflowsLibraryPage: View {
             listHeader
             VStack(spacing: theme.space.s0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { Divider().opacity(0.6) }
+                    if index > 0 { ThemeHairlineDivider(color: theme.border.subtle) }
                     WorkflowLibraryListRow(
                         item: item,
                         place: collection == nil

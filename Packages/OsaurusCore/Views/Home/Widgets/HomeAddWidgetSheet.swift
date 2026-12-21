@@ -68,7 +68,8 @@ struct HomeAddWidgetSheet: View {
         .themedAlert(
             L("Design a Widget"),
             isPresented: Binding(get: { confirmingDesign != nil }, set: { if !$0 { confirmingDesign = nil } }),
-            message: confirmingDesign.map { ArchitectLauncher.designWidgetExplainer($0.name) } ?? "",
+            message: confirmingDesign.map { ArchitectLauncher.designWidgetExplainer(
+                    $0.name, madeByYou: InstalledWorkflowStore.shared.origin(of: $0) == .mine) } ?? "",
             primaryButton: .primary(L("Start Designing"), action: {
                 if let workflow = confirmingDesign {
                     onClose()

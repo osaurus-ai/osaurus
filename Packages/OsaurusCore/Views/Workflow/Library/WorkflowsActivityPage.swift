@@ -385,7 +385,7 @@ struct WorkflowsActivityPage: View {
             if let remedy = explanation.explanation.remedy {
                 return .init(title: remedy.title) { actions.perform(remedy, for: explanation) }
             }
-            if let run = item.run, let workflow, installed.origin(of: workflow) == .mine {
+            if let run = item.run, let workflow {
                 return .init(title: L("Fix It"), icon: "wand.and.stars") {
                     ArchitectLauncher.repair(run, of: workflow, in: windowState)
                 }
@@ -522,7 +522,7 @@ private struct WorkflowActivityRow: View {
                 theme.surface.hover
             }
         }
-        .animation(.easeOut(duration: 0.6), value: isHighlighted)
+        .animation(theme.motion.slow, value: isHighlighted)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .onHover { isHovered = $0 }

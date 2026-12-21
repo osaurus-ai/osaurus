@@ -5820,7 +5820,7 @@ public enum SettingsSearchIndex {
                 "try again", "fix it", "open run", "answer", "one workflow", "show all", "issues", "find a run",
             ],
             subTab: "workflows.activity",
-            disambiguation: "Main window ▸ Workflows ▸ Activity in the sidebar (also osaurus://workflows/activity): runs going now pinned to the top under Running Now, then a filter bar that stays put while you scroll, then every run of your workflows by day, newest first. A row shows how it went, the workflow and its collection, one line (how it started and how long it took, or why it failed, in red) and the time. On hover: Try Again then the fix (Sign In Again, Set Up… and the like, else Fix It for workflows you made) for a failure, Answer… while it waits on you, otherwise Open Run, then ⋯ with the workflow's menu. Click a row to open the run. A workflow page's All in Activity shows only that workflow (Show all clears it). A problem with no row of its own (an automation whose folder or feed is gone) shows as a card on top. Settings → Automations → History still lists every automation run."
+            disambiguation: "Main window ▸ Workflows ▸ Activity in the sidebar (also osaurus://workflows/activity): runs going now pinned to the top under Running Now, then a filter bar that stays put while you scroll, then every run of your workflows by day, newest first. A row shows how it went, the workflow and its collection, one line (how it started and how long it took, or why it failed, in red) and the time. On hover: Try Again then the fix (Sign In Again, Set Up… and the like, else Fix It) for a failure, Answer… while it waits on you, otherwise Open Run, then ⋯ with the workflow's menu. Click a row to open the run. A workflow page's All in Activity shows only that workflow (Show all clears it). A problem with no row of its own (an automation whose folder or feed is gone) shows as a card on top. Settings → Automations → History still lists every automation run."
         ),
         .init(
             id: "workflows.activity.search",
@@ -5891,7 +5891,7 @@ public enum SettingsSearchIndex {
                 "clear warning", "needs attention", "waiting for your answer", "your run failed",
             ],
             subTab: "workflows",
-            disambiguation: "On Workflows Home: automations that failed or can't start their workflow, runs waiting on your answer, and runs you started that failed in the last day, one row each saying why in one sentence. A failure offers Try Again, then the fix when there is one (Sign In Again, Set Up…, Choose a Model and the like) or Fix It for a workflow you made; a waiting run offers Answer…. ⋯ has the workflow's menu, with Dismiss first for an automation's failure. The same card sits under the workflow's name on its page. An automation's failure clears once the workflow finishes a run, or on Dismiss until it fails again; your own failed run leaves after a day or once a later run works."
+            disambiguation: "On Workflows Home: automations that failed or can't start their workflow, runs waiting on your answer, and runs you started that failed in the last day, one row each saying why in one sentence. A failure offers Try Again, then the fix when there is one (Sign In Again, Set Up…, Choose a Model and the like) or Fix It; a waiting run offers Answer…. ⋯ has the workflow's menu, with Dismiss first for an automation's failure. The same card sits under the workflow's name on its page. An automation's failure clears once the workflow finishes a run, or on Dismiss until it fails again; your own failed run leaves after a day or once a later run works."
         ),
         .init(
             id: "workflows.library",
@@ -5940,7 +5940,7 @@ public enum SettingsSearchIndex {
                 "what's failing",
             ],
             subTab: "workflows.library.attention",
-            disambiguation: "Under Library in the Workflows sidebar, shown only while something needs it, its count in red (also osaurus://workflows/library/attention): automated workflows whose last automated run failed, or that can't run until something is set up. A failed card's menu leads with Fix It for your own workflows. Activity's Failed pill lists the failed runs themselves; Home's Needs You explains each one."
+            disambiguation: "Under Library in the Workflows sidebar, shown only while something needs it, its count in red (also osaurus://workflows/library/attention): automated workflows whose last automated run failed, or that can't run until something is set up. A failed card's menu leads with Fix It. Activity's Failed pill lists the failed runs themselves; Home's Needs You explains each one."
         ),
         .init(
             id: "workflows.library.shared",

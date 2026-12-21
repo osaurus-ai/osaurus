@@ -262,7 +262,7 @@ extension WorkflowsView {
                 L("Design a Widget"),
                 isPresented: Binding(
                     get: { confirmingDesignWidget != nil }, set: { if !$0 { confirmingDesignWidget = nil } }),
-                message: confirmingDesignWidget.map { ArchitectLauncher.designWidgetExplainer($0.name) } ?? "",
+                message: confirmingDesignWidget.map { ArchitectLauncher.designWidgetExplainer($0.name, madeByYou: installed.origin(of: $0) == .mine) } ?? "",
                 primaryButton: .primary(L("Start Designing"), action: {
                     if let workflow = confirmingDesignWidget { ArchitectLauncher.designWidget(workflow, in: windowState) }
                     confirmingDesignWidget = nil

@@ -102,9 +102,12 @@ enum ArchitectLauncher {
     }
 
     /// What Design a Widget says before it opens the Architect, which starts
-    /// working (and can spend credits) the moment it opens.
-    static func designWidgetExplainer(_ name: String) -> String {
-        L("The Architect opens and starts designing a Home widget that shows the latest result of \(name) at a glance. It starts working right away, using the Architect's model, so this can use credits when that model runs in the cloud.")
+    /// working (and can spend credits) the moment it opens. A new version of a
+    /// workflow someone else made replaces its widgets, so that is said too.
+    static func designWidgetExplainer(_ name: String, madeByYou: Bool) -> String {
+        let explainer = L("The Architect opens and starts designing a Home widget that shows the latest result of \(name) at a glance. It starts working right away, using the Architect's model, so this can use credits when that model runs in the cloud.")
+        guard !madeByYou else { return explainer }
+        return explainer + " " + L("Someone else made this workflow, so updating it to a new version later replaces the widget.")
     }
 
     /// What the person asks for when they press Design a widget.

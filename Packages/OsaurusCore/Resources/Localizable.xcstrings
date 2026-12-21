@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Someone else made this workflow, so updating it to a new version later replaces the widget." : {
+
+    },
     "Add a way to start it" : {
 
     },

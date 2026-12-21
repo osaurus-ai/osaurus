@@ -429,12 +429,7 @@ struct WorkflowRunView: View {
                     details(node)
                         .padding(theme.space.s12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                                .fill(theme.surface.canvas))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                                .strokeBorder(theme.border.subtle))
+                        .settingsChrome(.canvas, radius: theme.radius.small)
                         .padding(.top, theme.space.s4)
                 }
             }

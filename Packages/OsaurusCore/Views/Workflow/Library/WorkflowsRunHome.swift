@@ -146,8 +146,8 @@ struct WorkflowsHomeStat: View {
                         .foregroundStyle(theme.text.tertiary)
                 case .dot(let color, let pulses):
                     Circle()
-                        .fill(color ?? theme.text.tertiary.opacity(0.5))
-                        .frame(width: 7, height: 7)
+                        .fill(color ?? theme.text.tertiary)
+                        .frame(width: theme.space.s6, height: theme.space.s6)
                         .opacity(pulses && pulse ? 0.35 : 1)
                         .onAppear { if pulses && !reduceMotion { startPulse() } }
                         .onChange(of: pulses) { _, on in on && !reduceMotion ? startPulse() : stopPulse() }
@@ -170,11 +170,11 @@ struct WorkflowsHomeStat: View {
     }
 
     private func startPulse() {
-        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+        withAnimation(theme.motion.loop(.easeInOut, duration: 0.9, autoreverses: true)) { pulse = true }
     }
 
     private func stopPulse() {
-        withAnimation(.default) { pulse = false }
+        withAnimation(theme.motion.quick) { pulse = false }
     }
 }
 
@@ -324,7 +324,7 @@ struct WorkflowsRunningNow: View {
                             .opacity(isHighlighted ? 1 : 0)
                     }
                     .animation(theme.motion.standard, value: shown.map(\.id))
-                    .animation(.easeOut(duration: 0.6), value: isHighlighted)
+                    .animation(theme.motion.slow, value: isHighlighted)
                 }
                 .settingsLandingAnchor("workflows.runningNow")
                 .transition(.opacity)
