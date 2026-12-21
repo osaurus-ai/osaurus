@@ -928,3 +928,21 @@ private struct WorkflowRowCursorRegions: NSViewRepresentable {
         override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
     }
 }
+
+/// Pausing and resuming a workflow: nothing starts it on its own while it
+/// is paused, and Run Now still works.
+@MainActor
+enum WorkflowPause {
+    static func set(_ paused: Bool, _ workflow: InstalledWorkflow) {
+        WorkflowErrorText.saving(paused ? L("Couldn’t pause it") : L("Couldn’t turn it back on")) {
+            try InstalledWorkflowStore.shared.setPaused(paused, id: workflow.id)
+        }
+        if paused {
+            _ = ToastManager.shared.info(
+                L("Paused \(workflow.name)"),
+                message: L("Nothing starts it on its own until you turn it back on. Run Now still works."))
+        }
+    }
+
+    static func toggle(_ workflow: InstalledWorkflow) { set(!workflow.isPaused, workflow) }
+}

@@ -510,6 +510,13 @@ enum WorkflowToolCall {
                     kind: .unavailable, message: "This workflow is no longer installed.", tool: tool,
                     retryable: false)))
             }
+            if workflow.isPaused {
+                recordRefusalNow(caller: caller, target: "installed", reason: "paused")
+                return .failure(.init(ToolEnvelope.failure(
+                    kind: .unavailable,
+                    message: "This workflow is paused. Its owner turned it off for now, so it can't run until they turn it back on.",
+                    tool: tool, retryable: false)))
+            }
             if caller.onBehalfOf != nil, !workflow.teammatesCanRun {
                 auditTeammateRun(
                     .workflowRunRefused, caller: caller, workflow: workflow.name, runID: nil,
