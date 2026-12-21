@@ -629,7 +629,8 @@ Each iPhone answers in its own namespace, `ai.osaurus.attention-answer/1/<its de
 - The Mac applies each answer once, if the item is still pending and offers that action:
   - it records the answer on the `phone` surface, from that iPhone's name;
   - it ignores answers older than 24 hours, and answers from devices that aren't in the
-    account.
+    account when it reads them;
+  - it reads only a set signed by the device its namespace names.
 - The first answer anywhere wins. If the item was answered on the Mac, or by another iPhone,
   first, a later answer is ignored, and the iPhone sees the item move to `recent`.
 - A `secret_request` item is answered through §3.8, not here, because its value has to be
@@ -638,9 +639,8 @@ Each iPhone answers in its own namespace, `ai.osaurus.attention-answer/1/<its de
   answers to ids no longer listed.
 - **Older Macs.** A Mac without `per_device_answers` reads only the shared namespace,
   `ai.osaurus.attention-answer/1`. There the iPhone MUST read the current answers, add its own
-  and write the merge. New Macs still read the shared namespace for one release and label its
-  answers with the iPhone's name when the account has one iPhone, or **Your iPhone** when it
-  has several.
+  and write the merge. A Mac on osaurus-sync 0.2.0-beta.7 or later no longer reads the shared
+  namespace for answers.
 
 ## 5. Managing agents
 
@@ -773,8 +773,11 @@ The Mac applies each request once, through the same calls its own editor makes, 
 - Each request runs at most once. The Mac records a request id in a local file before applying
   it, so a request never runs twice: not after the results are lost or trimmed, not after a
   relaunch, and not if the Mac quits mid-request.
+- The Mac takes a list only signed by the device its namespace names, a current device the Mac
+  allows to use it. An unsigned list is ignored.
 - **Older Macs.** A Mac without `per_device_answers` reads only `ai.osaurus.manage-request/1`
-  and answers in `ai.osaurus.manage-result/1`. New Macs still read those for one release.
+  and answers in `ai.osaurus.manage-result/1`. A Mac on osaurus-sync 0.2.0-beta.7 or later no
+  longer reads those.
 
 ### 5.2 The models message (`manage_models`)
 
@@ -1351,8 +1354,9 @@ no `path` those starting places:
 
 ## 6. HTTP routes and their Sync replacements
 
-Every route the iPhone 1.0(11) calls (`SYNC_MOBILE_IOS_HANDOFF.md` has the full inventory),
-and what replaces it:
+Every route the iPhone 1.0(11) called, and what replaces it. The Mac no longer serves the
+pairing routes or the ones only that phone used (§8; `SYNC_MOBILE_IOS_HANDOFF.md` §5 lists
+them):
 
 | HTTP (MOBILE_PROTOCOL.md) | Sync |
 | --- | --- |
@@ -1402,24 +1406,26 @@ and what replaces it:
 
 ## 8. The 6-digit pairing, retired
 
-The App Store iPhone 1.0(11) pairs over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). The Mac
-no longer starts that pairing: Sync (§1) is the only way it adds a device. A phone already
-paired that way keeps working, at parity with upstream `main` `eb0e968c3`
-(`PhoneLegacyRouteParityTests`, fixtures in `Tests/Networking/PhoneLegacyFixtures/`), until it
-joins Sync:
+The App Store iPhone 1.0(11) paired over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). The Mac
+no longer serves that pairing: Sync (§1) is the only way it adds a device. iOSaurus 1.1(4) and
+later use only Sync.
 
-- There is no way to make a 6-digit code on the Mac. The Devices page lists a phone still paired
-  that way as **Old Pairing**, with **Move to Sync** (the QR code) and **Unpair…**. Its stored
-  **Remote Access** and keep-awake choices keep applying to it.
-- While no phone is paired that way, `/pair/hello`, `/pair/code`, `/pair/confirm` and
-  `/pair/unpair` answer `410 {"error":"update_required","message":"…"}` without a key, so an old
-  build can tell the user to update, and the Mac doesn't advertise `_osaurus-mobile._tcp`.
-- The phone's routes read the same queues as the Mac and the Sync feed. An item answered on
-  one surface settles on the others, and the first answer wins.
+- `/pair/hello`, `/pair/code`, `/pair/confirm` and `/pair/unpair` always answer
+  `410 {"error":"update_required","message":"…"}`, without a key, so an old build can tell the
+  user to update. The Mac doesn't advertise `_osaurus-mobile._tcp`.
+- The routes only that phone called answer `404`: chat history, the model picker, agent create,
+  edit, delete and settings, workspace agents, and the phone's approval, review and prompt
+  queues (`SYNC_MOBILE_IOS_HANDOFF.md` §5). A phone already paired that way loses those until
+  it moves to Sync. The run event stream it shares with other clients still matches upstream
+  `main` `eb0e968c3` (`PhoneLegacySSEParityTests`).
+- The Devices page lists a phone still paired that way as **Old Pairing**, with **Move to Sync**
+  (the QR code) and **Unpair…**. Its stored **Remote Access** and keep-awake choices keep
+  applying to it.
 - **Retirement.** When an `ios` device joins over Sync while a phone is paired the old way, the
   Mac runs `MobileConnectMigration`: it turns off the relay tunnels that pairing opened, revokes
   the "Mobile" access keys and clears the old settings. On a Mac that never pairs an iPhone
   over Sync, nothing is retired.
-- The owner HTTP API that other clients use (`/agents` list and runs, `/sessions`, `/models`,
-  `/config/approvals`, resumable runs with `osaurus_run_id`) is unchanged and still requires the
-  Secure Channel from relay origins.
+- The owner HTTP API that other clients use (`/agents` list and runs, `/runs/*`, `/tasks/*`,
+  `/models`, resumable runs with `osaurus_run_id`) still requires the Secure Channel from relay
+  origins, and from this Mac an access key, the `osaurus` command's approval or the app's own
+  token.

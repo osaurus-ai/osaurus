@@ -3538,18 +3538,6 @@ final class ChatSession: ObservableObject {
         rebuildVisibleBlocks()
     }
 
-    /// Drop `turnId` and every turn after it, for a paired phone retrying a
-    /// reply (`POST /sessions/{id}/truncate`). Returns how many turns went,
-    /// or nil when the turn is not in this transcript. The caller saves.
-    func truncateHostedTurns(fromTurnId turnId: UUID) -> Int? {
-        guard let index = turns.firstIndex(where: { $0.id == turnId }) else { return nil }
-        let removed = turns.count - index
-        turns = Array(turns.prefix(index))
-        isDirty = true
-        rebuildVisibleBlocks()
-        return removed
-    }
-
     /// Append the clarify question as a visible assistant turn when the
     /// user dismisses the prompt card without answering. The card was
     /// the only readable surface for the question (the recorded tool
@@ -10753,6 +10741,8 @@ struct ChatView: View {
     /// Seasonal snow was shaken off (window shake). Stays off until the chat
     /// leaves the empty greeting, so the next empty chat snows again.
     @State private var snowShakenOff = false
+    /// Review year the user closed the Wrapped chip for; no snow that year.
+    @AppStorage(WrappedWindow.dismissedYearKey) private var wrappedDismissedYear = 0
     @State private var isPinnedToBottom: Bool = true
     /// User-adjustable width of the History sidebar, persisted across launches
     /// so a chosen width sticks. Clamped to `sidebarWidthRange` on read so a
@@ -13156,15 +13146,17 @@ struct ChatView: View {
     }
 
     private var isSnowyGreeting: Bool {
-        isChatSurfaceShown && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
+        !WrappedWindow.isDismissed(year: wrappedDismissedYear) && isChatSurfaceShown
+            && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
             && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
             && !isWorkflowCreation && !isAgentCreation
     }
 
-    /// Spaces, Settings, Insights, Help and the workflow library cover the
-    /// chat but keep it alive underneath; snow must not run (or draw) there.
+    /// Spaces, Settings, Insights, Help, the workflow library and the All
+    /// chats page cover the chat but keep it alive underneath; snow must not
+    /// run (or draw) there.
     private var isChatSurfaceShown: Bool {
-        windowState.mainSurface == .chat
+        windowState.mainSurface == .chat && !windowState.chatPage.isAllChats
     }
 
     private var isWorkflowCreation: Bool {

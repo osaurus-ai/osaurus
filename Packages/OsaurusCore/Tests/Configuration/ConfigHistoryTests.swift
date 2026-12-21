@@ -310,7 +310,11 @@ struct ConfigHistoryRecorderTests {
                 try await Task.sleep(nanoseconds: 20_000_000)
             }
             let id = try #require(cardId)
-            let answered = await MainActor.run { ConfigApprovalQueue.shared.resolveFromPairedPhone(id: id, apply: true) }
+            let answered = await MainActor.run {
+                AttentionCenter.shared.resolve(
+                    id: id,
+                    with: AttentionResolution(outcome: .approved, surface: .phone, decidedBy: .ownerDevice("iPhone")))
+            }
             #expect(answered)
             _ = try await apply.value
 

@@ -976,8 +976,9 @@ struct AgentWrapperVisibilityTests {
         let server = try await startWrapperVisibilityServer()
         defer { Task { await server.shutdown() } }
         for path in ["/agents", "/mcp/tools"] {
-            let (data, response) = try await URLSession.shared.data(
-                from: URL(string: "http://\(server.host):\(server.port)\(path)")!)
+            var request = URLRequest(url: URL(string: "http://\(server.host):\(server.port)\(path)")!)
+            request.presentOsaurusAppToken()
+            let (data, response) = try await URLSession.shared.data(for: request)
             let body = String(decoding: data, as: UTF8.self)
             #expect((response as? HTTPURLResponse)?.statusCode == 200, "\(path): \(body)")
             #expect(leaks(body) == nil, "\(path) listed a wrapper")

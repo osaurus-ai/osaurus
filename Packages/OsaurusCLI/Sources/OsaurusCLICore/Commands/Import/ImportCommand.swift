@@ -444,7 +444,7 @@ public struct ImportCommand: Command {
             if let response, let refusal = keyRefusal(response) {
                 report.warnings.append(
                     "\(refusal) Agent and server entries were only checked for shape. For the full check, "
-                        + "run `osaurus list` in Terminal once and click Allow in Osaurus, or pass "
+                        + "run `osaurus agent list` in Terminal once and click Allow in Osaurus, or pass "
                         + "--access-key KEY (or set OSAURUS_API_KEY).")
             } else if let response,
                 let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
@@ -664,7 +664,7 @@ public struct ImportCommand: Command {
             report.exitCode = 0
             report.warnings.append(
                 "\(refusal) The import applies the next time Osaurus opens. To apply it now, run "
-                    + "`osaurus list` in Terminal once and click Allow in Osaurus, or pass --access-key KEY "
+                    + "`osaurus agent list` in Terminal once and click Allow in Osaurus, or pass --access-key KEY "
                     + "(or set OSAURUS_API_KEY).")
             return report
         }

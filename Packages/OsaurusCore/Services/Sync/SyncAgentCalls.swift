@@ -460,7 +460,9 @@ final class SyncAgentCalls {
     private func apply(_ answers: [String: String], call id: String) {
         guard current?.id == id else { return }
         let rang = Set(current?.rang.map(\.device) ?? [])
-        for (device, outcome) in answers where rang.contains(device) {
+        let counted = Self.counted(
+            answers, rang: rang, me: SyncService.shared.core?.deviceKey() ?? "", devices: SyncService.shared.devices)
+        for (device, outcome) in counted {
             current?.answers[device] = outcome
         }
         guard let active = current else { return }
@@ -470,6 +472,17 @@ final class SyncAgentCalls {
         }
         guard let outcome = Self.outcome(answers: active.answers, rang: rang) else { return }
         finish(id, outcome: outcome)
+    }
+
+    /// The answers that count: from devices that rang, while each is still one of the user's
+    /// devices. One removed while it rang no longer answers for the user.
+    nonisolated static func counted(
+        _ answers: [String: String],
+        rang: Set<String>,
+        me: String,
+        devices: [Device]
+    ) -> [String: String] {
+        answers.filter { rang.contains($0.key) && SyncHostRunner.isOwnDevice($0.key, me: me, devices: devices) }
     }
 
     /// The outcome once every device that rang has answered without taking the call; nil while

@@ -736,7 +736,7 @@ public final class ToolRegistry: ObservableObject {
         "update_skill",
         SkillAddTool.toolName,
         // Writes long-term memory that every later chat is primed with; an
-        // unauthenticated loopback caller must not be able to plant facts.
+        // external caller must not be able to plant facts.
         "remember",
     ]
 
@@ -744,16 +744,16 @@ public final class ToolRegistry: ObservableObject {
     /// (the HTTP `/agents/{id}/run` loop, the `/mcp/call` bridge, and
     /// inbound Agent Channel runs, including the subagents they spawn).
     /// With a working folder open, folder tools register process-wide
-    /// with policy `.auto`; an external caller — loopback skips Bearer
-    /// auth entirely — could otherwise rewrite the user's files or run
-    /// arbitrary shell commands. Agent-channel tools are denied as a family:
+    /// with policy `.auto`; an external caller (a key holder, or a Terminal
+    /// command the user allowed) could otherwise rewrite the user's files or
+    /// run arbitrary shell commands. Agent-channel tools are denied as a family:
     /// the deny list is derived from `agentChannelToolNames`, so adding a new
     /// `agent_channel_*` tool automatically keeps it off external surfaces.
     /// These names refuse with a structured envelope regardless of
     /// registration state and are hidden from `/mcp/tools` listings.
     /// Built-in Apple app tools are denied as a family too: they read and
     /// write the user's personal data and are gated per agent, so the
-    /// unauthenticated loopback bridge must never reach them. The one
+    /// `/mcp/call` bridge must never reach them. The one
     /// carve-out is a channel run from a trusted allowlisted sender
     /// (`ChatExecutionContext.isTrustedChannelSender`).
     nonisolated public static let externallyDeniedToolNames: Set<String> =

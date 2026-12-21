@@ -118,59 +118,6 @@ enum PhoneAgentEditing {
 
     // MARK: Editing
 
-    /// Parses a `PATCH /agents/{id}` body. Fields left out are untouched;
-    /// `temperature` / `max_tokens` set to `null` go back to the default.
-    static func patch(from data: Data) throws -> Patch {
-        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw EditError.badRequest("Expected a JSON object")
-        }
-        var patch = Patch()
-        func string(_ key: String) throws -> String? {
-            guard let value = object[key] else { return nil }
-            guard let text = value as? String else { throw EditError.badRequest("\(key) must be a string") }
-            return text
-        }
-        func bool(_ key: String) throws -> Bool? {
-            guard let value = object[key] else { return nil }
-            // NSNumber bridges both numbers and booleans: only a real boolean.
-            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
-                throw EditError.badRequest("\(key) must be true or false")
-            }
-            return number.boolValue
-        }
-        patch.name = try string("name")
-        patch.description = try string("description")
-        patch.systemPrompt = try string("system_prompt")
-        patch.toolsEnabled = try bool("tools_enabled")
-        patch.memoryEnabled = try bool("memory_enabled")
-        patch.webSearchEnabled = try bool("web_search_enabled")
-        patch.autonomousExecEnabled = try bool("autonomous_exec_enabled")
-        if let value = object["temperature"] {
-            if value is NSNull {
-                patch.temperature = .clear
-            } else if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                temperatureRange.contains(number.floatValue)
-            {
-                patch.temperature = .set(number.floatValue)
-            } else {
-                throw EditError.badRequest("temperature must be null or between 0 and 2")
-            }
-        }
-        if let value = object["max_tokens"] {
-            if value is NSNull {
-                patch.maxTokens = .clear
-            } else if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                maxTokensRange.contains(number.intValue), Double(number.intValue) == number.doubleValue
-            {
-                patch.maxTokens = .set(number.intValue)
-            } else {
-                throw EditError.badRequest("max_tokens must be null or a whole number from 1 to 1,000,000")
-            }
-        }
-        guard !patch.isEmpty else { throw EditError.badRequest("Nothing to change") }
-        return patch
-    }
-
     /// Applies `patch` to a custom agent as the Mac's editor would.
     @MainActor
     static func apply(_ patch: Patch, to agentId: UUID) async throws {

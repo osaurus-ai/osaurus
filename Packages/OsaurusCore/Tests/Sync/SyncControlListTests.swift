@@ -62,7 +62,7 @@ struct SyncControlListTests {
         }
         #expect(!trusted(.invalid), "not taken for an unsigned value")
         #expect(trusted(.signed(by: "P1")))
-        #expect(trusted(.unsigned), "values from builds before beta.6 still count")
+        #expect(!trusted(.unsigned), "an unsigned value names no device to check")
 
         // An entry the app builds has no signature state and reads by its author.
         let stop = SyncHostedRunContract.RunControl(stop: "turn-1", stopMs: 1)
@@ -139,7 +139,7 @@ struct SyncControlListTests {
         let allowed = SyncControlList(allowed: ["p1"])
         let names = SyncDeviceFeedContract.deviceNames([device("p1"), device("p2")]).filter { allowed.contains($0.key) }
         let entries = SyncAttentionFeed.answers(
-            in: conversation([allowedEntry, otherEntry]), deviceNames: names, legacyLabel: "Your iPhone")
+            in: conversation([allowedEntry, otherEntry]), deviceNames: names)
         #expect(entries.map(\.device) == ["p1"])
     }
 
