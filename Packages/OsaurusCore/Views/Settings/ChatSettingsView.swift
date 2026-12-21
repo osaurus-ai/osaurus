@@ -64,6 +64,8 @@ struct ChatSettingsView: View {
     /// Turn large pastes into an attachment chip instead of composer text.
     @AppStorage(ComposerPasteCollapseSetting.defaultsKey)
     private var collapseLongPastes: Bool = ComposerPasteCollapseSetting.defaultValue
+    /// The inverse of the delete dialog's "Don't ask me again" checkbox.
+    @ObservedObject private var deleteConfirmation = DeleteConfirmationPreference.shared
 
     /// Baseline of the save-relevant fields as last loaded or saved. The
     /// debounced auto-save is gated on the live form differing from this so a
@@ -209,6 +211,17 @@ struct ChatSettingsView: View {
                     "Offer text you've just copied in any app as context, and grab the current selection when you summon Osaurus.",
                 anchorId: "settings.chat.clipboard",
                 isOn: $tempEnableClipboardMonitoring
+            )
+
+            SettingsToggle(
+                title: "Confirm Before Deleting Chats",
+                description:
+                    "Ask before deleting a chat, with the option to archive it instead. Turns off when you choose Don't ask me again.",
+                anchorId: "settings.chat.confirmDelete",
+                isOn: Binding(
+                    get: { !deleteConfirmation.skip },
+                    set: { deleteConfirmation.skip = !$0 }
+                )
             )
         }
     }
