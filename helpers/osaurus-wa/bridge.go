@@ -48,9 +48,19 @@ type bridge struct {
 	loginActive  bool
 	loginHandler uint32
 	loginQRStop  chan struct{}
+	loginQRCodes []string // the code on screen followed by the ones not yet shown
 	loginTimer   *time.Timer
 	passkeyDance bool
+
+	// WhatsApp Web version recovery (guarded by mu). whatsmeow compiles in
+	// the web client version it announces; once WhatsApp retires it, every
+	// connect fails with 405 (events.ClientOutdated).
+	fetchLatestVersion func(context.Context) (*store.WAVersionContainer, error)
+	versionRefreshed   bool
+	outdated           bool
 }
+
+const clientOutdatedDetail = "err-client-outdated: WhatsApp rejected this helper version; update the osaurus-wa helper"
 
 // stderrLogger routes whatsmeow logs to stderr (stdout carries the JSON-RPC
 // stream and must stay clean). Enabled via OSAURUS_WA_DEBUG for diagnosing
@@ -196,6 +206,9 @@ func (b *bridge) ensureConnected() *rpcError {
 	if b.client.Store.ID == nil {
 		return &rpcError{Code: -32001, Message: "not linked: scan the QR code in WhatsApp settings first"}
 	}
+	if b.isOutdated() {
+		return &rpcError{Code: -32002, Message: clientOutdatedDetail}
+	}
 	if b.client.IsConnected() {
 		return nil
 	}
@@ -206,12 +219,82 @@ func (b *bridge) ensureConnected() *rpcError {
 	// connect does not race the login handshake.
 	deadline := time.Now().Add(15 * time.Second)
 	for !b.client.IsLoggedIn() && time.Now().Before(deadline) {
+		if b.isOutdated() {
+			return &rpcError{Code: -32002, Message: clientOutdatedDetail}
+		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !b.client.IsLoggedIn() {
 		return &rpcError{Code: -32002, Message: "connected but not authenticated within 15s"}
 	}
 	return nil
+}
+
+func (b *bridge) isOutdated() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.outdated
+}
+
+// refreshWAVersion fetches the current WhatsApp Web version and applies it
+// when it is newer than the one whatsmeow announces. It runs at most once per
+// bridge: if WhatsApp still rejects the refreshed version, only a new helper
+// release can fix it. Returns true when a newer version was applied.
+func (b *bridge) refreshWAVersion() bool {
+	b.mu.Lock()
+	if b.versionRefreshed {
+		b.mu.Unlock()
+		return false
+	}
+	b.versionRefreshed = true
+	fetch := b.fetchLatestVersion
+	b.mu.Unlock()
+	if fetch == nil {
+		fetch = func(ctx context.Context) (*store.WAVersionContainer, error) {
+			return whatsmeow.GetLatestVersion(ctx, nil)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	current := store.GetWAVersion()
+	latest, err := fetch(ctx)
+	if err != nil {
+		b.debugf("WhatsApp Web version refresh failed: %v", err)
+		return false
+	}
+	if latest == nil || !current.LessThan(*latest) {
+		b.debugf("WhatsApp Web version refresh found nothing newer than %s", current)
+		return false
+	}
+	store.SetWAVersion(*latest)
+	b.debugf("WhatsApp Web version refreshed %s -> %s", current, latest)
+	return true
+}
+
+// recoverClientOutdated handles WhatsApp's 405 rejection of the announced
+// web client version, for pairing and linked sessions alike. whatsmeow
+// treats the 405 as an expected disconnect and never reconnects on its own,
+// so after a successful version refresh the bridge reconnects itself;
+// otherwise it reports the rejection to whoever is waiting on the socket.
+func (b *bridge) recoverClientOutdated() {
+	reason, detail := "client_outdated", clientOutdatedDetail
+	if b.refreshWAVersion() {
+		b.client.Disconnect()
+		err := b.client.Connect()
+		if err == nil {
+			return
+		}
+		reason, detail = "connect_failed", "connect failed after WhatsApp Web version refresh: "+err.Error()
+	} else {
+		b.mu.Lock()
+		b.outdated = true
+		b.mu.Unlock()
+	}
+	b.finishLogin(map[string]any{"status": "error", "detail": detail})
+	if b.isWatching() {
+		b.writer.notify("error", map[string]any{"reason": reason, "detail": detail})
+	}
 }
 
 // MARK: - Dispatch
@@ -316,6 +399,7 @@ func (b *bridge) finishLogin(payload map[string]any) {
 	b.loginActive = false
 	stop := b.loginQRStop
 	b.loginQRStop = nil
+	b.loginQRCodes = nil
 	timer := b.loginTimer
 	b.loginTimer = nil
 	handler := b.loginHandler
@@ -368,23 +452,28 @@ func (b *bridge) handleLoginEvent(rawEvt any) {
 	b.debugf("login event %T", rawEvt)
 	switch evt := rawEvt.(type) {
 	case *events.QR:
-		// A second QR event mid-session means the server retired the previous
-		// registration material (companion_reg_refresh) and whatsmeow rotated
-		// the ADV secret: the old codes are dead, so replace the running
-		// emitter with one for the re-rendered batch.
+		// A second QR event mid-session is a fresh batch from a reconnect
+		// (e.g. after a WhatsApp Web version refresh): the old codes are
+		// dead, so it replaces the running emitter.
 		b.mu.Lock()
-		if b.passkeyDance {
-			// The phone already scanned; a QR re-render is meaningless now.
-			b.mu.Unlock()
-			return
+		if !b.passkeyDance {
+			// After a passkey challenge the phone has already scanned, so
+			// a new batch is meaningless.
+			b.startLoginQRsLocked(slices.Clone(evt.Codes), 60*time.Second)
 		}
-		if b.loginQRStop != nil {
-			close(b.loginQRStop)
-		}
-		stop := make(chan struct{})
-		b.loginQRStop = stop
 		b.mu.Unlock()
-		go b.emitLoginQRs(slices.Clone(evt.Codes), stop)
+	case *events.RotateADVSecret:
+		// The server retired this companion's registration material
+		// (companion_reg_refresh, routinely triggered by scanning the QR with
+		// the phone's camera app via the wa.me deep link). Every code still
+		// to be shown embeds the retired secret and would fail the scan, so
+		// re-emit them with the new one, starting with the code on screen.
+		b.mu.Lock()
+		if !b.passkeyDance && len(b.loginQRCodes) > 0 {
+			rotated := rotateQRCodes(b.loginQRCodes, evt.OldSecret, evt.NewSecret)
+			b.startLoginQRsLocked(rotated, 20*time.Second)
+		}
+		b.mu.Unlock()
 	case *events.PairSuccess:
 		b.finishLogin(map[string]any{
 			"status":      "success",
@@ -404,6 +493,7 @@ func (b *bridge) handleLoginEvent(rawEvt any) {
 		b.passkeyDance = true
 		stop := b.loginQRStop
 		b.loginQRStop = nil
+		b.loginQRCodes = nil
 		b.mu.Unlock()
 		if stop != nil {
 			close(stop)
@@ -450,11 +540,6 @@ func (b *bridge) handleLoginEvent(rawEvt any) {
 			"status": "error",
 			"detail": "the QR code was scanned by a phone without multidevice enabled",
 		})
-	case *events.ClientOutdated:
-		b.finishLogin(map[string]any{
-			"status": "error",
-			"detail": "err-client-outdated: WhatsApp rejected this helper version; update the osaurus-wa helper",
-		})
 	case *events.Disconnected:
 		b.finishLogin(map[string]any{"status": "timeout"})
 	case *events.ConnectFailure:
@@ -480,21 +565,61 @@ func (b *bridge) handleLoginEvent(rawEvt any) {
 	}
 }
 
-// emitLoginQRs streams one code batch as `qr` notifications, first code 60s
-// then 20s each, mirroring whatsmeow's own rotation. `stop` belongs to this
-// emitter: it closes when a passkey dance takes over, the session finishes,
-// or a refreshed batch replaces this one. Draining the pool without a scan
-// times the login out — but only if this emitter is still the active one.
-func (b *bridge) emitLoginQRs(codes []string, stop chan struct{}) {
+// startLoginQRsLocked replaces the running QR emitter (if any) with one for
+// `codes`. Callers hold b.mu.
+func (b *bridge) startLoginQRsLocked(codes []string, firstTimeout time.Duration) {
+	if b.loginQRStop != nil {
+		close(b.loginQRStop)
+	}
+	stop := make(chan struct{})
+	b.loginQRStop = stop
+	b.loginQRCodes = codes
+	go b.emitLoginQRs(codes, firstTimeout, stop)
+}
+
+// rotateQRCodes returns copies of `codes` with the ADV secret field swapped
+// from `oldSecret` to `newSecret`. Codes are comma-separated
+// (ref,noise,identity,adv,client-type), so only a whole field equal to the
+// old secret is replaced.
+func rotateQRCodes(codes []string, oldSecret, newSecret string) []string {
+	rotated := make([]string, len(codes))
+	for i, code := range codes {
+		fields := strings.Split(code, ",")
+		for j, field := range fields {
+			if oldSecret != "" && field == oldSecret {
+				fields[j] = newSecret
+			}
+		}
+		rotated[i] = strings.Join(fields, ",")
+	}
+	return rotated
+}
+
+// emitLoginQRs streams one code batch as `qr` notifications, the first code
+// for `firstTimeout` then 20s each, mirroring whatsmeow's own rotation.
+// `stop` belongs to this emitter: it closes when a passkey dance takes over,
+// the session finishes, or a new or rotated batch replaces this one. Draining
+// the pool without a scan times the login out — but only if this emitter is
+// still the active one.
+func (b *bridge) emitLoginQRs(codes []string, firstTimeout time.Duration, stop chan struct{}) {
 	for i, code := range codes {
 		timeout := 20 * time.Second
 		if i == 0 {
-			timeout = 60 * time.Second
+			timeout = firstTimeout
 		}
+		// Publish under mu so a replaced emitter can never show a code after
+		// its replacement has started.
+		b.mu.Lock()
+		if b.loginQRStop != stop {
+			b.mu.Unlock()
+			return
+		}
+		b.loginQRCodes = codes[i:]
 		b.writer.notify("qr", map[string]any{
 			"code":       code,
 			"timeout_ms": timeout.Milliseconds(),
 		})
+		b.mu.Unlock()
 		select {
 		case <-time.After(timeout):
 		case <-stop:
@@ -1030,6 +1155,9 @@ func (b *bridge) handleEvent(evt any) {
 			return
 		}
 		b.emitMessage(v)
+	case *events.ClientOutdated:
+		// Off the dispatcher: recovery does an HTTP fetch and reconnects.
+		go b.recoverClientOutdated()
 	case *events.Connected:
 		if b.isWatching() {
 			b.writer.notify("status", map[string]any{"state": "connected"})

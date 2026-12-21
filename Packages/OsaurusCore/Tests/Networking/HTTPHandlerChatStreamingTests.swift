@@ -1211,6 +1211,7 @@ struct HTTPHandlerChatStreamingTests {
                 url: URL(string: "http://\(server.host):\(server.port)/agents/default/run")!
             )
             request.httpMethod = "POST"
+            request.presentOsaurusAppToken()
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             request.disablePersistenceForTests()
@@ -1313,6 +1314,7 @@ struct HTTPHandlerChatStreamingTests {
                 url: URL(string: "http://\(server.host):\(server.port)/agents/default/run")!
             )
             request.httpMethod = "POST"
+            request.presentOsaurusAppToken()
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             request.disablePersistenceForTests()
@@ -1394,7 +1396,7 @@ struct HTTPHandlerChatStreamingTests {
                 request.httpMethod = "POST"
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                if authenticate { request.authenticate() }
+                if authenticate { request.authenticate() } else { request.presentOsaurusAppToken() }
                 request.disablePersistenceForTests()
                 request.httpBody = #"""
                     {"model":"fake","stream":true,"messages":[{"role":"user","content":"hi"}]}
@@ -1410,7 +1412,7 @@ struct HTTPHandlerChatStreamingTests {
             #expect(!customBody.contains("\"osaurus_agent_tool\""))
 
             let requests = await engine.requests
-            #expect(requests.count == 2)
+            try #require(requests.count == 2)
             let defaultNames = Set(requests[0].tools?.map(\.function.name) ?? [])
             // The built-in worker wrappers keep `run_workflow` with nothing installed.
             #expect(defaultNames == ToolRegistry.orchestratorAllowedToolNames)
@@ -1429,9 +1431,9 @@ struct HTTPHandlerChatStreamingTests {
         }
     }
 
-    /// Loopback callers (no auth, same machine) may reach the built-in Default
-    /// agent via `/agents/{id}/run` so the App Intents "Ask Osaurus" surface
-    /// can drive it. The request must pass the built-in guard rather than
+    /// Osaurus's own App Intents (the app token, same machine) may reach the
+    /// built-in Default agent via `/agents/{id}/run` so the "Ask Osaurus"
+    /// surface can drive it. The request must pass the built-in guard rather than
     /// returning a `built_in_agent_not_exposable` envelope.
     @Test func builtInAgentRun_overLoopback_bypassesGuard() async throws {
         struct EchoEngine: ChatEngineProtocol {
@@ -1458,6 +1460,7 @@ struct HTTPHandlerChatStreamingTests {
             )!
         )
         request.httpMethod = "POST"
+        request.presentOsaurusAppToken()
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.disablePersistenceForTests()
@@ -1496,6 +1499,7 @@ struct HTTPHandlerChatStreamingTests {
             url: URL(string: "http://\(server.host):\(server.port)/agents/default/run")!
         )
         request.httpMethod = "POST"
+        request.presentOsaurusAppToken()
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.disablePersistenceForTests()

@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Hide Wrapped" : {
+      "comment" : "Tooltip and accessibility label for the X beside the Your Wrapped chip on the new-chat greeting; hides the chip and the seasonal snow for this year."
+    },
     "The agent made no progress for %lld minutes, so the run was stopped." : {
       "localizations" : {
         "de" : {
@@ -20817,45 +20820,14 @@
         }
       }
     },
-    "A Terminal command on this Mac (%@) is asking to use Osaurus. If you allow it, osaurus commands can reach this server while Expose to Network or Require Access Key for Local Admin Routes is on, start your workflows, and answer tool approvals for agent runs they start. You can revoke this in Settings → Server → Overview → Command-Line Tool Access." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Terminal-Befehl auf diesem Mac (%@) möchte Osaurus verwenden. Wenn du es erlaubst, können osaurus-Befehle diesen Server erreichen, während „Expose to Network“ oder „Require Access Key for Local Admin Routes“ aktiviert ist, deine Workflows starten und Werkzeugfreigaben für von ihnen gestartete Agent-Läufe beantworten. Du kannst das unter Einstellungen → Server → Übersicht → Command-Line Tool Access widerrufen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "A Terminal command on this Mac (%@) is asking to use Osaurus. If you allow it, osaurus commands can reach this server while Expose to Network or Require Access Key for Local Admin Routes is on, start your workflows, and answer tool approvals for agent runs they start. You can revoke this in Settings → Server → Overview → Command-Line Tool Access."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac의 터미널 명령(%@)이 Osaurus 사용을 요청하고 있습니다. 허용하면 Expose to Network 또는 Require Access Key for Local Admin Routes가 켜져 있어도 osaurus 명령이 이 서버에 접근하고, 워크플로를 시작하고, 직접 시작한 에이전트 실행의 도구 승인에 응답할 수 있습니다. 설정 → Server → 개요 → Command-Line Tool Access에서 취소할 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Команда в Терминале на этом Mac (%@) запрашивает доступ к Osaurus. Если разрешить, команды osaurus смогут обращаться к этому серверу, пока включены Expose to Network или Require Access Key for Local Admin Routes, запускать ваши рабочие процессы и отвечать на запросы разрешений инструментов в запущенных ими агентах. Отозвать разрешение можно в Настройки → Server → Обзор → Command-Line Tool Access."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这台 Mac 上的终端命令（%@）正在请求使用 Osaurus。允许后，即使开启了“暴露到网络”或“本地管理路由需要访问密钥”，osaurus 命令仍可访问此服务端、启动你的工作流，并响应其发起的智能体运行中的工具审批。你可以随时在“设置 → 服务端 → 概览 → 命令行工具访问”中撤销。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 上的一個終端命令（%@）請求使用 Osaurus。如果允許，在開啓 Expose to Network 或 Require Access Key for Local Admin Routes 時，osaurus 命令也能訪問此伺服器、啓動你的工作流，並回應它們啓動的代理運行中的工具審批。你可以在設定 → Server → 概覽 → Command-Line Tool Access 中撤銷。"
-          }
-        }
-      }
+    "A Terminal command on this Mac (%@) is asking to use Osaurus. If you allow it, osaurus commands can manage your agents, settings and workflows, and answer tool approvals for agent runs they start. You can revoke this in Settings → Server → Overview → Command-Line Tool Access." : {
+
+    },
+    "Apps and web pages on this Mac can use the models without a key, but everything else needs one. The osaurus command does not: the first time it needs more, Osaurus asks you to allow it. Revoke that in Server → Overview → Command-Line Tool Access." : {
+
+    },
+    "Apps on this Mac can use the models without a key. Create access keys for LAN, relay, or clients that need more." : {
+
     },
     "Any installed chat model can run Computer Use. Choose one in Models → Model Defaults → Computer Use Model." : {
       "localizations" : {
@@ -21239,98 +21211,6 @@
     },
     "For text, Browser Use, Computer Use, local image jobs and context compaction using a different local model: On unloads the invoking model, runs the job, then reloads it. Off keeps the invoking model loaded during the job, including under Server Strict. Memory checks still apply. Same-model and cloud jobs never swap." : {
 
-    },
-    "List tool approvals waiting for an answer" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf Antwort wartende Tool-Freigaben auflisten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "List tool approvals waiting for an answer"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "回答待ちのツール承認を一覧表示"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "응답을 기다리는 도구 승인 목록 보기"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Список запросов на разрешение инструментов, ожидающих ответа"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列出等待回复的工具审批"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列出等待回覆的工具審核"
-          }
-        }
-      }
-    },
-    "Answer a waiting tool approval" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine wartende Tool-Freigabe beantworten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Answer a waiting tool approval"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "回答待ちのツール承認に応答"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "대기 중인 도구 승인에 응답"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ответить на ожидающий запрос разрешения инструмента"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回复等待中的工具审批"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "回覆等待中的工具審核"
-          }
-        }
-      }
     },
     "List installed workflows and their inputs" : {
       "localizations" : {
@@ -22375,46 +22255,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "osaurus 命令會先詢問"
-          }
-        }
-      }
-    },
-    "The osaurus command does not need a key: the first time it calls these routes, Osaurus asks you to allow it. Revoke that in Server → Overview → Command-Line Tool Access." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Befehl osaurus braucht keinen Schlüssel: Beim ersten Aufruf dieser Routen bittet Osaurus dich um Erlaubnis. Widerrufen kannst du das unter Server → Übersicht → Command-Line Tool Access."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The osaurus command does not need a key: the first time it calls these routes, Osaurus asks you to allow it. Revoke that in Server → Overview → Command-Line Tool Access."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "osaurus 명령에는 키가 필요 없습니다. 이 경로를 처음 호출할 때 Osaurus가 허용을 요청합니다. Server → 개요 → Command-Line Tool Access에서 취소할 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Команде osaurus ключ не нужен: при первом обращении к этим маршрутам Osaurus попросит вашего разрешения. Отозвать его можно в Server → Обзор → Command-Line Tool Access."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "osaurus 命令无需密钥：首次调用这些路由时，Osaurus 会先征求你的允许。你可在“服务端 → 概览 → 命令行工具访问”中撤销。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "osaurus 命令不需要密鑰：它第一次呼叫這些路由時，Osaurus 會請求你允許。可在 Server → 概覽 → Command-Line Tool Access 中撤銷。"
           }
         }
       }
@@ -51073,6 +50913,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "1 stdio provider"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stdio プロバイダ 1件"
           }
         },
         "ko" : {
@@ -83489,6 +83335,12 @@
             "value" : "Background capture is not allowed."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バックグラウンドでのキャプチャは許可されていません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -91529,6 +91381,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Aufnahmerichtlinie"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キャプチャポリシー"
           }
         },
         "ko" : {
@@ -99939,6 +99797,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wählen Sie Ja oder Nein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「はい」か「いいえ」を選択してください。"
           }
         },
         "ko" : {
@@ -110599,6 +110463,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anfrage des Connectors"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コネクタのリクエスト"
           }
         },
         "ko" : {
@@ -138468,6 +138338,12 @@
             "value" : "Edit the endpoint URL and test again."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エンドポイント URL を編集して、もう一度テストしてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -143021,6 +142897,12 @@
             "value" : "Enter a command before testing."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テストの前にコマンドを入力してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -143087,6 +142969,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geben Sie ein Datum als YYYY-MM-DD ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "日付を YYYY-MM-DD 形式で入力してください。"
           }
         },
         "ko" : {
@@ -143282,6 +143170,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geben Sie eine Zahl ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "数値を入力してください。"
           }
         },
         "ko" : {
@@ -143546,6 +143440,12 @@
             "value" : "Geben Sie eine gültige E-Mail-Adresse ein."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有効なメールアドレスを入力してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -143605,6 +143505,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geben Sie eine ganze Zahl ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "整数を入力してください。"
           }
         },
         "ko" : {
@@ -169461,6 +169367,12 @@
             "value" : "HTTP"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTP"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -169618,6 +169530,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "HTTP MCP probe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTP MCP プローブ"
           }
         },
         "ko" : {
@@ -193789,40 +193707,6 @@
         }
       }
     },
-    "Localhost clients can call the API without a real key. Create access keys for LAN, relay, or clients that require a Bearer value." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Lokale Clients können die API ohne einen echten Schlüssel aufrufen. Erstellen Sie Zugriffskeys für LAN, Relais oder Clients, die einen Bearer-Wert benötigen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Localhost 클라이언트는 실제 키 없이 API를 호출할 수 있습니다. LAN, 릴레이 또는 Bearer 값이 필요한 클라이언트를 위한 액세스 키를 생성하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Клиенты Localhost могут вызывать API без настоящего ключа. Создайте ключи доступа для LAN, ретранслятора или клиентов, которым требуется значение носителя."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地主机客户端可以无需真实密钥调用 API。为局域网、中继或需要 Bearer 值的客户端创建访问密钥。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地主機客戶端可以無需真實密鑰調用API。爲局域網、中繼或需要Bearer值的客戶端創建訪問密鑰。"
-          }
-        }
-      }
-    },
     "Locality" : {
       "comment" : "A label for the locality of a log.",
       "isCommentAutoGenerated" : true
@@ -199721,6 +199605,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "MCP Server Hub-Diagnose"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP Server Hub の診断"
           }
         },
         "ko" : {
@@ -213983,9 +213873,6 @@
         }
       }
     },
-    "No access keys exist yet, so local tools calling these routes will get 401. Create a key in the Server → Overview tab." : {
-
-    },
     "No access keys for this agent yet." : {
       "localizations" : {
         "de" : {
@@ -226583,6 +226470,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Not run"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未実行"
           }
         },
         "ko" : {
@@ -249741,6 +249634,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wählen Sie eine der Optionen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択肢から1つ選んでください。"
           }
         },
         "ko" : {
@@ -284689,47 +284588,6 @@
         }
       }
     },
-    "Require Access Key for Local Admin Routes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zugriffsschlüssel für lokale Admin-Routen verlangen"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ローカル管理ルートにアクセスキーを必須にする"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "로컬 관리자 경로에 액세스 키 요구"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Требовать ключ доступа для локальных админ-маршрутов"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "本地管理路由需要访问密钥"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "本機管理路由需要存取金鑰"
-          }
-        }
-      }
-    },
     "Require Approval for Teammate Tool Calls" : {
       "localizations" : {
         "de" : {
@@ -303828,6 +303686,12 @@
             "value" : "Bildschirmaufnahme"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画面キャプチャ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -319697,6 +319561,12 @@
             "value" : "Sign in or save a token, then test again."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サインインするかトークンを保存してから、もう一度テストしてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -329404,6 +329274,12 @@
     "Stdio" : {
       "localizations" : {
         "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stdio"
+          }
+        },
+        "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Stdio"
@@ -345394,6 +345270,12 @@
             "value" : "The MCP endpoint URL could not be parsed."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP エンドポイント URL を解析できませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -346585,6 +346467,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The owning plugin is disabled."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "所有元のプラグインが無効になっています。"
           }
         },
         "ko" : {
@@ -349463,6 +349351,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The stdio provider is missing a command."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stdio プロバイダにコマンドが設定されていません。"
           }
         },
         "ko" : {
@@ -353997,6 +353891,12 @@
             "value" : "Dieses Feld ist erforderlich."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この項目は必須です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -357436,6 +357336,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Dienst"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このサービス"
           }
         },
         "ko" : {
@@ -380288,6 +380194,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet auf deine Eingabe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたの入力を待っています"
           }
         },
         "ko" : {

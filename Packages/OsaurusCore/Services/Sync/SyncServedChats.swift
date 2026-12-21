@@ -101,12 +101,14 @@ enum SyncServedChatsContract {
         SyncHostedRunContract.read(type, namespace, from: conversation)
     }
 
-    /// The answers each device wrote, keyed by device.
+    /// The answers each device wrote, keyed by device: only a set signed by the device its namespace
+    /// names. An unsigned one names no device that answered.
     static func answers(in conversation: Conversation) -> [String: Answers] {
         var result: [String: Answers] = [:]
         for entry in conversation.appData where entry.namespace.hasPrefix(answerNamespacePrefix) {
             let device = String(entry.namespace.dropFirst(answerNamespacePrefix.count))
-            guard !device.isEmpty, SyncHostedRunContract.isSigned(entry, byNamespaceDevice: device),
+            guard !device.isEmpty,
+                SyncHostedRunContract.signatureState(of: entry).signer?.lowercased() == device.lowercased(),
                 let decoded = try? JSONDecoder().decode(Answers.self, from: entry.bytes)
             else { continue }
             result[device] = decoded

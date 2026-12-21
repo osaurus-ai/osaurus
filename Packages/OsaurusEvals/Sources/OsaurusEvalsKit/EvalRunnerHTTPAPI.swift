@@ -11,9 +11,9 @@
 //  max_tokens truncation, typed errors), structured-output JSON mode,
 //  chat-vs-agents parity, and concurrent-request isolation.
 //
-//  Loopback connections skip Bearer auth by design (trustLoopback), so
-//  the lane needs no key material — exactly the production local-client
-//  shape. The server is torn down with the process (matching the pattern
+//  Requests carry the in-process app token, as Osaurus's own App Intents
+//  client does, so the lane needs no key material and reaches the locked
+//  agent routes the way the production local client does. The server is torn down with the process (matching the pattern
 //  the sandbox container uses); cases share it because NIO group startup
 //  is expensive and the server is stateless between requests.
 //
@@ -86,6 +86,7 @@ extension EvalRunner {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(path)")!)
         request.httpMethod = method
         request.timeoutInterval = 600
+        request.setValue(LocalAPIKeyPolicy.appSessionToken, forHTTPHeaderField: LocalAPIKeyPolicy.appTokenHeaderName)
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)

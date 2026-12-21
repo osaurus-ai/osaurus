@@ -55,6 +55,7 @@ struct HTTPSharedAgentExclusionTests {
     ) async throws -> (status: Int, body: String) {
         var request = URLRequest(url: URL(string: "http://\(server.host):\(server.port)\(path)")!)
         request.httpMethod = method
+        request.presentOsaurusAppToken()
         if let body, method != "GET" {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -76,8 +77,8 @@ struct HTTPSharedAgentExclusionTests {
             #expect(AgentTargetResolver.resolve(Self.sharedAddress, scope: .localOnly) == .failure(.notFound))
             #expect(AgentManager.shared.resolveAgentId(Self.sharedAddress) == nil)
 
-            // Loopback with no keys configured: the auth gate lets same-machine
-            // callers through, so the handlers themselves decide.
+            // Loopback with the app's token and no keys configured: the auth
+            // gate lets it through, so the handlers themselves decide.
             let server = try await startExclusionTestServer()
             defer { Task { await server.shutdown() } }
 

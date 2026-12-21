@@ -795,7 +795,7 @@ public enum SettingsSearchIndex {
                 "can use this mac", "allow device", "control this mac",
             ],
             disambiguation:
-                "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here and answer this Mac's approvals and secret prompts; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
+                "Each other device's ⋯ menu has Can Use This Mac (whether it may run agents here, answer this Mac's approvals and secret prompts, and manage its agents and workflows; a device this Mac pairs is allowed, one added through another Mac starts off) and Remove Device…."
         ),
         .init(
             id: "settings.sync.addDevice",
@@ -1857,20 +1857,6 @@ public enum SettingsSearchIndex {
                 "no access key", "localhost",
             ],
             disambiguation: "Lets local processes spend Osaurus Router credits through the HTTP API without an access key. Formerly on Wallet & Credits."
-        ),
-        .init(
-            id: "server.localAccessKey",
-            tab: .server,
-            section: "Authentication",
-            title: "Require Access Key for Local Admin Routes",
-            keywords: [
-                "local access key", "local api key", "require key locally", "loopback auth", "localhost key",
-                "browser origin", "refuse browser", "protect sessions", "protect agents", "mcp key",
-                "admin config key", "local admin routes",
-            ],
-            subTab: "authentication",
-            disambiguation:
-                "Makes callers on this Mac send an access key to /sessions, /agents, /attention, /conversations/*, /devices/*, /mcp/*, /admin/config/* and /admin/import/*, and refuses browser origins there unless listed by name in Allowed Origins (CORS). Not the access key list itself (Server → Overview) and not the CORS list (Server → Connection)."
         ),
         .init(
             id: "server.generation",
