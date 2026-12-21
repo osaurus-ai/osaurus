@@ -84,7 +84,8 @@ public struct WorkflowFace: Equatable, Sendable {
 /// Where a workflow came from, for the library's From the Store, Made by
 /// You and Starters filters and its origin column.
 public enum WorkflowOrigin: String, Codable, CaseIterable, Sendable {
-    /// Bundled with Osaurus (`TeamSeeder`).
+    /// Bundled with Osaurus: a team starter (`TeamSeeder`) or a built-in
+    /// template from the ready-made gallery.
     case starter
     /// Installed from the Osaurus Store.
     case store

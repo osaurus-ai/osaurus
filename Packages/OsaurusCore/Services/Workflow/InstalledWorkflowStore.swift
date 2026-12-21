@@ -251,7 +251,7 @@ public final class InstalledWorkflowStore: ObservableObject {
         WorkflowOrigin.inferred(
             source: workflow.source, templateID: workflow.templateID,
             authorAddress: workflow.template.author?.address,
-            starterTemplateIDs: TeamSeeder.defaultWorkflowTemplateIDs,
+            starterTemplateIDs: TeamSeeder.defaultWorkflowTemplateIDs.union(TemplateStore.shared.builtIn.map(\.id)),
             publishedHere: WorkflowRegistryRecordStore.shared.record(for: workflow.templateID) != nil,
             isOwnAddress: { AgentIdentityRegistry.shared.agentId(forAddress: $0) != nil })
     }
@@ -260,10 +260,12 @@ public final class InstalledWorkflowStore: ObservableObject {
     /// settles it (the Store, a workspace, a starter), without changing
     /// when each was last updated. Made by you or from a file depends on
     /// this Mac's identities and published records, which may not have
-    /// loaded yet at launch, so `origin(of:)` keeps inferring those.
+    /// loaded yet at launch, so `origin(of:)` keeps inferring those. A
+    /// ready-made workflow an earlier build stored as from a file becomes a
+    /// starter.
     func migrateOrigins() {
         var changed = false
-        for var w in workflows where w.origin == nil {
+        for var w in workflows where w.origin == nil || w.origin == .file {
             let origin = Self.inferOrigin(w)
             guard origin == .store || origin == .workspace || origin == .starter else { continue }
             w.origin = origin

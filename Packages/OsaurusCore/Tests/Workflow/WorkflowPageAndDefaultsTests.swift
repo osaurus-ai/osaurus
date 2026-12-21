@@ -52,6 +52,23 @@ struct WorkflowPageTests {
         #expect(store.workflow(id: fromStore.id)?.updatedAt == updated)
     }
 
+    @Test func aReadyMadeWorkflowIsAStarter_notFromAFile() throws {
+        let store = InstalledWorkflowStore.shared
+        let builtIn = try #require(
+            TemplateStore.shared.builtIn.first {
+                $0.kind == .workflow && !TeamSeeder.defaultWorkflowTemplateIDs.contains($0.id)
+            })
+        let preexisting = store.workflow(templateID: builtIn.id)
+        var installed = try preexisting ?? store.install(builtIn, bindings: InstallBindings())
+        defer { if preexisting == nil { store.delete(id: installed.id) } }
+        #expect(InstalledWorkflowStore.inferOrigin(installed) == .starter)
+
+        installed.origin = .file
+        try store.save(installed)
+        store.migrateOrigins()
+        #expect(store.workflow(id: installed.id)?.origin == .starter, "an earlier build's from a file is corrected")
+    }
+
     @Test func tabsSayWhyTheyNeedYou() {
         let none = WorkflowDetailPage<EmptyView>.tabFlags(
             blockedAutomations: false, missingSomething: false, hasUpdate: false, reviewWantsChange: false)
