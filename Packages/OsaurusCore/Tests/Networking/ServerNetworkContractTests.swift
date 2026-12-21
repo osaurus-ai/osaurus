@@ -5,8 +5,8 @@
 //  What every listening mode has to keep: configurations saved before
 //  adapters could be chosen behave exactly as they did, the CLI and the
 //  relay tunnel (both dial 127.0.0.1) always reach the server, loopback
-//  callers are trusted only while nothing else can connect, and the iPhone
-//  pairing service is never advertised where the server does not listen.
+//  callers are trusted only while nothing else can connect, and a
+//  single-adapter listener stays locked to its adapter.
 //
 
 import Foundation
