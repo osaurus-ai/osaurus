@@ -42,6 +42,28 @@ BUNDLED_DIR="${DEST_APP}/Contents/Resources/BundledModels"
 echo "Staging bundled model into ${BUNDLED_DIR}"
 "${SCRIPT_DIR}/fetch_bundled_model.sh" "$BUNDLED_DIR"
 
+# Preserve or embed dynamic TrexFFI.framework when present/linked, and sign it
+# cleanly with hardened runtime (no app entitlements) before sealing the bundle.
+TREX_FW_DST="${DEST_APP}/Contents/Frameworks/TrexFFI.framework"
+if [[ ! -d "$TREX_FW_DST" ]] && otool -L "${DEST_APP}/Contents/MacOS/osaurus" 2>/dev/null | grep -q "TrexFFI.framework"; then
+  for candidate in \
+    "build/Build/Products/Release/TrexFFI.framework" \
+    "build/Build/Products/Release/PackageFrameworks/TrexFFI.framework" \
+    "Packages/Vendor/TrexLM/TrexFFI.xcframework/macos-arm64/TrexFFI.framework"
+  do
+    if [[ -d "$candidate" ]]; then
+      echo "Embedding TrexFFI.framework from ${candidate}..."
+      mkdir -p "${DEST_APP}/Contents/Frameworks"
+      ditto "$candidate" "$TREX_FW_DST"
+      break
+    fi
+  done
+fi
+if [[ -d "$TREX_FW_DST" ]]; then
+  echo "Signing TrexFFI.framework..."
+  codesign --force --options runtime --sign "${CODE_SIGN_IDENTITY_VALUE}" "$TREX_FW_DST"
+fi
+
 # Re-sign the whole bundle: adding resources invalidates the export-time
 # seal. Same flags as the archive re-sign in build_arm64.sh so the hardened
 # runtime and entitlements are unchanged.

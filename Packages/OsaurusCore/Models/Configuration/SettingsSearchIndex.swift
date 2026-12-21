@@ -409,6 +409,7 @@ public enum SettingsSearchIndex {
         "server.cors",
         "server.auth",
         "server.generation",
+        "server.runtime",
         "server.residency",
         "server.concurrency",
         "server.proxy",
@@ -1870,6 +1871,66 @@ public enum SettingsSearchIndex {
             subTab: "sampling",
             disambiguation:
                 "Server/API sampling defaults. Orchestrator Max Output Tokens and agent Max Tokens are separate."
+        ),
+        .init(
+            id: "server.runtime",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "Inference Runtime",
+            keywords: ["runtime", "engine", "backend", "trex", "vmlx", "inference engine"],
+            subTab: "runtime"
+        ),
+        .init(
+            id: "settings.server.runtime.default",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "Local Runtime",
+            keywords: ["local runtime", "inference engine", "switch engine", "trex", "vmlx", "mlx backend"],
+            subTab: "runtime"
+        ),
+        .init(
+            id: "settings.server.runtime.trexMemory",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "TREX Memory",
+            keywords: ["trex memory", "ssd cache", "ram cache", "memory mode", "expert offload"],
+            subTab: "runtime",
+            disambiguation: "TREX-only load option; vMLX uses Server → Cache and Memory Safety."
+        ),
+        .init(
+            id: "settings.server.runtime.trexSpeculation",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "TREX Speculative Decoding",
+            keywords: ["trex speculative", "trex mtp", "dflash", "dspark", "draft head"],
+            subTab: "runtime",
+            disambiguation: "TREX-only; vMLX uses Server → Speculative Decoding."
+        ),
+        .init(
+            id: "settings.server.runtime.trexNgramPlacement",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "TREX PLE / N-gram Placement",
+            keywords: ["ple", "engram", "ngram", "lookup table", "ssd placement", "trex placement"],
+            subTab: "runtime",
+            disambiguation: "TREX-only placement for Per-Layer Embedding and Engram lookup tables."
+        ),
+        .init(
+            id: "settings.server.runtime.trexAccelerator",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "TREX Accelerator Mode",
+            keywords: ["accelerator", "metal 4", "nax", "cpu fallback", "trex backend"],
+            subTab: "runtime",
+            disambiguation: "TREX-only compute accelerator selector."
+        ),
+        .init(
+            id: "settings.server.runtime.perModel",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "Per-Model Runtime",
+            keywords: ["per model runtime", "model engine", "run model on trex"],
+            subTab: "runtime"
         ),
         .init(
             id: "server.residency",

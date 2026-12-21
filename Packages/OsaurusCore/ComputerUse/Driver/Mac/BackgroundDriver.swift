@@ -11,7 +11,6 @@ import AppKit
 import CoreGraphics
 import Darwin
 import Foundation
-import MLXLMCommon
 import os
 
 // MARK: - Input Diagnostics
@@ -26,12 +25,20 @@ import os
 enum InputDebug {
     static let isEnabled = ProcessInfo.processInfo.environment["OSAURUS_CU_INPUT_DEBUG"] == "1"
     private static let logger = Logger(subsystem: "com.osaurus.computeruse", category: "input")
+    private static let stderrNoSigpipe: Void = {
+        _ = fcntl(STDERR_FILENO, F_SETNOSIGPIPE, 1)
+    }()
 
     static func log(_ message: @autoclosure () -> String) {
         guard isEnabled else { return }
         let text = message()
         logger.debug("\(text, privacy: .public)")
-        RuntimeDiagnostics.write(Data("[cu-input] \(text)\n".utf8))
+        _ = stderrNoSigpipe
+        let bytes = Array("[cu-input] \(text)\n".utf8)
+        bytes.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            _ = Darwin.write(STDERR_FILENO, base, raw.count)
+        }
     }
 }
 

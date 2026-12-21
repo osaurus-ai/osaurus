@@ -19,6 +19,7 @@ enum ServerSettingsSection: String, CaseIterable, Hashable, Identifiable {
     case globalProxy
     case authentication
     case sampling
+    case runtime
     case concurrency
     case cache
     case memorySafety
@@ -40,6 +41,7 @@ enum ServerSettingsSection: String, CaseIterable, Hashable, Identifiable {
         case .globalProxy: return L("Global Proxy")
         case .authentication: return L("Authentication")
         case .sampling: return L("Sampling Defaults")
+        case .runtime: return L("Inference Runtime")
         case .concurrency: return L("Concurrency & Batching")
         case .cache: return L("Cache")
         case .memorySafety: return L("Memory Safety")
@@ -61,6 +63,7 @@ enum ServerSettingsSection: String, CaseIterable, Hashable, Identifiable {
         case .globalProxy: return "shield.lefthalf.filled"
         case .authentication: return "key.horizontal"
         case .sampling: return "slider.horizontal.3"
+        case .runtime: return "cpu"
         case .concurrency: return "gauge.with.dots.needle.bottom.0percent"
         case .cache: return "externaldrive.connected.to.line.below"
         case .memorySafety: return "memorychip.fill"
@@ -81,7 +84,7 @@ enum ServerSettingsSection: String, CaseIterable, Hashable, Identifiable {
             return .server
         case .sampling:
             return .generation
-        case .concurrency, .cache, .memorySafety, .decodePerformance, .speculative, .liveActivity:
+        case .runtime, .concurrency, .cache, .memorySafety, .decodePerformance, .speculative, .liveActivity:
             return .performance
         case .multimodal, .tools:
             return .capabilities

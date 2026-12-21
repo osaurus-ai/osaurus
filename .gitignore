@@ -192,3 +192,6 @@ helpers/osaurus-wa/osaurus-wa
 # Python bytecode from fixture runs
 __pycache__/
 *.pyc
+
+# TREX Swift SDK, vendored locally by scripts/update-trex.sh (separate private repo).
+Packages/Vendor/TrexLM/

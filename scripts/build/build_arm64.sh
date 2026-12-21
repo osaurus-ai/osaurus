@@ -126,6 +126,32 @@ echo "Bundling sandbox kernel into Resources/SandboxRuntime..."
 echo "Stripping unused GPL LuxTTS G2P data..."
 ./scripts/build/strip_luxtts_g2p.sh "$ARCHIVE_APP"
 
+# 3c. Embed dynamic TrexFFI.framework when built with vendored TrexLM so
+# `@rpath/TrexFFI.framework/Versions/A/TrexFFI` resolves inside the signed
+# app bundle. Copy via `ditto` (preserving framework symlinks) and sign with
+# hardened runtime before the outer app seal below.
+TREX_FW_DST="$ARCHIVE_APP/Contents/Frameworks/TrexFFI.framework"
+TREX_FW_SRC=""
+for candidate in \
+  "build/Build/Products/Release/TrexFFI.framework" \
+  "build/Build/Products/Release/PackageFrameworks/TrexFFI.framework" \
+  "Packages/Vendor/TrexLM/TrexFFI.xcframework/macos-arm64/TrexFFI.framework"
+do
+  if [[ -d "$candidate" ]]; then
+    TREX_FW_SRC="$candidate"
+    break
+  fi
+done
+if [[ -n "$TREX_FW_SRC" || -d "$TREX_FW_DST" ]]; then
+  mkdir -p "$ARCHIVE_APP/Contents/Frameworks"
+  if [[ ! -d "$TREX_FW_DST" && -n "$TREX_FW_SRC" ]]; then
+    echo "Embedding TrexFFI.framework from ${TREX_FW_SRC}..."
+    ditto "$TREX_FW_SRC" "$TREX_FW_DST"
+  fi
+  echo "Signing TrexFFI.framework..."
+  codesign --force --options runtime --sign "${CODE_SIGN_IDENTITY_VALUE}" "$TREX_FW_DST"
+fi
+
 # Re-sign the archived app (now carrying the embedded CLI) with the same
 # entitlements used for the archive. `--deep` also signs the nested CLI binary
 # so Helpers/osaurus carries the hardened runtime before export seals the
