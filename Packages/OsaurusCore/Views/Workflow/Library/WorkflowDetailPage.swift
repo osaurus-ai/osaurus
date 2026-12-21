@@ -265,6 +265,7 @@ struct WorkflowDetailPage<Actions: View>: View {
         WorkflowPageHeader(title: workflow.name, subtitle: workflow.summary, face: workflow.face) {
             EmptyView()
         } actions: {
+            pauseSwitch(workflow)
             WorkflowDetailRunButton(
                 workflow: workflow, needsSetup: needsSetup, onRun: { run(workflow) }, onSetUp: { onSetUp(workflow) })
             HStack(spacing: theme.space.s0) {
@@ -284,6 +285,30 @@ struct WorkflowDetailPage<Actions: View>: View {
                 }
             }
         }
+    }
+
+    /// On, or paused: nothing starts it on its own while it is off.
+    private func pauseSwitch(_ workflow: InstalledWorkflow) -> some View {
+        HStack(spacing: theme.space.s6) {
+            Text(workflow.isPaused ? "Paused" : "On", bundle: .module)
+                .font(SettingsFont.compactLabel)
+                .foregroundStyle(workflow.isPaused ? theme.statusInk(.warning) : theme.text.secondary)
+            Toggle(
+                "",
+                isOn: Binding(get: { !workflow.isPaused }, set: { on in WorkflowPause.set(!on, workflow) })
+            )
+            .settingsSwitch()
+            .labelsHidden()
+        }
+        .fixedSize()
+        .help(
+            workflow.isPaused
+                ? L("Paused: nothing starts it on its own. Turn it on to let its automations and agents start it again.")
+                : L("Turn it off to pause it: its automations, agents and Osaurus can't start it until you turn it back on. Run Now still works."))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("On", bundle: .module))
+        .accessibilityValue(Text(workflow.isPaused ? "Paused" : "On", bundle: .module))
+        .settingsLandingAnchor("workflows.pause")
     }
 
     /// Where it sits in your library: its collection (click to move it)
@@ -931,13 +956,13 @@ struct WorkflowDetailPage<Actions: View>: View {
     @ViewBuilder
     private func automationsRail(_ workflow: InstalledWorkflow) -> some View {
         let automations = EventManager.shared.events(forWorkflowID: workflow.id)
-        let upcoming = Self.upcoming(automations)
+        let upcoming = workflow.isPaused ? [] : Self.upcoming(automations)
         let automatic = model.recordedRuns.filter { $0.caller.eventID != nil }.prefix(3)
         VStack(alignment: .leading, spacing: theme.space.s32) {
             SettingsSection(title: "Coming Up", layout: .plain) {
                 Group {
                     if upcoming.isEmpty {
-                        let note = Self.quietNote(automations)
+                        let note = Self.quietNote(automations, isPaused: workflow.isPaused)
                         VStack(alignment: .leading, spacing: theme.space.s4) {
                             Text(verbatim: note.title)
                                 .font(SettingsFont.compactLabel)
@@ -984,7 +1009,10 @@ struct WorkflowDetailPage<Actions: View>: View {
     }
 
     /// What Coming Up says when no scheduled run is coming up.
-    static func quietNote(_ automations: [OsaurusEvent]) -> (title: String, detail: String) {
+    static func quietNote(_ automations: [OsaurusEvent], isPaused: Bool = false) -> (title: String, detail: String) {
+        if isPaused {
+            return (L("Paused"), L("Nothing starts it on its own until you turn it back on. Run Now still works."))
+        }
         if automations.isEmpty {
             return (
                 L("Nothing runs it on its own yet"),
@@ -1650,7 +1678,7 @@ private struct WorkflowDetailStatusLine: View {
     var body: some View {
         let line = WorkflowStatusLine.line(
             needsSetup: needsSetup, liveRun: nil, liveStepName: nil,
-            needsAttention: needsAttention,
+            needsAttention: needsAttention, isPaused: workflow.isPaused,
             automations: EventManager.shared.events(forWorkflowID: workflow.id), lastRun: lastRun)
         HStack(spacing: theme.space.s6) {
             Circle()

@@ -79,7 +79,8 @@ extension WorkflowsView {
             WorkflowMenuModel.Facts(
                 onOwnPage: onOwnPage, origin: installed.origin(of: workflow), needsSetup: workflow.needsSetup,
                 latestRunFailed: latest?.status == .failed, updateVersion: update?.version,
-                isPinned: workflow.isPinned, hasPublishedRecord: published != nil))
+                isPinned: workflow.isPinned,
+                isPaused: workflow.isPaused, hasPublishedRecord: published != nil))
         let kind = WorkflowLibraryItem.Kind.installed(workflow.id)
         let actions = WorkflowMenuActions(
             open: { openItem(kind) },
@@ -94,6 +95,7 @@ extension WorkflowsView {
             moveToNewCollection: { collectionNameRequest = .init(purpose: .create(moving: [kind])) },
             rename: { renamingInstalled = workflow },
             versionHistory: { history = templates.latest(id: workflow.templateID) },
+            togglePause: { WorkflowPause.toggle(workflow) },
             saveAsFile: { share(workflow.template, entry: .file) },
             publish: { share(workflow.template, entry: .publish) },
             manage: { share(workflow.template, entry: .manage) },

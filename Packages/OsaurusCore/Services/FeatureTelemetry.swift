@@ -1011,7 +1011,8 @@ enum FeatureTelemetry {
     /// `unknown` (the name matched nothing); `reason` is one of `needs_setup`,
     /// `no_model`, `missing_keys`, `agent_unavailable`, `invalid_input`,
     /// `not_installed`, `not_visible`, `not_enabled`,
-    /// `not_open_to_teammates`, `unknown_workflow`. `agent_target` names a
+    /// `not_open_to_teammates`, `unknown_workflow`, `paused` (its owner
+    /// paused it). `agent_target` names a
     /// wrapper's agent as `workflow_run_finished` does; `setup_blocker` is
     /// `model`, `working_folder`, `system_permission`, or `other` for a
     /// setup refusal; `since_launch_bucket` is how long after the app

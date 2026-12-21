@@ -689,6 +689,8 @@ struct SettingsSearchSelfFindProbe {
             ("Technical Details", "workflows.whatItDoes"),
             ("Technical name", "workflows.whatItDoes"),
             ("What It Remembers", "workflows.storedData"),
+            ("Paused", "workflows.pause"),
+            ("pause workflow", "workflows.pause"),
             ("Sharing", "workflows.sharing"),
             ("Save as Defaults", "workflows.startingDefaults"),
             ("Save Defaults", "workflows.startingDefaults"),
