@@ -35,7 +35,7 @@ struct SyncTurnStreamerTests {
 
     /// Opens this Mac's core with a second device paired over loopback, so
     /// replies have somewhere to stream.
-    private func pairedCore() async throws -> SyncCore {
+    private func pairedCore() async throws -> (mac: SyncCore, peer: SyncCore) {
         let mac = try SyncService.shared.open()
         try await mac.resume()
         let directory = OsaurusPaths.root().appendingPathComponent("other-mac/sync", isDirectory: true)
@@ -55,7 +55,7 @@ struct SyncTurnStreamerTests {
         try await peer.pairWithOffer(payload: try mac.pairingOffer(ttlMs: 300_000).payload)
         try await SyncTestPairing.confirm(host: mac, joiner: peer)
         try await waitUntil("paired") { SyncService.shared.hasOtherDevices }
-        return mac
+        return (mac, peer)
     }
 
     private func flush() throws { try SyncConversationStore.shared.performWrite { _ in } }
@@ -80,7 +80,7 @@ struct SyncTurnStreamerTests {
     @Test
     func aReplySavedWhileItStreamsIsStoredOnce() async throws {
         try await ChatHistoryTestStorage.run {
-            let mac = try await pairedCore()
+            let mac = try await pairedCore().mac
             defer { SyncService.shared.close() }
             let (chat, reply, scope) = try await streamingChat()
 
@@ -103,7 +103,7 @@ struct SyncTurnStreamerTests {
     @Test
     func aTurnSavedRightAfterAStreamedReplyLandsAfterIt() async throws {
         try await ChatHistoryTestStorage.run {
-            let mac = try await pairedCore()
+            let mac = try await pairedCore().mac
             defer { SyncService.shared.close() }
             let (chat, reply, scope) = try await streamingChat()
 
@@ -119,6 +119,50 @@ struct SyncTurnStreamerTests {
             #expect(messages.map(\.content) == ["Where to?", "Lisbon, let me check.", "Somewhere warm"])
             let stored = chat.sessionId.flatMap { SyncConversationStore.shared.loadSession(id: $0) }
             #expect(stored?.turns.map(\.id) == chat.turns.map(\.id))
+        }
+    }
+
+    /// A reasoning model thinks before it answers: the stream opens on the thinking, which reaches the other
+    /// device as it's written, its data folder paths relative as in the saved turn, then the text beside it.
+    @Test
+    func aReplyThatThinksFirstStreamsItsThinkingWithoutThisMacsPaths() async throws {
+        try await ChatHistoryTestStorage.run {
+            let peer = try await pairedCore().peer
+            defer { SyncService.shared.close() }
+            let chat = ChatSession()
+            chat.turns.append(ChatTurn(role: .user, content: "Draw a fox"))
+            chat.save()
+            try flush()
+            let sessionId = try #require(chat.sessionId)
+            let scope = try #require(SyncConversationStore.shared.scope(forSession: sessionId))
+            try await waitUntil("history") {
+                try peer.messages(scope: scope, before: nil, limit: 10).messages.count == 1
+            }
+            let changes = Recorder<StreamUpdate>()
+            let subscription = try peer.subscribe(scope: scope) { change in
+                if case .stream(let update) = change { changes.append([update]) }
+            }
+            defer { subscription.cancel() }
+
+            let root = OsaurusPaths.root().path
+            let reply = ChatTurn(role: .assistant, content: "")
+            chat.turns.append(reply)
+            chat.isStreaming = true
+            reply.appendThinkingAndNotify("I drew \(root)/generated-images/fox.png")
+            try await waitUntil("thinking streamed") {
+                changes.all.last?.reasoning == "I drew /generated-images/fox.png"
+            }
+            #expect(changes.all.allSatisfy { $0.text.isEmpty && $0.state == .streaming })
+
+            reply.appendContent("Here it is.")
+            reply.notifyContentChanged()
+            try await waitUntil("text streamed") { changes.all.last?.text == "Here it is." }
+            #expect(changes.all.last?.reasoning == "I drew /generated-images/fox.png")
+            #expect(!changes.all.contains { $0.reasoning.contains(root) || $0.text.contains(root) })
+
+            chat.isStreaming = false
+            chat.save()
+            try flush()
         }
     }
 }
