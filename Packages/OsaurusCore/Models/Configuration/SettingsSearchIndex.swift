@@ -1253,6 +1253,18 @@ public enum SettingsSearchIndex {
             declarativeSection: "chat"
         ),
         .init(
+            id: "settings.chat.confirmDelete",
+            tab: .chat,
+            section: "Behavior",
+            title: "Confirm Before Deleting Chats",
+            keywords: [
+                "delete chat", "delete confirmation", "confirm delete", "don't ask me again",
+                "dont ask again", "archive instead", "delete prompt", "delete warning",
+            ],
+            disambiguation:
+                "The confirmation (with Archive instead) shown when you delete a chat from the sidebar, a chat tab or a multi-chat selection. Choosing Don't ask me again in that dialog turns this off; turn it back on here. Not the approval cards for tools that delete files."
+        ),
+        .init(
             id: "settings.chat.collapseLongPastes",
             tab: .chat,
             section: "Composer",
