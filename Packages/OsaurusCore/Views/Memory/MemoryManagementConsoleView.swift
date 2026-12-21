@@ -33,6 +33,12 @@ struct MemoryManagementConsoleView: View {
     @State private var contextPreview: MemoryContextPreview?
     @State private var isPreviewLoading = false
 
+    /// The agents listed after the default agent's own row in the agent
+    /// menus. `agents` already includes the default agent.
+    nonisolated static func otherAgents(_ agents: [Agent]) -> [Agent] {
+        agents.filter { $0.id != Agent.defaultId }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s14) {
             searchToolbar
@@ -119,7 +125,7 @@ struct MemoryManagementConsoleView: View {
             SettingsMenuPicker(selection: $agentFilter) {
                 Text("All agents", bundle: .module).tag(MemoryAgentFilter.all)
                 Text(Agent.default.displayName).tag(MemoryAgentFilter.defaultAgent)
-                ForEach(agents) { agent in
+                ForEach(Self.otherAgents(agents)) { agent in
                     Text(agent.displayName).tag(MemoryAgentFilter.agent(agent.id.uuidString))
                 }
             }
@@ -171,7 +177,7 @@ struct MemoryManagementConsoleView: View {
 
                 SettingsMenuPicker(selection: $previewAgentId) {
                     Text(Agent.default.displayName).tag(Agent.defaultId.uuidString)
-                    ForEach(agents) { agent in
+                    ForEach(Self.otherAgents(agents)) { agent in
                         Text(agent.displayName).tag(agent.id.uuidString)
                     }
                 }

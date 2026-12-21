@@ -20,6 +20,15 @@ struct MemoryManagementConsoleTests {
         return db
     }
 
+    @Test("Agent menus list the default agent once")
+    func agentMenusListTheDefaultAgentOnce() {
+        let custom = Agent(name: "Researcher")
+        let others = MemoryManagementConsoleView.otherAgents(Agent.builtInAgents + [custom])
+
+        #expect(!others.contains { $0.id == Agent.defaultId })
+        #expect(others.map(\.id) == [Agent.architect.id, custom.id])
+    }
+
     @Test func searchReturnsPrivacySafeRowsWithRelevanceExplanation() throws {
         let db = try makeDB()
         let service = MemoryManagementConsoleService()
