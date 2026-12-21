@@ -350,6 +350,8 @@ struct SettingsSearchSelfFindProbe {
             // Conversation (formerly Chat).
             ("Automatically Name Chats", "settings.chat.autoGenerateTitles"),
             ("Suggest Follow-Up Questions", "settings.chat.generateFollowUps"),
+            ("Confirm Before Deleting Chats", "settings.chat.confirmDelete"),
+            ("don't ask me again", "settings.chat.confirmDelete"),
             ("Check Spelling While Typing", "settings.chat.spellCheck"),
             ("Collapse Long Pastes", "settings.chat.collapseLongPastes"),
             ("Expand Thinking While Streaming", "settings.chat.thinkingDisplay"),
@@ -709,8 +711,6 @@ struct SettingsSearchSelfFindProbe {
             ("Try It Now", "workflows.recentRuns"),
             ("consolidation interval", "memory.settings.consolidation"),
             ("share my models", "server.peerInference"),
-            ("Require Access Key for Local Admin Routes", "server.localAccessKey"),
-            ("local access key", "server.localAccessKey"),
             ("use with codex", "server.codexCLI"),
             ("codex cli", "server.codexCLI"),
             ("schedules", "automations.overview"),

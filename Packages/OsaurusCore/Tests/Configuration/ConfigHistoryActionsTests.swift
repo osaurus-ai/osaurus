@@ -104,22 +104,6 @@ struct ConfigDiffTests {
                 "section \(spec.id.rawValue) has no card diff")
         }
     }
-
-    @Test @MainActor
-    func thePhoneListCutsALongDiffOnALineBoundary() {
-        let short = "--- a\n+++ b\n-x\n+y"
-        #expect(ConfigApprovalQueue.phoneDiffText(short) == short)
-
-        let long = (0 ..< 400).map { "+  line number \($0) of a long change" }.joined(separator: "\n")
-        let cut = ConfigApprovalQueue.phoneDiffText(long)
-        #expect(cut.utf8.count <= ConfigApprovalQueue.phoneDiffLimitBytes)
-        #expect(cut.hasSuffix(ConfigApprovalQueue.phoneDiffTruncationMarker))
-        let body = cut.dropLast(ConfigApprovalQueue.phoneDiffTruncationMarker.count)
-        for line in body.split(separator: "\n") {
-            #expect(line.hasPrefix("+  line number "), "a line was cut mid-way: \(line)")
-            #expect(line.hasSuffix(" of a long change"))
-        }
-    }
 }
 
 // MARK: - history / diff / revert

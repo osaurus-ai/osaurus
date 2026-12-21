@@ -126,14 +126,10 @@ public enum TerminalApprovalEvalHarness {
         recorder.check(
             ToolPermissionPromptService.terminalPrompts(session: "cli-another-session").isEmpty,
             "another terminal session sees no card")
-        recorder.check(ToolPermissionPromptService.remotePrompts.isEmpty, "your iPhone sees no card")
         recorder.check(
             !ToolPermissionPromptService.resolveFromTerminal(
                 id: card.id, session: "cli-another-session", outcome: .allowOnce),
             "another terminal session cannot answer")
-        recorder.check(
-            !ToolPermissionPromptService.resolveRemotely(id: card.id, outcome: .allowOnce),
-            "the phone route cannot answer")
 
         if scenario == "terminal_approve" {
             recorder.check(

@@ -407,7 +407,7 @@ final class SyncHostRunner: ObservableObject {
             return
         }
 
-        if control?.stop?.lowercased() == turnId {
+        if Self.stops(control, turnId: turnId) {
             record(turnId, sessionId: session.id, scope: scope, state: .done)
             writeHostRun(scope: scope, turnId: turnId, state: .done)
             return
@@ -761,12 +761,34 @@ final class SyncHostRunner: ObservableObject {
         allowed: SyncControlList
     ) {
         guard var run = active[scope] else { return }
-        if control?.stop?.lowercased() == run.turnId, !run.stopRequested, let taskId = run.taskId {
+        if Self.stops(control, turnId: run.turnId), !run.stopRequested, let taskId = run.taskId {
             run.stopRequested = true
             active[scope] = run
             Self.log.info("stop requested for \(run.turnId, privacy: .public)")
             BackgroundTaskManager.shared.cancelTask(taskId)
         }
+        Self.applyAnswers(
+            scope: scope, conversation: conversation, me: me, devices: devices, allowed: allowed,
+            deviceLabel: Self.deviceLabel(run.requester))
+    }
+
+    /// Whether `control`, as `readFromAllowedDevice` returns it, stops the run on `turnId`. It names
+    /// the turn, and a turn runs once, so a stop for an earlier run never stops a later one.
+    nonisolated static func stops(_ control: SyncHostedRunContract.RunControl?, turnId: String) -> Bool {
+        control?.stop?.lowercased() == turnId.lowercased()
+    }
+
+    /// Settles the tool approvals and secret prompts held for `scope` that `conversation` answers,
+    /// counting only values `readFromAllowedDevice` accepts. Each answer names the approval or
+    /// prompt it settles, which this Mac made for one call and holds only until it's settled.
+    static func applyAnswers(
+        scope: String,
+        conversation: Conversation,
+        me: String,
+        devices: [Device],
+        allowed: SyncControlList,
+        deviceLabel: String
+    ) {
         let answers =
             SyncHostedRunContract.readFromAllowedDevice(
                 SyncHostedRunContract.ApprovalAnswers.self,
@@ -789,12 +811,9 @@ final class SyncHostRunner: ObservableObject {
                 devices: devices,
                 allowed: allowed
             )?.answers ?? [:]
-        if !promptAnswers.isEmpty {
-            let label = Self.deviceLabel(run.requester)
-            for (id, answer) in promptAnswers {
-                guard let uuid = UUID(uuidString: id) else { continue }
-                SyncSecretPromptQueue.shared.resolve(id: uuid, scope: scope, answer: answer, deviceLabel: label)
-            }
+        for (id, answer) in promptAnswers {
+            guard let uuid = UUID(uuidString: id) else { continue }
+            SyncSecretPromptQueue.shared.resolve(id: uuid, scope: scope, answer: answer, deviceLabel: deviceLabel)
         }
     }
 

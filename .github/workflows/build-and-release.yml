@@ -5,6 +5,7 @@ on:
     tags:
       - "*.*.*"        # Match semantic versioning (e.g. 1.2.3)
       - "*.*.*-beta.*" # Match beta pre-releases (e.g. 1.3.0-beta.1)
+      - "!wa-helper-v*" # osaurus-wa helper releases also match *.*.*
   workflow_dispatch:
     inputs:
       upload_to_release:

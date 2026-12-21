@@ -124,7 +124,7 @@ enum ChatBatchActions {
     /// Delete. Honors the "don't ask again" opt-out like the single-row flow.
     static func requestDelete(_ ids: Set<UUID>, scope: ThemedAlertScope, onDone: (() -> Void)? = nil) {
         guard !ids.isEmpty else { return }
-        if DeleteConfirmationPreference.shared.skipForSession {
+        if DeleteConfirmationPreference.shared.skip {
             delete(ids)
             onDone?()
             return

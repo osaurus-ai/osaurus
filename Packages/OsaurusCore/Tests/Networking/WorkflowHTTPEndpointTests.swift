@@ -103,7 +103,7 @@ struct WorkflowHTTPEndpointTests {
         #expect(keyOnly.0 == 403, "an access key is not the app")
         #expect(keyOnly.1.contains("app_only"))
         let wrong = try await post("{}", token: "nope")
-        #expect(wrong.0 == 403)
+        #expect(wrong.0 == 401, "a wrong token is no credential at the gate")
 
         let token = LocalAPIKeyPolicy.appSessionToken
         let missing = try await post(#"{"text":"hi"}"#, token: token)
@@ -150,14 +150,19 @@ struct WorkflowHTTPEndpointTests {
 
         let server = try await startWorkflowTestServer(trustLoopback: true)
         defer { Task { await server.shutdown() } }
-        let (listData, listResponse) = try await URLSession.shared.data(
-            from: URL(string: "http://\(server.host):\(server.port)/workflows")!)
+        var listRequest = URLRequest(url: URL(string: "http://\(server.host):\(server.port)/workflows")!)
+        let (_, keyless) = try await URLSession.shared.data(for: listRequest)
+        #expect((keyless as? HTTPURLResponse)?.statusCode == 401, "loopback alone is not the owner")
+        listRequest.presentOsaurusAppToken()
+        let (listData, listResponse) = try await URLSession.shared.data(for: listRequest)
         #expect((listResponse as? HTTPURLResponse)?.statusCode == 200)
         let list = try #require(JSONSerialization.jsonObject(with: listData) as? [String: Any])
         #expect(list["workflows"] is [Any])
 
-        let (missingData, missing) = try await URLSession.shared.data(
-            from: URL(string: "http://\(server.host):\(server.port)/workflows/runs?workflow=nobody-\(UUID().uuidString)")!)
+        var missingRequest = URLRequest(
+            url: URL(string: "http://\(server.host):\(server.port)/workflows/runs?workflow=nobody-\(UUID().uuidString)")!)
+        missingRequest.presentOsaurusAppToken()
+        let (missingData, missing) = try await URLSession.shared.data(for: missingRequest)
         #expect((missing as? HTTPURLResponse)?.statusCode == 404)
         #expect(String(decoding: missingData, as: UTF8.self).contains("workflow_not_found"))
     }
@@ -205,6 +210,7 @@ struct WorkflowHTTPEndpointTests {
         var request = URLRequest(
             url: URL(string: "http://\(server.host):\(server.port)/workflows/runs/\(UUID().uuidString)/cancel")!)
         request.httpMethod = "POST"
+        request.presentOsaurusAppToken()
         let (data, response) = try await URLSession.shared.data(for: request)
         #expect((response as? HTTPURLResponse)?.statusCode == 404)
         #expect(String(decoding: data, as: UTF8.self).contains("run_not_found"))

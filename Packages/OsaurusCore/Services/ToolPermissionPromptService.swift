@@ -311,9 +311,14 @@ enum ToolPermissionPromptService {
         aheadQueue.removeAll()
     }
 
-    // MARK: - Remote approvals (Osaurus Connect)
+    /// Whether the outstanding card `id` offers "Allow for This Task".
+    static func offersRunLeaseForTesting(id: UUID) -> Bool? {
+        pendingRequest(id: id).map { $0.offersRunLease && !$0.perCallApprovalOnly }
+    }
 
-    /// One card as a paired phone sees it (docs/MOBILE_PROTOCOL.md §16).
+    // MARK: - Terminal approvals
+
+    /// One card as `osaurus agent run` sees it (`GET /approvals?session=`).
     struct RemotePrompt: Sendable, Equatable {
         let id: UUID
         let toolName: String
@@ -325,19 +330,6 @@ enum ToolPermissionPromptService {
         let surface: String?
         /// True for the card on screen; the rest are queued behind it.
         let isPresented: Bool
-    }
-
-    /// Everything outstanding from the paired phone's runs, presented card
-    /// first. The phone shows these and answers them with `resolveRemotely`.
-    static var remotePrompts: [RemotePrompt] {
-        var result: [RemotePrompt] = []
-        if let slot, let request = presentedRequest, request.fromPairedPhone {
-            result.append(remotePrompt(id: slot.id, request: request, isPresented: true))
-        }
-        for entry in queue where entry.id != slot?.id && entry.request.fromPairedPhone {
-            result.append(remotePrompt(id: entry.id, request: entry.request, isPresented: false))
-        }
-        return result
     }
 
     /// The cards raised by the terminal run with approval `session`,
@@ -390,25 +382,6 @@ enum ToolPermissionPromptService {
             surface: request.executionSurface?.rawValue,
             isPresented: isPresented
         )
-    }
-
-    /// Answers a card from a paired phone, exactly as the panel's buttons do:
-    /// the waiting run resumes and any open panel is torn down. False when
-    /// the id is unknown — already answered on the Mac, or the run ended —
-    /// or the card is not from one of the phone's runs.
-    @discardableResult
-    static func resolveRemotely(id: UUID, outcome: PromptResolution) -> Bool {
-        guard continuations[id] != nil, pendingRequest(id: id)?.fromPairedPhone == true else { return false }
-        resolve(
-            id: id,
-            outcome: outcome,
-            attention: AttentionResolution(
-                outcome: attentionOutcome(for: outcome),
-                surface: .phone,
-                decidedBy: .ownerDevice(L("iPhone"))
-            )
-        )
-        return true
     }
 
     // MARK: - Synced-device approvals

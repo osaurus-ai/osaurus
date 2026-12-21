@@ -270,11 +270,11 @@ final class OsaurusBundleTests: XCTestCase {
             [BundleItemRef(kind: .setting, name: "allowed_origins", explicit: true)])
         XCTAssertEqual(BundleItemKind(argument: "settings"), .setting)
 
-        let hash = try XCTUnwrap(bundle.contentHash(kind: .setting, name: "require_local_access_key"))
-        try manifest(["settings": ["require_local_access_key": false]])
-        let flipped = try OsaurusBundle.load(from: root)
-        XCTAssertNotEqual(flipped.contentHash(kind: .setting, name: "require_local_access_key"), hash)
-        XCTAssertNil(flipped.contentHash(kind: .setting, name: "allowed_origins"))
+        let hash = try XCTUnwrap(bundle.contentHash(kind: .setting, name: "allowed_origins"))
+        try manifest(["settings": ["allowed_origins": ["https://other.example.com"]]])
+        let changed = try OsaurusBundle.load(from: root)
+        XCTAssertNotEqual(changed.contentHash(kind: .setting, name: "allowed_origins"), hash)
+        XCTAssertNil(changed.contentHash(kind: .setting, name: "require_local_access_key"))
     }
 
     func testSettingsOnlyBundleIsValid() throws {
@@ -299,7 +299,8 @@ final class OsaurusBundleTests: XCTestCase {
 
         try manifest(["settings": ["require_local_access_key": ["yes"], "allowed_origins": true]])
         found = issues { _ = try OsaurusBundle.load(from: root) }
-        XCTAssertTrue(found.contains { $0.contains("settings.require_local_access_key: must be true or false") }, "\(found)")
+        XCTAssertTrue(
+            found.contains { $0.contains("settings.require_local_access_key: must be true or false.") }, "\(found)")
         XCTAssertTrue(found.contains { $0.contains("settings.allowed_origins: must be a list of origins") }, "\(found)")
 
         try manifest([
@@ -327,6 +328,9 @@ final class OsaurusBundleTests: XCTestCase {
         try manifest(["settings": ["require_local_access_key"]])
         found = issues { _ = try OsaurusBundle.load(from: root) }
         XCTAssertFalse(found.isEmpty)
+
+        try manifest(["settings": ["require_local_access_key": false]])
+        XCTAssertNoThrow(try OsaurusBundle.load(from: root))
     }
 
     func testOnlySettingsThatLoosenSecurityAreRisks() throws {
@@ -334,18 +338,13 @@ final class OsaurusBundleTests: XCTestCase {
         try manifest([
             "settings": ["require_local_access_key": true, "allowed_origins": ["https://app.example.com"]]
         ])
-        var bundle = try OsaurusBundle.load(from: root)
+        let bundle = try OsaurusBundle.load(from: root)
         let on = BundleItemRef(kind: .setting, name: "require_local_access_key", explicit: true)
         let origins = BundleItemRef(kind: .setting, name: "allowed_origins", explicit: true)
         XCTAssertTrue(bundle.risks(for: [on]).isEmpty)
         XCTAssertEqual(
             bundle.risks(for: [origins]),
             ["Lets web pages from https://app.example.com call Osaurus on this Mac from a browser"])
-
-        try manifest(["settings": ["require_local_access_key": false]])
-        bundle = try OsaurusBundle.load(from: root)
-        XCTAssertEqual(bundle.risks(for: [on]).count, 1)
-        XCTAssertTrue(bundle.risks(for: [on])[0].contains("Turns off \"Require Access Key for Local Admin Routes\""))
     }
 
     func testOriginsAreAddedNeverRemoved() {
@@ -357,9 +356,9 @@ final class OsaurusBundleTests: XCTestCase {
         XCTAssertEqual(stored, .strings(["https://a.example", "https://c.example", "https://b.example"]))
         XCTAssertTrue(setting.isSatisfied(wanted, by: stored))
 
-        let toggle = BundleSetting.requireLocalAccessKey
-        XCTAssertEqual(toggle.applying(.bool(true), to: .bool(false)), .bool(true))
-        XCTAssertFalse(toggle.isSatisfied(.bool(true), by: .bool(false)))
+        let alwaysOn = BundleSetting.requireLocalAccessKey
+        XCTAssertNil(alwaysOn.catalogId)
+        XCTAssertTrue(alwaysOn.isSatisfied(.bool(true), by: .bool(true)))
     }
 
     func testSettingReceiptRoundTripsItsValue() throws {

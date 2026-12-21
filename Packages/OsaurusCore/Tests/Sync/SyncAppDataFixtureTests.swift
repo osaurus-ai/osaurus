@@ -72,12 +72,15 @@ struct SyncAppDataFixtureTests {
     }
 
     /// One core imports the whole fixture and signs every value. In a real
-    /// feed each device signs its own namespace, which reads like unsigned.
+    /// feed each device signs its own namespace: a namespace ending in a
+    /// device key reads as signed by that device, any other as unsigned.
     private func asEachDeviceWroteIt(_ conversation: Conversation) -> Conversation {
         var copy = conversation
         copy.appData = copy.appData.map {
             var entry = $0
-            entry.authorDevice = nil
+            let last = entry.namespace.split(separator: "/").last.map(String.init) ?? ""
+            let isDevice = last.count == 64 && last.allSatisfy(\.isHexDigit)
+            entry.authorDevice = isDevice ? last : nil
             return entry
         }
         return copy
@@ -375,15 +378,17 @@ struct SyncAppDataFixtureTests {
             let conversation = try #require(try core.conversation(scope: scope))
 
             let answers = SyncAttentionFeed.answers(
-                in: asEachDeviceWroteIt(conversation), deviceNames: [phone: "Sam's iPhone", secondPhone: "Work iPhone"],
-                legacyLabel: "Your iPhone")
-            #expect(answers.map(\.deviceLabel) == ["Work iPhone", "Your iPhone", "Sam's iPhone"])
-            #expect(answers.map(\.answer.action) == ["approve_rest", "deny", "approve"])
-            #expect(answers[2].answer.redact == ["B1000000-0000-4000-8000-000000000001"])
+                in: asEachDeviceWroteIt(conversation), deviceNames: [phone: "Sam's iPhone", secondPhone: "Work iPhone"])
+            #expect(answers.map(\.deviceLabel) == ["Work iPhone", "Sam's iPhone"])
+            #expect(answers.map(\.answer.action) == ["approve_rest", "approve"])
+            #expect(answers[1].answer.redact == ["B1000000-0000-4000-8000-000000000001"])
+            #expect(
+                conversation.appData(SyncDeviceFeedContract.attentionAnswerNamespace) != nil,
+                "the shared namespace older iPhone builds wrote is in the fixture, and isn't read")
             #expect(SyncDeviceFeedContract.outcome(for: "approve_rest") == .allowedForConversation)
             let known = SyncAttentionFeed.answers(
-                in: asEachDeviceWroteIt(conversation), deviceNames: [phone: "Sam's iPhone"], legacyLabel: "Your iPhone")
-            #expect(known.count == 2, "a device not in the account is skipped")
+                in: asEachDeviceWroteIt(conversation), deviceNames: [phone: "Sam's iPhone"])
+            #expect(known.count == 1, "a device not in the account is skipped")
 
             let feed = try object(conversation.appData(SyncDeviceFeedContract.attentionNamespace))
             let items = try #require(feed["items"] as? [[String: Any]])
@@ -430,7 +435,7 @@ struct SyncAppDataFixtureTests {
             // imported by this Mac, so the iPhone's set is signed by the Mac, and
             // only a set its own device signed is read.
             let answers = SyncAttentionFeed.answers(
-                in: conversation, deviceNames: [phone: "Sam's iPhone"], legacyLabel: "Your iPhone")
+                in: conversation, deviceNames: [phone: "Sam's iPhone"])
             #expect(answers.isEmpty, "a set another device signed is never read")
             let sets = SyncDeviceFeedContract.perDevice(
                 SyncDeviceFeedContract.AttentionAnswers.self,

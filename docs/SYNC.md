@@ -272,7 +272,7 @@ reaches no other device. Upstream still recommends an external review of the PAK
 
 The upgrade is one-way, so what matters is which devices can still join or sync afterwards.
 
-- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.5 keeps a version 1
+- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.7 keeps a version 1
   account's pairing (`osaurus-pair:2:`) and sync as before, including with Macs on
   0.1.0-beta.11 (Osaurus 1.0.21 and earlier).
 - **Older devices block the upgrade, they aren't cut off by it.** `upgradeBlockers()` lists every
@@ -435,8 +435,9 @@ revoke requests.
 ## Devices that can use this Mac
 
 Syncing chats and steering a Mac are different rights. Each Mac keeps its own list of the devices
-that may ask it to run an agent (hosted runs), answer its tool approvals and answer its secret
-prompts (`SyncControlList`, `SyncControlStore`, in `config/sync-control.json`). The list never
+that may ask it to run an agent (hosted runs), answer its tool approvals, answer its secret
+prompts and send it management requests (`SyncControlList`, `SyncControlStore`, in
+`config/sync-control.json`). The list never
 syncs. This Mac itself is always allowed.
 
 - **Hosted runs.** `SyncHostRunner` declines a request from a device off the list with the usual
@@ -444,6 +445,9 @@ syncs. This Mac itself is always allowed.
 - **Answers.** Run control (Stop), approval answers and secret prompt answers
   (`SyncHostedRunContract.readFromAllowedDevice`), served-chat owner approval answers and
   attention answers count only from a device on the list.
+- **Management requests** (`SyncManageFeed.sources`) count only from a device on the list, read
+  from that device's own namespace and signed by it. The shared request list older iPhone builds
+  wrote isn't read.
 - **Seeding.** The first device list a build with the list sees (`SyncService.refreshDevices`)
   seeds it with every current device, so nothing that worked stops. A Mac that hasn't loaded
   its device list yet saves nothing.
@@ -452,12 +456,11 @@ syncs. This Mac itself is always allowed.
   user turns on **Can Use This Mac** in its ⋯ menu on the Devices page, where a device off the
   list reads **Can't use this Mac**. Asking on this Mac the first time such a device makes a
   request isn't built yet.
-- **Not covered.** Management requests (`SyncManageFeed`) and owner turns in served chats still
-  take any current device of the account, with the two exceptions below.
+- **Not covered.** Owner turns in served chats still take any current device of the account.
 
 ### What a phone can't do alone
 
-Two management requests depend on the role of the device that signed them (`SyncRequester`, from
+On top of the list, two management requests depend on the role of the device that signed them (`SyncRequester`, from
 the account's device list: Admin or Member on version 2; version 1 has no roles and every device
 counts as an Admin here). A device that isn't a current one (removed, or still waiting for
 approval) counts as neither and is refused.
@@ -533,13 +536,15 @@ From osaurus-sync 0.1.0-beta.6:
   list (see Devices that can use this Mac). Per-device namespaces (attention answers, manage
   requests, served-chat answers) drop a value signed by any device other than the one the
   namespace names. The checks read a `SignatureState` (`unsigned`, `invalid`, `signed`):
-  `invalid` never counts, and `unsigned` still does, since older builds don't sign.
+  `invalid` never counts, and `unsigned` still does, since older builds don't sign, except for
+  the answers 0.2.0-beta.7 refuses unsigned (below).
   `SyncHostedRunContract.signatureState(of:)` is the one place that maps the binding's
   `AppDataEntry.signature` to it (nil on entries an app builds, which reads as unsigned). A value
   a beta.5-or-older device writes over a signed one keeps the old signature and is ignored as
   invalid. Unsigned doesn't
-  prove an old writer, since any member device can delete a signature. Refusing unsigned values
-  has to wait until every client is on beta.6.
+  prove an old writer, since any member device can delete a signature. From 0.2.0-beta.7 Stop,
+  tool approval answers, secret prompt answers, attention answers, served-chat answers and
+  management requests are refused unsigned.
 - **Live state** (`setLiveState`) isn't used yet. Run progress is still stored app data, so the
   iPhone app reads it unchanged. Moving progress to live state needs the iPhone app to read it
   first, since devices before beta.6 neither send nor receive it.
@@ -619,6 +624,20 @@ From osaurus-sync 0.2.0-beta.5:
   so a report from an affected Mac says whether its views were rebuilt and why. API (5), protocol
   (1), store (8) and view (4) versions are unchanged, so beta.3, beta.4 and beta.5 open each
   other's data and sync together.
+
+From osaurus-sync 0.2.0-beta.6:
+
+- **Security fix for shared chats.** API (5), protocol (1), store (8) and view (4) versions are
+  unchanged, so beta.3 through beta.6 open each other's data and sync together.
+
+From osaurus-sync 0.2.0-beta.7:
+
+- **Security hardening.** API (5), protocol (1), store (8) and view (4) versions are unchanged,
+  so beta.3 through beta.7 open each other's data and sync together.
+- **Older iPhones.** An iPhone on a sync core older than 0.1.0-beta.6 doesn't sign what it
+  writes, so it can no longer stop runs, approve tools, answer prompts or send management
+  requests (editing agents, models and workflows, running workflows, picking folders) to a Mac
+  with this build until it updates.
 
 ## Recovery phrase
 
@@ -766,13 +785,12 @@ builds, and to be removed once those are gone:
 - Resumable owner runs (`osaurus_run_id`, `GET /runs/{id}/events`, `POST /runs/{id}/stop`,
   `DetachedPhoneRuns`). They were built for the iPhone's HTTP client, which Sync replaced; they
   stay while other owner HTTP clients may name runs.
-- The iPhone's 6-digit pairing and its HTTP routes (`docs/MOBILE_PROTOCOL.md`), for the App
-  Store iPhone 1.0(11). Deprecated: the Mac can no longer make a 6-digit code, and while no
-  phone is paired that way `/pair/*` answers `410 update_required` and the Bonjour advertiser
-  stays off. A phone already paired that way keeps working at parity with upstream `main`
-  (`PhoneLegacyRouteParityTests`) until it joins over Sync, when `MobileConnectMigration`
-  retires its pairing (`SYNC_MOBILE_CONTRACT.md` §8). `MobilePairingService` and the routes
-  go once no such phones remain.
+- What is left of the iPhone's 6-digit pairing (`docs/MOBILE_PROTOCOL.md`), for the App Store
+  iPhone 1.0(11). The pairing routes always answer `410 update_required`, the Bonjour
+  advertiser is off, and the routes only that phone called are gone. `MobilePairingService`
+  keeps a phone already paired that way on the Devices page as **Old Pairing** until it joins
+  over Sync, when `MobileConnectMigration` retires its keys and relay tunnels
+  (`SYNC_MOBILE_CONTRACT.md` §8).
 
 ## FAQ
 
@@ -823,8 +841,8 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
    - Older builds can no longer pair over the LAN: `/pair` and `/pair/challenge` return an
      error. Agents they already paired that way stay as providers and keep working until the
      key expires (90 days by default) or is revoked. The relay still works. The iPhone's
-     `/pair/code` and its phone-only routes keep working for iPhone apps without Sync until an
-     iPhone joins Sync; from then on they answer `410` and the iPhone pairs through Sync.
+     `/pair/code` and its phone-only routes are gone: `/pair/*` answers `410` and the iPhone
+     pairs through Sync.
    - A downgrade to a pre-sync build shows the pre-sync chats from the untouched `chat-history`
      backup. Chats started after sync exist only in the sync store.
 
@@ -842,8 +860,8 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncMobileProtocolTests` | Sealed secrets, attention answers, management requests, the Default agent in the directory. |
 | `SyncMobileV2Tests` | Per-iPhone namespaces, presence, run options and their gate, progress cadence, turn detail and blobs, the manage ops, attention detail, image settings, workspace agents, where a Mac confirmation opens. |
 | `MobileToSyncMigrationTests` | Retiring the 6-digit pairing once an iPhone joins over Sync, and only then. |
-| `PhoneLegacyRouteParityTests` | Every iPhone 1.0(11) route and SSE event answers as on upstream `main` (`PhoneLegacyFixtures/`). |
-| `PhoneLegacyCrossSurfaceTests` | A card answered over HTTP settles the Sync attention item and the reverse. |
+| `PhoneLegacySSEParityTests` | The run stream's SSE extension events answer as on upstream `main` (`PhoneLegacyFixtures/upstream-sse.json`). |
+| `PhoneLegacyCrossSurfaceTests` | A card answered over Sync settles the Mac's card and the reverse. |
 | `SyncNetworkDirectoryTests` | Server list fetch, validation, cache and fallback; the Anywhere default and the one-time move of an old `sync.json`. |
 | `SyncLocalNetworkTests` | The Bonjour probe's denial mapping, which Local Network notice shows by Find Devices, the blocked join message. |
 | `PhonePairingLinkTests` | What the QR code shows by offer version, the link forms, address hints (from the core's address, in the link, back to `addPeerAddress`). |
