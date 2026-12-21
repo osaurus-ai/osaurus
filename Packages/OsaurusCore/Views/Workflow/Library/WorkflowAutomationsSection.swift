@@ -476,7 +476,7 @@ struct WorkflowAskerRow: View {
                     .font(SettingsFont.compactLabel)
                     .foregroundStyle(theme.text.primary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: workflow.isPaused ? L("Paused with the workflow") : words.line)
+                Text(verbatim: words.line)
                     .font(SettingsFont.footnote)
                     .foregroundStyle(theme.text.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -585,8 +585,7 @@ struct WorkflowAutomationCard: View {
                     let state = WorkflowAutomationState.line(
                         event, latestSettled: latestSettled, needsSetup: needsSetup, inputsMissing: !missing.isEmpty,
                         hasTargetProblem: hasTargetProblem
-                            ?? (EventInspection.targetProblem(event, includingSetup: false) != nil),
-                        isPaused: workflow.isPaused)
+                            ?? (EventInspection.targetProblem(event, includingSetup: false) != nil))
                     HStack(spacing: theme.space.s8) {
                         Text(verbatim: state.text)
                             .font(SettingsFont.footnote)

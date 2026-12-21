@@ -45,8 +45,6 @@ struct WorkflowsSidebarModel: Equatable {
         case automated
         /// Nothing starts it but the person.
         case manual
-        /// Paused by the person: nothing starts it on its own.
-        case paused
     }
 
     enum RowKind: Equatable, Hashable, Sendable {
@@ -291,7 +289,6 @@ struct WorkflowsSidebarModel: Equatable {
     /// turned off by the person counts for nothing.
     static func status(_ workflow: InstalledWorkflow, automations: [AutomationFacts]) -> Status {
         if workflow.needsSetup { return .needsSetup }
-        if workflow.isPaused { return .paused }
         let on = automations.filter(\.event.isEnabled)
         if on.contains(where: { $0.latestSettled == .failed || $0.hasTargetProblem }) { return .problem }
         return on.isEmpty ? .manual : .automated
@@ -304,7 +301,6 @@ struct WorkflowsSidebarModel: Equatable {
         style: AutomationSentence.Style = .current
     ) -> String {
         if status == .problem { return L("Needs attention") }
-        if status == .paused { return L("Paused") }
         let on = automations.filter(\.event.isEnabled)
         guard let first = on.first else {
             if status == .needsSetup { return L("Finish setup to run") }

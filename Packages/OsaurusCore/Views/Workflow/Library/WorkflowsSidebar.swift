@@ -798,10 +798,6 @@ struct WorkflowStatusMark: View {
             case .automated:
                 Circle().fill(theme.statusInk(.success))
                     .frame(width: theme.space.s8, height: theme.space.s8)
-            case .paused:
-                Image(systemName: "pause.circle")
-                    .glyphSize(.footnote, weight: .semibold)
-                    .foregroundStyle(theme.text.tertiary)
             case .manual:
                 // The sidebar's family scope sets `stroke.default` to zero.
                 Circle().strokeBorder(theme.text.tertiary, lineWidth: theme.unscopedTheme.stroke.default)
@@ -820,7 +816,6 @@ struct WorkflowStatusMark: View {
         case .problem: return L("Needs attention")
         case .automated: return L("Runs on its own")
         case .manual: return L("Run by hand")
-        case .paused: return L("Paused")
         }
     }
 }

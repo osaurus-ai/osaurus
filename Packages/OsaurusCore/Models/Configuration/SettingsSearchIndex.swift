@@ -5904,7 +5904,7 @@ public enum SettingsSearchIndex {
                 "right-click a workflow", "workflow actions",
             ],
             subTab: "workflows.library.all",
-            disambiguation: "A group in the Workflows sidebar, under Pinned: All Workflows and Runs on Its Own always, then Needs Attention (its count in red), Shared by Me and From the Store only while they hold something. Each opens a page of cards (or a list) with its count and a line saying what's on it, New Workflow, a ⋯ menu (Import from File…, Select All), Search, Sort, Grid and List, and filter chips. Hover a card for Run… (opens the run form; Set Up first when needed) and ⋯; right-click it, or a sidebar row, for the same workflow menu: Open, Run…, Pause (or Resume), Fix It, Set Up…, Edit with the Architect…, Design a Widget… (explains first, then Start Designing), Pin, Move To, Rename…, Save as File…, Publish… and Uninstall…. Teammates' workflows show here too, marked Runs on a teammate's Mac. Click Library to fold it."
+            disambiguation: "A group in the Workflows sidebar, under Pinned: All Workflows and Runs on Its Own always, then Needs Attention (its count in red), Shared by Me and From the Store only while they hold something. Each opens a page of cards (or a list) with its count and a line saying what's on it, New Workflow, a ⋯ menu (Import from File…, Select All), Search, Sort, Grid and List, and filter chips. Hover a card for Run… (opens the run form; Set Up first when needed) and ⋯; right-click it, or a sidebar row, for the same workflow menu: Open, Run…, Fix It, Set Up…, Edit with the Architect…, Design a Widget… (explains first, then Start Designing), Pin, Move To, Rename…, Save as File…, Publish… and Uninstall…. Teammates' workflows show here too, marked Runs on a teammate's Mac. Click Library to fold it."
         ),
         .init(
             id: "workflows.library.all",
@@ -6539,17 +6539,6 @@ public enum SettingsSearchIndex {
                 "agents that can use it", "workflow tool", "workflow_", "abilities workflows",
             ],
             disambiguation: "Per workflow, on its page under Automations → Who and What Can Start It: When you ask an agent (under Add a way to start it until it has two automations, or in Add Another Way), then pick the agent, and it can start this workflow from its chats (as its workflow_<name> tool). Each agent shows as a named item, When you ask <agent>; Remove on hover takes it away. The same list is on each agent under Abilities → Workflows, so either place changes both."
-        ),
-        .init(
-            id: "workflows.pause",
-            tab: .workflows,
-            section: "Workflow Details",
-            title: "On",
-            keywords: [
-                "pause workflow", "disable workflow", "turn off workflow", "kill switch", "stop workflow running",
-                "resume workflow", "paused", "temporarily disable", "turn workflow off",
-            ],
-            disambiguation: "Per workflow, the On switch beside Run Now at the top of its page (also Pause and Resume in its ⋯ menu and on its sidebar row). Turned off, it is paused: its automations skip, and agents, Osaurus in chat, teammates, Shortcuts and other workflows' steps can't start it, until you turn it back on. Nothing is removed, and Run Now still works. A paused workflow shows a pause mark in the sidebar."
         ),
         .init(
             id: "workflows.sharing",

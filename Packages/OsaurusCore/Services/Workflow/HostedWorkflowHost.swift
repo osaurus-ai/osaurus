@@ -164,15 +164,6 @@ enum HostedWorkflowHost {
                     status: 403, code: "not_open_to_teammates",
                     message: "\(workflow.name) isn't open to people \(agent.name) is shared with."))
         }
-        guard !workflow.isPaused else {
-            WorkflowToolCall.auditTeammateRun(
-                .workflowRunRefused, caller: audited, workflow: workflow.name, runID: nil,
-                details: ["reason": "paused"])
-            return .failure(
-                Refusal(
-                    status: 409, code: "workflow_paused",
-                    message: "\(workflow.name) is paused. Its owner turned it off for now, so it can't run until they turn it back on."))
-        }
         guard let policy = agent.sharedToolApproval, policy.mode == .askOwner else {
             WorkflowToolCall.auditTeammateRun(
                 .workflowRunRefused, caller: audited, workflow: workflow.name, runID: nil,

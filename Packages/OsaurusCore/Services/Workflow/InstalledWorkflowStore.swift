@@ -426,13 +426,6 @@ public final class InstalledWorkflowStore: ObservableObject {
         try save(w)
     }
 
-    /// Pauses or resumes everything that starts it without the person.
-    public func setPaused(_ paused: Bool, id: UUID) throws {
-        guard var w = workflow(id: id), w.isPaused != paused else { return }
-        w.isPaused = paused
-        try save(w)
-    }
-
     /// The model a slot runs on; nil goes back to the workflow's choice.
     public func setModel(_ model: String?, slot: String, id: UUID) throws {
         guard var w = workflow(id: id) else { return }

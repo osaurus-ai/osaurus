@@ -19,8 +19,6 @@ struct WorkflowMenuModel: Equatable {
         case pin(isPinned: Bool)
         case moveTo
         case rename
-        /// Pause, or Resume while paused.
-        case pause(isPaused: Bool)
         case saveAsFile
         /// Publish…, or Manage Published… with Copy Link, Open Page and
         /// Take Down… (`PublishMenuItems`).
@@ -37,7 +35,6 @@ struct WorkflowMenuModel: Equatable {
         var latestRunFailed = false
         var updateVersion: Int?
         var isPinned = false
-        var isPaused = false
         /// A registry record exists for it (live, taken down, or removed).
         var hasPublishedRecord = false
     }
@@ -49,7 +46,6 @@ struct WorkflowMenuModel: Equatable {
         var top: [Item] = []
         if !facts.onOwnPage { top.append(.open) }
         top.append(.run)
-        top.append(.pause(isPaused: facts.isPaused))
         if facts.latestRunFailed { top.append(.fixIt) }
         if facts.needsSetup { top.append(.setUp) }
         top.append(.edit)
@@ -83,7 +79,6 @@ struct WorkflowMenuActions {
     var moveToNewCollection: () -> Void = {}
     var rename: () -> Void = {}
     var versionHistory: () -> Void = {}
-    var togglePause: () -> Void = {}
     var saveAsFile: () -> Void = {}
     var publish: () -> Void = {}
     var manage: () -> Void = {}
@@ -133,10 +128,6 @@ struct WorkflowMenuItems: View {
                 onNewCollection: actions.moveToNewCollection)
         case .rename:
             Button(action: actions.rename) { Label(L("Rename…"), systemImage: "pencil") }
-        case .pause(let isPaused):
-            Button(action: actions.togglePause) {
-                Label(isPaused ? L("Resume") : L("Pause"), systemImage: isPaused ? "play.circle" : "pause.circle")
-            }
         case .saveAsFile:
             Button(action: actions.saveAsFile) { Label(L("Save as File…"), systemImage: "doc.badge.arrow.up") }
         case .publishing:

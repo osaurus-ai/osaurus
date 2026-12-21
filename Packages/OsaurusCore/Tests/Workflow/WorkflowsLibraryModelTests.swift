@@ -161,11 +161,10 @@ struct WorkflowMenuModelTests {
     func yourOwnWorkflow_getsEveryItem_inOneOrder() {
         let model = WorkflowMenuModel(
             .init(
-                origin: .mine, latestRunFailed: true, updateVersion: 3, isPinned: true,
-                isPaused: true))
+                origin: .mine, latestRunFailed: true, updateVersion: 3, isPinned: true))
         #expect(
             model.sections == [
-                [.open, .run, .pause(isPaused: true), .fixIt, .edit, .designWidget, .update(version: 3)],
+                [.open, .run, .fixIt, .edit, .designWidget, .update(version: 3)],
                 [.pin(isPinned: true), .moveTo, .rename, .setUp],
                 [.saveAsFile, .publishing],
                 [.uninstall],
@@ -188,7 +187,7 @@ struct WorkflowMenuModelTests {
     @Test
     func setUpLeadsWhileNeeded_andOpenHidesOnItsOwnPage() {
         let needs = WorkflowMenuModel(.init(onOwnPage: true, needsSetup: true))
-        #expect(needs.sections[0] == [.run, .pause(isPaused: false), .setUp, .edit, .designWidget])
+        #expect(needs.sections[0] == [.run, .setUp, .edit, .designWidget])
         #expect(needs.items.filter { $0 == .setUp }.count == 1)
         #expect(!needs.items.contains(.open))
     }

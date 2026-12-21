@@ -896,11 +896,11 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
-    /// A paused, published workflow with starting defaults, one agent and
-    /// teammates allowed: the header switch and Sharing card on Run, the
+    /// A published workflow with starting defaults, one agent and
+    /// teammates allowed: the Sharing card on Run, the
     /// named list of who and what starts it, and How It Works with a step
     /// open on the model it runs on.
-    @Test func workflowPage_pausedSharedAgentsAndDefaults() async throws {
+    @Test func workflowPage_sharedAgentsAndDefaults() async throws {
         try await ChatHistoryTestStorage.run {
             let installed = InstalledWorkflowStore.shared
             installed.reload()
@@ -908,7 +908,6 @@ struct WorkflowsWindowRenderTests {
             let workflow = try installed.install(WF.template(WF.intake(), name: "Client Intake"), bindings: InstallBindings())
             try installed.setInputDefaults(["client": .string("Acme")], id: workflow.id)
             try installed.setTeammatesCanRun(true, id: workflow.id)
-            try installed.setPaused(true, id: workflow.id)
             var agent = Agent(name: "Ops Desk")
             agent.settings.enabledWorkflowIDs = [workflow.id]
             AgentManager.shared.add(agent)
@@ -943,7 +942,7 @@ struct WorkflowsWindowRenderTests {
             }
             for width: CGFloat in [860, 1200] {
                 SettingsHighlightCoordinator.shared.pending = "workflows.sharing"
-                try await renderLooks("46-workflow-page-paused-sharing-\(Int(width))", width: width, height: 1000, page)
+                try await renderLooks("46-workflow-page-sharing-\(Int(width))", width: width, height: 1000, page)
                 SettingsHighlightCoordinator.shared.pending = "workflows.agentsCanRun"
                 try await renderLooks("47-workflow-page-who-starts-it-\(Int(width))", width: width, height: 1000, page)
                 SettingsHighlightCoordinator.shared.pending = "workflows.stepModel"

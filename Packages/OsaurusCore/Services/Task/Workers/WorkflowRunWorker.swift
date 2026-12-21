@@ -125,10 +125,6 @@ enum WorkflowRunWorker: TaskWorker {
             return TaskOutcome(status: .suppressed, reason: "not_a_workflow_action")
         }
         if let installed = InstalledWorkflowStore.shared.workflow(id: action.workflowID) {
-            // Paused: its automations skip, quietly. Fire Now still runs it.
-            if installed.isPaused, occurrence.trigger == .source {
-                return TaskOutcome(status: .suppressed, reason: "workflow_paused")
-            }
             await awaitModelProviders(of: installed)
         }
         let workflow: InstalledWorkflow
