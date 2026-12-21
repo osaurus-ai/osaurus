@@ -88,7 +88,7 @@ extension WorkflowsView {
             fixIt: { if let latest { ArchitectLauncher.repair(latest, of: workflow, in: windowState) } },
             setUp: { setupSubject = .setup(workflow) },
             edit: { ArchitectLauncher.edit(workflow, in: windowState) },
-            designWidget: { ArchitectLauncher.designWidget(workflow, in: windowState) },
+            designWidget: { confirmingDesignWidget = workflow },
             update: { if let update { setupSubject = .update(workflow, to: update) } },
             togglePin: { try? installed.setPinned(!workflow.isPinned, id: workflow.id) },
             move: { move([kind], to: $0) },
@@ -256,6 +256,16 @@ extension WorkflowsView {
                 primaryButton: .destructive(L("Take Down"), action: {
                     if let workflow = confirmingTakeDown { takeDown(templateID: workflow.templateID, name: workflow.name) }
                     confirmingTakeDown = nil
+                }),
+                secondaryButton: .cancel(L("Cancel")))
+            .themedAlert(
+                L("Design a Widget"),
+                isPresented: Binding(
+                    get: { confirmingDesignWidget != nil }, set: { if !$0 { confirmingDesignWidget = nil } }),
+                message: confirmingDesignWidget.map { ArchitectLauncher.designWidgetExplainer($0.name) } ?? "",
+                primaryButton: .primary(L("Start Designing"), action: {
+                    if let workflow = confirmingDesignWidget { ArchitectLauncher.designWidget(workflow, in: windowState) }
+                    confirmingDesignWidget = nil
                 }),
                 secondaryButton: .cancel(L("Cancel")))
             .themedAlert(

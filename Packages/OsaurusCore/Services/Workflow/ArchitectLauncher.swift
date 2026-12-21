@@ -101,6 +101,12 @@ enum ArchitectLauncher {
         state.session.send(designWidgetBrief(workflow.definition))
     }
 
+    /// What Design a Widget says before it opens the Architect, which starts
+    /// working (and can spend credits) the moment it opens.
+    static func designWidgetExplainer(_ name: String) -> String {
+        L("The Architect opens and starts designing a Home widget that shows the latest result of \(name) at a glance. It starts working right away, using the Architect's model, so this can use credits when that model runs in the cloud.")
+    }
+
     /// What the person asks for when they press Design a widget.
     static func designWidgetBrief(_ definition: WorkflowDefinition) -> String {
         definition.widgets.isEmpty

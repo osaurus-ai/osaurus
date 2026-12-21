@@ -256,12 +256,17 @@ public final class InstalledWorkflowStore: ObservableObject {
             isOwnAddress: { AgentIdentityRegistry.shared.agentId(forAddress: $0) != nil })
     }
 
-    /// Stores an inferred origin on every workflow that has none, once,
-    /// without changing when each was last updated.
+    /// Stores the origin of every workflow that has none when its own file
+    /// settles it (the Store, a workspace, a starter), without changing
+    /// when each was last updated. Made by you or from a file depends on
+    /// this Mac's identities and published records, which may not have
+    /// loaded yet at launch, so `origin(of:)` keeps inferring those.
     func migrateOrigins() {
         var changed = false
         for var w in workflows where w.origin == nil {
-            w.origin = Self.inferOrigin(w)
+            let origin = Self.inferOrigin(w)
+            guard origin == .store || origin == .workspace || origin == .starter else { continue }
+            w.origin = origin
             if (try? write(w, reviewed: false, touch: false)) != nil { changed = true }
         }
         if changed { reload() }

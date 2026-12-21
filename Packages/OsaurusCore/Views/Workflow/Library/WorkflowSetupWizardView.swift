@@ -1191,18 +1191,22 @@ struct WorkflowAgentsStep: View {
                     .lineLimit(1)
                 Spacer()
                 SettingsActionMenu(accessibilityLabel: L("Choose an agent")) {
-                    Button(L("As the workflow names it")) { onChoose(req.id, InstallBindings.agentByName) }
+                    Button { onChoose(req.id, InstallBindings.agentByName) } label: {
+                        Label(L("As the workflow names it"), systemImage: "text.quote")
+                    }
                     Section(L("On This Mac")) {
                         ForEach(agentStore.agents.filter { $0.id != Agent.defaultId }) { agent in
-                            Button(agent.name) { onChoose(req.id, agent.id.uuidString) }
+                            Button { onChoose(req.id, agent.id.uuidString) } label: {
+                                Label(agent.name, systemImage: "person.crop.circle")
+                            }
                         }
                     }
                     let shared = AgentTargetResolver.liveSharedAgents()
                     if !shared.isEmpty {
                         Section(L("Shared in Workspaces")) {
                             ForEach(shared, id: \.ref) { entry in
-                                Button(AgentTargetResolver.qualifiedDisplayName(for: entry.ref)) {
-                                    onChoose(req.id, entry.ref.key)
+                                Button { onChoose(req.id, entry.ref.key) } label: {
+                                    Label(AgentTargetResolver.qualifiedDisplayName(for: entry.ref), systemImage: "person.2")
                                 }
                             }
                         }

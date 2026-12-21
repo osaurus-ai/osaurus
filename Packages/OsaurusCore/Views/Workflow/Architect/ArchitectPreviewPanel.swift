@@ -629,9 +629,11 @@ struct ArchitectPreviewPanel: View {
                     if draft.definition.examples.count > 1 {
                         SettingsMenuButton(.tertiary, "Fill with Example", size: .compact) {
                             ForEach(draft.definition.examples, id: \.name) { example in
-                                Button(example.name) {
+                                Button {
                                     values = WorkflowFormFields.initialValues(fields, prefill: example.input.objectValue ?? [:])
                                     issues = [:]
+                                } label: {
+                                    Label(example.name, systemImage: "text.badge.plus")
                                 }
                             }
                         }

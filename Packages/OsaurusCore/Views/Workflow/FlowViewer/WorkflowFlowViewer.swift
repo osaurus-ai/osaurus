@@ -305,7 +305,7 @@ struct WorkflowFlowViewer: View {
             .buttonStyle(.plain)
             .pointingHandCursor()
             .help(L("Actual Size"))
-            .accessibilityLabel(Text(verbatim: L("Zoom \(Int((effectiveZoom * 100).rounded()))%, Actual Size")))
+            .accessibilityLabel(Text(verbatim: L("Zoom \(Double(effectiveZoom).formatted(.percent.precision(.fractionLength(0)))), Actual Size")))
             SettingsIconButton("plus.magnifyingglass", help: L("Zoom In (+)"), size: .compact) {
                 zoom(by: Self.zoomStep, selected: selected)
             }

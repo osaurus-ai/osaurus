@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import OsaurusCore
@@ -125,6 +126,72 @@ struct WorkflowPauseTests {
         } catch {
             #expect(String(describing: error).contains("paused"))
         }
+    }
+
+    @Test func aTeammatesLinkIsRefusedBeforeTheOwnerIsAsked() {
+        var workflow = InstalledWorkflow(template: WF.template(WF.intake(), name: "Intake"), bindings: InstallBindings())
+        workflow.teammatesCanRun = true
+        workflow.isPaused = true
+        let paused = workflow
+        var agent = Agent(name: "Helper")
+        agent.settings.enabledWorkflowIDs = [paused.id]
+        agent.sharedToolApproval = SharedToolApprovalPolicy(mode: .askOwner)
+        let helper = agent
+        var runtime = HostedWorkflowHost.Runtime(
+            askOwner: { _, _, _ in
+                Issue.record("a paused workflow must not ask its owner")
+                return .approved
+            },
+            start: { _, _, _, _ in
+                Issue.record("a paused workflow must not start")
+                return .success(UUID())
+            })
+        runtime.agent = { _ in helper }
+        runtime.workflow = { _ in paused }
+        let caller = HostedWorkflowHost.Caller(
+            participant: Participant(kind: .invitePeer, handle: "guest"), workspaceId: nil, key: "key-a")
+        guard case .failure(let refusal) = HostedWorkflowHost.admit(
+            agentId: helper.id, workflowID: paused.id, caller: caller, runtime: runtime)
+        else {
+            Issue.record("a paused workflow must be refused")
+            return
+        }
+        #expect(refusal.status == 409)
+        #expect(refusal.code == "workflow_paused")
+    }
+
+    @Test func launchStoresOnlyOriginsTheFileSettles() throws {
+        let store = InstalledWorkflowStore.shared
+        let own = try install("Own")
+        var fromStore = try install("Store")
+        defer {
+            store.delete(id: own.id)
+            store.delete(id: fromStore.id)
+        }
+        fromStore.source = .init(registryID: "listing-1")
+        try store.save(fromStore)
+        let updated = try #require(store.workflow(id: fromStore.id)).updatedAt
+
+        store.migrateOrigins()
+        #expect(store.workflow(id: own.id)?.origin == nil, "made by you or from a file stays inferred")
+        #expect(store.origin(of: try #require(store.workflow(id: own.id))) == .mine)
+        #expect(store.workflow(id: fromStore.id)?.origin == .store)
+        #expect(store.workflow(id: fromStore.id)?.updatedAt == updated)
+    }
+
+    @Test func tabsSayWhyTheyNeedYou() {
+        let none = WorkflowDetailPage<EmptyView>.tabFlags(
+            blockedAutomations: false, missingSomething: false, hasUpdate: false, reviewWantsChange: false)
+        #expect(none.isEmpty)
+        let all = WorkflowDetailPage<EmptyView>.tabFlags(
+            blockedAutomations: true, missingSomething: true, hasUpdate: true, reviewWantsChange: true)
+        #expect(all[.automations] == "Needs Setup")
+        #expect(all[.steps] == "Needs Setup")
+        #expect(all[.versions] == "Changes Requested")
+        #expect(
+            WorkflowDetailPage<EmptyView>.tabFlags(
+                blockedAutomations: false, missingSomething: false, hasUpdate: true, reviewWantsChange: false
+            )[.versions] == "Update")
     }
 
     @Test func itsPageSidebarAndMenuSaySo() throws {

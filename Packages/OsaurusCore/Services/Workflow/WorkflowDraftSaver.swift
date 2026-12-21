@@ -65,7 +65,7 @@ enum WorkflowDraftSaver {
         installed.bindings.secrets = WorkflowCredentials.rekey(
             saved.requirements.secrets.map(\.key), from: draftID, to: installed.id, removingSource: false,
             keeping: draft.bindings.secrets)
-        if installed.origin == nil { installed.origin = .mine }
+        if isNew, installed.origin == nil { installed.origin = .mine }
         // New from a collection files the new workflow there; saving an
         // edit leaves it where the person put it.
         if isNew, let collectionID = draft.collectionID,

@@ -92,11 +92,11 @@ struct WorkflowFlowInspector: View {
     private var statusLine: String {
         guard let record else { return snapshot.run == nil ? L("Not run yet") : L("Waiting to start") }
         let took = record.durationMs.map { WorkflowRunView.duration(Double($0) / 1000) }
-        let share = WorkflowFlowStory.timeShare(snapshot.run).shares[node.id].map { Int(($0 * 100).rounded()) }
+        let share = WorkflowFlowStory.timeShare(snapshot.run).shares[node.id].map { $0.formatted(.percent.precision(.fractionLength(0))) }
         switch record.status {
         case .done:
             guard let took else { return L("Done") }
-            return share.map { L("Done in \(took) · \($0)% of the run's time") } ?? L("Done in \(took)")
+            return share.map { L("Done in \(took) · \($0) of the run's time") } ?? L("Done in \(took)")
         case .pinned: return L("Reused from an earlier run")
         case .failed: return took.map { L("Failed after \($0)") } ?? L("Failed")
         case .running: return L("Working…")

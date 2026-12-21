@@ -46,6 +46,8 @@ struct WorkflowsView: View {
     /// Uninstall… asked about these; the alert confirms.
     @State var confirmingUninstall: [WorkflowLibraryItem.Kind]?
     @State var confirmingTakeDown: InstalledWorkflow?
+    /// Design a Widget… explains itself before the Architect starts.
+    @State var confirmingDesignWidget: InstalledWorkflow?
     @State var collectionNameRequest: WorkflowCollectionNameRequest?
     @State var collectionLook: WorkflowCollection?
     @State var confirmingDeleteCollection: WorkflowCollection?

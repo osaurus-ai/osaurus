@@ -1,6 +1,603 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "1 default" : {
+
+    },
+    "1 needs you" : {
+
+    },
+    "1 runs on its own" : {
+
+    },
+    "1 step so far" : {
+
+    },
+    "A file anyone with Osaurus can import." : {
+
+    },
+    "A shared key is missing" : {
+
+    },
+    "Add a time or an event under Who and What Can Start It and it runs on its own too. Every automation also shows in Settings → Automations." : {
+
+    },
+    "Add tags to find it in the sidebar's search" : {
+
+    },
+    "Added from the Osaurus Store." : {
+
+    },
+    "Added in the last few minutes" : {
+
+    },
+    "Agents and the Orchestrator can start this" : {
+
+    },
+    "Agents can start" : {
+
+    },
+    "All Time" : {
+
+    },
+    "All in Activity" : {
+
+    },
+    "Answers it remembers" : {
+
+    },
+    "Answer…" : {
+
+    },
+    "At a time" : {
+
+    },
+    "Automations that failed, or can't run until something is set up." : {
+
+    },
+    "Browse the Osaurus Store" : {
+
+    },
+    "Building…" : {
+
+    },
+    "Change Color and Glyph…" : {
+
+    },
+    "Changed %@" : {
+
+    },
+    "Changes Requested" : {
+
+    },
+    "Comes after" : {
+
+    },
+    "Couldn't finish" : {
+
+    },
+    "Couldn’t change the model" : {
+
+    },
+    "Couldn’t pause it" : {
+
+    },
+    "Couldn’t save the defaults" : {
+
+    },
+    "Couldn’t turn it back on" : {
+
+    },
+    "Cyan" : {
+
+    },
+    "Delete Collection…" : {
+
+    },
+    "Delete the collection \"%@\"? It's empty." : {
+
+    },
+    "Delete the collection \"%@\"? Its %lld workflows go back to No collection. No workflow is deleted." : {
+
+    },
+    "Delete the collection \"%@\"? Its workflow goes back to No collection. No workflow is deleted." : {
+
+    },
+    "Deleted the collection \"%@\"" : {
+
+    },
+    "Design a Widget…" : {
+
+    },
+    "Done in %@ · %@ of the run's time" : {
+
+    },
+    "Edit its tags" : {
+
+    },
+    "Edit with the Architect…" : {
+
+    },
+    "Every step on one canvas, with what each one passes on and how long it took last time." : {
+
+    },
+    "Every workflow on this Mac." : {
+
+    },
+    "Fix It" : {
+
+    },
+    "From a file" : {
+
+    },
+    "From a workspace" : {
+
+    },
+    "From the Store" : {
+
+    },
+    "Gets its input from" : {
+
+    },
+    "Gray" : {
+
+    },
+    "Group workflows however you like" : {
+
+    },
+    "Group workflows however you like." : {
+
+    },
+    "Hands its work to" : {
+
+    },
+    "Hide collections" : {
+
+    },
+    "Hide library" : {
+
+    },
+    "Import from File…" : {
+
+    },
+    "Indigo" : {
+
+    },
+    "Its author published a new version." : {
+
+    },
+    "Its automations are off" : {
+
+    },
+    "Its automations wait for something to happen, not a set time." : {
+
+    },
+    "Its result" : {
+
+    },
+    "Last 30 Days" : {
+
+    },
+    "Last 7 Days" : {
+
+    },
+    "Last changed %@" : {
+
+    },
+    "Live version" : {
+
+    },
+    "Longest · %@" : {
+
+    },
+    "Made by" : {
+
+    },
+    "Made by %@" : {
+
+    },
+    "Made by you" : {
+
+    },
+    "More Drafts (%lld)" : {
+
+    },
+    "Move To" : {
+
+    },
+    "Move it to another collection" : {
+
+    },
+    "Move to a collection" : {
+
+    },
+    "Moved \"%@\" to %@" : {
+
+    },
+    "Moved %lld workflows to %@" : {
+
+    },
+    "Needs nothing else" : {
+
+    },
+    "Needs setup before it can run" : {
+
+    },
+    "Never run" : {
+
+    },
+    "New Collection…" : {
+
+    },
+    "New workflows started here are filed here. Being in a collection never changes who can start a workflow." : {
+
+    },
+    "No Collection" : {
+
+    },
+    "No collection" : {
+
+    },
+    "No defaults" : {
+
+    },
+    "No notes for this version." : {
+
+    },
+    "No runs match these filters." : {
+
+    },
+    "No workflows yet. Start one with New Workflow." : {
+
+    },
+    "Not shared" : {
+
+    },
+    "Not started yet" : {
+
+    },
+    "Nothing from the Osaurus Store yet." : {
+
+    },
+    "Nothing here yet. Drag workflows onto this collection in the sidebar, or use Move To in a workflow's menu." : {
+
+    },
+    "Nothing needs attention." : {
+
+    },
+    "Nothing needs you" : {
+
+    },
+    "Nothing running" : {
+
+    },
+    "Nothing runs it on its own yet" : {
+
+    },
+    "Nothing runs on its own yet. Add a schedule, a folder, or an event on a workflow's page." : {
+
+    },
+    "Nothing starts it on its own until you turn it back on. Run Now still works." : {
+
+    },
+    "Older drafts" : {
+
+    },
+    "On the Store" : {
+
+    },
+    "Only on this Mac" : {
+
+    },
+    "Only you" : {
+
+    },
+    "Open Activity" : {
+
+    },
+    "Open its run form" : {
+
+    },
+    "Open the Run" : {
+
+    },
+    "Orange" : {
+
+    },
+    "Osaurus may start it when you ask for it." : {
+
+    },
+    "Paused %@" : {
+
+    },
+    "Paused with the workflow" : {
+
+    },
+    "Paused. Nothing starts it on its own until you turn it back on." : {
+
+    },
+    "Paused: nothing starts it on its own. Turn it on to let its automations and agents start it again." : {
+
+    },
+    "Pauses for %@, then carries on." : {
+
+    },
+    "Pauses until %@, then carries on." : {
+
+    },
+    "Pauses, then carries on." : {
+
+    },
+    "People install their own copy. Your data stays here." : {
+
+    },
+    "Pink" : {
+
+    },
+    "Public, unlisted, behind a password, or for a workspace." : {
+
+    },
+    "Publish Version %lld…" : {
+
+    },
+    "Published to the Osaurus Store" : {
+
+    },
+    "Purple" : {
+
+    },
+    "Ready on this Mac" : {
+
+    },
+    "Ready to keep" : {
+
+    },
+    "Remove \"%@\" from your workflows? It keeps running on its owner's Mac for them." : {
+
+    },
+    "Removed \"%@\" from its collection" : {
+
+    },
+    "Removed %lld workflows from their collections" : {
+
+    },
+    "Rename Collection…" : {
+
+    },
+    "Result actions" : {
+
+    },
+    "Runs on Its Own" : {
+
+    },
+    "Runs on a teammate's Mac" : {
+
+    },
+    "Save a copy as a file to pass it on. Only its author can publish it." : {
+
+    },
+    "Saved as defaults" : {
+
+    },
+    "Share This Version… saves a copy as a file. Only its author can publish it." : {
+
+    },
+    "Shared by Me" : {
+
+    },
+    "Show All %lld Workflows" : {
+
+    },
+    "Show Fewer Drafts" : {
+
+    },
+    "Show collections" : {
+
+    },
+    "Show library" : {
+
+    },
+    "Sort: %@" : {
+
+    },
+    "Start Designing" : {
+
+    },
+    "Start every run of this workflow with what is filled in now. Change them under Steps → How It Works." : {
+
+    },
+    "Started by Anyone" : {
+
+    },
+    "Started by You" : {
+
+    },
+    "Starter" : {
+
+    },
+    "Starts when something happens" : {
+
+    },
+    "Stays on your Mac" : {
+
+    },
+    "Step %lld" : {
+
+    },
+    "The Architect opens and starts designing a Home widget that shows the latest result of %@ at a glance. It starts working right away, using the Architect's model, so this can use credits when that model runs in the cloud." : {
+
+    },
+    "The %lld workflows move into it." : {
+
+    },
+    "The last run didn’t finish, so this is the one before it." : {
+
+    },
+    "The workflow moves into it." : {
+
+    },
+    "This workflow is paused. Turn it back on in Osaurus to run it." : {
+
+    },
+    "Through an agent you shared that can start it. It runs on this Mac and asks you first." : {
+
+    },
+    "Tools it calls" : {
+
+    },
+    "Turn it off to pause it: its automations, agents and Osaurus can't start it until you turn it back on. Run Now still works." : {
+
+    },
+    "Turn one on under Who and What Can Start It and it runs on its own again." : {
+
+    },
+    "Uninstall Workflows" : {
+
+    },
+    "Uninstall %lld workflows? Their saved answers and run history on this Mac are deleted. Teammates' workflows are only removed from your list." : {
+
+    },
+    "Uninstalled %lld workflows" : {
+
+    },
+    "Uninstall…" : {
+
+    },
+    "Update to v%lld…" : {
+
+    },
+    "Version %lld · %@" : {
+
+    },
+    "Version %lld is available" : {
+
+    },
+    "Version %lld isn't on the Store yet." : {
+
+    },
+    "Waiting for You" : {
+
+    },
+    "Waits until this Mac has what it needs" : {
+
+    },
+    "What it is told" : {
+
+    },
+    "What it needs and uses on this Mac." : {
+
+    },
+    "What you fill in to start it" : {
+
+    },
+    "When a teammate asks a shared agent" : {
+
+    },
+    "When you ask Osaurus in chat" : {
+
+    },
+    "When you ask %@" : {
+
+    },
+    "When you ask an agent" : {
+
+    },
+    "When you start it" : {
+
+    },
+    "Who and What Can Start It" : {
+
+    },
+    "Workflows with an automation: a schedule, a folder, or an event." : {
+
+    },
+    "Workflows you've published to the Osaurus Store." : {
+
+    },
+    "You give it %@" : {
+
+    },
+    "You haven't published a workflow yet. Choose Publish… in a workflow's menu." : {
+
+    },
+    "You share the recipe, never your data." : {
+
+    },
+    "You start it" : {
+
+    },
+    "Your run failed %@." : {
+
+    },
+    "Your run failed %@: %@." : {
+
+    },
+    "Zoom %@, Actual Size" : {
+
+    },
+    "%@ of the time this run's steps took" : {
+
+    },
+    "%lld in your library" : {
+
+    },
+    "%lld run on their own" : {
+
+    },
+    "%@ can start it in its chats." : {
+
+    },
+    "%lld optional" : {
+
+    },
+    "%lld more steps didn't run" : {
+
+    },
+    "%lld steps finished" : {
+
+    },
+    "%@ + %lld more" : {
+
+    },
+    "%@, a teammate's agent" : {
+
+    },
+    "%lld steps so far" : {
+
+    },
+    "%@ is paused. Turn it back on from its page to let this step run it." : {
+
+    },
+    "%lld · %lld is on the Store" : {
+
+    },
+    "%lld · only on this Mac" : {
+
+    },
+    "%lld, version %lld is available" : {
+
+    },
+    "%lld defaults" : {
+
+    },
+    "%@ starts with these, here, from a one-click run and in its automations." : {
+
+    },
+    "didn't run" : {
+
+    },
+    "e.g., Finance" : {
+
+    },
+    "step %lld, %@" : {
+
+    },
+    "teammates" : {
+
+    },
+    "what you fill in to start it" : {
+
+    },
     "The agent made no progress for %lld minutes, so the run was stopped." : {
       "localizations" : {
         "de" : {

@@ -60,16 +60,16 @@ struct WorkflowAutomatePopover: View {
             VStack(alignment: .leading, spacing: theme.space.s2) {
                 row(icon: "folder.badge.gearshape", title: L("When a file shows up in a folder…")) { pickFolder(startingAt: nil) }
                 row(icon: "dot.radiowaves.up.forward", title: L("When a site posts something new…")) { onOpenPage(.addFeed) }
-                Menu {
+                AssignedActionMenu(accessibilityLabel: L("When an app has news…")) {
                     ForEach(WebhookProvider.services, id: \.self) { provider in
-                        Button(provider.shortName) { onOpenPage(.openEditor(.providerWebhook(provider))) }
+                        Button { onOpenPage(.openEditor(.providerWebhook(provider))) } label: {
+                            Label(provider.shortName, systemImage: "cable.connector")
+                        }
                     }
                 } label: {
                     rowLabel(icon: "app.badge", title: L("When an app has news…"), isSuggested: false)
                 }
-                .menuStyle(.button)
                 .buttonStyle(.plain)
-                .menuIndicator(.hidden)
             }
             .padding(.horizontal, -WorkflowAutomateRowLabel.inset(theme))
             ThemeHairlineDivider(color: rule)

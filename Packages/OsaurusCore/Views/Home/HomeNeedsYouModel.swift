@@ -45,6 +45,15 @@ struct HomeNeedsYouContent: Equatable {
         /// Already localized.
         let title: String
         let action: Action
+
+        /// Its symbol in a menu.
+        var icon: String {
+            switch action {
+            case .open: return "arrow.up.forward.app"
+            case .dismissRequest: return "xmark.circle"
+            case .workflow(let button, _): return button.icon
+            }
+        }
     }
 
     enum Icon: Equatable {

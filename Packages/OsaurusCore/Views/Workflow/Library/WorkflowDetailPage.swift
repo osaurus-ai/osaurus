@@ -222,26 +222,39 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     // MARK: - Tabs
 
-    /// Automations counts its automations and Steps its steps. A badge
-    /// marks the tab that needs you: an automation that can't start it,
-    /// something this Mac is missing, or a new version or a store review
-    /// asking for a change.
+    /// Automations counts its automations and Steps its steps. A pill
+    /// says why a tab needs you: its automations can't start it until
+    /// setup is done, this Mac is missing something, a new version is out,
+    /// or a store review asks for a change.
     private func tabBar(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
         let automations = EventManager.shared.events(forWorkflowID: workflow.id)
         var counts: [PageTab: Int] = [.steps: WorkflowSummary.steps(workflow.definition).count]
         if !automations.isEmpty { counts[.automations] = automations.count }
-        let blockedAutomations = needsSetup && !automations.isEmpty
         let review = registryRecords.record(for: workflow.templateID).map { ($0, PublishReviewState(record: $0)) }
         let reviewWantsChange = review.map { $0.0.isLive && $0.1.chipText != nil } ?? false
         return AnimatedTabSelector(
             selection: $tab,
             counts: counts,
-            badges: [
-                .automations: blockedAutomations ? 1 : 0,
-                .steps: beforeItRunsHasProblem(workflow, needsSetup: needsSetup) ? 1 : 0,
-                .versions: reviewWantsChange || store.availableUpdate(for: workflow) != nil ? 1 : 0,
-            ]
+            flags: Self.tabFlags(
+                blockedAutomations: needsSetup && !automations.isEmpty,
+                missingSomething: beforeItRunsHasProblem(workflow, needsSetup: needsSetup),
+                hasUpdate: store.availableUpdate(for: workflow) != nil,
+                reviewWantsChange: reviewWantsChange)
         )
+    }
+
+    static func tabFlags(
+        blockedAutomations: Bool, missingSomething: Bool, hasUpdate: Bool, reviewWantsChange: Bool
+    ) -> [PageTab: String] {
+        var flags: [PageTab: String] = [:]
+        if blockedAutomations { flags[.automations] = L("Needs Setup") }
+        if missingSomething { flags[.steps] = L("Needs Setup") }
+        if reviewWantsChange {
+            flags[.versions] = L("Changes Requested")
+        } else if hasUpdate {
+            flags[.versions] = L("Update")
+        }
+        return flags
     }
 
     // MARK: - Header
@@ -303,7 +316,7 @@ struct WorkflowDetailPage<Actions: View>: View {
     private func libraryChips(_ workflow: InstalledWorkflow) -> some View {
         let current = workflow.collectionID.flatMap { collections.collection(id: $0) }
         return HStack(spacing: theme.space.s6) {
-            Menu {
+            AssignedActionMenu(accessibilityLabel: L("Move to a collection")) {
                 ForEach(collections.collections) { collection in
                     Button { onMove(collection.id) } label: {
                         Label(collection.name, systemImage: current?.id == collection.id ? "checkmark" : collection.face.glyph)
@@ -316,9 +329,7 @@ struct WorkflowDetailPage<Actions: View>: View {
             } label: {
                 libraryChip(current?.name ?? L("No Collection"), icon: current?.face.glyph ?? "tray")
             }
-            .menuStyle(.button)
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
             .fixedSize()
             .pointingHandCursor()
             .help(L("Move it to another collection"))
@@ -940,35 +951,47 @@ struct WorkflowDetailPage<Actions: View>: View {
         }
     }
 
-    /// Its next three runs on a schedule, and the last runs an automation
-    /// started. With neither, how it runs today.
+    /// Its next three runs on a schedule, else how it runs today, and the
+    /// last runs an automation started.
     @ViewBuilder
     private func automationsRail(_ workflow: InstalledWorkflow) -> some View {
         let automations = EventManager.shared.events(forWorkflowID: workflow.id)
         let upcoming = workflow.isPaused ? [] : Self.upcoming(automations)
         let automatic = model.recordedRuns.filter { $0.caller.eventID != nil }.prefix(3)
         VStack(alignment: .leading, spacing: theme.space.s32) {
-            if !upcoming.isEmpty {
-                SettingsSection(title: "Coming Up", layout: .plain) {
-                    VStack(spacing: theme.space.s0) {
-                        ForEach(Array(upcoming.enumerated()), id: \.offset) { index, next in
-                            if index > 0 { ThemeHairlineDivider(color: theme.border.subtle) }
-                            HStack(spacing: theme.space.s10) {
-                                Image(systemName: "clock")
-                                    .glyphSize(.footnote, weight: .medium)
-                                    .foregroundStyle(theme.text.tertiary)
-                                    .accessibilityHidden(true)
-                                Text(verbatim: WorkflowRunWords.when(next))
-                                    .font(SettingsFont.rowDescription)
-                                    .foregroundStyle(theme.text.primary)
-                                Spacer(minLength: theme.space.s8)
+            SettingsSection(title: "Coming Up", layout: .plain) {
+                Group {
+                    if upcoming.isEmpty {
+                        let note = Self.quietNote(automations, isPaused: workflow.isPaused)
+                        VStack(alignment: .leading, spacing: theme.space.s4) {
+                            Text(verbatim: note.title)
+                                .font(SettingsFont.compactLabel)
+                                .foregroundStyle(theme.text.primary)
+                            self.note(note.detail)
+                        }
+                        .padding(theme.space.s16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        VStack(spacing: theme.space.s0) {
+                            ForEach(Array(upcoming.enumerated()), id: \.offset) { index, next in
+                                if index > 0 { ThemeHairlineDivider(color: theme.border.subtle) }
+                                HStack(spacing: theme.space.s10) {
+                                    Image(systemName: "clock")
+                                        .glyphSize(.footnote, weight: .medium)
+                                        .foregroundStyle(theme.text.tertiary)
+                                        .accessibilityHidden(true)
+                                    Text(verbatim: WorkflowRunWords.when(next))
+                                        .font(SettingsFont.rowDescription)
+                                        .foregroundStyle(theme.text.primary)
+                                    Spacer(minLength: theme.space.s8)
+                                }
+                                .padding(.horizontal, theme.space.s16)
+                                .padding(.vertical, theme.space.s10)
                             }
-                            .padding(.horizontal, theme.space.s16)
-                            .padding(.vertical, theme.space.s10)
                         }
                     }
-                    .settingsChrome(.card)
                 }
+                .settingsChrome(.card)
             }
             if !automatic.isEmpty {
                 SettingsSection(title: "Started on Its Own", layout: .plain) {
@@ -982,22 +1005,10 @@ struct WorkflowDetailPage<Actions: View>: View {
                     }
                 }
             }
-            if upcoming.isEmpty && automatic.isEmpty {
-                let note = Self.quietNote(automations, isPaused: workflow.isPaused)
-                VStack(alignment: .leading, spacing: theme.space.s4) {
-                    Text(verbatim: note.title)
-                        .font(SettingsFont.compactLabel)
-                        .foregroundStyle(theme.text.primary)
-                    self.note(note.detail)
-                }
-                .padding(theme.space.s16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .settingsChrome(.card)
-            }
         }
     }
 
-    /// What the rail says when nothing is coming up and nothing has run.
+    /// What Coming Up says when no scheduled run is coming up.
     static func quietNote(_ automations: [OsaurusEvent], isPaused: Bool = false) -> (title: String, detail: String) {
         if isPaused {
             return (L("Paused"), L("Nothing starts it on its own until you turn it back on. Run Now still works."))

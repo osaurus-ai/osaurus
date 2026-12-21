@@ -29,6 +29,8 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
     let tabs: [Tab]
     let counts: [Tab: Int]?
     let badges: [Tab: Int]?
+    /// A short reason the tab needs you ("Needs Setup"), as an amber pill.
+    let flags: [Tab: String]?
 
     @FocusState private var focused: Bool
 
@@ -36,12 +38,14 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
         selection: Binding<Tab>,
         tabs: [Tab]? = nil,
         counts: [Tab: Int]? = nil,
-        badges: [Tab: Int]? = nil
+        badges: [Tab: Int]? = nil,
+        flags: [Tab: String]? = nil
     ) {
         self._selection = selection
         self.tabs = tabs ?? Array(Tab.allCases)
         self.counts = counts
         self.badges = badges
+        self.flags = flags
     }
 
     var body: some View {
@@ -52,6 +56,7 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
                     isSelected: selection == tab,
                     count: counts?[tab],
                     badge: badges?[tab],
+                    flag: flags?[tab],
                     showsKeyboardFocus: focused && selection == tab
                 ) {
                     select(tab)
@@ -102,6 +107,7 @@ struct AnimatedTabSelector<Tab: AnimatedTabItem>: View where Tab.AllCases: Rando
         if let badge = badges?[tab], badge > 0 {
             parts.append(String(localized: "\(badge) need attention", bundle: .module))
         }
+        if let flag = flags?[tab] { parts.append(flag) }
         return parts.joined(separator: ", ")
     }
 }
@@ -156,6 +162,7 @@ private struct AnimatedTabButton<Tab: AnimatedTabItem>: View {
     let isSelected: Bool
     let count: Int?
     let badge: Int?
+    let flag: String?
     let showsKeyboardFocus: Bool
     let action: () -> Void
 
@@ -174,6 +181,10 @@ private struct AnimatedTabButton<Tab: AnimatedTabItem>: View {
 
                 if let badge = badge, badge > 0 {
                     CountBadge(badge, prominence: .attention, typographyKey: "component.library.6.caption")
+                }
+
+                if let flag {
+                    StatusChip(flag, tone: .warning)
                 }
             }.catalogLayoutTarget("component.library.6.elements.layout.animatedTabButton.body.horizontalGap")
             .fixedSize()

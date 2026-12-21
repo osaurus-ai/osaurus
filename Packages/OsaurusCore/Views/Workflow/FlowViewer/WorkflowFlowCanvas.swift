@@ -703,7 +703,7 @@ struct WorkflowFlowStepCard: View {
                         .monospacedDigit()
                 }
             }
-            .help(timeShare.map { L("\(Int(($0 * 100).rounded()))% of the time this run's steps took") } ?? "")
+            .help(timeShare.map { L("\($0.formatted(.percent.precision(.fractionLength(0)))) of the time this run's steps took") } ?? "")
         }
     }
 

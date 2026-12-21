@@ -209,14 +209,12 @@ struct WorkflowAutomationsSection: View {
                     add(AutomationDefaults.schedule)
                 }
                 ThemeHairlineDivider(color: theme.border.subtle)
-                Menu {
+                AssignedActionMenu(accessibilityLabel: L("When something happens")) {
                     happeningsMenu
                 } label: {
                     choiceLabel(icon: "bolt", title: L("When something happens"), detail: L("A new file, a new post, and more"))
                 }
-                .menuStyle(.button)
                 .buttonStyle(.plain)
-                .menuIndicator(.hidden)
             }
         }
     }
@@ -273,7 +271,9 @@ struct WorkflowAutomationsSection: View {
             if !others.isEmpty {
                 Menu {
                     ForEach(others) { agent in
-                        Button(agent.displayName) { WorkflowListModel.add(workflow.id, for: agent.id) }
+                        Button { WorkflowListModel.add(workflow.id, for: agent.id) } label: {
+                            Label(agent.displayName, systemImage: "person.crop.circle")
+                        }
                     }
                 } label: {
                     Label(L("When you ask an agent"), systemImage: "person.crop.circle")
@@ -319,7 +319,9 @@ struct WorkflowAutomationsSection: View {
             if item.entry == .appNews {
                 Menu {
                     ForEach(WebhookProvider.services, id: \.self) { provider in
-                        Button(provider.shortName) { openEditor(.providerWebhook(provider)) }
+                        Button { openEditor(.providerWebhook(provider)) } label: {
+                            Label(provider.shortName, systemImage: "cable.connector")
+                        }
                     }
                 } label: {
                     Label(item.title, systemImage: item.icon)
@@ -457,7 +459,7 @@ struct WorkflowAskerRow: View {
         .onHover { hovering in withAnimation(theme.motion.quick) { isHovered = hovering } }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: Text("Remove", bundle: .module), onRemove)
-        .contextMenu {
+        .assignedContextMenu {
             Button(role: .destructive, action: onRemove) { Label(L("Remove"), systemImage: "trash") }
         }
         .settingsLandingAnchor(anchor)
@@ -616,7 +618,7 @@ struct WorkflowAutomationCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: AutomationSentence.sentence(event)))
         .accessibilityAction(named: Text("Remove", bundle: .module)) { onRemove(event) }
-        .contextMenu {
+        .assignedContextMenu {
             Button(role: .destructive) { onRemove(event) } label: { Label(L("Remove…"), systemImage: "trash") }
         }
     }

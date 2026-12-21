@@ -87,7 +87,7 @@ struct HomeNeedsYouRowView: View {
                 if !content.menu.isEmpty {
                     SettingsOverflowMenu(help: "More", size: .compact) {
                         ForEach(Array(content.menu.enumerated()), id: \.offset) { _, button in
-                            Button(button.title) { perform(button.action) }
+                            Button { perform(button.action) } label: { Label(button.title, systemImage: button.icon) }
                         }
                     }
                 }

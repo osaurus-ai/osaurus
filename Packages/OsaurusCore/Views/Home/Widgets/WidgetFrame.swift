@@ -203,9 +203,9 @@ struct WidgetFrame: View {
                     ForEach(AutomationPresets.presets(name: workflow.name, summary: workflow.summary)) { preset in
                         switch preset.kind {
                         case .schedule(let frequency):
-                            Button(preset.title) { addSchedule(frequency) }
+                            Button { addSchedule(frequency) } label: { Label(preset.title, systemImage: "clock") }
                         case .pickDayAndTime:
-                            Button(preset.title) { addSchedule(nil) }
+                            Button { addSchedule(nil) } label: { Label(preset.title, systemImage: "calendar") }
                         case .folder:
                             EmptyView()
                         }
