@@ -255,7 +255,7 @@ struct DevicesRailButton: View {
                 .fill(color)
                 .frame(width: size, height: size)
                 .overlay(
-                    Circle().strokeBorder(theme.surface.canvas, lineWidth: outlined ? theme.stroke.default : 0)
+                    Circle().strokeBorder(theme.surface.canvas, lineWidth: outlined ? theme.stroke.knockout : 0)
                 )
                 .opacity(dot == .syncing && !reduceMotion ? Self.pulse(at: context.date) : 1)
         }

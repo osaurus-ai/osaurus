@@ -187,7 +187,6 @@ struct PrivacyComposerChip: View {
             .composerChipSurface()
         }
         .composerChipButtonStyle()
-        .environment(\.assignedMenuTrimsEdgeSeparators, true)
         .fixedSize()
         .help(Text(verbatim: helpText))
         .popover(isPresented: $showsRedactions, arrowEdge: .top) {

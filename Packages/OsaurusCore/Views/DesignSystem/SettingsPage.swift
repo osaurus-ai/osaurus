@@ -677,6 +677,7 @@ struct SettingsTabsRow<Tab: AnimatedTabItem, Trailing: View>: View where Tab.All
     var tabs: [Tab]?
     var counts: [Tab: Int]?
     var badges: [Tab: Int]?
+    var marked: Set<Tab>
     @Binding var searchText: String
     var searchPlaceholder: LocalizedStringKey
     var showSearch: Bool
@@ -687,6 +688,7 @@ struct SettingsTabsRow<Tab: AnimatedTabItem, Trailing: View>: View where Tab.All
         tabs: [Tab]? = nil,
         counts: [Tab: Int]? = nil,
         badges: [Tab: Int]? = nil,
+        marked: Set<Tab> = [],
         searchText: Binding<String> = .constant(""),
         searchPlaceholder: LocalizedStringKey = "Search",
         showSearch: Bool = true,
@@ -696,6 +698,7 @@ struct SettingsTabsRow<Tab: AnimatedTabItem, Trailing: View>: View where Tab.All
         self.tabs = tabs
         self.counts = counts
         self.badges = badges
+        self.marked = marked
         self._searchText = searchText
         self.searchPlaceholder = searchPlaceholder
         self.showSearch = showSearch
@@ -794,7 +797,7 @@ struct SettingsTabsRow<Tab: AnimatedTabItem, Trailing: View>: View where Tab.All
     }
 
     private var measuredSelector: some View {
-        AnimatedTabSelector(selection: $selection, tabs: tabs, counts: counts, badges: badges)
+        AnimatedTabSelector(selection: $selection, tabs: tabs, counts: counts, badges: badges, marked: marked)
             // Natural width in every layout so the measurement is
             // layout-independent and the layout choice can't oscillate.
             .fixedSize()

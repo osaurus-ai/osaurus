@@ -10,7 +10,7 @@
 //  What this tab deliberately does not own:
 //  - Keep Mac Awake While Agents Run → General → Power.
 //  - The Orchestrator's persona / temperature / max tokens → Orchestrator.
-//  - Context window cap and sampling defaults → Server → Cache / Sampling.
+//  - Context window cap and sampling defaults → Server → Performance → Cache / Generation → Sampling.
 //  - Tool permissions (auto-allow, per-tool policies) → Tools & MCP.
 //  - Tools and memory switches → Agents / Memory.
 //  - Core Model and Compaction Model → Models → Model Defaults.
@@ -256,7 +256,7 @@ struct ChatSettingsView: View {
         SettingsAdvancedDisclosure(anchorIds: Self.advancedAnchorIds) {
             SettingsSliderRow(
                 label: "Top P Override",
-                help: "Sampling diversity (0–1). Applies to chat only; the API uses Server → Sampling Defaults.",
+                help: "Sampling diversity (0–1). Applies to chat only; the API uses Server → Generation → Sampling Defaults.",
                 text: $tempChatTopP,
                 range: 0 ... 1,
                 step: 0.05,
@@ -275,7 +275,7 @@ struct ChatSettingsView: View {
             )
             SettingsLinkRow(
                 title: "Context Window Cap",
-                description: "Lower every model's chat window. Lives under Server → Cache so there is one editor.",
+                description: "Lower every model's chat window. Lives under Server → Performance → Cache so there is one editor.",
                 icon: "arrow.right",
                 actionTitle: "Open"
             ) {
@@ -292,7 +292,7 @@ struct ChatSettingsView: View {
         ManagementStateManager.shared.selectedTab = .modelDefaults
     }
 
-    /// The writable context cap lives on Server → Cache. Conversation only
+    /// The writable context cap lives on Server → Performance → Cache. Conversation only
     /// points there so we never recreate a competing editor.
     private func navigateToContextWindowCap() {
         ManagementStateManager.shared.serverSectionRequest = "cache"

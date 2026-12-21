@@ -2188,7 +2188,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 let body = Self.errorBody(
                     .openai(type: "invalid_request_error"),
                     message:
-                        "Network runtime settings require the Server Settings panel because they can restart/rebind the HTTP server. Keep network unchanged for /admin/runtime-settings."
+                        "Network runtime settings require Server → Network & Access in the app because they can restart/rebind the HTTP server. Keep network unchanged for /admin/runtime-settings."
                 )
                 let headers = [("Content-Type", "application/json; charset=utf-8")] + cors
                 hop {

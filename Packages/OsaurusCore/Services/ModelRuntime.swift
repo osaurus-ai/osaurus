@@ -267,7 +267,7 @@ public actor ModelRuntime {
 
         var errorDescription: String? {
             "Memory Safety refused to load \(modelName). \(issues.joined(separator: "; ")) "
-                + "Increase the selected budget or choose Safe Auto / No Automatic Limits in Server Settings, then retry."
+                + "Increase the selected budget or choose Safe Auto / No Automatic Limits in Server → Memory & Power → Memory Safety, then retry."
         }
     }
 
@@ -6942,7 +6942,7 @@ public actor ModelRuntime {
         )
 
         // Delegate the full coordinator config to vmlx's spec'd builder
-        // so every cache field set in the Server → Settings panel
+        // so every cache field set in the Server settings pages
         // (prefix, paged, block disk, legacy disk, SSM rederive, KV
         // codec, defaultMaxKVSize, longPromptMultiplier) flows into
         // BatchEngine. The diskCacheDirectory override is either the

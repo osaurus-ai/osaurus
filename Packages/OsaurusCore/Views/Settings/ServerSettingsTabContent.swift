@@ -2,23 +2,13 @@
 //  ServerSettingsTabContent.swift
 //  osaurus
 //
-//  Server → Settings panel. Two-pane layout with a sticky action bar:
+//  One Server sub-page (Network & Access, Generation, Performance, Memory &
+//  Power, Connect Apps): its section cards over a sticky action bar that
+//  saves or resets only this page's settings.
 //
-//   ┌──────────────┬──────────────────────────────────────────┐
-//   │ Sidebar      │  [Validation banner — only on errors]    │
-//   │ (grouped     │                                          │
-//   │  anchors,    │  ScrollView of section cards             │
-//   │  pure nav)   │                                          │
-//   ├──────────────┴──────────────────────────────────────────┤
-//   │ [● Unsaved]  [⟳ Restart required]    [Reset] [Save]     │
-//   └─────────────────────────────────────────────────────────┘
-//
-//  Click an anchor → `ScrollViewReader.scrollTo(...)`. Save / Reset
-//  live in the full-width sticky `ServerSettingsActionBar` at the
-//  bottom of the window so they're always in the user's eye line and
-//  feel anchored to the entire panel, not just the content pane. The
-//  restart-required signal lives as a chip in that same bar (not a
-//  top banner) since it's "state about what happens when you Save".
+//  Click-through from settings search scrolls to the section (or control)
+//  and glows it once. The restart-required signal lives as a chip in the
+//  action bar since it's "state about what happens when you Save".
 //
 
 import AppKit
@@ -172,16 +162,129 @@ enum ServerRuntimeSettingsDraftReconciler {
     }
 }
 
+/// Reset to Defaults on one Server sub-page: restores only the settings
+/// that page edits.
+enum ServerSettingsPageReset {
+    static func runtime(_ draft: VMLXServerRuntimeSettings, page: ServerTab) -> VMLXServerRuntimeSettings {
+        let defaults = ServerRuntimeSettingsStore.resetDefaults(serverConfiguration: .default)
+        var next = draft
+        for section in page.sections {
+            switch section {
+            case .connection, .authentication: next.network = defaults.network
+            case .sampling: next.generation = defaults.generation
+            case .tools: next.tools = defaults.tools
+            case .multimodal: next.multimodal = defaults.multimodal
+            case .concurrency: next.concurrency = defaults.concurrency
+            case .cache: next.cache = defaults.cache
+            case .decodePerformance: next.performance = defaults.performance
+            case .speculative: next.mtp = defaults.mtp
+            case .memorySafety: next.memorySafety = defaults.memorySafety
+            case .power: next.power = defaults.power
+            case .accessKeys, .cliAccess, .routerSpend, .requestLimits, .globalProxy, .runtime, .liveActivity,
+                .modelMemory, .commandLineTool, .codexSetup:
+                break
+            }
+        }
+        return next
+    }
+
+    static func legacy(_ draft: ServerConfiguration, page: ServerTab) -> ServerConfiguration {
+        let defaults = ServerConfiguration.default
+        var next = draft
+        for section in page.sections {
+            switch section {
+            case .requestLimits:
+                next.maxRequestBodyBytes = defaults.maxRequestBodyBytes
+                next.maxPairingBodyBytes = defaults.maxPairingBodyBytes
+            case .globalProxy:
+                next.globalProxyURL = defaults.globalProxyURL
+            case .modelMemory:
+                next.modelEvictionPolicy = defaults.modelEvictionPolicy
+                next.modelIdleResidencyPolicy = defaults.modelIdleResidencyPolicy
+                next.modelAutomaticIdleLimitSeconds = defaults.modelAutomaticIdleLimitSeconds
+                next.loadModelWhileTyping = defaults.loadModelWhileTyping
+            default:
+                break
+            }
+        }
+        return next
+    }
+}
+
+/// Header tabs whose settings differ from what is saved, so each can show
+/// an unsaved-changes dot while the page's one Save bar covers them all.
+enum ServerSettingsUnsavedTabs {
+    static func tabs(
+        draft: VMLXServerRuntimeSettings,
+        saved: VMLXServerRuntimeSettings,
+        draftLegacy: ServerConfiguration,
+        savedLegacy: ServerConfiguration,
+        contextChanged: Bool = false
+    ) -> Set<ServerSettingsTab> {
+        var tabs: Set<ServerSettingsTab> = []
+        func mark(_ tab: ServerSettingsTab, _ changed: Bool) {
+            if changed { tabs.insert(tab) }
+        }
+        let authChanged =
+            draft.network.logLevel != saved.network.logLevel
+            || draft.network.rateLimitRequestsPerMinute != saved.network.rateLimitRequestsPerMinute
+            || draft.network.timeoutSeconds != saved.network.timeoutSeconds
+        var connectionDraft = draft.network
+        connectionDraft.logLevel = saved.network.logLevel
+        connectionDraft.rateLimitRequestsPerMinute = saved.network.rateLimitRequestsPerMinute
+        connectionDraft.timeoutSeconds = saved.network.timeoutSeconds
+        mark(
+            .connection,
+            connectionDraft != saved.network
+        )
+        mark(.authentication, authChanged)
+        mark(
+            .requestLimits,
+            draftLegacy.maxRequestBodyBytes != savedLegacy.maxRequestBodyBytes
+                || draftLegacy.maxPairingBodyBytes != savedLegacy.maxPairingBodyBytes
+        )
+        mark(.proxy, draftLegacy.globalProxyURL != savedLegacy.globalProxyURL)
+        mark(.sampling, draft.generation != saved.generation)
+        mark(.tools, draft.tools != saved.tools)
+        mark(.multimodal, draft.multimodal != saved.multimodal)
+        mark(.concurrency, draft.concurrency != saved.concurrency)
+        mark(.cache, draft.cache != saved.cache || contextChanged)
+        mark(.decode, draft.performance != saved.performance)
+        mark(.speculative, draft.mtp != saved.mtp)
+        mark(.memorySafety, draft.memorySafety != saved.memorySafety)
+        mark(
+            .modelMemory,
+            draftLegacy.modelEvictionPolicy != savedLegacy.modelEvictionPolicy
+                || draftLegacy.modelIdleResidencyPolicy != savedLegacy.modelIdleResidencyPolicy
+                || draftLegacy.modelAutomaticIdleLimitSeconds != savedLegacy.modelAutomaticIdleLimitSeconds
+                || draftLegacy.loadModelWhileTyping != savedLegacy.loadModelWhileTyping
+        )
+        mark(.power, draft.power != saved.power)
+        return tabs
+    }
+}
+
+struct ServerUnsavedTabsKey: PreferenceKey {
+    static let defaultValue: Set<ServerSettingsTab> = []
+    static func reduce(value: inout Set<ServerSettingsTab>, nextValue: () -> Set<ServerSettingsTab>) {
+        value.formUnion(nextValue())
+    }
+}
+
 struct ServerSettingsTabContent: View {
+    let page: ServerTab
+    /// The header tab on screen. The draft and Save bar span every tab.
+    let tab: ServerSettingsTab
+
     @EnvironmentObject var server: ServerController
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.settingsLandingPending) private var pendingLandingAnchor
     @State private var renderedLandingAnchors: Set<String> = []
-    @State private var tabWidth: CGFloat = 0
 
     /// Local working copy — saved to disk only on "Save Changes" so
     /// typing in a text field doesn't restart the NIO server every
-    /// keystroke.
+    /// keystroke. Holds every runtime setting, but this page only edits
+    /// its own sections.
     @State private var draft: VMLXServerRuntimeSettings = .init()
     @State private var runtimeBaseline: VMLXServerRuntimeSettings = .init()
     @State private var runtimeConflictSections: Set<String> = []
@@ -201,7 +304,7 @@ struct ServerSettingsTabContent: View {
     @State private var hasLoaded: Bool = false
     @State private var saving: Bool = false
     @State private var successMessage: String?
-    @State private var activeSection: ServerSettingsSection = .connection
+    @State private var scrollTarget: ServerSettingsSection?
 
     @StateObject private var decimalEdits = OptionalDoubleFieldCommitter()
     @ObservedObject private var managementState = ManagementStateManager.shared
@@ -211,14 +314,15 @@ struct ServerSettingsTabContent: View {
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
-    /// Honour a settings-search result that targets a Server section: scroll to
-    /// it and glow it once. Clears the one-shot request after applying.
+    /// Honour a settings-search result that targets a section on this page:
+    /// scroll to it and glow it once. Clears the one-shot request after applying.
     private func applySectionRequest() {
         guard let raw = managementState.serverSectionRequest,
-            let section = ServerSettingsSection(rawValue: raw)
+            let section = ServerSettingsSection(rawValue: raw),
+            section.page == page
         else { return }
         managementState.serverSectionRequest = nil
-        activeSection = section
+        scrollTarget = section
         landedClearTask?.cancel()
         landedSection = section
         landedClearTask = Task { @MainActor in
@@ -258,6 +362,17 @@ struct ServerSettingsTabContent: View {
             || draftLegacy.maxPairingBodyBytes != server.configuration.maxPairingBodyBytes
     }
 
+    private var unsavedTabs: Set<ServerSettingsTab> {
+        ServerSettingsUnsavedTabs.tabs(
+            draft: draft,
+            saved: server.runtimeSettings,
+            draftLegacy: draftLegacy,
+            savedLegacy: server.configuration,
+            contextChanged: draftMetadataFallbackTokens != savedMetadataFallbackTokens
+                || draftContextLengthCap != savedContextLengthCap
+        )
+    }
+
     private var validationIssues: [VMLXServerSettingsIssue] {
         draft.validationIssues()
             + runtimeConflictSections.sorted().map { section in
@@ -291,42 +406,26 @@ struct ServerSettingsTabContent: View {
         )
     }
 
-    private static let sidebarWidth: CGFloat = 220
-
-    /// The minimap and the sections share the page column; the sections'
-    /// scroller stays at the window's edge, so the column is placed by
-    /// insetting the minimap rather than by capping the whole tab.
-    private var columnGutter: CGFloat {
-        max(0, (tabWidth - MainPageLayout.contentWidth - 2 * theme.settingsPageInset) / 2)
-    }
-
-    private var sectionsColumnWidth: CGFloat {
-        MainPageLayout.contentWidth + 2 * theme.settingsPageInset - Self.sidebarWidth
-    }
-
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: theme.space.s0) {
-                HStack(spacing: theme.space.s0) {
-                    ServerSettingsSidebarNav(selection: $activeSection)
-                        .frame(width: Self.sidebarWidth)
-                        .padding(.leading, columnGutter)
+                validationBanner
+                sectionScroll
 
-                    contentPane
+                // A tab that acts immediately hides the bar unless another
+                // tab on the page still holds unsaved edits.
+                if page.hasSaveBar, tab.sections.contains(where: \.isSavedWithPage) || hasUnsavedChanges {
+                    ServerSettingsActionBar(
+                        hasUnsavedChanges: hasUnsavedChanges,
+                        hasBlockingIssues: decimalEdits.blocksSaveAttempt(
+                            hasBlockingIssues: hasBlockingIssues),
+                        requiresRestart: requiresRestart,
+                        requiresModelReload: requiresModelReload,
+                        saving: saving,
+                        onSave: { Task { await save() } },
+                        onReset: resetPageToDefaults
+                    )
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabWidth = $0 }
-
-                ServerSettingsActionBar(
-                    hasUnsavedChanges: hasUnsavedChanges,
-                    hasBlockingIssues: decimalEdits.blocksSaveAttempt(
-                        hasBlockingIssues: hasBlockingIssues),
-                    requiresRestart: requiresRestart,
-                    requiresModelReload: requiresModelReload,
-                    saving: saving,
-                    onSave: { Task { await save() } },
-                    onReset: resetToDefaults
-                )
             }
 
             if let message = successMessage {
@@ -338,6 +437,7 @@ struct ServerSettingsTabContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
         .environment(\.optionalDoubleFieldCommitter, decimalEdits)
+        .preference(key: ServerUnsavedTabsKey.self, value: hasLoaded ? unsavedTabs : [])
         .onAppear {
             // Defer a beat so the section scroll runs after first layout.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -376,15 +476,6 @@ struct ServerSettingsTabContent: View {
         }
     }
 
-    // MARK: - Content pane
-
-    private var contentPane: some View {
-        VStack(spacing: theme.space.s0) {
-            validationBanner
-            sectionScroll
-        }
-    }
-
     /// Top-of-content validation banner. Restart-required state is
     /// shown inline in `ServerSettingsActionBar`, so the top region is
     /// reserved for actionable error detail only.
@@ -392,9 +483,8 @@ struct ServerSettingsTabContent: View {
     private var validationBanner: some View {
         if !validationIssues.isEmpty {
             ServerSettingsValidationBanner(issues: validationIssues)
-                .padding(EdgeInsets(top: 18, leading: 24, bottom: 6, trailing: 24))
-                .frame(maxWidth: sectionsColumnWidth, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, theme.space.s16)
+                .settingsPageColumn()
         }
     }
 
@@ -406,20 +496,23 @@ struct ServerSettingsTabContent: View {
         ScrollViewReader { proxy in
             ScrollView {
                 SettingsPageContent {
-                    settingsSections
+                    ForEach(tab.sections) { section in
+                        sectionView(section)
+                            .id(section)
+                            .settingsSearchHighlight(landedSection == section)
+                    }
                 }
-                .frame(maxWidth: sectionsColumnWidth, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // Gives `scrollTo(_:anchor: .top)` a breathing-room buffer so
-            // anchored sections don't kiss the top edge of the scroll.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                Color.clear.frame(height: 12)
-            }
+            .id(tab)
             .onPreferenceChange(SettingsLandingAnchorsKey.self) { anchors in
                 renderedLandingAnchors = anchors
             }
-            .onChange(of: activeSection) { _, new in
+            .task(id: scrollTarget) {
+                guard let new = scrollTarget else { return }
+                // A search that switches tabs lands before the new tab's
+                // sections lay out.
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
                 withAnimation(theme.motion.slow) {
                     if let controlLandingTarget {
                         proxy.scrollTo(controlLandingTarget, anchor: .center)
@@ -427,6 +520,7 @@ struct ServerSettingsTabContent: View {
                         proxy.scrollTo(new, anchor: .top)
                     }
                 }
+                scrollTarget = nil
             }
             .task(id: controlLandingTarget) {
                 guard let target = controlLandingTarget else { return }
@@ -442,87 +536,56 @@ struct ServerSettingsTabContent: View {
     }
 
     @ViewBuilder
-    private var settingsSections: some View {
-        ConnectionSection(draft: $draft)
-            .id(ServerSettingsSection.connection)
-            .settingsSearchHighlight(landedSection == .connection)
-        GlobalProxySection(draft: $draftLegacy)
-            .id(ServerSettingsSection.globalProxy)
-            .settingsSearchHighlight(landedSection == .globalProxy)
-        AuthenticationSection(draft: $draft)
-            .id(ServerSettingsSection.authentication)
-            .settingsSearchHighlight(landedSection == .authentication)
-        GenerationDefaultsSection(draft: $draft)
-            .id(ServerSettingsSection.sampling)
-            .settingsSearchHighlight(landedSection == .sampling)
-        InferenceRuntimeSection()
-            .id(ServerSettingsSection.runtime)
-            .settingsSearchHighlight(landedSection == .runtime)
-        ConcurrencySection(draft: $draft)
-            .id(ServerSettingsSection.concurrency)
-            .settingsSearchHighlight(landedSection == .concurrency)
-        CacheSection(
-            draft: $draft,
-            metadataFallbackTokens: $draftMetadataFallbackTokens,
-            contextLengthCap: $draftContextLengthCap,
-            savedSettings: server.runtimeSettings,
-            savedMetadataFallbackTokens: savedMetadataFallbackTokens,
-            savedContextLengthCap: savedContextLengthCap
-        )
-        .id(ServerSettingsSection.cache)
-        .settingsSearchHighlight(landedSection == .cache)
-        MemorySafetySection(draft: $draft)
-            .id(ServerSettingsSection.memorySafety)
-            .settingsSearchHighlight(landedSection == .memorySafety)
-        DecodePerformanceSection(draft: $draft)
-            .id(ServerSettingsSection.decodePerformance)
-            .settingsSearchHighlight(landedSection == .decodePerformance)
-        MTPSection(draft: $draft)
-            .id(ServerSettingsSection.speculative)
-            .settingsSearchHighlight(landedSection == .speculative)
-        LiveActivitySection()
-            .id(ServerSettingsSection.liveActivity)
-            .settingsSearchHighlight(landedSection == .liveActivity)
-        MultimodalSection(draft: $draft)
-            .id(ServerSettingsSection.multimodal)
-            .settingsSearchHighlight(landedSection == .multimodal)
-        ToolsTemplatesSection(draft: $draft)
-            .id(ServerSettingsSection.tools)
-            .settingsSearchHighlight(landedSection == .tools)
-        ModelResidencySection(draft: $draftLegacy)
-            .id(ServerSettingsSection.modelMemory)
-            .settingsSearchHighlight(landedSection == .modelMemory)
-        PowerSection(draft: $draft)
-            .id(ServerSettingsSection.power)
-            .settingsSearchHighlight(landedSection == .power)
-        AdvancedHTTPSection(draft: $draftLegacy)
-            .id(ServerSettingsSection.requestLimits)
-            .settingsSearchHighlight(landedSection == .requestLimits)
+    private func sectionView(_ section: ServerSettingsSection) -> some View {
+        switch section {
+        case .connection: ConnectionSection(draft: $draft)
+        case .authentication: AuthenticationSection(draft: $draft)
+        case .accessKeys: AccessKeysSection()
+        case .cliAccess: CLIAccessSection()
+        case .routerSpend: LocalRouterSpendSection()
+        case .requestLimits: AdvancedHTTPSection(draft: $draftLegacy)
+        case .globalProxy: GlobalProxySection(draft: $draftLegacy)
+        case .sampling: GenerationDefaultsSection(draft: $draft)
+        case .tools: ToolsTemplatesSection(draft: $draft)
+        case .multimodal: MultimodalSection(draft: $draft)
+        case .runtime: InferenceRuntimeSection()
+        case .concurrency: ConcurrencySection(draft: $draft)
+        case .cache:
+            CacheSection(
+                draft: $draft,
+                metadataFallbackTokens: $draftMetadataFallbackTokens,
+                contextLengthCap: $draftContextLengthCap,
+                savedSettings: server.runtimeSettings,
+                savedMetadataFallbackTokens: savedMetadataFallbackTokens,
+                savedContextLengthCap: savedContextLengthCap
+            )
+        case .decodePerformance: DecodePerformanceSection(draft: $draft)
+        case .speculative: MTPSection(draft: $draft)
+        case .liveActivity: LiveActivitySection()
+        case .memorySafety: MemorySafetySection(draft: $draft)
+        case .modelMemory: ModelResidencySection(draft: $draftLegacy)
+        case .power: PowerSection(draft: $draft)
+        case .commandLineTool: CommandLineToolSection()
+        case .codexSetup: CodexCLISetupSection()
+        }
     }
 
     // MARK: - Actions
 
-    private func resetToDefaults() {
+    /// Resets only the settings this page edits; other pages keep theirs.
+    private func resetPageToDefaults() {
         decimalEdits.discard()
-        draft = ServerRuntimeSettingsStore.resetDefaults(
-            serverConfiguration: .default
-        )
+        draft = ServerSettingsPageReset.runtime(draft, page: page)
+        draftLegacy = ServerSettingsPageReset.legacy(draftLegacy, page: page)
         runtimeConflictSections = []
-        draftMetadataFallbackTokens = ChatConfiguration.default.contextLength
-        draftContextLengthCap = ChatConfiguration.default.contextLengthCap
-        let defaults = ServerConfiguration.default
-        var reset = draftLegacy
-        reset.modelEvictionPolicy = defaults.modelEvictionPolicy
-        reset.modelIdleResidencyPolicy = defaults.modelIdleResidencyPolicy
-        reset.modelAutomaticIdleLimitSeconds = defaults.modelAutomaticIdleLimitSeconds
-        reset.loadModelWhileTyping = defaults.loadModelWhileTyping
-        reset.globalProxyURL = defaults.globalProxyURL
-        reset.maxRequestBodyBytes = defaults.maxRequestBodyBytes
-        reset.maxPairingBodyBytes = defaults.maxPairingBodyBytes
-        draftLegacy = reset
-        LocalRuntimeBackendStore.shared.reset()
+        if page.sections.contains(.cache) {
+            draftMetadataFallbackTokens = ChatConfiguration.default.contextLength
+            draftContextLengthCap = ChatConfiguration.default.contextLengthCap
+        }
+        if page.sections.contains(.runtime) {
+            LocalRuntimeBackendStore.shared.reset()
+        }
     }
-
     private func save() async {
         decimalEdits.commit()
         guard !hasBlockingIssues else { return }

@@ -24,7 +24,7 @@ scripts/update-trex.sh --remove
   - **16 GB Mac wired GPU ceiling & zero-copy `mmap`**: cumulative RAII `ResidencyLease` gating `MTLResidencySet` + `ResidencyKeeper` + auxiliary loaders (`8.0 GiB` ceiling on 16 GB Macs); clean page-cache `mmap` + `Buffer::wrap` (`wiredMB = 0`, 3.7× faster cold load); immediate lock-free `RamPressureHandle` (`evict_ram_for_pressure_now`) + media cache purge; working-set-aware `macos_uma_resident_prefill_chunk` + immediate `prefill_spare` drop + batched `KvCache::reserve`.
   - **APFS SSD prefix cache & quota parity**: macOS default `SyncPolicy::None` (zero `F_FULLFSYNC` stalls), coalesced background `trex-prefix-evict` worker (`0.85` hysteresis), zero `root_lock` during payload I/O, APFS 2 GiB free-space floor clamp, cross-model protection scoping & superseded-turn priority in `disk_quota.rs`, streaming BLAKE3 prefix matching.
   - **Multi-format × SpecDec & zero-overhead hot path**: GGUF auto `int8` (`Q8`) KV on Metal, `prefer_q8` soft fallback (Gemma-4 / MLA), EXL3 `MtpProxy2Head` skip, `DFlash2` macOS Metal/GGUF `narrowed_mixed` + `Proposer::couple()`, GGUF control/special tokens + named templates, `WireEvent` channel `16 -> 256` + `TrexStream::next_batch(32)` Rust-side delta coalescing, safe `KvWindow` default (`min_prompt = size` when omitted), `LiLiCorr`/`routed_expert_bytes`/`wired_residency_bytes` inspection, and dual-control thinking/effort bundle-default conflict guard (Qwen4 `thinking: false` + `default_reasoning_effort: "high"`).
-- **Last synced `osaurus-ai/osaurus` `origin/main`**: `d0a7c7097` (2026-12-21)
+- **Last synced `osaurus-ai/osaurus` `origin/main`**: `2a291433d` (2026-12-21)
 
 ## Implemented Subsystems (6/6 Local Engine Domains Wired & Forensically Hardened)
 

@@ -117,6 +117,21 @@ struct ThemeTokenPolicyTests {
         #expect(validation.document?.overrides?.tokens["type.chatBody"]?.light?.designObject?["size"]?.designNumber == 32)
     }
 
+    @Test func outlinesAndActivityHoverAreAcceptedAndRangeChecked() {
+        let text = json(ThemePresets.osaurus).replacingOccurrences(
+            of: "\"readability\" :",
+            with: "\"outlines\" : { \"width\" : 5, \"color\" : \"accent\", \"opacity\" : 0.5 },\n    \"activityHover\" : { \"color\" : \"neutral\", \"opacity\" : 0.2 },\n    \"readability\" :")
+        #expect(text.contains("\"outlines\""))
+        let validation = ThemeTokenPolicy.validateJSON(text, base: base)
+        #expect(!validation.hasErrors)
+        #expect(validation.findings.contains { $0.severity == .warning && $0.key == "width" })
+        #expect(validation.document?.preferences.resolvedOutlines == ThemeOutlines(width: 3, color: .accent, opacity: 0.5))
+        #expect(validation.document?.preferences.resolvedActivityHover == ThemeActivityHover(opacity: 0.2))
+
+        let unknown = text.replacingOccurrences(of: "\"color\" : \"accent\"", with: "\"colour\" : \"accent\"")
+        #expect(ThemeTokenPolicy.validateJSON(unknown, base: base).findings.contains { $0.key == "colour" && $0.severity == .error })
+    }
+
     @Test func newerSchemaIsRefused() {
         let text = json(ThemePresets.osaurus).replacingOccurrences(of: "\"schemaVersion\" : 1", with: "\"schemaVersion\" : 99")
         #expect(text.contains("99"))

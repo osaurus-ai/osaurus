@@ -10,7 +10,7 @@
 //  Elsewhere: the models folder and models already on this Mac → Local
 //  Models → Sources; encryption, backup and file history → Privacy &
 //  Security → Data & Storage; the Command Line Tool installer → Developer
-//  Tools → Server → Overview.
+//  Tools → Server → Connect Apps.
 //
 
 import AppKit

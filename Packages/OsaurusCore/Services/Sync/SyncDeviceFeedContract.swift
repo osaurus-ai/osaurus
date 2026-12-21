@@ -554,7 +554,7 @@ enum SyncDeviceFeedContract {
         var ok: Bool
         /// `agent_not_editable`, `bad_request`, `sandbox_unavailable`,
         /// `agent_shared`, `tools_loading`, `agent_not_found`, `interrupted`,
-        /// `failed`.
+        /// `failed`, `host_declined` (a device off this Mac's list).
         var error: String?
         var message: String?
         /// The new agent's id, for `createAgent`.

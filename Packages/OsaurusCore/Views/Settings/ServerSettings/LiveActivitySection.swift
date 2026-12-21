@@ -28,8 +28,7 @@ struct LiveActivitySection: View {
             section: .liveActivity,
             status: .engineReady,
             blurb:
-                "Live inference readout across every loaded local model (vMLX and TREX). Refreshes every 2 seconds.",
-            spacing: theme.space.s16
+                "Live inference readout across every loaded local model (vMLX and TREX). Refreshes every 2 seconds."
         ) {
             if snapshot != nil || loadedModels.isEmpty {
                 BatchDiagnosticsView(snapshot: snapshot)

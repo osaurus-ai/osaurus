@@ -24,7 +24,7 @@ final class ServerController: ObservableObject {
     @Published var localNetworkAddress: String = "127.0.0.1"
     @Published var configuration: ServerConfiguration = .default
     /// Canonical vmlx runtime settings (network/cache/concurrency/etc.).
-    /// The Server → Settings tab edits this; `configuration` is
+    /// The Server settings pages edit this; `configuration` is
     /// projected from it on every save so the NIO socket layer keeps
     /// working unchanged.
     @Published var runtimeSettings: VMLXServerRuntimeSettings = .init()
@@ -131,6 +131,8 @@ final class ServerController: ObservableObject {
     // MARK: - Private Properties
 
     private var serverActor: OsaurusServer?
+    /// When the running server last started listening; nil while stopped.
+    @Published private(set) var startedAt: Date?
     private var runtimeSettingsCancellable: AnyCancellable?
 
     // Singleton holder to allow async access to the current controller instance when injected as EnvironmentObject
@@ -225,6 +227,7 @@ final class ServerController: ObservableObject {
                 }
             }
             self.serverActor = server
+            self.startedAt = Date()
 
             // Update state
             isRunning = true
@@ -288,6 +291,7 @@ final class ServerController: ObservableObject {
         }
 
         localNetworkAddress = "127.0.0.1"
+        startedAt = nil
 
         if !isRestarting { serverHealth = .stopped }
         print("[Osaurus] Server stopped successfully")
@@ -314,6 +318,7 @@ final class ServerController: ObservableObject {
         }
 
         localNetworkAddress = "127.0.0.1"
+        startedAt = nil
 
         print("[Osaurus] Server shutdown completed")
     }
@@ -646,6 +651,7 @@ final class ServerController: ObservableObject {
         print("[Osaurus] Failed to start server: \(error)")
         MobileConnectLog.write("server: FAILED to start on port \(configuration.port): \(error)")
         isRunning = false
+        startedAt = nil
         let desc = error.localizedDescription.lowercased()
         if Self.isAddressInUse(error) {
             lastErrorMessage =

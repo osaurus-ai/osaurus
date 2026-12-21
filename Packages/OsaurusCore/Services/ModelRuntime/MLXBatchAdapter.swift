@@ -62,7 +62,7 @@ struct MLXBatchAdapter {
     static let nativeMTPTinyPromptMinimumTokens = 24
 
     /// Aggregate live diagnostics across every resolved
-    /// `BatchEngine`. Used by the Server → Settings panel to render
+    /// `BatchEngine`. Used by the Server settings pages to render
     /// the concurrency live readout without exposing
     /// `BatchEngine`/`Registry` to UI code.
     static func snapshotDiagnostics() async -> BatchDiagnosticsSnapshot? {
@@ -699,7 +699,7 @@ struct MLXBatchAdapter {
         /// engine in the registry, folding monotonic counters from retired
         /// engines/model residencies forward for the rest of this process.
         /// Occupancy, capacity, and loaded-model topology remain live-only.
-        /// Used by the Server → Settings panel, APIs, delegation diagnostics,
+        /// Used by the Server settings pages, APIs, delegation diagnostics,
         /// and eval harness. Returns `nil` only before any engine has existed.
         func snapshotDiagnostics() async -> BatchDiagnosticsSnapshot? {
             let entries = await coalescer.resolvedEntries()

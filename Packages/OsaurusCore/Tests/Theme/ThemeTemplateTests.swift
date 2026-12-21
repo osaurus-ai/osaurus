@@ -59,6 +59,40 @@ struct ThemeTemplateFormatTests {
     }
 
     @Test
+    func outlinesOrActivityHoverNeedFormatNine_andOtherThemesStayAtEight() throws {
+        #expect(Template.currentFormatVersion >= Template.themeOutlinesFormatVersion)
+        var document = ThemeFixture.document
+        document.preferences.readability.strongerOutlines = true
+        #expect(Template.theme(from: document).sealed().formatVersion == 8, "the legacy switch alone stays at 8")
+
+        for edit in [
+            { (p: inout ThemePreferences) in p.resolvedOutlines.width = 2 },
+            { (p: inout ThemePreferences) in p.resolvedOutlines.color = .accent },
+            { (p: inout ThemePreferences) in p.resolvedActivityHover.opacity = 0.2 },
+        ] {
+            var edited = ThemeFixture.document
+            edit(&edited.preferences)
+            let template = Template.theme(from: edited).sealed()
+            #expect(template.formatVersion == Template.themeOutlinesFormatVersion)
+            let reread = try Template.parse(String(decoding: try TemplateFileExport.exportData(template), as: UTF8.self))
+            #expect(reread.formatVersion == 9 && reread.themeDocument == edited)
+        }
+    }
+
+    @Test
+    func theFormatNineFixtureKeepsItsOutlinesAndHover() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Workflow/RegistryFixtures/theme-template-harbor-lines.json")
+        let template = try Template.parse(try String(contentsOf: url, encoding: .utf8))
+        #expect(template.formatVersion == 9)
+        let preferences = try #require(template.themeDocument?.preferences)
+        #expect(preferences.resolvedOutlines == ThemeOutlines(width: 2, color: .accent, opacity: 0.6))
+        #expect(preferences.resolvedActivityHover == ThemeActivityHover(color: .custom("#3A7BD5"), opacity: 0.12))
+        #expect(preferences.readability.strongerOutlines)
+    }
+
+    @Test
     func theSharedFixtureParsesAsATheme() throws {
         let template = try Template.parse(try ThemeFixture.text)
         #expect(template.kind == .theme)
