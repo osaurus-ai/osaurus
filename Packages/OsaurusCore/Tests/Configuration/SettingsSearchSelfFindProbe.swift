@@ -352,6 +352,9 @@ struct SettingsSearchSelfFindProbe {
             ("install cli", "server.cli"),
             ("Command-Line Tool Access", "server.cliAccess"),
             ("revoke cli", "server.cliAccess"),
+            ("When Osaurus Opens", "server.startOnLaunch"),
+            ("Keep It Off", "server.startOnLaunch"),
+            ("Start When Asked", "server.startWhenAsked"),
             // Conversation (formerly Chat).
             ("Automatically Name Chats", "settings.chat.autoGenerateTitles"),
             ("Suggest Follow-Up Questions", "settings.chat.generateFollowUps"),

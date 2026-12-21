@@ -472,6 +472,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // scheduler DB polling, sandbox registration, or Parakeet/CoreML
         // auto-load can occupy the main actor or accelerator.
         let serverStartupTask = Task { @MainActor in
+            guard ServerController.startsOnLaunch(serverController.configuration, launchedByCLI: launchedByCLI)
+            else { return }
             await serverController.startServer()
         }
 
@@ -2449,6 +2451,9 @@ extension AppDelegate {
     fileprivate static let controlStopNotification = Notification.Name(
         "com.dinoki.osaurus.control.stop"
     )
+    fileprivate static let controlStartWhenAskedNotification = Notification.Name(
+        "com.dinoki.osaurus.control.startWhenAsked"
+    )
     fileprivate static let controlShowUINotification = Notification.Name(
         "com.dinoki.osaurus.control.ui"
     )
@@ -2465,6 +2470,12 @@ extension AppDelegate {
             self,
             selector: #selector(handleStopCommand(_:)),
             name: Self.controlStopNotification,
+            object: nil
+        )
+        center.addObserver(
+            self,
+            selector: #selector(handleStartWhenAskedCommand(_:)),
+            name: Self.controlStartWhenAskedNotification,
             object: nil
         )
         center.addObserver(
@@ -2588,6 +2599,12 @@ extension AppDelegate {
             // port or exposure changed.
             if changed { await serverController.saveRuntimeSettings(settings) }
             await serverController.startServer()
+        }
+    }
+
+    @objc private func handleStartWhenAskedCommand(_ note: Notification) {
+        Task { @MainActor in
+            await serverController.startWhenAsked()
         }
     }
 

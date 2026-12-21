@@ -66,6 +66,10 @@ OpenAI's Codex CLI can run against your local models. Settings → Server → Ov
 - Tools set to Ask are declined on an HTTP run, since nobody can click the card, except for your iPhone and the approved `osaurus agent run` in a terminal, which answer it.
 - Dangerous tools (`file_write`, `file_edit`, `shell_run`, `git_commit`, …) are denied to external HTTP callers by default. An authenticated remote run (Secure Channel, agent-scoped key) of an agent with a working folder gets `file_read`, `file_write` and `file_edit` confined to that folder.
 
+## Turning the server off
+
+`osaurus stop` turns the server off until Osaurus next opens; Server → Overview → **When Osaurus Opens** → **Keep It Off** keeps it off at launch too. **Start When Asked** (on by default) lets Shortcuts and the `osaurus` command turn it back on; off, they fail with "The Osaurus server is off". `osaurus serve` always starts it. Chat in Osaurus and Sync with your iPhone work with the server off; everything on this page needs it on.
+
 ## Sessions and caching
 
 Pass an optional `session_id` to group turns; KV-cache reuse is automatic. Prefix caching, paged KV, and the on-disk cache are configured in Settings → Server → Server Settings → Cache (cache changes unload loaded models to take effect); they are not part of the declarative configuration document.

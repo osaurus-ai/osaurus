@@ -749,6 +749,27 @@ public enum SettingsSearchIndex {
                 "Whether the osaurus command was allowed to call this server without an access key, with Revoke. Not installing the command (Command Line Tool) and not the access key list."
         ),
         .init(
+            id: "server.startOnLaunch",
+            tab: .server,
+            section: "Overview",
+            title: "When Osaurus Opens",
+            keywords: [
+                "start server", "keep it off", "keep server off", "server off", "turn off server", "disable server",
+                "start at launch", "auto start server", "stop server",
+            ],
+            disambiguation:
+                "Start the Server or Keep It Off when Osaurus opens. osaurus stop turns it off until Osaurus next opens. Not Start at Login, which opens the app."
+        ),
+        .init(
+            id: "server.startWhenAsked",
+            tab: .server,
+            section: "Overview",
+            title: "Start When Asked",
+            keywords: ["wake server", "shortcuts start server", "osaurus command start", "server on demand", "siri"],
+            disambiguation:
+                "Lets Shortcuts and the osaurus command turn a stopped server on. Off, they report that the server is off. osaurus serve and the Start Server button always work."
+        ),
+        .init(
             id: "settings.general.reset",
             tab: .settings,
             section: "Danger Zone",

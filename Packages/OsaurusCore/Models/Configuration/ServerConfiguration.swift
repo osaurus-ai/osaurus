@@ -45,6 +45,14 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
     /// instead of every adapter. Ignored when `networkInterface` is nil.
     public var bindToNetworkInterface: Bool
 
+    /// Start the server when Osaurus opens. Off keeps it stopped until the
+    /// user, `osaurus serve`, or (with `startServerWhenAsked`) a request
+    /// turns it on.
+    public var startServerOnLaunch: Bool
+
+    /// Let Shortcuts and the `osaurus` command turn on a stopped server.
+    public var startServerWhenAsked: Bool
+
     /// Start Osaurus automatically at login
     public var startAtLogin: Bool
 
@@ -117,6 +125,8 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         case exposeToNetwork
         case networkInterface
         case bindToNetworkInterface
+        case startServerOnLaunch
+        case startServerWhenAsked
         case startAtLogin
         case hideDockIcon
         case appearanceMode
@@ -149,6 +159,12 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         self.bindToNetworkInterface =
             (try? container.decodeIfPresent(Bool.self, forKey: .bindToNetworkInterface))
             ?? defaults.bindToNetworkInterface
+        self.startServerOnLaunch =
+            (try? container.decodeIfPresent(Bool.self, forKey: .startServerOnLaunch))
+            ?? defaults.startServerOnLaunch
+        self.startServerWhenAsked =
+            (try? container.decodeIfPresent(Bool.self, forKey: .startServerWhenAsked))
+            ?? defaults.startServerWhenAsked
         self.startAtLogin =
             try container.decodeIfPresent(Bool.self, forKey: .startAtLogin) ?? defaults.startAtLogin
         self.hideDockIcon =
@@ -218,6 +234,8 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         try container.encode(exposeToNetwork, forKey: .exposeToNetwork)
         try container.encodeIfPresent(networkInterface, forKey: .networkInterface)
         try container.encode(bindToNetworkInterface, forKey: .bindToNetworkInterface)
+        try container.encode(startServerOnLaunch, forKey: .startServerOnLaunch)
+        try container.encode(startServerWhenAsked, forKey: .startServerWhenAsked)
         try container.encode(startAtLogin, forKey: .startAtLogin)
         try container.encode(hideDockIcon, forKey: .hideDockIcon)
         try container.encode(appearanceMode, forKey: .appearanceMode)
@@ -247,6 +265,8 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         exposeToNetwork: Bool,
         networkInterface: String? = nil,
         bindToNetworkInterface: Bool = false,
+        startServerOnLaunch: Bool = true,
+        startServerWhenAsked: Bool = true,
         startAtLogin: Bool,
         hideDockIcon: Bool = false,
         appearanceMode: AppearanceMode = .system,
@@ -270,6 +290,8 @@ public struct ServerConfiguration: Codable, Equatable, Sendable {
         self.exposeToNetwork = exposeToNetwork
         self.networkInterface = Self.normalizedNetworkInterface(networkInterface)
         self.bindToNetworkInterface = bindToNetworkInterface
+        self.startServerOnLaunch = startServerOnLaunch
+        self.startServerWhenAsked = startServerWhenAsked
         self.startAtLogin = startAtLogin
         self.hideDockIcon = hideDockIcon
         self.appearanceMode = appearanceMode

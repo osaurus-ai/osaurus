@@ -174,16 +174,51 @@ final class ServerController: ObservableObject {
     /// launching), in which case callers fall back to retry-with-backoff.
     static func ensureRunning() async {
         guard let controller = ServerControllerHolder.shared.controller else { return }
-        if !controller.isRunning {
-            await controller.startServer()
-        }
+        await controller.startWhenAsked()
     }
 
     /// Why the server isn't taking requests, or nil while it is (or before
     /// a controller is wired, when there is nothing to tell yet).
     static func notRunningReason() -> String? {
         guard let controller = ServerControllerHolder.shared.controller, !controller.isRunning else { return nil }
-        return controller.lastErrorMessage ?? L("The server isn't running.")
+        if let error = controller.lastErrorMessage { return error }
+        return controller.configuration.startServerWhenAsked
+            ? L("The server isn't running.")
+            : Self.serverOffMessage
+    }
+
+    /// True when the server is stopped and Start When Asked is off, so a
+    /// request should say so instead of waiting for it.
+    static func isOffByChoice() -> Bool {
+        guard let controller = ServerControllerHolder.shared.controller else { return false }
+        return !controller.isRunning && !controller.configuration.startServerWhenAsked
+    }
+
+    static var serverOffMessage: String {
+        L("The Osaurus server is off. Turn it on from Server in Osaurus, or allow Start When Asked.")
+    }
+
+    /// Whether the server starts as Osaurus opens. A launch by the
+    /// `osaurus` command is a request, so Start When Asked covers it too.
+    nonisolated static func startsOnLaunch(_ configuration: ServerConfiguration, launchedByCLI: Bool) -> Bool {
+        configuration.startServerOnLaunch || (launchedByCLI && configuration.startServerWhenAsked)
+    }
+
+    /// Starts a stopped server for a Shortcut or the `osaurus` command,
+    /// unless the user turned off Start When Asked.
+    func startWhenAsked() async {
+        guard !isRunning, configuration.startServerWhenAsked else { return }
+        await startServer()
+    }
+
+    /// Saves When Osaurus Opens and Start When Asked. Neither changes
+    /// whether the server is running now.
+    func setStartPolicy(onLaunch: Bool, whenAsked: Bool) {
+        guard configuration.startServerOnLaunch != onLaunch || configuration.startServerWhenAsked != whenAsked
+        else { return }
+        configuration.startServerOnLaunch = onLaunch
+        configuration.startServerWhenAsked = whenAsked
+        saveConfiguration()
     }
 
     /// Starts the server with current configuration
