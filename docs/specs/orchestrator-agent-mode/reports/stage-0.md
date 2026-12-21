@@ -1,6 +1,6 @@
 # Stage 0 report: PARTIAL, stopped by the user after the cloud arm baselines
 
-**Dec 20, 15:19 PST: stopped again (tenth stop).** The branch side of the cloud router-unchanged check is complete, with clean isolation checks. The `main` reference failed its isolation check on its first suite, because `main`'s evals binary doesn't have the branch's strict-isolation exclusions. See the tenth and ninth stops below.
+**Dec 20, 22:30 PST: the cloud router-unchanged check passed (dev harness, provisional tolerance).** All six suite runs had clean isolation checks, and router results are unchanged within the provisional 0.05 tolerance. See "Router-unchanged check, cloud" below; the tenth and ninth stops led up to it.
 
 **Status: PARTIAL.** On Dec 20 the user chose to stop after the cloud arm baselines and have the stage report written. The local arm baselines and a clean signal replay were never completed, so Stage 0 isn't finished. Nothing was pushed, and Stages 1 to 4 weren't started. All scores here are dev-set scores. The sections below run newest first and keep every stop as it was written.
 
@@ -33,6 +33,28 @@ Branch `agent-mode/stage-0` (local only), on `main` e22745cc9, with vmlx-swift 5
 Four smoke rows fail only because of the sandbox, which the user chose to record rather than exclude: HTTPAPI and Vision (loopback refused with `EPERM`), and FirstRun builder-explain and Workflow code-node (code runtime exit 71).
 
 **Evidence was deleted.** At about 08:26 on Dec 20, after the cloud arms finished at 07:49 and the report commit at 08:06, every git-ignored build output in the repository was removed, including `build/` and `Packages/OsaurusEvals/.build`. It looked like a clean, and it didn't come from this session. All the raw artifacts this report cites under `build/agent-mode/` are gone: smoke summaries, isolation-check files, arm rows and reports, replay rows, and logs. The counts and hashes recorded here are what remain, and they can't be re-verified against files. The evals binary also has to be rebuilt before any further run.
+
+## Router-unchanged check, cloud (Dec 20, 17:46 to 22:30 PST): unchanged within tolerance
+
+The owner chose the reference after the tenth stop: `main` e22745cc9 plus only the two harness commits eb34e4473 and 60084fd54, in the worktree `build/main-harness`, branch `agent-mode/main-harness-ref`, commit 3e06103e7. It changes no OsaurusCore file. Its strict-isolation files are byte-identical to the branch's. Both sides ran under today's wrapper and sandbox profile, with `nearai/Qwen/Qwen3.8-27B` and 3 trials per case. The branch side is 077904437, which matches source e6a58ee6b (the ninth and tenth stops). The check is `scripts/agent-mode/router_unchanged.py`, using `routerUnchanged.passRateToleranceAbsolute` (0.05, provisional). It compares pass rates over cases that ran on both sides and also flags any case that passes every trial on `main` but fails every trial on the branch.
+
+| Suite | Cases compared | Branch | `main` + harness | Change | z | Skipped (branch/main) | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Orchestrator | 19 | 51/57 (89.5%) | 49/57 (86.0%) | +3.5 points | +0.57 | 11/11 | unchanged |
+| AgentLoop | 72 | 202/216 (93.5%) | 202/216 (93.5%) | 0 | 0.00 | 2/2 | unchanged |
+| AgentLoopFrontier | 43 | 113/129 (87.6%) | 116/129 (89.9%) | −2.3 points | −0.59 | 0/0 | unchanged |
+
+- No case went from passing every trial to failing every trial, and the skipped sets match.
+- Fifteen cases moved by one or two trials, and the moves run both ways. The largest are `orchestrator.route-import-mcp-json` (0/3 on `main`, 3/3 on the branch) and `orchestrator.helper-code-script` (3/3 on `main`, 1/3 on the branch). The full list is in the report file.
+- Grading was self-judged by the run model, because no stronger judge key was set.
+- These are scores on the existing harness suites, from one cloud model with 3 trials, so they are dev-harness scores, not held-out scores. The local lane is deferred, so this check reads PARTIAL until it is confirmed locally.
+- The check covers the Stage 0 source. Stage 1 changes the composer, so the router goldens (`RouterUnchangedGoldenTests`, prompt and schema bytes) passed again on Stage 1. A live router rerun on Stage 1 is still to be done.
+
+Also recorded: at 17:40 a first attempt at the reference died at launch with exit 137 in all three suites. Its binary was unsigned after an incomplete build, so nothing ran, and all three isolation checks were clean. The folder is `build/agent-mode/router-cloud-mainh-3e06-killed-unsigned`. After a rebuild, `codesign -v` passed.
+
+Spend went from $4.15 to $4.62 of the $25 cap.
+
+Evidence: `build/agent-mode/router-unchanged-cloud/router-unchanged.{md,json}`, `build/agent-mode/router-cloud-branch-0779/`, and `build/agent-mode/router-cloud-mainh-3e06/`.
 
 ## Tenth stop (Dec 20, 15:19 PST): the `main` reference failed its isolation check on Orchestrator
 
