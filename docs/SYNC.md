@@ -641,6 +641,17 @@ From osaurus-sync 0.2.0-beta.7:
   requests (editing agents, models and workflows, running workflows, picking folders) to a Mac
   with this build until it updates.
 
+From osaurus-sync 0.2.0-beta.8:
+
+- **Live reasoning in the core.** `OutgoingStream.pushReasoning(delta:)` streams a reply's
+  thinking beside its text, and `StreamUpdate.reasoning` carries the thinking so far (empty when
+  the sender has none or runs an older core). This build doesn't send it yet.
+- **Catch-up from two devices.** A conversation caught up from two devices at once reaches each
+  of them on the same connection, instead of after a reconnect.
+- **Versions.** API 8 (was 5), since `StreamUpdate` gained a field: the generated Swift and the
+  static libraries must come from the same release. Protocol (1), store (8) and view (4) versions
+  are unchanged, so beta.3 through beta.8 open each other's data and sync together.
+
 ## Recovery phrase
 
 The sync identity's 24-word phrase can come from the Osaurus wallet, so the Osaurus recovery
