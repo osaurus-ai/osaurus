@@ -194,6 +194,15 @@ struct WorkflowPauseTests {
             )[.versions] == "Update")
     }
 
+    @Test func theAgentChoiceStaysThroughTheFirstAutomation() {
+        let choices = WorkflowAutomationsSection.startingChoices
+        #expect(choices(0, true) == (agent: true, timeAndEvent: true))
+        #expect(choices(1, true) == (agent: true, timeAndEvent: false))
+        #expect(choices(2, true) == (agent: false, timeAndEvent: false))
+        #expect(choices(0, false) == (agent: false, timeAndEvent: true))
+        #expect(choices(1, false) == (agent: false, timeAndEvent: false))
+    }
+
     @Test func itsPageSidebarAndMenuSaySo() throws {
         let line = WorkflowStatusLine.line(needsSetup: false, isPaused: true, automations: [], lastRun: nil)
         #expect(line.text == "Paused. Nothing starts it on its own until you turn it back on.")

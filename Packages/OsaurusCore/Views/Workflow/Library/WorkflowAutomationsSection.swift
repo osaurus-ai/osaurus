@@ -184,49 +184,59 @@ struct WorkflowAutomationsSection: View {
                     }
                 }
             }
-            if automations.isEmpty && !addingFeed { emptyState }
+            if !addingFeed {
+                let shown = Self.startingChoices(automations: automations.count, agentsLeft: !agentsLeft.isEmpty)
+                if shown.agent || shown.timeAndEvent { startingChoices(shown) }
+            }
             alsoRunIt(askers)
         }
     }
 
-    // MARK: Empty
+    // MARK: Starting choices
 
-    private var emptyState: some View {
+    /// The agent choice stays through the first automation; from the second, only Add Another Way.
+    static func startingChoices(automations: Int, agentsLeft: Bool) -> (agent: Bool, timeAndEvent: Bool) {
+        (agent: agentsLeft && automations < 2, timeAndEvent: automations == 0)
+    }
+
+    private func startingChoices(_ shown: (agent: Bool, timeAndEvent: Bool)) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
             Text("Add a way to start it", bundle: .module)
                 .font(SettingsFont.rowDescription)
                 .foregroundStyle(theme.text.secondary)
             VStack(spacing: theme.space.s0) {
-                if let suggested = AutomationPresets.presets(name: workflow.name, summary: workflow.summary)
-                    .first(where: \.isSuggested)
+                if shown.timeAndEvent,
+                    let suggested = AutomationPresets.presets(name: workflow.name, summary: workflow.summary)
+                        .first(where: \.isSuggested)
                 {
                     choice(icon: "sparkles", title: suggested.title, detail: L("Suggested for this workflow")) {
                         apply(suggested.kind)
                     }
                     ThemeHairlineDivider(color: theme.border.subtle)
                 }
-                let others = agentsLeft
-                if !others.isEmpty {
+                if shown.agent {
                     AssignedActionMenu(accessibilityLabel: L("When you ask an agent")) {
-                        agentsMenu(others)
+                        agentsMenu(agentsLeft)
                     } label: {
                         choiceLabel(
                             icon: "person.crop.circle", title: L("When you ask an agent"),
                             detail: L("Pick one that can start it in its chats"))
                     }
                     .buttonStyle(.plain)
+                }
+                if shown.timeAndEvent {
+                    if shown.agent { ThemeHairlineDivider(color: theme.border.subtle) }
+                    choice(icon: "calendar.badge.clock", title: L("At a time I choose"), detail: L("Pick the days and the time")) {
+                        add(AutomationDefaults.schedule)
+                    }
                     ThemeHairlineDivider(color: theme.border.subtle)
+                    AssignedActionMenu(accessibilityLabel: L("When something happens")) {
+                        happeningsMenu
+                    } label: {
+                        choiceLabel(icon: "bolt", title: L("When something happens"), detail: L("A new file, a new post, and more"))
+                    }
+                    .buttonStyle(.plain)
                 }
-                choice(icon: "calendar.badge.clock", title: L("At a time I choose"), detail: L("Pick the days and the time")) {
-                    add(AutomationDefaults.schedule)
-                }
-                ThemeHairlineDivider(color: theme.border.subtle)
-                AssignedActionMenu(accessibilityLabel: L("When something happens")) {
-                    happeningsMenu
-                } label: {
-                    choiceLabel(icon: "bolt", title: L("When something happens"), detail: L("A new file, a new post, and more"))
-                }
-                .buttonStyle(.plain)
             }
         }
     }

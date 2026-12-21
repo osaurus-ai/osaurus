@@ -6538,7 +6538,7 @@ public enum SettingsSearchIndex {
                 "enable workflow for agent", "give an agent a workflow", "give an agent access", "pick one that can start it", "agent workflows", "which agents can run this",
                 "agents that can use it", "workflow tool", "workflow_", "abilities workflows",
             ],
-            disambiguation: "Per workflow, on its page under Automations → Who and What Can Start It: When you ask an agent (under Add a way to start it while it has no automations, or in Add Another Way), then pick the agent, and it can start this workflow from its chats (as its workflow_<name> tool). Each agent shows as a named item, When you ask <agent>; Remove on hover takes it away. The same list is on each agent under Abilities → Workflows, so either place changes both."
+            disambiguation: "Per workflow, on its page under Automations → Who and What Can Start It: When you ask an agent (under Add a way to start it until it has two automations, or in Add Another Way), then pick the agent, and it can start this workflow from its chats (as its workflow_<name> tool). Each agent shows as a named item, When you ask <agent>; Remove on hover takes it away. The same list is on each agent under Abilities → Workflows, so either place changes both."
         ),
         .init(
             id: "workflows.pause",
