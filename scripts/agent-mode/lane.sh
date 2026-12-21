@@ -18,7 +18,7 @@
 # AGENT_MODE_LOCAL_MODEL (default OsaurusAI/Qwen3.8-27B-JANGH2); the cloud
 # model comes from the same config. Only one lane runs at a time: a second
 # lane refuses to start while build/agent-mode/lane.lock exists. Exit status
-# is the first failing wrapper's (90 isolation, 91 spend cap, 92 app running)
+# is the first failing wrapper's (90 isolation, 91 spend cap, 92 app running, 93 eval-named leftovers)
 # or 3 when another lane holds the lock.
 set -euo pipefail
 
@@ -114,7 +114,7 @@ PY
       isolated "${out}/router-${suite}" run --suite "${SUITES}/${suite}" --model "${model}" \
         --repeat "${runs}" --out-dir "@RUN@/out" > "${out}/router-${suite}.log" 2>&1 || rc=$?
       echo "lane: router ${suite} exit=${rc}"
-      if [[ "${rc}" == "90" || "${rc}" == "91" || "${rc}" == "92" ]]; then status="${rc}"; break; fi
+      if [[ "${rc}" == "90" || "${rc}" == "91" || "${rc}" == "92" || "${rc}" == "93" ]]; then status="${rc}"; break; fi
     done
     if [[ "${status}" == "0" ]]; then run_dev || status=$?; fi
     ;;

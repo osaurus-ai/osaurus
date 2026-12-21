@@ -25,9 +25,14 @@
 # refuses to start while one runs. A watcher lists in DIR/app-watch.log any
 # that start between the two fingerprints.
 #
+# Other processes (system cache cleanup, other sessions) change eval-named
+# leftovers in the shared folders the check watches, so the wrapper also
+# refuses to start while any exists (isolation_fingerprint.py leftovers).
+#
 # Exit status: the eval's own status, 90 when the write-outside-root check
 # fails (DIR/ISOLATION-FAILURE.json says why), 91 when the cloud spend cap
-# is reached, or 92 when an Osaurus app is running at start.
+# is reached, 92 when an Osaurus app is running at start, or 93 when
+# eval-named leftovers exist at start.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -82,6 +87,13 @@ if [[ -n "${running_apps}" ]]; then
   echo "run-isolated: quit Osaurus before a strict run; running:" >&2
   echo "${running_apps}" >&2
   exit 92
+fi
+
+leftovers="$(python3 "${FINGERPRINT}" leftovers || true)"
+if [[ -n "${leftovers}" ]]; then
+  echo "run-isolated: remove these eval-named leftovers before a strict run:" >&2
+  echo "${leftovers}" >&2
+  exit 93
 fi
 
 # The run directory holds the fingerprints, which the eval cannot write, and

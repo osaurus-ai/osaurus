@@ -49,9 +49,9 @@
       "note": "Spec gives no number. Maximum spread of any metric across the three runs of one arm."
     },
     "armMaxIterations": {
-      "value": 3,
+      "value": 4,
       "provisional": true,
-      "note": "Tool-call iterations per arm case. The scorer reads the first capability use, so a short budget is enough for the model to pick and then answer."
+      "note": "Tool-call iterations per arm case. 3 through Stage 0 (the native-all and router cloud baselines ran at 3); raised to 4 for both arms by the owner on 2026-12-21 so the gateway arm's describe step fits before invoke. The scorer reads the first capability use; iteration counts are reported per arm."
     }
   },
   "gateway": {
