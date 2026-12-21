@@ -139,8 +139,8 @@ struct SyncTurnStreamerTests {
                 try peer.messages(scope: scope, before: nil, limit: 10).messages.count == 1
             }
             let changes = Recorder<StreamUpdate>()
-            let subscription = try peer.subscribe(scope: scope) { change in
-                if case .stream(let update) = change { changes.append([update]) }
+            let subscription = try peer.subscribe(scope: scope) { batch in
+                for case .stream(let update) in batch { changes.append([update]) }
             }
             defer { subscription.cancel() }
 
