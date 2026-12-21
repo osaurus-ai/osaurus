@@ -71,6 +71,12 @@ Answers to the follow-up questions:
 
 - reference: "main e22745cc9 plus only the two harness commits (eb34e4473, 60084fd54) in a separate worktree; run its three suites, compare, then start the Stage 1 cloud arms"
 
+## After the eleventh stop (answered Dec 21, about 02:40 UTC-8)
+
+- leftovers: "Delete all 87 once now, and add a wrapper pre-check that refuses to start while any eval-named entry exists in those locations; then rerun all three catalogs"
+- budget: "4 for both arms; both get rerun anyway, and iteration counts are reported"
+- push: "Push both and open stacked draft PRs now"
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
