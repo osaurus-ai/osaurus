@@ -17,6 +17,7 @@
 //
 
 import Foundation
+import MLXLMCommon
 import Testing
 
 @testable import OsaurusCore
@@ -1036,7 +1037,9 @@ struct TrexAuxiliaryBackendsTests {
                 #expect(detail.contains("simulated aiguard failure"))
             }
 
-            // Engine-switch tracking: load .openai on TREX -> isLoaded true on .trex, false on .vmlx.
+            // Engine-switch tracking: load .openai on TREX -> isLoaded true on .trex.
+            // Switching .privacyNER to .vmlx triggers cross-engine cleanup of the
+            // inactive TREX backend via `LocalRuntimeBackendStore.didChangeNotification`.
             let openAIDir = try makeTempDir("openai-pf")
             defer { try? FileManager.default.removeItem(at: openAIDir) }
             try await PrivacyFilterEngine.shared.loadIfNeeded(bundle: openAIDir)
@@ -1046,17 +1049,26 @@ struct TrexAuxiliaryBackendsTests {
             var vmlxSettings = trexSettings
             vmlxSettings.defaultChoice = .vmlx
             LocalRuntimeBackendStore.shared.save(vmlxSettings)
+            // Drive deterministic handler completion (observer runs in an async MainActor task).
+            await PrivacyFilterEngine.shared.handleLocalRuntimeBackendSettingsChanged()
+            await RampartModelManager.shared.handleLocalRuntimeBackendSettingsChanged()
+            await AIguardModelManager.shared.handleLocalRuntimeBackendSettingsChanged()
             let loadedOnVmlx = await MainActor.run { PrivacyFilterEngine.shared.isLoaded }
             #expect(loadedOnVmlx == false)
+            #expect(await mockBackend.loadedKinds.isEmpty)
 
-            // Switching back to TREX sees the still-loaded TREX directory until unloaded.
+            // Switching back to TREX starts clean until reloaded, and `unloadAndWait()`
+            // drains every loaded kind on the TREX privacy backend cleanly.
             LocalRuntimeBackendStore.shared.save(trexSettings)
-            let loadedBackOnTrex = await MainActor.run { PrivacyFilterEngine.shared.isLoaded }
-            #expect(loadedBackOnTrex == true)
+            try await PrivacyFilterEngine.shared.loadIfNeeded(bundle: openAIDir)
+            try await RampartModelManager.shared.loadIfNeeded()
+            try await AIguardModelManager.shared.loadIfNeeded()
+            #expect(await mockBackend.loadedKinds == Set([.openAIPrivacyFilter, .rampart, .aiguard]))
 
-            await MainActor.run { PrivacyFilterEngine.shared.unload() }
+            await PrivacyFilterEngine.shared.unloadAndWait()
             let afterUnload = await MainActor.run { PrivacyFilterEngine.shared.isLoaded }
             #expect(afterUnload == false)
+            #expect(await mockBackend.loadedKinds.isEmpty)
 
             // Empty-token self-test must fail closed on non-empty input.
             #expect(throws: PrivacyFilterEngineError.self) {
@@ -1466,6 +1478,392 @@ struct TrexAuxiliaryBackendsTests {
         }
     }
 
+    // MARK: - 10. Wave 2B: Isolation, Auxiliary Memory Safety, Job Drain & Cross-Engine Cleanup
+
+    @Test func computerUseChildSessionAndCalibrationAuxiliaryCacheIntent() async throws {
+        let parentScope = SubagentScope(
+            sessionId: "parent-chat-session-42",
+            toolCallId: "tool-call-1",
+            agentId: UUID()
+        )
+        let childA = ComputerUseKind.childSessionId(for: parentScope)
+        let childB = ComputerUseKind.childSessionId(for: parentScope)
+        #expect(childA.hasPrefix("computer-use-\(parentScope.agentId.uuidString)-"))
+        #expect(childA != parentScope.sessionId)
+        #expect(childB != parentScope.sessionId)
+        #expect(childA != childB)
+
+        // Verify `ComputerUseLoop.modelStep` threads `auxiliaryCacheIntent` accurately
+        // (calibration probes pass `true`, regular loop steps default to `false`).
+        let capture = CapturingResponsesEngine()
+        _ = try await ComputerUseLoop.modelStep(
+            engine: capture,
+            modelId: "stub-vlm",
+            sessionId: childA,
+            messages: [ChatMessage(role: "user", content: "locate target")],
+            enableThinking: nil,
+            reasoningEffort: nil,
+            auxiliaryCacheIntent: true
+        )
+        _ = try await ComputerUseLoop.modelStep(
+            engine: capture,
+            modelId: "stub-vlm",
+            sessionId: childA,
+            messages: [ChatMessage(role: "user", content: "click button")],
+            enableThinking: nil,
+            reasoningEffort: nil
+        )
+        let requests = await capture.requests
+        #expect(requests.count == 2)
+        #expect(requests[0].sessionID == childA)
+        #expect(requests[0].context.auxiliaryCacheIntent == true)
+        #expect(requests[1].sessionID == childA)
+        #expect(requests[1].context.auxiliaryCacheIntent == false)
+    }
+
+    @Test func promptRunWorkerAndAgenticNodeExecutorCacheAndLoadIsolation() {
+        let promptReq = PromptRunWorker.makeCompletionRequest(
+            model: "local-llm",
+            messages: [ChatMessage(role: "user", content: "Summarize release notes")]
+        )
+        #expect(promptReq.auxiliaryCacheIntent == true)
+        #expect(promptReq.backgroundModelLoad == true)
+        #expect(promptReq.samplingParametersAreImplicit == true)
+        #expect(promptReq.session_id == nil)
+
+        let runID = UUID()
+        let wfSessionID = AgenticNodeExecutor.stepSessionID(runID: runID, nodeID: "research")
+        #expect(wfSessionID == "workflow-\(runID.uuidString)-node-research")
+        let stepReq = AgenticNodeExecutor.makeStepRequest(
+            model: "local-llm",
+            messages: [ChatMessage(role: "user", content: "Look up account")],
+            tools: [],
+            sessionID: wfSessionID
+        )
+        #expect(stepReq.auxiliaryCacheIntent == true)
+        #expect(stepReq.session_id == wfSessionID)
+        #expect(stepReq.isAgentRequest == true)
+    }
+
+    @Test func conversationResidencyHoldDetachesAcrossAuxiliaryAndSubagentBoundaries() async {
+        let parentHold = ConversationResidencyHold()
+        let probe = DetachedHoldSubagentKind()
+        await ConversationResidencyHoldContext.$current.withValue(parentHold) {
+            #expect(ConversationResidencyHoldContext.current?.id == parentHold.id)
+
+            let insideHelper = await ConversationResidencyHoldContext.withDetachedHold {
+                ConversationResidencyHoldContext.current
+            }
+            #expect(insideHelper == nil)
+            #expect(ConversationResidencyHoldContext.current?.id == parentHold.id)
+
+            _ = await SubagentSession.run(probe, tool: "detached_hold_probe")
+            #expect(ConversationResidencyHoldContext.current?.id == parentHold.id)
+        }
+        let observed = await probe.observedHoldIDs
+        #expect(observed.resolve == nil)
+        #expect(observed.permission == nil)
+        #expect(observed.run == nil)
+        #expect(observed.ran == true)
+    }
+
+    @Test func auxiliaryMemorySafetyAdmissionForDecisionEmbeddingAndTrexVideo() async throws {
+        try await TrexBackendRegistryTestLock.shared.withLock {
+            let prevInspector = LocalRuntimeBackends.trexBundleInspector
+            defer { LocalRuntimeBackends.registerTrexBundleInspector(prevInspector) }
+
+            let host = MemoryStatus.snapshot()
+            var tightSettings = VMLXServerRuntimeSettings()
+            tightSettings.memorySafety.mode = .strict
+            tightSettings.memorySafety.customPhysicalMemoryFraction = 0.00001
+
+            var spaciousSettings = VMLXServerRuntimeSettings()
+            spaciousSettings.memorySafety.mode = .performance
+
+            // 1. DecisionService memory admission BEFORE TREX branch:
+            //    Oversized bundle (reported via TrexBundleInspector) must be refused;
+            //    small bundle must be admitted.
+            let decisionDir = try makeTempDir("decision-mem-safety")
+            defer { try? FileManager.default.removeItem(at: decisionDir) }
+            try writeJSON(decisionDir.appendingPathComponent("config.json"), ["model_type": "qwen3_5"])
+            try Data(repeating: 0, count: 64).write(to: decisionDir.appendingPathComponent("model.safetensors"))
+
+            LocalRuntimeBackends.registerTrexBundleInspector(
+                StubSizedDecisionInspector(directory: decisionDir, gpuResidentWeightBytes: 512 << 30)
+            )
+            do {
+                _ = try DecisionService.admitMemory(
+                    directory: decisionDir,
+                    settings: tightSettings,
+                    host: host,
+                    isTrex: true
+                )
+                Issue.record("Expected DecisionService.admitMemory to refuse oversized TREX decision bundle")
+            } catch let error as DecisionRuntimeError {
+                #expect(error.localizedDescription.contains("Memory Safety"))
+            }
+
+            LocalRuntimeBackends.registerTrexBundleInspector(
+                StubSizedDecisionInspector(directory: decisionDir, gpuResidentWeightBytes: 64 << 20)
+            )
+            let admittedDecision = try DecisionService.admitMemory(
+                directory: decisionDir,
+                settings: spaciousSettings,
+                host: host,
+                isTrex: true
+            )
+            #expect(admittedDecision.plan.blockingIssues.isEmpty)
+
+            // 2. TrexEmbeddingBackend memory admission refuses transformer over budget, skips static model2vec.
+            let transformerDir = try makeTempDir("embed-mem-transformer")
+            let staticDir = try makeTempDir("embed-mem-m2v")
+            defer {
+                try? FileManager.default.removeItem(at: transformerDir)
+                try? FileManager.default.removeItem(at: staticDir)
+            }
+            try writeJSON(transformerDir.appendingPathComponent("config.json"), [
+                "model_type": "modernbert",
+                "hidden_size": 768,
+            ])
+            try Data(repeating: 1, count: 1024).write(to: transformerDir.appendingPathComponent("model.safetensors"))
+
+            try writeJSON(staticDir.appendingPathComponent("config.json"), [
+                "model_type": "model2vec",
+                "hidden_dim": 128,
+            ])
+            try Data(repeating: 1, count: 1024).write(to: staticDir.appendingPathComponent("model.safetensors"))
+
+            do {
+                try TrexEmbeddingBackend.admitMemory(
+                    modelId: "custom/modernbert-embed",
+                    directory: transformerDir,
+                    settings: tightSettings,
+                    host: host
+                )
+                Issue.record("Expected TrexEmbeddingBackend.admitMemory to refuse transformer embedder on tight budget")
+            } catch let error as EmbeddingProfileError {
+                guard case .memoryRefused(let id, _, _) = error else {
+                    Issue.record("Expected memoryRefused, got \(error)")
+                    return
+                }
+                #expect(id == "custom/modernbert-embed")
+            }
+
+            // Static model2vec / built-in potion-base-4M skips transformer memory gate.
+            try TrexEmbeddingBackend.admitMemory(
+                modelId: "minishlab/potion-base-4M",
+                directory: staticDir,
+                settings: tightSettings,
+                host: host
+            )
+            // Normal budget admits transformer embedder.
+            try TrexEmbeddingBackend.admitMemory(
+                modelId: "custom/modernbert-embed",
+                directory: transformerDir,
+                settings: spaciousSettings,
+                host: host
+            )
+
+            // 3. TrexImageVideoBackend.generateVideo enforces ImageGenerationService.admitMemory before load.
+            let prevRuntimeDir = ServerRuntimeSettingsStore.overrideDirectory
+            let runtimeDir = try makeTempDir("video-mem-settings")
+            ServerRuntimeSettingsStore.overrideDirectory = runtimeDir
+            defer {
+                ServerRuntimeSettingsStore.overrideDirectory = prevRuntimeDir
+                try? FileManager.default.removeItem(at: runtimeDir)
+            }
+            var impossibleVideoBudget = VMLXServerRuntimeSettings()
+            impossibleVideoBudget.memorySafety.mode = .strict
+            impossibleVideoBudget.memorySafety.customPhysicalMemoryFraction = 0.00001
+            ServerRuntimeSettingsStore.save(impossibleVideoBudget)
+
+            let videoRoot = try makeTempDir("video-mem-root")
+            defer { try? FileManager.default.removeItem(at: videoRoot) }
+            let wanDir = videoRoot.appendingPathComponent("wan-2.1-t2v", isDirectory: true)
+            try writeJSON(wanDir.appendingPathComponent("model_index.json"), [
+                "_class_name": "WanPipeline",
+                "expand_timesteps": false,
+            ])
+            try writeJSON(wanDir.appendingPathComponent("transformer/config.json"), [
+                "_class_name": "WanTransformer3DModel",
+                "in_channels": 16,
+                "out_channels": 16,
+                "num_attention_heads": 40,
+                "attention_head_dim": 128,
+                "text_dim": 4096,
+                "freq_dim": 256,
+                "ffn_dim": 13824,
+                "num_layers": 40,
+                "patch_size": [1, 2, 2],
+                "qk_norm": "rms_norm_across_heads",
+            ])
+            try writeSafetensors(wanDir.appendingPathComponent("transformer/model.safetensors"), tensors: [
+                ("w", "BF16", [4], Data(repeating: 0, count: 8)),
+            ])
+
+            let videoBackend = TrexImageVideoBackend(
+                metalGate: MetalGate.makeForTesting(),
+                modelsRootProvider: { videoRoot }
+            )
+            do {
+                _ = try await videoBackend.generateVideo(
+                    MediaVideoGenerationRequest(
+                        target: MediaModelTarget(backend: .local, modelID: "wan-2.1-t2v"),
+                        prompt: "waves at sunset",
+                        duration: "3.0625s"
+                    ),
+                    jobID: "video-mem-refusal-job",
+                    interrupt: nil,
+                    progress: { _ in }
+                )
+                Issue.record("Expected TrexImageVideoBackend.generateVideo to refuse load via admitMemory")
+            } catch let error as ImageGenerationError {
+                guard case .memoryAdmission = error else {
+                    Issue.record("Expected memoryAdmission error, got \(error)")
+                    return
+                }
+            }
+        }
+    }
+
+    @Test func trexImageAndVideoJobsTrackProducerDrainAndCrossEngineCleanup() async throws {
+        try await TrexBackendRegistryTestLock.shared.withLock {
+            let prevSettings = LocalRuntimeBackendStore.shared.settings()
+            let prevImageVideo = LocalRuntimeBackends.trexImageVideo
+            let prevEmbedding = LocalRuntimeBackends.trexEmbedding
+            defer {
+                LocalRuntimeBackendStore.shared.save(prevSettings)
+                LocalRuntimeBackends.registerTrexImageVideo(prevImageVideo)
+                LocalRuntimeBackends.registerTrexEmbedding(prevEmbedding)
+            }
+
+            var trexSettings = prevSettings
+            trexSettings.defaultChoice = .trex
+            trexSettings.modelOverrides = [:]
+            LocalRuntimeBackendStore.shared.save(trexSettings)
+
+            // 1. TREX image job cancellation still waits for producer drain in `waitForJobDrain`.
+            let controllable = ControllableTrexImageVideoBackend()
+            LocalRuntimeBackends.registerTrexImageVideo(controllable)
+            let service = ImageGenerationService()
+
+            let stream = await service.generate(
+                ImageGenerationParameters(model: "flux3-klein-4bit", prompt: "fox"),
+                jobID: "trex-drain-img"
+            )
+            let consumer = Task {
+                var events: [ImageGenerationEvent] = []
+                for try await event in stream { events.append(event) }
+                return events
+            }
+            await controllable.waitUntilImageStarted()
+            consumer.cancel()
+
+            let drainFinished = LockFlag()
+            let drainWaiter = Task {
+                await service.waitForJobDrain(jobID: "trex-drain-img")
+                drainFinished.setTrue()
+            }
+            try await Task.sleep(for: .milliseconds(30))
+            // Producer is still blocked draining GPU work, so `waitForJobDrain` must NOT have returned.
+            #expect(drainFinished.value == false)
+            #expect(await controllable.cancelledJobIDs.contains("trex-drain-img"))
+
+            await controllable.releaseImage()
+            await drainWaiter.value
+            _ = try? await consumer.value
+            #expect(drainFinished.value == true)
+
+            // 2. TREX video job passes a real non-nil `jobID` and drains cleanly.
+            let videoTask = Task {
+                try await service.generateVideo(
+                    MediaVideoGenerationRequest(
+                        target: MediaModelTarget(backend: .local, modelID: "wan-2.1-t2v"),
+                        prompt: "waves",
+                        duration: "3.0625s"
+                    ),
+                    interrupt: nil,
+                    progress: { _ in }
+                )
+            }
+            await controllable.waitUntilVideoStarted()
+            let passedVideoJobID = await controllable.lastVideoJobID
+            #expect(passedVideoJobID != nil)
+            #expect(passedVideoJobID?.isEmpty == false)
+
+            videoTask.cancel()
+            let videoDrainFinished = LockFlag()
+            let videoDrainWaiter = Task {
+                await service.waitForJobDrain(jobID: "unrelated-coordinator-id")
+                videoDrainFinished.setTrue()
+            }
+            try await Task.sleep(for: .milliseconds(30))
+            #expect(videoDrainFinished.value == false)
+            await controllable.releaseVideo()
+            await videoDrainWaiter.value
+            _ = try? await videoTask.value
+            #expect(videoDrainFinished.value == true)
+
+            // 3. Cross-engine switch (.imageVideo: trex -> vmlx) unloads inactive TREX backend.
+            var vmlxSettings = trexSettings
+            vmlxSettings.defaultChoice = .vmlx
+            LocalRuntimeBackendStore.shared.save(vmlxSettings)
+            await service.handleLocalRuntimeBackendSettingsChanged()
+            #expect(await controllable.unloadCallCount >= 1)
+
+            // 4. `strictSingleModel` gating for direct vs delegated / retained media loads.
+            #expect(
+                ImageGenerationService.shouldUnloadIdleLLMsForDirectMediaJob(
+                    policy: .strictSingleModel,
+                    hasParentRetention: false,
+                    isSubagentActive: false
+                ) == true
+            )
+            #expect(
+                ImageGenerationService.shouldUnloadIdleLLMsForDirectMediaJob(
+                    policy: .manualMultiModel,
+                    hasParentRetention: false,
+                    isSubagentActive: false
+                ) == false
+            )
+            #expect(
+                ImageGenerationService.shouldUnloadIdleLLMsForDirectMediaJob(
+                    policy: .strictSingleModel,
+                    hasParentRetention: true,
+                    isSubagentActive: false
+                ) == false
+            )
+            #expect(
+                ImageGenerationService.shouldUnloadIdleLLMsForDirectMediaJob(
+                    policy: .strictSingleModel,
+                    hasParentRetention: false,
+                    isSubagentActive: true
+                ) == false
+            )
+
+            // 5. MetalSafeEmbedder unloads inactive TREX embedding backend on switch to vMLX.
+            let spyEmbedding = SpyTrexEmbeddingBackend()
+            LocalRuntimeBackends.registerTrexEmbedding(spyEmbedding)
+            let embedProfile = EmbeddingProfile(
+                modelId: "custom/test-embed",
+                backend: .transformer,
+                dimension: 128,
+                modelType: "modernbert",
+                pooling: .mean,
+                directory: nil
+            )
+            let safeEmbedder = MetalSafeEmbedder(
+                inner: UnavailableEmbedder(error: .modelNotInstalled(modelId: "custom/test-embed")),
+                profile: embedProfile
+            )
+            await safeEmbedder.handleLocalRuntimeBackendSettingsChanged()
+            #expect(await spyEmbedding.unloadedModelIDs.contains("custom/test-embed"))
+
+            // 6. Critical memory pressure auxiliary cleanup executes cleanly across TREX backends.
+            await MemoryPressureResponder.shared.unloadIdleAuxiliaryModelsUnderCriticalPressure()
+        }
+    }
+
     // MARK: - F4 test helpers
 
     private func writeMinimalGGUF(
@@ -1666,6 +2064,239 @@ private actor StubTrexImageVideoBackend: LocalImageVideoBackend {
 
     private func recordGenerate(_ model: String) {
         generatedModels.append(model)
+    }
+}
+
+private final class LockFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    var value: Bool { lock.withLock { flag } }
+    func setTrue() { lock.withLock { flag = true } }
+}
+
+private actor CapturingResponsesEngine: ResponsesEngineProtocol {
+    private(set) var requests: [ResponsesInferenceRequest] = []
+
+    func streamResponses(request: ResponsesInferenceRequest) async throws
+        -> AsyncThrowingStream<ResponsesGenerationEvent, Error>
+    {
+        requests.append(request)
+        let call = ResponsesFunctionCall(
+            id: "fc-1",
+            callID: "call-1",
+            name: AgentAction.toolName,
+            arguments: #"{"action":"done","summary":"ok"}"#
+        )
+        return AsyncThrowingStream { continuation in
+            continuation.yield(
+                .responseCompleted(
+                    .init(
+                        responseID: "resp-1",
+                        status: .completed,
+                        functionCalls: [call],
+                        tokenCount: 4,
+                        tokensPerSecond: 10,
+                        unclosedReasoning: false,
+                        stopReason: "stop",
+                        promptTokensPerSecond: nil,
+                        mtp: nil
+                    )
+                )
+            )
+            continuation.finish()
+        }
+    }
+}
+
+private actor DetachedHoldSubagentKind: SubagentKind {
+    nonisolated let capability = SubagentCapabilityRegistry.computerUse
+    nonisolated var feedTitle: String { "Detached Hold Probe" }
+
+    struct Observed: Sendable {
+        var resolve: UUID?
+        var permission: UUID?
+        var run: UUID?
+        var ran = false
+    }
+    private(set) var observedHoldIDs = Observed()
+
+    func resolveModel(_ scope: SubagentScope) async throws -> ResolvedModel {
+        observedHoldIDs.resolve = ConversationResidencyHoldContext.current?.id
+        return ResolvedModel(name: "probe-remote", id: nil, isLocal: false)
+    }
+
+    func permission(_ scope: SubagentScope, _ resolved: ResolvedModel) async -> SubagentDecision {
+        observedHoldIDs.permission = ConversationResidencyHoldContext.current?.id
+        return .allow
+    }
+
+    func run(
+        _ scope: SubagentScope,
+        _ resolved: ResolvedModel,
+        feed: SubagentFeed,
+        interrupt: InterruptToken
+    ) async throws -> SubagentResult {
+        observedHoldIDs.run = ConversationResidencyHoldContext.current?.id
+        observedHoldIDs.ran = true
+        return SubagentResult(payload: ["ok": true], summary: "ok")
+    }
+}
+
+private actor ControllableTrexImageVideoBackend: LocalImageVideoBackend {
+    nonisolated let engine: LocalInferenceEngine = .trex
+    private(set) var cancelledJobIDs: [String] = []
+    private(set) var lastVideoJobID: String?
+    private(set) var unloadCallCount = 0
+
+    private var imageStarted = false
+    private var imageStartWaiters: [CheckedContinuation<Void, Never>] = []
+    private var imageReleased = false
+    private var imageReleaseWaiters: [CheckedContinuation<Void, Never>] = []
+
+    private var videoStarted = false
+    private var videoStartWaiters: [CheckedContinuation<Void, Never>] = []
+    private var videoReleased = false
+    private var videoReleaseWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func inspect(directory: URL) async throws -> LocalMediaBundleInspection {
+        throw CancellationError()
+    }
+
+    func serves(model: String) async -> Bool { true }
+
+    nonisolated func generate(
+        _ params: ImageGenerationParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                await self.markImageStarted()
+                continuation.yield(.step(step: 1, total: 2, etaSeconds: nil))
+                await self.waitForImageRelease()
+                continuation.yield(.cancelled)
+                continuation.finish()
+            }
+        }
+    }
+
+    nonisolated func edit(
+        _ params: ImageEditParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+
+    nonisolated func upscale(
+        _ params: ImageUpscaleParameters,
+        jobID: String?,
+        interrupt: InterruptToken?
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+
+    func generateVideo(
+        _ request: MediaVideoGenerationRequest,
+        jobID: String?,
+        interrupt: InterruptToken?,
+        progress: @escaping @Sendable (MediaGenerationEvent) -> Void
+    ) async throws -> GeneratedMedia {
+        lastVideoJobID = jobID
+        markVideoStarted()
+        await waitForVideoRelease()
+        throw CancellationError()
+    }
+
+    func cancel(jobID: String) async {
+        cancelledJobIDs.append(jobID)
+    }
+
+    func unload() async {
+        unloadCallCount += 1
+    }
+
+    func waitUntilImageStarted() async {
+        if imageStarted { return }
+        await withCheckedContinuation { imageStartWaiters.append($0) }
+    }
+
+    func releaseImage() {
+        imageReleased = true
+        let waiters = imageReleaseWaiters
+        imageReleaseWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+
+    func waitUntilVideoStarted() async {
+        if videoStarted { return }
+        await withCheckedContinuation { videoStartWaiters.append($0) }
+    }
+
+    func releaseVideo() {
+        videoReleased = true
+        let waiters = videoReleaseWaiters
+        videoReleaseWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+
+    private func markImageStarted() {
+        imageStarted = true
+        let waiters = imageStartWaiters
+        imageStartWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+
+    private func waitForImageRelease() async {
+        if imageReleased { return }
+        await withCheckedContinuation { imageReleaseWaiters.append($0) }
+    }
+
+    private func markVideoStarted() {
+        videoStarted = true
+        let waiters = videoStartWaiters
+        videoStartWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+
+    private func waitForVideoRelease() async {
+        if videoReleased { return }
+        await withCheckedContinuation { videoReleaseWaiters.append($0) }
+    }
+}
+
+private struct StubSizedDecisionInspector: LocalBundleInspector {
+    let engine: LocalInferenceEngine = .trex
+    let directory: URL
+    let gpuResidentWeightBytes: UInt64
+
+    func inspect(directory: URL) throws -> LocalBundleInspection {
+        LocalBundleInspection(
+            directory: directory,
+            modelType: "qwen3_5",
+            format: .safetensors,
+            supportedEngines: [.trex],
+            modalities: LocalBundleModalities(text: true, decision: true),
+            totalWeightBytes: gpuResidentWeightBytes,
+            gpuResidentWeightBytes: gpuResidentWeightBytes
+        )
+    }
+
+    func canLoad(directory: URL) -> Bool {
+        directory.standardizedFileURL == self.directory.standardizedFileURL
+    }
+}
+
+private actor SpyTrexEmbeddingBackend: LocalEmbeddingBackend {
+    nonisolated let engine: LocalInferenceEngine = .trex
+    private(set) var unloadedModelIDs: [String] = []
+
+    func embed(_ request: LocalEmbeddingRequest) async throws -> LocalEmbeddingBatchResult {
+        LocalEmbeddingBatchResult(embeddings: [], dimension: 0, promptTokenCount: 0)
+    }
+
+    func unload(modelId: String?) async {
+        unloadedModelIDs.append(modelId ?? "<all>")
     }
 }
 #endif

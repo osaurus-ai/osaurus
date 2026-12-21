@@ -47,6 +47,7 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
 
     private let gate: MetalGate
     private var loaded: [LocalPrivacyNERModelKind: LoadedClassifier] = [:]
+    private var inFlightKinds: [LocalPrivacyNERModelKind: Int] = [:]
 
     public init() {
         self.gate = .shared
@@ -396,6 +397,7 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         switch kind {
         case .rampart:
             return try await detectWindowedEntities(
+                kind: .rampart,
                 container: entry.container,
                 text: text,
                 windows: Self.rampartWindows(of: text),
@@ -404,6 +406,7 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
             )
         case .aiguard:
             return try await detectWindowedEntities(
+                kind: .aiguard,
                 container: entry.container,
                 text: text,
                 windows: Self.aiguardWindows(of: text),
@@ -463,6 +466,12 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
             let bundle = entry.openAIBundle
         else { return [] }
 
+        inFlightKinds[.openAIPrivacyFilter, default: 0] += 1
+        defer {
+            let next = (inFlightKinds[.openAIPrivacyFilter] ?? 1) - 1
+            inFlightKinds[.openAIPrivacyFilter] = next > 0 ? next : nil
+        }
+
         try await gate.enterPIIDetection()
         let tokens: [TrexTokenClassification]
         do {
@@ -493,6 +502,12 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         try await loadIfNeeded(kind: kind, directory: directory)
         guard let entry = loaded[kind] else { return LocalPrivacyTokenLogits(logits: []) }
 
+        inFlightKinds[kind, default: 0] += 1
+        defer {
+            let next = (inFlightKinds[kind] ?? 1) - 1
+            inFlightKinds[kind] = next > 0 ? next : nil
+        }
+
         let decodedText = await entry.container.perform { context in
             context.tokenizer.decode(
                 tokenIds: inputIds,
@@ -519,6 +534,31 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         )
     }
 
+    /// Unloads every resident TREX privacy NER classifier.
+    public func unloadAll() async {
+        await unload(kind: nil)
+    }
+
+    /// Memory-pressure unload: releases every resident privacy classifier that
+    /// is not currently running a forward pass. Returns the unloaded kinds.
+    public func unloadIfIdle() async -> [LocalPrivacyNERModelKind] {
+        let candidates = loaded.keys.filter { (inFlightKinds[$0] ?? 0) == 0 }
+        guard !candidates.isEmpty else { return [] }
+
+        let owner = "trex-pii:memory-pressure"
+        await gate.enterModelTeardown(model: owner)
+        var unloaded: [LocalPrivacyNERModelKind] = []
+        for kind in candidates {
+            guard (inFlightKinds[kind] ?? 0) == 0,
+                let entry = loaded.removeValue(forKey: kind)
+            else { continue }
+            try? await entry.container.unload()
+            unloaded.append(kind)
+        }
+        await gate.exitModelTeardown(model: owner)
+        return unloaded
+    }
+
     public func unload(kind: LocalPrivacyNERModelKind?) async {
         let targets: [LocalPrivacyNERModelKind]
         if let kind {
@@ -541,12 +581,18 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
     // MARK: - Private helpers
 
     private func detectWindowedEntities(
+        kind: LocalPrivacyNERModelKind,
         container: TrexLM.ModelContainer,
         text: String,
         windows: [(start: String.Index, text: Substring)],
         filterUnk: Bool,
         categoryLookup: (String) -> EntityCategory?
     ) async throws -> [LocalPrivacyNERSpan] {
+        inFlightKinds[kind, default: 0] += 1
+        defer {
+            let next = (inFlightKinds[kind] ?? 1) - 1
+            inFlightKinds[kind] = next > 0 ? next : nil
+        }
         try await gate.enterPIIDetection()
         var raw: [(category: EntityCategory, rawLabel: String, range: Range<String.Index>, score: Float, unkFraction: Float)] = []
         do {

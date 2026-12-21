@@ -2711,7 +2711,8 @@ public enum ComputerUseLoop {
                             enableThinking: enableThinking,
                             reasoningEffort: reasoningEffort,
                             tool: GroundingCalibration.toolSpec,
-                            positionLimit: limits.contextPositions
+                            positionLimit: limits.contextPositions,
+                            auxiliaryCacheIntent: true
                         )
                     },
                     timeout: limits.modelStepTimeoutSeconds,
@@ -2799,7 +2800,8 @@ public enum ComputerUseLoop {
         attempt: DesktopResponsesAttempt? = nil,
         pointing: PointingSurface = .frame(.pixels),
         tool: Tool? = nil,
-        positionLimit: Int? = nil
+        positionLimit: Int? = nil,
+        auxiliaryCacheIntent: Bool = false
     ) async throws -> ModelStepResult {
         var request = ResponsesInferenceRequest(model: modelId, input: messages)
         request.tools = [tool ?? AgentAction.toolSpec(pointing: pointing)]
@@ -2808,6 +2810,7 @@ public enum ComputerUseLoop {
         request.context.admissionPositionLimit = positionLimit
         request.context.samplingParametersAreImplicit = true
         request.context.isAgentRequest = true
+        request.context.auxiliaryCacheIntent = auxiliaryCacheIntent
         request.generation.enableThinking = enableThinking
         request.generation.reasoningEffort = reasoningEffort
         let generateStarted = Date()

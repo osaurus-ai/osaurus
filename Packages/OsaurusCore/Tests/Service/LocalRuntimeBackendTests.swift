@@ -261,10 +261,29 @@ struct LocalRuntimeBackendTests {
             totalWeightBytes: 90_000_000_000,
             gpuResidentWeightBytes: 62_000_000_000,
             ssdResidentBytes: 28_000_000_000,
+            routedExpertBytes: 50_000_000_000,
             speculation: LocalBundleSpeculationCapability(supportsNativeMTP: true, bundledDrafterKind: "dspark"),
             reasoning: LocalBundleReasoningCapability(supportsThinking: true, hasEnableThinkingKwarg: true, defaultThinkingOn: true)
         )
         #expect(inspection.ssdResidentBytes == 28_000_000_000)
+        #expect(inspection.routedExpertBytes == 50_000_000_000)
         #expect(inspection.reasoning.isToggleableThinking)
+
+        let telemetry = LocalMemoryTelemetry(
+            activeGPUBytes: 4_000_000_000,
+            residentWeightBytes: 6_000_000_000,
+            wiredResidencyBytes: 3_000_000_000
+        )
+        #expect(telemetry.wiredResidencyBytes == 3_000_000_000)
+
+        let loadReq = LocalModelLoadRequest(
+            modelId: "org/model",
+            modelName: "model",
+            directory: URL(fileURLWithPath: "/tmp/model"),
+            keepCacheInRAMOverride: true,
+            allowCacheReconfigure: false
+        )
+        #expect(loadReq.keepCacheInRAMOverride == true)
+        #expect(loadReq.allowCacheReconfigure == false)
     }
 }

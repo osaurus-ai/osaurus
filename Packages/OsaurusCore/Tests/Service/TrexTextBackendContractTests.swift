@@ -385,7 +385,6 @@ struct TrexTextBackendContractTests {
             directory: modelDir,
             runtimeSettings: runtime,
             backendSettings: backend,
-            chatContextLengthCap: 65_536,
             explicitSpeculationMode: .dflash2,
             acceleratorOverride: "ane-coreml",
             physicalMemoryBytes: 16 * 1_073_741_824,
@@ -408,10 +407,12 @@ struct TrexTextBackendContractTests {
         #expect(config16GB.prefixCache?.writeBehind == true)
         #expect(config16GB.prefixCache?.sharedQuota == true)
         #expect(config16GB.maxKVSize == 16_384)
+        #expect(config16GB.maxKVSizeMinPrompt == 32_768)
         #expect(config16GB.prefillChunk == 1024)
         #expect(config16GB.loadVision == true)
         #expect(config16GB.loadAudio == true)
-        #expect(config16GB.contextLengthCap == 65_536)
+        // Load config must never bake in Chat UI contextLengthCap; it is forwarded per-request.
+        #expect(config16GB.contextLengthCap == nil)
         #expect(config16GB.allowDownload == false)
         // Speculation is active so force-batch must stay false (would otherwise disable speculation)
         #expect(config16GB.batch == false)
@@ -457,11 +458,12 @@ struct TrexTextBackendContractTests {
         #expect(ssdCfg.kvQuant == "auto")
         #expect(ssdCfg.prefixCache?.policy == .ssd)
         #expect(ssdCfg.prefixCache?.ramMiB == 0)
-        #expect(ssdCfg.prefixCache?.ssdMaxPct == 30.0)
+        #expect(ssdCfg.prefixCache?.ssdMaxPct == nil)
+        #expect((ssdCfg.prefixCache?.ssdMiB ?? 0) > 0)
         #expect(ssdCfg.loadVision == false)
         #expect(ssdCfg.loadAudio == false)
 
-        // Legacy explicit GB SSD quota
+        // Legacy explicit GB SSD quota + `.int8` -> `"prefer_q8"`
         var legacyGB = ssdOnly
         legacyGB.cache.blockDisk.maxSizeGB = 12.0
         legacyGB.cache.liveKVCodec = .int8
@@ -476,7 +478,7 @@ struct TrexTextBackendContractTests {
         )
         #expect(gbCfg.prefixCache?.ssdMiB == 12_288)
         #expect(gbCfg.prefixCache?.ssdMaxPct == nil)
-        #expect(gbCfg.kvQuant == "q8")
+        #expect(gbCfg.kvQuant == "prefer_q8")
         #expect(gbCfg.tiedHead == .q8)
 
         // RAM-only
@@ -1478,4 +1480,519 @@ struct TrexTextBackendContractTests {
         #expect(res.classLogprobs.first?.tokenIds == [151657])
         #expect(res.restoredTokenCount == 10)
     }
+
+    // MARK: - 13. Wave 2A Contract Tests (KV Window, SSD Cap Parity, Signature Stability, prefer_q8, useMmap, Prefill Chunk, MoE/GGUF Sizing, Ownership & Residency)
+
+    #if canImport(TrexLM)
+    @Test("Wave 2A: maxKVSizeMinPrompt, automaticMemoryLimitsDisabled, automatic SSD MiB, stable load signature, prefer_q8, ngram auto nil, prefillChunk & drafter compatibility")
+    func wave2ALoadConfigurationAndSignatureContracts() throws {
+        let modelDir = URL(fileURLWithPath: "/tmp/models/wave2a-model", isDirectory: true)
+        let diskRoot = URL(fileURLWithPath: "/tmp/osaurus-cache-wave2a", isDirectory: true)
+
+        // 1. Default Safe Auto: 65536 * 2.0 = 131072, automatic SSD uses diskCacheCap -> ssdMiB > 0 & ssdMaxPct == nil,
+        //    ngramTables == nil on .auto, useMmap matches plan.loadConfiguration.useMmapSafetensors.
+        var runtime = VMLXServerRuntimeSettings()
+        runtime.memorySafety.mode = .safeAuto
+        runtime.cache.prefix.enabled = true
+        runtime.cache.blockDisk.enabled = true
+        runtime.cache.blockDisk.maxSizePercent = nil
+        runtime.cache.blockDisk.maxSizeGB = nil
+        runtime.cache.defaultMaxKVSize = nil
+        runtime.cache.longPromptMultiplier = 2.0
+        runtime.cache.liveKVCodec = .int8
+        runtime.concurrency.prefillStepSize = nil
+
+        // Seed vMLX ModelPrefillTuningStore for this model name; TREX MUST ignore it!
+        let tuningDir = try makeTempDir(prefix: "trex-prefill-tuning")
+        defer { try? FileManager.default.removeItem(at: tuningDir) }
+        let tuningURL = tuningDir.appendingPathComponent("prefill-tuning.json")
+
+        let backendAuto = LocalRuntimeBackendSettings(
+            defaultChoice: .trex,
+            trexMemory: .auto,
+            trexSpeculation: .auto,
+            trexNgramPlacement: .auto,
+            trexAccelerator: .auto
+        )
+        let expectedPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
+            for: runtime,
+            baseLoadConfiguration: .osaurusProduction,
+            bundleFacts: nil,
+            host: MemoryStatus.snapshot()
+        )
+        let expectedCap = ModelRuntime.diskCacheCap(for: runtime.cache, directory: diskRoot)
+        let expectedMiB = max(1, UInt64(expectedCap.capBytes) / 1_048_576)
+
+        let cfg = try ModelPrefillTuningStore.$fileURLOverrideForTests.withValue(tuningURL) {
+            try ModelPrefillTuningStore.save(
+                record: .init(
+                    prefillStepSize: 256,
+                    chip: nil,
+                    measuredAt: "2026-12-21",
+                    benchTTFTMs: 100
+                ),
+                for: "wave2a-tuned-model"
+            )
+            #expect(ModelPrefillTuningStore.tunedStepSize(for: "wave2a-tuned-model") == 256)
+            return TrexTextBackend.makeLoadConfiguration(
+                modelId: "org/wave2a-tuned-model",
+                modelName: "wave2a-tuned-model",
+                directory: modelDir,
+                runtimeSettings: runtime,
+                backendSettings: backendAuto,
+                effectiveDiskCacheDir: diskRoot
+            )
+        }
+        #expect(cfg.maxKVSize == 65_536)
+        #expect(cfg.maxKVSizeMinPrompt == 131_072)
+        #expect(cfg.kvQuant == "prefer_q8")
+        #expect(cfg.useMmap == expectedPlan.loadConfiguration.useMmapSafetensors)
+        #expect(cfg.ngramTables == nil)
+        #expect(cfg.prefillChunk == nil)
+        #expect(cfg.prefixCache?.ssdMaxPct == nil)
+        #expect(cfg.prefixCache?.ssdMiB == expectedMiB)
+        #expect(cfg.contextLengthCap == nil)
+
+        // 2. automaticMemoryLimitsDisabled clears maxKVSize & maxKVSizeMinPrompt unless explicitly set by user.
+        var noAutoLimits = runtime
+        noAutoLimits.memorySafety.mode = .diagnosticDangerous
+        noAutoLimits.memorySafety.customPhysicalMemoryFraction = nil
+        noAutoLimits.cache.defaultMaxKVSize = nil
+        let uncappedCfg = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/wave2a-tuned-model",
+            modelName: "wave2a-tuned-model",
+            directory: modelDir,
+            runtimeSettings: noAutoLimits,
+            backendSettings: backendAuto,
+            effectiveDiskCacheDir: diskRoot
+        )
+        #expect(uncappedCfg.maxKVSize == nil)
+        #expect(uncappedCfg.maxKVSizeMinPrompt == nil)
+
+        var explicitUnderDangerous = noAutoLimits
+        explicitUnderDangerous.cache.defaultMaxKVSize = 32_768
+        explicitUnderDangerous.cache.longPromptMultiplier = 1.5
+        let explicitCfg = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/wave2a-tuned-model",
+            modelName: "wave2a-tuned-model",
+            directory: modelDir,
+            runtimeSettings: explicitUnderDangerous,
+            backendSettings: backendAuto,
+            effectiveDiskCacheDir: diskRoot
+        )
+        #expect(explicitCfg.maxKVSize == 32_768)
+        #expect(explicitCfg.maxKVSizeMinPrompt == 49_152)
+
+        // 3. Dynamic SSD / RAM budget jitter MUST NOT change computeLoadSignature!
+        var cfgAltQuota = cfg
+        cfgAltQuota.prefixCache?.ssdMiB = (cfg.prefixCache?.ssdMiB ?? 1024) + 512
+        cfgAltQuota.prefixCache?.ramMiB = (cfg.prefixCache?.ramMiB ?? 0) + 256
+        let sig1 = TrexTextBackend.computeLoadSignature(
+            directory: modelDir,
+            backendWeightSignature: backendAuto.trexWeightLoadSignature,
+            prefixCacheSignature: LocalPrefixCachePlan.ssd(directory: diskRoot, budgetBytes: 10_000_000_000).signature,
+            loadConfiguration: cfg
+        )
+        let sig2 = TrexTextBackend.computeLoadSignature(
+            directory: modelDir,
+            backendWeightSignature: backendAuto.trexWeightLoadSignature,
+            prefixCacheSignature: LocalPrefixCachePlan.ssd(directory: diskRoot, budgetBytes: 9_800_000_000).signature,
+            loadConfiguration: cfgAltQuota
+        )
+        #expect(sig1 == sig2)
+
+        // 4. Global dflash2DrafterPath compatibility guard in .auto mode.
+        let targetDir = try makeTempDir(prefix: "trex-target-dims")
+        defer { try? FileManager.default.removeItem(at: targetDir) }
+        try Data(#"{"model_type":"qwen3","hidden_size":4096,"vocab_size":151936}"#.utf8)
+            .write(to: targetDir.appendingPathComponent("config.json"))
+
+        let matchingDraftDir = try makeTempDir(prefix: "trex-draft-match")
+        defer { try? FileManager.default.removeItem(at: matchingDraftDir) }
+        try Data(#"{"model_type":"dflash","hidden_size":4096,"vocab_size":151936}"#.utf8)
+            .write(to: matchingDraftDir.appendingPathComponent("config.json"))
+
+        let mismatchDraftDir = try makeTempDir(prefix: "trex-draft-mismatch")
+        defer { try? FileManager.default.removeItem(at: mismatchDraftDir) }
+        try Data(#"{"model_type":"dflash","hidden_size":2048,"vocab_size":151936}"#.utf8)
+            .write(to: mismatchDraftDir.appendingPathComponent("config.json"))
+
+        #expect(
+            TrexTextBackend.resolveCompatibleSpecDraftPath(
+                globalDraftPath: matchingDraftDir.path,
+                explicitOverride: nil,
+                targetDirectory: targetDir,
+                mtpMode: .auto,
+                speculationOff: false
+            ) == matchingDraftDir.path
+        )
+        #expect(
+            TrexTextBackend.resolveCompatibleSpecDraftPath(
+                globalDraftPath: mismatchDraftDir.path,
+                explicitOverride: nil,
+                targetDirectory: targetDir,
+                mtpMode: .auto,
+                speculationOff: false
+            ) == nil
+        )
+        // If target has its own bundled drafter subdir, ignore global dflash2DrafterPath in .auto mode.
+        let bundledDspark = targetDir.appendingPathComponent("dspark", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundledDspark, withIntermediateDirectories: true)
+        #expect(
+            TrexTextBackend.resolveCompatibleSpecDraftPath(
+                globalDraftPath: matchingDraftDir.path,
+                explicitOverride: nil,
+                targetDirectory: targetDir,
+                mtpMode: .auto,
+                speculationOff: false
+            ) == nil
+        )
+
+        // 5. Receipt parsing extracts proposer and start_hint.
+        let parsedReceipt = TrexTextBackend.extractSpeculationReceiptInfo(
+            fromReceiptJSON: #"{"speculation":{"proposer":"dspark","start_hint":5}}"#
+        )
+        #expect(parsedReceipt.proposer == "dspark")
+        #expect(parsedReceipt.startHint == 5)
+
+        // 6. wiredResidencyBytes flows through combineMemoryTelemetry.
+        let modalities = TrexModalities(
+            text: .loaded, vision: .absent, video: .absent, audio: .absent, engram: .absent
+        )
+        let wiredMem = TrexMemoryTelemetry(
+            processFootprintBytes: 8_000_000_000,
+            processPeakFootprintBytes: 9_000_000_000,
+            processResidentBytes: 7_500_000_000,
+            graphicsFootprintBytes: 4_000_000_000,
+            hostStagingBytes: 32_000_000,
+            expertRamBytes: 0,
+            ngramRamBytes: 0,
+            gpuAllocatedBytes: 4_000_000_000,
+            workingSetBytes: 64_000_000_000,
+            holdsResidency: true,
+            wiredResidencyBytes: 3_500_000_000,
+            checkpointBytes: 0,
+            unusedBytes: 0,
+            loadFootprintBeforeBytes: 1_000_000_000,
+            loadFootprintAfterBytes: 5_000_000_000,
+            loadGpuAllocatedBytes: 4_000_000_000,
+            modalities: modalities
+        )
+        let wiredCombined = TrexTextBackend.combineMemoryTelemetry(
+            mem: wiredMem,
+            usage: nil,
+            fallbackResidentWeightBytes: 0,
+            ssdStreamedBytes: 0
+        )
+        #expect(wiredCombined.wiredResidencyBytes == 3_500_000_000)
+    }
+    #endif
+
+    @Test("Wave 2A: SSD-MoE routedExpertBytes, ngram-in-RAM sizing, 16GB calibration & GGUF weight sizing")
+    func wave2AEngineAwareWeightSizingAndGGUFContracts() throws {
+        let gib: UInt64 = 1_073_741_824
+        let fakeDir = URL(fileURLWithPath: "/tmp/wave2a-fake-moe", isDirectory: true)
+
+        // 100 GB MoE bundle: 8 GB shared/attention + 92 GB routed experts + 10 GB PLE/n-gram on SSD
+        let moeInspection = LocalBundleInspection(
+            directory: fakeDir,
+            modelType: "qwen3_moe",
+            format: .jang,
+            supportedEngines: [.trex],
+            totalWeightBytes: 110 * gib,
+            gpuResidentWeightBytes: 100 * gib,
+            ssdResidentBytes: 10 * gib,
+            routedExpertBytes: 92 * gib
+        )
+
+        // Under trexMemory == .ssd: routedExpertBytes subtracted (+ bounded 512 MiB expert cache allowance).
+        let ssdSettings = LocalRuntimeBackendSettings(
+            defaultChoice: .trex,
+            trexMemory: .ssd,
+            trexNgramPlacement: .auto
+        )
+        let ssdBytes = ModelRuntime.engineAwareResidentWeightBytes(
+            modelId: "org/moe-100b",
+            modelName: "moe-100b",
+            directory: fakeDir,
+            engine: .trex,
+            backendSettings: ssdSettings,
+            inspectionOverride: moeInspection
+        )
+        #expect(ssdBytes == 8 * gib + ModelRuntime.trexSSDExpertCacheAllowanceBytes)
+
+        // Under trexNgramPlacement == .ram: ssdResidentBytes (10 GiB) is added to resident GPU bytes!
+        let ngramRamSettings = LocalRuntimeBackendSettings(
+            defaultChoice: .trex,
+            trexMemory: .ram,
+            trexNgramPlacement: .ram
+        )
+        let ngramRamBytes = ModelRuntime.engineAwareResidentWeightBytes(
+            modelId: "org/moe-100b",
+            modelName: "moe-100b",
+            directory: fakeDir,
+            engine: .trex,
+            backendSettings: ngramRamSettings,
+            inspectionOverride: moeInspection
+        )
+        #expect(ngramRamBytes == 110 * gib)
+
+        // 16 GB Mac calibration: 9.5–10 GB dense model AND 100 GB SSD-streamed MoE
+        // MUST fit within a 16 GB Mac's 70% Safe Auto budget (11.2 GiB)!
+        let budget16GBSafeAuto = UInt64(Double(16 * gib) * 0.70)  // 11.2 GiB
+        let ws10GB = try #require(
+            ModelRuntime.estimatedTrexWorkingSetBytes(
+                residentWeightBytes: 10 * gib,
+                physicalMemoryBytes: 16 * gib
+            )
+        )
+        #expect(ws10GB <= budget16GBSafeAuto)
+        let ws100GBMoE = try #require(
+            ModelRuntime.estimatedTrexWorkingSetBytes(
+                residentWeightBytes: ssdBytes,
+                physicalMemoryBytes: 16 * gib
+            )
+        )
+        #expect(ws100GBMoE <= budget16GBSafeAuto)
+
+        // End-to-end strict MemorySafety admission at the exact 11.2 GiB ceiling
+        let hostRAM = ProcessInfo.processInfo.physicalMemory
+        var strict11_2GiB = VMLXServerRuntimeSettings()
+        strict11_2GiB.memorySafety.mode = .strict
+        strict11_2GiB.memorySafety.customPhysicalMemoryFraction =
+            min(0.95, Double(budget16GBSafeAuto) / Double(max(1, hostRAM)))
+
+        let dense10GB = LocalBundleInspection(
+            directory: fakeDir,
+            modelType: "qwen3",
+            format: .gguf,
+            supportedEngines: [.trex],
+            totalWeightBytes: 10 * gib,
+            gpuResidentWeightBytes: 10 * gib,
+            ssdResidentBytes: 0,
+            routedExpertBytes: 0
+        )
+        let eval10GB = ModelRuntime.evaluateTrexMemorySafetyAdmission(
+            modelName: "dense-10gb",
+            directory: fakeDir,
+            runtimeSettings: strict11_2GiB,
+            backendSettings: LocalRuntimeBackendSettings(defaultChoice: .trex, trexMemory: .auto),
+            inspectionOverride: dense10GB,
+            physicalMemoryBytes: 16 * gib
+        )
+        #expect(eval10GB.refusal == nil)
+        #expect(eval10GB.decision.allowed == true)
+
+        let eval100GBMoE = ModelRuntime.evaluateTrexMemorySafetyAdmission(
+            modelName: "moe-100b",
+            directory: fakeDir,
+            runtimeSettings: strict11_2GiB,
+            backendSettings: ssdSettings,
+            inspectionOverride: moeInspection,
+            physicalMemoryBytes: 16 * gib
+        )
+        #expect(eval100GBMoE.refusal == nil)
+        #expect(eval100GBMoE.decision.allowed == true)
+
+        // GGUF weight sizing: both standalone .gguf file and directory with *.gguf shards report > 0!
+        let ggufDir = try makeTempDir(prefix: "trex-gguf-size")
+        defer { try? FileManager.default.removeItem(at: ggufDir) }
+        let shard1 = ggufDir.appendingPathComponent("model-00001-of-00002.gguf")
+        let shard2 = ggufDir.appendingPathComponent("model-00002-of-00002.gguf")
+        try writeMinimalGGUF(at: shard1, architecture: "llama")
+        try writeMinimalGGUF(at: shard2, architecture: "llama")
+        let expectedFileSize = (try FileManager.default.attributesOfItem(atPath: shard1.path)[.size] as? NSNumber)?.int64Value ?? 0
+        #expect(expectedFileSize > 0)
+        #expect(ModelRuntime.measureWeightsSizeBytesForTests(at: shard1) == expectedFileSize)
+        #expect(ModelRuntime.measureWeightsSizeBytesForTests(at: ggufDir) == expectedFileSize * 2)
+    }
+
+    @Test("Wave 2A: preloadOnTrex preserves parent ownership (never stamps restoreOwnershipToken), tracks keepCacheInRAMOverride, and isResident matches aliases")
+    func wave2APreloadOnTrexOwnershipAndIsResidentAliasContracts() async throws {
+        guard LocalRuntimeBackends.isTrexLinked else { return }
+        await TrexBackendRegistryTestLock.shared.withLock {
+            let priorBackend = LocalRuntimeBackends.trexText
+            let priorSettings = LocalRuntimeBackendStore.shared.settings()
+            let priorRoots = ExternalModelLocator.testRootsOverride
+            let root = try? makeTempDir(prefix: "trex-preload-residency")
+            guard let root else {
+                Issue.record("Failed to create temp directory")
+                return
+            }
+            defer {
+                LocalRuntimeBackends.registerTrexText(priorBackend)
+                LocalRuntimeBackendStore.shared.save(priorSettings)
+                ExternalModelLocator.testRootsOverride = priorRoots
+                ExternalModelLocator.invalidateInMemory()
+                try? FileManager.default.removeItem(at: root)
+            }
+
+            let orgDir = root.appendingPathComponent("test-org", isDirectory: true)
+            let bundleDir = orgDir.appendingPathComponent("Wave2A-Parent-Model", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: bundleDir, withIntermediateDirectories: true)
+                try Data(#"{"model_type":"qwen3"}"#.utf8)
+                    .write(to: bundleDir.appendingPathComponent("config.json"))
+                try writeMinimalTokenizerJSON(at: bundleDir.appendingPathComponent("tokenizer.json"))
+                try writeMinimalSafetensors(at: bundleDir.appendingPathComponent("model.safetensors"))
+            } catch {
+                Issue.record("Failed to write synthetic model bundle: \(error)")
+                return
+            }
+
+            let mockBackend = StubTrexResidencyBackend()
+            LocalRuntimeBackends.registerTrexText(mockBackend)
+            ExternalModelLocator.testRootsOverride = [(root: root, source: .customModelFolder)]
+            ExternalModelLocator.rescan()
+
+            guard let installed = ModelManager.findInstalledModel(named: "test-org/Wave2A-Parent-Model") else {
+                Issue.record("Synthetic model not discovered by ExternalModelLocator")
+                return
+            }
+
+            LocalRuntimeBackendStore.shared.update { settings in
+                settings.modelOverrides[installed.id] = .trex
+                settings.modelOverrides[installed.name] = .trex
+            }
+
+            let innerChildToken = ModelResidencyOwnershipToken()
+            let outerParentToken = ModelResidencyOwnershipToken()
+
+            // Restore parent with `restoreOwnershipToken: innerChildToken` inside
+            // `withParentOwnership` (outerParentToken): the restored parent MUST NOT
+            // inherit `innerChildToken` as its `childOwnershipToken`!
+            let lease = ChatResidencyLease(
+                unloadedModelNames: [installed.name],
+                parentKeepCacheInRAM: true,
+                parentOwnershipToken: outerParentToken,
+                childOwnershipToken: innerChildToken
+            )
+            do {
+                try await lease.withParentOwnership {
+                    try await ModelRuntime.shared.preload(
+                        name: installed.name,
+                        intent: .handoffRestore,
+                        restoreOwnershipToken: lease.childOwnershipToken,
+                        restoreSource: .chatUI,
+                        keepCacheInRAM: lease.parentKeepCacheInRAM
+                    )
+                }
+            } catch {
+                Issue.record("preloadOnTrex failed: \(error)")
+                return
+            }
+
+            defer {
+                Task {
+                    _ = await ModelRuntime.shared.unload(name: installed.name)
+                }
+            }
+
+            // P0-1: innerChildToken must NOT own the restored parent; outerParentToken MUST!
+            let ownedByInnerChild = await ModelRuntime.shared.childOwnedResidentNames(by: innerChildToken)
+            let ownedByOuterParent = await ModelRuntime.shared.childOwnedResidentNames(by: outerParentToken)
+            #expect(!ownedByInnerChild.contains(installed.name))
+            #expect(ownedByOuterParent.contains(installed.name))
+
+            // P0-4: keepCacheInRAMOverride tracked for TREX!
+            #expect(await ModelRuntime.shared.keepCacheInRAMOverride(named: installed.name) == true)
+            #expect(await mockBackend.lastLoadRequest?.keepCacheInRAMOverride == true)
+
+            // P1: ModelRuntime.isResident(name:) matches repo ID, canonical name, and case-insensitive aliases!
+            #expect(await ModelRuntime.shared.isResident(name: installed.name) == true)
+            #expect(await ModelRuntime.shared.isResident(name: installed.id) == true)
+            #expect(await ModelRuntime.shared.isResident(name: installed.name.uppercased()) == true)
+            #expect(await ModelRuntime.shared.isResident(name: "nonexistent-model-xyz") == false)
+
+            // Unload cleans up cleanly.
+            _ = await ModelRuntime.shared.unload(name: installed.name)
+            #expect(await ModelRuntime.shared.isResident(name: installed.name) == false)
+            #expect(await ModelRuntime.shared.keepCacheInRAMOverride(named: installed.name) == nil)
+        }
+    }
+
+    @Test("resolveTrexTemplateAndThinking drops stale non-off reasoningEffort when disableThinking=true")
+    func resolveTrexTemplateAndThinkingAvoidsDualControlConflict() {
+        var params = GenerationParameters(
+            temperature: 0.7,
+            maxTokens: 64,
+            modelOptions: [
+                "disableThinking": .bool(true),
+                "reasoningEffort": .string("high"),
+            ]
+        )
+        let resolved = ModelRuntime.resolveTrexTemplateAndThinking(parameters: params, toolChoice: nil)
+        #expect(resolved.thinking == false)
+        #expect(resolved.reasoningEffort == nil)
+
+        // Explicit off effort alongside disableThinking=true is preserved.
+        params.modelOptions["reasoningEffort"] = .string("off")
+        let resolvedOff = ModelRuntime.resolveTrexTemplateAndThinking(parameters: params, toolChoice: nil)
+        #expect(resolvedOff.thinking == false)
+        #expect(resolvedOff.reasoningEffort == "off")
+
+        // Explicit reasoningEffort with disableThinking=false is preserved.
+        params.modelOptions["disableThinking"] = .bool(false)
+        params.modelOptions["reasoningEffort"] = .string("low")
+        let resolvedLow = ModelRuntime.resolveTrexTemplateAndThinking(parameters: params, toolChoice: nil)
+        #expect(resolvedLow.thinking == true)
+        #expect(resolvedLow.reasoningEffort == "low")
+    }
+}
+
+/// Minimal in-memory `LocalTextBackend` stub for verifying `ModelRuntime` TREX
+/// residency, ownership, alias lookup, and `keepCacheInRAMOverride` contracts
+/// without allocating GPU memory or loading real weights.
+private actor StubTrexResidencyBackend: LocalTextBackend {
+    nonisolated var engine: LocalInferenceEngine { .trex }
+    private var residents: Set<String> = []
+    private(set) var lastLoadRequest: LocalModelLoadRequest?
+
+    func load(
+        _ request: LocalModelLoadRequest,
+        onProgress: (@Sendable (Double) -> Void)?
+    ) async throws -> LocalLoadedModelInfo {
+        lastLoadRequest = request
+        residents.insert(request.modelName)
+        return LocalLoadedModelInfo(
+            modelId: request.modelId,
+            modelName: request.modelName,
+            directory: request.directory,
+            residentWeightBytes: 1_048_576
+        )
+    }
+
+    func generate(_ request: LocalGenerationRequest) async throws -> ModelRuntimeEventStream {
+        residents.insert(request.modelName)
+        let (stream, cont) = AsyncThrowingStream<ModelRuntimeEvent, Error>.makeStream()
+        cont.finish()
+        return ModelRuntimeEventStream(events: stream, waitForProducerDrain: {})
+    }
+
+    func probeNextToken(_ request: LocalNextTokenProbeRequest) async throws -> LocalNextTokenProbeResult {
+        LocalNextTokenProbeResult(promptTokenCount: 1, topTokens: [])
+    }
+
+    func probeChoice(_ request: LocalChoiceProbeRequest) async throws -> LocalChoiceProbeResult {
+        LocalChoiceProbeResult(promptTokenCount: 1, scores: [], bestIndex: nil)
+    }
+
+    func tokenize(modelName: String, text: String, addSpecialTokens: Bool) async throws -> [Int] { [] }
+    func applyChatTemplate(_ request: LocalChatTemplateRequest) async throws -> String { "" }
+    func cacheUsage(modelName: String?) async -> LocalPrefixCacheUsage { LocalPrefixCacheUsage() }
+    func memoryTelemetry(modelName: String?) async -> LocalMemoryTelemetry { LocalMemoryTelemetry() }
+    func cacheTopology(modelName: String) async -> LocalCacheTopologySnapshot? { nil }
+    func clearPrefixCache(modelName: String?, scope: LocalPrefixCacheClearScope) async throws {}
+    @discardableResult
+    func evictRamForPressure(targetFreeBytes: UInt64?) async -> UInt64 { 0 }
+    func setProtectedChains(_ chainIds: Set<String>) async {}
+    func updateDiskQuota(budgetBytes: UInt64, directory: URL?) async {}
+    func updateMaxBatchSize(_ maxBatchSize: Int, modelName: String?) async {}
+    func setSpeculationEnabled(_ enabled: Bool, modelName: String?) async {}
+    func cancel(modelName: String?) async {}
+    @discardableResult
+    func unload(modelName: String) async -> Bool { residents.remove(modelName) != nil }
+    func unloadAll() async { residents.removeAll() }
+    func residentModelNames() async -> [String] { residents.sorted() }
+    func shutdown() async { residents.removeAll() }
 }

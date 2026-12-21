@@ -56,11 +56,45 @@ public final class RampartModelManager: ObservableObject {
     @Published private(set) var activity: DownloadActivity?
     private var activityTracker: DownloadActivityTracker?
 
-    private let detector = RampartPrivacyDetector()
+    private var detector = RampartPrivacyDetector()
     private var downloadTask: Task<Void, Never>?
+    private var backendObserver: NSObjectProtocol?
 
     private init() {
         if Self.bundleExists() { state = .ready }
+        backendObserver = NotificationCenter.default.addObserver(
+            forName: LocalRuntimeBackendStore.didChangeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.handleLocalRuntimeBackendSettingsChanged()
+            }
+        }
+    }
+
+    /// Unloads resident Rampart weights on whichever engine became inactive
+    /// after `.privacyNER` backend settings changed.
+    func handleLocalRuntimeBackendSettingsChanged() async {
+        if activeTrexBackend() != nil {
+            await unloadVMLXDetectorIfLoaded()
+        } else {
+            await unloadTrexDetector()
+        }
+    }
+
+    private func unloadVMLXDetectorIfLoaded() async {
+        guard await detector.isLoaded else { return }
+        await MetalGate.shared.enterModelTeardown(model: "rampart-vmlx-unload")
+        detector = RampartPrivacyDetector()
+        await MetalGate.shared.exitModelTeardown(model: "rampart-vmlx-unload")
+    }
+
+    private func unloadTrexDetector() async {
+        await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .rampart)
+        #if canImport(TrexLM)
+            await TrexPrivacyNERBackend.shared.unload(kind: .rampart)
+        #endif
     }
 
     // MARK: - Locations
@@ -245,7 +279,10 @@ public final class RampartModelManager: ObservableObject {
         cancel()
         try? FileManager.default.removeItem(at: Self.directoryURL())
         state = .idle
-        Task { await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .rampart) }
+        Task { @MainActor in
+            await self.unloadVMLXDetectorIfLoaded()
+            await self.unloadTrexDetector()
+        }
     }
 
     /// Exposed separately from `downloadBundle` so tests can inspect the
@@ -320,9 +357,11 @@ public final class RampartModelManager: ObservableObject {
         let dir = Self.directoryURL()
         guard Self.bundleExists(at: dir) else { throw RampartModelError.bundleMissing }
         if let trex = activeTrexBackend() {
+            await unloadVMLXDetectorIfLoaded()
             try await trex.loadIfNeeded(kind: .rampart, directory: dir)
             return
         }
+        await unloadTrexDetector()
         try await detector.loadIfNeeded(bundle: dir)
     }
 

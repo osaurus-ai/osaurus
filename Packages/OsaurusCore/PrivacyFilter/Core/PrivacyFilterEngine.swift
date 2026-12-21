@@ -42,8 +42,41 @@ public final class PrivacyFilterEngine {
     private var kit: PrivacyFilterKit?
     private var trexLoadedDirectory: URL?
     private var loadedBundleDirectory: URL?
+    private var backendObserver: NSObjectProtocol?
 
-    private init() {}
+    private init() {
+        backendObserver = NotificationCenter.default.addObserver(
+            forName: LocalRuntimeBackendStore.didChangeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.handleLocalRuntimeBackendSettingsChanged()
+            }
+        }
+    }
+
+    /// Unloads any resident OpenAI Privacy Filter weights on the now-inactive
+    /// engine whenever `.privacyNER` switches between vMLX and TREX.
+    func handleLocalRuntimeBackendSettingsChanged() async {
+        if activeTrexPrivacyBackend(for: .openai) != nil {
+            if kit != nil {
+                kit = nil
+                if trexLoadedDirectory == nil {
+                    loadedBundleDirectory = nil
+                }
+            }
+        } else if trexLoadedDirectory != nil {
+            trexLoadedDirectory = nil
+            if kit == nil {
+                loadedBundleDirectory = nil
+            }
+            await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .openAIPrivacyFilter)
+            #if canImport(TrexLM)
+                await TrexPrivacyNERBackend.shared.unload(kind: .openAIPrivacyFilter)
+            #endif
+        }
+    }
 
     /// True once `loadIfNeeded(bundle:)` has succeeded for the currently active
     /// runtime engine (TREX or vMLX). Used by the settings UI to disable
@@ -212,15 +245,32 @@ public final class PrivacyFilterEngine {
         _ = entities
     }
 
-    /// Explicitly drop the loaded kit. Used by the "Re-verify model"
-    /// flow so the next `loadIfNeeded` re-reads files from disk.
+    /// Explicitly drop the loaded kit and trigger teardown of all resident
+    /// TREX privacy NER classifiers. Used by the "Re-verify model" flow so the
+    /// next `loadIfNeeded` re-reads files from disk.
     public func unload() {
         kit = nil
         loadedBundleDirectory = nil
-        if trexLoadedDirectory != nil {
-            trexLoadedDirectory = nil
-            Task { await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .openAIPrivacyFilter) }
+        trexLoadedDirectory = nil
+        Task {
+            await Self.unloadAllTrexBackends()
         }
+    }
+
+    /// Async counterpart to `unload()` that awaits full TREX privacy NER
+    /// teardown before returning.
+    public func unloadAndWait() async {
+        kit = nil
+        loadedBundleDirectory = nil
+        trexLoadedDirectory = nil
+        await Self.unloadAllTrexBackends()
+    }
+
+    private nonisolated static func unloadAllTrexBackends() async {
+        await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: nil)
+        #if canImport(TrexLM)
+            await TrexPrivacyNERBackend.shared.unloadAll()
+        #endif
     }
 
     /// Detect PII spans in `text`. Pre-interns each unique original

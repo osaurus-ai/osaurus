@@ -45,69 +45,71 @@ enum AuxiliaryModelHandoff {
         onPhase: (@Sendable (Phase, TimeInterval?) -> Void)? = nil,
         body: () async throws -> Value
     ) async throws -> Value {
-        try await invocation.withContext {
-            let installed = ModelManager.findInstalledModel(named: targetModelName)
-            let resolved = ResolvedModel(
-                name: installed?.name ?? targetModelName,
-                id: installed?.id ?? targetModelName,
-                isLocal: installed != nil
-            )
-            // Resolve the actual plan AFTER waiting. Local auxiliary work is
-            // exclusive because the setting may change to a swap while queued.
-            let admission: SubagentAdmissionClass = resolved.isLocal ? .localExclusive : .remote
-            try Task.checkCancellation()
-            onPhase?(.waiting, SubagentAdmission.defaultWaitTimeoutSeconds)
-            switch await SubagentAdmission.shared.admit(admission) {
-            case .cancelled:
-                throw CancellationError()
-            case .timedOut(let active):
-                throw SubagentError.unavailable("\(operationName) waited for local work to finish: \(active)")
-            case .admitted:
-                break
-            }
-            do {
+        try await ConversationResidencyHoldContext.withDetachedHold {
+            try await invocation.withContext {
+                let installed = ModelManager.findInstalledModel(named: targetModelName)
+                let resolved = ResolvedModel(
+                    name: installed?.name ?? targetModelName,
+                    id: installed?.id ?? targetModelName,
+                    isLocal: installed != nil
+                )
+                // Resolve the actual plan AFTER waiting. Local auxiliary work is
+                // exclusive because the setting may change to a swap while queued.
+                let admission: SubagentAdmissionClass = resolved.isLocal ? .localExclusive : .remote
                 try Task.checkCancellation()
-                let config = SubagentConfigurationStore.snapshot()
-                onPhase?(.preparing, Double(config.budgets.maxElapsedSeconds))
-                let plan = try await SubagentResidency.refreshedPlan(
-                    for: resolved,
-                    invokingParentModelName: invocation.parentModelName,
-                    idleWaitSeconds: config.budgets.maxElapsedSeconds,
-                    deniedMessage: "\(operationName) cannot hand off the invoking model."
-                )
-                let scope = SubagentScope(
-                    sessionId: sessionID?.uuidString ?? UUID().uuidString,
-                    toolCallId: UUID().uuidString,
-                    agentId: agentID,
-                    parentModelName: invocation.parentModelName
-                )
-                let feed = SubagentFeed(toolCallId: scope.toolCallId, kindId: operationName, title: operationName)
-                let value: Value
-                if plan.shouldUnload {
-                    let handoff = ResidencyHandoff.production { _ in plan }
-                    value = try await handoff.withResidency(
-                        scope: scope,
-                        resolved: resolved,
-                        feed: feed
-                    ) {
-                        try await observingBody(plan: plan, onPhase: onPhase, body: body)
-                    }
-                } else if plan.coexists {
-                    value = try await CoexistenceHandoff.production(plan: plan).withRetainedParent(
-                        scope: scope,
-                        resolved: resolved,
-                        feed: feed
-                    ) {
-                        try await observingBody(plan: plan, onPhase: onPhase, body: body)
-                    }
-                } else {
-                    value = try await observingBody(plan: plan, onPhase: onPhase, body: body)
+                onPhase?(.waiting, SubagentAdmission.defaultWaitTimeoutSeconds)
+                switch await SubagentAdmission.shared.admit(admission) {
+                case .cancelled:
+                    throw CancellationError()
+                case .timedOut(let active):
+                    throw SubagentError.unavailable("\(operationName) waited for local work to finish: \(active)")
+                case .admitted:
+                    break
                 }
-                await SubagentAdmission.shared.release(admission)
-                return value
-            } catch {
-                await SubagentAdmission.shared.release(admission)
-                throw error
+                do {
+                    try Task.checkCancellation()
+                    let config = SubagentConfigurationStore.snapshot()
+                    onPhase?(.preparing, Double(config.budgets.maxElapsedSeconds))
+                    let plan = try await SubagentResidency.refreshedPlan(
+                        for: resolved,
+                        invokingParentModelName: invocation.parentModelName,
+                        idleWaitSeconds: config.budgets.maxElapsedSeconds,
+                        deniedMessage: "\(operationName) cannot hand off the invoking model."
+                    )
+                    let scope = SubagentScope(
+                        sessionId: sessionID?.uuidString ?? UUID().uuidString,
+                        toolCallId: UUID().uuidString,
+                        agentId: agentID,
+                        parentModelName: invocation.parentModelName
+                    )
+                    let feed = SubagentFeed(toolCallId: scope.toolCallId, kindId: operationName, title: operationName)
+                    let value: Value
+                    if plan.shouldUnload {
+                        let handoff = ResidencyHandoff.production { _ in plan }
+                        value = try await handoff.withResidency(
+                            scope: scope,
+                            resolved: resolved,
+                            feed: feed
+                        ) {
+                            try await observingBody(plan: plan, onPhase: onPhase, body: body)
+                        }
+                    } else if plan.coexists {
+                        value = try await CoexistenceHandoff.production(plan: plan).withRetainedParent(
+                            scope: scope,
+                            resolved: resolved,
+                            feed: feed
+                        ) {
+                            try await observingBody(plan: plan, onPhase: onPhase, body: body)
+                        }
+                    } else {
+                        value = try await observingBody(plan: plan, onPhase: onPhase, body: body)
+                    }
+                    await SubagentAdmission.shared.release(admission)
+                    return value
+                } catch {
+                    await SubagentAdmission.shared.release(admission)
+                    throw error
+                }
             }
         }
     }

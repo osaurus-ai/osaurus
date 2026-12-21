@@ -123,6 +123,7 @@ public struct TrexBundleInspector: LocalBundleInspector, Sendable {
             totalWeightBytes: raw.totalWeightBytes,
             gpuResidentWeightBytes: gpuBytes,
             ssdResidentBytes: raw.ssdResidentBytes,
+            routedExpertBytes: raw.routedExpertBytes,
             speculation: speculation,
             reasoning: reasoning,
             contextLength: raw.contextLength.map(Int.init)

@@ -147,11 +147,13 @@ public enum SubagentSession {
         tool: String,
         handoff: SubagentHandoff? = nil
     ) async -> String {
-        switch await prepare(kind, tool: tool, handoff: handoff) {
-        case .failure(let envelope):
-            return envelope
-        case .ready(let prepared):
-            return await runPrepared(prepared)
+        await ConversationResidencyHoldContext.withDetachedHold {
+            switch await prepare(kind, tool: tool, handoff: handoff) {
+            case .failure(let envelope):
+                return envelope
+            case .ready(let prepared):
+                return await runPrepared(prepared)
+            }
         }
     }
 
@@ -340,24 +342,26 @@ public enum SubagentSession {
         postAdmissionLocalCapacityOverride:
             (@Sendable (PreparedSubagentRun, ResidencyPlan) async -> Int)? = nil
     ) async -> String {
-        let host = {
-            await runPreparedHost(
-                prepared,
-                presentation: suppliedPresentation,
-                skipAdmission: skipAdmission,
-                handoffOverride: handoffOverride,
-                captureProcessCacheSnapshot: captureProcessCacheSnapshot,
-                admissionController: admissionController,
-                postAdmissionLocalCapacityOverride: postAdmissionLocalCapacityOverride
-            )
+        await ConversationResidencyHoldContext.withDetachedHold {
+            let host = {
+                await runPreparedHost(
+                    prepared,
+                    presentation: suppliedPresentation,
+                    skipAdmission: skipAdmission,
+                    handoffOverride: handoffOverride,
+                    captureProcessCacheSnapshot: captureProcessCacheSnapshot,
+                    admissionController: admissionController,
+                    postAdmissionLocalCapacityOverride: postAdmissionLocalCapacityOverride
+                )
+            }
+            guard activeKindId == nil else { return await host() }
+            let taskId = SubagentTaskRecorder.record(
+                title: prepared.kind.feedTitle, scope: prepared.scope, model: prepared.resolved.name)
+            let envelope = await ChatExecutionContext.$currentTaskId.withValue(taskId) { await host() }
+            let interrupted = Task.isCancelled || suppliedPresentation?.interrupt.isInterrupted == true
+            SubagentTaskRecorder.recordFinished(taskId, envelope: envelope, interrupted: interrupted)
+            return envelope
         }
-        guard activeKindId == nil else { return await host() }
-        let taskId = SubagentTaskRecorder.record(
-            title: prepared.kind.feedTitle, scope: prepared.scope, model: prepared.resolved.name)
-        let envelope = await ChatExecutionContext.$currentTaskId.withValue(taskId) { await host() }
-        let interrupted = Task.isCancelled || suppliedPresentation?.interrupt.isInterrupted == true
-        SubagentTaskRecorder.recordFinished(taskId, envelope: envelope, interrupted: interrupted)
-        return envelope
     }
 
     private static func runPreparedHost(

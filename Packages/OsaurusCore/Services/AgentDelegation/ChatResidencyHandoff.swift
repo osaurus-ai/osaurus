@@ -274,6 +274,25 @@ enum ChatResidencyHandoff {
         // INVARIANT: price resident weights rather than SSD-backed tables;
         // unknown sizes retain the existing directory fallback and admission
         // policy. Guarded by ChatResidencyHandoffPreflightSizingTests.
+        let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: model.id,
+            modelName: model.name
+        )
+        if engine == .trex,
+            FileManager.default.fileExists(atPath: model.localDirectory.path)
+        {
+            let trexBytes = ModelRuntime.engineAwareResidentWeightBytes(
+                modelId: model.id,
+                modelName: model.name,
+                directory: model.localDirectory,
+                rawWeightsBytes: model.weightSizeBytes ?? model.downloadSizeBytes ?? model.residentWeightEstimateBytes,
+                engine: .trex
+            )
+            if trexBytes > 0 {
+                return Int64(clamping: trexBytes)
+            }
+        }
         if let bytes = model.residentWeightEstimateBytes { return bytes }
         return directorySizeBytes(model.localDirectory)
     }

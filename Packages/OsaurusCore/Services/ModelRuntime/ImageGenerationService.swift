@@ -26,6 +26,7 @@ import Foundation
 import ImageIO
 import MLX
 import MLXLMCommon
+import os
 import vMLXFlux
 
 public actor ImageGenerationService {
@@ -53,6 +54,10 @@ public actor ImageGenerationService {
         let cancel: @Sendable () -> Void
     }
     private var producerJobs: [String: ProducerJob] = [:]
+    /// Active video producer drain tasks keyed by their effective job ID, so
+    /// `waitForJobDrain(jobID:)` can still wait for cancelled video jobs even
+    /// when callers did not thread their coordinator job ID into `generateVideo`.
+    private var activeVideoDrainTasks: [String: Task<Void, Never>] = [:]
     /// Drive loops queued or running, including jobs without an id.
     private var activeDrives = 0
 
@@ -88,6 +93,7 @@ public actor ImageGenerationService {
         testPeakEstimate = nil
         testStreamCheckpoint = nil
         testErrorSince = nil
+        Self.ensureObserversInstalled()
     }
 
     /// Internal, explicit fixture initializer. No singleton/global MLX state is
@@ -137,7 +143,14 @@ public actor ImageGenerationService {
     }
 
     func waitForJobDrain(jobID: String) async {
-        await producerJobs[jobID]?.task.value
+        if let job = producerJobs[jobID] {
+            await job.task.value
+            return
+        }
+        let videoTasks = Array(activeVideoDrainTasks.values)
+        for task in videoTasks {
+            await task.value
+        }
     }
 
     /// Release the resident image model after agent-triggered jobs or memory
@@ -176,19 +189,121 @@ public actor ImageGenerationService {
         return bytes
     }
 
-    /// Memory-pressure unload: releases the resident image model only when
-    /// no job is queued or running. Returns the unloaded bundle name.
+    /// Memory-pressure unload: releases any idle resident image/video models
+    /// across both vMLX and TREX. Returns the first unloaded bundle name.
     public func unloadIfIdle() async -> String? {
+        var unloaded: String?
         if activeDrives == 0, let name = loadedDirectoryName {
-            await unload()
-            return name
+            await unloadVMLXOnly()
+            unloaded = name
         }
         #if canImport(TrexLM)
-            if let unloadedTrex = await TrexImageVideoBackend.shared.unloadIfIdle() {
-                return unloadedTrex
+            if testResolve == nil, let unloadedTrex = await TrexImageVideoBackend.shared.unloadIfIdle() {
+                unloaded = unloaded ?? unloadedTrex
             }
         #endif
-        return nil
+        return unloaded
+    }
+
+    /// Drops resident vMLXFlux weights when the caller already holds
+    /// `MetalGate`'s exclusive image lane (cross-engine switch to TREX).
+    func unloadVMLXUnderHeldImageGate() async {
+        guard let engine, loadedDirectoryName != nil else {
+            loadedDirectoryName = nil
+            loadedDirectoryURL = nil
+            return
+        }
+        await engine.unload()
+        loadedDirectoryName = nil
+        loadedDirectoryURL = nil
+        cleanupGPUCache()
+        NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
+    }
+
+    /// Drops resident vMLXFlux weights under its own teardown gate without
+    /// touching TREX residency.
+    func unloadVMLXOnly() async {
+        guard let engine, loadedDirectoryName != nil else {
+            loadedDirectoryName = nil
+            loadedDirectoryURL = nil
+            return
+        }
+        await metalGate.enterModelTeardown(model: "image-unload-vmlx")
+        await engine.unload()
+        loadedDirectoryName = nil
+        loadedDirectoryURL = nil
+        cleanupGPUCache()
+        await metalGate.exitModelTeardown(model: "image-unload-vmlx")
+        NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
+    }
+
+    /// Reacts to `LocalRuntimeBackendStore.didChangeNotification` by unloading
+    /// any idle resident model on the now-inactive image/video engine.
+    func handleLocalRuntimeBackendSettingsChanged() async {
+        if activeDrives == 0, let name = loadedDirectoryName {
+            let resolved = LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .imageVideo,
+                modelId: name,
+                modelName: name
+            )
+            if resolved == .trex {
+                await unloadVMLXOnly()
+            }
+        }
+        #if canImport(TrexLM)
+            if let trex = LocalRuntimeBackends.trexImageVideo as? TrexImageVideoBackend {
+                if let summary = await trex.loadedModelSummary() {
+                    let resolved = LocalRuntimeBackendStore.shared.resolvedEngine(
+                        for: .imageVideo,
+                        modelId: summary.name,
+                        modelName: summary.name
+                    )
+                    if resolved != .trex {
+                        _ = await trex.unloadIfIdle()
+                    }
+                }
+            } else if let trex = LocalRuntimeBackends.trexImageVideo {
+                let resolved = LocalRuntimeBackendStore.shared.resolvedEngine(
+                    for: .imageVideo,
+                    modelId: "",
+                    modelName: ""
+                )
+                if resolved != .trex {
+                    await trex.unload()
+                }
+            }
+        #endif
+    }
+
+    /// Pure gating helper for unloading idle LLMs before a direct (non-delegated)
+    /// image/video job loads under `strictSingleModel`.
+    nonisolated static func shouldUnloadIdleLLMsForDirectMediaJob(
+        policy: ModelEvictionPolicy,
+        hasParentRetention: Bool,
+        isSubagentActive: Bool
+    ) -> Bool {
+        policy == .strictSingleModel && !hasParentRetention && !isSubagentActive
+    }
+
+    /// Under `strictSingleModel`, when a direct (non-delegated) image or video
+    /// job loads outside a parent-retention context, unloads idle LLMs via
+    /// `ModelRuntime.shared` BEFORE acquiring `MetalGate.enterImageGeneration()`.
+    static func unloadIdleLLMsForStrictSingleModelIfDirect() async {
+        let policy = await MainActor.run {
+            ServerConfigurationStore.load()?.modelEvictionPolicy ?? .strictSingleModel
+        }
+        guard shouldUnloadIdleLLMsForDirectMediaJob(
+            policy: policy,
+            hasParentRetention: ParentResidencyRetentionContext.current != nil,
+            isSubagentActive: SubagentSession.isActive
+        ) else { return }
+
+        for name in await ModelRuntime.shared.residentModelNames() {
+            guard await ModelLease.shared.count(for: name) == 0,
+                !(await ModelRuntime.shared.isHeldByConversation(name))
+            else { continue }
+            _ = await ModelRuntime.shared.unload(name: name, reason: .modelSwitch)
+        }
     }
 
     public func unload() async {
@@ -332,7 +447,7 @@ public actor ImageGenerationService {
         scanGenerationLock.withLock { scanGeneration &+= 1 }
     }
 
-    private nonisolated static func currentScanGeneration() -> UInt64 {
+    private nonisolated static func ensureObserversInstalled() {
         scanGenerationLock.withLock {
             if scanObserver == nil {
                 scanObserver = NotificationCenter.default.addObserver(
@@ -342,10 +457,17 @@ public actor ImageGenerationService {
             if backendObserver == nil {
                 backendObserver = NotificationCenter.default.addObserver(
                     forName: LocalRuntimeBackendStore.didChangeNotification, object: nil, queue: nil
-                ) { _ in ImageGenerationService.invalidateScanCache() }
+                ) { _ in
+                    ImageGenerationService.invalidateScanCache()
+                    Task { await ImageGenerationService.shared.handleLocalRuntimeBackendSettingsChanged() }
+                }
             }
-            return scanGeneration
         }
+    }
+
+    private nonisolated static func currentScanGeneration() -> UInt64 {
+        ensureObserversInstalled()
+        return scanGenerationLock.withLock { scanGeneration }
     }
 
     private func cachedScan(root: URL) throws -> Scan {
@@ -559,15 +681,55 @@ public actor ImageGenerationService {
 
     /// One native producer owns the Metal lane until every GPU operation drains,
     /// including after cancellation. Callers own the shared chat residency handoff.
-    func generateVideo(_ request: MediaVideoGenerationRequest, interrupt: InterruptToken?,
-                       progress: @escaping @Sendable (MediaGenerationEvent) -> Void) async throws -> GeneratedMedia {
+    func generateVideo(
+        _ request: MediaVideoGenerationRequest,
+        jobID: String? = nil,
+        interrupt: InterruptToken?,
+        progress: @escaping @Sendable (MediaGenerationEvent) -> Void
+    ) async throws -> GeneratedMedia {
         if testResolve == nil, let trex = trexImageVideoBackend(for: request.target.modelID) {
-            return try await trex.generateVideo(request, jobID: nil, interrupt: interrupt, progress: progress)
+            let effectiveJobID = jobID ?? "trex-video-\(UUID().uuidString)"
+            let cancel: @Sendable () -> Void = {
+                Task { await trex.cancel(jobID: effectiveJobID) }
+            }
+            let observer = interrupt?.observeInterrupt(cancel)
+            let producer = Task<GeneratedMedia, Error> {
+                try await trex.generateVideo(
+                    request,
+                    jobID: effectiveJobID,
+                    interrupt: interrupt,
+                    progress: progress
+                )
+            }
+            let drainTask = Task<Void, Never> {
+                _ = try? await producer.value
+            }
+            activeDrives += 1
+            producerJobs[effectiveJobID] = ProducerJob(task: drainTask, cancel: cancel)
+            activeVideoDrainTasks[effectiveJobID] = drainTask
+            if cancelledJobIDs.contains(effectiveJobID) { cancel() }
+            defer {
+                if let observer { interrupt?.removeInterruptObserver(observer) }
+                activeDrives = max(0, activeDrives - 1)
+                producerJobs.removeValue(forKey: effectiveJobID)
+                activeVideoDrainTasks.removeValue(forKey: effectiveJobID)
+                cancelledJobIDs.remove(effectiveJobID)
+            }
+            return try await withTaskCancellationHandler {
+                try await producer.value
+            } onCancel: {
+                cancel()
+            }
         }
         let resolved = try LocalVideoRequestPolicy(request)
         _ = try validateVideo(request)
+        let effectiveJobID = jobID ?? "vmlx-video-\(UUID().uuidString)"
         let stop = FluxInterrupt()
         let cancellation = ImageJobCancellation { try await self.metalGate.enterImageGeneration() }
+        let cancel: @Sendable () -> Void = {
+            stop.cancel()
+            cancellation.cancel()
+        }
         let producer = Task {
             let mediaActivity = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
@@ -577,6 +739,9 @@ public actor ImageGenerationService {
             defer {
                 ProcessInfo.processInfo.endActivity(mediaActivity)
                 self.activeDrives -= 1
+            }
+            if self.testResolve == nil, !cancellation.isRequested, interrupt?.isInterrupted != true {
+                await Self.unloadIdleLLMsForStrictSingleModelIfDirect()
             }
             try await cancellation.enter()
             self.cleanupGPUCache()
@@ -636,11 +801,21 @@ public actor ImageGenerationService {
                 throw error
             }
         }
+        let drainTask = Task<Void, Never> {
+            _ = try? await producer.value
+        }
+        producerJobs[effectiveJobID] = ProducerJob(task: drainTask, cancel: cancel)
+        activeVideoDrainTasks[effectiveJobID] = drainTask
+        if cancelledJobIDs.contains(effectiveJobID) { cancel() }
+        defer {
+            producerJobs.removeValue(forKey: effectiveJobID)
+            activeVideoDrainTasks.removeValue(forKey: effectiveJobID)
+            cancelledJobIDs.remove(effectiveJobID)
+        }
         return try await withTaskCancellationHandler {
             try await producer.value
         } onCancel: {
-            stop.cancel()
-            cancellation.cancel()
+            cancel()
         }
     }
 
@@ -836,7 +1011,9 @@ public actor ImageGenerationService {
             let trex = (resolvedTarget?.isTrexResolved == true ? LocalRuntimeBackends.trexImageVideo : nil)
                 ?? trexImageVideoBackend(for: params.model, alternateName: resolvedTarget?.info.id)
         {
-            return trex.generate(params, jobID: jobID, interrupt: interrupt)
+            return driveTrexImage(jobID: jobID, interrupt: interrupt, backend: trex) { effectiveJobID in
+                trex.generate(params, jobID: effectiveJobID, interrupt: interrupt)
+            }
         }
         let producerInterrupt = FluxInterrupt()
         return drive(
@@ -910,7 +1087,9 @@ public actor ImageGenerationService {
             let trex = (resolvedTarget?.isTrexResolved == true ? LocalRuntimeBackends.trexImageVideo : nil)
                 ?? trexImageVideoBackend(for: params.model, alternateName: resolvedTarget?.info.id)
         {
-            return trex.edit(params, jobID: jobID, interrupt: interrupt)
+            return driveTrexImage(jobID: jobID, interrupt: interrupt, backend: trex) { effectiveJobID in
+                trex.edit(params, jobID: effectiveJobID, interrupt: interrupt)
+            }
         }
         let producerInterrupt = FluxInterrupt()
         return drive(
@@ -991,7 +1170,9 @@ public actor ImageGenerationService {
         interrupt: InterruptToken? = nil
     ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
         if testResolve == nil, let trex = trexImageVideoBackend(for: params.model) {
-            return trex.upscale(params, jobID: jobID, interrupt: interrupt)
+            return driveTrexImage(jobID: jobID, interrupt: interrupt, backend: trex) { effectiveJobID in
+                trex.upscale(params, jobID: effectiveJobID, interrupt: interrupt)
+            }
         }
         let producerInterrupt = FluxInterrupt()
         return drive(model: params.model, expected: .imageUpscale, jobID: jobID,
@@ -1024,6 +1205,76 @@ public actor ImageGenerationService {
     }
 
     // MARK: - Core gated drive loop
+
+    /// Wraps a TREX image/edit/upscale stream in a tracked non-cancellable drain
+    /// task registered in `producerJobs` so `waitForJobDrain(jobID:)` (called by
+    /// `NativeImageJobCoordinator.finishResidency`) waits until TREX finishes
+    /// draining GPU work and releases `MetalGate` before restoring the parent LLM.
+    private func driveTrexImage(
+        jobID: String?,
+        interrupt: InterruptToken?,
+        backend: any LocalImageVideoBackend,
+        makeStream: @escaping @Sendable (String) -> AsyncThrowingStream<ImageGenerationEvent, Error>
+    ) -> AsyncThrowingStream<ImageGenerationEvent, Error> {
+        AsyncThrowingStream { continuation in
+            guard jobID.map({ producerJobs[$0] == nil }) ?? true else {
+                continuation.yield(.failed(message: "An image job with this ID is already running.", hfAuth: false))
+                continuation.finish()
+                return
+            }
+            let effectiveJobID = jobID ?? "trex-img-\(UUID().uuidString)"
+            let cancelledBox = OSAllocatedUnfairLock(initialState: false)
+            let cancel: @Sendable () -> Void = {
+                cancelledBox.withLock { $0 = true }
+                Task { await backend.cancel(jobID: effectiveJobID) }
+            }
+            let observer = interrupt?.observeInterrupt(cancel)
+            let drainTask = Task {
+                self.activeDrives += 1
+                defer {
+                    self.activeDrives = max(0, self.activeDrives - 1)
+                    if let observer { interrupt?.removeInterruptObserver(observer) }
+                    if let jobID {
+                        self.producerJobs.removeValue(forKey: jobID)
+                        self.cancelledJobIDs.remove(jobID)
+                    }
+                }
+                let stream = makeStream(effectiveJobID)
+                do {
+                    for try await event in stream {
+                        if !cancelledBox.withLock({ $0 }) {
+                            continuation.yield(event)
+                        }
+                    }
+                    if cancelledBox.withLock({ $0 }) {
+                        continuation.yield(.cancelled)
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.yield(.cancelled)
+                    continuation.finish()
+                } catch {
+                    if cancelledBox.withLock({ $0 }) {
+                        continuation.yield(.cancelled)
+                        continuation.finish()
+                    } else {
+                        continuation.finish(throwing: error)
+                    }
+                }
+            }
+            if let jobID {
+                producerJobs[jobID] = ProducerJob(task: drainTask, cancel: cancel)
+                if cancelledJobIDs.contains(jobID) {
+                    cancel()
+                }
+            }
+            continuation.onTermination = { reason in
+                if case .cancelled = reason {
+                    cancel()
+                }
+            }
+        }
+    }
 
     /// Acquire the exclusive image lane, ensure the model is loaded, then drain
     /// one or more engine streams in order, translating events. The gate is
@@ -1070,6 +1321,16 @@ public actor ImageGenerationService {
                     if let jobID { self.producerJobs.removeValue(forKey: jobID) }
                 }
                 do {
+                    // Under strictSingleModel, unload idle LLMs before acquiring
+                    // the exclusive image gate (never while holding it) for direct
+                    // non-delegated image loads whose target resolves cleanly.
+                    if self.testResolve == nil,
+                        !cancellation.isRequested,
+                        interrupt?.isInterrupted != true,
+                        (try? resolvedTarget ?? self.resolveLoadTarget(requestedModel)) != nil
+                    {
+                        await Self.unloadIdleLLMsForStrictSingleModelIfDirect()
+                    }
                     // Cancellation-aware: consumer termination (or job cancel)
                     // while another producer holds the GPU releases this task
                     // instead of parking it. No gate is held on the throw
@@ -1389,6 +1650,21 @@ public actor ImageGenerationService {
         let limits = try ModelRegistry.lookup(name: target.engineName)?.limits?(target.directory)
         try validate(info, limits)
         guard loadedDirectoryName != info.id else { return (info, limits) }
+        // Cross-unload any resident TREX image/video model before loading vMLXFlux
+        // while the exclusive image lane is already held (avoids nested MetalGate).
+        if testResolve == nil {
+            #if canImport(TrexLM)
+                if let concrete = LocalRuntimeBackends.trexImageVideo as? TrexImageVideoBackend {
+                    await concrete.unloadUnderHeldImageGate()
+                } else if let trex = LocalRuntimeBackends.trexImageVideo {
+                    await trex.unload()
+                }
+            #else
+                if let trex = LocalRuntimeBackends.trexImageVideo {
+                    await trex.unload()
+                }
+            #endif
+        }
         let engine = ensureEngine()
         // Free the previous model before loading a new one (bundles are large;
         // unload between switches per the integration spec).

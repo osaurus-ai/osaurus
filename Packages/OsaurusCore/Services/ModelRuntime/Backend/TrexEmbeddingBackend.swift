@@ -19,6 +19,7 @@
 #if canImport(TrexLM)
 
 import Foundation
+import MLXLMCommon
 import TrexLM
 import os
 
@@ -121,6 +122,53 @@ public actor TrexEmbeddingBackend: LocalEmbeddingBackend {
     /// Detects whether a bundle is a static `model2vec` model (kept resident).
     nonisolated static func isModel2Vec(directory: URL) -> Bool {
         EmbeddingBundleInfo.read(at: directory)?.modelType == "model2vec"
+    }
+
+    /// Admission through the user's Memory Safety settings before loading
+    /// transformer embedding weights on TREX (matching `VMLXTransformerEmbedder.admitMemory`).
+    /// Skips only tiny static `model2vec` / built-in `potion-base-4M` tables.
+    nonisolated static func admitMemory(
+        modelId: String,
+        directory: URL,
+        isModel2Vec staticModel2Vec: Bool? = nil,
+        settings: VMLXServerRuntimeSettings = ServerRuntimeSettingsStore.snapshot(),
+        host: MemoryStatus = MemoryStatus.snapshot()
+    ) throws {
+        let isStatic = staticModel2Vec ?? isModel2Vec(directory: directory)
+        guard !isStatic, !EmbeddingProfile.isBuiltInId(modelId) else { return }
+
+        let weightBytes: Int64 = {
+            if let info = EmbeddingBundleInfo.read(at: directory, allowTrexInspection: true),
+                info.weightBytes > 0
+            {
+                return info.weightBytes
+            }
+            if let measured = MLXModel.localBundleWeightSizeBytes(at: directory), measured > 0 {
+                return measured
+            }
+            if let inspected = try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: directory),
+                inspected.gpuResidentWeightBytes > 0
+            {
+                return Int64(clamping: inspected.gpuResidentWeightBytes)
+            }
+            return 0
+        }()
+        let workingSet = UInt64(
+            max(0, weightBytes + 2 * Int64(VMLXTransformerEmbedder.activationBudgetBytes))
+        )
+        let plan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
+            for: settings,
+            baseLoadConfiguration: .osaurusProduction,
+            host: host,
+            request: VMLXMemoryRequestEstimate(workingSetBytes: workingSet)
+        )
+        if let issue = plan.blockingIssues.first {
+            throw EmbeddingProfileError.memoryRefused(
+                modelId: modelId,
+                field: issue.field,
+                message: issue.message
+            )
+        }
     }
 
     // MARK: - LocalEmbeddingBackend
@@ -232,6 +280,35 @@ public actor TrexEmbeddingBackend: LocalEmbeddingBackend {
         await gate.exitModelTeardown(model: owner)
     }
 
+    /// Memory-pressure unload: releases every resident embedding model that is
+    /// not currently in flight or mid-load. Returns the unloaded model IDs.
+    public func unloadIdleModels() async -> [String] {
+        let candidateKeys = residents.values
+            .filter { $0.inFlight == 0 && loadTasks[$0.key] == nil }
+            .map(\.key)
+        guard !candidateKeys.isEmpty else { return [] }
+
+        let owner = "trex-embedding:memory-pressure"
+        await gate.enterModelTeardown(model: owner)
+        var unloaded: [String] = []
+        for key in candidateKeys {
+            guard let current = residents[key],
+                current.inFlight == 0,
+                loadTasks[key] == nil,
+                var entry = residents.removeValue(forKey: key)
+            else { continue }
+            entry.idleTask?.cancel()
+            entry.idleTask = nil
+            try? await entry.container.unload()
+            unloaded.append(entry.modelId)
+            Self.logger.info(
+                "Unloaded idle TREX embedding model under memory pressure: \(entry.modelId, privacy: .public)"
+            )
+        }
+        await gate.exitModelTeardown(model: owner)
+        return unloaded
+    }
+
     /// Inspection helper for unit tests.
     func isModelLoaded(modelId: String) -> Bool {
         residents.values.contains { $0.modelId.caseInsensitiveCompare(modelId) == .orderedSame }
@@ -256,6 +333,11 @@ public actor TrexEmbeddingBackend: LocalEmbeddingBackend {
         }
 
         let isStaticModel2Vec = Self.isModel2Vec(directory: directory)
+        try Self.admitMemory(
+            modelId: modelId,
+            directory: directory,
+            isModel2Vec: isStaticModel2Vec
+        )
         let config = TrexLM.ModelConfiguration(directory: directory)
         let loadConfig = TrexLM.LoadConfiguration(
             allowDownload: false,

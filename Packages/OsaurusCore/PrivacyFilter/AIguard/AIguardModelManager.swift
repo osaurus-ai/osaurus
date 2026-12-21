@@ -44,11 +44,45 @@ public final class AIguardModelManager: ObservableObject {
 
     @Published public private(set) var state: AIguardDownloadState = .idle
 
-    private let detector = AIguardPrivacyDetector()
+    private var detector = AIguardPrivacyDetector()
     private var downloadTask: Task<Void, Never>?
+    private var backendObserver: NSObjectProtocol?
 
     private init() {
         if Self.bundleExists() { state = .ready }
+        backendObserver = NotificationCenter.default.addObserver(
+            forName: LocalRuntimeBackendStore.didChangeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.handleLocalRuntimeBackendSettingsChanged()
+            }
+        }
+    }
+
+    /// Unloads resident AIguard weights on whichever engine became inactive
+    /// after `.privacyNER` backend settings changed.
+    func handleLocalRuntimeBackendSettingsChanged() async {
+        if activeTrexBackend() != nil {
+            await unloadVMLXDetectorIfLoaded()
+        } else {
+            await unloadTrexDetector()
+        }
+    }
+
+    private func unloadVMLXDetectorIfLoaded() async {
+        guard await detector.isLoaded else { return }
+        await MetalGate.shared.enterModelTeardown(model: "aiguard-vmlx-unload")
+        detector = AIguardPrivacyDetector()
+        await MetalGate.shared.exitModelTeardown(model: "aiguard-vmlx-unload")
+    }
+
+    private func unloadTrexDetector() async {
+        await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .aiguard)
+        #if canImport(TrexLM)
+            await TrexPrivacyNERBackend.shared.unload(kind: .aiguard)
+        #endif
     }
 
     // MARK: - Locations
@@ -169,7 +203,10 @@ public final class AIguardModelManager: ObservableObject {
         cancel()
         try? FileManager.default.removeItem(at: Self.directoryURL())
         state = .idle
-        Task { await LocalRuntimeBackends.trexPrivacyNER?.unload(kind: .aiguard) }
+        Task { @MainActor in
+            await self.unloadVMLXDetectorIfLoaded()
+            await self.unloadTrexDetector()
+        }
     }
 
     nonisolated static func makeDownloadSession(delegate: URLSessionTaskDelegate) -> URLSession {
@@ -231,9 +268,11 @@ public final class AIguardModelManager: ObservableObject {
         let dir = Self.directoryURL()
         guard Self.bundleExists(at: dir) else { throw AIguardModelError.bundleMissing }
         if let trex = activeTrexBackend() {
+            await unloadVMLXDetectorIfLoaded()
             try await trex.loadIfNeeded(kind: .aiguard, directory: dir)
             return
         }
+        await unloadTrexDetector()
         try await detector.loadIfNeeded(bundle: dir)
     }
 

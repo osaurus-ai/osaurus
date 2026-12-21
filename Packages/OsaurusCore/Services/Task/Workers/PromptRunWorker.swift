@@ -22,13 +22,27 @@ enum PromptRunWorker: TaskWorker {
     typealias Generate = @Sendable (_ model: String, _ messages: [ChatMessage], _ source: RequestSource) async throws
         -> Answer
 
-    static let liveGenerate: Generate = { model, messages, source in
-        let engine = ChatEngine(source: source, activitySource: source, privacyReviewMode: .autoScrub)
+    /// Builds the chat-completion request for an unattended one-shot prompt automation.
+    /// Marks both `auxiliaryCacheIntent` and `backgroundModelLoad` so one-shot automations
+    /// neither pollute the SSD prefix cache nor evict the user's active chat model under
+    /// `strictSingleModel`.
+    nonisolated static func makeCompletionRequest(
+        model: String,
+        messages: [ChatMessage]
+    ) -> ChatCompletionRequest {
         var request = ChatCompletionRequest(
             model: model, messages: messages, temperature: nil, max_tokens: nil, stream: false,
             top_p: nil, frequency_penalty: nil, presence_penalty: nil, stop: nil, n: nil,
             tools: nil, tool_choice: nil, session_id: nil)
         request.samplingParametersAreImplicit = true
+        request.auxiliaryCacheIntent = true
+        request.backgroundModelLoad = true
+        return request
+    }
+
+    static let liveGenerate: Generate = { model, messages, source in
+        let engine = ChatEngine(source: source, activitySource: source, privacyReviewMode: .autoScrub)
+        let request = makeCompletionRequest(model: model, messages: messages)
         let response = try await engine.completeChat(request: request)
         let message = response.choices.first?.message
         return Answer(content: message?.content ?? "", reasoning: message?.reasoning_content ?? "")

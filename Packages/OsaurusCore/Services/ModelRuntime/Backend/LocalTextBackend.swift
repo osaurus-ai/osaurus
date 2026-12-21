@@ -196,6 +196,11 @@ public struct LocalModelLoadRequest: Sendable, Equatable {
     public var interactive: Bool
     public var suppressProgressUI: Bool
     public var loadSignature: String
+    /// Per-agent override for keeping prefix cache entries resident in RAM.
+    public var keepCacheInRAMOverride: Bool?
+    /// When `false`, an already-resident model preserves its existing RAM/SSD
+    /// prefix-cache residency policy instead of triggering a weight reload.
+    public var allowCacheReconfigure: Bool
 
     public init(
         modelId: String,
@@ -206,7 +211,9 @@ public struct LocalModelLoadRequest: Sendable, Equatable {
         speculationEnabled: Bool? = nil,
         interactive: Bool = true,
         suppressProgressUI: Bool = false,
-        loadSignature: String = ""
+        loadSignature: String = "",
+        keepCacheInRAMOverride: Bool? = nil,
+        allowCacheReconfigure: Bool = true
     ) {
         self.modelId = modelId
         self.modelName = modelName
@@ -217,6 +224,8 @@ public struct LocalModelLoadRequest: Sendable, Equatable {
         self.interactive = interactive
         self.suppressProgressUI = suppressProgressUI
         self.loadSignature = loadSignature
+        self.keepCacheInRAMOverride = keepCacheInRAMOverride
+        self.allowCacheReconfigure = allowCacheReconfigure
     }
 }
 
@@ -650,6 +659,8 @@ public struct LocalMemoryTelemetry: Codable, Sendable, Equatable {
     public var kvCacheRAMBytes: UInt64
     public var kvCacheDiskBytes: UInt64
     public var ssdStreamedBytes: UInt64
+    /// Bytes currently held wired in GPU/UMA residency (0 when untracked or mmap-reclaimable).
+    public var wiredResidencyBytes: UInt64
 
     public init(
         activeGPUBytes: UInt64 = 0,
@@ -658,7 +669,8 @@ public struct LocalMemoryTelemetry: Codable, Sendable, Equatable {
         residentWeightBytes: UInt64 = 0,
         kvCacheRAMBytes: UInt64 = 0,
         kvCacheDiskBytes: UInt64 = 0,
-        ssdStreamedBytes: UInt64 = 0
+        ssdStreamedBytes: UInt64 = 0,
+        wiredResidencyBytes: UInt64 = 0
     ) {
         self.activeGPUBytes = activeGPUBytes
         self.cachePoolBytes = cachePoolBytes
@@ -667,6 +679,7 @@ public struct LocalMemoryTelemetry: Codable, Sendable, Equatable {
         self.kvCacheRAMBytes = kvCacheRAMBytes
         self.kvCacheDiskBytes = kvCacheDiskBytes
         self.ssdStreamedBytes = ssdStreamedBytes
+        self.wiredResidencyBytes = wiredResidencyBytes
     }
 }
 
@@ -775,6 +788,13 @@ protocol LocalTextBackend: Sendable {
     /// Current active/pool/weight/KV/SSD memory telemetry.
     func memoryTelemetry(modelName: String?) async -> LocalMemoryTelemetry
 
+    /// Lightweight resident weight byte query that reads only live memory telemetry
+    /// (never recursively walking SSD prefix-cache directories on disk).
+    func residentWeightBytes(modelName: String) async -> UInt64
+
+    /// Estimate of RAM cache bytes reclaimable via `evictRamForPressure`.
+    func evictableRamCacheBytes() async -> UInt64
+
     /// Cache-layer topology of a resident model, or `nil` if not loaded.
     func cacheTopology(modelName: String) async -> LocalCacheTopologySnapshot?
 
@@ -845,9 +865,26 @@ protocol LocalTextBackend: Sendable {
 
     /// Drains active work and releases all backend resources for clean process exit.
     func shutdown() async
+
+    /// GPU-touch-free cancellation for `clearAll(quit: true)`: cancels in-flight
+    /// loads, generation tasks, and native streams without acquiring teardown GPU
+    /// gates or freeing Metal buffers before `_exit(0)`.
+    func cancelAllForProcessExit() async
 }
 
 extension LocalTextBackend {
+    func residentWeightBytes(modelName: String) async -> UInt64 {
+        await memoryTelemetry(modelName: modelName).residentWeightBytes
+    }
+
+    func evictableRamCacheBytes() async -> UInt64 {
+        let usage = await cacheUsage(modelName: nil)
+        return usage.ramBytes
+    }
+
+    func cancelAllForProcessExit() async {
+        await cancel(modelName: nil)
+    }
     func updateDiskQuota(ssdMiB: UInt64?, ssdMaxPct: Float?, directory: URL?) async {
         if let ssdMiB {
             await updateDiskQuota(budgetBytes: ssdMiB &* 1_048_576, directory: directory)

@@ -34,6 +34,19 @@ final class ConversationResidencyHold: Sendable {
 enum ConversationResidencyHoldContext {
     /// The hold of the conversation loop the current task runs in (nil outside one).
     @TaskLocal static var current: ConversationResidencyHold?
+
+    /// Detaches from any enclosing parent conversation hold before entering an
+    /// auxiliary or child model boundary (subagents, context compaction, System
+    /// One decision requests, auxiliary handoffs) so auxiliary/child models are
+    /// never accidentally pinned onto the parent conversation's residency hold.
+    static func withDetachedHold<Value>(
+        isolation: isolated (any Actor)? = #isolation,
+        _ body: () async throws -> Value
+    ) async rethrows -> Value {
+        try await $current.withValue(nil) {
+            try await body()
+        }
+    }
 }
 
 /// Which models which live holds keep resident. Mutated only on `ModelRuntime`'s actor; a value type so the tests

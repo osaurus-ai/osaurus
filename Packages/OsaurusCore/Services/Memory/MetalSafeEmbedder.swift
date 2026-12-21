@@ -12,10 +12,26 @@ import MLXEmbedders
 import MLXLMCommon
 import VecturaKit
 
+private final class EmbedderBackendObserverBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: NSObjectProtocol?
+
+    func install(_ token: NSObjectProtocol) {
+        lock.withLock { self.token = token }
+    }
+
+    deinit {
+        if let token = lock.withLock({ token }) {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+}
+
 public actor MetalSafeEmbedder: VecturaEmbedder {
     private let inner: any VecturaEmbedder
     private let maxTextsPerGateHold: Int?
     private let profile: EmbeddingProfile?
+    private let backendObserver = EmbedderBackendObserverBox()
 
     /// - Parameter maxTextsPerGateHold: texts embedded per exclusive gate
     ///   hold. A transformer pass over a whole index rebuild would otherwise
@@ -30,6 +46,44 @@ public actor MetalSafeEmbedder: VecturaEmbedder {
         self.inner = inner
         self.maxTextsPerGateHold = maxTextsPerGateHold.map { max(1, $0) }
         self.profile = profile
+        if profile != nil {
+            let box = backendObserver
+            let token = NotificationCenter.default.addObserver(
+                forName: LocalRuntimeBackendStore.didChangeNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] _ in
+                Task { await self?.handleLocalRuntimeBackendSettingsChanged() }
+            }
+            box.install(token)
+        }
+    }
+
+    /// Unloads resident embedding weights on whichever engine became inactive
+    /// when `.embedding` switches between vMLX and TREX.
+    func handleLocalRuntimeBackendSettingsChanged() async {
+        guard let profile else { return }
+        let resolved = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .embedding,
+            modelId: profile.modelId,
+            modelName: profile.apiName
+        )
+        if resolved == .trex {
+            await unloadInactiveVMLXInner()
+        } else {
+            await LocalRuntimeBackends.trexEmbedding?.unload(modelId: profile.modelId)
+            #if canImport(TrexLM)
+                await TrexEmbeddingBackend.shared.unload(modelId: profile.modelId)
+            #endif
+        }
+    }
+
+    private func unloadInactiveVMLXInner() async {
+        if let transformer = inner as? VMLXTransformerEmbedder {
+            await transformer.unloadIfIdle()
+        } else if let model2vec = inner as? VMLXModel2VecEmbedder {
+            await model2vec.unload()
+        }
     }
 
     public var dimension: Int {
@@ -63,6 +117,7 @@ public actor MetalSafeEmbedder: VecturaEmbedder {
     public func embed(texts: [String]) async throws -> [[Float]] {
         let started = Date()
         if let route = activeTrexEmbeddingRoute() {
+            await unloadInactiveVMLXInner()
             do {
                 let request = LocalEmbeddingRequest(
                     modelId: route.profile.modelId,
@@ -173,6 +228,16 @@ public actor VMLXModel2VecEmbedder: VecturaEmbedder {
 
     public var dimension: Int {
         get async throws { dimensionValue }
+    }
+
+    public var isLoaded: Bool { pipeline != nil }
+
+    public func unload() async {
+        guard pipeline != nil else { return }
+        let owner = "embedding:\(modelName)"
+        await MetalGate.shared.enterModelTeardown(model: owner)
+        pipeline = nil
+        await MetalGate.shared.exitModelTeardown(model: owner)
     }
 
     public func embed(texts: [String]) async throws -> [[Float]] {

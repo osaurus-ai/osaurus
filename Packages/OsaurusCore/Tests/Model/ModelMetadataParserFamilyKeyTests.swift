@@ -117,4 +117,25 @@ struct ModelMetadataParserFamilyKeyTests {
         #expect(ModelMetadataParser.simpleName(from: "Llama3  8B  Chat  bf16") == "Llama 3 8B")
         #expect(ModelMetadataParser.simpleName(from: "q4_0") == "q4_0")
     }
+
+    @Test func exl3BitrateAndHeadBitVariantsCollapseIntoOneFamilyCard() {
+        let variants = [
+            "turboderp/Qwen3-32B-4.0bpw-exl3",
+            "turboderp/Qwen3-32B-4.25bpw-h6-exl3",
+            "turboderp/Qwen3-32B-4.0bpw-h6",
+            "turboderp/Qwen3-32B-exl3-4.0bpw",
+            "turboderp/Qwen3-32B-EXL3",
+        ]
+        let keys = Set(variants.map(ModelMetadataParser.familyKey(from:)))
+        #expect(keys == ["turboderp/qwen3-32b"])
+        for variant in variants {
+            #expect(ModelMetadataParser.familyDisplayName(from: variant) == "Qwen 3 32B")
+        }
+        #expect(
+            ModelMetadataParser.simpleName(from: "Qwen3 32B 4.25bpw h6 exl3") == "Qwen 3 32B"
+        )
+        // Non-EXL3 model names containing `H3` (e.g. MiniMax-H3) must not lose `H3`.
+        #expect(ModelMetadataParser.familyKey(from: "MiniMaxAI/MiniMax-H3") == "minimaxai/minimax-h3")
+        #expect(ModelMetadataParser.simpleName(from: "MiniMax H3") == "MiniMax H3")
+    }
 }

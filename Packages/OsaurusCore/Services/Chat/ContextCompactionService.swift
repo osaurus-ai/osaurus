@@ -592,42 +592,44 @@ final class ContextCompactionService {
         )
         let summary: ConversationSummary
         do {
-            let generatedText = try await CompactionDeadline.run(
-                waitingSeconds: SubagentAdmission.defaultWaitTimeoutSeconds
-            ) { enter in
-                try await AuxiliaryModelHandoff.run(
-                    targetModelName: modelId,
-                    invocation: invocation,
-                    sessionID: sessionId,
-                    agentID: agentId,
-                    operationName: "context_compaction",
-                    onPhase: { phase, budget in
-                        let stage: CompactionDeadline.Phase
-                        switch phase {
-                        case .waiting: stage = .waiting
-                        case .preparing: stage = .preparing
-                        case .running: stage = .generating
-                        case .restoring: stage = .restoring
+            let generatedText = try await ConversationResidencyHoldContext.withDetachedHold {
+                try await CompactionDeadline.run(
+                    waitingSeconds: SubagentAdmission.defaultWaitTimeoutSeconds
+                ) { enter in
+                    try await AuxiliaryModelHandoff.run(
+                        targetModelName: modelId,
+                        invocation: invocation,
+                        sessionID: sessionId,
+                        agentID: agentId,
+                        operationName: "context_compaction",
+                        onPhase: { phase, budget in
+                            let stage: CompactionDeadline.Phase
+                            switch phase {
+                            case .waiting: stage = .waiting
+                            case .preparing: stage = .preparing
+                            case .running: stage = .generating
+                            case .restoring: stage = .restoring
+                            }
+                            enter(stage, budget ?? generationTimeout)
+                            logger.info("Compaction phase: \(stage.description, privacy: .public)")
+                            Task { @MainActor in phaseRelay.receive(stage) }
                         }
-                        enter(stage, budget ?? generationTimeout)
-                        logger.info("Compaction phase: \(stage.description, privacy: .public)")
-                        Task { @MainActor in phaseRelay.receive(stage) }
-                    }
-                ) {
-                    if let wireProbe {
-                        return try await WireTransportProbe.$current.withValue(wireProbe) {
-                            try await service.generateOneShot(
-                                messages: messages,
-                                parameters: params,
-                                requestedModel: modelId
-                            )
+                    ) {
+                        if let wireProbe {
+                            return try await WireTransportProbe.$current.withValue(wireProbe) {
+                                try await service.generateOneShot(
+                                    messages: messages,
+                                    parameters: params,
+                                    requestedModel: modelId
+                                )
+                            }
                         }
+                        return try await service.generateOneShot(
+                            messages: messages,
+                            parameters: params,
+                            requestedModel: modelId
+                        )
                     }
-                    return try await service.generateOneShot(
-                        messages: messages,
-                        parameters: params,
-                        requestedModel: modelId
-                    )
                 }
             }
             summary = try Self.validatedSummary(

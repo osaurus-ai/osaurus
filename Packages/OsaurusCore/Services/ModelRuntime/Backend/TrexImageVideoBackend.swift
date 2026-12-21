@@ -108,6 +108,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
 
     private let metalGate: MetalGate
     private let modelsRootProvider: @Sendable () -> URL
+    private let unloadOppositeEngineUnderHeldGate: (@Sendable () async -> Void)?
     private let jobRegistry = OSAllocatedUnfairLock<JobRegistryState>(initialState: JobRegistryState())
     private var loadedImage: LoadedImage?
     private var loadedVideo: LoadedVideo?
@@ -115,10 +116,20 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
 
     init(
         metalGate: MetalGate = .shared,
-        modelsRootProvider: @escaping @Sendable () -> URL = { ImageGenerationService.imageModelsRoot() }
+        modelsRootProvider: @escaping @Sendable () -> URL = { ImageGenerationService.imageModelsRoot() },
+        unloadOppositeEngineUnderHeldGate: (@Sendable () async -> Void)? = nil
     ) {
         self.metalGate = metalGate
         self.modelsRootProvider = modelsRootProvider
+        if let unloadOppositeEngineUnderHeldGate {
+            self.unloadOppositeEngineUnderHeldGate = unloadOppositeEngineUnderHeldGate
+        } else if metalGate === MetalGate.shared {
+            self.unloadOppositeEngineUnderHeldGate = {
+                await ImageGenerationService.shared.unloadVMLXUnderHeldImageGate()
+            }
+        } else {
+            self.unloadOppositeEngineUnderHeldGate = nil
+        }
     }
 
     // MARK: - Zero-GPU-load inspection (unit-tested)
@@ -658,6 +669,13 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             throw ImageGenerationError.wrongModelKind(expected: "videoGen", actual: inspection.kind)
         }
         let trexRequest = try Self.mapVideoRequest(request, inspection: inspection)
+        let advisory = ImageModelRequestPolicy(canonical: inspection.bundle.info.canonicalName).estimatesAreAdvisory
+        if inspection.estimatedPeakBytes > 0 {
+            try ImageGenerationService.admitMemory(
+                peakBytes: Int64(clamping: inspection.estimatedPeakBytes),
+                advisory: advisory
+            )
+        }
 
         let trexCancel = TrexMediaCancel()
         let gateCancellation = ImageJobCancellation { try await self.metalGate.enterImageGeneration() }
@@ -684,6 +702,11 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                 }
             }
 
+            if self.metalGate === MetalGate.shared,
+                !self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel)
+            {
+                await ImageGenerationService.unloadIdleLLMsForStrictSingleModelIfDirect()
+            }
             try await gateCancellation.enter()
             var gateHeld = true
             func releaseGateIfNeeded() async {
@@ -844,6 +867,21 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
         NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
     }
 
+    /// Drops resident TREX image/video weights when the caller already holds
+    /// `MetalGate`'s exclusive image lane (cross-engine switch to vMLXFlux).
+    func unloadUnderHeldImageGate() async {
+        guard loadedImage != nil || loadedVideo != nil else { return }
+        if let image = loadedImage {
+            loadedImage = nil
+            await image.container.unload()
+        }
+        if let video = loadedVideo {
+            loadedVideo = nil
+            await video.container.unload()
+        }
+        NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
+    }
+
     // MARK: - Core image job driver
 
     private nonisolated func runImageJob(
@@ -882,24 +920,25 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                     reason: "Osaurus TREX local image generation"
                 )
                 await self.incrementActiveDrives()
+                var driveDecremented = false
+                func finishDriveIfNeeded() async {
+                    if !driveDecremented {
+                        driveDecremented = true
+                        await self.decrementActiveDrives()
+                    }
+                }
                 defer {
                     ProcessInfo.processInfo.endActivity(activity)
-                    Task { await self.decrementActiveDrives() }
+                    if !driveDecremented {
+                        Task { await self.decrementActiveDrives() }
+                    }
                     if let observer { interrupt?.removeInterruptObserver(observer) }
                     if let jobID {
                         self.clearJob(jobID)
                     }
                 }
 
-                do {
-                    try await gateCancellation.enter()
-                } catch {
-                    continuation.yield(.cancelled)
-                    continuation.finish()
-                    return
-                }
-
-                var gateHeld = true
+                var gateHeld = false
                 func releaseGateIfNeeded() async {
                     if gateHeld {
                         gateHeld = false
@@ -910,7 +949,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                 do {
                     if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
                         trexCancel.cancel()
-                        await releaseGateIfNeeded()
+                        await finishDriveIfNeeded()
                         continuation.yield(.cancelled)
                         continuation.finish()
                         return
@@ -934,6 +973,32 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                     }
 
                     let request = try buildRequest(inspection)
+
+                    if self.metalGate === MetalGate.shared,
+                        !self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel)
+                    {
+                        await ImageGenerationService.unloadIdleLLMsForStrictSingleModelIfDirect()
+                    }
+
+                    do {
+                        try await gateCancellation.enter()
+                    } catch {
+                        await finishDriveIfNeeded()
+                        continuation.yield(.cancelled)
+                        continuation.finish()
+                        return
+                    }
+                    gateHeld = true
+
+                    if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
+                        trexCancel.cancel()
+                        await releaseGateIfNeeded()
+                        await finishDriveIfNeeded()
+                        continuation.yield(.cancelled)
+                        continuation.finish()
+                        return
+                    }
+
                     continuation.yield(.loadingModel(model: requestedModel))
 
                     let container = try await self.ensureImageLoaded(
@@ -944,6 +1009,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                     if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
                         trexCancel.cancel()
                         await releaseGateIfNeeded()
+                        await finishDriveIfNeeded()
                         continuation.yield(.cancelled)
                         continuation.finish()
                         return
@@ -970,6 +1036,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                     await releaseGateIfNeeded()
 
                     if self.isJobCancelled(jobID: jobID, gateCancellation: gateCancellation, interrupt: interrupt, trexCancel: trexCancel) {
+                        await finishDriveIfNeeded()
                         continuation.yield(.cancelled)
                         continuation.finish()
                         return
@@ -1012,18 +1079,22 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
                         }
                     }
 
+                    await finishDriveIfNeeded()
                     continuation.yield(.completed(images: generated))
                     continuation.finish()
                 } catch is CancellationError {
                     await releaseGateIfNeeded()
+                    await finishDriveIfNeeded()
                     continuation.yield(.cancelled)
                     continuation.finish()
                 } catch TrexError.Cancelled {
                     await releaseGateIfNeeded()
+                    await finishDriveIfNeeded()
                     continuation.yield(.cancelled)
                     continuation.finish()
                 } catch {
                     await releaseGateIfNeeded()
+                    await finishDriveIfNeeded()
                     let text = error.localizedDescription
                     continuation.yield(.failed(message: text, hfAuth: text.contains("401") || text.contains("403")))
                     continuation.finish()
@@ -1074,6 +1145,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             loadedVideo = nil
             await priorVideo.container.unload()
         }
+        await unloadOppositeEngineUnderHeldGate?()
         let container = try await ImageModelContainer.load(from: normalized, loras: loras)
         loadedImage = LoadedImage(id: id, directory: normalized, loraSignature: sig, container: container)
         NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)
@@ -1102,6 +1174,7 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
             loadedVideo = nil
             await priorVideo.container.unload()
         }
+        await unloadOppositeEngineUnderHeldGate?()
         let container = try await VideoModelContainer.load(from: normalized, loras: loras)
         loadedVideo = LoadedVideo(id: id, directory: normalized, loraSignature: sig, container: container)
         NotificationCenter.default.post(name: .modelRuntimeResidencyChanged, object: nil)

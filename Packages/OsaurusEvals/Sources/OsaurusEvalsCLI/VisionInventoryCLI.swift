@@ -5,6 +5,7 @@ import OsaurusEvalsKit
 extension OsaurusEvalsCLI {
     @MainActor
     static func runVisionInventory(_ args: [String]) async -> Int32 {
+        LocalRuntimeBootstrap.registerBackends()
         guard args.count == 2, args[0] == "--out" else {
             print("osaurus-evals vision-inventory --out <inventory.json>")
             return args == ["--help"] ? 0 : 2

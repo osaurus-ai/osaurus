@@ -380,7 +380,10 @@ public actor ModelRuntime {
     /// and actor-isolated; the weight inspection runs off-actor via
     /// ``inspectLoadingModelMTP(name:)`` so a heavy load never blocks it.
     func loadingModelNames() -> [String] {
-        Set(loadingTasks.keys).union(trexLoadingModels).sorted()
+        Set(loadingTasks.keys)
+            .union(trexLoadingModels)
+            .union(trexLoadingTasks.keys)
+            .sorted()
     }
 
     /// By-weight MTP inspection for one model id. `nonisolated` + file-only I/O
@@ -655,8 +658,18 @@ public actor ModelRuntime {
     /// Actual GPU/RAM resident weight bytes for models resident on TREX, kept
     /// mirrored so synchronous RAM feasibility and budget queries see both backends.
     private var trexResidentWeights: [String: Int64] = [:]
+    /// Per-agent `keepCacheInRAM` override currently active on each TREX resident,
+    /// mirroring `SessionHolder.keepCacheInRAMOverride` for `ChatResidencyHandoff`.
+    private var trexKeepCacheInRAMOverride: [String: Bool] = [:]
     /// Names of models currently performing a cold load on TREX.
     private var trexLoadingModels: Set<String> = []
+    private struct TrexLoadingTaskRecord {
+        let id: UInt64
+        let task: Task<LocalLoadedModelInfo, Error>
+        let childOwnershipToken: ModelResidencyOwnershipToken?
+        let parentRetention: ParentResidencyRetention?
+    }
+    private var trexLoadingTasks: [String: TrexLoadingTaskRecord] = [:]
 
     private func isResidentInRuntime(_ name: String) -> Bool {
         modelCache[name] != nil || trexResidentModels.contains(name)
@@ -873,11 +886,42 @@ public actor ModelRuntime {
 
     /// Reacts to `LocalRuntimeBackendStore.didChangeNotification` (engine switches
     /// between vMLX and TREX, or TREX load option changes) by unloading resident
-    /// models whose resolved engine or weight-level TREX signature changed.
+    /// models and cancelling in-flight loads whose resolved engine or weight-level
+    /// TREX signature changed.
     private func handleLocalRuntimeBackendSettingsChanged() async {
-        guard !allResidentModelNames.isEmpty else { return }
+        guard !allResidentModelNames.isEmpty
+            || !loadingTasks.isEmpty
+            || !trexLoadingTasks.isEmpty
+            || !trexLoadingModels.isEmpty
+        else { return }
         let backendSettings = LocalRuntimeBackendStore.shared.settings()
         let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
+
+        // Cancel in-flight vMLX loads whose resolved engine moved to TREX.
+        let vmlxLoadsToCancel = loadingTasks.filter { name, _ in
+            let modelId = ModelManager.findInstalledModelFromCache(named: name)?.id ?? name
+            let engine = LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .text,
+                modelId: modelId,
+                modelName: name
+            )
+            return engine == .trex
+        }
+        if !vmlxLoadsToCancel.isEmpty {
+            await cancelAndDrainLoadingTasks(vmlxLoadsToCancel.map { ($0.key, $0.value) })
+        }
+
+        // Cancel in-flight TREX loads whose resolved engine moved to vMLX, or
+        // whose TREX settings changed.
+        let trexLoadingNames = Set(trexLoadingTasks.keys).union(trexLoadingModels)
+        for name in trexLoadingNames.sorted() {
+            if let record = trexLoadingTasks[name] {
+                await cancelAndDrainTrexLoadingTask(name: name, record: record)
+            } else {
+                trexLoadingModels.remove(name)
+                await LocalRuntimeBackends.trexText?.cancel(modelName: name)
+            }
+        }
 
         // Unload vMLX residents whose resolved engine moved to TREX.
         for name in Array(modelCache.keys) {
@@ -932,7 +976,7 @@ public actor ModelRuntime {
     /// True iff `name` is currently held resident on vMLX or TREX. Lets
     /// background callers skip work that would otherwise trigger a heavy cold load.
     func isResident(name: String) -> Bool {
-        isResidentInRuntime(name)
+        residentKey(matching: name) != nil
     }
 
     /// Models currently held resident across vMLX and TREX. Background callers
@@ -1473,7 +1517,10 @@ public actor ModelRuntime {
 
     func keepCacheInRAMOverride(named name: String) -> Bool? {
         guard let key = residentKey(matching: name) else { return nil }
-        return modelCache[key]?.keepCacheInRAMOverride
+        if let holder = modelCache[key] {
+            return holder.keepCacheInRAMOverride
+        }
+        return trexKeepCacheInRAMOverride[key]
     }
 
     /// Unload only the exact published residency named by a parent lease.
@@ -1667,7 +1714,15 @@ public actor ModelRuntime {
     /// admission estimate has already refused the child. Pressure callbacks
     /// retain their nonblocking behavior while generations are active.
     func reclaimMemoryForSubagentAdmission() async -> Bool {
-        await trimFreedBufferCache(reason: "subagent-admission", waitForGenerationDrain: true)
+        var trexReclaimed: UInt64 = 0
+        if let trex = LocalRuntimeBackends.trexText {
+            trexReclaimed = await trex.evictRamForPressure(targetFreeBytes: nil)
+        }
+        let mlxReclaimed = await trimFreedBufferCache(
+            reason: "subagent-admission",
+            waitForGenerationDrain: true
+        )
+        return !Task.isCancelled && (mlxReclaimed || trexReclaimed > 0)
     }
 
     struct MemoryReclaimResult: Sendable, Equatable {
@@ -1705,9 +1760,17 @@ public actor ModelRuntime {
         return names
     }
 
-    /// The bytes the allocator holds for reuse that a trim would return.
-    func reclaimableCacheBytes() -> Int {
-        hasLoadedModel ? Memory.cacheMemory : 0
+    /// The bytes the allocator and TREX RAM prefix cache hold for reuse that a
+    /// pressure trim would return.
+    func reclaimableCacheBytes() async -> Int {
+        let mlxBytes = hasLoadedModel ? Memory.cacheMemory : 0
+        let trexBytes: Int
+        if let trex = LocalRuntimeBackends.trexText, !trexResidentModels.isEmpty {
+            trexBytes = Int(clamping: await trex.evictableRamCacheBytes())
+        } else {
+            trexBytes = 0
+        }
+        return mlxBytes + trexBytes
     }
 
     /// The person's Free Up Memory action: unload each candidate that is still
@@ -3012,18 +3075,55 @@ public actor ModelRuntime {
             if let record = loadingTasks[name] {
                 await cancelAndDrainLoadingTasks([(name, record)])
             }
+            if let trexRecord = trexLoadingTasks[name] {
+                await cancelAndDrainTrexLoadingTask(name: name, record: trexRecord)
+            }
             if let trex = LocalRuntimeBackends.trexText {
-                let trexRemoved = await trex.unload(modelName: name)
+                let tail = name.split(separator: "/").last.map(String.init) ?? name
+                let canonical = ModelManager.findInstalledModel(named: name)?.name
+                let trexLiveNames = await trex.residentModelNames()
+                let trexTarget = trexLiveNames.first { candidate in
+                    candidate == name
+                        || (canonical != nil && candidate == canonical)
+                        || candidate.caseInsensitiveCompare(name) == .orderedSame
+                        || candidate.caseInsensitiveCompare(tail) == .orderedSame
+                } ?? name
+                let trexHadLive = trexLiveNames.contains(trexTarget)
+                let trexRemoved: Bool
+                if trexHadLive || trexResidentModels.contains(trexTarget) || trexLoadingModels.contains(name) {
+                    await trex.cancel(modelName: trexTarget)
+                    trexRemoved = await trex.unload(modelName: trexTarget)
+                    if !trexRemoved, await trex.residentModelNames().contains(trexTarget) {
+                        genLog.error(
+                            "unload: TREX refused fallback unload for \(trexTarget, privacy: .public) (active lease); keeping resident"
+                        )
+                        return false
+                    }
+                } else {
+                    trexRemoved = false
+                }
                 trexLoadingModels.remove(name)
-                if trexRemoved || trexResidentModels.remove(name) != nil {
+                trexLoadingModels.remove(trexTarget)
+                if trexRemoved || trexResidentModels.remove(trexTarget) != nil || trexResidentModels.remove(name) != nil {
+                    trexResidentModels.remove(trexTarget)
                     trexResidentModels.remove(name)
+                    trexResidentWeights.removeValue(forKey: trexTarget)
                     trexResidentWeights.removeValue(forKey: name)
+                    trexKeepCacheInRAMOverride.removeValue(forKey: trexTarget)
+                    trexKeepCacheInRAMOverride.removeValue(forKey: name)
+                    residentMetadata.removeValue(forKey: trexTarget)
                     residentMetadata.removeValue(forKey: name)
+                    lastUseSource.removeValue(forKey: trexTarget)
                     lastUseSource.removeValue(forKey: name)
-                    let releasedByChatClose = chatCloseReleases.remove(name) != nil
-                    if currentModelName == name { currentModelName = nil }
+                    let releasedByChatClose =
+                        chatCloseReleases.remove(trexTarget) != nil || chatCloseReleases.remove(name) != nil
+                    if currentModelName == trexTarget || currentModelName == name { currentModelName = nil }
+                    SwapPressureMonitor.shared.endEpisodeIfIdle(
+                        residentCount: allResidentModelNames.count,
+                        unloaded: trexTarget
+                    )
                     let resolvedCause = cause ?? ModelUnloadCause(reason, releasedByChatClose: releasedByChatClose)
-                    unloadCauses[name] = resolvedCause
+                    unloadCauses[trexTarget] = resolvedCause
                     publishResidencyChange(reason: reason, idleDecisionID: idleDecisionID)
                 }
             }
@@ -3113,92 +3213,16 @@ public actor ModelRuntime {
         }
 
         if modelCache[name] == nil && trexResidentModels.contains(name) {
-            if reason == .idlePolicy, let idleDecisionID {
-                await ModelResidencyManager.shared.cancel(
-                    modelName: name,
-                    ownerDecisionID: idleDecisionID
-                )
-                if let leaseDrainTimeoutSeconds {
-                    let drained = await ModelLease.shared.waitForZero(
-                        name,
-                        timeoutSeconds: leaseDrainTimeoutSeconds
-                    )
-                    guard drained else { return false }
-                } else {
-                    await ModelLease.shared.waitForZero(name)
-                }
-                guard inFlightIdleResidencyDecisions[name] == idleDecisionID else { return false }
-                guard residentMetadata[name]?.childOwnershipToken == nil else { return false }
-                if let expectedIdentity,
-                    residentMetadata[name]?.identity != expectedIdentity
-                {
-                    return false
-                }
-                if let expectedOwnershipToken,
-                    residentMetadata[name]?.childOwnershipToken != expectedOwnershipToken
-                {
-                    return false
-                }
-                committedIdleResidencyDecisions[name] = idleDecisionID
-            } else {
-                pendingIdleResidencyDecisions.removeValue(forKey: name)
-                inFlightIdleResidencyDecisions.removeValue(forKey: name)
-                await ModelResidencyManager.shared.cancel(modelName: name)
-                await cancelActiveGeneration(for: name)
-                if let trex = LocalRuntimeBackends.trexText {
-                    await trex.cancel(modelName: name)
-                }
-                if let leaseDrainTimeoutSeconds {
-                    let drained = await ModelLease.shared.waitForZero(
-                        name,
-                        timeoutSeconds: leaseDrainTimeoutSeconds
-                    )
-                    guard drained else {
-                        genLog.error(
-                            "unload: timed out waiting for lease drain for TREX model \(name, privacy: .public); model remains resident"
-                        )
-                        return false
-                    }
-                } else {
-                    await ModelLease.shared.waitForZero(name)
-                }
-                if let expectedIdentity,
-                    residentMetadata[name]?.identity != expectedIdentity
-                {
-                    return false
-                }
-                if let expectedOwnershipToken,
-                    residentMetadata[name]?.childOwnershipToken != expectedOwnershipToken
-                {
-                    return false
-                }
-            }
-
-            guard residencyUnloadClaims[name] == claim else { return false }
-            // `TrexTextBackend.unload` owns its own `MetalGate.enterModelTeardown`
-            // fence around `batchEngine.shutdown()` + `container.unload()`; do not
-            // double-acquire `MetalGate` here.
-            let trexRemoved = await LocalRuntimeBackends.trexText?.unload(modelName: name) ?? false
-            let wasTracked = trexResidentModels.remove(name) != nil
-            trexResidentWeights.removeValue(forKey: name)
-            trexLoadingModels.remove(name)
-            residentMetadata.removeValue(forKey: name)
-            lastUseSource.removeValue(forKey: name)
-            let releasedByChatClose = chatCloseReleases.remove(name) != nil
-            if currentModelName == name { currentModelName = nil }
-            SwapPressureMonitor.shared.endEpisodeIfIdle(
-                residentCount: allResidentModelNames.count,
-                unloaded: name
+            return await unloadClaimedTrex(
+                name: name,
+                claim: claim,
+                leaseDrainTimeoutSeconds: leaseDrainTimeoutSeconds,
+                expectedIdentity: expectedIdentity,
+                expectedOwnershipToken: expectedOwnershipToken,
+                reason: reason,
+                cause: cause,
+                idleDecisionID: idleDecisionID
             )
-            if trexRemoved || wasTracked {
-                let resolvedCause = cause ?? ModelUnloadCause(reason, releasedByChatClose: releasedByChatClose)
-                unloadCauses[name] = resolvedCause
-                genLog.info(
-                    "unload: trex model=\(name, privacy: .public) reason=\(reason.rawValue, privacy: .public) cause=\(resolvedCause.rawValue, privacy: .public)"
-                )
-                publishResidencyChange(reason: reason, idleDecisionID: idleDecisionID)
-            }
-            return true
         }
 
         if reason == .idlePolicy, let idleDecisionID {
@@ -3367,6 +3391,114 @@ public actor ModelRuntime {
         }
     }
 
+    private func unloadClaimedTrex(
+        name: String,
+        claim: UUID,
+        leaseDrainTimeoutSeconds: Double?,
+        expectedIdentity: ModelResidencyIdentity?,
+        expectedOwnershipToken: ModelResidencyOwnershipToken?,
+        reason: ModelRuntimeResidencyChangeReason,
+        cause: ModelUnloadCause?,
+        idleDecisionID: UInt64?
+    ) async -> Bool {
+        if reason == .idlePolicy, let idleDecisionID {
+            await ModelResidencyManager.shared.cancel(
+                modelName: name,
+                ownerDecisionID: idleDecisionID
+            )
+            if let leaseDrainTimeoutSeconds {
+                let drained = await ModelLease.shared.waitForZero(
+                    name,
+                    timeoutSeconds: leaseDrainTimeoutSeconds
+                )
+                guard drained else { return false }
+            } else {
+                await ModelLease.shared.waitForZero(name)
+            }
+            guard inFlightIdleResidencyDecisions[name] == idleDecisionID else { return false }
+            guard residentMetadata[name]?.childOwnershipToken == nil else { return false }
+            if let expectedIdentity,
+                residentMetadata[name]?.identity != expectedIdentity
+            {
+                return false
+            }
+            if let expectedOwnershipToken,
+                residentMetadata[name]?.childOwnershipToken != expectedOwnershipToken
+            {
+                return false
+            }
+            committedIdleResidencyDecisions[name] = idleDecisionID
+        } else {
+            pendingIdleResidencyDecisions.removeValue(forKey: name)
+            inFlightIdleResidencyDecisions.removeValue(forKey: name)
+            await ModelResidencyManager.shared.cancel(modelName: name)
+            await cancelActiveGeneration(for: name)
+            if let trex = LocalRuntimeBackends.trexText {
+                await trex.cancel(modelName: name)
+            }
+            if let leaseDrainTimeoutSeconds {
+                let drained = await ModelLease.shared.waitForZero(
+                    name,
+                    timeoutSeconds: leaseDrainTimeoutSeconds
+                )
+                guard drained else {
+                    genLog.error(
+                        "unload: timed out waiting for lease drain for TREX model \(name, privacy: .public); model remains resident"
+                    )
+                    return false
+                }
+            } else {
+                await ModelLease.shared.waitForZero(name)
+            }
+            if let expectedIdentity,
+                residentMetadata[name]?.identity != expectedIdentity
+            {
+                return false
+            }
+            if let expectedOwnershipToken,
+                residentMetadata[name]?.childOwnershipToken != expectedOwnershipToken
+            {
+                return false
+            }
+        }
+
+        guard residencyUnloadClaims[name] == claim else { return false }
+        if let trexRecord = trexLoadingTasks[name] {
+            await cancelAndDrainTrexLoadingTask(name: name, record: trexRecord)
+        }
+        let trexRemoved = await LocalRuntimeBackends.trexText?.unload(modelName: name) ?? false
+        if !trexRemoved,
+            let trex = LocalRuntimeBackends.trexText,
+            await trex.residentModelNames().contains(name)
+        {
+            genLog.error(
+                "unload: TREX backend could not drain lease for \(name, privacy: .public); model remains resident"
+            )
+            return false
+        }
+        let wasTracked = trexResidentModels.remove(name) != nil
+        trexResidentWeights.removeValue(forKey: name)
+        trexKeepCacheInRAMOverride.removeValue(forKey: name)
+        trexLoadingModels.remove(name)
+        residentMetadata.removeValue(forKey: name)
+        lastUseSource.removeValue(forKey: name)
+        let releasedByChatClose = chatCloseReleases.remove(name) != nil
+        if currentModelName == name { currentModelName = nil }
+        SwapPressureMonitor.shared.endEpisodeIfIdle(
+            residentCount: allResidentModelNames.count,
+            unloaded: name
+        )
+        if trexRemoved || wasTracked {
+            let resolvedCause = cause ?? ModelUnloadCause(reason, releasedByChatClose: releasedByChatClose)
+            unloadCauses[name] = resolvedCause
+            genLog.info(
+                "unload: trex model=\(name, privacy: .public) reason=\(reason.rawValue, privacy: .public) cause=\(resolvedCause.rawValue, privacy: .public)"
+            )
+            publishResidencyChange(reason: reason, idleDecisionID: idleDecisionID)
+        }
+        return true
+    }
+
     private func finishAllResidencyUnloadClaims() {
         residencyUnloadClaims.removeAll()
         let waiters = residencyUnloadWaiters.values.flatMap { $0 }
@@ -3461,16 +3593,12 @@ public actor ModelRuntime {
         // awaiting idle teardown tasks before this point can wedge settings
         // clear and app termination behind the very generation they must stop.
         await cancelAllGenerations()
-        let clearedTrexNames = Array(trexResidentModels)
         if let trex = LocalRuntimeBackends.trexText {
             if quit {
-                await trex.shutdown()
+                await trex.cancelAllForProcessExit()
             } else {
-                await trex.unloadAll()
+                await trex.cancel(modelName: nil)
             }
-            trexResidentModels.removeAll()
-            trexResidentWeights.removeAll()
-            trexLoadingModels.removeAll()
         }
         let idleTeardownTasks = idleResidencyTeardowns.values.map(\.task)
         for task in idleTeardownTasks {
@@ -3478,9 +3606,10 @@ public actor ModelRuntime {
         }
 
         // With idle teardown serialization settled, wait for every leased
-        // model to drain before touching any remaining container.
+        // model (across both vMLX and TREX) to drain before touching any
+        // remaining container.
         var hasStuckLease = false
-        for name in modelCache.keys {
+        for name in allResidentModelNames {
             if quit {
                 // Force-proceed fallback: a never-released lease (a producer
                 // that ignored cancellation) returns `false` here after the
@@ -3495,6 +3624,10 @@ public actor ModelRuntime {
 
         let loadingRecords = loadingTasks.map { ($0.key, $0.value) }
         await cancelAndDrainLoadingTasks(loadingRecords, quit: quit)
+        let trexLoadingRecords = trexLoadingTasks.map { ($0.key, $0.value) }
+        for (name, record) in trexLoadingRecords {
+            await cancelAndDrainTrexLoadingTask(name: name, record: record, quit: quit)
+        }
 
         // Quit-path GPU hazard: the process is about to `_exit(0)`, which
         // reclaims RAM and GPU atomically, so ANY GPU work here is pure risk
@@ -3508,18 +3641,24 @@ public actor ModelRuntime {
         // clean lease drain does NOT prove those other producers are idle.
         //
         // So on quit we skip every GPU touch — disable-caching, the
-        // buffer-freeing `modelCache.removeAll()`, the synchronize, the cache
-        // clear — and let the OS reclaim it. `cancelAllGenerations` already
-        // ended the SSE producers and shut every BatchEngine down, which is all
-        // the quit chain needs; the rest is the kernel's job at `_exit`. The
-        // stuck-lease case (a holder that ignored cancellation) takes the same
-        // path for the additional use-after-free reason.
+        // buffer-freeing `modelCache.removeAll()`, TREX `unloadAll`/`shutdown`,
+        // the synchronize, the cache clear — and let the OS reclaim it.
+        // `cancelAllGenerations` + `trex.cancelAllForProcessExit()` already
+        // ended the SSE producers and native streams, which is all the quit
+        // chain needs; the rest is the kernel's job at `_exit`. The stuck-lease
+        // case (a holder that ignored cancellation) takes the same path for the
+        // additional use-after-free reason.
         if quit {
             if hasStuckLease {
                 genLog.error(
                     "clearAll(quit:) detected a stuck model lease — skipping buffer free; OS will reclaim GPU on exit"
                 )
             }
+            trexResidentModels.removeAll()
+            trexResidentWeights.removeAll()
+            trexKeepCacheInRAMOverride.removeAll()
+            trexLoadingModels.removeAll()
+            trexLoadingTasks.removeAll()
             loadingTasks.removeAll()
             supersededLoadingTaskIDs.removeAll()
             lastUseSource.removeAll()
@@ -3534,12 +3673,29 @@ public actor ModelRuntime {
             return
         }
 
+        // Normal (non-quit) TREX unload runs after idle teardowns and leases
+        // have drained. `TrexTextBackend.unloadAll` manages its own
+        // `MetalGate.enterModelTeardown` fence per model.
+        let clearedTrexNames = Array(trexResidentModels)
+        if let trex = LocalRuntimeBackends.trexText {
+            await trex.unloadAll()
+            let remainingTrex = Set(await trex.residentModelNames())
+            trexResidentModels = trexResidentModels.intersection(remainingTrex)
+            for name in clearedTrexNames where !remainingTrex.contains(name) {
+                trexResidentWeights.removeValue(forKey: name)
+                trexKeepCacheInRAMOverride.removeValue(forKey: name)
+            }
+            trexLoadingModels.removeAll()
+            trexLoadingTasks.removeAll()
+        }
+
         // Normal (non-quit) teardown serializes against other GPU producers via
         // the teardown gate, symmetric with `unload(name:)`. The quit path
         // deliberately skips it: `cancelAllGenerations` already shut every engine
         // down, and blocking on a wedged gate holder must never hang the quit
         // chain (the stuck-lease guard above already chose to let the OS reclaim).
-        if !quit { await MetalGate.shared.enterModelTeardown(model: "all-models") }
+        let shouldTouchMLXGPU = hasLoadedModel || !modelCache.isEmpty
+        if shouldTouchMLXGPU { await MetalGate.shared.enterModelTeardown(model: "all-models") }
         var retiredCacheCounters = ProcessLifetimeBatchCounters()
         var hasRetiredCacheCounters = false
         for name in modelCache.keys { rememberDiskQuotaBeforeUnload(name: name) }
@@ -3551,12 +3707,14 @@ public actor ModelRuntime {
             holder.container.disableCaching()
         }
 
-        let clearedNames = Set(modelCache.keys).union(clearedTrexNames)
+        let clearedNames = Set(modelCache.keys).union(clearedTrexNames.filter { !trexResidentModels.contains($0) })
         autoreleasepool {
             modelCache.removeAll()
             // The quit branch returned above without freeing GPU objects.
             // Normal clear drains all holders, so no shared drafter remains.
-            DFlash2DrafterResolver.shared.evictAll()
+            if shouldTouchMLXGPU {
+                DFlash2DrafterResolver.shared.evictAll()
+            }
         }
         chatCloseReleases.removeAll()
         for name in clearedNames.sorted() {
@@ -3579,16 +3737,17 @@ public actor ModelRuntime {
         supersededLoadingTaskIDs.removeAll()
         currentModelName = nil
         cachedConfig = nil
+        SwapPressureMonitor.shared.endEpisodeIfIdle(residentCount: allResidentModelNames.count)
         publishResidencyChange(reason: quit ? .shutdown : .settingsClear)
 
-        // `clearAll` empties `modelCache`, so `mlxCacheLimit()` returns 0
-        // anyway — but route through the shared helper so the policy stays
-        // in one place if the heuristic ever picks a non-zero floor for
-        // the idle case.
-        Memory.cacheLimit = mlxCacheLimit()
-        Stream.gpu.synchronize()
-        Memory.clearCache()
-        if !quit { await MetalGate.shared.exitModelTeardown(model: "all-models") }
+        // Guard MLX allocator/GPU calls behind `if hasLoadedModel` so TREX-only
+        // sessions never initialize MLX Metal buffers during `clearAll`.
+        if hasLoadedModel {
+            Memory.cacheLimit = mlxCacheLimit()
+            Stream.gpu.synchronize()
+            Memory.clearCache()
+        }
+        if shouldTouchMLXGPU { await MetalGate.shared.exitModelTeardown(model: "all-models") }
     }
 
     /// Broadcast a value snapshot rather than the actor-owned dictionary so
@@ -5061,7 +5220,7 @@ public actor ModelRuntime {
     public func projectedLoadFeasibility(for name: String) async -> RAMFeasibility? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        guard modelCache[trimmed] == nil else { return nil }
+        guard !isResidentInRuntime(trimmed) else { return nil }
         guard let found = ModelManager.findInstalledModel(named: trimmed) else { return nil }
         // The runtime caches residents under the canonical installed-bundle
         // name (lowercased repo, e.g. `qwen3-8b-4bit`), while the chat picker
@@ -5075,8 +5234,10 @@ public actor ModelRuntime {
         guard
             !Self.isProjectionSuppressed(
                 canonicalName: found.name,
-                residentNames: modelCache.keys,
-                inflightNames: inflightLoadWeights.keys
+                residentNames: allResidentModelNames,
+                inflightNames: Set(inflightLoadWeights.keys)
+                    .union(trexLoadingModels)
+                    .union(trexLoadingTasks.keys)
             )
         else { return nil }
         guard let localURL = Self.findLocalDirectory(forModelId: found.id) else { return nil }
@@ -5084,13 +5245,16 @@ public actor ModelRuntime {
         let physical = Int64(ProcessInfo.processInfo.physicalMemory)
         guard physical > 0 else { return nil }
         let weightsBytes = candidateWeightsSizeBytes(modelName: found.name, directory: localURL)
-        guard weightsBytes > 0 else { return nil }
-
-        let loadFootprintBytes = Self.effectiveLoadFootprintBytes(
-            rawWeightsBytes: weightsBytes,
-            modelDirectory: localURL,
-            modelName: found.name
+        let loadFootprintBytes = Int64(
+            clamping: Self.engineAwareResidentWeightBytes(
+                modelId: found.id,
+                modelName: found.name,
+                directory: localURL,
+                rawWeightsBytes: weightsBytes
+            )
         )
+        let effectiveWeightsBytes = weightsBytes > 0 ? weightsBytes : loadFootprintBytes
+        guard effectiveWeightsBytes > 0, loadFootprintBytes > 0 else { return nil }
         let kvHeadroom = Self.estimatedKVHeadroomBytes(
             forWeights: loadFootprintBytes,
             modelDirectory: localURL,
@@ -5108,7 +5272,7 @@ public actor ModelRuntime {
 
         return Self.buildRAMFeasibility(
             modelName: trimmed,
-            incomingWeightsBytes: weightsBytes,
+            incomingWeightsBytes: effectiveWeightsBytes,
             incomingLoadFootprintBytes: loadFootprintBytes,
             resident: resident,
             inflightOther: inflightOther,
@@ -5160,18 +5324,24 @@ public actor ModelRuntime {
             return residentName.caseInsensitiveCompare(canonicalName) == .orderedSame
         }
         let settings = ServerRuntimeSettingsStore.snapshot()
+        let resolvedEngine = LocalRuntimeBackendStore.shared.resolvedEngine(
+            for: .text,
+            modelId: found.id,
+            modelName: canonicalName
+        )
         let rawWeightsBytes = candidateWeightsSizeBytes(
             modelName: canonicalName,
             directory: localURL
         )
+        let engineResidentBytes = Self.engineAwareResidentWeightBytes(
+            modelId: found.id,
+            modelName: canonicalName,
+            directory: localURL,
+            rawWeightsBytes: rawWeightsBytes,
+            engine: resolvedEngine
+        )
         let targetLoadFootprintBytes: Int64? =
-            rawWeightsBytes > 0
-            ? Self.effectiveLoadFootprintBytes(
-                rawWeightsBytes: rawWeightsBytes,
-                modelDirectory: localURL,
-                modelName: canonicalName
-            )
-            : nil
+            engineResidentBytes > 0 ? Int64(clamping: engineResidentBytes) : nil
         let perActiveChildHeadroomBytes = targetLoadFootprintBytes.map {
             Self.estimatedKVHeadroomBytes(
                 forWeights: $0,
@@ -5196,23 +5366,41 @@ public actor ModelRuntime {
                 requestPositionLimit: boundedPositions
             )
         }()
-        let estimatedWorkingSetBytes = targetLoadFootprintBytes.flatMap {
-            Self.estimatedMemorySafetyWorkingSetBytes(
-                loadFootprintBytes: $0,
-                physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory,
-                modelDirectory: localURL
+        let estimatedWorkingSetBytes: UInt64?
+        let admissionPlan: VMLXResolvedMemorySafetyPlan
+        if resolvedEngine == .trex {
+            estimatedWorkingSetBytes = targetLoadFootprintBytes.flatMap {
+                Self.estimatedTrexWorkingSetBytes(
+                    residentWeightBytes: UInt64(max(0, $0)),
+                    physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory
+                )
+            }
+            admissionPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
+                for: settings,
+                baseLoadConfiguration: .osaurusProduction,
+                bundleFacts: nil,
+                host: MemoryStatus.snapshot(),
+                request: VMLXMemoryRequestEstimate(workingSetBytes: estimatedWorkingSetBytes)
+            )
+        } else {
+            estimatedWorkingSetBytes = targetLoadFootprintBytes.flatMap {
+                Self.estimatedMemorySafetyWorkingSetBytes(
+                    loadFootprintBytes: $0,
+                    physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory,
+                    modelDirectory: localURL
+                )
+            }
+            admissionPlan = Self.resolveMemorySafetyLoadPlan(
+                modelName: canonicalName,
+                modelDirectory: localURL,
+                settings: settings,
+                baseLoadConfiguration: .osaurusProduction,
+                inspectBundleFacts: true,
+                request: VMLXMemoryRequestEstimate(
+                    workingSetBytes: estimatedWorkingSetBytes
+                )
             )
         }
-        let admissionPlan = Self.resolveMemorySafetyLoadPlan(
-            modelName: canonicalName,
-            modelDirectory: localURL,
-            settings: settings,
-            baseLoadConfiguration: .osaurusProduction,
-            inspectBundleFacts: true,
-            request: VMLXMemoryRequestEstimate(
-                workingSetBytes: estimatedWorkingSetBytes
-            )
-        )
         return SubagentMemoryProfile(
             canonicalName: canonicalName,
             summaries: summaries,
@@ -5525,6 +5713,111 @@ public actor ModelRuntime {
         )
     }
 
+    private func cancelAndDrainTrexLoadingTask(
+        name: String,
+        record: TrexLoadingTaskRecord,
+        quit: Bool = false
+    ) async {
+        record.task.cancel()
+        if let trex = LocalRuntimeBackends.trexText {
+            if quit {
+                await trex.cancelAllForProcessExit()
+            } else {
+                await trex.cancel(modelName: name)
+            }
+        }
+        if !quit {
+            _ = try? await record.task.value
+        }
+        if trexLoadingTasks[name]?.id == record.id {
+            trexLoadingTasks.removeValue(forKey: name)
+        }
+        trexLoadingModels.remove(name)
+    }
+
+    /// Unified cross-engine conflict resolution for an in-flight TREX load,
+    /// mirroring `resolveConflictingLoad` for vMLX.
+    private func resolveConflictingTrexLoad(
+        requestedName: String,
+        otherName: String,
+        otherRecord: TrexLoadingTaskRecord,
+        policy: ModelEvictionPolicy,
+        intent: ModelLoadIntent,
+        restoreOwnershipToken: ModelResidencyOwnershipToken?,
+        afterColdLoadWait: Bool
+    ) async throws {
+        let suffix = afterColdLoadWait ? " after cold-load wait" : ""
+        if policy == .strictSingleModel, intent != .handoffRestore {
+            try refuseBackgroundLoadIfItWouldDisturb(
+                intent: intent,
+                requested: requestedName,
+                conflict: .wouldCancelLoadInFlight(otherName)
+            )
+            genLog.info(
+                "loadContainer: strict drain of in-flight TREX load \(otherName, privacy: .public)\(suffix, privacy: .public)"
+            )
+            await cancelAndDrainTrexLoadingTask(name: otherName, record: otherRecord)
+            return
+        }
+
+        if policy == .strictSingleModel {
+            guard let restoreOwnershipToken,
+                otherRecord.childOwnershipToken == restoreOwnershipToken
+            else {
+                throw HandoffRestoreBlockedError(
+                    requestedModel: requestedName,
+                    protectedResident: otherName
+                )
+            }
+            genLog.info(
+                "loadContainer: handoff restore waiting for in-flight TREX load \(otherName, privacy: .public)\(suffix, privacy: .public)"
+            )
+        }
+        _ = try? await otherRecord.task.value
+        if trexLoadingTasks[otherName]?.id == otherRecord.id {
+            trexLoadingTasks.removeValue(forKey: otherName)
+        }
+        trexLoadingModels.remove(otherName)
+    }
+
+    /// Unified strict-single-model resident eviction across BOTH vMLX and TREX,
+    /// applying identical `.handoffRestore` (`HandoffRestoreBlockedError`) and
+    /// `.background` refusal guards to either engine's residents.
+    private func evictOtherResidentForStrictSingleModel(
+        requestedName: String,
+        otherName: String,
+        intent: ModelLoadIntent,
+        restoreOwnershipToken: ModelResidencyOwnershipToken?
+    ) async throws {
+        if intent == .handoffRestore {
+            guard let restoreOwnershipToken,
+                residentMetadata[otherName]?.childOwnershipToken == restoreOwnershipToken
+            else {
+                throw HandoffRestoreBlockedError(
+                    requestedModel: requestedName,
+                    protectedResident: otherName
+                )
+            }
+            let result = await unloadChildOwned(
+                name: otherName,
+                by: restoreOwnershipToken
+            )
+            guard result == .unloaded || result == .notResident else {
+                throw HandoffRestoreBlockedError(
+                    requestedModel: requestedName,
+                    protectedResident: otherName
+                )
+            }
+        } else {
+            try refuseBackgroundLoadIfItWouldDisturb(
+                intent: intent,
+                requested: requestedName,
+                conflict: .wouldEvictResident(otherName)
+            )
+            try await strictEvict(otherName)
+        }
+    }
+
     /// True while any model load is registered or holds the cold-load slot.
     ///
     /// Diagnostics only. Do **not** gate a load on this: the answer is stale the
@@ -5532,7 +5825,7 @@ public actor ModelRuntime {
     /// actor hop. Pass `intent: .background` down into the load instead and let
     /// `refuseBackgroundLoadIfItWouldDisturb` decide atomically.
     func hasLoadInFlight() -> Bool {
-        !loadingTasks.isEmpty || !trexLoadingModels.isEmpty || coldLoadActive
+        !loadingTasks.isEmpty || !trexLoadingTasks.isEmpty || !trexLoadingModels.isEmpty || coldLoadActive
     }
 
     /// True when some model other than `name` is resident. Speculative
@@ -5562,13 +5855,16 @@ public actor ModelRuntime {
         let limit = Self.flexibleResidentBudgetBytes()
         guard limit > 0 else { return }
 
+        var skippedUnunloadable = Set<String>()
         while residentWeightBytes(excluding: targetName) + incomingWeightsSizeBytes > limit {
-            guard
-                let candidate =
-                    modelCache
-                    .filter({ $0.key != targetName })
-                    .max(by: { $0.value.weightsSizeBytes < $1.value.weightsSizeBytes })
-            else {
+            var candidates: [(key: String, bytes: Int64)] = []
+            for (name, holder) in modelCache where name != targetName && !skippedUnunloadable.contains(name) {
+                candidates.append((name, holder.weightsSizeBytes))
+            }
+            for name in trexResidentModels where name != targetName && modelCache[name] == nil && !skippedUnunloadable.contains(name) {
+                candidates.append((name, trexResidentWeights[name] ?? 0))
+            }
+            guard let candidate = candidates.max(by: { $0.bytes < $1.bytes }) else {
                 return
             }
 
@@ -5591,6 +5887,10 @@ public actor ModelRuntime {
                         protectedResident: candidate.key
                     )
                 }
+            }
+            if parentRetentions.holds(residentMetadata[candidate.key]?.identity) {
+                skippedUnunloadable.insert(candidate.key)
+                continue
             }
             genLog.info(
                 "loadContainer: flexible budget eviction of \(candidate.key, privacy: .public) before loading \(targetName, privacy: .public) residentBytes=\(self.residentWeightBytes(excluding: targetName), privacy: .public) incomingBytes=\(incomingWeightsSizeBytes, privacy: .public) limitBytes=\(limit, privacy: .public)"
@@ -5788,6 +6088,25 @@ public actor ModelRuntime {
                 continue
             }
 
+            if let otherTrexLoading = trexLoadingTasks.first(where: { $0.key != name }) {
+                if parentRetention != nil {
+                    throw ResidencyRefusedError(
+                        requestedModel: name,
+                        conflict: .wouldCancelLoadInFlight(otherTrexLoading.key)
+                    )
+                }
+                try await resolveConflictingTrexLoad(
+                    requestedName: name,
+                    otherName: otherTrexLoading.key,
+                    otherRecord: otherTrexLoading.value,
+                    policy: policy,
+                    intent: intent,
+                    restoreOwnershipToken: restoreOwnershipToken,
+                    afterColdLoadWait: false
+                )
+                continue
+            }
+
             if policy == .strictSingleModel, parentRetention == nil,
                 let other = modelCache.keys.first(where: { $0 != name })
             {
@@ -5812,10 +6131,6 @@ public actor ModelRuntime {
                         )
                     }
                 } else {
-                    // `strictEvict` suspends (it waits on the `ModelLease`
-                    // actor) before it unloads. Keep the synchronous refusal
-                    // immediately before that suspension in the same actor
-                    // segment that read `modelCache`.
                     try refuseBackgroundLoadIfItWouldDisturb(
                         intent: intent,
                         requested: name,
@@ -5826,7 +6141,7 @@ public actor ModelRuntime {
                 continue
             }
 
-            if policy == .strictSingleModel, parentRetention == nil {
+            if parentRetention == nil && policy == .strictSingleModel {
                 let otherTrex: String?
                 if let cached = trexResidentModels.first(where: { $0 != name }) {
                     otherTrex = cached
@@ -5836,12 +6151,12 @@ public actor ModelRuntime {
                     otherTrex = nil
                 }
                 if let otherTrex {
-                    try refuseBackgroundLoadIfItWouldDisturb(
+                    try await evictOtherResidentForStrictSingleModel(
+                        requestedName: name,
+                        otherName: otherTrex,
                         intent: intent,
-                        requested: name,
-                        conflict: .wouldEvictResident(otherTrex)
+                        restoreOwnershipToken: restoreOwnershipToken
                     )
-                    try await strictEvict(otherTrex)
                     continue
                 }
             }
@@ -5910,6 +6225,25 @@ public actor ModelRuntime {
                 continue
             }
 
+            if let otherTrexLoading = trexLoadingTasks.first(where: { $0.key != name }) {
+                if parentRetention != nil {
+                    throw ResidencyRefusedError(
+                        requestedModel: name,
+                        conflict: .wouldCancelLoadInFlight(otherTrexLoading.key)
+                    )
+                }
+                try await resolveConflictingTrexLoad(
+                    requestedName: name,
+                    otherName: otherTrexLoading.key,
+                    otherRecord: otherTrexLoading.value,
+                    policy: policy,
+                    intent: intent,
+                    restoreOwnershipToken: restoreOwnershipToken,
+                    afterColdLoadWait: true
+                )
+                continue
+            }
+
             if policy == .strictSingleModel, parentRetention == nil,
                 let other = modelCache.keys.first(where: { $0 != name })
             {
@@ -5934,9 +6268,6 @@ public actor ModelRuntime {
                         )
                     }
                 } else {
-                    // Re-establish the same no-suspension refusal/eviction
-                    // sequence after `acquireColdLoadSlot()` as in the first
-                    // residency loop.
                     try refuseBackgroundLoadIfItWouldDisturb(
                         intent: intent,
                         requested: name,
@@ -5945,6 +6276,26 @@ public actor ModelRuntime {
                     try await strictEvict(other)
                 }
                 continue
+            }
+
+            if parentRetention == nil && policy == .strictSingleModel {
+                let otherTrex: String?
+                if let cached = trexResidentModels.first(where: { $0 != name }) {
+                    otherTrex = cached
+                } else if let trex = LocalRuntimeBackends.trexText {
+                    otherTrex = await trex.residentModelNames().first(where: { $0 != name })
+                } else {
+                    otherTrex = nil
+                }
+                if let otherTrex {
+                    try await evictOtherResidentForStrictSingleModel(
+                        requestedName: name,
+                        otherName: otherTrex,
+                        intent: intent,
+                        restoreOwnershipToken: restoreOwnershipToken
+                    )
+                    continue
+                }
             }
 
             break
@@ -7097,6 +7448,9 @@ public actor ModelRuntime {
     }
 
     /// Next-token probability probe delegated to the active TREX backend.
+    /// Already-resident TREX models are reused with zero residency side effects;
+    /// cold probes go through standard TREX admission, strict-single-model
+    /// serialization, residency tracking, and idle-residency scheduling.
     public func probeNextToken(
         _ request: LocalNextTokenProbeRequest
     ) async throws -> LocalNextTokenProbeResult {
@@ -7106,10 +7460,51 @@ public actor ModelRuntime {
                 reason: "Next-token probability probing requires the TREX runtime"
             )
         }
-        return try await trex.probeNextToken(request)
+        if let existingKey = residentKey(matching: request.modelName),
+            trexResidentModels.contains(existingKey)
+        {
+            var reusedRequest = request
+            reusedRequest.modelName = existingKey
+            return try await trex.probeNextToken(reusedRequest)
+        }
+        let installed = ModelManager.findInstalledModel(named: request.modelName)
+        let canonicalName = installed?.name ?? request.modelName
+        let modelId = installed?.id ?? request.modelName
+        let resolvedDirectory = try request.directory
+            ?? resolveLocalDirectoryForTrex(modelId: modelId, modelName: canonicalName)
+        _ = try await ensureTrexLoadedForRuntime(
+            trex,
+            modelId: modelId,
+            modelName: canonicalName,
+            directory: resolvedDirectory,
+            intent: .interactive,
+            restoreOwnershipToken: nil,
+            keepCacheInRAM: nil,
+            auxiliaryCacheIntent: true,
+            suppressProgressUI: true,
+            sessionId: nil
+        )
+        var probeReq = request
+        probeReq.modelName = canonicalName
+        probeReq.directory = resolvedDirectory
+        do {
+            let result = try await trex.probeNextToken(probeReq)
+            if await ModelLease.shared.count(for: canonicalName) == 0 {
+                await scheduleIdleResidency(for: canonicalName)
+            }
+            return result
+        } catch {
+            if await ModelLease.shared.count(for: canonicalName) == 0 {
+                await scheduleIdleResidency(for: canonicalName)
+            }
+            throw error
+        }
     }
 
     /// Prefix-trie candidate choice probe delegated to the active TREX backend.
+    /// Already-resident TREX models are reused with zero residency side effects;
+    /// cold probes go through standard TREX admission, strict-single-model
+    /// serialization, residency tracking, and idle-residency scheduling.
     public func probeChoice(
         _ request: LocalChoiceProbeRequest
     ) async throws -> LocalChoiceProbeResult {
@@ -7119,7 +7514,45 @@ public actor ModelRuntime {
                 reason: "Choice probability probing requires the TREX runtime"
             )
         }
-        return try await trex.probeChoice(request)
+        if let existingKey = residentKey(matching: request.modelName),
+            trexResidentModels.contains(existingKey)
+        {
+            var reusedRequest = request
+            reusedRequest.modelName = existingKey
+            return try await trex.probeChoice(reusedRequest)
+        }
+        let installed = ModelManager.findInstalledModel(named: request.modelName)
+        let canonicalName = installed?.name ?? request.modelName
+        let modelId = installed?.id ?? request.modelName
+        let resolvedDirectory = try request.directory
+            ?? resolveLocalDirectoryForTrex(modelId: modelId, modelName: canonicalName)
+        _ = try await ensureTrexLoadedForRuntime(
+            trex,
+            modelId: modelId,
+            modelName: canonicalName,
+            directory: resolvedDirectory,
+            intent: .interactive,
+            restoreOwnershipToken: nil,
+            keepCacheInRAM: nil,
+            auxiliaryCacheIntent: true,
+            suppressProgressUI: true,
+            sessionId: nil
+        )
+        var probeReq = request
+        probeReq.modelName = canonicalName
+        probeReq.directory = resolvedDirectory
+        do {
+            let result = try await trex.probeChoice(probeReq)
+            if await ModelLease.shared.count(for: canonicalName) == 0 {
+                await scheduleIdleResidency(for: canonicalName)
+            }
+            return result
+        } catch {
+            if await ModelLease.shared.count(for: canonicalName) == 0 {
+                await scheduleIdleResidency(for: canonicalName)
+            }
+            throw error
+        }
     }
 
     /// Snapshot of currently protected interactive disk-cache chain IDs.
@@ -7876,34 +8309,211 @@ public actor ModelRuntime {
         return trex
     }
 
+    /// Bounded RAM/GPU allowance for hot routed-expert cache slots when TREX
+    /// streams routed MoE experts from SSD (`trexMemory == .ssd`).
+    nonisolated static let trexSSDExpertCacheAllowanceBytes: UInt64 = 512 * 1_048_576
+
+    /// Unified engine-aware resident weight byte estimate shared across TREX
+    /// memory-safety admission, `projectedLoadFeasibility`, `subagentMemoryProfile`,
+    /// and `ChatResidencyHandoff.requiredResidentBytes`.
+    ///
+    /// - When `resolvedEngine == .trex`:
+    ///   - Starts from zero-GPU bundle inspection (`gpuResidentWeightBytes`, which
+    ///     already excludes SSD-resident PLE/n-gram tables).
+    ///   - If `trexNgramPlacement == .ram`, adds `ssdResidentBytes` because PLE /
+    ///     Engram tables are pinned into RAM.
+    ///   - If `trexMemory == .ssd` and `routedExpertBytes > 0`, subtracts
+    ///     `routedExpertBytes` and adds a bounded hot expert cache allowance
+    ///     (`min(routedExpertBytes, 512 MiB)`).
+    /// - When `resolvedEngine == .vmlx`: falls back to `effectiveLoadFootprintBytes`.
+    nonisolated static func engineAwareResidentWeightBytes(
+        modelId: String,
+        modelName: String,
+        directory: URL,
+        rawWeightsBytes: Int64? = nil,
+        engine: LocalInferenceEngine? = nil,
+        backendSettings: LocalRuntimeBackendSettings? = nil,
+        inspectionOverride: LocalBundleInspection? = nil
+    ) -> UInt64 {
+        let effectiveEngine =
+            engine
+            ?? LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .text,
+                modelId: modelId,
+                modelName: modelName
+            )
+        let resolvedRaw = rawWeightsBytes ?? Self.computeWeightsSizeBytes(at: directory, modelName: modelName)
+        guard effectiveEngine == .trex else {
+            return UInt64(
+                max(
+                    0,
+                    Self.effectiveLoadFootprintBytes(
+                        rawWeightsBytes: resolvedRaw,
+                        modelDirectory: directory,
+                        modelName: modelName
+                    )
+                )
+            )
+        }
+
+        let effectiveBackend = backendSettings ?? LocalRuntimeBackendStore.shared.settings()
+        let inspection =
+            inspectionOverride
+            ?? (try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: directory))
+        if let inspection {
+            var resident: UInt64
+            if inspection.gpuResidentWeightBytes > 0 {
+                resident = inspection.gpuResidentWeightBytes
+            } else if inspection.totalWeightBytes > inspection.ssdResidentBytes {
+                resident = inspection.totalWeightBytes - inspection.ssdResidentBytes
+            } else {
+                resident = UInt64(max(0, resolvedRaw))
+            }
+            if effectiveBackend.trexNgramPlacement == .ram, inspection.ssdResidentBytes > 0 {
+                let (sum, overflow) = resident.addingReportingOverflow(inspection.ssdResidentBytes)
+                resident = overflow ? UInt64.max : sum
+            }
+            if effectiveBackend.trexMemory == .ssd, inspection.routedExpertBytes > 0 {
+                let subtractable = min(resident, inspection.routedExpertBytes)
+                let allowance = min(inspection.routedExpertBytes, Self.trexSSDExpertCacheAllowanceBytes)
+                resident = (resident - subtractable) &+ allowance
+            }
+            return resident
+        }
+
+        return UInt64(
+            max(
+                0,
+                Self.effectiveLoadFootprintBytes(
+                    rawWeightsBytes: resolvedRaw,
+                    modelDirectory: directory,
+                    modelName: modelName
+                )
+            )
+        )
+    }
+
+    /// Calibrated TREX working-set estimate. Unlike MLX's dynamic graph allocator
+    /// (+25% inflation), TREX uses exact-size Metal buffers / mmap weight views
+    /// with bounded activation & KV scratch (~8% of resident weights, clamped to
+    /// `[512 MiB, 2 GiB]`), so 9.5–10 GB models on 16 GB Macs and 100 GB
+    /// SSD-streamed MoE bundles are not falsely over-blocked.
+    nonisolated static func estimatedTrexWorkingSetBytes(
+        residentWeightBytes: UInt64,
+        physicalMemoryBytes: UInt64
+    ) -> UInt64? {
+        guard physicalMemoryBytes > 0, residentWeightBytes > 0 else { return nil }
+        let minOverhead: UInt64 = 512 * 1_048_576
+        let maxOverhead: UInt64 = 2 * 1_073_741_824
+        let proportional = UInt64((Double(residentWeightBytes) * 0.08).rounded(.up))
+        let overhead = min(maxOverhead, max(minOverhead, proportional))
+        let (total, overflow) = residentWeightBytes.addingReportingOverflow(overhead)
+        return overflow ? nil : total
+    }
+
+    /// Enforces unified cross-engine residency conflicts (vMLX + TREX in-flight
+    /// loads and vMLX + TREX residents) before a TREX load. Returns `true` if any
+    /// conflict caused a suspension so the caller's retry loop re-checks state.
     private func enforceStrictSingleModelBeforeTrexLoad(
         incomingName: String,
-        intent: ModelLoadIntent
-    ) async throws {
-        let policy = await ServerConfigurationStore.load()?.modelEvictionPolicy ?? .strictSingleModel
-        guard policy == .strictSingleModel else { return }
-
-        for otherVMLX in Array(modelCache.keys) {
-            try refuseBackgroundLoadIfItWouldDisturb(
-                intent: intent,
-                requested: incomingName,
-                conflict: .wouldEvictResident(otherVMLX)
-            )
-            try await strictEvict(otherVMLX)
+        policy: ModelEvictionPolicy,
+        intent: ModelLoadIntent,
+        restoreOwnershipToken: ModelResidencyOwnershipToken?,
+        parentRetention: ParentResidencyRetention?,
+        afterColdLoadWait: Bool
+    ) async throws -> Bool {
+        if let otherVMLXLoading = loadingTasks.first(where: { $0.key != incomingName }) {
+            if parentRetention != nil {
+                throw ResidencyRefusedError(
+                    requestedModel: incomingName,
+                    conflict: .wouldCancelLoadInFlight(otherVMLXLoading.key)
+                )
+            }
+            let suffix = afterColdLoadWait ? " after cold-load wait" : ""
+            if policy == .strictSingleModel, intent != .handoffRestore {
+                try refuseBackgroundLoadIfItWouldDisturb(
+                    intent: intent,
+                    requested: incomingName,
+                    conflict: .wouldCancelLoadInFlight(otherVMLXLoading.key)
+                )
+                genLog.info(
+                    "trexLoad: strict drain of in-flight vMLX load \(otherVMLXLoading.key, privacy: .public)\(suffix, privacy: .public)"
+                )
+                await cancelAndDrainLoadingTasks([(otherVMLXLoading.key, otherVMLXLoading.value)])
+            } else {
+                if policy == .strictSingleModel {
+                    guard let restoreOwnershipToken,
+                        otherVMLXLoading.value.childOwnershipToken == restoreOwnershipToken
+                    else {
+                        throw HandoffRestoreBlockedError(
+                            requestedModel: incomingName,
+                            protectedResident: otherVMLXLoading.key
+                        )
+                    }
+                    genLog.info(
+                        "trexLoad: handoff restore waiting for in-flight vMLX load \(otherVMLXLoading.key, privacy: .public)\(suffix, privacy: .public)"
+                    )
+                }
+                await awaitConflictingLoadWithoutCancellation(
+                    name: otherVMLXLoading.key,
+                    record: otherVMLXLoading.value
+                )
+            }
+            return true
         }
 
-        let otherTrexNames = Set(trexResidentModels)
-            .union(await LocalRuntimeBackends.trexText?.residentModelNames() ?? [])
-            .filter { $0 != incomingName }
-            .sorted()
-        for otherTrex in otherTrexNames {
-            try refuseBackgroundLoadIfItWouldDisturb(
+        if let otherTrexLoading = trexLoadingTasks.first(where: { $0.key != incomingName }) {
+            if parentRetention != nil {
+                throw ResidencyRefusedError(
+                    requestedModel: incomingName,
+                    conflict: .wouldCancelLoadInFlight(otherTrexLoading.key)
+                )
+            }
+            try await resolveConflictingTrexLoad(
+                requestedName: incomingName,
+                otherName: otherTrexLoading.key,
+                otherRecord: otherTrexLoading.value,
+                policy: policy,
                 intent: intent,
-                requested: incomingName,
-                conflict: .wouldEvictResident(otherTrex)
+                restoreOwnershipToken: restoreOwnershipToken,
+                afterColdLoadWait: afterColdLoadWait
             )
-            try await strictEvict(otherTrex)
+            return true
         }
+
+        guard parentRetention == nil && policy == .strictSingleModel else {
+            return false
+        }
+
+        if let otherVMLX = modelCache.keys.first(where: { $0 != incomingName }) {
+            try await evictOtherResidentForStrictSingleModel(
+                requestedName: incomingName,
+                otherName: otherVMLX,
+                intent: intent,
+                restoreOwnershipToken: restoreOwnershipToken
+            )
+            return true
+        }
+
+        let otherTrex: String?
+        if let cached = trexResidentModels.first(where: { $0 != incomingName }) {
+            otherTrex = cached
+        } else if let trex = LocalRuntimeBackends.trexText {
+            otherTrex = await trex.residentModelNames().first(where: { $0 != incomingName })
+        } else {
+            otherTrex = nil
+        }
+        if let otherTrex {
+            try await evictOtherResidentForStrictSingleModel(
+                requestedName: incomingName,
+                otherName: otherTrex,
+                intent: intent,
+                restoreOwnershipToken: restoreOwnershipToken
+            )
+            return true
+        }
+
+        return false
     }
 
     private nonisolated static func resolvedTrexMaxBatchSize(
@@ -7917,35 +8527,29 @@ public actor ModelRuntime {
     }
 
     /// Evaluates Osaurus's Memory Safety load budget for a TREX bundle using
-    /// `gpuResidentWeightBytes` (explicitly excluding SSD-streamed `ssdResidentBytes`).
-    /// Records `lastMemorySafetyLoadDecision` and throws `MemorySafetyLoadRefusal`
-    /// when `plan.blockingIssues` is non-empty.
+    /// `engineAwareResidentWeightBytes` (accounting for `trexMemory == .ssd`
+    /// routed-expert streaming and `trexNgramPlacement == .ram`) and TREX's
+    /// calibrated working-set estimate.
     nonisolated static func evaluateTrexMemorySafetyAdmission(
         modelName: String,
         directory: URL,
         runtimeSettings: VMLXServerRuntimeSettings,
+        backendSettings: LocalRuntimeBackendSettings? = nil,
         inspectionOverride: LocalBundleInspection? = nil,
         physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
         host: MemoryStatus? = nil
     ) -> (decision: MemorySafetyLoadDecision, refusal: MemorySafetyLoadRefusal?) {
-        let inspection =
-            inspectionOverride
-            ?? (try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: directory))
-        let gpuWeightBytes: UInt64 = {
-            if let inspection {
-                if inspection.gpuResidentWeightBytes > 0 {
-                    return inspection.gpuResidentWeightBytes
-                }
-                if inspection.totalWeightBytes > inspection.ssdResidentBytes {
-                    return inspection.totalWeightBytes - inspection.ssdResidentBytes
-                }
-            }
-            return UInt64(max(0, Self.computeWeightsSizeBytes(at: directory, modelName: modelName)))
-        }()
-        let estimatedWorkingSetBytes = Self.estimatedMemorySafetyWorkingSetBytes(
-            loadFootprintBytes: Int64(clamping: gpuWeightBytes),
-            physicalMemoryBytes: physicalMemoryBytes,
-            modelDirectory: directory
+        let gpuWeightBytes = Self.engineAwareResidentWeightBytes(
+            modelId: modelName,
+            modelName: modelName,
+            directory: directory,
+            engine: .trex,
+            backendSettings: backendSettings,
+            inspectionOverride: inspectionOverride
+        )
+        let estimatedWorkingSetBytes = Self.estimatedTrexWorkingSetBytes(
+            residentWeightBytes: gpuWeightBytes,
+            physicalMemoryBytes: physicalMemoryBytes
         )
         let admissionPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
             for: runtimeSettings,
@@ -7984,16 +8588,45 @@ public actor ModelRuntime {
     }
 
     private func admitTrexModelLoad(
+        modelId: String,
         modelName: String,
         directory: URL,
-        runtimeSettings: VMLXServerRuntimeSettings
-    ) throws {
+        runtimeSettings: VMLXServerRuntimeSettings,
+        backendSettings: LocalRuntimeBackendSettings
+    ) throws -> Int64 {
         let (decision, refusal) = Self.evaluateTrexMemorySafetyAdmission(
             modelName: modelName,
             directory: directory,
-            runtimeSettings: runtimeSettings
+            runtimeSettings: runtimeSettings,
+            backendSettings: backendSettings
         )
         lastMemorySafetyLoadDecision = decision
+        let loadFootprintBytes = Int64(
+            clamping: Self.engineAwareResidentWeightBytes(
+                modelId: modelId,
+                modelName: modelName,
+                directory: directory,
+                engine: .trex,
+                backendSettings: backendSettings
+            )
+        )
+        let rawWeightsBytes = max(
+            loadFootprintBytes,
+            Self.computeWeightsSizeBytes(at: directory, modelName: modelName)
+        )
+        if loadFootprintBytes > 0 {
+            try checkRAMFeasibility(
+                modelName: modelName,
+                incomingWeightsBytes: rawWeightsBytes,
+                incomingLoadFootprintBytes: loadFootprintBytes,
+                excludingResident: modelName,
+                modelDirectory: directory,
+                refuseOnShortfall: false,
+                automaticMemoryLimitsDisabled: ServerRuntimeSettingsStore.automaticMemoryLimitsDisabled(
+                    for: runtimeSettings
+                )
+            )
+        }
         if let refusal {
             let issueSummary = refusal.issues.joined(separator: "; ")
             genLog.error(
@@ -8001,24 +8634,31 @@ public actor ModelRuntime {
             )
             throw refusal
         }
+        return loadFootprintBytes
     }
 
     private func resolveLocalDirectoryForTrex(modelId: String, modelName: String) throws -> URL {
+        let resolved: URL
         if let installed = ModelManager.findInstalledMLXModel(named: modelId)
             ?? ModelManager.findInstalledMLXModel(named: modelName)
         {
-            return installed.localDirectory
-        }
-        if let dir = Self.findLocalDirectory(forModelId: modelId)
+            resolved = installed.localDirectory
+        } else if let dir = Self.findLocalDirectory(forModelId: modelId)
             ?? Self.findLocalDirectory(forModelId: modelName)
         {
-            return dir
+            resolved = dir
+        } else {
+            throw NSError(
+                domain: "ModelRuntime",
+                code: 22,
+                userInfo: [NSLocalizedDescriptionKey: "Local model directory not found for \(modelId)"]
+            )
         }
-        throw NSError(
-            domain: "ModelRuntime",
-            code: 22,
-            userInfo: [NSLocalizedDescriptionKey: "Local model directory not found for \(modelId)"]
-        )
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDir), isDir.boolValue {
+            try ModelManifest.validateLoad(at: resolved)
+        }
+        return resolved
     }
 
     private nonisolated static func isTrexDiskDirectoryUsable(_ baseDir: URL) -> Bool {
@@ -8069,6 +8709,305 @@ public actor ModelRuntime {
         return .off
     }
 
+    /// Unified TREX load / warm-reuse gate shared by `preloadOnTrex`,
+    /// `generateTrexEventStream`, and cold `probeNextToken`/`probeChoice`.
+    /// Serializes cold loads via `coldLoadSlot`, enforces cross-engine
+    /// `strictSingleModel` / `manualMultiModel` / `ParentResidencyRetentionContext` /
+    /// `.handoffRestore` invariants, reserves `inflightLoadWeights`, tracks
+    /// `SwapPressureMonitor`, and never stamps `restoreOwnershipToken` onto a
+    /// restored parent's `childOwnershipToken`.
+    private func ensureTrexLoadedForRuntime(
+        _ trex: any LocalTextBackend,
+        modelId: String,
+        modelName: String,
+        directory: URL,
+        intent: ModelLoadIntent,
+        restoreOwnershipToken: ModelResidencyOwnershipToken?,
+        keepCacheInRAM: Bool?,
+        auxiliaryCacheIntent: Bool,
+        suppressProgressUI: Bool,
+        sessionId: String?
+    ) async throws -> (wasColdLoad: Bool, loadedInfo: LocalLoadedModelInfo?) {
+        try Task.checkCancellation()
+        let parentRetention = ParentResidencyRetentionContext.current
+        let callerOwnershipToken = ModelResidencyOwnershipContext.childOwnershipToken
+        let policy = await ServerConfigurationStore.load()?.modelEvictionPolicy ?? .strictSingleModel
+
+        let allowCacheReconfigure =
+            !auxiliaryCacheIntent
+            && keepCacheInRAM != nil
+            && Self.shouldReconfigureResidentCache(intent: intent, keepCacheInRAM: keepCacheInRAM)
+
+        func canReuseResidentWithoutLoad() -> Bool {
+            guard trexResidentModels.contains(modelName) else { return false }
+            if !allowCacheReconfigure { return true }
+            return trexKeepCacheInRAMOverride[modelName] == keepCacheInRAM
+        }
+
+        // Loop 1: check warm reuse, coalesce in-flight loads, and resolve
+        // cross-engine conflicts before acquiring `coldLoadSlot`.
+        while true {
+            try Task.checkCancellation()
+            try validateParentRetention(parentRetention, target: modelName)
+            if canReuseResidentWithoutLoad() {
+                return (wasColdLoad: false, loadedInfo: nil)
+            }
+
+            if let existingRecord = trexLoadingTasks[modelName] {
+                do {
+                    let info = try await existingRecord.task.value
+                    try validateParentRetention(parentRetention, target: modelName)
+                    return (wasColdLoad: false, loadedInfo: info)
+                } catch is CancellationError {
+                    if trexLoadingTasks[modelName]?.id == existingRecord.id {
+                        trexLoadingTasks.removeValue(forKey: modelName)
+                    }
+                    trexLoadingModels.remove(modelName)
+                    continue
+                } catch {
+                    if trexLoadingTasks[modelName]?.id == existingRecord.id {
+                        trexLoadingTasks.removeValue(forKey: modelName)
+                    }
+                    trexLoadingModels.remove(modelName)
+                    throw error
+                }
+            }
+
+            let resolvedConflict = try await enforceStrictSingleModelBeforeTrexLoad(
+                incomingName: modelName,
+                policy: policy,
+                intent: intent,
+                restoreOwnershipToken: restoreOwnershipToken,
+                parentRetention: parentRetention,
+                afterColdLoadWait: false
+            )
+            if resolvedConflict { continue }
+            break
+        }
+
+        try await acquireColdLoadSlot()
+        defer { releaseColdLoadSlot() }
+
+        // Loop 2: re-check after `acquireColdLoadSlot()` because the actor is
+        // reentrant across suspension.
+        while true {
+            try Task.checkCancellation()
+            try validateParentRetention(parentRetention, target: modelName)
+            if canReuseResidentWithoutLoad() {
+                return (wasColdLoad: false, loadedInfo: nil)
+            }
+
+            if let existingRecord = trexLoadingTasks[modelName] {
+                do {
+                    let info = try await existingRecord.task.value
+                    try validateParentRetention(parentRetention, target: modelName)
+                    return (wasColdLoad: false, loadedInfo: info)
+                } catch is CancellationError {
+                    if trexLoadingTasks[modelName]?.id == existingRecord.id {
+                        trexLoadingTasks.removeValue(forKey: modelName)
+                    }
+                    trexLoadingModels.remove(modelName)
+                    continue
+                } catch {
+                    if trexLoadingTasks[modelName]?.id == existingRecord.id {
+                        trexLoadingTasks.removeValue(forKey: modelName)
+                    }
+                    trexLoadingModels.remove(modelName)
+                    throw error
+                }
+            }
+
+            let resolvedConflict = try await enforceStrictSingleModelBeforeTrexLoad(
+                incomingName: modelName,
+                policy: policy,
+                intent: intent,
+                restoreOwnershipToken: restoreOwnershipToken,
+                parentRetention: parentRetention,
+                afterColdLoadWait: true
+            )
+            if resolvedConflict { continue }
+            break
+        }
+
+        try Task.checkCancellation()
+        try validateParentRetention(parentRetention, target: modelName)
+
+        let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
+        let backendSettings = LocalRuntimeBackendStore.shared.settings()
+        let isColdLoad = !trexResidentModels.contains(modelName)
+        if isColdLoad {
+            SwapPressureMonitor.shared.beginResidencyEpisode(model: modelName)
+        }
+
+        let loadFootprintBytes: Int64
+        do {
+            loadFootprintBytes = try admitTrexModelLoad(
+                modelId: modelId,
+                modelName: modelName,
+                directory: directory,
+                runtimeSettings: runtimeSettings,
+                backendSettings: backendSettings
+            )
+        } catch {
+            if isColdLoad {
+                SwapPressureMonitor.shared.endEpisodeOnLoadFailure(
+                    model: modelName,
+                    residentCount: allResidentModelNames.count
+                )
+            }
+            throw error
+        }
+
+        inflightLoadWeights[modelName] = loadFootprintBytes
+        defer { inflightLoadWeights.removeValue(forKey: modelName) }
+
+        if policy == .manualMultiModel, isColdLoad {
+            do {
+                try await unloadForFlexibleResidentBudget(
+                    targetName: modelName,
+                    incomingWeightsSizeBytes: loadFootprintBytes,
+                    intent: parentRetention == nil ? intent : .background,
+                    restoreOwnershipToken: restoreOwnershipToken
+                )
+            } catch {
+                SwapPressureMonitor.shared.endEpisodeOnLoadFailure(
+                    model: modelName,
+                    residentCount: allResidentModelNames.count
+                )
+                throw error
+            }
+        }
+
+        try Task.checkCancellation()
+        try validateParentRetention(parentRetention, target: modelName)
+
+        let effectiveKeepCache =
+            (!isColdLoad && !allowCacheReconfigure)
+            ? trexKeepCacheInRAMOverride[modelName]
+            : keepCacheInRAM
+        let maxBatch = Self.resolvedTrexMaxBatchSize(runtimeSettings: runtimeSettings)
+        let loadRequest = LocalModelLoadRequest(
+            modelId: modelId,
+            modelName: modelName,
+            directory: directory,
+            prefixCache: buildLocalPrefixCachePlan(
+                runtimeSettings: runtimeSettings,
+                keepCacheInRAM: effectiveKeepCache
+            ),
+            maxBatchSize: maxBatch,
+            speculationEnabled: nil,
+            interactive: intent == .interactive,
+            suppressProgressUI: suppressProgressUI || intent == .background,
+            loadSignature: backendSettings.trexWeightLoadSignature,
+            keepCacheInRAMOverride: effectiveKeepCache,
+            allowCacheReconfigure: allowCacheReconfigure
+        )
+
+        let reportLoadUI = isColdLoad && !suppressProgressUI && intent != .background
+        let reportWarmupUI = isColdLoad && !reportLoadUI
+        if reportLoadUI {
+            InferenceProgressManager.shared.modelLoadWillStartAsync(
+                sessionID: sessionId,
+                reloadCause: unloadCauses[modelName]
+            )
+        } else if reportWarmupUI {
+            WarmupProgressHub.shared.modelLoadWillStart(model: modelName)
+        }
+        defer {
+            if reportLoadUI {
+                InferenceProgressManager.shared.modelLoadDidFinishAsync(sessionID: sessionId)
+            } else if reportWarmupUI {
+                WarmupProgressHub.shared.finish(model: modelName)
+            }
+        }
+
+        let loadID = allocateLoadingTaskID()
+        let loadTask = Task<LocalLoadedModelInfo, Error> {
+            try await trex.load(loadRequest, onProgress: nil)
+        }
+        trexLoadingTasks[modelName] = TrexLoadingTaskRecord(
+            id: loadID,
+            task: loadTask,
+            childOwnershipToken: callerOwnershipToken,
+            parentRetention: parentRetention
+        )
+        trexLoadingModels.insert(modelName)
+
+        do {
+            let loadedInfo = try await withTaskCancellationHandler {
+                try await loadTask.value
+            } onCancel: {
+                loadTask.cancel()
+            }
+            if trexLoadingTasks[modelName]?.id == loadID {
+                trexLoadingTasks.removeValue(forKey: modelName)
+            }
+            trexLoadingModels.remove(modelName)
+
+            trexResidentModels.insert(modelName)
+            if loadedInfo.residentWeightBytes > 0 {
+                trexResidentWeights[modelName] = Int64(clamping: loadedInfo.residentWeightBytes)
+            } else if loadFootprintBytes > 0, trexResidentWeights[modelName] == nil {
+                trexResidentWeights[modelName] = loadFootprintBytes
+            }
+            if let effectiveKeepCache {
+                trexKeepCacheInRAMOverride[modelName] = effectiveKeepCache
+            } else if isColdLoad || allowCacheReconfigure {
+                trexKeepCacheInRAMOverride.removeValue(forKey: modelName)
+            }
+            unloadCauses.removeValue(forKey: modelName)
+            chatCloseReleases.remove(modelName)
+            // P0-1: `childOwnershipToken` comes strictly from the task's
+            // `ModelResidencyOwnershipContext.childOwnershipToken`, NEVER from
+            // `restoreOwnershipToken` (which is only the `.handoffRestore`
+            // child-eviction permit).
+            if isColdLoad || residentMetadata[modelName] == nil {
+                residentMetadata[modelName] = ResidentMetadata(
+                    identity: ModelResidencyIdentity(modelName: modelName, generation: UUID()),
+                    childOwnershipToken: callerOwnershipToken
+                )
+            }
+            if isColdLoad {
+                SwapPressureMonitor.shared.markLoadCompleted(model: modelName)
+            }
+            currentModelName = modelName
+            if isColdLoad {
+                publishResidencyChange(reason: .load)
+            }
+            try validateParentRetention(parentRetention, target: modelName)
+            return (wasColdLoad: isColdLoad, loadedInfo: loadedInfo)
+        } catch {
+            if trexLoadingTasks[modelName]?.id == loadID {
+                trexLoadingTasks.removeValue(forKey: modelName)
+            }
+            trexLoadingModels.remove(modelName)
+            // Reconcile with live TREX residents so a model committed right as
+            // cancellation arrived is never orphaned.
+            let liveTrexResidents = Set(await trex.residentModelNames())
+            if liveTrexResidents.contains(modelName) {
+                if !trexResidentModels.contains(modelName) {
+                    trexResidentModels.insert(modelName)
+                    if residentMetadata[modelName] == nil {
+                        residentMetadata[modelName] = ResidentMetadata(
+                            identity: ModelResidencyIdentity(modelName: modelName, generation: UUID()),
+                            childOwnershipToken: callerOwnershipToken
+                        )
+                    }
+                    publishResidencyChange(reason: .load)
+                }
+                if error is CancellationError, isColdLoad, await ModelLease.shared.count(for: modelName) == 0 {
+                    _ = await unload(name: modelName, reason: .explicit)
+                }
+            } else if isColdLoad {
+                SwapPressureMonitor.shared.endEpisodeOnLoadFailure(
+                    model: modelName,
+                    residentCount: allResidentModelNames.count
+                )
+            }
+            throw error
+        }
+    }
+
     private func preloadOnTrex(
         _ trex: any LocalTextBackend,
         modelId: String,
@@ -8078,75 +9017,26 @@ public actor ModelRuntime {
         source: RequestSource?,
         keepCacheInRAM: Bool?
     ) async throws {
-        try await enforceStrictSingleModelBeforeTrexLoad(incomingName: modelName, intent: intent)
         let directory = try resolveLocalDirectoryForTrex(modelId: modelId, modelName: modelName)
-        let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
-        let backendSettings = LocalRuntimeBackendStore.shared.settings()
-        let wasResident = trexResidentModels.contains(modelName)
-
-        if !wasResident {
-            try admitTrexModelLoad(
-                modelName: modelName,
-                directory: directory,
-                runtimeSettings: runtimeSettings
-            )
-        }
-
-        let maxBatch = Self.resolvedTrexMaxBatchSize(runtimeSettings: runtimeSettings)
-        let loadRequest = LocalModelLoadRequest(
+        _ = try await ensureTrexLoadedForRuntime(
+            trex,
             modelId: modelId,
             modelName: modelName,
             directory: directory,
-            prefixCache: buildLocalPrefixCachePlan(
-                runtimeSettings: runtimeSettings,
-                keepCacheInRAM: keepCacheInRAM
-            ),
-            maxBatchSize: maxBatch,
-            speculationEnabled: runtimeSettings.mtp.mode != .off && backendSettings.trexSpeculation != .off,
-            interactive: intent == .interactive,
+            intent: intent,
+            restoreOwnershipToken: restoreOwnershipToken,
+            keepCacheInRAM: keepCacheInRAM,
+            auxiliaryCacheIntent: false,
             suppressProgressUI: intent == .background,
-            loadSignature: backendSettings.trexWeightLoadSignature
+            sessionId: nil
         )
-
-        let reportLoadUI = !wasResident && intent != .background
-        if !wasResident {
-            trexLoadingModels.insert(modelName)
-            if reportLoadUI {
-                InferenceProgressManager.shared.modelLoadWillStartAsync(
-                    sessionID: nil,
-                    reloadCause: unloadCauses[modelName]
-                )
-            } else {
-                WarmupProgressHub.shared.modelLoadWillStart(model: modelName)
-            }
-        }
-        defer {
-            trexLoadingModels.remove(modelName)
-            if reportLoadUI {
-                InferenceProgressManager.shared.modelLoadDidFinishAsync(sessionID: nil)
-            } else if !wasResident {
-                WarmupProgressHub.shared.finish(model: modelName)
-            }
-        }
-
-        let loadedInfo = try await trex.load(loadRequest, onProgress: nil)
-        trexResidentModels.insert(modelName)
-        trexResidentWeights[modelName] = Int64(clamping: loadedInfo.residentWeightBytes)
-        unloadCauses.removeValue(forKey: modelName)
-        chatCloseReleases.remove(modelName)
-        if !wasResident || residentMetadata[modelName] == nil {
-            let ownerToken = restoreOwnershipToken ?? ModelResidencyOwnershipContext.childOwnershipToken
-            residentMetadata[modelName] = ResidentMetadata(
-                identity: ModelResidencyIdentity(modelName: modelName, generation: UUID()),
-                childOwnershipToken: ownerToken
-            )
-        }
-        SwapPressureMonitor.shared.markLoadCompleted(model: modelName)
-        currentModelName = modelName
-        if let source, lastUseSource[modelName] == nil {
+        if let source,
+            trexResidentModels.contains(modelName),
+            residentMetadata[modelName]?.childOwnershipToken == ModelResidencyOwnershipContext.childOwnershipToken,
+            lastUseSource[modelName] == nil
+        {
             lastUseSource[modelName] = source
         }
-        publishResidencyChange(reason: .load)
         if await ModelLease.shared.count(for: modelName) == 0 {
             await scheduleIdleResidency(for: modelName)
         }
@@ -8224,7 +9114,20 @@ public actor ModelRuntime {
         let explicitEffort: String? = {
             if let opt = parameters.modelOptions["reasoningEffort"]?.stringValue {
                 let trimmed = opt.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { return trimmed }
+                if !trimmed.isEmpty {
+                    // When the Osaurus UI/request explicitly disables thinking
+                    // (`disableThinking == true`) without an explicit template
+                    // `reasoning_effort`, ignore any stale persisted non-off
+                    // `reasoningEffort` so dual-control templates like Qwen4
+                    // never fail on `enable_thinking=false` + `reasoning_effort=high`.
+                    if parameters.modelOptions["disableThinking"]?.boolValue == true,
+                        templateEffort == nil,
+                        !DeclaredReasoningEffort.isOffEffort(trimmed)
+                    {
+                        return nil
+                    }
+                    return trimmed
+                }
             }
             return templateEffort
         }()
@@ -8243,6 +9146,16 @@ public actor ModelRuntime {
         modelName: String
     ) async throws -> ModelRuntimeEventStream {
         try Task.checkCancellation()
+        let parentRetention = ParentResidencyRetentionContext.current
+        let callerOwnershipToken = ModelResidencyOwnershipContext.childOwnershipToken
+
+        // Validate and convert media/messages before touching residency or loading weights.
+        let augmentedMessages = Self.applyJSONMode(messages, jsonMode: parameters.jsonMode)
+        let localMessages = try Self.makeLocalChatMessages(
+            augmentedMessages,
+            preserveStructuredToolHistory: !(tools?.isEmpty ?? true)
+        )
+
         let deletionAccess = try await beginModelDeletionProtectedAccess(
             modelID: modelId,
             modelName: modelName
@@ -8263,51 +9176,28 @@ public actor ModelRuntime {
         genLog.info(
             "generateTrexEventStream: start model=\(modelName, privacy: .public) conversationHold=\(conversationHold.map { String($0.id.uuidString.prefix(8)) } ?? "none", privacy: .public)"
         )
-        await markModelActiveForResidency(modelName)
-        if let key = residentKey(matching: modelName),
-            var metadata = residentMetadata[key],
-            let owner = metadata.childOwnershipToken,
-            owner != ModelResidencyOwnershipContext.childOwnershipToken
-        {
-            metadata.childOwnershipToken = nil
-            residentMetadata[key] = metadata
-        }
-        lastUseSource[modelName] = Self.resolvedResidencySource(
-            existing: lastUseSource[modelName],
-            incoming: parameters.requestSource,
-            preserveExisting: parameters.preserveExistingResidencyOwner
-        )
-        if ChatExecutionContext.isVoiceCall {
-            voiceCallTurnAt[modelName] = Date()
-        }
 
-        let shouldReportModelLoad = !wasResident && !parameters.suppressProgressUI
-        var startedLoadProgress = false
-        var startedWarmupProgress = false
-        var markedTrexLoading = false
+        // Per-request contextLengthCap: combine admissionPositionLimit with Chat UI's
+        // configured cap ONLY on `.chatUI` requests (never leaking into HTTP API or
+        // triggering weight reloads).
+        let chatContextCap: Int?
+        if parameters.requestSource == .chatUI {
+            chatContextCap = await MainActor.run { ChatConfigurationStore.load().contextLengthCap }
+                .flatMap { $0 > 0 ? $0 : nil }
+        } else {
+            chatContextCap = nil
+        }
+        let resolvedContextLengthCap: Int? = {
+            switch (parameters.admissionPositionLimit, chatContextCap) {
+            case (let a?, let c?): return min(a, c)
+            case (let a?, nil): return a
+            case (nil, let c?): return c
+            case (nil, nil): return nil
+            }
+        }()
 
         do {
-            try await enforceStrictSingleModelBeforeTrexLoad(
-                incomingName: modelName,
-                intent: parameters.loadIntent
-            )
             let directory = try resolveLocalDirectoryForTrex(modelId: modelId, modelName: modelName)
-            let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
-            let backendSettings = LocalRuntimeBackendStore.shared.settings()
-
-            if !wasResident {
-                try admitTrexModelLoad(
-                    modelName: modelName,
-                    directory: directory,
-                    runtimeSettings: runtimeSettings
-                )
-            }
-
-            let augmentedMessages = Self.applyJSONMode(messages, jsonMode: parameters.jsonMode)
-            let localMessages = try Self.makeLocalChatMessages(
-                augmentedMessages,
-                preserveStructuredToolHistory: !(tools?.isEmpty ?? true)
-            )
 
             let localTools: [[String: JSONValue]]? =
                 Self.makeTokenizerTools(tools: tools, toolChoice: toolChoice)?.map { spec in
@@ -8337,105 +9227,134 @@ public actor ModelRuntime {
                 cacheIntent = .generation
             }
 
-            let maxBatch = Self.resolvedTrexMaxBatchSize(runtimeSettings: runtimeSettings)
-            let sampling = Self.resolveTrexSampling(
-                parameters: parameters,
-                runtimeDefaults: runtimeSettings.generation
-            )
             let filteredStopSequences = stopSequences.filter { !$0.isEmpty }
 
-            let localRequest = LocalGenerationRequest(
-                modelId: modelId,
-                modelName: modelName,
-                directory: directory,
-                messages: localMessages,
-                rawPrompt: rawPrompt,
-                tools: localTools,
-                templateContext: templateResolved.templateContext,
-                sampling: sampling,
-                maxTokensExplicit: parameters.maxTokensExplicit,
-                admissionPositionLimit: parameters.admissionPositionLimit,
-                stopSequences: filteredStopSequences,
-                prefixCache: buildLocalPrefixCachePlan(
-                    runtimeSettings: runtimeSettings,
-                    keepCacheInRAM: parameters.keepCacheInRAM
-                ),
-                sessionId: parameters.sessionId,
-                conversationChainId: parameters.sessionId,
-                suppressProgressUI: parameters.suppressProgressUI,
-                interactive: parameters.loadIntent == .interactive,
-                maxBatchSize: maxBatch,
-                speculationEnabled: parameters.speculativeDecoding
-                    ?? (runtimeSettings.mtp.mode != .off && backendSettings.trexSpeculation != .off ? nil : false),
-                auxiliaryCacheIntent: parameters.auxiliaryCacheIntent,
-                cacheIntent: cacheIntent,
-                cacheStableRoot: parameters.cacheStableSystemPrefix != nil ? true : nil,
-                cacheSalt: parameters.cacheSalt,
-                promptCacheKey: parameters.promptCacheKey,
-                skipPrefixCache: parameters.skipPrefixCache,
-                thinking: templateResolved.thinking,
-                reasoningEffort: templateResolved.reasoningEffort,
-                thinkingBudget: parameters.reasoningBudgetTokens,
-                responseFormatJSON: responseFormatJSON,
-                toolArgumentConstraints: parameters.toolArgumentConstraints,
-                choicePriors: parameters.choicePriors,
-                parallelToolCalls: parameters.parallelToolCalls
-                    ?? parameters.responsesProviderOptions?.parallelToolCalls,
-                logprobs: parameters.logprobs,
-                topLogprobs: parameters.topLogprobs,
-                logitBias: parameters.logitBias,
-                suppressedTokens: parameters.suppressedTokens,
-                doSample: parameters.doSample,
-                contextLengthCap: parameters.admissionPositionLimit,
-                ignoreEos: parameters.ignoreEos,
-                keepCacheInRAM: parameters.keepCacheInRAM
-            )
-
-            if !wasResident {
-                trexLoadingModels.insert(modelName)
-                markedTrexLoading = true
-                if shouldReportModelLoad {
-                    InferenceProgressManager.shared.modelLoadWillStartAsync(
-                        sessionID: parameters.sessionId,
-                        reloadCause: unloadCauses[modelName]
-                    )
-                    startedLoadProgress = true
-                } else {
-                    WarmupProgressHub.shared.modelLoadWillStart(model: modelName)
-                    startedWarmupProgress = true
-                }
-            }
-
-            let upstream = try await trex.generate(localRequest)
-
-            if markedTrexLoading {
-                trexLoadingModels.remove(modelName)
-                markedTrexLoading = false
-            }
-            if startedLoadProgress {
-                InferenceProgressManager.shared.modelLoadDidFinishAsync(sessionID: parameters.sessionId)
-                startedLoadProgress = false
-            }
-
-            trexResidentModels.insert(modelName)
-            let memTelemetry = await trex.memoryTelemetry(modelName: modelName)
-            if memTelemetry.residentWeightBytes > 0 {
-                trexResidentWeights[modelName] = Int64(clamping: memTelemetry.residentWeightBytes)
-            }
-            unloadCauses.removeValue(forKey: modelName)
-            chatCloseReleases.remove(modelName)
-            if !wasResident || residentMetadata[modelName] == nil {
-                residentMetadata[modelName] = ResidentMetadata(
-                    identity: ModelResidencyIdentity(modelName: modelName, generation: UUID()),
-                    childOwnershipToken: ModelResidencyOwnershipContext.childOwnershipToken
+            // Wrap load + stream creation in a cancellable task wired into
+            // `InferenceActivityRegistry` BEFORE awaiting load so LiveActivity
+            // Cancel aborts cold loads immediately during `.loading`.
+            let loadAndSubmitTask = Task<(wasColdLoad: Bool, upstream: ModelRuntimeEventStream), Error> {
+                let loadOutcome = try await self.ensureTrexLoadedForRuntime(
+                    trex,
+                    modelId: modelId,
+                    modelName: modelName,
+                    directory: directory,
+                    intent: parameters.loadIntent,
+                    restoreOwnershipToken: nil,
+                    keepCacheInRAM: parameters.keepCacheInRAM,
+                    auxiliaryCacheIntent: parameters.auxiliaryCacheIntent,
+                    suppressProgressUI: parameters.suppressProgressUI,
+                    sessionId: parameters.sessionId
                 )
+
+                // Defer residency-active mutations until after admission and
+                // load succeed so a refused request never mutates another
+                // surface's idle timer, owner token, or `lastUseSource`.
+                await self.markModelActiveForResidency(modelName)
+                if !loadOutcome.wasColdLoad,
+                    let key = self.residentKey(matching: modelName),
+                    var metadata = self.residentMetadata[key],
+                    let owner = metadata.childOwnershipToken,
+                    owner != callerOwnershipToken
+                {
+                    // Another surface reused a child-owned resident: mark shared
+                    // rather than stealing ownership onto the incoming caller.
+                    metadata.childOwnershipToken = nil
+                    self.residentMetadata[key] = metadata
+                }
+                self.lastUseSource[modelName] = Self.resolvedResidencySource(
+                    existing: self.lastUseSource[modelName],
+                    incoming: parameters.requestSource,
+                    preserveExisting: parameters.preserveExistingResidencyOwner
+                )
+                if ChatExecutionContext.isVoiceCall {
+                    self.voiceCallTurnAt[modelName] = Date()
+                }
+
+                let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
+                let backendSettings = LocalRuntimeBackendStore.shared.settings()
+                let maxBatch = Self.resolvedTrexMaxBatchSize(runtimeSettings: runtimeSettings)
+                let sampling = Self.resolveTrexSampling(
+                    parameters: parameters,
+                    runtimeDefaults: runtimeSettings.generation
+                )
+                let effectiveKeepCache =
+                    (parameters.auxiliaryCacheIntent
+                        || parameters.keepCacheInRAM == nil
+                        || !Self.shouldReconfigureResidentCache(
+                            intent: parameters.loadIntent,
+                            keepCacheInRAM: parameters.keepCacheInRAM
+                        ))
+                    ? self.trexKeepCacheInRAMOverride[modelName]
+                    : parameters.keepCacheInRAM
+
+                let localRequest = LocalGenerationRequest(
+                    modelId: modelId,
+                    modelName: modelName,
+                    directory: directory,
+                    messages: localMessages,
+                    rawPrompt: rawPrompt,
+                    tools: localTools,
+                    templateContext: templateResolved.templateContext,
+                    sampling: sampling,
+                    maxTokensExplicit: parameters.maxTokensExplicit,
+                    admissionPositionLimit: parameters.admissionPositionLimit,
+                    stopSequences: filteredStopSequences,
+                    prefixCache: self.buildLocalPrefixCachePlan(
+                        runtimeSettings: runtimeSettings,
+                        keepCacheInRAM: effectiveKeepCache
+                    ),
+                    sessionId: parameters.sessionId,
+                    conversationChainId: parameters.sessionId,
+                    suppressProgressUI: parameters.suppressProgressUI,
+                    interactive: parameters.loadIntent == .interactive,
+                    maxBatchSize: maxBatch,
+                    speculationEnabled: parameters.speculativeDecoding
+                        ?? (runtimeSettings.mtp.mode != .off && backendSettings.trexSpeculation != .off ? nil : false),
+                    auxiliaryCacheIntent: parameters.auxiliaryCacheIntent,
+                    cacheIntent: cacheIntent,
+                    cacheStableRoot: parameters.cacheStableSystemPrefix != nil ? true : nil,
+                    cacheSalt: parameters.cacheSalt,
+                    promptCacheKey: parameters.promptCacheKey,
+                    skipPrefixCache: parameters.skipPrefixCache,
+                    thinking: templateResolved.thinking,
+                    reasoningEffort: templateResolved.reasoningEffort,
+                    thinkingBudget: parameters.reasoningBudgetTokens,
+                    responseFormatJSON: responseFormatJSON,
+                    toolArgumentConstraints: parameters.toolArgumentConstraints,
+                    choicePriors: parameters.choicePriors,
+                    parallelToolCalls: parameters.parallelToolCalls
+                        ?? parameters.responsesProviderOptions?.parallelToolCalls,
+                    logprobs: parameters.logprobs,
+                    topLogprobs: parameters.topLogprobs,
+                    logitBias: parameters.logitBias,
+                    suppressedTokens: parameters.suppressedTokens,
+                    doSample: parameters.doSample,
+                    contextLengthCap: resolvedContextLengthCap,
+                    ignoreEos: parameters.ignoreEos,
+                    keepCacheInRAM: effectiveKeepCache
+                )
+
+                try self.validateParentRetention(parentRetention, target: modelName)
+                let upstream = try await trex.generate(localRequest)
+                try self.validateParentRetention(parentRetention, target: modelName)
+                return (wasColdLoad: loadOutcome.wasColdLoad, upstream: upstream)
             }
-            if !wasResident {
-                SwapPressureMonitor.shared.markLoadCompleted(model: modelName)
+
+            await InferenceActivityRegistry.shared.installCancellation(id: activityID) {
+                loadAndSubmitTask.cancel()
             }
-            currentModelName = modelName
-            if !wasResident {
-                publishResidencyChange(reason: .load)
+
+            let (_, upstream) = try await withTaskCancellationHandler {
+                try await loadAndSubmitTask.value
+            } onCancel: {
+                loadAndSubmitTask.cancel()
+            }
+
+            if !wasResident || trexResidentWeights[modelName] == nil {
+                let bytes = await trex.residentWeightBytes(modelName: modelName)
+                if bytes > 0 {
+                    trexResidentWeights[modelName] = Int64(clamping: bytes)
+                }
             }
 
             await InferenceActivityRegistry.shared.update(id: activityID, phase: .prefilling)
@@ -8506,18 +9425,36 @@ public actor ModelRuntime {
                 }
             )
         } catch {
-            if markedTrexLoading {
-                trexLoadingModels.remove(modelName)
+            // Reconcile with live TREX residency so a model committed right as
+            // cancellation arrived is never orphaned outside ModelRuntime.
+            let liveTrexResidents = Set(await trex.residentModelNames())
+            if liveTrexResidents.contains(modelName) {
+                if !trexResidentModels.contains(modelName) {
+                    trexResidentModels.insert(modelName)
+                    if residentMetadata[modelName] == nil {
+                        residentMetadata[modelName] = ResidentMetadata(
+                            identity: ModelResidencyIdentity(modelName: modelName, generation: UUID()),
+                            childOwnershipToken: callerOwnershipToken
+                        )
+                    }
+                    publishResidencyChange(reason: .load)
+                }
+                if error is CancellationError, !wasResident, await ModelLease.shared.count(for: modelName) == 0 {
+                    _ = await unload(name: modelName, reason: .explicit)
+                } else {
+                    await scheduleIdleResidency(for: modelName)
+                }
+            } else {
+                if !wasResident {
+                    SwapPressureMonitor.shared.endEpisodeOnLoadFailure(
+                        model: modelName,
+                        residentCount: allResidentModelNames.count
+                    )
+                }
+                await ModelResidencyManager.shared.cancel(modelName: modelName)
+                await scheduleIdleResidency(for: modelName)
             }
-            if startedLoadProgress {
-                InferenceProgressManager.shared.modelLoadDidFinishAsync(sessionID: parameters.sessionId)
-            }
-            if startedWarmupProgress {
-                WarmupProgressHub.shared.finish(model: modelName)
-            }
-            await ModelResidencyManager.shared.cancel(modelName: modelName)
             await InferenceActivityRegistry.shared.finish(id: activityID)
-            await scheduleIdleResidency(for: modelName)
             throw error
         }
     }
@@ -9961,6 +10898,15 @@ public actor ModelRuntime {
     private static func computeWeightsSizeBytes(at url: URL, modelName: String? = nil) -> Int64 {
         let fm = FileManager.default
 
+        // Standalone `.gguf` checkpoint file (single-file bundle).
+        if url.pathExtension.lowercased() == "gguf",
+            let attrs = try? fm.attributesOfItem(atPath: url.path),
+            let size = attrs[.size] as? NSNumber,
+            size.int64Value > 0
+        {
+            return size.int64Value
+        }
+
         if let knownSize = Self.knownMiMoOrN2JANGTQWeightsSizeBytes(modelName: modelName),
             fm.fileExists(atPath: url.appendingPathComponent("jangtq_runtime.safetensors").path)
         {
@@ -10029,7 +10975,10 @@ public actor ModelRuntime {
                 options: [.skipsHiddenFiles]
             )
         {
-            for fileURL in entries where fileURL.pathExtension.lowercased() == "safetensors" {
+            for fileURL in entries
+            where fileURL.pathExtension.lowercased() == "safetensors"
+                || fileURL.pathExtension.lowercased() == "gguf"
+            {
                 if let attrs = try? fm.attributesOfItem(atPath: fileURL.path),
                     let size = attrs[.size] as? NSNumber
                 {
@@ -10038,6 +10987,12 @@ public actor ModelRuntime {
             }
         }
         return total
+    }
+
+    /// Internal test shim exposing `computeWeightsSizeBytes` without altering its
+    /// `private` visibility checked by `RuntimePolicySourceTests`.
+    nonisolated static func measureWeightsSizeBytesForTests(at url: URL, modelName: String? = nil) -> Int64 {
+        computeWeightsSizeBytes(at: url, modelName: modelName)
     }
 
     private static func knownMiMoOrN2JANGTQWeightsSizeBytes(modelName: String?) -> Int64? {

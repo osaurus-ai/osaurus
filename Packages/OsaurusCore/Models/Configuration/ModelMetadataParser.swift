@@ -124,6 +124,7 @@ enum ModelMetadataParser {
             #"(?i)\bfp(8|16|32)\b"#,  // fp8 / fp16 / fp32
             #"(?i)\bbf16\b"#,
             #"(?i)\bexl3\b"#,
+            #"(?i)\b\d+(?:\.\d+)?bpw\b"#,  // EXL3 bitrate suffixes (4.0bpw, 4.25bpw)
             #"(?i)\bi?q\d+(_[a-z0-9]+)*\b"#,  // q4_0, q4_k_m, q8_k_m, iq4_xs
             #"(?i)\b\d+-?bit\b"#,  // 4bit, 4-bit, 8-bit
             #"(?i)\bternary\b"#,  // ternary / two-bit storage variant
@@ -146,12 +147,34 @@ enum ModelMetadataParser {
 
     private static let whitespaceRunRegex = try? NSRegularExpression(pattern: #"\s+"#)
 
+    /// EXL3 head-bitwidth token (`h6`, `h8`, …) stripped only alongside an
+    /// EXL3 / `bpw` marker so unrelated model names like `MiniMax-H3` stay intact.
+    private static let exl3OrBpwMarkerRegex = try? NSRegularExpression(
+        pattern: #"(?i)(?:^|[-_/\s.])(?:exl3|\d+(?:\.\d+)?bpw)(?=$|[-_/\s.])"#
+    )
+    private static let exl3HeadBitsDropRegex = try? NSRegularExpression(
+        pattern: #"(?i)\bh\d+\b"#
+    )
+    private static let exl3HeadBitsSegmentRegex = try? NSRegularExpression(
+        pattern: #"^h\d+$"#,
+        options: .caseInsensitive
+    )
+
     /// Strips developer-oriented tokens (quantization, MoE active-param notation,
     /// MLX/instruction-tuned suffixes, TurboQuant labels) from a friendly name
     static func simpleName(from name: String) -> String {
         var text = name
+        let hasExl3OrBpw: Bool = {
+            guard let re = exl3OrBpwMarkerRegex else { return false }
+            let r = NSRange(text.startIndex..., in: text)
+            return re.firstMatch(in: text, range: r) != nil
+        }()
 
         for re in simpleNameDropRegexes {
+            let r = NSRange(text.startIndex..., in: text)
+            text = re.stringByReplacingMatches(in: text, range: r, withTemplate: "")
+        }
+        if hasExl3OrBpw, let re = exl3HeadBitsDropRegex {
             let r = NSRange(text.startIndex..., in: text)
             text = re.stringByReplacingMatches(in: text, range: r, withTemplate: "")
         }
@@ -202,7 +225,8 @@ enum ModelMetadataParser {
             #"^jang_?\d+[a-z]?$"#,  // JANG_4M / JANG_2S mixed precision
             #"^jang(?:ht|h)(?:\d+(?:\.\d+)?)?$"#,  // JANGH / JANGHT packed variants
             #"^jang$"#,  // plain affine JANG storage
-            #"^exl3$"#,  // EXL3 format marker
+            #"^exl3(?:_\d+(?:\.\d+)?bpw)?$"#,  // EXL3 / EXL3_3.5bpw format marker
+            #"^\d+(?:\.\d+)?bpw(?:_h\d+)?(?:_exl3)?$"#,  // 4.0bpw / 4.25bpw_h6 / 4.0bpw_exl3
             #"^ternary$"#,  // ternary / two-bit storage variant
             #"^\d+-?bit$"#,  // 4bit / 8bit / 4-bit
             #"^(fp8|fp16|bf16|fp32)$"#,
@@ -275,8 +299,18 @@ enum ModelMetadataParser {
     /// original casing preserved.
     private static func familySegments(from repoId: String) -> [String] {
         let tail = repoId.split(separator: "/").last.map(String.init) ?? repoId
+        let hasExl3OrBpw: Bool = {
+            guard let re = exl3OrBpwMarkerRegex else { return false }
+            let r = NSRange(tail.startIndex..., in: tail)
+            return re.firstMatch(in: tail, range: r) != nil
+        }()
         return tail.split(separator: "-").map(String.init).filter { segment in
             let range = NSRange(segment.startIndex..., in: segment)
+            if hasExl3OrBpw, let headRe = exl3HeadBitsSegmentRegex,
+                headRe.firstMatch(in: segment, options: [], range: range) != nil
+            {
+                return false
+            }
             return !variantSegmentRegexes.contains {
                 $0.firstMatch(in: segment, options: [], range: range) != nil
             }
@@ -336,18 +370,28 @@ enum ModelMetadataParser {
         ) {
             return String(text[match]).uppercased().replacingOccurrences(of: "_", with: " ")
         }
-        // EXL3 precision labels (`EXL3`, `EXL3-4.0bpw`, `EXL3_3.5bpw`).
-        if let match = text.range(
-            of: #"(?:^|[-_/.])exl3(?:[-_]\d+(?:\.\d+)?bpw)?(?=$|[-_/.])"#,
-            options: .regularExpression
-        ) {
-            let trimmed = String(text[match])
-                .trimmingCharacters(in: CharacterSet(charactersIn: "-_/."))
-            let parts = trimmed.split(whereSeparator: { $0 == "-" || $0 == "_" })
-            if parts.count == 2 {
-                return "EXL3 \(parts[1])"
+        // EXL3 / bits-per-weight precision labels:
+        //   - `EXL3`, `EXL3-4.0bpw`, `EXL3_3.5bpw`, `EXL3-h6-4.25bpw`
+        //   - `4.0bpw-exl3`, `4.25bpw-h6-exl3`, `4.0bpw-h6`, `3.75bpw`
+        let hasExl3Token =
+            text.range(of: #"(?:^|[-_/.])exl3(?=$|[-_/.])"#, options: .regularExpression) != nil
+        let bpwToken: String? = {
+            guard let match = text.range(
+                of: #"(?:^|[-_/.])\d+(?:\.\d+)?bpw(?=$|[-_/.])"#,
+                options: .regularExpression
+            ) else { return nil }
+            return String(text[match]).trimmingCharacters(in: CharacterSet(charactersIn: "-_/."))
+        }()
+        if hasExl3Token {
+            if let bpwToken {
+                return "EXL3 \(bpwToken)"
             }
             return "EXL3"
+        }
+        if let bpwToken {
+            let hasHeadBits =
+                text.range(of: #"(?:^|[-_/.])h\d+(?=$|[-_/.])"#, options: .regularExpression) != nil
+            return hasHeadBits ? "EXL3 \(bpwToken)" : bpwToken
         }
         // GGUF quantization labels (`Q2_K`, `Q3_K`, `Q4_K_M`, `Q4_K_S`, `Q5_K_M`,
         // `Q6_K`, `Q8_0`, `IQ4_XS`, `IQ4_NL`, `Q4_0`, etc.).

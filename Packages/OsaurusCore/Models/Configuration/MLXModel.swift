@@ -666,7 +666,13 @@ struct MLXModel: Identifiable, Codable {
     // MARK: - Metadata Extraction
 
     var parameterCount: String? { ModelMetadataParser.parameterCount(from: id) }
-    var quantization: String? { ModelMetadataParser.quantization(from: id) }
+    var quantization: String? {
+        if let parsed = ModelMetadataParser.quantization(from: id) {
+            return parsed
+        }
+        guard isDownloaded else { return nil }
+        return BundleQuantizationDetection.quantization(at: localDirectory)
+    }
 
     /// Whether this model supports vision/multimodal input.
     /// For downloaded models, checks vision_config in config.json.
@@ -872,8 +878,8 @@ struct MLXModel: Identifiable, Codable {
         if quant.contains("mxfp4") || quant.contains("nvfp4") { return 0.5 }
         if quant == "ternary" { return 0.25 }
 
-        // EXL3 labels optionally carry bits-per-weight (e.g. "exl3 4.0bpw").
-        if quant.contains("exl3") {
+        // EXL3 / bpw labels carry bits-per-weight (e.g. "exl3 4.0bpw", "4.25bpw").
+        if quant.contains("exl3") || quant.contains("bpw") {
             if let range = quant.range(of: #"\d+(?:\.\d+)?(?=\s*bpw)"#, options: .regularExpression),
                 let bpw = Double(quant[range]), bpw > 0
             {
@@ -1095,5 +1101,87 @@ private enum DecisionDetection {
         if epoch == generation { cache[key] = result }
         lock.unlock()
         return result
+    }
+}
+
+/// On-disk quantization fallback for installed bundles whose folder/repo name
+/// omits the quantization token (e.g., an EXL3 folder without `exl3` in its
+/// name). Checks `config.json` (`quantization_config.quant_method == "exl3"`)
+/// first, then falls back to `TrexBundleInspector`. Memoized per bundle path
+/// and invalidated on `.localModelsChanged` / backend switches.
+private enum BundleQuantizationDetection {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var cache: [String: String?] = [:]
+    private nonisolated(unsafe) static var epoch = 0
+    private nonisolated(unsafe) static var observed = false
+
+    static func quantization(at directory: URL) -> String? {
+        let hasInspector = LocalRuntimeBackends.isTrexLinked && LocalRuntimeBackends.trexBundleInspector != nil
+        let key = "\(directory.standardizedFileURL.path)|\(hasInspector)"
+        lock.lock()
+        if !observed {
+            observed = true
+            let clear: @Sendable (Notification) -> Void = { _ in
+                lock.lock(); epoch += 1; cache.removeAll(keepingCapacity: true); lock.unlock()
+            }
+            NotificationCenter.default.addObserver(forName: .localModelsChanged, object: nil, queue: nil, using: clear)
+            NotificationCenter.default.addObserver(
+                forName: LocalRuntimeBackendStore.didChangeNotification, object: nil, queue: nil, using: clear)
+        }
+        let cached = cache[key]
+        let generation = epoch
+        lock.unlock()
+        if let cached { return cached }
+
+        let result = probe(at: directory)
+        lock.lock()
+        if epoch == generation { cache[key] = result }
+        lock.unlock()
+        return result
+    }
+
+    private static func probe(at directory: URL) -> String? {
+        let configURL = directory.appendingPathComponent("config.json")
+        if let data = try? Data(contentsOf: configURL),
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let quantConfig = json["quantization_config"] as? [String: Any]
+        {
+            let method = (quantConfig["quant_method"] as? String)?.lowercased()
+            if method == "exl3" || quantConfig["exl3_version"] != nil {
+                if let bpw = extractBPW(from: quantConfig) {
+                    return "EXL3 \(formatBPW(bpw))bpw"
+                }
+                return "EXL3"
+            }
+        }
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            let inspection = try? inspector.inspect(directory: directory),
+            inspection.format == .exl3
+        {
+            return "EXL3"
+        }
+        return nil
+    }
+
+    private static func extractBPW(from quantConfig: [String: Any]) -> Double? {
+        for key in ["bits", "bpw", "bits_per_weight"] {
+            if let num = quantConfig[key] as? NSNumber {
+                let value = num.doubleValue
+                if value.isFinite, value > 0 { return value }
+            }
+        }
+        return nil
+    }
+
+    private static func formatBPW(_ value: Double) -> String {
+        let rounded = (value * 1000).rounded() / 1000
+        if abs(rounded - rounded.rounded()) < 1e-6 {
+            return String(format: "%.1f", rounded)
+        }
+        var formatted = String(format: "%.3f", rounded)
+        while formatted.hasSuffix("0") { formatted.removeLast() }
+        if formatted.hasSuffix(".") { formatted.append("0") }
+        return formatted
     }
 }

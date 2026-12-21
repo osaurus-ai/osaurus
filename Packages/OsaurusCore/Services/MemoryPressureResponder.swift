@@ -100,9 +100,7 @@ public final class MemoryPressureResponder: @unchecked Sendable {
             TTSService.shared.unloadIfIdle()
         }
         Task {
-            if let image = await ImageGenerationService.shared.unloadIfIdle() {
-                Self.log.warning("critical memory pressure: unloaded image model \(image, privacy: .public)")
-            }
+            await self.unloadIdleAuxiliaryModelsUnderCriticalPressure()
         }
         Task {
             let unloaded = await ModelRuntime.shared.unloadIdleModelsUnderMemoryPressure()
@@ -114,5 +112,32 @@ public final class MemoryPressureResponder: @unchecked Sendable {
                 )
             }
         }
+    }
+
+    /// Unloads idle auxiliary models across vMLX and TREX (image/video,
+    /// embeddings, privacy NER) on `.critical` memory pressure.
+    func unloadIdleAuxiliaryModelsUnderCriticalPressure() async {
+        if let image = await ImageGenerationService.shared.unloadIfIdle() {
+            Self.log.warning("critical memory pressure: unloaded image model \(image, privacy: .public)")
+        }
+        #if canImport(TrexLM)
+            if let trexImage = await TrexImageVideoBackend.shared.unloadIfIdle() {
+                Self.log.warning(
+                    "critical memory pressure: unloaded TREX image/video model \(trexImage, privacy: .public)"
+                )
+            }
+            let unloadedEmbeddings = await TrexEmbeddingBackend.shared.unloadIdleModels()
+            if !unloadedEmbeddings.isEmpty {
+                Self.log.warning(
+                    "critical memory pressure: unloaded TREX embedding models \(unloadedEmbeddings.joined(separator: ", "), privacy: .public)"
+                )
+            }
+            let unloadedPrivacy = await TrexPrivacyNERBackend.shared.unloadIfIdle()
+            if !unloadedPrivacy.isEmpty {
+                Self.log.warning(
+                    "critical memory pressure: unloaded TREX privacy NER models \(unloadedPrivacy.map(\.rawValue).joined(separator: ", "), privacy: .public)"
+                )
+            }
+        #endif
     }
 }

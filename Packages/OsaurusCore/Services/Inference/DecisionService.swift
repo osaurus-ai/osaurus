@@ -9,36 +9,96 @@ actor DecisionService {
     static let shared = DecisionService()
 
     func respond(data: Data) async throws -> Data {
-        let request = try DecisionJSON.parse(data)
-        let fields = Set(request.entries?.map(\.0) ?? [])
-        let supported: Set<String> = ["model", "state", "questions", "images", "videos", "assets"]
-        guard fields.isSubset(of: supported) else {
-            throw DecisionRuntimeError.invalid(
-                "Unknown decision fields: "
-                    + fields.subtracting(supported).sorted().joined(separator: ", ")
-            )
+        try await ConversationResidencyHoldContext.withDetachedHold {
+            let request = try DecisionJSON.parse(data)
+            let fields = Set(request.entries?.map(\.0) ?? [])
+            let supported: Set<String> = ["model", "state", "questions", "images", "videos", "assets"]
+            guard fields.isSubset(of: supported) else {
+                throw DecisionRuntimeError.invalid(
+                    "Unknown decision fields: "
+                        + fields.subtracting(supported).sorted().joined(separator: ", ")
+                )
+            }
+            guard let name = request["model"]?.string,
+                let installed = ModelManager.findInstalledMLXModel(named: name),
+                Self.isDecisionBundle(
+                    at: installed.localDirectory,
+                    modelId: installed.id,
+                    modelName: installed.name
+                )
+            else {
+                throw DecisionRuntimeError.invalid("System One requires an installed decision model")
+            }
+            // Reuse the existing auxiliary admission, ownership and residency policy.
+            // An API request has no authority to evict an unrelated chat/API model.
+            return try await AuxiliaryModelHandoff.run(
+                targetModelName: installed.id,
+                invocation: .current(),
+                sessionID: nil,
+                agentID: UUID(),
+                operationName: "decision"
+            ) { @Sendable in
+                try await self.respondAdmitted(data: data)
+            }
         }
-        guard let name = request["model"]?.string,
-            let installed = ModelManager.findInstalledMLXModel(named: name),
-            Self.isDecisionBundle(
-                at: installed.localDirectory,
-                modelId: installed.id,
-                modelName: installed.name
-            )
-        else {
-            throw DecisionRuntimeError.invalid("System One requires an installed decision model")
+    }
+
+    struct MemoryAdmission: Sendable {
+        let settings: VMLXServerRuntimeSettings
+        let facts: LoadBundleFacts
+        let estimatedWorkingSet: UInt64?
+        let plan: VMLXResolvedMemorySafetyPlan
+    }
+
+    /// Evaluates Osaurus's Memory Safety plan for a decision bundle before
+    /// loading weights on either TREX or vMLX.
+    nonisolated static func admitMemory(
+        directory: URL,
+        settings: VMLXServerRuntimeSettings = ServerRuntimeSettingsStore.snapshot(),
+        host: MemoryStatus = MemoryStatus.snapshot(),
+        isTrex: Bool = false
+    ) throws -> MemoryAdmission {
+        let facts = LoadBundleFacts.inspect(bundleURL: directory)
+        let gpuWeightBytes: UInt64 = {
+            if isTrex {
+                if let inspected = try? LocalRuntimeBackends.trexBundleInspector?.inspect(directory: directory) {
+                    if inspected.gpuResidentWeightBytes > 0 {
+                        return inspected.gpuResidentWeightBytes
+                    }
+                    if inspected.totalWeightBytes > inspected.ssdResidentBytes {
+                        return inspected.totalWeightBytes - inspected.ssdResidentBytes
+                    }
+                }
+                if facts.gpuResidentWeightBytes == 0,
+                    let weightBytes = MLXModel.localBundleWeightSizeBytes(at: directory),
+                    weightBytes > 0
+                {
+                    return UInt64(weightBytes)
+                }
+            }
+            return facts.gpuResidentWeightBytes
+        }()
+        let estimatedWorkingSet = ModelRuntime.estimatedMemorySafetyWorkingSetBytes(
+            loadFootprintBytes: Int64(clamping: gpuWeightBytes),
+            physicalMemoryBytes: facts.physicalMemory,
+            modelDirectory: directory
+        )
+        let plan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
+            for: settings,
+            baseLoadConfiguration: .osaurusProduction,
+            bundleFacts: facts,
+            host: host,
+            request: VMLXMemoryRequestEstimate(workingSetBytes: estimatedWorkingSet)
+        )
+        if let issue = plan.blockingIssues.first {
+            throw DecisionRuntimeError.invalid("Memory Safety: \(issue.field): \(issue.message)")
         }
-        // Reuse the existing auxiliary admission, ownership and residency policy.
-        // An API request has no authority to evict an unrelated chat/API model.
-        return try await AuxiliaryModelHandoff.run(
-            targetModelName: installed.id,
-            invocation: .current(),
-            sessionID: nil,
-            agentID: UUID(),
-            operationName: "decision"
-        ) { @Sendable in
-            try await self.respondAdmitted(data: data)
-        }
+        return MemoryAdmission(
+            settings: settings,
+            facts: facts,
+            estimatedWorkingSet: estimatedWorkingSet,
+            plan: plan
+        )
     }
 
     private func respondAdmitted(data: Data) async throws -> Data {
@@ -66,15 +126,20 @@ actor DecisionService {
             throw DecisionRuntimeError.invalid("Decision model bundle is missing on disk")
         }
 
+        // Enforce Memory Safety admission BEFORE entering either TREX or vMLX
+        // so oversized decision bundles are blocked uniformly on both engines.
+        let useTrex =
+            LocalRuntimeBackendStore.shared.resolvedEngine(
+                for: .decision,
+                modelId: installed.id,
+                modelName: installed.name
+            ) == .trex
+            && LocalRuntimeBackends.trexDecision != nil
+        let admission = try Self.admitMemory(directory: directory, isTrex: useTrex)
+
         // Check TREX routing BEFORE vMLX-only compatibility and shard-manifest checks so
         // TREX-native layouts (GGUF, JANG*, FP8, root decision_config.json) are never blocked.
-        if LocalRuntimeBackendStore.shared.resolvedEngine(
-            for: .decision,
-            modelId: installed.id,
-            modelName: installed.name
-        ) == .trex,
-            let trexBackend = LocalRuntimeBackends.trexDecision
-        {
+        if useTrex, let trexBackend = LocalRuntimeBackends.trexDecision {
             let isPrefixBidirectional = Self.bundleUsesPrefixBidirectionalAttention(at: directory)
             let access = try await ModelRuntime.shared.beginModelDeletionProtectedAccess(
                 modelID: installed.id,
@@ -111,23 +176,10 @@ actor DecisionService {
         )
         try ModelRuntime.verifyShardManifest(at: directory, name: installed.name)
 
-        let settings = ServerRuntimeSettingsStore.snapshot()
-        let facts = LoadBundleFacts.inspect(bundleURL: directory)
-        let estimatedWorkingSet = ModelRuntime.estimatedMemorySafetyWorkingSetBytes(
-            loadFootprintBytes: Int64(clamping: facts.gpuResidentWeightBytes),
-            physicalMemoryBytes: facts.physicalMemory,
-            modelDirectory: directory
-        )
-        let plan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
-            for: settings,
-            baseLoadConfiguration: .osaurusProduction,
-            bundleFacts: facts,
-            host: MemoryStatus.snapshot(),
-            request: VMLXMemoryRequestEstimate(workingSetBytes: estimatedWorkingSet)
-        )
-        if let issue = plan.blockingIssues.first {
-            throw DecisionRuntimeError.invalid("Memory Safety: \(issue.field): \(issue.message)")
-        }
+        let settings = admission.settings
+        let facts = admission.facts
+        let estimatedWorkingSet = admission.estimatedWorkingSet
+        let plan = admission.plan
         let access = try await ModelRuntime.shared.beginModelDeletionProtectedAccess(
             modelID: installed.id,
             modelName: installed.name

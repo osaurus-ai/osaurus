@@ -292,12 +292,19 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
         .allow
     }
 
+    /// Mints a child-scoped session ID so Computer Use's screenshot turns never
+    /// overwrite or evict the parent chat's SSD prefix cache chain.
+    static func childSessionId(for scope: SubagentScope) -> String {
+        "computer-use-\(scope.agentId.uuidString)-\(UUID().uuidString)"
+    }
+
     func run(
         _ scope: SubagentScope,
         _ resolved: ResolvedModel,
         feed: SubagentFeed,
         interrupt: InterruptToken
     ) async throws -> SubagentResult {
+        let childSessionId = Self.childSessionId(for: scope)
         // Eval seam: drive the real loop against the injected scripted driver +
         // gate. No prompt queue (auto-approve), no telemetry, no desktop — the
         // host wrapper + loop + result contract are still exercised in full.
@@ -314,7 +321,7 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
                 limits: limits,
                 policySummary: "",
                 vision: evalHarness.vision,
-                sessionId: scope.sessionId,
+                sessionId: childSessionId,
                 enableThinking: scope.enableThinking(forDelegatedModel: resolved.name),
                 reasoningEffort: scope.reasoningEffort(forDelegatedModel: resolved.name),
                 nextAction: evalHarness.scriptedActions.map {
@@ -387,7 +394,7 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
             limits: limits,
             policySummary: config.policySummary,
             vision: config.vision,
-            sessionId: scope.sessionId,
+            sessionId: childSessionId,
             enableThinking: scope.enableThinking(forDelegatedModel: resolved.name),
             reasoningEffort: scope.reasoningEffort(forDelegatedModel: resolved.name),
             presenter: TakeoverPresenter(controller: takeover)

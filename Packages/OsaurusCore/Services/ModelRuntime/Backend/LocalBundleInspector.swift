@@ -127,6 +127,9 @@ public struct LocalBundleInspection: Codable, Sendable, Equatable {
     public var gpuResidentWeightBytes: UInt64
     /// Bytes kept SSD-resident (e.g. PLE / Engram n-gram tables streamed via `pread`).
     public var ssdResidentBytes: UInt64
+    /// Sum of routed MoE expert weight bytes (excluding embeddings, shared experts,
+    /// attention, and PLE/Engram tables); `0` on dense models.
+    public var routedExpertBytes: UInt64
     public var speculation: LocalBundleSpeculationCapability
     public var reasoning: LocalBundleReasoningCapability
     public var contextLength: Int?
@@ -140,6 +143,7 @@ public struct LocalBundleInspection: Codable, Sendable, Equatable {
         totalWeightBytes: UInt64 = 0,
         gpuResidentWeightBytes: UInt64 = 0,
         ssdResidentBytes: UInt64 = 0,
+        routedExpertBytes: UInt64 = 0,
         speculation: LocalBundleSpeculationCapability = LocalBundleSpeculationCapability(),
         reasoning: LocalBundleReasoningCapability = LocalBundleReasoningCapability(),
         contextLength: Int? = nil
@@ -152,6 +156,7 @@ public struct LocalBundleInspection: Codable, Sendable, Equatable {
         self.totalWeightBytes = totalWeightBytes
         self.gpuResidentWeightBytes = gpuResidentWeightBytes
         self.ssdResidentBytes = ssdResidentBytes
+        self.routedExpertBytes = routedExpertBytes
         self.speculation = speculation
         self.reasoning = reasoning
         self.contextLength = contextLength

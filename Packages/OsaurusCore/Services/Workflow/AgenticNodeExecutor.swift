@@ -27,6 +27,33 @@ enum AgenticNodeExecutor {
         var outputTokens: Int?
     }
 
+    /// Dedicated session ID for an agentic workflow node so its tool-loop steps
+    /// never collide with or evict a user chat's prefix cache chain.
+    static func stepSessionID(runID: UUID, nodeID: String) -> String {
+        "workflow-\(runID.uuidString)-node-\(nodeID)"
+    }
+
+    @TaskLocal private static var currentStepSessionID: String?
+
+    /// Builds the step completion request with workflow-scoped session isolation
+    /// and `auxiliaryCacheIntent = true` so ephemeral workflow steps never pollute
+    /// or evict user chat SSD prefix chains.
+    static func makeStepRequest(
+        model: String,
+        messages: [ChatMessage],
+        tools: [Tool],
+        sessionID: String? = currentStepSessionID
+    ) -> ChatCompletionRequest {
+        var request = ChatCompletionRequest(
+            model: model, messages: messages, temperature: nil, max_tokens: nil, stream: false,
+            top_p: nil, frequency_penalty: nil, presence_penalty: nil, stop: nil, n: nil,
+            tools: tools, tool_choice: nil, session_id: sessionID)
+        request.samplingParametersAreImplicit = true
+        request.isAgentRequest = true
+        request.auxiliaryCacheIntent = true
+        return request
+    }
+
     /// The pieces the loop talks to, injectable for tests.
     struct Runtime: Sendable {
         var step: @Sendable (_ model: String, _ messages: [ChatMessage], _ tools: [Tool]) async throws -> Turn
@@ -43,12 +70,8 @@ enum AgenticNodeExecutor {
                 let owner = InferenceNodeExecutor.residencyRequestSource(model: model)
                 let engine = ChatEngine(
                     source: owner == .httpAPI ? .agent : owner, activitySource: .agent, privacyReviewMode: .autoScrub)
-                var request = ChatCompletionRequest(
-                    model: model, messages: messages, temperature: nil, max_tokens: nil, stream: false,
-                    top_p: nil, frequency_penalty: nil, presence_penalty: nil, stop: nil, n: nil,
-                    tools: tools, tool_choice: nil, session_id: nil)
-                request.samplingParametersAreImplicit = true
-                request.isAgentRequest = true
+                let request = AgenticNodeExecutor.makeStepRequest(
+                    model: model, messages: messages, tools: tools)
                 let response = try await engine.completeChat(request: request)
                 let message = response.choices.first?.message
                 return Turn(
@@ -121,35 +144,38 @@ enum AgenticNodeExecutor {
         var inputTokens = 0
         var outputTokens = 0
 
-        while record.count < budget {
-            try Task.checkCancellation()
-            let turn = try await runtime.step(model, messages, specs)
-            inputTokens += turn.inputTokens ?? 0
-            outputTokens += turn.outputTokens ?? 0
-            guard !turn.calls.isEmpty else {
-                notes = turn.text?.trimmingCharacters(in: .whitespacesAndNewlines)
-                break
-            }
-            let calls = Array(turn.calls.prefix(budget - record.count))
-            messages.append(ChatMessage(role: "assistant", content: turn.text, tool_calls: calls, tool_call_id: nil))
-            for call in calls {
+        let workflowSessionID = Self.stepSessionID(runID: context.runID, nodeID: context.node.id)
+        try await Self.$currentStepSessionID.withValue(workflowSessionID) {
+            while record.count < budget {
                 try Task.checkCancellation()
-                let callStarted = Date()
-                var result = await runtime.execute(call.function.name, call.function.arguments, scope)
-                if call.function.name == WorkflowArtifactCollector.shareToolName, !ToolEnvelope.isError(result) {
-                    let shared = WorkflowArtifactCollector.share(
-                        result, nodeID: context.node.id, scope: WorkflowFileScope(context: context), into: artifactsDir)
-                    result = shared.modelResult
-                    if let artifact = shared.artifact { artifacts.append(artifact) }
+                let turn = try await runtime.step(model, messages, specs)
+                inputTokens += turn.inputTokens ?? 0
+                outputTokens += turn.outputTokens ?? 0
+                guard !turn.calls.isEmpty else {
+                    notes = turn.text?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    break
                 }
-                records.append(
-                    WorkflowToolCallRecord(
-                        name: call.function.name, arguments: call.function.arguments, result: result,
-                        durationMs: Int(Date().timeIntervalSince(callStarted) * 1000),
-                        isError: ToolEnvelope.isError(result)))
-                let carried = String(result.prefix(resultCharacterLimit))
-                record.append((call.function.name, call.function.arguments, carried))
-                messages.append(ChatMessage(role: "tool", content: carried, tool_calls: nil, tool_call_id: call.id))
+                let calls = Array(turn.calls.prefix(budget - record.count))
+                messages.append(ChatMessage(role: "assistant", content: turn.text, tool_calls: calls, tool_call_id: nil))
+                for call in calls {
+                    try Task.checkCancellation()
+                    let callStarted = Date()
+                    var result = await runtime.execute(call.function.name, call.function.arguments, scope)
+                    if call.function.name == WorkflowArtifactCollector.shareToolName, !ToolEnvelope.isError(result) {
+                        let shared = WorkflowArtifactCollector.share(
+                            result, nodeID: context.node.id, scope: WorkflowFileScope(context: context), into: artifactsDir)
+                        result = shared.modelResult
+                        if let artifact = shared.artifact { artifacts.append(artifact) }
+                    }
+                    records.append(
+                        WorkflowToolCallRecord(
+                            name: call.function.name, arguments: call.function.arguments, result: result,
+                            durationMs: Int(Date().timeIntervalSince(callStarted) * 1000),
+                            isError: ToolEnvelope.isError(result)))
+                    let carried = String(result.prefix(resultCharacterLimit))
+                    record.append((call.function.name, call.function.arguments, carried))
+                    messages.append(ChatMessage(role: "tool", content: carried, tool_calls: nil, tool_call_id: call.id))
+                }
             }
         }
 
