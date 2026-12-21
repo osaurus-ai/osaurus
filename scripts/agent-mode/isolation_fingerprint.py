@@ -26,12 +26,16 @@ existing entry is recorded under `recorded_other_apps` without failing.
 `leftovers` lists every eval-named entry already present where `snapshot`
 looks, and exits 1 if there is any. Other processes (system cache cleanup,
 other sessions) change such entries on their own, so the wrapper refuses to
-start while one exists instead of failing the run later.
+start while one exists instead of failing the run later. Entries the system
+flags no-unlink (WebKit helper folders under System Integrity Protection)
+cannot be removed by the user; they are listed on stderr and skipped, and
+`snapshot` still watches them.
 """
 
 import json
 import os
 import pwd
+import stat
 import subprocess
 import sys
 
@@ -120,13 +124,22 @@ def named_search(library):
     return pairs
 
 
+def system_protected(path):
+    try:
+        return bool(os.lstat(path).st_flags & stat.SF_NOUNLINK)
+    except (OSError, AttributeError):
+        return False
+
+
 def leftovers():
+    """(removable, system-protected) eval-named entries."""
     library = os.path.join(HOME, "Library")
     pairs = named_search(library) + [(os.path.join(library, "WebKit"), 1), (os.path.join(library, "HTTPStorages"), 1)]
     found = []
     for directory, depth in pairs:
         found.extend(named_roots(directory, None, depth))
-    return found
+    protected = [p for p in found if system_protected(p)]
+    return [p for p in found if p not in protected], protected
 
 
 def snapshot(run_root, models_dir=None):
@@ -218,7 +231,9 @@ def main(argv):
             json.dump(snapshot(run_root, models_dir), fh)
         return 0
     if len(argv) >= 2 and argv[1] == "leftovers":
-        found = leftovers()
+        found, protected = leftovers()
+        for path in protected:
+            sys.stderr.write(f"system-protected, skipped: {path}\n")
         for path in found:
             print(path)
         return 1 if found else 0

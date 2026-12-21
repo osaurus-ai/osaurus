@@ -77,6 +77,11 @@ Answers to the follow-up questions:
 - budget: "4 for both arms; both get rerun anyway, and iteration counts are reported"
 - push: "Push both and open stacked draft PRs now"
 
+## Remaining leftovers (answered Dec 21, about 09:00 UTC-8)
+
+- plists: "Yes, delete them" (the 6 `~/Library/Preferences/osaurus-evals*.plist` files from earlier unsandboxed eval runs)
+- protected: "The pre-check skips entries flagged no-unlink by the system; the isolation check still fails the run if they change"
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
