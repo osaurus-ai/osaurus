@@ -255,6 +255,7 @@ final class SyncManageFeed {
                 avatar: agent.avatar,
                 isDefault: isDefault ? true : nil,
                 model: manager.effectiveModel(for: agent.id),
+                modelLocked: manager.lockedModel(for: agent.id) == nil ? nil : true,
                 settings: PhoneAgentEditing.settings(for: agent)
             )
         }
@@ -1225,7 +1226,17 @@ final class SyncManageFeed {
             case .setModel:
                 guard SyncHostRunner.canHost(agent) else { throw PhoneAgentEditing.EditError.notEditable }
                 let model = request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
-                AgentManager.shared.updateDefaultModel(for: agentId, model: (model?.isEmpty ?? true) ? nil : model)
+                let chosen = (model?.isEmpty ?? true) ? nil : model
+                if agent.isBuiltIn || request.configure == true {
+                    AgentManager.shared.updateDefaultModel(for: agentId, model: chosen)
+                } else if AgentManager.shared.lockedModel(for: agentId) != nil {
+                    // A pick in a chat, from an iPhone that doesn't know the agent has a model set.
+                    return failed(
+                        "agent_model_locked",
+                        "\(agent.name) always uses the model set for it. Change it in the agent's settings on your Mac.")
+                } else if let chosen {
+                    AgentManager.shared.updateLastUsedModel(for: agentId, model: chosen)
+                }
             case .updateAgent:
                 if let value = request.temperature, !PhoneAgentEditing.temperatureRange.contains(value) {
                     return failed("bad_request", "temperature must be between 0 and 2")
@@ -1263,8 +1274,9 @@ final class SyncManageFeed {
             case .warm:
                 let requested = request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard
-                    let model = (requested?.isEmpty ?? true)
-                        ? AgentManager.shared.effectiveModel(for: agentId) : requested
+                    let model = AgentManager.shared.lockedModel(for: agentId)
+                        ?? ((requested?.isEmpty ?? true)
+                            ? AgentManager.shared.effectiveModel(for: agentId) : requested)
                 else { return answered(["loaded": false], agentId: agentId) }
                 do {
                     switch try await ModelRuntime.shared.warmForVoiceCall(name: model) {
@@ -1428,7 +1440,8 @@ final class SyncManageFeed {
         guard AgentManager.shared.agent(for: agentId) != nil else {
             return .init(ok: false, error: "agent_not_found", message: "That agent isn't on this Mac.", doneMs: now)
         }
-        let model = request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = AgentManager.shared.lockedModel(for: agentId)
+            ?? request.model?.trimmingCharacters(in: .whitespacesAndNewlines)
         let usage = await PhoneContextUsage.compute(
             sessionId: sessionId, agentId: agentId, model: (model?.isEmpty ?? true) ? nil : model)
         SyncContextUsage.write(usage, scope: scope, agentId: agentId, model: (model?.isEmpty ?? true) ? nil : model)

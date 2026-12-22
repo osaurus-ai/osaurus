@@ -758,7 +758,8 @@ public struct AgentEntry: Equatable, Sendable {
     /// the name's initial; absent preserves it.
     public var avatar: String?
     public var model: ConfigField<String> = .absent
-    /// `true` locks chats to `model` (`Agent.modelLocked`); absent preserves it.
+    /// Implied by `model`, which always locks the agent's chats. Written for older Macs; `false` only
+    /// earns a note (`ConfigApplier.unlockedModelNote`).
     public var modelLocked: Bool?
     public var temperature: ConfigField<Double> = .absent
     public var maxTokens: ConfigField<Int> = .absent

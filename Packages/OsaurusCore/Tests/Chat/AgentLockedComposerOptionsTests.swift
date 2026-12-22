@@ -28,7 +28,6 @@ struct AgentLockedComposerOptionsTests {
             generationSettings: .init(topK: 17, reasoningEffort: "low"),
             autonomousExec: .init(enabled: false))
         agent.defaultModel = model
-        agent.modelLocked = true
         AgentStore.save(agent)
         AgentManager.shared.refresh()
         return agent

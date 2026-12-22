@@ -902,7 +902,7 @@ struct SettingsSearchSelfFindProbe {
             ("Auto Speak Responses", "agents.autoSpeak"),
             ("Delete All Data", "agents.deleteData"),
             ("Delete Agent", "agents.delete"),
-            ("Lock Model", "agents.model.locked"),
+            ("lock model", "agents.model.locked"),
             ("hide model picker", "agents.model.locked"),
             ("Max Tokens", "agents.generation.maxTokens"),
             ("Top P", "agents.generation.topP"),

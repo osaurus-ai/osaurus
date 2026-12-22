@@ -81,6 +81,7 @@ enum SyncDeviceFeedContract {
         "workflow_publish",
         "privacy_settings",
         "router_link",
+        "agent_model_lock",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -191,6 +192,8 @@ enum SyncDeviceFeedContract {
         var isDefault: Bool?
         /// The model it runs, after defaults.
         var model: String?
+        /// `model` is set in the agent's configuration, so its chats run on nothing else (`agent_model_lock`).
+        var modelLocked: Bool?
         /// Nil for the Default agent.
         var settings: PhoneAgentEditing.Settings?
     }
@@ -433,6 +436,9 @@ enum SyncDeviceFeedContract {
         var clearMaxTokens: Bool?
         /// `setModel`: nil or empty goes back to the default.
         var model: String?
+        /// `setModel` (`agent_model_lock`): the choice comes from the agent's settings, so it sets the agent's model,
+        /// and locks a custom agent to it (empty lets each chat choose). Without it, it is a model picked in a chat.
+        var configure: Bool?
         /// `setToolPreset`: `all`, `essential` or `none`.
         var preset: String?
         /// `setFavorite`

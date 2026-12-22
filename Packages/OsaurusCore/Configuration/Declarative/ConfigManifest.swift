@@ -298,11 +298,14 @@ public enum ConfigManifest {
                             + "; \"\" = the name's initial"),
                     ConfigKeySpec(
                         "model", .scalar(.string, example: "null", nullable: true),
-                        comment: "same format as default_agent.model; omitted = the Orchestrator's model"),
+                        comment: "same format as default_agent.model. Set: every chat runs on it, the chat",
+                        moreComments: [
+                            "picker is fixed, and a missing model fails instead of falling back.",
+                            "null or omitted: each chat chooses, starting on the Orchestrator's model",
+                        ]),
                     ConfigKeySpec(
-                        "model_locked", .scalar(.boolean, example: "false"),
-                        comment: "true: chats always run on model, the chat picker is fixed,",
-                        moreComments: ["and a missing model fails instead of falling back"]),
+                        "model_locked", .scalar(.boolean, example: "true"),
+                        comment: "implied by model; read from older documents, false changes nothing"),
                     ConfigKeySpec(
                         "temperature", .scalar(.number, example: "null", nullable: true),
                         comment: "0..2"),

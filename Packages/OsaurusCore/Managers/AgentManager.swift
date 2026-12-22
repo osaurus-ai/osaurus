@@ -575,6 +575,7 @@ public final class AgentManager: ObservableObject {
             systemPrompt: agent.systemPrompt,
             defaultModel: agent.defaultModel,
             modelLocked: agent.modelLocked,
+            lastUsedModel: agent.lastUsedModel,
             temperature: agent.temperature,
             maxTokens: agent.maxTokens,
             generationSettings: agent.generationSettings,
@@ -830,7 +831,7 @@ public final class AgentManager: ObservableObject {
             print("[Osaurus] Cannot update built-in agent")
             return
         }
-        let previousModel = self.agent(for: agent.id)?.defaultModel
+        let previousModel = self.agent(for: agent.id).flatMap { $0.defaultModel ?? $0.lastUsedModel }
         var updated = agent
         updated.updatedAt = Date()
         // A background summary describes one system prompt. If this save
@@ -859,7 +860,7 @@ public final class AgentManager: ObservableObject {
         )
         NotificationCenter.default.post(name: .agentUpdated, object: agent.id)
         AgentDescriptionBackfill.shared.scheduleIfNeeded(agent.id)
-        if updated.defaultModel != previousModel {
+        if (updated.defaultModel ?? updated.lastUsedModel) != previousModel {
             reconcileReasoningWithModel(for: agent.id)
         }
     }
@@ -1707,26 +1708,28 @@ extension AgentManager {
                 ?? ChatConfigurationStore.load().defaultModel
         }
 
-        // Custom agent: prefer agent's own model. When unset, fall back to
-        // the global "default model for new agents" (still on
-        // `ChatConfiguration` since it's the seed value for newly created
-        // custom agents), and then to the Default agent's own model.
+        // Custom agent: prefer agent's own model, then the last one picked
+        // in its chats. With neither, fall back to the global "default model
+        // for new agents" (still on `ChatConfiguration` since it's the seed
+        // value for newly created custom agents), and then to the Default
+        // agent's own model.
         return agent.defaultModel
+            ?? agent.lastUsedModel
             ?? ChatConfigurationStore.load().defaultModel
             ?? defaultAgentModel
     }
 
-    /// The model every chat with this agent must run on, or nil when the
-    /// agent is not locked. Only a custom agent on the built-in loop with
-    /// its own `defaultModel` can be locked; a lock with nothing to lock to
-    /// is no lock.
+    /// The model every chat with this agent must run on, or nil when each
+    /// chat chooses its own. A model set in a custom agent's configuration
+    /// is always a lock, until the configuration changes. The built-in
+    /// agents are never locked, and an agent on a harness has no model here.
     public func lockedModel(for agentId: UUID?) -> String? {
         guard let agentId, let agent = agent(for: agentId) else { return nil }
         return Self.lockedModel(of: agent)
     }
 
     nonisolated static func lockedModel(of agent: Agent) -> String? {
-        guard agent.modelLocked == true, !agent.isBuiltIn, (agent.runtime ?? .builtIn) == .builtIn,
+        guard !agent.isBuiltIn, (agent.runtime ?? .builtIn) == .builtIn,
             let model = agent.defaultModel?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty
         else { return nil }
         return model
@@ -2237,10 +2240,13 @@ extension AgentManager {
         UserDefaults.standard.set(names.sorted(), forKey: key)
     }
 
-    /// Update the default model for an agent
+    /// Set the model in an agent's configuration, which locks a custom
+    /// agent's chats to it. A model picked in a chat goes through
+    /// `updateLastUsedModel` instead.
     /// - Parameters:
     ///   - agentId: The agent to update
-    ///   - model: The model ID to set as default (nil to clear/use global)
+    ///   - model: The model ID to set (nil: each chat chooses, starting on
+    ///     the global default)
     public func updateDefaultModel(for agentId: UUID, model: String?) {
         // The Default agent's model lives on its own configuration store.
         // The legacy `ChatConfiguration.defaultModel` is now repurposed as
@@ -2266,6 +2272,29 @@ extension AgentManager {
         }
 
         agent.defaultModel = model
+        agent.lastUsedModel = nil
+        saveModelChange(agent)
+        // Open chats follow a lock that came or went (`applyModelLockChange`).
+        NotificationCenter.default.post(name: .agentUpdated, object: agentId)
+    }
+
+    /// Remember a model picked outside the agent's configuration (a chat's
+    /// picker, first-run setup), for new chats to open on. A built-in agent
+    /// has no lock, so the pick is its model, as before. A custom agent with
+    /// a model set is left alone.
+    public func updateLastUsedModel(for agentId: UUID, model: String) {
+        guard var agent = agent(for: agentId) else { return }
+        guard !agent.isBuiltIn else {
+            updateDefaultModel(for: agentId, model: model)
+            return
+        }
+        guard agent.defaultModel == nil, agent.lastUsedModel != model else { return }
+        agent.lastUsedModel = model
+        saveModelChange(agent)
+    }
+
+    private func saveModelChange(_ changed: Agent) {
+        var agent = AgentStore.markingSetModel(changed)
         agent.updatedAt = Date()
         AgentStore.save(agent)
         // Update in place instead of refresh(): a full AgentStore.loadAll
@@ -2279,14 +2308,7 @@ extension AgentManager {
         } else {
             refresh()
         }
-        reconcileReasoningWithModel(for: agentId)
-    }
-
-    /// Turn Lock Model on or off for a custom agent.
-    public func updateModelLocked(for agentId: UUID, locked: Bool) {
-        guard var agent = agent(for: agentId), !agent.isBuiltIn, (agent.modelLocked == true) != locked else { return }
-        agent.modelLocked = locked ? true : nil
-        update(agent)
+        reconcileReasoningWithModel(for: agent.id)
     }
 
     /// Custom agents only: built-in agents always follow the global approval

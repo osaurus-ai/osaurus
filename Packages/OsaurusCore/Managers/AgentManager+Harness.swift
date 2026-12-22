@@ -108,7 +108,7 @@ extension AgentManager {
         let customAgents = agents.filter { !$0.isBuiltIn }
         let needsMigration =
             alias(inheritedDefault) != nil || alias(inheritedGlobal) != nil
-            || customAgents.contains { alias($0.defaultModel) != nil }
+            || customAgents.contains { alias($0.defaultModel ?? $0.lastUsedModel) != nil }
         guard needsMigration else { return }
 
         // Only resolved (and seeded, if the user never had it) when an agent
@@ -122,8 +122,9 @@ extension AgentManager {
         }
 
         for var agent in customAgents {
-            let ownModelIsDead = alias(agent.defaultModel) != nil
-            let effective = agent.defaultModel ?? inheritedGlobal ?? inheritedDefault
+            let ownModel = agent.defaultModel ?? agent.lastUsedModel
+            let ownModelIsDead = alias(ownModel) != nil
+            let effective = ownModel ?? inheritedGlobal ?? inheritedDefault
             guard let modelAlias = alias(effective) else { continue }
             if agent.runtime == nil {
                 var claude = agent.claudeCode ?? .default
@@ -133,7 +134,10 @@ extension AgentManager {
             } else if !ownModelIsDead {
                 continue
             }
-            if ownModelIsDead { agent.defaultModel = nil }
+            if ownModelIsDead {
+                agent.defaultModel = nil
+                agent.lastUsedModel = nil
+            }
             update(agent)
         }
 

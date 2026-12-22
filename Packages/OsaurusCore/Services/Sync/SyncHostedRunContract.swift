@@ -48,6 +48,8 @@ enum SyncHostedRunContract {
         /// The agent's model (`directory_models`), as the manage state's: here too, so a new iPhone can show
         /// it at once. The manage conversation, with its long history, reaches a new iPhone last.
         var model: String? = nil
+        /// `model` is set in the agent's configuration, so its chats run on nothing else (`agent_model_lock`).
+        var modelLocked: Bool? = nil
     }
 
     /// Whether the Mac is running, so another device can tell asleep from

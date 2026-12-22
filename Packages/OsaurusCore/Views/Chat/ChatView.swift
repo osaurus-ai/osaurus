@@ -1019,7 +1019,7 @@ final class ChatSession: ObservableObject {
     /// remote provider shows up in the picker live, without reopening the
     /// window (mirrors `AgentsView`'s `$items` subscription).
     nonisolated(unsafe) private var modelCacheCancellable: AnyCancellable?
-    /// Lock Model, or the locked model, can change while the chat is open.
+    /// The model set in the agent's settings can change while the chat is open.
     /// Provider connects also decide whether a locked model is available.
     nonisolated(unsafe) private var modelLockCancellable: AnyCancellable?
     /// Runtime residency changes can originate outside this window (HTTP,
@@ -1464,10 +1464,11 @@ final class ChatSession: ObservableObject {
                 // agent's own model. Don't write that pin into the LOCAL agent's
                 // saved default — otherwise selecting a remote agent would
                 // silently overwrite the local agent's preferred model. Mode 1
-                // (plain model picks on a local agent) still persists normally.
+                // (plain model picks on a local agent) is remembered for new
+                // chats, never written to the agent's configuration.
                 // A locked agent's model changes only in its settings.
                 if self.remoteAgentProviderId == nil, !isLocked {
-                    AgentManager.shared.updateDefaultModel(for: pid, model: model)
+                    AgentManager.shared.updateLastUsedModel(for: pid, model: model)
                 }
 
                 self.loadActiveModelOptions(for: model)
@@ -1826,7 +1827,7 @@ final class ChatSession: ObservableObject {
     /// whether it was unavailable.
     private var renderedModelLock: (model: String?, unavailable: String?) = (nil, nil)
 
-    /// Follow Lock Model and provider changes: a locked agent's session moves
+    /// Follow agent settings and provider changes: a locked agent's session moves
     /// onto its model, and the chip and notice re-render when they change.
     private func applyModelLockChange() {
         let locked = AgentManager.shared.lockedModel(for: agentId)

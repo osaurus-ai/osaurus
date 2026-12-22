@@ -597,22 +597,25 @@ enum ConfigApplier {
                         message: outcome.notes.isEmpty ? nil : outcome.notes.joined(separator: " "))
                 } else {
                     // The live chat can have a selected model without any
-                    // persisted default (for example on first launch). Carry
-                    // that model into the worker instead of creating a target
-                    // that disappears from the next turn's runnable pool.
+                    // persisted default (for example on first launch). Start
+                    // the worker on that model instead of creating a target
+                    // that disappears from the next turn's runnable pool. It
+                    // is not a setting anyone made, so it never locks.
                     let chatModel = ChatExecutionContext.currentChatSessionBox?.session?
                         .selectedModel?.trimmingCharacters(in: .whitespacesAndNewlines)
                     var agent = AgentManager.shared.create(
                         name: entry.name,
                         description: entry.description ?? "",
                         systemPrompt: entry.systemPrompt ?? "",
-                        defaultModel: entry.model.valueOrNil
-                            ?? (chatModel?.isEmpty == false ? chatModel : nil)
-                            ?? AgentManager.shared.orchestratorModelForNewAgents(),
+                        defaultModel: entry.model.valueOrNil,
                         temperature: entry.temperature.valueOrNil.map(Float.init),
                         maxTokens: entry.maxTokens.valueOrNil
                     )
                     matchedIds.insert(agent.id)
+                    if agent.defaultModel == nil {
+                        agent.lastUsedModel = (chatModel?.isEmpty == false ? chatModel : nil)
+                            ?? AgentManager.shared.orchestratorModelForNewAgents()
+                    }
                     let outcome = patch(&agent, from: entry, options: options, preparedFolder: preparedFolder)
                     AgentManager.shared.update(agent)
                     applyRelay(entry.capabilities?.relayEnabled, to: agent.id)
@@ -755,6 +758,12 @@ enum ConfigApplier {
         return nil
     }
 
+    /// Osaurus for Windows says the same: `model_locked` predates the rule
+    /// that a set model is always the agent's only model.
+    static let unlockedModelNote =
+        "model_locked: false isn't applied: an agent with a model always runs on it. Leave out `model` "
+        + "(or set it to null) to choose the model in each chat."
+
     struct DraftPatchError: Error {
         let message: String
     }
@@ -797,8 +806,11 @@ enum ConfigApplier {
             let avatar = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             agent.avatar = AgentMascot(storedID: avatar)?.rawValue
         }
-        if entry.model.isSpecified { agent.defaultModel = entry.model.valueOrNil }
-        if let locked = entry.modelLocked { agent.modelLocked = locked }
+        if entry.model.isSpecified, agent.defaultModel != entry.model.valueOrNil {
+            agent.defaultModel = entry.model.valueOrNil
+            agent.lastUsedModel = nil
+        }
+        if entry.modelLocked == false, agent.defaultModel != nil { outcome.notes.append(unlockedModelNote) }
         if entry.temperature.isSpecified {
             agent.temperature = entry.temperature.valueOrNil.map(Float.init)
         }
