@@ -337,14 +337,31 @@ final class SyncService: @unchecked Sendable {
     /// conversations under a new identity; otherwise this Mac's sync data and
     /// keys are deleted. Opens a fresh core afterwards.
     func signOut(keepConversations: Bool) async throws {
+        try await replaceIdentity { core in
+            if keepConversations {
+                try await core.signOut(keepConversations: true)
+            } else {
+                try await core.reset()
+            }
+        }
+    }
+
+    /// Moves this Mac to a new identity in no account, keeping its chats, for an account the core says
+    /// can't go on or a pairing that didn't finish (`AccountStatus.needsReset`, `pairingUnfinished`).
+    /// The core refuses it otherwise. Opens a fresh core afterwards.
+    func startOver() async throws {
+        try await replaceIdentity { try await $0.startOver() }
+    }
+
+    private func replaceIdentity(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) async throws {
         try await Task.detached(priority: .userInitiated) { [self] in
-            try openLock.withLock { try signOutLocked(keepConversations: keepConversations) }
+            try openLock.withLock { try replaceIdentityLocked(leave) }
         }.value
     }
 
     /// Holds `openLock` throughout, so a settings reopen or launch open can't
     /// land between the sign-out and the fresh core.
-    private func signOutLocked(keepConversations: Bool) throws {
+    private func replaceIdentityLocked(_ leave: @escaping @Sendable (SyncCore) async throws -> Void) throws {
         guard let core else { return }
         stopLifecycle()
         core.setListener(listener: nil)
@@ -353,15 +370,11 @@ final class SyncService: @unchecked Sendable {
             _openDirectory = nil
         }
         postOnMain(Self.didCloseNotification)
-        let result = Self.blocking {
-            if keepConversations {
-                try await core.signOut(keepConversations: true)
-            } else {
-                try await core.reset()
-            }
-        }
+        let result = Self.blocking { try await leave(core) }
         if case .failure(let error)? = result {
-            Self.log.error("sign out failed: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            Self.log.error("leaving the account failed: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            // A refusal can leave the core open, and an open one locks its folder.
+            _ = Self.blocking { try await core.close() }
             _ = try? openLocked()
             throw error
         }

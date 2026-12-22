@@ -261,6 +261,16 @@ device that wrote it. No device is marked **Main Device**, and Add Device and Re
 toast says so when a conflict starts (`accountConflictChanged`). The core has no call that settles a
 conflict and doesn't say yet whether one can end, so the page offers neither.
 
+**Starting over** (`SyncStartOverNotice`, `SyncAccountModel.startOver`). An account made with an
+earlier beta of version 2 has no account log (`accountStatus().needsReset`): nothing syncs, no device
+can be added, and every chat stays readable. The page says so and offers **Start Over…**, which asks,
+checks the owner and calls the core's `startOver()`. This Mac then has a new identity in no account and
+its own recovery phrase, shown as after leaving a removed account. Chats that synced stay as read-only
+archives. Nothing starts over by itself, and each device does it on its own. While a recovery phrase
+would unlock chats here (`recoveryAvailable`), the page asks for that first and has no button. The same
+card, less urgent, covers adding this Mac to an account when that was cut off (`pairingUnfinished`):
+add it again first, and start over only if that keeps failing.
+
 ### The switch
 
 Nightly builds offer the upgrade and release builds don't yet (`SyncVersion2.offeredByDefault`,

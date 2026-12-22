@@ -72,7 +72,7 @@ struct DevicesPage: View {
                 primary: {
                     // The only way in: the code always opens in a popup (`addSheet`), never on the page.
                     SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
-                        .disabled(!model.isOpen || (account.isVersion2 && model.revoked) || account.inConflict)
+                        .disabled(!model.isOpen || (account.isVersion2 && model.revoked) || account.inConflict || account.needsReset)
                         .settingsLandingAnchor("settings.sync.addDevice")
                         .settingsLandingAnchor("settings.devices.iPhoneApp")
                 }
@@ -212,6 +212,7 @@ struct DevicesPage: View {
                 }
             }
         }
+        SyncStartOverNotice(account: account, status: model, onError: { actionError = $0 })
         SyncConflictNotice(account: account, status: model)
         SyncPhraseAfterLeaving(account: account)
         if model.recoveryAvailable { recoveryNotice }
@@ -250,7 +251,7 @@ struct DevicesPage: View {
             }
         }
         SyncLocalNetworkCallout(model: model, sameNetworkOnly: true)
-        if model.suggestAnywhere {
+        if model.suggestAnywhere, !account.needsReset {
             SettingsCallout(
                 icon: "wifi.exclamationmark",
                 title: "Your Devices Aren't Connecting",
@@ -593,7 +594,7 @@ struct DevicesPage: View {
                 return
             }
             // The page already says this Mac was removed.
-            guard !model.revoked, !account.inConflict else { return }
+            guard !model.revoked, !account.inConflict, !account.needsReset else { return }
             SyncAccountActions.asOwner(L("show a code that adds a device to your sync account")) {
                 account.startAddDevice()
                 isAddingByGrant = true

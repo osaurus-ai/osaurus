@@ -512,6 +512,22 @@ struct SyncVersion2Tests {
     }
 
     @Test
+    func startingOverIsOfferedOnlyWhenTheCoreSaysSo() {
+        var status = SyncAccountStatusSample.status
+        #expect(SyncVersion2.startOver(nil, isPairing: false) == nil)
+        #expect(SyncVersion2.startOver(status, isPairing: false) == nil)
+        // A list that didn't load isn't an account without one.
+        status.log = .failed
+        #expect(SyncVersion2.startOver(status, isPairing: false) == nil)
+        status.log = .missing
+        status.pairingUnfinished = true
+        #expect(SyncVersion2.startOver(status, isPairing: false) == .pairingUnfinished)
+        #expect(SyncVersion2.startOver(status, isPairing: true) == nil)
+        status.needsReset = true
+        #expect(SyncVersion2.startOver(status, isPairing: false) == .earlierBeta)
+    }
+
+    @Test
     func pushGoesToTheVersionsPath() {
         #expect(SyncWorkflowPush.sendPath(accountVersion: 1) == "v1/send")
         #expect(SyncWorkflowPush.sendPath(accountVersion: 2) == "v2/send")
