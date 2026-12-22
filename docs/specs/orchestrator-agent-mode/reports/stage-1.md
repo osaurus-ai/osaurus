@@ -1,6 +1,70 @@
-# Stage 1 report: STOPPED, isolation check failed on the first cloud arm run
+# Stage 1 report: PARTIAL. The cloud dev-set arms ran, and the gateway is outside the provisional margin on missed use
 
-**Status: STOPPED, gate not evaluated.** Stage 1 is built and unit-tested on the local branch `agent-mode/stage-1` (a2261a926, on top of `agent-mode/stage-0`). Nothing is pushed, and no PR is open, per the owner's answer after the ninth stop. The first cloud arm run, on the small catalog, failed its isolation check, so nothing from it counts and the medium and large catalogs didn't run. All scores are dev-set scores. No held-out set exists, so no gate can be evaluated. Since the run went cloud-first, every result reads PARTIAL until the local lane confirms it.
+**Status: PARTIAL, gate not evaluated.**
+
+- Stage 1 is built, unit-tested, and pushed as draft PR [#3867](https://github.com/osaurus-ai/osaurus/pull/3867), stacked on Stage 0 ([#3866](https://github.com/osaurus-ai/osaurus/pull/3866)).
+- The cloud arm comparison ran in full: native-all against gateway, 3 runs, every catalog, with every isolation check clean.
+- On this dev set, the gateway is **not** within the provisional 0.05 margin of native-all:
+  - missed use fails the margin on every catalog
+  - argument error fails it on the large catalog
+- All scores are dev-set scores on agent-written cases, from one cloud model. No held-out set exists, so the gate can't be evaluated, and the local lane is deferred.
+
+## Cloud arm comparison (dev set only, Dec 21, 08:41 to 19:58 PST)
+
+The run is `build/agent-mode/arms-cloud-stage1-88ad`.
+
+- **Source:** 88ad8c825. Its Swift sources are identical to a2261a926, from which the evals binary was built.
+- **Pins and model:** vmlx-swift 58c9e2303 and `nearai/Qwen/Qwen3.8-27B`.
+- **Arms:** native-all and gateway, 3 runs each, `armMaxIterations` 4 for both arms (owner, provisional), and an empty hot set.
+- **Isolation:** one isolated process per catalog, and every isolation check passed. The new pre-check found no leftovers before any of the three runs.
+- **Size and spend:** 1,242 rows (207 per arm and catalog). Spend went from $5.41 to $8.72 of the $25 cap.
+- **Report:** `report/arm-report.md` and `arm-report.json`.
+
+| Catalog | Metric | Gateway | Native-all | Gateway minus native-all | Within 0.05? |
+| --- | --- | --- | --- | --- | --- |
+| small (10) | missed use | 20/132 (15.2%) | 6/131 (4.6%) | +10.6 points | **no** |
+| | unneeded use | 0/75 | 0/75 | 0 | yes |
+| | wrong capability | 0/112 | 0/125 | 0 | yes |
+| | argument error | 5/112 (4.5%) | 0/125 | +4.5 points | yes |
+| medium (50) | missed use | 17/132 (12.9%) | 4/132 (3.0%) | +9.9 points | **no** |
+| | unneeded use | 0/75 | 0/75 | 0 | yes |
+| | wrong capability | 2/115 (1.7%) | 4/128 (3.1%) | −1.4 points | yes |
+| | argument error | 5/113 (4.4%) | 0/124 | +4.4 points | yes |
+| large (300) | missed use | 16/129 (12.4%) | 8/132 (6.1%) | +6.3 points | **no** |
+| | unneeded use | 0/75 | 1/75 (1.3%) | −1.3 points | yes |
+| | wrong capability | 4/113 (3.5%) | 1/124 (0.8%) | +2.7 points | yes |
+| | argument error | 8/109 (7.3%) | 0/123 | +7.3 points | **no** |
+
+Calibration is missing on every row, because no name distribution is measured on either arm's prompt.
+
+**Reproducibility.** Several spreads across the three runs exceed the provisional 0.05 tolerance, so single-run numbers here are noisy:
+
+- gateway argument error: 8.1%, 10.5%, and 6.6% on small, medium, and large
+- gateway missed use, large: 6.8%
+- gateway wrong capability, large: 5.6%
+- native-all missed use, medium: 6.8%
+
+**Cost per case.**
+
+| Measure | Gateway | Native-all |
+| --- | --- | --- |
+| Mean iterations (small, medium, large) | 1.99, 1.98, 2.07 | 1.34, 1.30, 1.33 |
+| Rows that hit the 4-iteration cap, of 207 | 45, 41, 57 | 12, 12, 15 |
+| Cache share | 75.0%, 81.4%, 81.8% | 85.5%, 78.8%, 84.3% |
+| Request-prefix extension breaks | 273/619, 271/616, 292/634 turns | 143/485, 133/476, 138/483 turns |
+| Errored rows | 0, 0, 3 (two incomplete responses and one stream cut mid-argument) | 1, 0, 0 |
+
+Median step latency was 5.8 to 7.0 s for the gateway and 5.9 to 7.8 s for native-all.
+
+**Where the gateway's missed uses come from (53 rows).** I read the traces; nothing was changed.
+
+- **21: described the expected entry and never invoked it.** 17 of these stopped before the cap. After reading the contract, the model asked the user for a required input, such as the receipts folder or the photos' location. On 12 of those 17 rows, native-all called the tool with invented values (`receipts_folder: "receipts"`) and was scored correct.
+- **13: invoked only built-in skills**, "Workspace Assistant" 18 times and "Web Researcher" 9 times, instead of the catalog entry. The gateway index includes the agent's allowed built-in skills, because the spec puts skills behind the gateway. The native-all arm can't reach them.
+- **19: used native web tools only** (`web_search`, `search_and_extract`, `todo`), sometimes after describing the "Web Researcher" skill.
+
+**Where the argument errors come from (18 rows).** 17 come from invoking without a `describe`, so the model guessed the contract. Examples are `date` for `day`, `from`/`to` for `base`/`quote`, and `path` for `paths`. When the model described first, 1 row out of 316 had an argument error. Constrained arguments (vmlx-swift Part 3) would close this gap; the gateway's typed `invalidArgs` error only measures it.
+
+None of this was used to change behavior or scoring. No heuristic was added, and no case was edited.
 
 ## Eleventh stop (Dec 21, 02:16 PST): an eval-named file in the shared `/tmp` was removed during the run
 
@@ -19,7 +83,7 @@ The run is `build/agent-mode/arms-cloud-stage1-a2261/small`: source a2261a926, v
 
 Evidence: `build/agent-mode/arms-cloud-stage1-a2261/small/` (`ISOLATION-FAILURE.json`, `isolation-check.json`, `arms.jsonl`, which doesn't count).
 
-**Uncounted observation, for the owner's decision only.** The rows from this run don't count. One pattern in the traces, though, affects how the next run should be set up. The gateway arm spends an iteration on `describe` before it can `invoke`: 145 describes and 141 invokes across 207 rows. With the 3-iteration budget, which was set for native-all in Stage 0, the gateway arm hit the cap far more often than native-all did. Most of its missed uses were rows that hit the cap. The budget is provisional, and changing it per arm is a scoring decision, so it is listed as a question below. It hasn't been changed.
+**Uncounted observation (superseded by the rerun above).** The rows from this run don't count. One pattern in the traces, though, affects how the next run should be set up. The gateway arm spends an iteration on `describe` before it can `invoke`: 145 describes and 141 invokes across 207 rows. With the 3-iteration budget, which was set for native-all in Stage 0, the gateway arm hit the cap far more often than native-all did. Most of its missed uses were rows that hit the cap. The budget is provisional, and changing it per arm is a scoring decision, so it is listed as a question below. It hasn't been changed.
 
 Spend went from $4.62 to $5.41 of the $25 cap.
 
@@ -57,10 +121,11 @@ A one-row-per-case isolated cloud smoke (`build/agent-mode/gateway-smoke-cloud`,
 
 - `gateway.hotSet`: `[]`.
 - `gateway.marginAbsolute`: 0.05. The spec gives no number, so it equals the reproducibility tolerance.
-- `baselines.armMaxIterations`: 3. It was set for native-all in Stage 0 and is used unchanged for the gateway arm (see the question below).
+- `baselines.armMaxIterations`: 4 for both arms, raised from 3 by the owner on Dec 21.
 
 ## Questions for the owner
 
-1. **Shared eval-named paths.** How should runs handle eval-named files that other processes create or remove in shared locations? Two stops have now come from this.
-2. **Iteration budget for the gateway arm.** Keep one budget for both arms, or give the gateway arm room for its `describe` step? Either way, the value goes in the config and stays provisional.
-3. **Pushing.** When should `agent-mode/stage-0` and `agent-mode/stage-1` be pushed and opened as stacked draft PRs?
+1. **Built-in skills in the gateway index.** Keep them, as the spec says, or leave them out when comparing against native-all? 13 of the gateway's 53 missed uses went to a built-in skill.
+2. **Asking for missing inputs.** On 17 rows the model read the contract and asked for a required input instead of invoking. Native-all guessed the values and was scored correct. Should the dev cases state their inputs, or should asking count as correct? This is a labeling decision; no case was edited.
+3. **The default exposure.** It stays native-all until a gate passes. Changing it would break an existing Stage 0 test.
+4. **Answered:** shared eval-named leftovers (pre-check), the iteration budget (4 for both arms), and pushing (done). See `standing-rules.md`.

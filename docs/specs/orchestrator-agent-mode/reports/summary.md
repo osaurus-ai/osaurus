@@ -1,10 +1,17 @@
 # Run summary: Orchestrator agent mode, unattended run
 
-**Stopped on Dec 21 at 02:16 PST (eleventh stop): the first Stage 1 cloud arm run failed its isolation check.** An eval-named leftover in the shared `/tmp`, `osaurus-evals-prep.log`, created by another session on Dec 16–17, was removed during the run by something other than the eval. The sandbox denies all eval writes outside the run root, deletes included. Its 414 rows don't count. Stage 1 is built and unit-tested on the local branch `agent-mode/stage-1`; see `stage-1.md`.
+**Dec 21, 20:00 PST: the Stage 1 cloud arms ran in full, with every isolation check clean.** On the dev set, the gateway is outside the provisional 0.05 margin of native-all:
+
+- **Missed use** fails the margin on every catalog: 15.2%, 12.9%, and 12.4% against 4.6%, 3.0%, and 6.1% on small, medium, and large.
+- **Argument error** fails it on the large catalog: 7.3% against 0%.
+- **Unneeded use and wrong capability** are within the margin.
+- **Calibration** is missing on both arms.
+
+The traces show three causes: the model asked for missing inputs after reading the contract, it chose built-in skills instead of catalog entries, and it invoked without describing first. These are dev-set scores on one cloud model. No gate is evaluated, and everything reads PARTIAL until the local lane confirms it. Stage 0 and Stage 1 are open as draft PRs [#3866](https://github.com/osaurus-ai/osaurus/pull/3866) and [#3867](https://github.com/osaurus-ai/osaurus/pull/3867). Details are in `stage-1.md`.
 
 Earlier, on Dec 20 at 22:30, the cloud router-unchanged check passed within its provisional tolerance. It compared the branch with `main` plus the harness, 3 trials each, with every isolation check clean. Orchestrator was 51/57 against 49/57, AgentLoop 202/216 against 202/216, and AgentLoopFrontier 113/129 against 116/129. These are existing harness suites scored on one cloud model with a self-judge, so they are not held-out scores, and the result reads PARTIAL until the local lane confirms it.
 
-Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 with vmlx-swift 58c9e2303 and is local only; nothing was pushed. Since Dec 20 the run is cloud-first (owner decision): local confirmations are deferred, and every gate reads PARTIAL until the local lane confirms it. The spend cap is $25, with the notice at $20; spend is $5.41.
+Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 with vmlx-swift 58c9e2303 and is local only; nothing was pushed. Since Dec 20 the run is cloud-first (owner decision): local confirmations are deferred, and every gate reads PARTIAL until the local lane confirms it. The spend cap is $25, with the notice at $20; spend is $8.72.
 
 **Done:**
 
@@ -30,9 +37,9 @@ Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 wit
 ## What you must decide or supply, in order
 
 0. **Stage 1 questions** (`stage-1.md`):
-   - how runs handle eval-named files that other processes change in shared locations (two stops so far)
-   - whether the gateway arm gets iteration room for its `describe` step
-   - when to push the two stage branches as stacked draft PRs
+   - whether built-in skills stay in the gateway index for the arm comparison
+   - how dev cases should treat asking for a missing input
+   - when the default exposure may change
 1. **Machine quiet during local runs.** Osaurus must stay closed. So must Claude, while its `osaurus mcp` server can relaunch Osaurus. No Finder window may be open on Osaurus folders. Each of these has stopped a run.
 2. **Remaining local runs.** The replay rerun takes about 11 hours, and the local arm baselines about 60 hours at 3 runs (about 20 hours at 1 run). The evals binary has to be rebuilt first.
 3. **Router tolerance.** Decide whether the provisional router-unchanged tolerance (0.05) stands. The cloud check passed under it, and the local lane is still to be run.
