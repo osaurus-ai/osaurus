@@ -121,6 +121,8 @@ struct SyncHostPathsTests {
                     role: .assistant,
                     content: "Here it is.\n\n![a fox](\(fox.absoluteString))",
                     sharedArtifacts: [shared.artifact],
+                    // Reasoning names the files it read, as the text does.
+                    thinking: "I will show \(fox.path) as the answer.",
                     createdAt: at(4)
                 ),
                 ChatTurnData(role: .assistant, content: "", sharedArtifacts: [screenshot.artifact], createdAt: at(5)),
@@ -211,6 +213,8 @@ struct SyncHostPathsTests {
             // The generated image's link names it the same way in the text and the detail.
             let link = "file:///generated-images/fox.png"
             #expect(synced[4].content == "Here it is.\n\n![a fox](\(link))")
+            let thought = turnObject(synced[4])["thinking"] as? String
+            #expect(thought == "I will show /generated-images/fox.png as the answer.")
             let detail = try #require(
                 SyncConversationMapper.parseObject(synced[4].appData(SyncConversationMapper.turnDetailNamespace)?.bytes)
             )
@@ -247,6 +251,7 @@ struct SyncHostPathsTests {
 
             let loaded = try #require(store.loadSession(id: session.id))
             #expect(loaded.turns.map(\.content) == session.turns.map(\.content))
+            #expect(loaded.turns.map(\.thinking) == session.turns.map(\.thinking))
             #expect(loaded.turns.map(\.toolResults) == session.turns.map(\.toolResults))
             #expect(
                 loaded.turns.map { $0.sharedArtifacts.map(\.id) } == session.turns.map { $0.sharedArtifacts.map(\.id) }
