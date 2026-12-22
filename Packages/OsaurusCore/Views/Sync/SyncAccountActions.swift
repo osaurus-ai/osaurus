@@ -32,6 +32,27 @@ enum SyncAccountActions {
         }
     }
 
+    /// Leaving a version 2 account after this Mac was removed: says what it does, checks the owner,
+    /// then leaves. The new phrase shows on the page (`SyncPhraseAfterLeaving`).
+    static func leaveAfterRemoval(account: SyncAccountModel, onError: @escaping @MainActor (String) -> Void) {
+        guard
+            confirm(
+                L("Leave this account?"),
+                L("This Mac leaves the account and keeps its chats to read. Some chats that never synced can still be continued. Kept chats don't sync again, even if you pair this Mac with the same account. This Mac gets its own recovery phrase to write down. This can't be undone."),
+                action: L("Leave and Keep Chats")
+            )
+        else { return }
+        asOwner(L("leave your sync account")) {
+            Task { @MainActor in
+                do {
+                    try await account.leaveAfterRemoval()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        }
+    }
+
     /// One flow for every removal, with the dialog the account's version
     /// calls for. Returns the new phrase when it changed; throws what went
     /// wrong; `nil` when the person said no.

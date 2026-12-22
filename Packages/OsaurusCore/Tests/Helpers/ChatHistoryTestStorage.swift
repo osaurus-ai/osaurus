@@ -71,6 +71,8 @@ enum ChatHistoryTestStorage {
             ChatSessionStore._resetForTesting()
             defer {
                 ChatSessionStore._resetForTesting()
+                // The core is closed: a removal in this test must not lock the next one's chats.
+                SyncAccountModel.shared.refresh()
                 SyncConfigurationStore.resetCacheForTests()
                 StorageKeyManager.shared.wipeCache()
                 ChatConfigurationStore.save(previousChatConfig)
