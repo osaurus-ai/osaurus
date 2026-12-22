@@ -6,10 +6,11 @@ import Testing
 struct ArchitectPreviewPhaseTests {
     private func phase(
         content: Bool = true, _ status: DraftStatus.Kind, generating: Bool = false, saved: Bool = false,
-        published: Bool = false
+        published: Bool = false, lastTurnFailed: Bool = false
     ) -> ArchitectPreviewPhase {
         ArchitectPreviewPhase.derive(
-            hasContent: content, status: status, isGenerating: generating, isSaved: saved, isPublished: published)
+            hasContent: content, status: status, isGenerating: generating, isSaved: saved, isPublished: published,
+            lastTurnFailed: lastTurnFailed)
     }
 
     @Test
@@ -56,6 +57,56 @@ struct ArchitectPreviewPhaseTests {
         // An edit makes the draft unsaved again; the status follows the new steps.
         #expect(phase(.ready, saved: false, published: false) == .readyToTry)
         #expect(phase(.drafting, saved: false) == .almostThere)
+    }
+
+    @Test
+    func aFailedTurnOnASavedUnchangedDraft_staysOnBuild() {
+        #expect(phase(.ready, saved: true, lastTurnFailed: true) == .almostThere)
+        #expect(phase(.tested, saved: true, lastTurnFailed: true) == .almostThere)
+        #expect(phase(.needsSetup, saved: true, lastTurnFailed: true) == .almostThere)
+        #expect(phase(.ready, saved: true, published: true, lastTurnFailed: true) == .almostThere)
+        #expect(phase(.ready, saved: true, lastTurnFailed: true).stage == .make)
+        #expect(phase(.ready, generating: true, saved: true, lastTurnFailed: true) == .building)
+        #expect(phase(.testFailed, saved: true, lastTurnFailed: true) == .didntWork)
+        #expect(phase(.ready, saved: false, lastTurnFailed: true) == .readyToTry)
+        #expect(phase(.ready, saved: true) == .added)
+    }
+
+    @Test
+    func lastTurnFailed_readsErrorsStopsAndOutcomeReasons() {
+        #expect(
+            ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: false, lastStreamError: "Resident safetensors reader: missing or short file",
+                lastAssistantContent: "Error: Resident safetensors reader: missing or short file",
+                lastAssistantStopReason: nil))
+        #expect(
+            ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: false, lastStreamError: nil,
+                lastAssistantContent: "Error: Resident safetensors reader: missing or short file",
+                lastAssistantStopReason: nil))
+        #expect(
+            ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: false, lastStreamError: nil, lastAssistantContent: "Partial answer.\n\nError: disconnected",
+                lastAssistantStopReason: nil))
+        #expect(
+            ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: false, lastStreamError: nil, lastAssistantContent: "Stopped.",
+                lastAssistantStopReason: "cancelled"))
+        #expect(
+            ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: false, lastStreamError: nil, lastAssistantContent: "",
+                lastAssistantStopReason: ChatRunOutcome.stopReasonPrefix + "contextTooLong"))
+        #expect(
+            !ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: true, lastStreamError: "still going", lastAssistantContent: "Error: x",
+                lastAssistantStopReason: nil))
+        #expect(
+            !ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: false, lastStreamError: nil, lastAssistantContent: "Fixed the Read the email step.",
+                lastAssistantStopReason: "stop"))
+        #expect(
+            !ArchitectPreviewPhase.lastTurnFailed(
+                isStreaming: false, lastStreamError: "  ", lastAssistantContent: nil, lastAssistantStopReason: nil))
     }
 
     @Test
