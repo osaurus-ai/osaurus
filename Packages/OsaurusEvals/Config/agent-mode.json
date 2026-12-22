@@ -55,6 +55,22 @@
     }
   },
   "gateway": {
+    "ranking": {
+      "source": "localEmbeddings",
+      "embeddingModel": "minishlab/potion-base-4M",
+      "weights": {
+        "value": {},
+        "status": "unfitted",
+        "provisional": true,
+        "note": "No fitting set is written (owner, 2026-12-21). `discover` orders by embedding similarity alone until weights are fitted on real outcome logs."
+      }
+    },
+    "detectionLimit": {
+      "method": "Per metric: d = gateway minus native-all in one run of one catalog. s^2 = sum of squared distances of d from its catalog's mean / sum(R - 1), pooled across catalogs. Limit for the mean gap over R runs = t(0.975, df) * s / sqrt(R), at least one case flipping in one run.",
+      "value": null,
+      "provisional": true,
+      "note": "The method was fixed before the v2 rerun; the values are filled in from it. Run-to-run noise only, not case sampling. Proposed to the owner as the replacement for marginAbsolute and reproducibilityToleranceAbsolute; not adopted."
+    },
     "hotSet": {
       "value": [],
       "provisional": true,

@@ -3,9 +3,16 @@
 #
 #   scripts/agent-mode/lane.sh dev|heldout|baselines local|cloud OUT_DIR
 #
-# dev        arm-run over the OrchestratorAgent dev suite (router, native-all,
-#            and gateway arms, all catalogs), then arm_report.py. Scores are
-#            dev-set scores. AGENT_MODE_ARMS (comma list) narrows the arms.
+# dev        arm-run over the v2 and missing-input dev suites (router,
+#            native-all, and gateway arms, all catalogs), then arm_report.py.
+#            Scores are dev-set scores. These narrow or change it:
+#              AGENT_MODE_ARMS      comma list of arms
+#              AGENT_MODE_CATALOGS  comma list of catalogs
+#              AGENT_MODE_SUITES    comma list of folders under Suites
+#              AGENT_MODE_FILTER    case id substring
+#              AGENT_MODE_RUNS      runs per arm, instead of the config's
+#              AGENT_MODE_BUILTIN_SKILLS=1  keep the app's own skills in the
+#                                   gateway's index
 # heldout    arm-run --heldout over OSAURUS_EVALS_HELDOUT_DIR, which must sit
 #            under the repository (the only place besides the models folder
 #            the sandbox can read). Writes aggregate counts only.
@@ -39,7 +46,7 @@ config_value() {
 for k in sys.argv[2].split("."): d=d[k]
 print(d)' "${CONFIG}" "$1"
 }
-runs="$(config_value baselines.runsPerArm.value)"
+runs="${AGENT_MODE_RUNS:-$(config_value baselines.runsPerArm.value)}"
 max_iterations="$(config_value baselines.armMaxIterations.value)"
 hot_set="$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["gateway"]["hotSet"]["value"]))' "${CONFIG}")"
 case "${target}" in
@@ -81,6 +88,12 @@ isolated() {
 arm_args=(arm-run --model "${model}" --runs "${runs}" --max-iterations "${max_iterations}")
 if [[ -n "${hot_set}" ]]; then arm_args+=(--hot-set "${hot_set}"); fi
 if [[ -n "${AGENT_MODE_ARMS:-}" ]]; then arm_args+=(--arms "${AGENT_MODE_ARMS}"); fi
+if [[ "${lane}" == "dev" ]]; then
+  if [[ -n "${AGENT_MODE_CATALOGS:-}" ]]; then arm_args+=(--catalog "${AGENT_MODE_CATALOGS}"); fi
+  if [[ -n "${AGENT_MODE_SUITES:-}" ]]; then arm_args+=(--suite "${AGENT_MODE_SUITES}"); fi
+  if [[ -n "${AGENT_MODE_FILTER:-}" ]]; then arm_args+=(--filter "${AGENT_MODE_FILTER}"); fi
+  if [[ "${AGENT_MODE_BUILTIN_SKILLS:-0}" == "1" ]]; then arm_args+=(--with-builtin-skills); fi
+fi
 
 run_dev() {
   local dest="${out}/arms"
