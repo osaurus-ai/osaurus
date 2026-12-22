@@ -84,16 +84,13 @@ extension MLXBatchAdapter {
         maxBatchSize: Int,
         request: ProbeRequest
     ) async throws -> ProbeRun {
-        let prepared = try await prepareInput(
+        let prepared = try await prepareProbeInput(
             modelName: modelName,
             modelId: modelId,
             container: container,
             buildChat: buildChat,
             buildToolsSpec: buildToolsSpec,
-            generation: generation,
-            toolChoice: nil,
-            cacheStableSystemPrefix: generation.cacheStableSystemPrefix,
-            trace: nil
+            generation: generation
         )
         let engine = await Registry.shared.engine(
             for: modelName,

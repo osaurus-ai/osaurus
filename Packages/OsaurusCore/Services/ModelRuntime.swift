@@ -7214,10 +7214,9 @@ public actor ModelRuntime {
         guard let key = residentKey(matching: modelName), modelCache[key] != nil else {
             throw ModelProbeError.modelNotResident(modelName)
         }
-        let augmented = ModelRuntime.applyJSONMode(messages, jsonMode: parameters.jsonMode)
         let chatBox = ChatMessageBox(
             try ModelRuntime.makeMLXChatMessages(
-                augmented,
+                ModelRuntime.applyJSONMode(messages, jsonMode: parameters.jsonMode),
                 trace: nil,
                 preserveStructuredToolHistory: !tools.isEmpty
             )
