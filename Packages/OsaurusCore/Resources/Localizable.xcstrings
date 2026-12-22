@@ -1544,40 +1544,6 @@
         }
       }
     },
-    "%@ is already a Member of your account. Pairing again keeps its role; change it after it's added." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ ist bereits Mitglied deines Kontos. Erneutes Koppeln behält die Rolle bei; ändere sie, nachdem es hinzugefügt wurde."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@은(는) 이미 계정의 구성원입니다. 다시 페어링해도 역할은 유지됩니다. 추가된 후에 변경하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ уже является участником вашей учётной записи. Повторное сопряжение сохраняет роль; измените её после добавления."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ 已是你账户的成员。重新配对会保留其角色；添加后再更改。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ 已是你帳號的成員。重新配對會保留其角色；新增後再更改。"
-          }
-        }
-      }
-    },
     "%@ will be removed from your account. Do this only if you asked for it." : {
       "localizations" : {
         "de" : {
@@ -2356,40 +2322,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "未新增任何裝置。"
-          }
-        }
-      }
-    },
-    "Only an admin device can add devices. Add it from a Mac or PC that's an admin." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nur ein Admin-Gerät kann Geräte hinzufügen. Füge es auf einem Mac oder PC hinzu, der Admin ist."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "관리자 기기만 기기를 추가할 수 있습니다. 관리자인 Mac 또는 PC에서 추가하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Добавлять устройства может только устройство-администратор. Добавьте его с Mac или ПК с ролью администратора."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "只有管理员设备可以添加设备。请在管理员设备（Mac 或 PC）上添加。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "只有管理員裝置可以新增裝置。請從身為管理員的 Mac 或 PC 新增。"
           }
         }
       }
@@ -4023,142 +3955,6 @@
         }
       }
     },
-    "Admin devices can add and remove devices." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Admin-Geräte können Geräte hinzufügen und entfernen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "관리자 기기는 기기를 추가하고 제거할 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Устройства-администраторы могут добавлять и удалять устройства."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "管理员设备可以添加和移除设备。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "管理員裝置可以新增和移除裝置。"
-          }
-        }
-      }
-    },
-    "Member devices sync chats but can't add or remove devices." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Mitgliedsgeräte synchronisieren Chats, können aber keine Geräte hinzufügen oder entfernen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "구성원 기기는 채팅을 동기화하지만 기기를 추가하거나 제거할 수 없습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Устройства-участники синхронизируют чаты, но не могут добавлять или удалять устройства."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "成员设备可以同步聊天，但不能添加或移除设备。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "成員裝置可以同步聊天，但不能新增或移除裝置。"
-          }
-        }
-      }
-    },
-    "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down; your Osaurus recovery phrase restores sync too. Nothing is paired again and no chat moves." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Jedes Gerät erhält einen eigenen Schlüssel statt eines gemeinsamen, und nur Admin-Geräte können Geräte hinzufügen oder entfernen. Du erhältst eine neue Sync-Wiederherstellungsphrase zum Aufschreiben; auch deine Osaurus-Wiederherstellungsphrase stellt Sync wieder her. Nichts muss neu gekoppelt werden und kein Chat wird verschoben."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "각 기기가 하나의 키를 공유하는 대신 자체 키를 받고, 관리자 기기만 기기를 추가하거나 제거할 수 있습니다. 적어 둘 새 동기화 복구 문구가 생기며, Osaurus 복구 문구로도 동기화를 복원할 수 있습니다. 다시 페어링할 필요가 없고 채팅도 옮겨지지 않습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Каждое устройство получает собственный ключ вместо общего, и только устройства-администраторы могут добавлять или удалять устройства. Вы получите новую фразу восстановления синхронизации, которую нужно записать; ваша фраза восстановления Osaurus тоже восстанавливает синхронизацию. Ничего не нужно сопрягать заново, и чаты никуда не переносятся."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "每台设备使用独立密钥，不再共用，只有管理员设备可以添加或移除设备。系统会生成新的同步恢复短语，请记下保存；你的 Osaurus 恢复短语也能恢复同步。无需重新配对，聊天记录也不会变动。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "每台裝置將取得自己的金鑰，而不再共用一個，並且只有管理員裝置可以新增或移除裝置。你會取得一個需要寫下的新同步復原短語；你的 Osaurus 復原短語也能復原同步。無需重新配對，聊天也不會移動。"
-          }
-        }
-      }
-    },
-    "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down, and the old one stops working. Nothing is paired again and no chat moves." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Jedes Gerät erhält einen eigenen Schlüssel statt eines gemeinsamen, und nur Admin-Geräte können Geräte hinzufügen oder entfernen. Du erhältst eine neue Sync-Wiederherstellungsphrase zum Aufschreiben, und die alte funktioniert nicht mehr. Nichts muss neu gekoppelt werden und kein Chat wird verschoben."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "각 기기가 하나의 키를 공유하는 대신 자체 키를 받고, 관리자 기기만 기기를 추가하거나 제거할 수 있습니다. 적어 둘 새 동기화 복구 문구가 생기며, 이전 문구는 더 이상 작동하지 않습니다. 다시 페어링할 필요가 없고 채팅도 옮겨지지 않습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Каждое устройство получает собственный ключ вместо общего, и только устройства-администраторы могут добавлять или удалять устройства. Вы получите новую фразу восстановления синхронизации, которую нужно записать, а старая перестанет работать. Ничего не нужно сопрягать заново, и чаты никуда не переносятся."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "每台设备使用独立密钥，不再共用，只有管理员设备可以添加或移除设备。系统会生成新的同步恢复短语，请记下保存，旧短语将失效。无需重新配对，聊天记录也不会变动。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "每台裝置將取得自己的金鑰，而不再共用一個，並且只有管理員裝置可以新增或移除裝置。你會取得一個需要寫下的新同步復原短語，舊短語將失效。無需重新配對，聊天也不會移動。"
-          }
-        }
-      }
-    },
     "Your sync account is upgraded. These 24 words restore it, and so does your Osaurus recovery phrase. Your old sync phrase no longer works. This Mac keeps the new phrase only until you say you saved it." : {
       "localizations" : {
         "de" : {
@@ -4257,40 +4053,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "此 Mac 為成員"
-          }
-        }
-      }
-    },
-    "It syncs your chats, but devices are added and removed from an admin device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Er synchronisiert deine Chats, aber Geräte werden auf einem Admin-Gerät hinzugefügt und entfernt."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "채팅은 동기화되지만 기기 추가와 제거는 관리자 기기에서 합니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Он синхронизирует ваши чаты, но устройства добавляются и удаляются с устройства-администратора."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它会同步你的聊天，但设备需从管理员设备添加和移除。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它會同步你的聊天，但裝置需從管理員裝置新增和移除。"
           }
         }
       }
@@ -408816,6 +408578,74 @@
         }
       }
     },
+    "Each device gets its own key instead of sharing one, and this Mac becomes your account's main device, the only one that adds devices. You get a new sync recovery phrase to write down, and the old one stops working. Nothing is paired again and no chat moves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jedes Gerät erhält einen eigenen Schlüssel statt eines gemeinsamen, und dieser Mac wird das Hauptgerät deines Kontos, das als einziges Geräte hinzufügt. Du erhältst eine neue Sync-Wiederherstellungsphrase zum Aufschreiben, und die alte funktioniert nicht mehr. Nichts muss neu gekoppelt werden und kein Chat wird verschoben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "각 기기가 하나의 키를 공유하는 대신 자체 키를 받고, 이 Mac이 계정의 기본 기기가 되어 이 기기에서만 다른 기기를 추가합니다. 적어 둘 새 동기화 복구 문구가 생기며, 이전 문구는 더 이상 작동하지 않습니다. 다시 페어링할 필요가 없고 채팅도 옮겨지지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Каждое устройство получает собственный ключ вместо общего, а этот Mac становится главным устройством вашей учётной записи — только с него добавляются устройства. Вы получите новую фразу восстановления синхронизации, которую нужно записать, а старая перестанет работать. Ничего не нужно сопрягать заново, и чаты никуда не переносятся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台设备使用独立密钥，不再共用，此 Mac 将成为你账户的主设备，只有它可以添加设备。系统会生成新的同步恢复短语，请记下保存，旧短语将失效。无需重新配对，聊天记录也不会变动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台裝置將取得自己的金鑰，而不再共用一個，此 Mac 將成為你帳號的主要裝置，只有它可以新增裝置。你會取得一個需要寫下的新同步復原短語，舊短語將失效。無需重新配對，聊天也不會移動。"
+          }
+        }
+      }
+    },
+    "Each device gets its own key instead of sharing one, and this Mac becomes your account's main device, the only one that adds devices. You get a new sync recovery phrase to write down; your Osaurus recovery phrase restores sync too. Nothing is paired again and no chat moves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jedes Gerät erhält einen eigenen Schlüssel statt eines gemeinsamen, und dieser Mac wird das Hauptgerät deines Kontos, das als einziges Geräte hinzufügt. Du erhältst eine neue Sync-Wiederherstellungsphrase zum Aufschreiben; auch deine Osaurus-Wiederherstellungsphrase stellt Sync wieder her. Nichts muss neu gekoppelt werden und kein Chat wird verschoben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "각 기기가 하나의 키를 공유하는 대신 자체 키를 받고, 이 Mac이 계정의 기본 기기가 되어 이 기기에서만 다른 기기를 추가합니다. 적어 둘 새 동기화 복구 문구가 생기며, Osaurus 복구 문구로도 동기화를 복원할 수 있습니다. 다시 페어링할 필요가 없고 채팅도 옮겨지지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Каждое устройство получает собственный ключ вместо общего, а этот Mac становится главным устройством вашей учётной записи — только с него добавляются устройства. Вы получите новую фразу восстановления синхронизации, которую нужно записать; ваша фраза восстановления Osaurus тоже восстанавливает синхронизацию. Ничего не нужно сопрягать заново, и чаты никуда не переносятся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台设备使用独立密钥，不再共用，此 Mac 将成为你账户的主设备，只有它可以添加设备。系统会生成新的同步恢复短语，请记下保存；你的 Osaurus 恢复短语也能恢复同步。无需重新配对，聊天记录也不会变动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台裝置將取得自己的金鑰，而不再共用一個，此 Mac 將成為你帳號的主要裝置，只有它可以新增裝置。你會取得一個需要寫下的新同步復原短語；你的 Osaurus 復原短語也能復原同步。無需重新配對，聊天也不會移動。"
+          }
+        }
+      }
+    },
     "Field and focus outlines stay readable whatever you pick" : {
       "localizations" : {
         "de" : {
@@ -408868,6 +408698,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
+          }
+        }
+      }
+    },
+    "It syncs your chats. Devices are added from your account's main device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er synchronisiert deine Chats. Geräte werden auf dem Hauptgerät deines Kontos hinzugefügt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅이 동기화됩니다. 기기는 계정의 기본 기기에서 추가합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он синхронизирует ваши чаты. Устройства добавляются с главного устройства вашей учётной записи."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它会同步你的聊天。设备需从你账户的主设备添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它會同步你的聊天。裝置需從你帳號的主要裝置新增。"
+          }
+        }
+      }
+    },
+    "Only your account's main device can add devices. Open Osaurus there and choose Add Device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur das Hauptgerät deines Kontos kann Geräte hinzufügen. Öffne dort Osaurus und wähle „Gerät hinzufügen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정의 기본 기기에서만 기기를 추가할 수 있습니다. 그 기기에서 Osaurus를 열고 기기 추가를 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавлять устройства можно только с главного устройства вашей учётной записи. Откройте на нём Osaurus и выберите «Добавить устройство»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只有你账户的主设备可以添加设备。请在该设备上打开 Osaurus 并选择“添加设备”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只有你帳號的主要裝置可以新增裝置。請在該裝置上開啟 Osaurus 並選擇「加入裝置」。"
           }
         }
       }
@@ -409200,6 +409098,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "指针悬停在聊天中的工作组、工具调用和思考上时"
+          }
+        }
+      }
+    },
+    "This Mac can't add devices" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac kann keine Geräte hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에서는 기기를 추가할 수 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "С этого Mac нельзя добавлять устройства"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 无法添加设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 無法新增裝置"
           }
         }
       }

@@ -244,7 +244,7 @@ recovery phrase and signing out ask for Touch ID or the login password too
 
 On version 2 (device grants) each device holds its own grant instead of the shared user secret,
 the recovery phrase is the account root and no device keeps it once the user saved it, and only
-admin devices (Macs and PCs by default) add or remove devices. Every screen picks its version
+the account's main device (the admin of its account log) adds devices. Every screen picks its version
 from `accountVersion()`, read when the screen opens, never from the app's version.
 `SyncAccountModel` holds what the Devices page shows about it; `SyncAddDevice` is the pairing
 state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the root.
@@ -347,8 +347,9 @@ copy is the same link. The text under the code says to update Osaurus on the iPh
 happens on scan: iPhone builds before 1.1 ignore the link.
 
 On version 2 **Add Device** opens `SyncAddDeviceSheet` instead of the version 1 sheet, after the
-owner check, and only on an admin device; a member Mac shows **This Mac Is a Member** and the
-button is disabled. The screens follow the core's client guide ("Pairing into a version 2
+owner check. The app doesn't work out whether this Mac may add devices: it asks for an offer, and
+when the core refuses with `permissionDenied` the sheet says "This Mac can't add devices" and to
+use the account's main device (`SyncAddDevice.Screen.notMainDevice`). The screens follow the core's client guide ("Pairing into a version 2
 account"):
 
 - **Offer.** `pairingOffer(ttlMs: 120_000)`. The QR code (`PhonePairingLink.qrText`: the
@@ -358,20 +359,18 @@ account"):
   countdown, and the payload
   to paste on another Mac or in an iPhone's **Enter Link from Mac**. This Mac never shows the new device's digits. Cancel or closing the
   sheet calls `cancelPairing()`.
-- **Approval** (`pairingApproval`). "Add <name>?" with its platform icon and a role picker set to
-  the event's `role` (Admin for a Mac or PC, Member for a phone, never more than the device
-  already has). On the QR route a field asks for the six digits shown on the new device; on the
+- **Approval** (`pairingApproval`). "Add <name>?" with its platform icon. There is no role to
+  pick: every device joins as a member, whatever `role` the event suggests. On the QR route a field asks for the six digits shown on the new device; on the
   typed-code route the sheet warns "Only add it if it's the device in front of you" instead.
   The field takes digits from a localized number pad as typed (Arabic-Indic, Persian, Devanagari,
   fullwidth and the other scripts the core reads, `SyncAddDevice.isPairingDigit`) and drops
-  anything else. **Add** calls `approvePairing(device:digits:role:)` once and is disabled while
+  anything else. **Add** calls `approvePairing(device:digits:role: .member)` once and is disabled while
   it runs, then shows "Waiting for <name>" until `paired`. **Decline** calls `rejectPairing`,
   which closes the offer.
 - **Errors.** `approvePairing` throwing `invalidInput` with fewer than six digits keeps the screen
   and asks for them (no attempt used). With six digits, or none asked for, it means the device was
-  already approved: the first approval and its role stand, so the sheet shows "Waiting for
-  <name>". `permissionDenied` puts the picker back on the device's role and says
-  pairing doesn't promote; `pairing` closes the screen. Every `pairingFailed` on this side ended an
+  already approved: the first approval stands, so the sheet shows "Waiting for
+  <name>". `pairing` closes the screen. Every `pairingFailed` on this side ended an
   attempt: the sheet goes back to the codes with the guide's words for the reason and the
   attempts left of five. `pairingOfferClosed` closes the sheet with its reason (too many attempts,
   expired, declined) and **Show New Code**; "a device was paired" is ignored after `paired`.
@@ -881,6 +880,6 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
 | `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
-| `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code and both roles, approving a recovered device (found by its mDNS beacon, so it runs only with `OSAURUS_SYNC_MDNS_TESTS=1`), this Mac reopening after an admin removed it. |
+| `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code, every device joining as a member, a Mac that isn't the main device turned down, approving a recovered device (found by its mDNS beacon, so it runs only with `OSAURUS_SYNC_MDNS_TESTS=1`), this Mac reopening after an admin removed it. |
 
 Run them with the targeted filter from `.cursor/rules/testing-workflow.mdc`.

@@ -72,7 +72,7 @@ struct DevicesPage: View {
                 primary: {
                     // The only way in: the code always opens in a popup (`addSheet`), never on the page.
                     SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
-                        .disabled(!model.isOpen || (account.isVersion2 && !account.isAdmin))
+                        .disabled(!model.isOpen || (account.isVersion2 && model.revoked))
                         .settingsLandingAnchor("settings.sync.addDevice")
                         .settingsLandingAnchor("settings.devices.iPhoneApp")
                 }
@@ -218,7 +218,7 @@ struct DevicesPage: View {
             SettingsCallout(
                 icon: "person.badge.shield.checkmark",
                 title: "This Mac Is a Member",
-                message: "It syncs your chats, but devices are added and removed from an admin device.",
+                message: "It syncs your chats. Devices are added from your account's main device.",
                 tone: .info
             )
         }
@@ -583,17 +583,15 @@ struct DevicesPage: View {
     }
 
     /// The popup opens only once Touch ID or the password has said yes; turned down, nothing opens.
-    /// A version 2 account adds by grant, from an admin device only.
+    /// On a version 2 account the core says whether this Mac may add devices, and the sheet shows it.
     private func startAdding() {
         Task { @MainActor in
             guard await account.currentVersion() >= 2 else {
                 flow.begin { isAdding = true }
                 return
             }
-            guard account.isAdmin else {
-                actionError = L("Only an admin device can add devices. Add it from a Mac or PC that's an admin.")
-                return
-            }
+            // The page already says this Mac was removed.
+            guard !model.revoked else { return }
             SyncAccountActions.asOwner(L("show a code that adds a device to your sync account")) {
                 account.startAddDevice()
                 isAddingByGrant = true
