@@ -31207,6 +31207,12 @@
             "value" : "(du)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "（あなた）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -54357,6 +54363,12 @@
             "value" : "Eine Warteschlange mit diesem Namen existiert bereits."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この名前のキューはすでに存在します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73254,6 +73266,12 @@
             "value" : "Jedes Ergebnis"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべての結果"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74186,6 +74204,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "API-Anfrage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API リクエスト"
           }
         },
         "ko" : {
@@ -81868,6 +81892,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisierungen wählen eine Warteschlange über diesen Namen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動化はこの名前でキューを選択します。"
           }
         },
         "ko" : {
@@ -147018,6 +147048,12 @@
             "value" : "Jede Anfrage und jeder Tool-Aufruf dieser Aufgabe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このタスクが行ったすべてのリクエストとツール呼び出し"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -158917,6 +158953,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus einem Chat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1つのチャットから"
           }
         },
         "ko" : {
@@ -221146,6 +221188,12 @@
             "value" : "Seit über einer Minute kein Fortschritt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1分以上進捗がありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -231706,6 +231754,12 @@
             "value" : "Ein Agent"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1つのエージェント"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -232545,6 +232599,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Workflow"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1つのワークフロー"
           }
         },
         "ko" : {
@@ -252163,6 +252223,12 @@
             "value" : "Plugin-Anfrage"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグインのリクエスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -268206,6 +268272,12 @@
             "value" : "Warteschlange voll"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キューが満杯"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -268284,6 +268356,12 @@
             "value" : "Warteschlange pausiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キュー一時停止中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -268317,6 +268395,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warteschlangen-Einstellungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キューの設定"
           }
         },
         "ko" : {
@@ -268660,6 +268744,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warteschlangen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キュー"
           }
         },
         "ko" : {
@@ -330068,6 +330158,12 @@
             "value" : "Schritte und Ausgaben des Laufs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "実行のステップと出力"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -343448,6 +343544,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Unterhaltung, in der diese Aufgabe lief"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このタスクが実行された会話"
           }
         },
         "ko" : {
@@ -379963,6 +380065,12 @@
             "value" : "Wartet, bis der Chat fertig ist"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットの終了を待機中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -384081,6 +384189,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was diese Aufgabe gestartet hat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このタスクを開始したもの"
           }
         },
         "ko" : {
@@ -392298,6 +392412,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gibt Vorrang"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "譲っています"
           }
         },
         "ko" : {
