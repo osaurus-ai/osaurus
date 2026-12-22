@@ -134,4 +134,39 @@ struct AgentModeArgumentRuleTests {
             changed.map { slug($0.0) }
                 == ["compress-es", "compress-ja", "compress-paraphrase", "expense-ja", "resize-paraphrase"])
     }
+
+    private struct RecordingRanker: CapabilityRanker {
+        func rank(query: String, entries: [CapabilityEntry]) async -> CapabilityRankingReading {
+            .estimated(source: .localEmbeddings, modelId: "stub", scores: [query: 1])
+        }
+    }
+
+    @Test("the replay ranks against the chat model's own query, and a failed query is a missing reading")
+    func replayQueryComesFromTheChatModel() async throws {
+        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let options = SignalReplay.Options(
+            suiteDir: package.appendingPathComponent("Suites/OrchestratorAgentV2"),
+            catalogsDir: package.appendingPathComponent("Fixtures/Catalogs"),
+            framingFile: package.appendingPathComponent("Fixtures/SignalReplay/framing.json"),
+            catalogs: ["small"], framings: [.gateway], modelId: "stub", filter: "compress-es")
+        func row(_ writer: (@Sendable (SignalPrompt, Int) async -> SignalReading<String>)?) async throws -> SignalReplayRow {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("replay-\(UUID().uuidString).jsonl")
+            FileManager.default.createFile(atPath: file.path, contents: nil)
+            defer { try? FileManager.default.removeItem(at: file) }
+            _ = try await SignalReplay.run(
+                options, provider: UnavailableModelSignalProvider(reason: "stub"), ranker: RecordingRanker(),
+                queryWriter: writer, output: FileHandle(forWritingTo: file), progress: { _ in })
+            return try JSONDecoder().decode(SignalReplayRow.self, from: Data(contentsOf: file))
+        }
+        let written = try await row { prompt, _ in
+            #expect(prompt.messages.first?.content.contains("Installed capabilities") == true)
+            return .measured("zip a folder")
+        }
+        #expect(written.querySource == .chatModel)
+        #expect(written.embeddingRanking?.scores == ["zip a folder": 1])
+        let failed = try await row { _, _ in .missing(reason: "stopped") }
+        #expect(failed.embeddingRanking?.missingReason == "no query: stopped")
+        #expect(try await row(nil).querySource == .lastUserMessage)
+    }
 }

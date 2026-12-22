@@ -24,5 +24,9 @@
     },
     "nameArgument": "name"
   },
+  "discoverQuery": {
+    "instruction": "Write the query you would give discover to find the capability this needs: what you need, in your own short description. Reply with the query only.",
+    "maxTokens": 64
+  },
   "topK": 16
 }

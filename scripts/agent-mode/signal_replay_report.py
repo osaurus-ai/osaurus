@@ -257,6 +257,7 @@ def embedding_agreement(rows):
     return {"cases": len(rows), "compared": compared, "top1Agreement": top1, "top3Agreement": top3,
             "rankCorrelation": quantiles(correlations), "embeddingRanked": ranked_rows,
             "expectedFirst": hits1, "expectedInTopThree": hits3, "missing": dict(missing),
+            "querySources": sorted({r.get("querySource") or "lastUserMessage" for r in rows}),
             "embeddingModels": sorted({r["embeddingRanking"].get("modelId") or "unknown" for r in rows})}
 
 
@@ -442,7 +443,8 @@ def markdown(report):
     if agreement:
         models = sorted({m for _, _, e in agreement for m in e["embeddingModels"]})
         lines += ["", "## Test 3: embedding ranking against the name distribution (cases that need a capability)", "",
-                  f"Embedding model: {', '.join(models)}. Weights: unfitted. Agreement compares with the chat model's own "
+                  f"Embedding model: {', '.join(models)}. Weights: unfitted. "
+                  f"Query written by: {', '.join(sorted({s for _, _, e in agreement for s in e['querySources']}))}. Agreement compares with the chat model's own "
                   "distribution; the last two columns compare the embeddings with the label.", "",
                   "| Catalog | Language | Top-1 agreement | Top-3 agreement | Rank correlation (median) | Expected first | Expected in top 3 | Missing |",
                   "| --- | --- | --- | --- | --- | --- | --- | --- |"]

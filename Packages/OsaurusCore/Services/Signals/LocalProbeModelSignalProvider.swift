@@ -126,6 +126,28 @@ public struct LocalProbeModelSignalProvider: ModelSignalProvider {
             ))
     }
 
+    /// The model's own reply to `prompt`, in the same non-reasoning mode as
+    /// the probes. Its prompt is never resumed, so nothing is cached for it.
+    public static func writeText(_ prompt: SignalPrompt, maxTokens: Int) async -> SignalReading<String> {
+        do {
+            let text = try await MLXService.shared.generateOneShot(
+                messages: prompt.messages.map { ChatMessage(role: $0.role, content: $0.content) },
+                parameters: GenerationParameters(
+                    temperature: nil,
+                    maxTokens: maxTokens,
+                    modelOptions: ["disableThinking": .bool(true)],
+                    suppressProgressUI: true,
+                    requestSource: .evaluation,
+                    auxiliaryCacheIntent: true
+                ),
+                requestedModel: prompt.modelId
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? .missing(reason: "empty reply") : .measured(text)
+        } catch {
+            return .missing(reason: reason(for: error))
+        }
+    }
+
     static func classReading(tokens: [SignalClassToken], logprob: Float?) -> SignalReading<Double> {
         if tokens.isEmpty { return .missing(reason: "class resolved to no token") }
         if tokens.contains(where: { $0.marker == .inexact }) { return .missing(reason: "inexact class") }

@@ -13,7 +13,8 @@
 //        [--filter <case id substring>] [--embeddings-only]
 //
 //  `--embeddings-only` loads no chat model: every probe reading is missing,
-//  and only the embedding ranking is recorded.
+//  and only the embedding ranking is recorded, against the last user message
+//  instead of a query the chat model wrote.
 //
 
 import Darwin
@@ -102,12 +103,17 @@ extension OsaurusEvalsCLI {
         let provider: any ModelSignalProvider =
             embeddingsOnly
             ? UnavailableModelSignalProvider(reason: "not probed: --embeddings-only") : LocalProbeModelSignalProvider()
+        let writeQuery: @Sendable (SignalPrompt, Int) async -> SignalReading<String> = { prompt, maxTokens in
+            await LocalProbeModelSignalProvider.writeText(prompt, maxTokens: maxTokens)
+        }
         let options = SignalReplay.Options(
             suiteDir: suite, catalogsDir: catalogsDir, framingFile: framingFile, catalogs: catalogs,
             framings: framings, modelId: model, filter: filter)
         do {
             let rows = try await SignalReplay.run(
-                options, provider: provider, output: handle
+                options, provider: provider,
+                queryWriter: embeddingsOnly ? nil : writeQuery,
+                output: handle
             ) { line in
                 FileHandle.standardError.write(Data("[signal-replay] \(line)\n".utf8))
             }
