@@ -88758,6 +88758,12 @@
             "value" : "integriert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "組み込み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -115942,6 +115948,12 @@
             "value" : "Dieser Befehl konnte nicht vollständig geprüft werden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このコマンドを完全には確認できませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -126970,6 +126982,12 @@
             "value" : "Löscht Dateien"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを削除します"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -134414,6 +134432,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lädt Code aus dem Internet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インターネットからコードをダウンロードします"
           }
         },
         "ko" : {
@@ -162737,6 +162761,12 @@
             "value" : "global deaktiviert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全体で無効"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -180567,6 +180597,12 @@
             "value" : "Installiert Systempakete in der Sandbox."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "システムパッケージをサンドボックスにインストールします。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -180599,6 +180635,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installiert Systempakete auf deinem Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "システムパッケージをこの Mac にインストールします。"
           }
         },
         "ko" : {
@@ -185178,6 +185220,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Läuft im Hintergrund weiter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バックグラウンドで実行し続けます"
           }
         },
         "ko" : {
@@ -214537,6 +214585,12 @@
             "value" : "Keine Administratorrechte"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "管理者権限なし"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -214569,6 +214623,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Administratorrechte, keine Downloads"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "管理者権限なし、ダウンロードなし"
           }
         },
         "ko" : {
@@ -216924,6 +216984,12 @@
             "value" : "Keine Downloads"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダウンロードなし"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -217465,6 +217531,12 @@
             "value" : "Kein Löschen von Dateien, keine Administratorrechte"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイル削除なし、管理者権限なし"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -217497,6 +217569,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Löschen von Dateien, keine Downloads"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイル削除なし、ダウンロードなし"
           }
         },
         "ko" : {
@@ -225822,6 +225900,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "für diesen Agenten nicht aktiviert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このエージェントでは有効になっていません"
           }
         },
         "ko" : {
@@ -248910,6 +248994,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Berechtigungsrichtlinie ist verweigert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "権限ポリシーが拒否設定"
           }
         },
         "ko" : {
@@ -280494,6 +280584,12 @@
             "value" : "Entfernt Dateien oder Ordner in der Sandbox."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス内のファイルやフォルダを削除します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -298939,6 +299035,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス"
           }
         },
         "ko" : {
@@ -350271,6 +350373,12 @@
             "value" : "Der Werkzeugaufruf wurde abgebrochen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツール呼び出しはキャンセルされました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -365076,6 +365184,12 @@
             "value" : "Versucht, aus dem Internet zu laden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インターネットからダウンロードしようとします"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -375099,6 +375213,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nutzt Administratorrechte"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "管理者権限を使用します"
           }
         },
         "ko" : {
