@@ -87,6 +87,9 @@ final class SyncAccountModel: ObservableObject {
     /// The account's main device as the core reports it; never worked out from `Device.role`, which
     /// more than one device can hold as an admin.
     var mainDevice: String? { accountStatus?.admin }
+    /// The core reports more than one device list for the account and can't tell which is right. No
+    /// device can be added or removed until that ends.
+    var inConflict: Bool { accountStatus?.inConflict == true }
     /// This Mac is in the account, and another device is the main one.
     var isMember: Bool { SyncVersion2.isMember(accountStatus) }
 
@@ -146,6 +149,10 @@ final class SyncAccountModel: ObservableObject {
             flow.apply(event) { SyncService.shared.deviceName(forKey: $0) }
             addDevice = flow
             if !flow.isOfferOpen { offerExpiry?.cancel() }
+        case let .accountConflictChanged(inConflict) where inConflict:
+            ToastManager.shared.warning(
+                L("Your devices don't agree on your account"),
+                message: L("There is more than one list of the devices in it. Your chats are safe. Open Devices to see the lists."))
         case .selfRevoked:
             // Either version: the core stops syncing and keeps every chat, read-only.
             ToastManager.shared.warning(

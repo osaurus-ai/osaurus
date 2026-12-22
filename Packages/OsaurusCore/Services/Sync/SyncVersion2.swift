@@ -117,6 +117,35 @@ enum SyncVersion2 {
 
     // MARK: - After a removal
 
+    /// One of the device lists of an account in conflict, for the Devices page.
+    struct ConflictList: Equatable, Identifiable {
+        let id: String
+        let title: String
+        let detail: String
+    }
+
+    /// The lists of an account in conflict as the core reports them, in its order; empty otherwise.
+    /// `name` gives a device's name, or nil when this Mac doesn't know it.
+    static func conflictLists(_ status: AccountStatus?, name: (String) -> String?) -> [ConflictList] {
+        guard let status, status.inConflict else { return [] }
+        func known(_ key: String) -> String { name(key) ?? L("an unknown device") }
+        return status.branches.enumerated().map { index, branch in
+            var lines: [String] = []
+            if let devices = branch.devices {
+                lines.append(
+                    devices.isEmpty
+                        ? L("No devices")
+                        : String(format: L("Devices: %@"), devices.map(known).formatted(.list(type: .and))))
+            } else {
+                lines.append(L("Its devices aren't known: there are too many lists."))
+            }
+            if let admin = branch.admin { lines.append(String(format: L("Main device: %@"), known(admin))) }
+            if let writer = branch.writer { lines.append(String(format: L("Written by: %@"), known(writer))) }
+            return ConflictList(
+                id: branch.id, title: String(format: L("List %lld"), index + 1), detail: lines.joined(separator: "\n"))
+        }
+    }
+
     /// This device is in the account and the core names another one as the main device. False while it
     /// names none: before it's read, without an account log, and in a conflict.
     static func isMember(_ status: AccountStatus?) -> Bool {

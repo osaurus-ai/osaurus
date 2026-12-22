@@ -72,7 +72,7 @@ struct DevicesPage: View {
                 primary: {
                     // The only way in: the code always opens in a popup (`addSheet`), never on the page.
                     SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
-                        .disabled(!model.isOpen || (account.isVersion2 && model.revoked))
+                        .disabled(!model.isOpen || (account.isVersion2 && model.revoked) || account.inConflict)
                         .settingsLandingAnchor("settings.sync.addDevice")
                         .settingsLandingAnchor("settings.devices.iPhoneApp")
                 }
@@ -210,6 +210,7 @@ struct DevicesPage: View {
                 }
             }
         }
+        SyncConflictNotice(account: account, status: model)
         SyncPhraseAfterLeaving(account: account)
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
@@ -409,7 +410,7 @@ struct DevicesPage: View {
                             Button(role: .destructive) { remove(device) } label: {
                                 Label(L("Remove Device…"), systemImage: "trash")
                             }
-                            .disabled(removingId != nil)
+                            .disabled(removingId != nil || account.inConflict)
                         }
                     }
                 }
@@ -578,7 +579,7 @@ struct DevicesPage: View {
                 return
             }
             // The page already says this Mac was removed.
-            guard !model.revoked else { return }
+            guard !model.revoked, !account.inConflict else { return }
             SyncAccountActions.asOwner(L("show a code that adds a device to your sync account")) {
                 account.startAddDevice()
                 isAddingByGrant = true
