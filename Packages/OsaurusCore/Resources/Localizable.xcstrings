@@ -409144,6 +409144,74 @@
         }
       }
     },
+    "Its devices aren't known: there are too many lists." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Geräte sind nicht bekannt: Es gibt zu viele Listen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "목록이 너무 많아 기기를 알 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройства неизвестны: списков слишком много."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法得知其中的设备：列表过多。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無法得知其中的裝置：清單過多。"
+          }
+        }
+      }
+    },
+    "List %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Liste %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "목록 %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Список %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "列表 %lld"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "清單 %lld"
+          }
+        }
+      }
+    },
     "Main Device" : {
       "localizations" : {
         "de" : {
@@ -409174,6 +409242,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "主要裝置"
+          }
+        }
+      }
+    },
+    "Main device: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hauptgerät: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기본 기기: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Главное устройство: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "主设备：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "主要裝置：%@"
           }
         }
       }
@@ -409438,6 +409540,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "指针悬停在聊天中的工作组、工具调用和思考上时"
+          }
+        }
+      }
+    },
+    "There is more than one list of the devices in it. Your chats are safe. Open Devices to see the lists." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es gibt mehr als eine Liste der Geräte darin. Deine Chats sind sicher. Öffne „Geräte“, um die Listen zu sehen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에 속한 기기 목록이 두 개 이상 있습니다. 채팅은 안전합니다. 기기를 열어 목록을 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Списков устройств в ней больше одного. Ваши чаты в безопасности. Откройте «Устройства», чтобы увидеть списки."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "账户中的设备列表不止一份。你的聊天是安全的。打开“设备”查看这些列表。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "帳號中的裝置清單不只一份。你的聊天是安全的。打開「裝置」查看這些清單。"
+          }
+        }
+      }
+    },
+    "There is more than one list of the devices in your account. Until one is chosen, only devices on every list sync, and no device can be added or removed. Your chats are safe. This version of Osaurus can't choose a list yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es gibt mehr als eine Liste der Geräte in deinem Konto. Bis eine gewählt ist, synchronisieren nur Geräte, die auf jeder Liste stehen, und es kann kein Gerät hinzugefügt oder entfernt werden. Deine Chats sind sicher. Diese Version von Osaurus kann noch keine Liste auswählen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정에 속한 기기 목록이 두 개 이상 있습니다. 하나가 선택될 때까지 모든 목록에 있는 기기만 동기화되며 기기를 추가하거나 제거할 수 없습니다. 채팅은 안전합니다. 이 버전의 Osaurus에서는 아직 목록을 선택할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Списков устройств в вашей учётной записи больше одного. Пока не выбран один из них, синхронизируются только устройства, которые есть в каждом списке, а добавлять и удалять устройства нельзя. Ваши чаты в безопасности. Эта версия Osaurus пока не может выбрать список."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的账户中的设备列表不止一份。在选定其中一份之前，只有出现在每份列表中的设备才会同步，也无法添加或移除设备。你的聊天是安全的。此版本的 Osaurus 还无法选择列表。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的帳號中的裝置清單不只一份。在選定其中一份之前，只有出現在每份清單中的裝置才會同步，也無法新增或移除裝置。你的聊天是安全的。此版本的 Osaurus 還無法選擇清單。"
           }
         }
       }
@@ -409732,6 +409902,108 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "Written by: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Geschrieben von: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "작성한 기기: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Кем записан: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "写入设备：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "寫入裝置：%@"
+          }
+        }
+      }
+    },
+    "Your devices don't agree on your account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Geräte sind sich über dein Konto uneinig"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기마다 계정 정보가 다릅니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши устройства расходятся в данных об учётной записи"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的设备对账户的记录不一致"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的裝置對帳號的記錄不一致"
+          }
+        }
+      }
+    },
+    "Your Devices Don't Agree on Your Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Geräte sind sich über dein Konto uneinig"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기마다 계정 정보가 다릅니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши устройства расходятся в данных об учётной записи"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的设备对账户的记录不一致"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的裝置對帳號的記錄不一致"
           }
         }
       }

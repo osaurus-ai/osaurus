@@ -486,6 +486,32 @@ struct SyncVersion2Tests {
     }
 
     @Test
+    func aConflictShowsEachListAsTheCoreReportsIt() {
+        var status = SyncAccountStatusSample.status
+        let name = { (key: String) in ["mac": "Mac Studio", "phone": "Tom's iPhone"][key] }
+        #expect(SyncVersion2.conflictLists(nil, name: name).isEmpty)
+        #expect(SyncVersion2.conflictLists(status, name: name).isEmpty)
+
+        status.inConflict = true
+        status.admin = nil
+        status.branches = [
+            AccountBranch(id: "a", root: "r1", writer: "mac", admin: "mac", devices: ["mac", "phone"]),
+            AccountBranch(id: "b", root: "r2", writer: "pc", admin: "pc", devices: ["pc"]),
+            AccountBranch(id: "c", root: "r3", writer: nil, admin: nil, devices: nil),
+            AccountBranch(id: "d", root: "r4", writer: nil, admin: "mac", devices: []),
+        ]
+        let lists = SyncVersion2.conflictLists(status, name: name)
+        #expect(lists.map(\.id) == ["a", "b", "c", "d"])
+        #expect(lists.map(\.title) == ["List 1", "List 2", "List 3", "List 4"])
+        #expect(lists[0].detail == "Devices: Mac Studio and Tom's iPhone\nMain device: Mac Studio\nWritten by: Mac Studio")
+        #expect(lists[1].detail.contains("Devices: an unknown device"))
+        #expect(lists[2].detail == "Its devices aren't known: there are too many lists.")
+        #expect(lists[3].detail == "No devices\nMain device: Mac Studio")
+        // No device is the main one, or a member, while the lists disagree.
+        #expect(!SyncVersion2.isMember(status))
+    }
+
+    @Test
     func pushGoesToTheVersionsPath() {
         #expect(SyncWorkflowPush.sendPath(accountVersion: 1) == "v1/send")
         #expect(SyncWorkflowPush.sendPath(accountVersion: 2) == "v2/send")

@@ -255,6 +255,12 @@ never worked out from `Device.role`, since more than one device can hold an admi
 is marked while the core names none. A Mac in the account that isn't the main device gets "This Mac Is
 a Member" (`SyncVersion2.isMember`). Rows don't show a role.
 
+**Conflict.** While `accountStatus().inConflict`, the page says the devices don't agree on the account
+and shows each list in `branches` (`SyncVersion2.conflictLists`): its devices, its main device and the
+device that wrote it. No device is marked **Main Device**, and Add Device and Remove Device are off. A
+toast says so when a conflict starts (`accountConflictChanged`). The core has no call that settles a
+conflict and doesn't say yet whether one can end, so the page offers neither.
+
 ### The switch
 
 Nightly builds offer the upgrade and release builds don't yet (`SyncVersion2.offeredByDefault`,
