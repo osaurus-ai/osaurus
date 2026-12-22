@@ -117,6 +117,13 @@ enum SyncVersion2 {
 
     // MARK: - After a removal
 
+    /// This device is in the account and the core names another one as the main device. False while it
+    /// names none: before it's read, without an account log, and in a conflict.
+    static func isMember(_ status: AccountStatus?) -> Bool {
+        guard let status, status.admin != nil, status.standing == .active else { return false }
+        return !status.members.contains { $0.isSelf && $0.isAdmin }
+    }
+
     /// Devices still in the account whose grant a removed device signed. `removeDevices` re-grants,
     /// as the remover, only the devices a removed admin added that have no other chain, so these
     /// keep another chain's role, which may be lower than `devices()` shows, or miss new
