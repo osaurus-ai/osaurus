@@ -3,8 +3,9 @@
 //  osaurus
 //
 //  Add a Device on a version 2 account, on the Mac already in it: the offer
-//  (a QR code and a typed code), the approval (name, role, and on the QR route
-//  the digits the new device shows), then waiting for the new device. A value
+//  (a QR code and a typed code), the approval (the name, and on the QR route the
+//  digits the new device shows), then waiting for the new device. The core lets
+//  only the account's main device host, and every device joins as a member. A value
 //  that core events and `approvePairing` results move along, so every screen
 //  and error in the client guide's "Pairing into a version 2 account" is
 //  testable without a window. `SyncStatusModel` owns the one in use.
@@ -22,6 +23,8 @@ struct SyncAddDevice: Equatable {
     enum Screen: Equatable {
         /// The core is making the offer.
         case preparing
+        /// The core turned the offer down: only the account's main device adds devices.
+        case notMainDevice
         /// The QR code and the typed code. `notice` says why the last attempt ended.
         case offer(Offer)
         case approval(Approval)
@@ -46,9 +49,6 @@ struct SyncAddDevice: Equatable {
         let device: String
         let name: String
         let platform: Platform
-        /// The platform's default, capped at what the device already has.
-        let defaultRole: DeviceRole
-        var role: DeviceRole
         /// Route A: the user types the six digits the new device shows.
         let enterDigits: Bool
         var digits = ""
@@ -63,7 +63,7 @@ struct SyncAddDevice: Equatable {
     var isOfferOpen: Bool {
         switch screen {
         case .preparing, .offer, .approval, .waiting: true
-        case .paired, .closed: false
+        case .notMainDevice, .paired, .closed: false
         }
     }
 
@@ -74,13 +74,11 @@ struct SyncAddDevice: Equatable {
     }
 
     mutating func offerFailed(_ error: Error) {
-        let message: String
-        if let error = error as? SyncError, error.code == SyncErrorCode.permissionDenied {
-            message = L("Only an admin device can add devices. Add it from a Mac or PC that's an admin.")
+        if (error as? SyncError)?.code == SyncErrorCode.permissionDenied {
+            screen = .notMainDevice
         } else {
-            message = error.syncUserMessage
+            screen = .closed(message: error.syncUserMessage, canRetry: true)
         }
-        screen = .closed(message: message, canRetry: true)
     }
 
     /// The countdown ran out before the core said the offer closed.
@@ -93,7 +91,7 @@ struct SyncAddDevice: Equatable {
 
     mutating func apply(_ event: CoreEvent, deviceName: (String) -> String?) {
         switch event {
-        case let .pairingApproval(device, name, platform, role, enterDigits):
+        case let .pairingApproval(device, name, platform, _, enterDigits):
             let offer: Offer
             switch screen {
             case let .offer(open): offer = open
@@ -104,13 +102,14 @@ struct SyncAddDevice: Equatable {
             next.notice = nil
             screen = .approval(
                 Approval(
-                    device: device, name: name, platform: platform, defaultRole: role, role: role,
-                    enterDigits: enterDigits, offer: next))
+                    device: device, name: name, platform: platform, enterDigits: enterDigits, offer: next))
         case let .pairingFailed(reason):
             attemptEnded(reason)
         case let .pairingOfferClosed(reason):
             offerClosed(reason)
         case let .paired(device):
+            // Before there is an offer it's an earlier pairing's, such as this Mac joining the account.
+            if case .preparing = screen { return }
             var waited: String?
             if case let .waiting(name, _) = screen { waited = name }
             screen = .paired(name: deviceName(device) ?? waited ?? L("your other device"))
@@ -146,13 +145,6 @@ struct SyncAddDevice: Equatable {
 
     // MARK: - The approval
 
-    mutating func setRole(_ role: DeviceRole) {
-        guard case var .approval(approval) = screen else { return }
-        approval.role = role
-        approval.notice = nil
-        screen = .approval(approval)
-    }
-
     mutating func setDigits(_ digits: String) {
         guard case var .approval(approval) = screen else { return }
         approval.digits = String(digits.filter(Self.isPairingDigit).prefix(6))
@@ -172,16 +164,10 @@ struct SyncAddDevice: Equatable {
         let code = (error as? SyncError)?.code
         switch code {
         case SyncErrorCode.invalidInput? where Self.canApprove(approval):
-            // Nothing wrong with the field: the core already has the first approval, and its role stands.
+            // Nothing wrong with the field: the core already has the first approval.
             screen = .waiting(name: approval.name, offer: approval.offer)
         case SyncErrorCode.invalidInput?:
             approval.notice = String(format: L("Type the six digits shown on %@."), approval.name)
-            screen = .approval(approval)
-        case SyncErrorCode.permissionDenied?:
-            approval.role = approval.defaultRole
-            approval.notice = String(
-                format: L("%@ is already a Member of your account. Pairing again keeps its role; change it after it's added."),
-                approval.name)
             screen = .approval(approval)
         case SyncErrorCode.pairing?:
             screen = .closed(message: L("That device stopped pairing. Show a new code to try again."), canRetry: true)
