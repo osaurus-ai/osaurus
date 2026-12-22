@@ -84,3 +84,56 @@ struct PhoneAgentDeleteTests {
         #expect(PhoneAgentEditing.EditError.toolsLoading.reply.code == "tools_loading")
     }
 }
+
+/// An agent's Workflows and calls from the iPhone (`agent_abilities`): only custom agents, and only known ops.
+@Suite("Phone agent abilities")
+@MainActor
+struct PhoneAgentAbilitiesTests {
+    private func request(
+        _ op: SyncDeviceFeedContract.ManageRequest.Op,
+        agentId: UUID,
+        _ build: (inout SyncDeviceFeedContract.ManageRequest) -> Void = { _ in }
+    ) -> SyncDeviceFeedContract.ManageRequest {
+        var request = SyncDeviceFeedContract.ManageRequest(
+            id: "r1", op: op, agentId: agentId.uuidString, requestedMs: 0)
+        build(&request)
+        return request
+    }
+
+    @Test func theOpsDecodeByName() throws {
+        for name in ["setAgentWorkflow", "setAgentCalls"] {
+            let json = Data(#"{"id":"r1","op":"\#(name)","requestedMs":0}"#.utf8)
+            let decoded = try JSONDecoder().decode(SyncDeviceFeedContract.ManageRequest.self, from: json)
+            #expect(decoded.op.rawValue == name)
+        }
+    }
+
+    @Test func builtInAgentsAreRefused() async {
+        let workflow = await SyncManageFeed.perform(request(.setAgentWorkflow, agentId: Agent.defaultId) {
+            $0.workflowId = UUID().uuidString
+            $0.enabled = true
+        })
+        #expect(workflow.error == "agent_not_editable")
+        let calls = await SyncManageFeed.perform(request(.setAgentCalls, agentId: Agent.defaultId) {
+            $0.callYouEnabled = true
+        })
+        #expect(calls.error == "agent_not_editable")
+        if let builtIn = AgentManager.shared.agent(for: Agent.defaultId) {
+            #expect(PhoneAgentEditing.abilities(for: builtIn) == nil)
+        }
+    }
+
+    @Test func unknownAgentsAreNotFound() async {
+        let result = await SyncManageFeed.perform(request(.setAgentCalls, agentId: UUID()) { $0.phoneCallsEnabled = true })
+        #expect(result.error == "agent_not_found")
+    }
+
+    @Test func theNewRefusalsHaveTheirCodes() {
+        #expect(PhoneAgentEditing.EditError.toolsOff.reply.code == "tools_off")
+        #expect(PhoneAgentEditing.EditError.workflowNotFound.reply.code == "workflow_not_found")
+    }
+
+    @Test func theFeatureIsListed() {
+        #expect(SyncDeviceFeedContract.features.contains("agent_abilities"))
+    }
+}

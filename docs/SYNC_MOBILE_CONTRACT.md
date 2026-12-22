@@ -82,6 +82,7 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
 | `privacy_settings` | `privacy` in the manage state (the Privacy Filter page's switches: `enabled`, `skipCodeBlocks`, `encryptedChat`), the `setPrivacy` and `forgetRedactions` ops (§5.1). Turning a protection off waits for the Mac (`confirm_on_mac`), and a Member device can't (`admin_required`) |
 | `router_link` | `routerLink` in the manage state (§5): on a version 2 account, the Osaurus ID this Mac linked the account to on the Osaurus Router, `{address, root}`. The account's iPhones sign Help and push registration with their Sync device key (`pushSendRequest`, osaurus-router `docs/sync-device-auth.md`) and act as `address`; absent while it isn't linked (no Osaurus ID on the Mac, or not linked yet) |
+| `agent_abilities` | `abilities` on each custom agent in the manage state (`{workflows, phoneCalls, callYou, callsPerDay, callsPerDayMin, callsPerDayMax}`), `teammateWorkflows` (`[{id, name, host}]`), and the `setAgentWorkflow` and `setAgentCalls` ops (§5.1): an agent's Abilities → Workflows, Phone Calls, Call You and Calls a Day |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
   NOT expect a v2 record from a Mac whose directory doesn't list its flag. A directory without
@@ -664,6 +665,9 @@ writes `ai.osaurus.manage-state/1` when its agents, models, workspaces or filter
 ```
 
 - `models` lists chat models only. The models message (§5.2) has the full picker.
+- `abilities` (`agent_abilities`) is on each custom agent, never the Default agent: the workflow ids it may call
+  (installed, or `teammateWorkflows`), and its Phone Calls, Call You and Calls a Day. `teammateWorkflows` lists the
+  workflows added from a workspace that run on a teammate's Mac: only `id`, `name` and `host` (whose Mac runs it).
 - `routerLink` (`router_link`) is `{address, root}` once this Mac linked the account `root` to its Osaurus ID
   `address` on the Osaurus Router; absent otherwise. Read it only signed by the Mac. An iPhone holding a copy of
   an Osaurus ID whose address equals it may delete that copy: the Mac has the same one.
@@ -723,6 +727,8 @@ and appends to it, and each request has a unique `id`:
 | `cancelWorkflowRun` | `runId` (`workflow_cancel`, §5.4): stops a run still going, as the Mac's Stop does; `already_finished` or `run_not_found` otherwise. Signed requests only, as `runWorkflow` | `{runId}` |
 | `setPrivacy` | any of `privacyEnabled` (Scrub Personal Data Before Sending to Cloud Providers), `skipCodeBlocks`, `encryptedChat` (Encrypt Chats With Attested Models) (`privacy_settings`). One left out stays as it is. `bad_request` naming none. Turning a protection on is done at once. Turning one off (`privacyEnabled` or `encryptedChat` false, or `skipCodeBlocks` true) is never done by the phone alone: from an Admin device (or any device on a version 1 account) it answers `confirm_on_mac`, the Mac asks the person there, and once they allow it the change is made, the Mac shows a notice naming the device, and the manage state's `privacy` follows; from a Member device it answers `admin_required` and the Mac isn't asked. Signed requests only | `{enabled, skipCodeBlocks, encryptedChat}` as they now are |
 | `forgetRedactions` | — (`privacy_settings`): Forget Redactions in Every Conversation, as the Mac's Privacy Filter page. Signed requests only | — |
+| `setAgentWorkflow` | `agentId`, `workflowId`, `enabled` (`agent_abilities`): lets a custom agent call one workflow, or stops it, as Abilities → Workflows' switch. One workflow per request, so a phone holding an older list never undoes a change made elsewhere. Turning on needs a workflow installed on this Mac or added from a workspace (`workflow_not_found`); turning off needs no lookup. Built-in agents answer `agent_not_editable`. Signed requests only | — |
+| `setAgentCalls` | `agentId`, any of `phoneCallsEnabled`, `callYouEnabled`, `callsPerDay` (`agent_abilities`): the agent's Phone Calls, Call You and Calls a Day, with the Mac's rules. Turning Phone Calls or Call You on needs the agent's Tools on (`tools_off`); Call You needs Phone Calls (`bad_request`); `callsPerDay` within the agent's `callsPerDayMin`...`callsPerDayMax` (`bad_request`); none of the three is `bad_request`. Turning Phone Calls off cancels the calls the agent arranged, as on the Mac. Built-in agents answer `agent_not_editable`. Signed requests only | — |
 
 Op notes:
 

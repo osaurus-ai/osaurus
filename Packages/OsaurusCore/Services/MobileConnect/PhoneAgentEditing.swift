@@ -50,6 +50,10 @@ enum PhoneAgentEditing {
         /// The Mac's plugin and MCP tools haven't loaded, so the agent's
         /// own list can't be started yet.
         case toolsLoading
+        /// Turning on an ability that needs Tools while the agent's Tools is off, as the Mac's switches refuse.
+        case toolsOff
+        /// No installed or teammate workflow by that id.
+        case workflowNotFound
 
         /// `(status, error code, message)` for the reply.
         var reply: (status: Int, code: String, message: String) {
@@ -64,6 +68,10 @@ enum PhoneAgentEditing {
                 return (409, "agent_shared", "Unshare this agent from its workspace on your Mac before deleting it.")
             case .toolsLoading:
                 return (409, "tools_loading", "Your Mac is still loading its tools. Try again in a moment.")
+            case .toolsOff:
+                return (409, "tools_off", "Turn on Tools for this agent first.")
+            case .workflowNotFound:
+                return (404, "workflow_not_found", "That workflow isn't on this Mac.")
             case .connectionAgent:
                 return (
                     409,
@@ -307,5 +315,74 @@ enum PhoneAgentEditing {
         let names = ToolRegistry.shared.listDynamicTools().map(\.name)
         guard !names.isEmpty else { return }
         AgentManager.shared.seedEnabledCapabilitiesIfNeeded(for: agentId, defaultToolNames: names)
+    }
+
+    // MARK: Abilities (Sync, `agent_abilities`)
+
+    /// Which workflows a custom agent may call, and its calls; nil for a built-in agent.
+    @MainActor
+    static func abilities(for agent: Agent) -> SyncDeviceFeedContract.AgentAbilities? {
+        guard !agent.isBuiltIn else { return nil }
+        let calls = AgentCallPolicy.shared
+        return SyncDeviceFeedContract.AgentAbilities(
+            workflows: agent.settings.enabledWorkflowIDs.map { $0.uuidString.lowercased() },
+            phoneCalls: calls.callsEnabled(agent.id),
+            callYou: calls.isAllowed(agent.id),
+            callsPerDay: calls.state.dailyCap(for: agent.id),
+            callsPerDayMin: AgentCallPolicy.dailyCapRange.lowerBound,
+            callsPerDayMax: AgentCallPolicy.dailyCapRange.upperBound
+        )
+    }
+
+    /// Lets a custom agent call one workflow, or stops it, as Abilities → Workflows' switch does. Only a workflow
+    /// installed on this Mac or added from a workspace; the Mac's switch needs neither Tools nor anything else.
+    @MainActor
+    static func setWorkflow(_ workflowId: UUID, enabled: Bool, for agentId: UUID) throws {
+        let manager = AgentManager.shared
+        guard let agent = manager.agent(for: agentId), !agent.isBuiltIn else { throw EditError.notEditable }
+        var ids = agent.settings.enabledWorkflowIDs
+        if enabled {
+            let known =
+                InstalledWorkflowStore.shared.workflows.contains { $0.id == workflowId }
+                || HostedWorkflowLinkStore.shared.links.contains { $0.id == workflowId }
+            guard known else { throw EditError.workflowNotFound }
+            guard !ids.contains(workflowId) else { return }
+            ids.append(workflowId)
+        } else {
+            // Turning off needs no lookup: a workflow removed since still leaves the list.
+            ids.removeAll { $0 == workflowId }
+        }
+        manager.updateEnabledWorkflowIDs(ids, for: agentId)
+    }
+
+    /// A custom agent's Phone Calls, Call You and Calls a Day, with the Mac's rules: turning either switch on needs
+    /// Tools, Call You needs Phone Calls, and turning Phone Calls off cancels the calls the agent arranged.
+    @MainActor
+    static func setCalls(
+        phoneCalls: Bool?,
+        callYou: Bool?,
+        callsPerDay: Int?,
+        for agentId: UUID
+    ) throws {
+        guard let agent = AgentManager.shared.agent(for: agentId), !agent.isBuiltIn else {
+            throw EditError.notEditable
+        }
+        guard phoneCalls != nil || callYou != nil || callsPerDay != nil else {
+            throw EditError.badRequest("Nothing to change")
+        }
+        let range = AgentCallPolicy.dailyCapRange
+        if let callsPerDay, !range.contains(callsPerDay) {
+            throw EditError.badRequest("callsPerDay must be from \(range.lowerBound) to \(range.upperBound)")
+        }
+        let calls = AgentCallPolicy.shared
+        if phoneCalls == true || callYou == true, !agent.toolsEnabled { throw EditError.toolsOff }
+        if callYou == true, !(phoneCalls ?? calls.callsEnabled(agentId)) {
+            throw EditError.badRequest("Turn on Phone Calls first")
+        }
+        if let phoneCalls, phoneCalls != calls.callsEnabled(agentId) {
+            calls.setCallsEnabled(phoneCalls, agentId: agentId, nowMs: SyncHostedRunContract.nowMs())
+        }
+        if let callYou, callYou != calls.isAllowed(agentId) { calls.setAllowed(callYou, agentId: agentId) }
+        if let callsPerDay { calls.setDailyCap(callsPerDay, agentId: agentId) }
     }
 }

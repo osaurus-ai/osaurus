@@ -144,6 +144,11 @@ final class SyncManageFeed {
             .removeDuplicates()
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
             .store(in: &cancellables)
+        // Workflows added from a workspace (`agent_abilities`): Abilities → Workflows lists them.
+        HostedWorkflowLinkStore.shared.$links.map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
+            .store(in: &cancellables)
         AgentCallPolicy.shared.$state.map { _ in () }
             .receive(on: DispatchQueue.main)
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
@@ -255,7 +260,8 @@ final class SyncManageFeed {
                 avatar: agent.avatar,
                 isDefault: isDefault ? true : nil,
                 model: manager.effectiveModel(for: agent.id),
-                settings: PhoneAgentEditing.settings(for: agent)
+                settings: PhoneAgentEditing.settings(for: agent),
+                abilities: PhoneAgentEditing.abilities(for: agent)
             )
         }
         let chatModels = models.filter(\.isLikelyChatCapable).map {
@@ -287,6 +293,10 @@ final class SyncManageFeed {
             drafts: drafts,
             privacy: privacy,
             routerLink: routerLink,
+            teammateWorkflows: HostedWorkflowLinkStore.shared.links.map {
+                SyncDeviceFeedContract.TeammateWorkflow(
+                    id: $0.id.uuidString.lowercased(), name: $0.name, host: $0.hostLabel)
+            },
             updatedMs: SyncHostedRunContract.nowMs()
         )
     }
@@ -1236,6 +1246,18 @@ final class SyncManageFeed {
                 let patch = patch(from: request)
                 guard !patch.isEmpty else { return failed("bad_request", "Nothing to change") }
                 try await PhoneAgentEditing.apply(patch, to: agentId)
+            case .setAgentWorkflow:
+                guard let workflowRaw = request.workflowId, let workflowId = UUID(uuidString: workflowRaw),
+                    let enabled = request.enabled
+                else { return failed("bad_request", "Expected workflowId and enabled") }
+                try PhoneAgentEditing.setWorkflow(workflowId, enabled: enabled, for: agentId)
+            case .setAgentCalls:
+                try PhoneAgentEditing.setCalls(
+                    phoneCalls: request.phoneCallsEnabled,
+                    callYou: request.callYouEnabled,
+                    callsPerDay: request.callsPerDay,
+                    for: agentId
+                )
             case .setToolPreset:
                 guard let preset = request.preset.flatMap(PhoneAgentEditing.ToolPreset.init(rawValue:)) else {
                     return failed("bad_request", "preset must be all, essential or none")
