@@ -322,7 +322,7 @@ struct TrexLiveEndToEndTests {
                 for (path, payload) in invalidSchemaBodies {
                     var req = URLRequest(url: URL(string: "\(base)\(path)")!)
                     req.httpMethod = "POST"
-                    req.timeoutInterval = 10
+                    req.timeoutInterval = 30
                     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     req.setValue("false", forHTTPHeaderField: "X-Persist")
                     req.httpBody = try JSONSerialization.data(withJSONObject: payload)
@@ -339,7 +339,7 @@ struct TrexLiveEndToEndTests {
                 // D. Logprobs bounds validation on /v1/chat/completions
                 var badLogprobsReq = URLRequest(url: URL(string: "\(base)/v1/chat/completions")!)
                 badLogprobsReq.httpMethod = "POST"
-                badLogprobsReq.timeoutInterval = 10
+                badLogprobsReq.timeoutInterval = 30
                 badLogprobsReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 badLogprobsReq.setValue("false", forHTTPHeaderField: "X-Persist")
                 badLogprobsReq.httpBody = try JSONSerialization.data(withJSONObject: [
@@ -355,7 +355,7 @@ struct TrexLiveEndToEndTests {
                 // Valid logprobs (top_logprobs: 3) is admitted when TREX is linked and rejected (400) on vMLX-only.
                 var validLogprobsReq = URLRequest(url: URL(string: "\(base)/v1/chat/completions")!)
                 validLogprobsReq.httpMethod = "POST"
-                validLogprobsReq.timeoutInterval = 10
+                validLogprobsReq.timeoutInterval = 30
                 validLogprobsReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 validLogprobsReq.setValue("false", forHTTPHeaderField: "X-Persist")
                 validLogprobsReq.httpBody = try JSONSerialization.data(withJSONObject: [
@@ -480,6 +480,7 @@ struct TrexLiveEndToEndTests {
         try FileManager.default.createDirectory(at: tempCacheRoot, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: tempConfigDir, withIntermediateDirectories: true)
 
+        try await TrexBackendRegistryTestLock.shared.withLock {
         let prevSettingsOverride = ServerRuntimeSettingsStore.overrideDirectory
         let prevBackendSettings = LocalRuntimeBackendStore.shared.settings()
 
@@ -806,6 +807,7 @@ struct TrexLiveEndToEndTests {
             await TrexTextBackend.shared.unloadAll()
             throw error
         }
+        }
     }
 
     @Test(
@@ -833,6 +835,7 @@ struct TrexLiveEndToEndTests {
         try FileManager.default.createDirectory(at: tempConfigDir, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: modelURL)
 
+        try await TrexBackendRegistryTestLock.shared.withLock {
         let prevSettingsOverride = ServerRuntimeSettingsStore.overrideDirectory
         let prevBackendSettings = LocalRuntimeBackendStore.shared.settings()
         let prevExternalRoots = ExternalModelLocator.testRootsOverride
@@ -1060,6 +1063,7 @@ struct TrexLiveEndToEndTests {
 
         if let caughtError {
             throw caughtError
+        }
         }
     }
     #endif

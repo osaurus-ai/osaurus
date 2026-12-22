@@ -35,8 +35,12 @@ public actor EmbeddingService {
     /// Vectura index is opened against this profile's dimension, so a new
     /// selection applies on the next launch.
     public static let launchState: EmbeddingLaunchState = {
-        TrexRegistration.register()
-        TrexAuxiliaryRegistration.registerIfAvailable()
+        if LocalRuntimeBackends.trexText == nil {
+            TrexRegistration.register()
+        }
+        if LocalRuntimeBackends.trexEmbedding == nil {
+            TrexAuxiliaryRegistration.registerIfAvailable()
+        }
         let settings = EmbeddingSettingsStore.snapshot()
         let result = EmbeddingProfileResolver.resolve(settings: settings)
         if case .failure(let error) = result {

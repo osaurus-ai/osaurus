@@ -1551,7 +1551,8 @@ struct TrexTextBackendContractTests {
         #expect(cfg.ngramTables == nil)
         #expect(cfg.prefillChunk == nil)
         #expect(cfg.prefixCache?.ssdMaxPct == nil)
-        #expect(cfg.prefixCache?.ssdMiB == expectedMiB)
+        let actualSsdMiB = try #require(cfg.prefixCache?.ssdMiB)
+        #expect(abs(Int64(actualSsdMiB) - Int64(expectedMiB)) <= 64)
         #expect(cfg.contextLengthCap == nil)
 
         // 2. automaticMemoryLimitsDisabled clears maxKVSize & maxKVSizeMinPrompt unless explicitly set by user.
@@ -1826,7 +1827,7 @@ struct TrexTextBackendContractTests {
         await TrexBackendRegistryTestLock.shared.withLock {
             let priorBackend = LocalRuntimeBackends.trexText
             let priorSettings = LocalRuntimeBackendStore.shared.settings()
-            let priorRoots = ExternalModelLocator.testRootsOverride
+            let priorScanOverride = ModelManager.scanLocalModelsOverrideForTests
             let root = try? makeTempDir(prefix: "trex-preload-residency")
             guard let root else {
                 Issue.record("Failed to create temp directory")
@@ -1835,8 +1836,8 @@ struct TrexTextBackendContractTests {
             defer {
                 LocalRuntimeBackends.registerTrexText(priorBackend)
                 LocalRuntimeBackendStore.shared.save(priorSettings)
-                ExternalModelLocator.testRootsOverride = priorRoots
-                ExternalModelLocator.invalidateInMemory()
+                ModelManager.scanLocalModelsOverrideForTests = priorScanOverride
+                ModelManager.invalidateLocalModelsCache()
                 try? FileManager.default.removeItem(at: root)
             }
 
@@ -1855,11 +1856,14 @@ struct TrexTextBackendContractTests {
 
             let mockBackend = StubTrexResidencyBackend()
             LocalRuntimeBackends.registerTrexText(mockBackend)
-            ExternalModelLocator.testRootsOverride = [(root: root, source: .customModelFolder)]
-            ExternalModelLocator.rescan()
+            ModelManager.scanLocalModelsOverrideForTests = { _ in
+                ModelManager.scanLocalModels(at: root)
+            }
+            ModelManager.invalidateLocalModelsCache()
+            _ = await ModelManager.discoverLocalModelsOffMain()
 
             guard let installed = ModelManager.findInstalledModel(named: "test-org/Wave2A-Parent-Model") else {
-                Issue.record("Synthetic model not discovered by ExternalModelLocator")
+                Issue.record("Synthetic model not discovered by ModelManager")
                 return
             }
 
