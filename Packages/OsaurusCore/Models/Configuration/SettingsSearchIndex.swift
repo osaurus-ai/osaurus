@@ -2035,6 +2035,24 @@ public enum SettingsSearchIndex {
             disambiguation: "TREX-only load option; vMLX uses Server → Cache and Memory Safety."
         ),
         .init(
+            id: "settings.server.runtime.trexExpertOffload",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "TREX Expert SSD Offload",
+            keywords: ["trex expert ssd offload", "expert offload", "moe expert offload", "routed experts", "ssd experts"],
+            subTab: "runtime",
+            disambiguation: "TREX-only routed MoE expert SSD streaming policy (Auto / Off / On)."
+        ),
+        .init(
+            id: "settings.server.runtime.trexExpertOffloadPercent",
+            tab: .server,
+            section: "Inference Runtime",
+            title: "Expert Offload Percentage",
+            keywords: ["expert offload percentage", "expert offload percent", "moe offload percent", "ssd expert percent"],
+            subTab: "runtime",
+            disambiguation: "TREX-only percentage of routed MoE experts streamed from SSD when TREX Expert SSD Offload is On."
+        ),
+        .init(
             id: "settings.server.runtime.trexSpeculation",
             tab: .server,
             section: "Inference Runtime",
@@ -4583,6 +4601,15 @@ public enum SettingsSearchIndex {
             title: "Keep Cache in RAM",
             keywords: ["agent paged kv", "in ram cache", "ssd cache", "keep cache in ram", "per-agent cache"],
             disambiguation: "Custom agent → Advanced → Generation Overrides. Local models only. Inherit uses Server settings; Off keeps KV cache on SSD; On enables the in-RAM paged KV cache tier for this agent.",
+            declarativeSection: "agents"
+        ),
+        .init(
+            id: "agents.generation.expertOffload",
+            tab: .agents,
+            section: "Generation Overrides",
+            title: "Expert SSD Offload",
+            keywords: ["agent expert ssd offload", "per-agent expert offload", "moe ssd offload", "expert offload percentage"],
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Local TREX MoE models only. Inherit follows Server → Runtime; Auto lets TREX decide; Off keeps routed experts in RAM/GPU; On streams the chosen percentage from SSD.",
             declarativeSection: "agents"
         ),
         .init(

@@ -2750,42 +2750,73 @@ extension FloatingInputCard {
                 // Also inspect TREX-selected bundles (including GGUF/EXL3/NVFP4)
                 // via `TrexBundleInspector` so native MTP and bundled drafters
                 // surface before, during, and after load on TREX.
-                let trexInspected: [(identity: String, badge: String?)] = await Task.detached(priority: .utility) {
-                    guard LocalRuntimeBackends.isTrexLinked,
-                        let inspector = LocalRuntimeBackends.trexBundleInspector
-                    else { return [] }
-                    return candidateNames.compactMap { name in
-                        guard LocalRuntimeBackendStore.shared.resolvedEngine(
-                            for: .text,
-                            modelId: name,
-                            modelName: name
-                        ) == .trex,
-                            let directory = LocalReasoningCapability.localDirectory(forModelId: name),
-                            let inspection = try? inspector.inspect(directory: directory)
-                        else { return nil }
-                        let spec = inspection.speculation
-                        guard spec.supportsNativeMTP || spec.bundledDrafterKind != nil else { return nil }
-                        let badge: String?
-                        if let drafter = spec.bundledDrafterKind {
-                            let lower = drafter.lowercased()
-                            if lower.contains("dflash") {
-                                badge = "DFlash 2"
-                            } else if lower.contains("dspark") {
-                                badge = "DSpark"
-                            } else if lower.contains("eagle") {
-                                badge = "Eagle 3"
+                let trexInspected:
+                    [(identity: String, badge: String?, hasBundledDrafter: Bool, supportsNativeMTP: Bool)] =
+                    await Task.detached(priority: .utility) {
+                        guard LocalRuntimeBackends.isTrexLinked,
+                            let inspector = LocalRuntimeBackends.trexBundleInspector
+                        else { return [] }
+                        return candidateNames.compactMap { name in
+                            guard LocalRuntimeBackendStore.shared.resolvedEngine(
+                                for: .text,
+                                modelId: name,
+                                modelName: name
+                            ) == .trex,
+                                let directory = LocalReasoningCapability.localDirectory(forModelId: name),
+                                let inspection = try? inspector.inspect(directory: directory)
+                            else { return nil }
+                            let spec = inspection.speculation
+                            let trimmedDrafter = spec.bundledDrafterKind?
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                            let drafter = (trimmedDrafter?.isEmpty == false) ? trimmedDrafter : nil
+                            guard spec.supportsNativeMTP || drafter != nil else { return nil }
+                            let hasBundledDrafter: Bool
+                            let badge: String?
+                            if let drafter {
+                                let lower = drafter.lowercased()
+                                hasBundledDrafter =
+                                    lower.contains("dflash")
+                                    || lower.contains("dspark")
+                                    || lower.contains("lilicorr")
+                                    || lower.contains("dfly")
+                                    || lower.contains("eagle")
+                                    || lower.contains("uno")
+                                if lower.contains("dflash") {
+                                    badge = "DFlash 2"
+                                } else if lower.contains("dspark") {
+                                    badge = "DSpark"
+                                } else if lower.contains("lilicorr") {
+                                    badge = "LiLiCorr"
+                                } else if lower.contains("dfly") {
+                                    badge = "DFly2"
+                                } else if lower.contains("eagle") {
+                                    badge = "Eagle 3"
+                                } else if lower.contains("uno") {
+                                    badge = "Uno"
+                                } else {
+                                    badge = drafter
+                                }
                             } else {
-                                badge = drafter
+                                hasBundledDrafter = false
+                                badge = "Native MTP"
                             }
-                        } else {
-                            badge = "Native MTP"
+                            return (
+                                Self.mtpIdentity(name),
+                                badge,
+                                hasBundledDrafter,
+                                spec.supportsNativeMTP
+                            )
                         }
-                        return (Self.mtpIdentity(name), badge)
-                    }
-                }.value
+                    }.value
                 for entry in trexInspected {
                     capable.insert(entry.identity)
-                    familyDefaultOn.insert(entry.identity)
+                    if entry.hasBundledDrafter {
+                        drafterBackedIdentities.insert(entry.identity)
+                        blocked.remove(entry.identity)
+                        familyDefaultOn.insert(entry.identity)
+                    } else if entry.supportsNativeMTP && !blocked.contains(entry.identity) {
+                        familyDefaultOn.insert(entry.identity)
+                    }
                     if let badge = entry.badge {
                         methodBadges[entry.identity] = badge
                     }

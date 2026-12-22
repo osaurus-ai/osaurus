@@ -528,6 +528,8 @@ final class ChatTurn: ObservableObject, Identifiable {
     /// Frozen request controls owned by this user turn; used for regenerate/retry.
     var generationControls: ChatTurnGenerationControls?
     var generationTokensPerSecond: Double?
+    /// Prompt-processing (prefill) throughput in tokens/sec reported by the engine.
+    var promptTokensPerSecond: Double?
     /// Total tokens generated in this turn. Persisted with the turn.
     var generationTokenCount: Int?
     /// `true` when vmlx's `GenerateCompletionInfo.unclosedReasoning` fired —

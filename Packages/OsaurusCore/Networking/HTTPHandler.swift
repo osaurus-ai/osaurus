@@ -1501,7 +1501,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             let turboQuantTransitions =
                 await MLXBatchAdapter.turboQuantCacheTransitionsSnapshot()
             let lastEffectiveGenerationSettings =
-                await MLXBatchAdapter.lastEffectiveGenerationSettingsSnapshot()
+                await ModelRuntime.shared.lastEffectiveGenerationSettingsSnapshot()
+            let lastMTPStats =
+                await ModelRuntime.shared.lastMTPStatsSnapshot()
             var aggregate: [String: Int] = [
                 "prefix_hits": 0,
                 "prefix_misses": 0,
@@ -1546,6 +1548,23 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     row["last_effective_generation"] = Self.effectiveGenerationSettingsJSONObject(effective)
                 } else {
                     row["last_effective_generation"] = NSNull()
+                }
+                if let mtp = lastMTPStats[summary.name] {
+                    var mtpObj: [String: Any] = [
+                        "depth": mtp.depth,
+                        "active_depth": mtp.activeDepth,
+                        "verify_calls": mtp.verifyCalls,
+                        "accepted_draft_tokens": mtp.acceptedDraftTokens,
+                        "bonus_tokens": mtp.bonusTokens,
+                        "rejected_tokens": mtp.rejectedTokens,
+                        "ar_fallback_tokens": mtp.arFallbackTokens,
+                        "adaptive_downshifts": mtp.adaptiveDownshifts,
+                        "avg_committed_per_verify": mtp.avgCommittedPerVerify,
+                    ]
+                    if let reason = mtp.adaptiveFallbackReason {
+                        mtpObj["adaptive_fallback_reason"] = reason
+                    }
+                    row["last_mtp_stats"] = mtpObj
                 }
                 if let active = summary.activeCachePolicy {
                     row["active_cache_policy"] =
@@ -1932,7 +1951,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
 
         runRequestTask(priority: .userInitiated) {
             let lastEffectiveGenerationSettings =
-                await MLXBatchAdapter.lastEffectiveGenerationSettingsSnapshot()
+                await ModelRuntime.shared.lastEffectiveGenerationSettingsSnapshot()
             var defaultsByModel: [String: Any] = [:]
             var effectiveByModel: [String: Any] = [:]
             for modelName in lastEffectiveGenerationSettings.keys.sorted() {
@@ -4743,6 +4762,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         )
         iterationReq.context.speculativeDecoding = agentSettings.speculativeDecoding
         iterationReq.context.keepCacheInRAM = agentSettings.keepCacheInRAM
+        iterationReq.context.expertOffload = agentSettings.expertOffloadOverride
     }
 
     static func mergeAgentContextTools(
@@ -12743,18 +12763,13 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             frequencyPenalty: req.frequencyPenalty,
             presencePenalty: req.presencePenalty,
             seed: seedBits,
+            admissionPositionLimit: req.contextLengthCap,
             logprobs: wantsLogprobs,
-            topLogprobs: req.logprobs
+            topLogprobs: req.logprobs,
+            cacheSalt: req.cacheSalt,
+            promptCacheKey: req.promptCacheKey,
+            skipPrefixCache: req.skipPrefixCache
         )
-        let directTrexDirectory: URL? = {
-            guard resolvedEngine == .trex, req.logprobs != nil, LocalRuntimeBackends.trexText != nil else {
-                return nil
-            }
-            if let found = ModelManager.findInstalledMLXModel(named: model) {
-                return found.localDirectory
-            }
-            return ExternalModelLocator.path(forId: model)
-        }()
         let promptTokens = TokenEstimator.estimate(prompt)
         let cors = stateRef.value.corsHeaders
         let loop = context.eventLoop
@@ -12800,119 +12815,60 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 var actualPromptTokens: Int?
                 var actualCompletionTokens: Int?
                 do {
-                    if let trexDir = directTrexDirectory, let trex = LocalRuntimeBackends.trexText {
-                        let trexReq = Self.makeDirectTrexRawCompletionRequest(
-                            model: model,
-                            directory: trexDir,
-                            prompt: prompt,
-                            parameters: params,
-                            stopSequences: stop
-                        )
-                        let eventStream = try await trex.generate(trexReq)
+                    let stream = try await MLXService.shared.streamRawCompletion(
+                        prompt: prompt,
+                        parameters: params,
+                        requestedModel: model,
+                        stopSequences: stop
+                    )
+                    if disconnected.value { throw CancellationError() }
+                    for try await delta in stream {
                         if disconnected.value { throw CancellationError() }
-                        for try await ev in eventStream.events {
-                            if disconnected.value { throw CancellationError() }
-                            switch ev {
-                            case .inputTokenCount(let count):
-                                actualPromptTokens = count
-                            case .tokens(let delta) where !delta.isEmpty:
-                                accumulated += delta
-                                let chunk = CompletionResponseDTO(
-                                    id: responseId,
-                                    object: "text_completion",
-                                    created: created,
-                                    model: model,
-                                    choices: [CompletionChoiceDTO(text: delta, index: 0, finish_reason: nil)],
-                                    usage: nil
-                                )
-                                if let json = Self.encodeCompletionJSON(chunk) {
-                                    hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
-                                }
-                            case .logprobs(let items) where !items.isEmpty:
-                                let compLogprobs = CompletionLogprobs(from: items, startingOffset: logprobOffset)
-                                logprobOffset += items.reduce(0) { $0 + $1.token.count }
-                                let chunk = CompletionResponseDTO(
-                                    id: responseId,
-                                    object: "text_completion",
-                                    created: created,
-                                    model: model,
-                                    choices: [
-                                        CompletionChoiceDTO(
-                                            text: "",
-                                            index: 0,
-                                            finish_reason: nil,
-                                            logprobs: compLogprobs
-                                        )
-                                    ],
-                                    usage: nil
-                                )
-                                if let json = Self.encodeCompletionJSON(chunk) {
-                                    hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
-                                }
-                            case .completionInfo(let count, _, _, let reason, _, _):
-                                actualCompletionTokens = count
-                                if let reason, !reason.isEmpty { finishReason = reason }
-                            default:
-                                break
-                            }
+                        if let count = StreamingInputTokenHint.decode(delta) {
+                            actualPromptTokens = count
+                            continue
                         }
-                        await eventStream.waitForProducerDrain()
-                    } else {
-                        let stream = try await MLXService.shared.streamRawCompletion(
-                            prompt: prompt,
-                            parameters: params,
-                            requestedModel: model,
-                            stopSequences: stop
-                        )
-                        if disconnected.value { throw CancellationError() }
-                        for try await delta in stream {
-                            if disconnected.value { throw CancellationError() }
-                            if let count = StreamingInputTokenHint.decode(delta) {
-                                actualPromptTokens = count
-                                continue
-                            }
-                            if let stats = StreamingStatsHint.decode(delta) {
-                                actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
-                                actualCompletionTokens = stats.tokenCount
-                                finishReason = stats.stopReason ?? finishReason
-                                continue
-                            }
-                            if let items = StreamingLogprobsHint.decode(delta), !items.isEmpty {
-                                let compLogprobs = CompletionLogprobs(from: items, startingOffset: logprobOffset)
-                                logprobOffset += items.reduce(0) { $0 + $1.token.count }
-                                let chunk = CompletionResponseDTO(
-                                    id: responseId,
-                                    object: "text_completion",
-                                    created: created,
-                                    model: model,
-                                    choices: [
-                                        CompletionChoiceDTO(
-                                            text: "",
-                                            index: 0,
-                                            finish_reason: nil,
-                                            logprobs: compLogprobs
-                                        )
-                                    ],
-                                    usage: nil
-                                )
-                                if let json = Self.encodeCompletionJSON(chunk) {
-                                    hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
-                                }
-                                continue
-                            }
-                            if delta.isEmpty || StreamingToolHint.isSentinel(delta) { continue }
-                            accumulated += delta
+                        if let stats = StreamingStatsHint.decode(delta) {
+                            actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
+                            actualCompletionTokens = stats.tokenCount
+                            finishReason = stats.stopReason ?? finishReason
+                            continue
+                        }
+                        if let items = StreamingLogprobsHint.decode(delta), !items.isEmpty {
+                            let compLogprobs = CompletionLogprobs(from: items, startingOffset: logprobOffset)
+                            logprobOffset += items.reduce(0) { $0 + $1.token.count }
                             let chunk = CompletionResponseDTO(
                                 id: responseId,
                                 object: "text_completion",
                                 created: created,
                                 model: model,
-                                choices: [CompletionChoiceDTO(text: delta, index: 0, finish_reason: nil)],
+                                choices: [
+                                    CompletionChoiceDTO(
+                                        text: "",
+                                        index: 0,
+                                        finish_reason: nil,
+                                        logprobs: compLogprobs
+                                    )
+                                ],
                                 usage: nil
                             )
                             if let json = Self.encodeCompletionJSON(chunk) {
                                 hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
                             }
+                            continue
+                        }
+                        if delta.isEmpty || StreamingToolHint.isSentinel(delta) { continue }
+                        accumulated += delta
+                        let chunk = CompletionResponseDTO(
+                            id: responseId,
+                            object: "text_completion",
+                            created: created,
+                            model: model,
+                            choices: [CompletionChoiceDTO(text: delta, index: 0, finish_reason: nil)],
+                            usage: nil
+                        )
+                        if let json = Self.encodeCompletionJSON(chunk) {
+                            hop { writerBound.value.writeRawJSONData(json, context: ctx.value) }
                         }
                     }
                 } catch {
@@ -12976,55 +12932,28 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 var actualPromptTokens: Int?
                 var actualCompletionTokens: Int?
                 var finishReason = "stop"
-                if let trexDir = directTrexDirectory, let trex = LocalRuntimeBackends.trexText {
-                    let trexReq = Self.makeDirectTrexRawCompletionRequest(
-                        model: model,
-                        directory: trexDir,
-                        prompt: prompt,
-                        parameters: params,
-                        stopSequences: stop
-                    )
-                    let eventStream = try await trex.generate(trexReq)
-                    for try await ev in eventStream.events {
-                        switch ev {
-                        case .inputTokenCount(let count):
-                            actualPromptTokens = count
-                        case .tokens(let delta):
-                            text += delta
-                        case .logprobs(let items):
-                            collectedLogprobs.append(contentsOf: items)
-                        case .completionInfo(let count, _, _, let reason, _, _):
-                            actualCompletionTokens = count
-                            if let reason, !reason.isEmpty { finishReason = reason }
-                        default:
-                            break
-                        }
+                let stream = try await MLXService.shared.streamRawCompletion(
+                    prompt: prompt,
+                    parameters: params,
+                    requestedModel: model,
+                    stopSequences: stop
+                )
+                for try await delta in stream {
+                    if let count = StreamingInputTokenHint.decode(delta) {
+                        actualPromptTokens = count
+                        continue
                     }
-                    await eventStream.waitForProducerDrain()
-                } else {
-                    let stream = try await MLXService.shared.streamRawCompletion(
-                        prompt: prompt,
-                        parameters: params,
-                        requestedModel: model,
-                        stopSequences: stop
-                    )
-                    for try await delta in stream {
-                        if let count = StreamingInputTokenHint.decode(delta) {
-                            actualPromptTokens = count
-                            continue
-                        }
-                        if let stats = StreamingStatsHint.decode(delta) {
-                            actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
-                            actualCompletionTokens = stats.tokenCount
-                            finishReason = stats.stopReason ?? finishReason
-                            continue
-                        }
-                        if let items = StreamingLogprobsHint.decode(delta) {
-                            collectedLogprobs.append(contentsOf: items)
-                            continue
-                        }
-                        if !StreamingToolHint.isSentinel(delta) { text += delta }
+                    if let stats = StreamingStatsHint.decode(delta) {
+                        actualPromptTokens = stats.inputTokenCount ?? actualPromptTokens
+                        actualCompletionTokens = stats.tokenCount
+                        finishReason = stats.stopReason ?? finishReason
+                        continue
                     }
+                    if let items = StreamingLogprobsHint.decode(delta) {
+                        collectedLogprobs.append(contentsOf: items)
+                        continue
+                    }
+                    if !StreamingToolHint.isSentinel(delta) { text += delta }
                 }
                 let resolvedPromptTokens = actualPromptTokens ?? promptTokens
                 let completionTokens = actualCompletionTokens ?? TokenEstimator.estimate(text)
@@ -13104,84 +13033,6 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 )
             }
         }
-    }
-
-    private static func makeDirectTrexRawCompletionRequest(
-        model: String,
-        directory: URL,
-        prompt: String,
-        parameters: GenerationParameters,
-        stopSequences: [String]
-    ) -> LocalGenerationRequest {
-        let runtimeSettings = ServerRuntimeSettingsStore.snapshot()
-        let backendSettings = LocalRuntimeBackendStore.shared.settings()
-        let safetyPlan = runtimeSettings.resolvedMemorySafetyPlan()
-        let maxBatch =
-            runtimeSettings.concurrency.continuousBatching
-            ? max(
-                1,
-                runtimeSettings.concurrency.maxConcurrentSequences
-                    ?? safetyPlan.concurrency.maxConcurrentSequences
-                    ?? 1
-            )
-            : 1
-        let cachePlan: LocalPrefixCachePlan = {
-            let cache = safetyPlan.cache
-            guard cache.prefix.enabled else { return .off }
-            let baseDir = ModelRuntime.diskCacheDirectoryForDisplay(for: cache)
-            let ssdDir = baseDir.standardizedFileURL.appendingPathComponent("trex_prefix", isDirectory: true)
-            let ssdBudget: UInt64 = {
-                if let gb = cache.blockDisk.maxSizeGB, gb.isFinite, gb > 0 {
-                    return UInt64((gb * 1_073_741_824.0).rounded())
-                }
-                return 0
-            }()
-            let ramBudget: UInt64? = cache.prefix.memoryLimitMB.map { UInt64(max(0, $0)) * 1_048_576 }
-            if cache.pagedKV.enabled && cache.blockDisk.enabled {
-                return .tiered(ramBudgetBytes: ramBudget, ssdDirectory: ssdDir, ssdBudgetBytes: ssdBudget)
-            } else if cache.pagedKV.enabled {
-                return .ram(budgetBytes: ramBudget)
-            } else if cache.blockDisk.enabled {
-                return .ssd(directory: ssdDir, budgetBytes: ssdBudget)
-            }
-            return .off
-        }()
-        let sampling = LocalResolvedSampling(
-            temperature: parameters.temperature,
-            maxTokens: parameters.maxTokens,
-            topP: parameters.topPOverride,
-            topK: parameters.topKOverride,
-            minP: parameters.minPOverride,
-            repetitionPenalty: parameters.repetitionPenalty,
-            presencePenalty: parameters.presencePenalty,
-            frequencyPenalty: parameters.frequencyPenalty,
-            seed: parameters.seed
-        )
-        return LocalGenerationRequest(
-            modelId: model,
-            modelName: model,
-            directory: directory,
-            messages: [],
-            rawPrompt: prompt,
-            tools: nil,
-            templateContext: [:],
-            sampling: sampling,
-            maxTokensExplicit: parameters.maxTokensExplicit,
-            stopSequences: stopSequences,
-            prefixCache: cachePlan,
-            suppressProgressUI: parameters.suppressProgressUI,
-            interactive: true,
-            maxBatchSize: maxBatch,
-            speculationEnabled: parameters.speculativeDecoding
-                ?? (runtimeSettings.mtp.mode != .off && backendSettings.trexSpeculation != .off ? nil : false),
-            auxiliaryCacheIntent: parameters.auxiliaryCacheIntent,
-            logprobs: parameters.logprobs,
-            topLogprobs: parameters.topLogprobs,
-            logitBias: parameters.logitBias,
-            suppressedTokens: parameters.suppressedTokens,
-            doSample: parameters.doSample,
-            ignoreEos: parameters.ignoreEos
-        )
     }
 
     // MARK: - TREX Probability Probe Endpoints (/v1/trex/probes/*)
@@ -14263,9 +14114,17 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                                 responseId: responseId, created: created, context: ctx.value)
                         }
                         if includeUsage, let usage {
-                            writerBound.value.writeUsageChunk(promptTokens: usage.prompt_tokens, completionTokens: usage.completion_tokens,
-                                tokensPerSecond: usage.tokens_per_second, cachedPromptTokens: usage.cachedPromptTokens,
-                                model: model, responseId: responseId, created: created, context: ctx.value)
+                            writerBound.value.writeUsageChunk(
+                                promptTokens: usage.prompt_tokens,
+                                completionTokens: usage.completion_tokens,
+                                tokensPerSecond: usage.tokens_per_second,
+                                cachedPromptTokens: usage.cachedPromptTokens,
+                                reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
+                                model: model,
+                                responseId: responseId,
+                                created: created,
+                                context: ctx.value
+                            )
                         }
                         writerBound.value.writeEnd(ctx.value)
                     }
@@ -14512,7 +14371,14 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
     }
 
     private static func decodeOllamaChatObject(_ object: inout [String: Any]) throws -> ChatCompletionRequest {
+        var numCtx: Int?
         if let options = object["options"] as? [String: Any] {
+            if let numCtxNum = options["num_ctx"] as? NSNumber,
+                CFGetTypeID(numCtxNum) != CFBooleanGetTypeID(),
+                numCtxNum.intValue > 0
+            {
+                numCtx = numCtxNum.intValue
+            }
             if let numPredict = options["num_predict"] as? Int, numPredict <= 0 {
                 // Ollama `num_predict <= 0` means default/unlimited rather than zero tokens.
             } else if object["max_tokens"] == nil {
@@ -14587,8 +14453,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             }
             object["messages"] = messages
         }
-        return try JSONDecoder().decode(ChatCompletionRequest.self,
+        var decoded = try JSONDecoder().decode(ChatCompletionRequest.self,
             from: JSONSerialization.data(withJSONObject: object, options: .osaurusCanonical))
+        if let numCtx {
+            decoded.inferenceContext.admissionPositionLimit = numCtx
+        }
+        return decoded
     }
 
     private func handleChatNDJSON(
@@ -14741,12 +14611,37 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                         geminiThoughtSignature: $0.geminiThoughtSignature)
                 }
                 let input = response.inputTokenCount, output = response.completion.tokenCount
+                let totalDurationNs = Int64(max(0, Date().timeIntervalSince(logStartTime) * 1_000_000_000))
+                let promptEvalDurationNs = response.completion.completionMetadata?.prefillDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
+                let evalDurationNs = response.completion.completionMetadata?.generationDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
                 hop {
                     if let input { writerBound.value.setInputTokens(input) }
                     if let output { writerBound.value.setOutputTokens(output) }
                     writerBound.value.setDoneReason(finish == .length ? "length" : "stop")
-                    if !calls.isEmpty { writerBound.value.writeToolCalls(calls, model: req.model, context: ctx.value) }
-                    else { writerBound.value.writeFinish(req.model, responseId: "", created: Int(Date().timeIntervalSince1970), context: ctx.value) }
+                    if !calls.isEmpty {
+                        writerBound.value.writeToolCalls(
+                            calls,
+                            model: req.model,
+                            totalDurationNs: totalDurationNs,
+                            promptEvalDurationNs: promptEvalDurationNs,
+                            evalDurationNs: evalDurationNs,
+                            context: ctx.value
+                        )
+                    } else {
+                        writerBound.value.writeFinish(
+                            req.model,
+                            responseId: "",
+                            created: Int(Date().timeIntervalSince1970),
+                            totalDurationNs: totalDurationNs,
+                            promptEvalDurationNs: promptEvalDurationNs,
+                            evalDurationNs: evalDurationNs,
+                            context: ctx.value
+                        )
+                    }
                     writerBound.value.writeEnd(ctx.value)
                 }
                 logSelf.logRequest(method: "POST", path: "/chat", userAgent: logUserAgent,
@@ -14799,6 +14694,13 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 try Task.checkCancellation()
                 let response = try await self.chatEngine.completeResponse(request: ResponsesInferenceRequest(chatCompletion: request))
                 let message = try response.compatibilityAssistantMessage()
+                let totalDurationNs = Int64(max(0, Date().timeIntervalSince(startTime) * 1_000_000_000))
+                let promptEvalDurationNs = response.completion.completionMetadata?.prefillDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
+                let evalDurationNs = response.completion.completionMetadata?.generationDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
                 let body = Self.ollamaChatJSON(
                     model: request.model,
                     content: message.content ?? "",
@@ -14806,7 +14708,10 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     done: true,
                     usage: response.reportedChatUsage,
                     thinking: response.reasoning,
-                    doneReason: Self.openResponsesFinishReason(response.completion) == .length ? "length" : "stop"
+                    doneReason: Self.openResponsesFinishReason(response.completion) == .length ? "length" : "stop",
+                    totalDurationNs: totalDurationNs,
+                    promptEvalDurationNs: promptEvalDurationNs,
+                    evalDurationNs: evalDurationNs
                 )
                 let headers = [("Content-Type", "application/json; charset=utf-8")] + cors
                 hop {
@@ -15013,11 +14918,25 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     throw ResponsesGenerationResult.CollectionError.incomplete(response.completion.stopReason)
                 }
                 let input = response.inputTokenCount, output = response.completion.tokenCount
+                let totalDurationNs = Int64(max(0, Date().timeIntervalSince(logStartTime) * 1_000_000_000))
+                let promptEvalDurationNs = response.completion.completionMetadata?.prefillDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
+                let evalDurationNs = response.completion.completionMetadata?.generationDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
                 hop {
                     if let input { writerBound.value.setInputTokens(input) }
                     if let output { writerBound.value.setOutputTokens(output) }
                     writerBound.value.setDoneReason(finish == .length ? "length" : "stop")
-                    writerBound.value.writeFinish(chatRequest.model, created: Int(Date().timeIntervalSince1970), context: ctx.value)
+                    writerBound.value.writeFinish(
+                        chatRequest.model,
+                        created: Int(Date().timeIntervalSince1970),
+                        totalDurationNs: totalDurationNs,
+                        promptEvalDurationNs: promptEvalDurationNs,
+                        evalDurationNs: evalDurationNs,
+                        context: ctx.value
+                    )
                     writerBound.value.writeEnd(ctx.value)
                 }
                 logSelf.logRequest(method: "POST", path: "/generate", userAgent: logUserAgent,
@@ -15067,13 +14986,23 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 try Task.checkCancellation()
                 let response = try await self.chatEngine.completeResponse(request: ResponsesInferenceRequest(chatCompletion: request))
                 let content = try response.compatibilityAssistantMessage().content ?? ""
+                let totalDurationNs = Int64(max(0, Date().timeIntervalSince(startTime) * 1_000_000_000))
+                let promptEvalDurationNs = response.completion.completionMetadata?.prefillDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
+                let evalDurationNs = response.completion.completionMetadata?.generationDurationSeconds.map {
+                    Int64(max(0, $0 * 1_000_000_000))
+                }
                 let body = Self.ollamaGenerateJSON(
                     model: request.model,
                     response: content,
                     done: true,
                     usage: response.reportedChatUsage,
                     thinking: response.reasoning,
-                    doneReason: Self.openResponsesFinishReason(response.completion) == .length ? "length" : "stop"
+                    doneReason: Self.openResponsesFinishReason(response.completion) == .length ? "length" : "stop",
+                    totalDurationNs: totalDurationNs,
+                    promptEvalDurationNs: promptEvalDurationNs,
+                    evalDurationNs: evalDurationNs
                 )
                 let headers = [("Content-Type", "application/json; charset=utf-8")] + cors
                 hop {
@@ -15131,8 +15060,18 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         }
     }
 
-    private static func ollamaGenerateJSON(model: String, response: String, done: Bool, usage: Usage? = nil,
-        thinking: String? = nil, doneReason: String = "stop") -> String {
+    private static func ollamaGenerateJSON(
+        model: String,
+        response: String,
+        done: Bool,
+        usage: Usage? = nil,
+        thinking: String? = nil,
+        doneReason: String = "stop",
+        totalDurationNs: Int64? = nil,
+        loadDurationNs: Int64? = nil,
+        promptEvalDurationNs: Int64? = nil,
+        evalDurationNs: Int64? = nil
+    ) -> String {
         var object: [String: Any] = [
             "model": model,
             "created_at": Date().ISO8601Format(),
@@ -15144,6 +15083,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         if done, let usage {
             object["prompt_eval_count"] = usage.prompt_tokens
             object["eval_count"] = usage.completion_tokens
+        }
+        if done {
+            if let totalDurationNs { object["total_duration"] = max(0, totalDurationNs) }
+            if let loadDurationNs { object["load_duration"] = max(0, loadDurationNs) }
+            if let promptEvalDurationNs { object["prompt_eval_duration"] = max(0, promptEvalDurationNs) }
+            if let evalDurationNs { object["eval_duration"] = max(0, evalDurationNs) }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: .osaurusCanonical) else {
             return #"{"done":true}"#
@@ -15158,7 +15103,11 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         done: Bool,
         usage: Usage? = nil,
         thinking: String? = nil,
-        doneReason: String = "stop"
+        doneReason: String = "stop",
+        totalDurationNs: Int64? = nil,
+        loadDurationNs: Int64? = nil,
+        promptEvalDurationNs: Int64? = nil,
+        evalDurationNs: Int64? = nil
     ) -> String {
         var message: [String: Any] = [
             "role": "assistant",
@@ -15185,6 +15134,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         if done, let usage {
             object["prompt_eval_count"] = usage.prompt_tokens
             object["eval_count"] = usage.completion_tokens
+        }
+        if done {
+            if let totalDurationNs { object["total_duration"] = max(0, totalDurationNs) }
+            if let loadDurationNs { object["load_duration"] = max(0, loadDurationNs) }
+            if let promptEvalDurationNs { object["prompt_eval_duration"] = max(0, promptEvalDurationNs) }
+            if let evalDurationNs { object["eval_duration"] = max(0, evalDurationNs) }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: object) else {
             return #"{"message":{"role":"assistant","content":""},"done":true}"#
@@ -17667,6 +17622,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                         if let count = terminal.tokenCount { writerBound.value.setOutputTokens(count) }
                         if let count = terminal.cachedInputTokenCount { writerBound.value.setCachedInputTokens(count) }
                         if let rate = terminal.tokensPerSecond { writerBound.value.setTokensPerSecond(rate) }
+                        writerBound.value.setReasoningTokens(terminal.completionMetadata?.reasoningTokens)
                         writerBound.value.setReasoningBudget(reasoningBudget)
                         writerBound.value.writeResponseTerminal(status: status,
                             incompleteReason: status == .incomplete

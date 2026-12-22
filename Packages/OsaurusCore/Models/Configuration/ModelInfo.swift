@@ -21,6 +21,23 @@ struct ModelInfo: Codable, Sendable {
     /// Generation parameters section
     let parameters: ModelParameters
 
+    /// Weight container format for `/api/show` (`"gguf"`, `"exl3"`, or `"safetensors"`).
+    let format: String?
+
+    init(
+        name: String,
+        model: ModelDetails,
+        capabilities: [String],
+        parameters: ModelParameters,
+        format: String? = nil
+    ) {
+        self.name = name
+        self.model = model
+        self.capabilities = capabilities
+        self.parameters = parameters
+        self.format = format
+    }
+
     /// Ollama-compatible model details
     struct ModelDetails: Codable, Sendable {
         let architecture: String?
@@ -178,10 +195,16 @@ extension ModelInfo {
 
         let info = load(from: directory, modelId: modelId)
         if let info {
-            let configCandidate = directory.appendingPathComponent("config.json").path
-            let trackedPath = FileManager.default.fileExists(atPath: configCandidate)
-                ? configCandidate
-                : directory.path
+            var isDir: ObjCBool = false
+            let isDirectory =
+                FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir) && isDir.boolValue
+            let configCandidate = isDirectory ? directory.appendingPathComponent("config.json").path : nil
+            let trackedPath: String
+            if let configCandidate, FileManager.default.fileExists(atPath: configCandidate) {
+                trackedPath = configCandidate
+            } else {
+                trackedPath = directory.path
+            }
             let entry = CacheEntry(
                 info: info,
                 configPath: trackedPath,
@@ -275,10 +298,17 @@ extension ModelInfo {
 
     /// Load model info from a local directory (or standalone GGUF file on TREX)
     static func load(from directory: URL, modelId: String) -> ModelInfo? {
-        let configURL = directory.appendingPathComponent("config.json")
-        guard let configData = try? Data(contentsOf: configURL),
-            let config = try? JSONSerialization.jsonObject(with: configData) as? [String: Any]
-        else {
+        var isDir: ObjCBool = false
+        let isDirectory =
+            FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir) && isDir.boolValue
+        let config: [String: Any]? = {
+            guard isDirectory else { return nil }
+            let configURL = directory.appendingPathComponent("config.json")
+            guard let configData = try? Data(contentsOf: configURL) else { return nil }
+            return try? JSONSerialization.jsonObject(with: configData) as? [String: Any]
+        }()
+
+        guard let config else {
             guard LocalRuntimeBackends.isTrexLinked,
                 let inspector = LocalRuntimeBackends.trexBundleInspector,
                 let inspection = try? inspector.inspect(directory: directory)
@@ -288,21 +318,27 @@ extension ModelInfo {
             let architecture = inspection.modelType
             let contextLength = inspection.contextLength
             let parameterCount = ModelMetadataParser.parameterCount(from: modelId)
-            let quantization = ModelMetadataParser.quantizationOllama(from: modelId)
+            let quantization =
+                ModelMetadataParser.quantizationOllama(from: modelId)
+                ?? Self.ollamaQuantizationFallback(from: inspection.format)
 
             var capabilities = ["completion"]
-            if inspection.modalities.vision || VLMDetection.isVLM(at: directory, modelId: modelId) {
+            if inspection.modalities.vision
+                || (isDirectory && VLMDetection.isVLM(at: directory, modelId: modelId))
+            {
                 capabilities.append("vision")
             }
-            if MLXService.supportsLocalToolCalling(
-                modelName: modelId,
-                modelId: modelId,
-                modelDirectory: directory
-            ) {
+            if inspection.supportsTools
+                && MLXService.supportsLocalToolCalling(
+                    modelName: modelId,
+                    modelId: modelId,
+                    modelDirectory: directory
+                )
+            {
                 capabilities.append("tools")
             }
             if inspection.reasoning.supportsThinking
-                || LocalReasoningCapability.detect(at: directory).supportsThinking
+                || (isDirectory && LocalReasoningCapability.detect(at: directory).supportsThinking)
             {
                 capabilities.append("thinking")
             }
@@ -314,11 +350,17 @@ extension ModelInfo {
                 embeddingLength: nil,
                 quantization: quantization
             )
+            let resolvedFormat = Self.showFormat(
+                for: inspection.format,
+                modelId: modelId,
+                directory: directory
+            )
             return ModelInfo(
                 name: modelId,
                 model: details,
                 capabilities: capabilities,
-                parameters: loadGenerationParameters(from: directory)
+                parameters: loadGenerationParameters(from: directory),
+                format: resolvedFormat
             )
         }
 
@@ -326,13 +368,34 @@ extension ModelInfo {
         let architecture = extractArchitecture(from: config)
 
         // Extract context length
-        let contextLength = extractContextLength(from: config)
+        var contextLength = extractContextLength(from: config)
 
         // Extract embedding length (hidden size)
         let embeddingLength = extractEmbeddingLength(from: config)
 
         let parameterCount = ModelMetadataParser.parameterCount(from: modelId)
-        let quantization = ModelMetadataParser.quantizationOllama(from: modelId)
+        var quantization = ModelMetadataParser.quantizationOllama(from: modelId)
+        var resolvedFormat = Self.showFormatFromConfig(config, modelId: modelId, directory: directory)
+
+        // Consult TREX bundle inspector when metadata is missing or to identify
+        // header-only EXL3/GGUF formats without a `quantization_config` stamp.
+        if LocalRuntimeBackends.isTrexLinked,
+            let inspector = LocalRuntimeBackends.trexBundleInspector,
+            (contextLength == nil || quantization == nil || resolvedFormat == "safetensors"),
+            let inspection = try? inspector.inspect(directory: directory)
+        {
+            if contextLength == nil {
+                contextLength = inspection.contextLength
+            }
+            if quantization == nil {
+                quantization = Self.ollamaQuantizationFallback(from: inspection.format)
+            }
+            if inspection.format == .gguf {
+                resolvedFormat = "gguf"
+            } else if inspection.format == .exl3 {
+                resolvedFormat = "exl3"
+            }
+        }
 
         // Detect capabilities (Ollama-compatible names: completion, vision,
         // tools, thinking). Reuses the same detectors the runtime consults, so
@@ -367,7 +430,8 @@ extension ModelInfo {
             name: modelId,
             model: details,
             capabilities: capabilities,
-            parameters: parameters
+            parameters: parameters,
+            format: resolvedFormat
         )
     }
 
@@ -561,6 +625,18 @@ extension ModelInfo {
     }
 
     private static func loadGenerationParameters(from directory: URL) -> ModelParameters {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir),
+            isDir.boolValue
+        else {
+            return ModelParameters(
+                temperature: nil,
+                topP: nil,
+                topK: nil,
+                stop: nil,
+                repeatPenalty: nil
+            )
+        }
         let generationConfigURL = directory.appendingPathComponent("generation_config.json")
 
         var temperature: Double?
@@ -592,6 +668,65 @@ extension ModelInfo {
             stop: stop,
             repeatPenalty: repeatPenalty
         )
+    }
+
+    private static func showFormat(
+        for format: LocalBundleFormat,
+        modelId: String,
+        directory: URL
+    ) -> String {
+        switch format {
+        case .gguf:
+            return "gguf"
+        case .exl3:
+            return "exl3"
+        default:
+            if directory.pathExtension.lowercased() == "gguf"
+                || modelId.lowercased().hasSuffix(".gguf")
+            {
+                return "gguf"
+            }
+            return "safetensors"
+        }
+    }
+
+    private static func showFormatFromConfig(
+        _ config: [String: Any],
+        modelId: String,
+        directory: URL
+    ) -> String {
+        if directory.pathExtension.lowercased() == "gguf"
+            || modelId.lowercased().hasSuffix(".gguf")
+        {
+            return "gguf"
+        }
+        if let qcfg = config["quantization_config"] as? [String: Any],
+            let method = qcfg["quant_method"] as? String,
+            method.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "exl3"
+        {
+            return "exl3"
+        }
+        let lowerId = modelId.lowercased()
+        if lowerId.range(of: #"(?:^|[-_/.])exl3(?=$|[-_/.])"#, options: .regularExpression) != nil {
+            return "exl3"
+        }
+        return "safetensors"
+    }
+
+    private static func ollamaQuantizationFallback(from format: LocalBundleFormat) -> String? {
+        switch format {
+        case .exl3: return "EXL3"
+        case .nvfp4: return "NVFP4"
+        case .mxfp4: return "MXFP4"
+        case .mxfp8: return "MXFP8"
+        case .fp8: return "FP8"
+        case .janght: return "JANGHT"
+        case .jangtq: return "JANGTQ"
+        case .jangh: return "JANGH"
+        case .jang: return "JANG"
+        case .bonsai: return "Bonsai"
+        case .gguf, .mlx, .safetensors, .unknown: return nil
+        }
     }
 }
 
@@ -748,9 +883,28 @@ extension ModelInfo {
             modelInfoDict["\(model.architecture ?? "model").embedding_length"] = AnyCodable(embed)
         }
 
+        let resolvedFormat: String = {
+            if let format, !format.isEmpty {
+                return format
+            }
+            let lowerName = name.lowercased()
+            if lowerName.hasSuffix(".gguf") || lowerName.contains(".gguf") {
+                return "gguf"
+            }
+            if lowerName.range(
+                of: #"(?:^|[-_/.])exl3(?=$|[-_/.])"#,
+                options: .regularExpression
+            ) != nil
+                || model.quantization?.uppercased().hasPrefix("EXL3") == true
+            {
+                return "exl3"
+            }
+            return "safetensors"
+        }()
+
         let details = ShowResponse.ShowDetails(
             parentModel: "",
-            format: "safetensors",
+            format: resolvedFormat,
             family: model.architecture ?? "unknown",
             families: [model.architecture ?? "unknown"],
             parameterSize: model.parameters ?? "",

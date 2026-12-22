@@ -220,6 +220,9 @@ public enum ChatExecutionContext {
     /// Explicit keep-cache-in-RAM preference frozen for the parent turn; nil keeps server defaults.
     @TaskLocal public static var currentKeepCacheInRAM: Bool?
 
+    /// Explicit TREX routed-expert SSD offload preference frozen for the parent turn; nil keeps server defaults.
+    @TaskLocal public static var currentExpertOffload: TrexExpertOffloadOverride?
+
     /// Exact user text that owns the scope of the current logical turn. A
     /// parent model may choose and parameterize a tool, but it may not silently
     /// broaden that request with new side effects. Desktop subagents use this

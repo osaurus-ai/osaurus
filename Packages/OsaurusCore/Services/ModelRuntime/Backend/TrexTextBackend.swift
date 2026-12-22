@@ -239,6 +239,7 @@ public actor TrexTextBackend: LocalTextBackend {
         let loadConfiguration: TrexLM.LoadConfiguration
         let longPromptMultiplier: Double
         let keepCacheInRAMOverride: Bool?
+        let expertOffloadOverride: TrexExpertOffloadOverride?
         let initialDiskEntries: UInt64
         var info: LocalLoadedModelInfo
         var maxBatchSize: Int
@@ -271,6 +272,8 @@ public actor TrexTextBackend: LocalTextBackend {
     private var retiredCounters = ProcessLifetimeBatchCounters()
     private var hasRetiredCounters = false
     private var lastCacheRestore: CacheRestoreSummary?
+    private var lastEffectiveGeneration: [String: MLXBatchAdapter.EffectiveGenerationSettings] = [:]
+    private var lastMTPStats: [String: MTPStatsSummary] = [:]
 
     private init() {}
 
@@ -369,6 +372,7 @@ public actor TrexTextBackend: LocalTextBackend {
         runtimeSettings: VMLXServerRuntimeSettings,
         backendSettings: LocalRuntimeBackendSettings,
         keepCacheInRAMOverride: Bool? = nil,
+        expertOffloadOverride: TrexExpertOffloadOverride? = nil,
         speculationEnabledOverride: Bool? = nil,
         explicitSpeculationMode: TrexLM.LoadConfiguration.Speculation? = nil,
         specDraftPathOverride: String? = nil,
@@ -376,7 +380,8 @@ public actor TrexTextBackend: LocalTextBackend {
         maxBatchSizeOverride: Int? = nil,
         physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
         effectiveDiskCacheDir: URL? = nil,
-        prefillChunkOverride: Int? = nil
+        prefillChunkOverride: Int? = nil,
+        estimatedResidentWeightBytesOverride: UInt64? = nil
     ) -> TrexLM.LoadConfiguration {
         let canonicalRuntime = ServerRuntimeSettingsStore.canonicalizedContextAndKVPolicy(runtimeSettings)
         let safetyPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
@@ -392,11 +397,32 @@ public actor TrexTextBackend: LocalTextBackend {
         var effectiveRuntime = canonicalRuntime
         effectiveRuntime.cache = effectiveCache
 
-        // 1. Memory placement profile
+        // 1. Memory placement profile & routed MoE expert SSD offloading
         let memory: TrexLM.MemoryMode = switch backendSettings.trexMemory {
         case .auto: .auto
         case .ram: .ram
         case .ssd: .ssd
+        }
+
+        let resolvedExpertOffload = backendSettings.resolvedExpertOffload(
+            agentOverride: expertOffloadOverride
+        )
+        let experts: TrexLM.LoadConfiguration.ExpertPlacement?
+        let expertOffloadPercent: Int?
+        switch resolvedExpertOffload.mode {
+        case .auto:
+            experts = nil
+            expertOffloadPercent = nil
+        case .off:
+            experts = .gpu
+            expertOffloadPercent = 0
+        case .on:
+            // On macOS unified memory, GPU hot slots already live in unified RAM;
+            // setting `ramGiB: 0` disables the secondary host-RAM tier so the
+            // offload percentage is the exact unified-RAM budget (no hidden +8 GiB
+            // duplicate tier on tight 16 GB Macs).
+            experts = .ssd(ramGiB: 0)
+            expertOffloadPercent = resolvedExpertOffload.offloadPercent ?? 100
         }
 
         // 2. Speculation mode + optional external draft model path
@@ -449,7 +475,8 @@ public actor TrexTextBackend: LocalTextBackend {
 
         // 6. Live KV quantization codec (`.int8` maps to `"prefer_q8"` so MLA /
         //    DeepSeek / mixed-head-dim Gemma-4 fall back gracefully instead of
-        //    failing load).
+        //    failing load). TREX `KvQuant` supports `"tq2"` and `"tq4"` only (no `"tq3"`),
+        //    so `(2, 2)` maps to `"tq2"` and 3-bit/4-bit TurboQuant map safely to `"tq4"`.
         let kvQuant: String = switch effectiveCache.liveKVCodec {
         case .engineSelected:
             "auto"
@@ -492,6 +519,8 @@ public actor TrexTextBackend: LocalTextBackend {
 
         let ramTierEnabled = (cachePolicy == .ram || cachePolicy == .ramThenSsd)
         let ssdTierEnabled = (cachePolicy == .ssd || cachePolicy == .ramThenSsd)
+        let isConstrained16GBHost =
+            physicalMemoryBytes > 0 && physicalMemoryBytes <= 18 * 1_073_741_824
 
         let ramMiB: UInt64
         if ramTierEnabled {
@@ -503,7 +532,38 @@ public actor TrexTextBackend: LocalTextBackend {
                 explicitMemoryLimitMB: effectiveCache.prefix.memoryLimitMB,
                 physicalMemoryBytes: physicalMemoryBytes
             )
-            ramMiB = ramBytes > 0 ? max(1, UInt64(ramBytes) / 1_048_576) : 512
+            var resolvedRamMiB = ramBytes > 0 ? max(1, UInt64(ramBytes) / 1_048_576) : 512
+            if isConstrained16GBHost && runtimeSettings.cache.prefix.memoryLimitMB == nil {
+                resolvedRamMiB = min(resolvedRamMiB, 256)
+                let residentEstimate: UInt64
+                if let override = estimatedResidentWeightBytesOverride {
+                    residentEstimate = override
+                } else if FileManager.default.fileExists(atPath: directory.standardizedFileURL.path) {
+                    residentEstimate = ModelRuntime.engineAwareResidentWeightBytes(
+                        modelId: modelId,
+                        modelName: modelName,
+                        directory: directory,
+                        engine: .trex,
+                        backendSettings: backendSettings,
+                        expertOffloadOverride: expertOffloadOverride
+                    )
+                } else {
+                    residentEstimate = 0
+                }
+                // On 16 GB Apple Silicon Macs, Metal's `recommendedMaxWorkingSetSize`
+                // is ~2/3 of physical RAM (~10.67 GiB). When a 9.5-10+ GiB model
+                // leaves < 1.5 GiB of GPU working-set headroom, zero automatic RAM
+                // prefix caching so SSD (`trex_prefix`) carries history with 0 B RAM tax.
+                let effectiveWorkingSetBytes = UInt64(Double(physicalMemoryBytes) * (2.0 / 3.0))
+                let minHeadroomBytes: UInt64 = 1_536 * 1_048_576  // 1.5 GiB
+                if residentEstimate > 0,
+                    residentEstimate >= effectiveWorkingSetBytes
+                        || (effectiveWorkingSetBytes - residentEstimate) < minHeadroomBytes
+                {
+                    resolvedRamMiB = 0
+                }
+            }
+            ramMiB = resolvedRamMiB
         } else {
             ramMiB = 0
         }
@@ -526,13 +586,17 @@ public actor TrexTextBackend: LocalTextBackend {
             }
         }
 
+        let blockSize: Int? = effectiveCache.pagedKV.blockSize.flatMap { $0 > 0 ? $0 : nil }
         let prefixCache = TrexLM.LoadConfiguration.PrefixCache(
             policy: cachePolicy,
             directory: ssdTierEnabled ? trexPrefixDir : nil,
             ramMiB: ramMiB,
             ssdMiB: ssdMiB,
+            blockSize: blockSize,
             sharedQuota: true,
             writeBehind: ssdTierEnabled,
+            stagingMiB: isConstrained16GBHost ? 64 : nil,
+            queueEntries: isConstrained16GBHost ? 1 : nil,
             ssdMaxPct: ssdMaxPct
         )
 
@@ -569,6 +633,8 @@ public actor TrexTextBackend: LocalTextBackend {
             speculation: speculation,
             prefixCache: prefixCache,
             prefillChunk: prefillChunk,
+            experts: experts,
+            expertOffloadPercent: expertOffloadPercent,
             ngramTables: ngramTables,
             batch: forceBatch,
             queueCapacity: 0,
@@ -604,7 +670,7 @@ public actor TrexTextBackend: LocalTextBackend {
             return explicit
         }
         guard let globalPath = nonEmptyTrimmed(globalDraftPath) else { return nil }
-        guard mtpMode == .auto else { return globalPath }
+        guard mtpMode == .auto || mtpMode == .familyDefault else { return globalPath }
 
         let fm = FileManager.default
         let targetPath = targetDirectory.standardizedFileURL.path
@@ -981,6 +1047,8 @@ public actor TrexTextBackend: LocalTextBackend {
                 cacheBytesWritten: info.cacheBytesWritten,
                 speculation: info.speculation,
                 prefillTime: info.prefillSeconds,
+                reasoningTokens: Int(clamping: info.reasoningTokens),
+                prefillTokensPerSecond: info.prefillTokensPerSecond,
                 receiptJSON: info.receiptJson,
                 choicePriorsJson: info.choicePriorsJson
             )
@@ -1095,6 +1163,19 @@ public actor TrexTextBackend: LocalTextBackend {
             out.append(.cachedInputTokenCount(cached))
         }
 
+        let promptTps = info.promptTokensPerSecond.isFinite ? info.promptTokensPerSecond : 0
+        let genTps = info.tokensPerSecond.isFinite ? info.tokensPerSecond : 0
+        let promptDurationSeconds: Double? =
+            (info.promptTime.isFinite && info.promptTime > 0) ? info.promptTime : nil
+        let prefillDurationSeconds: Double? = {
+            let raw = info.prefillTime ?? info.promptTime
+            return (raw.isFinite && raw > 0) ? raw : nil
+        }()
+        let generationDurationSeconds: Double? =
+            (info.generateTime.isFinite && info.generateTime > 0) ? info.generateTime : nil
+        let reasoningTokens: Int? = info.reasoningTokens > 0 ? info.reasoningTokens : nil
+        let reportedPromptTps: Double? = promptTps > 0 ? promptTps : nil
+
         let hasMetadata =
             info.cacheTier != nil
             || info.cacheRestoreMs != nil
@@ -1103,6 +1184,11 @@ public actor TrexTextBackend: LocalTextBackend {
             || info.receiptJSON != nil
             || info.choicePriorsJson != nil
             || info.reasoningBudgetApplied
+            || reasoningTokens != nil
+            || reportedPromptTps != nil
+            || promptDurationSeconds != nil
+            || prefillDurationSeconds != nil
+            || generationDurationSeconds != nil
         if hasMetadata {
             out.append(
                 .completionMetadata(
@@ -1113,15 +1199,18 @@ public actor TrexTextBackend: LocalTextBackend {
                         cacheBytesWritten: info.cacheBytesWritten,
                         receiptJSON: info.receiptJSON,
                         choicePriorsJSON: info.choicePriorsJson,
-                        reasoningBudgetApplied: info.reasoningBudgetApplied
+                        reasoningBudgetApplied: info.reasoningBudgetApplied,
+                        reasoningTokens: reasoningTokens,
+                        promptTokensPerSecond: reportedPromptTps,
+                        promptDurationSeconds: promptDurationSeconds,
+                        prefillDurationSeconds: prefillDurationSeconds,
+                        generationDurationSeconds: generationDurationSeconds
                     )
                 )
             )
         }
 
         let stopReason = mapStopReason(info.stopReason)
-        let promptTps = info.promptTokensPerSecond.isFinite ? info.promptTokensPerSecond : 0
-        let genTps = info.tokensPerSecond.isFinite ? info.tokensPerSecond : 0
         out.append(
             .completionInfo(
                 tokenCount: info.generationTokenCount,
@@ -1164,6 +1253,7 @@ public actor TrexTextBackend: LocalTextBackend {
     nonisolated static func mapSpeculationStats(_ stats: TrexSpeculationStats?) -> MTPStatsSummary? {
         guard let stats else { return nil }
         let depth = Int(clamping: stats.startHint ?? 0)
+        let activeDepth = stats.activeDepth.map { Int(clamping: $0) } ?? depth
         let verifyCalls = Int(clamping: stats.cycles)
         let accepted = Int(clamping: stats.accepted)
         let emitted = Int(clamping: stats.emitted)
@@ -1173,14 +1263,14 @@ public actor TrexTextBackend: LocalTextBackend {
             stats.cycles > 0 ? Double(stats.emitted) / Double(stats.cycles) : 0
         return MTPStatsSummary(
             depth: depth,
-            activeDepth: depth,
+            activeDepth: activeDepth,
             verifyCalls: verifyCalls,
             acceptedDraftTokens: accepted,
             bonusTokens: bonus,
             rejectedTokens: rejected,
             arFallbackTokens: Int(clamping: stats.parkedTokens),
-            adaptiveDownshifts: 0,
-            adaptiveFallbackReason: stats.proposer.isEmpty ? nil : stats.proposer,
+            adaptiveDownshifts: Int(clamping: stats.adaptiveDownshifts),
+            adaptiveFallbackReason: nil,
             avgCommittedPerVerify: avgCommitted
         )
     }
@@ -1402,6 +1492,7 @@ public actor TrexTextBackend: LocalTextBackend {
         let entry = try await ensureLoaded(
             request,
             keepCacheInRAMOverride: request.keepCacheInRAMOverride,
+            expertOffloadOverride: request.expertOffloadOverride,
             onProgress: onProgress
         )
         return entry.info
@@ -1410,6 +1501,7 @@ public actor TrexTextBackend: LocalTextBackend {
     private func ensureLoaded(
         _ request: LocalModelLoadRequest,
         keepCacheInRAMOverride: Bool?,
+        expertOffloadOverride: TrexExpertOffloadOverride?,
         onProgress: (@Sendable (Double) -> Void)?
     ) async throws -> LoadedEntry {
         try Task.checkCancellation()
@@ -1435,6 +1527,15 @@ public actor TrexTextBackend: LocalTextBackend {
             let effectiveKeepCacheOverride =
                 preserveExistingCache ? existingEntry?.keepCacheInRAMOverride : keepCacheInRAMOverride
 
+            let preserveExistingExpertOffload =
+                existingEntry != nil
+                && !request.interactive
+                && expertOffloadOverride == nil
+            let effectiveExpertOffloadOverride =
+                preserveExistingExpertOffload
+                ? existingEntry?.expertOffloadOverride
+                : expertOffloadOverride
+
             let loadConfig = Self.makeLoadConfiguration(
                 modelId: request.modelId,
                 modelName: request.modelName,
@@ -1442,6 +1543,7 @@ public actor TrexTextBackend: LocalTextBackend {
                 runtimeSettings: runtimeSettings,
                 backendSettings: backendSettings,
                 keepCacheInRAMOverride: effectiveKeepCacheOverride,
+                expertOffloadOverride: effectiveExpertOffloadOverride,
                 speculationEnabledOverride: request.speculationEnabled,
                 maxBatchSizeOverride: request.maxBatchSize > 0 ? request.maxBatchSize : nil
             )
@@ -1635,6 +1737,7 @@ public actor TrexTextBackend: LocalTextBackend {
                         loadConfiguration: loadConfig,
                         longPromptMultiplier: longPromptMultiplier,
                         keepCacheInRAMOverride: effectiveKeepCacheOverride,
+                        expertOffloadOverride: effectiveExpertOffloadOverride,
                         initialDiskEntries: usage?.ssd?.scopeEntries ?? 0,
                         info: loadedInfo,
                         maxBatchSize: effectiveMaxBatch,
@@ -1824,11 +1927,13 @@ public actor TrexTextBackend: LocalTextBackend {
             suppressProgressUI: request.suppressProgressUI,
             loadSignature: LocalRuntimeBackendStore.shared.settings().trexLoadSignature,
             keepCacheInRAMOverride: request.keepCacheInRAM,
+            expertOffloadOverride: request.expertOffload,
             allowCacheReconfigure: allowCacheReconfigure
         )
         let entry = try await ensureLoaded(
             loadRequest,
             keepCacheInRAMOverride: request.keepCacheInRAM,
+            expertOffloadOverride: request.expertOffload,
             onProgress: nil
         )
         let modelName = entry.modelName
@@ -1855,6 +1960,9 @@ public actor TrexTextBackend: LocalTextBackend {
         let genID = UUID()
         let suppressProgressUI = request.suppressProgressUI
         let requestedBudget = request.thinkingBudget
+        let isWarmupOrAuxiliary =
+            request.auxiliaryCacheIntent || request.cacheIntent == .reusablePrefixWarmup
+        let modelDefaultsSnapshot = LocalGenerationDefaults.defaults(forModelId: entry.modelId)
         let volumeKind = HandledGPUFailureReport.volumeKind(of: request.directory)
         let decodePath = entry.lastSpeculationSummary ?? (entry.speculationEnabled ? "trex:spec" : "trex:ar")
 
@@ -1941,6 +2049,21 @@ public actor TrexTextBackend: LocalTextBackend {
                                 continuation.yield(.prefillProgress(state))
                             }
 
+                            var rawInfoSpecProposer: String?
+                            var rawInfoSpecStartHint: Int?
+                            var rawInfoReceiptJSON: String?
+                            if case .info(let info) = event {
+                                rawInfoReceiptJSON = Self.nonEmptyTrimmed(info.receiptJson)
+                                if let spec = info.speculation {
+                                    rawInfoSpecProposer = Self.nonEmptyTrimmed(spec.proposer)
+                                    rawInfoSpecStartHint = spec.startHint.map { Int(clamping: $0) }
+                                    if let proposer = rawInfoSpecProposer {
+                                        let depth = (rawInfoSpecStartHint ?? 0) > 0 ? rawInfoSpecStartHint : nil
+                                        self.recordSpeculationSummary(proposer, depth: depth, for: modelName)
+                                    }
+                                }
+                            }
+
                             let mapped = Self.mapTrexEvent(
                                 event,
                                 requestedThinkingBudget: requestedBudget
@@ -1948,7 +2071,11 @@ public actor TrexTextBackend: LocalTextBackend {
                             for outEvent in mapped {
                                 switch outEvent {
                                 case .inputTokenCount(let count):
+                                    if emittedEarlyInputTokenCount && count == observedPromptTokens {
+                                        continue
+                                    }
                                     if count > 0 { observedPromptTokens = count }
+                                    emittedEarlyInputTokenCount = true
                                 case .prefillProgress(let state):
                                     if !suppressProgressUI {
                                         InferenceProgressManager.shared.prefillDidUpdateAsync(state)
@@ -1986,9 +2113,18 @@ public actor TrexTextBackend: LocalTextBackend {
                                         tokensPerSecond: tokensPerSecond,
                                         tokens: tokenCount
                                     )
-                                    if let proposer = mtp?.adaptiveFallbackReason, !proposer.isEmpty {
-                                        let depth = (mtp?.depth ?? 0) > 0 ? mtp?.depth : nil
-                                        self.recordSpeculationSummary(proposer, depth: depth, for: modelName)
+                                    if !isWarmupOrAuxiliary {
+                                        let effectiveGen = Self.makeEffectiveGenerationSettings(
+                                            request: request,
+                                            modelDefaults: modelDefaultsSnapshot,
+                                            receiptJSON: rawInfoReceiptJSON,
+                                            speculationProposer: rawInfoSpecProposer
+                                        )
+                                        self.recordGenerationTelemetry(
+                                            modelName: modelName,
+                                            effective: effectiveGen,
+                                            mtp: mtp
+                                        )
                                     }
                                     self.recordLastCacheRestore(
                                         CacheRestoreSummary(
@@ -2008,8 +2144,14 @@ public actor TrexTextBackend: LocalTextBackend {
                 }
                 continuation.finish()
             } catch is CancellationError {
+                if !isWarmupOrAuxiliary {
+                    self.clearLastMTPStats(for: modelName)
+                }
                 continuation.finish(throwing: CancellationError())
             } catch {
+                if !isWarmupOrAuxiliary {
+                    self.clearLastMTPStats(for: modelName)
+                }
                 if case let trexErr as TrexError = error, case .Backend = trexErr {
                     let failureCtx = HandledGPUFailureContext(
                         decodePath: decodePath,
@@ -2256,10 +2398,11 @@ public actor TrexTextBackend: LocalTextBackend {
             tools: request.tools,
             templateContext: request.templateContext
         )
+        let templateParams = Self.makeGenerateParameters(from: localGenReq)
         if let entry = matchingEntry(for: request.modelName) {
             let chatReq = try await Self.makeTrexChatRequest(
                 from: localGenReq,
-                parameters: TrexLM.GenerateParameters()
+                parameters: templateParams
             )
             let model = entry.model
             let addGenPrompt = request.addGenerationPrompt
@@ -2274,7 +2417,7 @@ public actor TrexTextBackend: LocalTextBackend {
         )
         return try tokenizer.applyChatTemplate(
             for: userInput,
-            parameters: TrexLM.GenerateParameters(),
+            parameters: templateParams,
             addGenerationPrompt: request.addGenerationPrompt
         )
     }
@@ -3083,7 +3226,12 @@ public actor TrexTextBackend: LocalTextBackend {
             directory: resolvedDir,
             allowCacheReconfigure: false
         )
-        return try await ensureLoaded(loadRequest, keepCacheInRAMOverride: nil, onProgress: nil)
+        return try await ensureLoaded(
+            loadRequest,
+            keepCacheInRAMOverride: nil,
+            expertOffloadOverride: nil,
+            onProgress: nil
+        )
     }
 
     private func clearActiveGeneration(modelName: String, id: UUID) {
@@ -3112,6 +3260,188 @@ public actor TrexTextBackend: LocalTextBackend {
             entry.lastSpeculationDepth = depth
         }
         loaded[key] = entry
+    }
+
+    func lastEffectiveGenerationSettingsSnapshot() async -> [String: MLXBatchAdapter.EffectiveGenerationSettings] {
+        lastEffectiveGeneration
+    }
+
+    func lastMTPStatsSnapshot() async -> [String: MTPStatsSummary] {
+        lastMTPStats
+    }
+
+    func mtpResolution(modelName: String) async -> ModelRuntime.MTPResolutionSnapshot? {
+        guard let entry = matchingEntry(for: modelName) else { return nil }
+        let runtimeMTP = ServerRuntimeSettingsStore.snapshot().mtp
+        let backendSettings = LocalRuntimeBackendStore.shared.settings()
+        let loadReceiptSpec = entry.info.loadReceiptJSON.map(
+            Self.extractSpeculationReceiptInfo(fromReceiptJSON:)
+        )
+        let proposerCandidate = entry.lastSpeculationSummary ?? loadReceiptSpec?.proposer
+        let normalizedProposer: String? = proposerCandidate.flatMap { raw in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            let lower = trimmed.lowercased()
+            if lower == "off" || lower == "none" || lower == "disabled" || lower == "ar" || lower == "auto" {
+                return nil
+            }
+            return trimmed
+        }
+        let activeProposer = normalizedProposer ?? (entry.loadedSpecDraftPath != nil ? "dflash2" : nil)
+        let speculationAllowed =
+            entry.speculationEnabled
+            && runtimeMTP.mode != .off
+            && backendSettings.trexSpeculation != .off
+        let resolvedDepth: Int? = {
+            guard speculationAllowed, activeProposer != nil else { return nil }
+            if runtimeMTP.mode == .forceOn, let explicit = runtimeMTP.explicitDepth, explicit > 0 {
+                return explicit
+            }
+            return entry.lastSpeculationDepth ?? loadReceiptSpec?.startHint ?? entry.loadedSpecDepth
+        }()
+        let requestStrategy: String = {
+            guard speculationAllowed, let activeProposer else { return "none" }
+            let lower = activeProposer.lowercased()
+            if lower == "mtp" || lower == "native_mtp" || lower == "nativemtp" {
+                if let resolvedDepth, resolvedDepth > 0 {
+                    return "native_mtp:d\(resolvedDepth)"
+                }
+                return "native_mtp"
+            }
+            if let resolvedDepth, resolvedDepth > 0 {
+                return "\(activeProposer):d\(resolvedDepth)"
+            }
+            return activeProposer
+        }()
+        let loadStatus: String = {
+            if let activeProposer, entry.hadDraftHeadLoaded {
+                return "trex:\(activeProposer)"
+            }
+            return entry.hadDraftHeadLoaded ? "trex:auto" : "off"
+        }()
+        return ModelRuntime.MTPResolutionSnapshot(
+            modelName: entry.modelName,
+            loadStatus: loadStatus,
+            loadReason: nil,
+            requestStrategy: requestStrategy,
+            requestConfiguredDepth: resolvedDepth
+        )
+    }
+
+    nonisolated static func makeEffectiveGenerationSettings(
+        request: LocalGenerationRequest,
+        modelDefaults: LocalGenerationDefaults.Defaults,
+        receiptJSON: String?,
+        speculationProposer: String?,
+        stage: String = "submitted"
+    ) -> MLXBatchAdapter.EffectiveGenerationSettings {
+        let resolvedDefaults = modelDefaults.resolvingThinking(request.thinking)
+        var receiptSampling: [String: Any]?
+        var receiptMaxTokens: Int?
+        var receiptSpecProposer: String?
+        if let receiptJSON, let data = receiptJSON.data(using: .utf8),
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        {
+            receiptSampling = root["sampling"] as? [String: Any]
+            if let mt = root["max_tokens"] as? Int {
+                receiptMaxTokens = mt
+            } else if let mtNum = root["max_tokens"] as? NSNumber {
+                receiptMaxTokens = mtNum.intValue
+            }
+            receiptSpecProposer = extractSpeculationReceiptInfo(fromReceiptJSON: receiptJSON).proposer
+        }
+        func receiptFloat(_ key: String) -> Float? {
+            guard let raw = receiptSampling?[key] else { return nil }
+            if let dict = raw as? [String: Any], let num = dict["value"] as? NSNumber {
+                return num.floatValue
+            }
+            if let num = raw as? NSNumber { return num.floatValue }
+            return nil
+        }
+        func receiptInt(_ key: String) -> Int? {
+            guard let raw = receiptSampling?[key] else { return nil }
+            if let dict = raw as? [String: Any], let num = dict["value"] as? NSNumber {
+                return num.intValue
+            }
+            if let num = raw as? NSNumber { return num.intValue }
+            return nil
+        }
+        let temperature =
+            receiptFloat("temperature")
+            ?? request.sampling.temperature
+            ?? (resolvedDefaults.doSample == false ? 0 : resolvedDefaults.temperature)
+            ?? 0
+        let maxTokens =
+            receiptInt("max_new_tokens")
+            ?? receiptMaxTokens
+            ?? request.sampling.maxTokens
+            ?? resolvedDefaults.maxTokens
+            ?? 0
+        let topP =
+            receiptFloat("top_p")
+            ?? request.sampling.topP
+            ?? resolvedDefaults.topP
+            ?? 1.0
+        let topK =
+            receiptInt("top_k")
+            ?? request.sampling.topK
+            ?? resolvedDefaults.topK
+            ?? 0
+        let minP =
+            receiptFloat("min_p")
+            ?? request.sampling.minP
+            ?? resolvedDefaults.minP
+            ?? 0
+        let repetitionPenalty =
+            receiptFloat("repetition_penalty")
+            ?? request.sampling.repetitionPenalty
+            ?? resolvedDefaults.repetitionPenalty
+        let presencePenalty =
+            receiptFloat("presence_penalty")
+            ?? request.sampling.presencePenalty
+            ?? resolvedDefaults.presencePenalty
+        let frequencyPenalty =
+            receiptFloat("frequency_penalty")
+            ?? request.sampling.frequencyPenalty
+            ?? resolvedDefaults.frequencyPenalty
+        let rawProposer = nonEmptyTrimmed(speculationProposer) ?? nonEmptyTrimmed(receiptSpecProposer)
+        let draftStrategy: String? = rawProposer.flatMap { value in
+            let lower = value.lowercased()
+            if lower == "off" || lower == "none" || lower == "disabled" || lower == "ar" || lower == "auto" {
+                return nil
+            }
+            return value
+        }
+        return MLXBatchAdapter.EffectiveGenerationSettings(
+            stage: stage,
+            temperature: temperature,
+            maxTokens: maxTokens,
+            topP: topP,
+            topK: topK,
+            minP: minP,
+            repetitionPenalty: repetitionPenalty,
+            presencePenalty: presencePenalty,
+            frequencyPenalty: frequencyPenalty,
+            draftStrategy: draftStrategy,
+            mtpFallbackReason: nil,
+            compiledBatchDecode: false,
+            modelDefaults: resolvedDefaults
+        )
+    }
+
+    private func recordGenerationTelemetry(
+        modelName: String,
+        effective: MLXBatchAdapter.EffectiveGenerationSettings,
+        mtp: MTPStatsSummary?
+    ) {
+        lastEffectiveGeneration[modelName] = effective
+        if let mtp {
+            lastMTPStats[modelName] = mtp
+        }
+    }
+
+    private func clearLastMTPStats(for modelName: String) {
+        lastMTPStats.removeValue(forKey: modelName)
     }
 
     private func recordLastCacheRestore(_ summary: CacheRestoreSummary) {
@@ -3233,6 +3563,7 @@ public actor TrexTextBackend: LocalTextBackend {
             )
         }
         o.prefillChunk = config.prefillChunk.map(UInt32.init)
+        o.expertOffloadPct = config.expertOffloadPercent.map { UInt8(clamping: $0) }
         o.expertSlots = config.expertSlots.map(UInt32.init)
         o.expertRamGib = config.expertRamGiB
         switch config.experts {
@@ -3268,7 +3599,7 @@ public actor TrexTextBackend: LocalTextBackend {
         o.loopCd = config.loopCd
         o.loopCdOmega = config.loopCdOmega
         o.loopCdRef = config.loopCdRef
-        o.useMmap = config.useMmap ? true : nil
+        o.useMmap = config.useMmap
         return o
     }
 
@@ -3460,7 +3791,7 @@ public actor TrexTextBackend: LocalTextBackend {
                 reasoning: msg.reasoningContent,
                 toolCalls: toolCalls,
                 toolCallId: msg.toolCallId,
-                name: nil,
+                name: messages[index].name,
                 images: images,
                 audios: audios,
                 videos: videos
@@ -3550,26 +3881,33 @@ public actor TrexTextBackend: LocalTextBackend {
         _ = prefixCacheSignature
         let prefixSig: String
         if let pc = loadConfiguration.prefixCache {
-            prefixSig = "\(pc.policy):\(pc.directory?.standardizedFileURL.path ?? "")"
+            let dirPart = pc.directory?.standardizedFileURL.path ?? ""
+            let ramPart = pc.ramMiB.map(String.init) ?? ""
+            let blockPart = pc.blockSize.map(String.init) ?? ""
+            prefixSig = "\(pc.policy):\(dirPart):\(ramPart):\(blockPart)"
         } else {
             prefixSig = "none"
         }
-        return [
-            directory.standardizedFileURL.path,
-            backendWeightSignature,
-            String(describing: loadConfiguration.memory),
-            String(describing: loadConfiguration.ngramTables),
-            loadConfiguration.accelerator ?? "",
-            String(describing: loadConfiguration.tiedHead),
-            loadConfiguration.kvQuant ?? "",
-            prefixSig,
-            loadConfiguration.maxKVSize.map(String.init) ?? "",
-            loadConfiguration.maxKVSizeMinPrompt.map(String.init) ?? "",
-            loadConfiguration.prefillChunk.map(String.init) ?? "",
-            String(loadConfiguration.loadVision),
-            String(loadConfiguration.loadAudio),
-            String(loadConfiguration.useMmap),
-        ].joined(separator: "|")
+        var parts: [String] = []
+        parts.reserveCapacity(17)
+        parts.append(directory.standardizedFileURL.path)
+        parts.append(backendWeightSignature)
+        parts.append(String(describing: loadConfiguration.memory))
+        parts.append(String(describing: loadConfiguration.experts))
+        parts.append(loadConfiguration.expertOffloadPercent.map(String.init) ?? "")
+        parts.append(String(describing: loadConfiguration.ngramTables))
+        parts.append(loadConfiguration.accelerator ?? "")
+        parts.append(String(describing: loadConfiguration.tiedHead))
+        parts.append(loadConfiguration.kvQuant ?? "")
+        parts.append(prefixSig)
+        parts.append(String(loadConfiguration.batch))
+        parts.append(loadConfiguration.maxKVSize.map(String.init) ?? "")
+        parts.append(loadConfiguration.maxKVSizeMinPrompt.map(String.init) ?? "")
+        parts.append(loadConfiguration.prefillChunk.map(String.init) ?? "")
+        parts.append(String(loadConfiguration.loadVision))
+        parts.append(String(loadConfiguration.loadAudio))
+        parts.append(String(loadConfiguration.useMmap))
+        return parts.joined(separator: "|")
     }
 }
 #endif

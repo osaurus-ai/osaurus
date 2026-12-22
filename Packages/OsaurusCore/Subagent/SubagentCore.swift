@@ -42,6 +42,8 @@ public struct SubagentScope: Sendable, Equatable {
     public let speculativeDecoding: Bool?
     /// Explicit parent-turn keep-cache-in-RAM choice.
     public let keepCacheInRAM: Bool?
+    /// Explicit parent-turn TREX routed-expert SSD offload choice.
+    public let expertOffload: TrexExpertOffloadOverride?
     /// The tools the workflow step that started this run lists, when it
     /// runs inside a workflow. Installing the workflow authorized them, so
     /// a kind whose tool is here skips its per-agent enable flag.
@@ -56,6 +58,7 @@ public struct SubagentScope: Sendable, Equatable {
         reasoningEffort: String? = nil,
         speculativeDecoding: Bool? = nil,
         keepCacheInRAM: Bool? = nil,
+        expertOffload: TrexExpertOffloadOverride? = nil,
         workflowGrantedToolNames: Set<String>? = nil
     ) {
         self.sessionId = sessionId
@@ -66,6 +69,7 @@ public struct SubagentScope: Sendable, Equatable {
         self.reasoningEffort = reasoningEffort
         self.speculativeDecoding = speculativeDecoding
         self.keepCacheInRAM = keepCacheInRAM
+        self.expertOffload = expertOffload
         self.workflowGrantedToolNames = workflowGrantedToolNames
     }
 
@@ -100,6 +104,7 @@ public struct SubagentScope: Sendable, Equatable {
             reasoningEffort: ChatExecutionContext.currentReasoningEffort,
             speculativeDecoding: ChatExecutionContext.currentSpeculativeDecoding,
             keepCacheInRAM: ChatExecutionContext.currentKeepCacheInRAM,
+            expertOffload: ChatExecutionContext.currentExpertOffload,
             workflowGrantedToolNames: ChatExecutionContext.workflowGrantedToolNames
         )
     }
@@ -144,6 +149,12 @@ public struct SubagentScope: Sendable, Equatable {
     public func keepCacheInRAM(forDelegatedModel model: String?) -> Bool? {
         guard let parent = parentModelName, let model, Self.matchesModel(model, parent) else { return nil }
         return keepCacheInRAM
+    }
+
+    /// Same-model TREX routed-expert SSD offload preference.
+    public func expertOffload(forDelegatedModel model: String?) -> TrexExpertOffloadOverride? {
+        guard let parent = parentModelName, let model, Self.matchesModel(model, parent) else { return nil }
+        return expertOffload
     }
 }
 

@@ -317,6 +317,8 @@ struct ChatMessage: Codable, Sendable {
     let tool_calls: [ToolCall]?
     /// Required for role=="tool" messages to associate with a prior tool call
     let tool_call_id: String?
+    /// Optional participant or tool name (`role == "tool"` / OpenAI `name`).
+    var name: String? = nil
     /// Reasoning/thinking text from thinking-capable OpenAI-compat providers
     /// (DeepSeek thinking mode, Qwen, vLLM, …). Echoed back on follow-ups
     /// for providers that require it (issue #959); `RemoteProviderService`
@@ -400,6 +402,7 @@ extension ChatMessage {
         case content
         case tool_calls
         case tool_call_id
+        case name
         case reasoning_content
     }
 
@@ -413,6 +416,7 @@ extension ChatMessage {
         self.role = try container.decode(String.self, forKey: .role)
         self.tool_calls = try? container.decode([ToolCall].self, forKey: .tool_calls)
         self.tool_call_id = try? container.decode(String.self, forKey: .tool_call_id)
+        self.name = try? container.decode(String.self, forKey: .name)
         let primaryReasoning = try? container.decode(String.self, forKey: .reasoning_content)
         if let primaryReasoning, !primaryReasoning.isEmpty {
             self.reasoning_content = primaryReasoning
@@ -474,6 +478,7 @@ extension ChatMessage {
         // Note: content is intentionally omitted when nil (e.g., assistant messages with tool_calls)
         try container.encodeIfPresent(tool_calls, forKey: .tool_calls)
         try container.encodeIfPresent(tool_call_id, forKey: .tool_call_id)
+        try container.encodeIfPresent(name, forKey: .name)
         // Stripped at the transport layer for providers that don't need it.
         try container.encodeIfPresent(reasoning_content, forKey: .reasoning_content)
     }
@@ -649,6 +654,10 @@ struct CompletionRequest: Decodable, Sendable {
     let stop: [String]
     let stream: Bool?
     let streamOptions: StreamOptions?
+    let contextLengthCap: Int?
+    let cacheSalt: String?
+    let promptCacheKey: String?
+    let skipPrefixCache: Bool
 
     private enum CodingKeys: String, CodingKey {
         case model, prompt, prefix, suffix, middle, temperature, stop, stream, seed, logprobs
@@ -660,6 +669,10 @@ struct CompletionRequest: Decodable, Sendable {
         case frequencyPenalty = "frequency_penalty"
         case presencePenalty = "presence_penalty"
         case streamOptions = "stream_options"
+        case contextLengthCap = "context_length_cap"
+        case cacheSalt = "cache_salt"
+        case promptCacheKey = "prompt_cache_key"
+        case skipPrefixCache = "skip_prefix_cache"
     }
 
     init(from decoder: Decoder) throws {
@@ -694,6 +707,10 @@ struct CompletionRequest: Decodable, Sendable {
         }
         stream = try? c.decodeIfPresent(Bool.self, forKey: .stream)
         streamOptions = try c.decodeIfPresent(StreamOptions.self, forKey: .streamOptions)
+        contextLengthCap = try? c.decodeIfPresent(Int.self, forKey: .contextLengthCap)
+        cacheSalt = try? c.decodeIfPresent(String.self, forKey: .cacheSalt)
+        promptCacheKey = try? c.decodeIfPresent(String.self, forKey: .promptCacheKey)
+        skipPrefixCache = (try? c.decodeIfPresent(Bool.self, forKey: .skipPrefixCache)) ?? false
     }
 
     private static func decodeStringOrFirstArray(
@@ -1513,6 +1530,9 @@ struct Usage: Codable, Sendable {
     /// (`prompt_cache_hit_tokens` is NOT mapped here). Optional and omitted
     /// when nil so the server-side writers keep their exact wire bytes.
     var prompt_tokens_details: PromptTokensDetails? = nil
+    /// OpenAI Chat Completions output breakdown (e.g., `reasoning_tokens`).
+    /// Omitted when `nil` so non-reasoning responses remain byte-identical.
+    var completion_tokens_details: CompletionTokensDetails? = nil
 
     struct PromptTokensDetails: Codable, Sendable, Equatable {
         var cached_tokens: Int? = nil
@@ -1524,18 +1544,28 @@ struct Usage: Codable, Sendable {
         }
     }
 
+    struct CompletionTokensDetails: Codable, Sendable, Equatable {
+        var reasoning_tokens: Int? = nil
+
+        init(reasoning_tokens: Int? = nil) {
+            self.reasoning_tokens = reasoning_tokens
+        }
+    }
+
     init(
         prompt_tokens: Int,
         completion_tokens: Int,
         total_tokens: Int,
         tokens_per_second: Double? = nil,
-        prompt_tokens_details: PromptTokensDetails? = nil
+        prompt_tokens_details: PromptTokensDetails? = nil,
+        completion_tokens_details: CompletionTokensDetails? = nil
     ) {
         self.prompt_tokens = prompt_tokens
         self.completion_tokens = completion_tokens
         self.total_tokens = total_tokens
         self.tokens_per_second = tokens_per_second
         self.prompt_tokens_details = prompt_tokens_details
+        self.completion_tokens_details = completion_tokens_details
     }
 
     /// `prompt_tokens_details` for a local response whose prompt prefix was

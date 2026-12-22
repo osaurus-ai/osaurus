@@ -517,19 +517,54 @@ final class ServerController: ObservableObject {
 
         // A change of ONLY the speculative load inputs (the Speculative Decoding row) is judged per resident
         // model: one whose loaded graph already serves the new selection stays resident (MiniMax-M3.1's DSpark
-        // Off <-> On: no 95 GB reload). Any other load input still clears every resident model.
+        // Off <-> On: no 95 GB reload). Any other load input clears resident models whose engine consumes it;
+        // when only TREX models are resident, vMLX-only settings changes do not trigger a cold `clearAll()`.
+        let residentSummaries = await ModelRuntime.shared.cachedModelSummaries()
+        let hasResidentVMLX = residentSummaries.contains {
+            $0.engineLabel?.caseInsensitiveCompare("TREX") != .orderedSame
+        }
+        let hasResidentTrex = residentSummaries.contains {
+            $0.engineLabel?.caseInsensitiveCompare("TREX") == .orderedSame
+        }
+        let trexOnlyResidents = hasResidentTrex && !hasResidentVMLX
+        let vmlxSpecOnly = Self.onlySpeculativeLoadInputsChanged(
+            previous: previousRuntimeSettings,
+            next: settings
+        )
+        let vmlxNonSpecChanged = Self.nonSpeculativeLoadInputsRequireRefresh(
+            previous: previousRuntimeSettings,
+            next: settings
+        )
+        let trexSpecChanged = Self.mtpLoadInputsChanged(
+            previous: previousRuntimeSettings.mtp,
+            next: settings.mtp,
+            includeTrexExplicitDepth: true
+        )
+        let trexNonSpecChanged = Self.trexNonSpeculativeLoadInputsRequireRefresh(
+            previous: previousRuntimeSettings,
+            next: settings
+        )
+        let effectiveSpecOnly =
+            trexOnlyResidents
+            ? (trexSpecChanged && !trexNonSpecChanged)
+            : ((vmlxSpecOnly || (hasResidentTrex && trexSpecChanged)) && !vmlxNonSpecChanged)
+        let effectiveFullReload =
+            trexOnlyResidents
+            ? trexNonSpecChanged
+            : (loadedModelRefreshNeeded && !effectiveSpecOnly)
+
         let unloadedModelCount: Int
-        if Self.onlySpeculativeLoadInputsChanged(previous: previousRuntimeSettings, next: settings) {
+        if effectiveSpecOnly {
             unloadedModelCount = await ModelRuntime.shared.applySpeculativeLoadChange(settings: settings)
             await ModelRuntime.shared.refreshDiskCacheCaps()
-        } else if loadedModelRefreshNeeded {
-            unloadedModelCount = await ModelRuntime.shared.cachedModelSummaries().count
+        } else if effectiveFullReload {
+            unloadedModelCount = residentSummaries.count
             await ModelRuntime.shared.clearAll()
         } else {
             unloadedModelCount = 0
             await ModelRuntime.shared.refreshDiskCacheCaps()
         }
-        if !loadedModelRefreshNeeded || Self.onlySpeculativeLoadInputsChanged(previous: previousRuntimeSettings, next: settings) {
+        if !effectiveFullReload {
             if previousRuntimeSettings.concurrency != settings.concurrency
                 || previousRuntimeSettings.memorySafety != settings.memorySafety,
                 let trex = LocalRuntimeBackends.trexText
@@ -604,6 +639,43 @@ final class ServerController: ObservableObject {
             // Persisting a new profile while retaining the old container makes
             // the settings panel lie until a manual reload.
             || previous.memorySafety != next.memorySafety
+            // Explicit prefill chunk size is captured at model load by TREX
+            // (`TrexLM.LoadConfiguration.prefillChunk`) and alters prefill
+            // batching configuration.
+            || previous.concurrency.prefillStepSize != next.concurrency.prefillStepSize
+    }
+
+    /// TREX-consumed subset of non-speculative load inputs. Excludes vMLX-only
+    /// settings so changing them does not evict resident TREX models when no
+    /// vMLX model is resident.
+    nonisolated static func trexNonSpeculativeLoadInputsRequireRefresh(
+        previous: VMLXServerRuntimeSettings,
+        next: VMLXServerRuntimeSettings
+    ) -> Bool {
+        func normalizedTrexCache(_ cache: VMLXServerCacheSettings) -> VMLXServerCacheSettings {
+            var copy = cache
+            copy.enableSSMReDerive = true
+            copy.storedKVCodec = .auto
+            copy.pagedKV.maxBlocks = nil
+            copy.prefix.ttlMinutes = nil
+            return copy
+        }
+        func normalizedTrexMemorySafety(_ memory: VMLXMemorySafetySettings) -> VMLXMemorySafetySettings {
+            var copy = memory
+            copy.keepModelInMemory = true
+            copy.customAllocatorCacheBytes = nil
+            copy.failClosedWhenEstimateUnknown = false
+            return copy
+        }
+        return normalizedTrexCache(previous.cache)
+            .requiresModelReload(comparedTo: normalizedTrexCache(next.cache))
+            || previous.multimodal.vlmMode != next.multimodal.vlmMode
+            || previous.multimodal.enableAudio != next.multimodal.enableAudio
+            || previous.effectivePerformance.tiedHeadCodec
+                != next.effectivePerformance.tiedHeadCodec
+            || normalizedTrexMemorySafety(previous.memorySafety)
+                != normalizedTrexMemorySafety(next.memorySafety)
+            || previous.concurrency.prefillStepSize != next.concurrency.prefillStepSize
     }
 
     /// Whether an MTP settings change alters what the model LOAD must produce.
@@ -612,14 +684,15 @@ final class ServerController: ObservableObject {
     /// load: `mode == .off` loads without it, and a DFlash 2 drafter is a
     /// different set of weights entirely. Those need a reload.
     ///
-    /// The DEPTH does not. `draftTokenLimit` only clamps the recommended depth
-    /// downward, and the depth is applied per request — so it is re-resolved
-    /// from current settings on each generate instead of being frozen at load.
-    /// Auto vs Force-On admission is re-evaluated against immutable bundle
-    /// evidence on every request, without reloading already-present weights.
+    /// On vMLX, the DEPTH does not require a reload (`draftTokenLimit` /
+    /// `explicitDepth` are re-resolved per request). On TREX, `explicitDepth`
+    /// is captured at load (`TrexLM.LoadConfiguration.specDepth`), so
+    /// `includeTrexExplicitDepth: true` routes explicit depth changes through
+    /// `applySpeculativeLoadChange` without disturbing vMLX-only behavior.
     nonisolated static func mtpLoadInputsChanged(
         previous: VMLXServerMTPSettings,
-        next: VMLXServerMTPSettings
+        next: VMLXServerMTPSettings,
+        includeTrexExplicitDepth: Bool = false
     ) -> Bool {
         (previous.mode == .off) != (next.mode == .off)
             // The family default loads without the MTP head for every family except Qwen3.8 Flash-Next
@@ -631,6 +704,7 @@ final class ServerController: ObservableObject {
             || previous.keepDraftCacheSeparate != next.keepDraftCacheSeparate
             || previous.acceptedTokensOnlyEnterBaseCache
                 != next.acceptedTokensOnlyEnterBaseCache
+            || (includeTrexExplicitDepth && previous.explicitDepth != next.explicitDepth)
     }
 
     /// Settings captured by `RuntimeConfig.snapshot()` but not by a loaded

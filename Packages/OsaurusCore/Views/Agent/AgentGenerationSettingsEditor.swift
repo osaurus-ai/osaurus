@@ -124,6 +124,7 @@ struct AgentGenerationSettingsEditor: View {
                 reasoningControls
                 speculationControls
                 cacheInRAMControls
+                expertOffloadControls
                 stopSequences
             }
             group("Repetition", subtitle: "Discourage repeated text") {
@@ -301,6 +302,67 @@ struct AgentGenerationSettingsEditor: View {
                     SettingsButton(.tertiary, "Use Inherit", size: .compact) { draft.keepCacheInRAM = "inherit" }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var expertOffloadControls: some View {
+        let isLocalTarget = modelIsLocal || (modelID.flatMap { LocalReasoningCapability.localDirectory(forModelId: $0) } != nil)
+        if isLocalTarget || modelID == nil || draft.expertOffloadMode != "inherit" {
+            rowLabel(
+                "Expert SSD Offload",
+                "Stream routed MoE experts from SSD to save unified memory (TREX). Inherit follows Server → Runtime."
+            )
+            AssignedBaseSegmentedPicker(
+                selection: $draft.expertOffloadMode,
+                options: [
+                    .init("inherit", "Inherit"),
+                    .init("auto", "Auto"),
+                    .init("off", "Off"),
+                    .init("on", "On"),
+                ]
+            )
+            .fixedSize()
+            .accessibilityLabel(Text("Expert SSD Offload", bundle: .module))
+            .settingsLandingAnchor("agents.generation.expertOffload")
+            if draft.expertOffloadMode == "inherit" {
+                Text(verbatim: inheritedExpertOffloadCaption)
+                    .font(SettingsFont.rowDescription).foregroundColor(theme.text.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if draft.expertOffloadMode == "on" {
+                SettingsSlider(
+                    title: "Expert Offload Percentage",
+                    valueText: "\(draft.expertOffloadPercent)%",
+                    description:
+                        "0% keeps all routed experts in RAM/GPU; 100% streams all routed experts from SSD.",
+                    value: Binding(
+                        get: { Double(draft.expertOffloadPercent) },
+                        set: { draft.expertOffloadPercent = min(max(Int($0.rounded()), 0), 100) }
+                    ),
+                    range: 0 ... 100,
+                    step: 5
+                )
+            }
+            if modelID != nil && !isLocalTarget && draft.expertOffloadMode != "inherit" {
+                HStack {
+                    Text("Saved expert offload override requires a local model on this host.", bundle: .module)
+                        .font(SettingsFont.rowDescription).foregroundColor(theme.status.warning.foreground)
+                    SettingsButton(.tertiary, "Use Inherit", size: .compact) { draft.expertOffloadMode = "inherit" }
+                }
+            }
+        }
+    }
+
+    private var inheritedExpertOffloadCaption: String {
+        let server = LocalRuntimeBackendStore.shared.settings().resolvedExpertOffload()
+        switch server.mode {
+        case .auto:
+            return L("Inherited from Server → Runtime: Auto.")
+        case .off:
+            return L("Inherited from Server → Runtime: Off (all routed experts in RAM/GPU).")
+        case .on:
+            let pct = server.offloadPercent ?? 100
+            return L("Inherited from Server → Runtime: On (\(pct)% streamed from SSD).")
         }
     }
 

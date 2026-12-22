@@ -74,6 +74,35 @@ struct AgentGenerationConfigurationTests {
         #expect(roundTripped.agents?[1].generationSettings == agents[1].generationSettings)
     }
 
+    @Test("declarative YAML accepts and round-trips expert_offload_mode and expert_offload_percent")
+    func expertOffloadDeclarativeRoundTrip() throws {
+        let document = try ConfigYAML.decode("""
+            version: 1
+            agents:
+              - name: Offload Agent
+                generation_settings:
+                  expert_offload_mode: "on"
+                  expert_offload_percent: 65
+              - name: GPU Agent
+                generation_settings:
+                  expert_offload_mode: "off"
+            """)
+        let agents = try #require(document.agents)
+        #expect(agents.count == 2)
+        #expect(
+            agents[0].generationSettings
+                == .value(AgentGenerationSettings(expertOffloadMode: .on, expertOffloadPercent: 65))
+        )
+        #expect(
+            agents[1].generationSettings
+                == .value(AgentGenerationSettings(expertOffloadMode: .off))
+        )
+        let yaml = try ConfigYAML.encode(document)
+        let roundTripped = try ConfigYAML.decode(yaml)
+        #expect(roundTripped.agents?[0].generationSettings == agents[0].generationSettings)
+        #expect(roundTripped.agents?[1].generationSettings == agents[1].generationSettings)
+    }
+
     @Test("only template_kwargs permits arbitrary nested keys")
     func rejectsUnknownAndInvalidShapes() {
         for group in [
@@ -126,7 +155,8 @@ struct AgentGenerationConfigurationTests {
         #expect(Set(fields.keys) == Set([
             "top_p", "top_k", "min_p", "repetition_penalty", "frequency_penalty",
             "presence_penalty", "seed", "stop", "enable_thinking", "reasoning_effort", "template_kwargs",
-            "speculative_decoding", "keep_cache_in_ram", "context_length_cap",
+            "speculative_decoding", "keep_cache_in_ram", "expert_offload_mode", "expert_offload_percent",
+            "context_length_cap",
         ]))
         let kwargs = try #require(fields["template_kwargs"] as? [String: Any])
         #expect(kwargs["type"] as? [String] == ["object", "null"])

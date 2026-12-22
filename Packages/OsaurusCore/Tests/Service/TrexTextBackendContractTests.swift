@@ -900,7 +900,8 @@ struct TrexTextBackendContractTests {
         #expect(unwrapped.1 == 128.0)
         #expect(unwrapped.2 == true)
         #expect(unwrapped.3 == "tool_calls")
-        #expect(unwrapped.4 == 4096.0)
+        // Prefill tok/s measures freshly prefilled tokens only: (512 - 352) / 0.125s = 1280.0
+        #expect(unwrapped.4 == 1280.0)
         #expect(unwrapped.5?.verifyCalls == 10)
         #expect(unwrapped.5?.acceptedDraftTokens == 30)
         #expect(unwrapped.5?.bonusTokens == 10)
@@ -1583,10 +1584,10 @@ struct TrexTextBackendContractTests {
         #expect(explicitCfg.maxKVSize == 32_768)
         #expect(explicitCfg.maxKVSizeMinPrompt == 49_152)
 
-        // 3. Dynamic SSD / RAM budget jitter MUST NOT change computeLoadSignature!
+        // 3. Dynamic SSD budget jitter MUST NOT change computeLoadSignature,
+        //    whereas explicit RAM budget changes DO invalidate the load signature.
         var cfgAltQuota = cfg
         cfgAltQuota.prefixCache?.ssdMiB = (cfg.prefixCache?.ssdMiB ?? 1024) + 512
-        cfgAltQuota.prefixCache?.ramMiB = (cfg.prefixCache?.ramMiB ?? 0) + 256
         let sig1 = TrexTextBackend.computeLoadSignature(
             directory: modelDir,
             backendWeightSignature: backendAuto.trexWeightLoadSignature,
@@ -1600,6 +1601,16 @@ struct TrexTextBackendContractTests {
             loadConfiguration: cfgAltQuota
         )
         #expect(sig1 == sig2)
+
+        var cfgAltRam = cfg
+        cfgAltRam.prefixCache?.ramMiB = (cfg.prefixCache?.ramMiB ?? 0) + 256
+        let sigRam = TrexTextBackend.computeLoadSignature(
+            directory: modelDir,
+            backendWeightSignature: backendAuto.trexWeightLoadSignature,
+            prefixCacheSignature: LocalPrefixCachePlan.ssd(directory: diskRoot, budgetBytes: 10_000_000_000).signature,
+            loadConfiguration: cfgAltRam
+        )
+        #expect(sig1 != sigRam)
 
         // 4. Global dflash2DrafterPath compatibility guard in .auto mode.
         let targetDir = try makeTempDir(prefix: "trex-target-dims")
@@ -1702,7 +1713,9 @@ struct TrexTextBackendContractTests {
             totalWeightBytes: 110 * gib,
             gpuResidentWeightBytes: 100 * gib,
             ssdResidentBytes: 10 * gib,
-            routedExpertBytes: 92 * gib
+            routedExpertBytes: 92 * gib,
+            isMoE: true,
+            supportsExpertOffload: true
         )
 
         // Under trexMemory == .ssd: routedExpertBytes subtracted (+ bounded 512 MiB expert cache allowance).
@@ -1938,6 +1951,506 @@ struct TrexTextBackendContractTests {
         #expect(resolvedLow.thinking == true)
         #expect(resolvedLow.reasoningEffort == "low")
     }
+
+    @Test("Wave E2: LocalRuntimeBackendSettings resolvedExpertOffload precedence, clamping, and signatures")
+    func waveE2ExpertOffloadSettingsResolutionAndSignatures() {
+        let serverAuto = LocalRuntimeBackendSettings(defaultChoice: .trex, trexExpertOffload: .auto)
+        #expect(serverAuto.resolvedExpertOffload() == ResolvedTrexExpertOffload(mode: .auto, offloadPercent: nil))
+
+        let serverOn50 = LocalRuntimeBackendSettings(
+            defaultChoice: .trex,
+            trexExpertOffload: .on,
+            trexExpertOffloadPercent: 50
+        )
+        #expect(serverOn50.resolvedExpertOffload() == ResolvedTrexExpertOffload(mode: .on, offloadPercent: 50))
+        #expect(
+            serverOn50.resolvedExpertOffload(agentOverride: .init(mode: .off))
+                == ResolvedTrexExpertOffload(mode: .off, offloadPercent: 0)
+        )
+        #expect(
+            serverOn50.resolvedExpertOffload(agentOverride: .init(mode: .auto))
+                == ResolvedTrexExpertOffload(mode: .auto, offloadPercent: nil)
+        )
+        #expect(
+            serverOn50.resolvedExpertOffload(agentOverride: .init(mode: .on, offloadPercent: nil))
+                == ResolvedTrexExpertOffload(mode: .on, offloadPercent: 50)
+        )
+        #expect(
+            serverOn50.resolvedExpertOffload(agentOverride: .init(mode: .on, offloadPercent: 85))
+                == ResolvedTrexExpertOffload(mode: .on, offloadPercent: 85)
+        )
+        // Clamping outside 0...100
+        let clamped = LocalRuntimeBackendSettings(trexExpertOffload: .on, trexExpertOffloadPercent: 150)
+        #expect(clamped.trexExpertOffloadPercent == 100)
+        let clampedLow = LocalRuntimeBackendSettings(trexExpertOffload: .on, trexExpertOffloadPercent: -10)
+        #expect(clampedLow.trexExpertOffloadPercent == 0)
+
+        let serverOn80 = LocalRuntimeBackendSettings(
+            defaultChoice: .trex,
+            trexExpertOffload: .on,
+            trexExpertOffloadPercent: 80
+        )
+        #expect(serverAuto.trexLoadSignature != serverOn50.trexLoadSignature)
+        #expect(serverOn50.trexLoadSignature != serverOn80.trexLoadSignature)
+        #expect(serverAuto.trexWeightLoadSignature != serverOn50.trexWeightLoadSignature)
+        #expect(serverOn50.trexWeightLoadSignature != serverOn80.trexWeightLoadSignature)
+    }
+
+    #if canImport(TrexLM)
+    @Test("Wave E2: expert offload load config/options, 16GB prefix cache, and load signature")
+    func waveE2ExpertOffloadLoadConfigAndSignature() throws {
+        let serverAuto = LocalRuntimeBackendSettings(defaultChoice: .trex, trexExpertOffload: .auto)
+        let serverOn50 = LocalRuntimeBackendSettings(
+            defaultChoice: .trex,
+            trexExpertOffload: .on,
+            trexExpertOffloadPercent: 50
+        )
+
+        // 2. makeLoadConfiguration + makeTrexLoadOptions wiring
+        let tmpDir = try makeTempDir(prefix: "trex-e2-load-cfg")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let diskRoot = tmpDir.appendingPathComponent("cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: diskRoot, withIntermediateDirectories: true)
+
+        var runtime = VMLXServerRuntimeSettings()
+        runtime.cache.prefix.enabled = true
+        runtime.cache.pagedKV.enabled = true
+        runtime.cache.pagedKV.blockSize = 64
+        runtime.cache.blockDisk.enabled = true
+
+        let cfgAuto = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: tmpDir,
+            runtimeSettings: runtime,
+            backendSettings: serverAuto,
+            physicalMemoryBytes: 64 * 1_073_741_824,
+            effectiveDiskCacheDir: diskRoot
+        )
+        #expect(cfgAuto.experts == nil)
+        #expect(cfgAuto.expertOffloadPercent == nil)
+        #expect(cfgAuto.prefixCache?.blockSize == 64)
+        #expect(cfgAuto.prefixCache?.stagingMiB == nil)
+        #expect(cfgAuto.prefixCache?.queueEntries == nil)
+
+        let cfgOff = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: tmpDir,
+            runtimeSettings: runtime,
+            backendSettings: serverOn50,
+            expertOffloadOverride: .init(mode: .off),
+            physicalMemoryBytes: 64 * 1_073_741_824,
+            effectiveDiskCacheDir: diskRoot
+        )
+        #expect(cfgOff.experts == .gpu)
+        #expect(cfgOff.expertOffloadPercent == 0)
+        let optsOff = TrexTextBackend.makeTrexLoadOptions(from: cfgOff, directory: tmpDir)
+        #expect(optsOff.experts == .gpu)
+        #expect(optsOff.expertOffloadPct == 0)
+
+        let cfgOn70 = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: tmpDir,
+            runtimeSettings: runtime,
+            backendSettings: serverAuto,
+            expertOffloadOverride: .init(mode: .on, offloadPercent: 70),
+            physicalMemoryBytes: 64 * 1_073_741_824,
+            effectiveDiskCacheDir: diskRoot
+        )
+        #expect(cfgOn70.experts == .ssd(ramGiB: 0))
+        #expect(cfgOn70.expertOffloadPercent == 70)
+        let optsOn70 = TrexTextBackend.makeTrexLoadOptions(from: cfgOn70, directory: tmpDir)
+        #expect(optsOn70.experts == .ssd)
+        #expect(optsOn70.expertOffloadPct == 70)
+        #expect(optsOn70.expertRamGib == 0)
+
+        // Explicit useMmap = false is preserved as `Optional(false)` rather than `nil`.
+        var noMmapCfg = cfgOn70
+        noMmapCfg.useMmap = false
+        let noMmapOpts = TrexTextBackend.makeTrexLoadOptions(from: noMmapCfg, directory: tmpDir)
+        #expect(noMmapOpts.useMmap == false)
+
+        // 3. 16 GB constrained host prefix-cache tuning
+        let cfg16GB = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: tmpDir,
+            runtimeSettings: runtime,
+            backendSettings: serverAuto,
+            physicalMemoryBytes: 16 * 1_073_741_824,
+            effectiveDiskCacheDir: diskRoot,
+            estimatedResidentWeightBytesOverride: 8 * 1_073_741_824
+        )
+        #expect(cfg16GB.prefixCache?.stagingMiB == 64)
+        #expect(cfg16GB.prefixCache?.queueEntries == 1)
+        #expect((cfg16GB.prefixCache?.ramMiB ?? 999) <= 256)
+
+        // Less than 1.5 GiB headroom zeroes automatic ramMiB on 16 GB hosts
+        let cfg16GBTight = TrexTextBackend.makeLoadConfiguration(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: tmpDir,
+            runtimeSettings: runtime,
+            backendSettings: serverAuto,
+            physicalMemoryBytes: 16 * 1_073_741_824,
+            effectiveDiskCacheDir: diskRoot,
+            estimatedResidentWeightBytesOverride: 15 * 1_073_741_824
+        )
+        #expect(cfg16GBTight.prefixCache?.ramMiB == 0)
+
+        // 4. computeLoadSignature includes batch, ramMiB, blockSize, experts, expertOffloadPercent
+        let baseSig = TrexTextBackend.computeLoadSignature(
+            directory: tmpDir,
+            backendWeightSignature: serverAuto.trexWeightLoadSignature,
+            prefixCacheSignature: "tiered",
+            loadConfiguration: cfgAuto
+        )
+        var batchChanged = cfgAuto
+        batchChanged.batch = !cfgAuto.batch
+        #expect(
+            TrexTextBackend.computeLoadSignature(
+                directory: tmpDir,
+                backendWeightSignature: serverAuto.trexWeightLoadSignature,
+                prefixCacheSignature: "tiered",
+                loadConfiguration: batchChanged
+            ) != baseSig
+        )
+        var blockChanged = cfgAuto
+        blockChanged.prefixCache?.blockSize = 128
+        #expect(
+            TrexTextBackend.computeLoadSignature(
+                directory: tmpDir,
+                backendWeightSignature: serverAuto.trexWeightLoadSignature,
+                prefixCacheSignature: "tiered",
+                loadConfiguration: blockChanged
+            ) != baseSig
+        )
+        #expect(
+            TrexTextBackend.computeLoadSignature(
+                directory: tmpDir,
+                backendWeightSignature: serverAuto.trexWeightLoadSignature,
+                prefixCacheSignature: "tiered",
+                loadConfiguration: cfgOn70
+            ) != baseSig
+        )
+        var pctChanged = cfgOn70
+        pctChanged.expertOffloadPercent = 40
+        #expect(
+            TrexTextBackend.computeLoadSignature(
+                directory: tmpDir,
+                backendWeightSignature: serverAuto.trexWeightLoadSignature,
+                prefixCacheSignature: "tiered",
+                loadConfiguration: pctChanged
+            )
+                != TrexTextBackend.computeLoadSignature(
+                    directory: tmpDir,
+                    backendWeightSignature: serverAuto.trexWeightLoadSignature,
+                    prefixCacheSignature: "tiered",
+                    loadConfiguration: cfgOn70
+                )
+        )
+    }
+
+    @Test("Wave E2: resolveCompatibleSpecDraftPath guards .familyDefault, mapSpeculationStats never abuses fallbackReason")
+    func waveE2SpecDraftFamilyDefaultAndStatsMapping() throws {
+        let targetDir = try makeTempDir(prefix: "trex-e2-target")
+        let mismatchDraftDir = try makeTempDir(prefix: "trex-e2-draft-mismatch")
+        let matchDraftDir = try makeTempDir(prefix: "trex-e2-draft-match")
+        defer {
+            try? FileManager.default.removeItem(at: targetDir)
+            try? FileManager.default.removeItem(at: mismatchDraftDir)
+            try? FileManager.default.removeItem(at: matchDraftDir)
+        }
+        try Data(#"{"model_type":"qwen3","hidden_size":4096,"vocab_size":151936}"#.utf8)
+            .write(to: targetDir.appendingPathComponent("config.json"))
+        try Data(#"{"model_type":"dflash","hidden_size":2048,"vocab_size":151936}"#.utf8)
+            .write(to: mismatchDraftDir.appendingPathComponent("config.json"))
+        try Data(#"{"model_type":"dflash","hidden_size":4096,"vocab_size":151936}"#.utf8)
+            .write(to: matchDraftDir.appendingPathComponent("config.json"))
+
+        #expect(
+            TrexTextBackend.resolveCompatibleSpecDraftPath(
+                globalDraftPath: mismatchDraftDir.path,
+                explicitOverride: nil,
+                targetDirectory: targetDir,
+                mtpMode: .familyDefault,
+                speculationOff: false
+            ) == nil
+        )
+        #expect(
+            TrexTextBackend.resolveCompatibleSpecDraftPath(
+                globalDraftPath: matchDraftDir.path,
+                explicitOverride: nil,
+                targetDirectory: targetDir,
+                mtpMode: .familyDefault,
+                speculationOff: false
+            ) == matchDraftDir.path
+        )
+
+        // mapSpeculationStats must NEVER write proposer into adaptiveFallbackReason
+        let rawStats = TrexSpeculationStats(
+            proposer: "dspark",
+            startHint: 4,
+            acceptance: 0.75,
+            cycles: 10,
+            proposed: 40,
+            accepted: 30,
+            emitted: 38,
+            parkedTokens: 2,
+            draftSeconds: 0.05,
+            verifySeconds: 0.2,
+            cycleSeconds: 0.25,
+            draftContextRestored: nil,
+            draftContextSkipped: nil,
+            draftRebuildTokens: nil,
+            draftRebuildMs: nil,
+            activeDepth: 3,
+            adaptiveDownshifts: 2
+        )
+        let mapped = try #require(TrexTextBackend.mapSpeculationStats(rawStats))
+        #expect(mapped.depth == 4)
+        #expect(mapped.activeDepth == 3)
+        #expect(mapped.adaptiveDownshifts == 2)
+        #expect(mapped.adaptiveFallbackReason == nil)
+
+        // mapTrexEvent forwards reasoningTokens, prefillTokensPerSecond, and durations
+        let completion = TrexCompletionInfo(
+            promptTokens: 120,
+            generationTokens: 48,
+            finishReason: .stop,
+            promptTimeSeconds: 0.25,
+            generationTimeSeconds: 1.2,
+            prefillSeconds: 0.15,
+            cachedTokens: 20,
+            cacheTier: "ram",
+            cacheRestoreMs: 4.5,
+            cacheBytesRead: 1024,
+            cacheBytesWritten: 2048,
+            speculation: rawStats,
+            unclosedReasoning: false,
+            reasoningBudgetApplied: false,
+            receiptJson: "{}",
+            choicePriorsJson: nil,
+            reasoningTokens: 19,
+            prefillTokensPerSecond: 666.7
+        )
+        let events = TrexTextBackend.mapTrexEvent(.info(info: completion))
+        let meta = events.compactMap { ev -> LocalCompletionMetadata? in
+            if case .completionMetadata(let m) = ev { return m }
+            return nil
+        }.first
+        #expect(meta?.reasoningTokens == 19)
+        #expect(meta?.promptTokensPerSecond == 666.7)
+        #expect(meta?.promptDurationSeconds == 0.25)
+        #expect(meta?.prefillDurationSeconds == 0.15)
+        #expect(meta?.generationDurationSeconds == 1.2)
+    }
+    #endif
+
+    @Test("Wave E2: partial-% resident weight estimate, implicit topP gating, full tool list, and bridge forwarding")
+    func waveE2AdmissionSamplingToolsAndBridgeContracts() async throws {
+        let gib: UInt64 = 1_073_741_824
+        let mib: UInt64 = 1_048_576
+        let fakeDir = URL(fileURLWithPath: "/tmp/trex-e2-partial-offload")
+
+        let offloadableMoE = LocalBundleInspection(
+            directory: fakeDir,
+            modelType: "qwen3_moe",
+            format: .jang,
+            supportedEngines: [.trex],
+            totalWeightBytes: 100 * gib,
+            gpuResidentWeightBytes: 100 * gib,
+            ssdResidentBytes: 0,
+            routedExpertBytes: 80 * gib,
+            isMoE: true,
+            supportsExpertOffload: true,
+            expertStagingBytes: 768 * mib
+        )
+        let nonOffloadableMoE = LocalBundleInspection(
+            directory: fakeDir,
+            modelType: "qwen3_moe",
+            format: .gguf,
+            supportedEngines: [.trex],
+            totalWeightBytes: 100 * gib,
+            gpuResidentWeightBytes: 100 * gib,
+            ssdResidentBytes: 0,
+            routedExpertBytes: 80 * gib,
+            isMoE: true,
+            supportsExpertOffload: false,
+            expertStagingBytes: 768 * mib
+        )
+        let autoBackend = LocalRuntimeBackendSettings(defaultChoice: .trex, trexMemory: .auto)
+
+        // 50% offload subtracts 40 GiB and adds max(expertStagingBytes=768MiB, min(40GiB, 512MiB)) = 768 MiB
+        let halfBytes = ModelRuntime.engineAwareResidentWeightBytes(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: fakeDir,
+            engine: .trex,
+            backendSettings: autoBackend,
+            expertOffloadOverride: .init(mode: .on, offloadPercent: 50),
+            inspectionOverride: offloadableMoE
+        )
+        #expect(halfBytes == 60 * gib + 768 * mib)
+
+        // 0% offload keeps all weights resident with zero staging overhead
+        let zeroBytes = ModelRuntime.engineAwareResidentWeightBytes(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: fakeDir,
+            engine: .trex,
+            backendSettings: autoBackend,
+            expertOffloadOverride: .init(mode: .on, offloadPercent: 0),
+            inspectionOverride: offloadableMoE
+        )
+        #expect(zeroBytes == 100 * gib)
+
+        // supportsExpertOffload == false NEVER subtracts routedExpertBytes
+        let unsupportedBytes = ModelRuntime.engineAwareResidentWeightBytes(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: fakeDir,
+            engine: .trex,
+            backendSettings: LocalRuntimeBackendSettings(defaultChoice: .trex, trexMemory: .ssd),
+            expertOffloadOverride: .init(mode: .on, offloadPercent: 100),
+            inspectionOverride: nonOffloadableMoE
+        )
+        #expect(unsupportedBytes == 100 * gib)
+
+        // Explicit .off override prevents subtraction even when server trexMemory == .ssd
+        let explicitOffBytes = ModelRuntime.engineAwareResidentWeightBytes(
+            modelId: "org/moe",
+            modelName: "moe",
+            directory: fakeDir,
+            engine: .trex,
+            backendSettings: LocalRuntimeBackendSettings(defaultChoice: .trex, trexMemory: .ssd),
+            expertOffloadOverride: .init(mode: .off),
+            inspectionOverride: offloadableMoE
+        )
+        #expect(explicitOffBytes == 100 * gib)
+
+        // resolveTrexSampling gates topPOverride on !samplingParametersAreImplicit
+        let implicitParams = GenerationParameters(
+            temperature: 0.7,
+            maxTokens: 128,
+            topPOverride: 0.9,
+            samplingParametersAreImplicit: true
+        )
+        let implicitResolved = ModelRuntime.resolveTrexSampling(
+            parameters: implicitParams,
+            runtimeDefaults: VMLXServerGenerationDefaults()
+        )
+        #expect(implicitResolved.temperature == nil)
+        #expect(implicitResolved.topP == nil)
+
+        let explicitParams = GenerationParameters(
+            temperature: 0.7,
+            maxTokens: 128,
+            topPOverride: 0.9,
+            samplingParametersAreImplicit: false
+        )
+        let explicitResolved = ModelRuntime.resolveTrexSampling(
+            parameters: explicitParams,
+            runtimeDefaults: VMLXServerGenerationDefaults()
+        )
+        #expect(explicitResolved.temperature == 0.7)
+        #expect(explicitResolved.topP == 0.9)
+
+        // makeTrexTools retains full tool list on .function(name)
+        let toolA = Tool(
+            type: "function",
+            function: ToolFunction(name: "alpha", description: "A", parameters: nil)
+        )
+        let toolB = Tool(
+            type: "function",
+            function: ToolFunction(name: "beta", description: "B", parameters: nil)
+        )
+        let forcedTools = ModelRuntime.makeTrexTools(
+            tools: [toolA, toolB],
+            toolChoice: .function(ToolChoiceOption.FunctionName(type: "function", function: .init(name: "beta")))
+        )
+        #expect(forcedTools?.count == 2)
+        #expect(ModelRuntime.makeTrexTools(tools: [toolA, toolB], toolChoice: ToolChoiceOption.none) == nil)
+
+        // makeLocalChatMessages forwards tool name and strips media from system/assistant
+        var toolMsg = ChatMessage(role: "tool", content: "42", tool_calls: nil, tool_call_id: "call_1")
+        toolMsg.name = "calc"
+        let sysWithImage = ChatMessage(role: "system", text: "sys", imageData: [Data([0x89, 0x50])])
+        let userWithImage = ChatMessage(role: "user", text: "usr", imageData: [Data([0x89, 0x50])])
+        let converted = try ModelRuntime.makeLocalChatMessages(
+            [sysWithImage, userWithImage, toolMsg],
+            preserveStructuredToolHistory: true
+        )
+        #expect(converted[0].role == .system && converted[0].mediaAttachments.isEmpty)
+        #expect(converted[1].role == .user && converted[1].mediaAttachments.count == 1)
+        #expect(converted[2].role == .tool && converted[2].name == "calc" && converted[2].toolCallId == "call_1")
+
+        // bridgeToolEventStream forwards .logprobs, .reasoningBudget, .completionMetadata
+        let (eventStream, cont) = AsyncThrowingStream<ModelRuntimeEvent, Error>.makeStream()
+        let lpItem = LocalStreamTokenLogprob(tokenId: 7, token: "hi", logprob: -0.1)
+        let budgetReport = ReasoningBudgetReport(requestedTokens: 256, applied: true)
+        let meta = LocalCompletionMetadata(reasoningTokens: 12, promptTokensPerSecond: 500.0)
+        cont.yield(.logprobs([lpItem]))
+        cont.yield(.reasoningBudget(budgetReport))
+        cont.yield(.completionMetadata(meta))
+        cont.yield(.tokens("ok"))
+        cont.yield(
+            .completionInfo(
+                tokenCount: 1,
+                tokensPerSecond: 50,
+                unclosedReasoning: false,
+                stopReason: "stop",
+                promptTokensPerSecond: 500,
+                mtp: nil
+            )
+        )
+        cont.finish()
+
+        var sawLogprobs = false
+        var sawBudget = false
+        var sawMeta = false
+        for try await delta in ModelRuntime.bridgeToolEventStream(eventStream) {
+            if let decoded = StreamingLogprobsHint.decode(delta), decoded == [lpItem] { sawLogprobs = true }
+            if let decoded = StreamingReasoningBudgetHint.decode(delta), decoded == budgetReport { sawBudget = true }
+            if let decoded = StreamingCompletionMetadataHint.decode(delta), decoded == meta { sawMeta = true }
+        }
+        #expect(sawLogprobs)
+        #expect(sawBudget)
+        #expect(sawMeta)
+    }
+
+    #if canImport(TrexLM)
+    @Test("Wave E2: standalone applyChatTemplate preserves enable_thinking and reasoning_effort")
+    func waveE2ApplyChatTemplatePreservesThinkingAndEffort() async throws {
+        let tmpDir = try makeTempDir(prefix: "trex-e2-template")
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try writeMinimalTokenizerJSON(at: tmpDir.appendingPathComponent("tokenizer.json"))
+        let tokenizerConfig = #"""
+        {
+          "bos_token": "<s>",
+          "eos_token": "</s>",
+          "chat_template": "{% for m in messages %}{{ m['role'] }}:{{ m['content'] }}\n{% endfor %}think={{ enable_thinking|default('unset') }} effort={{ reasoning_effort|default('unset') }}"
+        }
+        """#
+        try Data(tokenizerConfig.utf8).write(to: tmpDir.appendingPathComponent("tokenizer_config.json"))
+
+        let req = LocalChatTemplateRequest(
+            modelName: "wave-e2-template-model",
+            directory: tmpDir,
+            messages: [LocalChatMessage(role: .user, content: "hello")],
+            templateContext: [
+                "enable_thinking": .bool(false),
+                "reasoning_effort": .string("high"),
+            ],
+            addGenerationPrompt: true
+        )
+        let rendered = try await TrexTextBackend.shared.applyChatTemplate(req)
+        #expect(rendered.contains("think=false") || rendered.contains("think=False"))
+        #expect(rendered.contains("effort=high"))
+    }
+    #endif
 }
 
 /// Minimal in-memory `LocalTextBackend` stub for verifying `ModelRuntime` TREX

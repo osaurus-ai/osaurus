@@ -154,6 +154,7 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         request.inferenceContext.agentReasoningDefaults = AgentReasoningDefaults(settings: agentSettings, overrides: overrides)
         request.inferenceContext.speculativeDecoding = agentSettings?.speculativeDecoding
         request.inferenceContext.keepCacheInRAM = agentSettings?.keepCacheInRAM
+        request.inferenceContext.expertOffload = agentSettings?.expertOffloadOverride
     }
 
     func apply(to request: inout ResponsesInferenceRequest) {
@@ -170,6 +171,7 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         request.context.agentReasoningDefaults = AgentReasoningDefaults(settings: agentSettings, overrides: overrides)
         request.context.speculativeDecoding = agentSettings?.speculativeDecoding
         request.context.keepCacheInRAM = agentSettings?.keepCacheInRAM
+        request.context.expertOffload = agentSettings?.expertOffloadOverride
     }
 }
 

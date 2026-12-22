@@ -1479,9 +1479,13 @@ extension ResponsesGenerationResult {
 
     var reportedChatUsage: Usage? {
         guard let inputTokenCount, let output = completion.tokenCount else { return nil }
+        let completionDetails: Usage.CompletionTokensDetails? =
+            completion.completionMetadata?.reasoningTokens
+            .flatMap { $0 > 0 ? Usage.CompletionTokensDetails(reasoning_tokens: $0) : nil }
         return Usage(prompt_tokens: inputTokenCount, completion_tokens: output,
             total_tokens: inputTokenCount + output, tokens_per_second: completion.tokensPerSecond,
-            prompt_tokens_details: completion.cachedInputTokenCount.map { .init(cached_tokens: $0) })
+            prompt_tokens_details: completion.cachedInputTokenCount.map { .init(cached_tokens: $0) },
+            completion_tokens_details: completionDetails)
     }
 
     func compatibilityAssistantMessage() throws -> ChatMessage {
@@ -1576,8 +1580,10 @@ extension ResponsesGenerationResult {
         }
         let usage: OpenResponsesUsage?
         if let inputTokenCount, let count = completion.tokenCount {
+            let reasoningTokens = completion.completionMetadata?.reasoningTokens.flatMap { $0 > 0 ? $0 : nil }
             usage = .init(inputTokens: inputTokenCount, outputTokens: count,
-                tokensPerSecond: completion.tokensPerSecond, cachedInputTokens: completion.cachedInputTokenCount)
+                tokensPerSecond: completion.tokensPerSecond, cachedInputTokens: completion.cachedInputTokenCount,
+                reasoningTokens: reasoningTokens)
         } else { usage = nil }
         var response = OpenResponsesResponse(id: responseID, createdAt: Int(Date().timeIntervalSince1970),
             status: status, model: model, output: output, usage: usage,

@@ -67,6 +67,48 @@ public enum TrexMemoryMode: String, Codable, CaseIterable, Sendable, Equatable, 
     case ssd
 }
 
+/// TREX routed MoE expert SSD offloading policy.
+/// `.auto` lets TREX decide based on memory profile and bundle capabilities;
+/// `.off` keeps all routed experts resident in RAM/GPU;
+/// `.on` streams a configurable percentage of routed experts from SSD.
+public enum TrexExpertOffloadMode: String, Codable, CaseIterable, Sendable, Equatable, Hashable {
+    case auto
+    case off
+    case on
+}
+
+/// Per-agent or per-request override for TREX routed MoE expert SSD offloading.
+public struct TrexExpertOffloadOverride: Codable, Equatable, Hashable, Sendable {
+    public var mode: TrexExpertOffloadMode
+    public var offloadPercent: Int?
+
+    public init(mode: TrexExpertOffloadMode, offloadPercent: Int? = nil) {
+        self.mode = mode
+        self.offloadPercent = offloadPercent.map { min(max($0, 0), 100) }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try c.decode(TrexExpertOffloadMode.self, forKey: .mode)
+        if let raw = try c.decodeIfPresent(Int.self, forKey: .offloadPercent) {
+            offloadPercent = min(max(raw, 0), 100)
+        } else {
+            offloadPercent = nil
+        }
+    }
+}
+
+/// Effective resolved TREX routed MoE expert SSD offloading configuration.
+public struct ResolvedTrexExpertOffload: Equatable, Sendable {
+    public let mode: TrexExpertOffloadMode
+    public let offloadPercent: Int?
+
+    public init(mode: TrexExpertOffloadMode, offloadPercent: Int? = nil) {
+        self.mode = mode
+        self.offloadPercent = offloadPercent
+    }
+}
+
 /// TREX speculative decoding toggle. `.auto` uses the checkpoint's bundled draft
 /// head (MTP, DFlash 2, DSpark) governed by TREX's adaptive depth controller.
 public enum TrexSpeculationMode: String, Codable, CaseIterable, Sendable, Equatable, Hashable {
@@ -124,6 +166,8 @@ public struct LocalRuntimeBackendSettings: Codable, Equatable, Sendable {
     /// this map follow `defaultChoice`.
     public var modelOverrides: [String: LocalInferenceEngine]
     public var trexMemory: TrexMemoryMode
+    public var trexExpertOffload: TrexExpertOffloadMode
+    public var trexExpertOffloadPercent: Int?
     public var trexSpeculation: TrexSpeculationMode
     public var trexNgramPlacement: TrexNgramPlacement
     public var trexAccelerator: TrexAcceleratorMode
@@ -132,6 +176,8 @@ public struct LocalRuntimeBackendSettings: Codable, Equatable, Sendable {
         defaultChoice: LocalInferenceEngineChoice = .automatic,
         modelOverrides: [String: LocalInferenceEngine] = [:],
         trexMemory: TrexMemoryMode = .auto,
+        trexExpertOffload: TrexExpertOffloadMode = .auto,
+        trexExpertOffloadPercent: Int? = nil,
         trexSpeculation: TrexSpeculationMode = .auto,
         trexNgramPlacement: TrexNgramPlacement = .auto,
         trexAccelerator: TrexAcceleratorMode = .auto
@@ -139,6 +185,8 @@ public struct LocalRuntimeBackendSettings: Codable, Equatable, Sendable {
         self.defaultChoice = defaultChoice
         self.modelOverrides = modelOverrides
         self.trexMemory = trexMemory
+        self.trexExpertOffload = trexExpertOffload
+        self.trexExpertOffloadPercent = trexExpertOffloadPercent.map { min(max($0, 0), 100) }
         self.trexSpeculation = trexSpeculation
         self.trexNgramPlacement = trexNgramPlacement
         self.trexAccelerator = trexAccelerator
@@ -156,6 +204,14 @@ public struct LocalRuntimeBackendSettings: Codable, Equatable, Sendable {
         trexMemory =
             (try? c.decode(TrexMemoryMode.self, forKey: .trexMemory))
             ?? defaults.trexMemory
+        trexExpertOffload =
+            (try? c.decode(TrexExpertOffloadMode.self, forKey: .trexExpertOffload))
+            ?? defaults.trexExpertOffload
+        if let rawPercent = try? c.decodeIfPresent(Int.self, forKey: .trexExpertOffloadPercent) {
+            trexExpertOffloadPercent = min(max(rawPercent, 0), 100)
+        } else {
+            trexExpertOffloadPercent = defaults.trexExpertOffloadPercent
+        }
         trexSpeculation =
             (try? c.decode(TrexSpeculationMode.self, forKey: .trexSpeculation))
             ?? defaults.trexSpeculation
@@ -167,17 +223,57 @@ public struct LocalRuntimeBackendSettings: Codable, Equatable, Sendable {
             ?? defaults.trexAccelerator
     }
 
+    /// Resolves effective TREX routed-expert SSD offload policy by merging an
+    /// optional per-agent override on top of server settings.
+    /// - `nil` override inherits server (`trexExpertOffload` / `trexExpertOffloadPercent`).
+    /// - `.off` / `.auto` overrides server mode explicitly.
+    /// - `.on` uses `override.offloadPercent ?? server.trexExpertOffloadPercent`.
+    public func resolvedExpertOffload(
+        agentOverride: TrexExpertOffloadOverride? = nil
+    ) -> ResolvedTrexExpertOffload {
+        if let agentOverride {
+            switch agentOverride.mode {
+            case .auto:
+                return ResolvedTrexExpertOffload(mode: .auto, offloadPercent: nil)
+            case .off:
+                return ResolvedTrexExpertOffload(mode: .off, offloadPercent: 0)
+            case .on:
+                let pct = (agentOverride.offloadPercent ?? trexExpertOffloadPercent).map {
+                    min(max($0, 0), 100)
+                }
+                return ResolvedTrexExpertOffload(mode: .on, offloadPercent: pct)
+            }
+        }
+        switch trexExpertOffload {
+        case .auto:
+            return ResolvedTrexExpertOffload(mode: .auto, offloadPercent: nil)
+        case .off:
+            return ResolvedTrexExpertOffload(mode: .off, offloadPercent: 0)
+        case .on:
+            let pct = trexExpertOffloadPercent.map { min(max($0, 0), 100) }
+            return ResolvedTrexExpertOffload(mode: .on, offloadPercent: pct)
+        }
+    }
+
+    private var trexExpertOffloadSignatureSuffix: String {
+        if trexExpertOffload == .auto && trexExpertOffloadPercent == nil {
+            return ""
+        }
+        let pct = trexExpertOffloadPercent.map(String.init) ?? "auto"
+        return "/expert=\(trexExpertOffload.rawValue):\(pct)"
+    }
+
     /// Signature of the load-time TREX options. A mismatch triggers a reload on
     /// the next request for a TREX-resident model.
     public var trexLoadSignature: String {
-        "\(trexMemory.rawValue)/\(trexSpeculation.rawValue)/\(trexNgramPlacement.rawValue)/\(trexAccelerator.rawValue)"
+        "\(trexMemory.rawValue)/\(trexSpeculation.rawValue)/\(trexNgramPlacement.rawValue)/\(trexAccelerator.rawValue)\(trexExpertOffloadSignatureSuffix)"
     }
 
     /// Signature of weight-placement TREX options that always require reloading
     /// weights (excludes `trexSpeculation`, which can toggle hot on draft-loaded
     /// containers).
     public var trexWeightLoadSignature: String {
-        "\(trexMemory.rawValue)/\(trexNgramPlacement.rawValue)/\(trexAccelerator.rawValue)"
+        "\(trexMemory.rawValue)/\(trexNgramPlacement.rawValue)/\(trexAccelerator.rawValue)\(trexExpertOffloadSignatureSuffix)"
     }
 }
 

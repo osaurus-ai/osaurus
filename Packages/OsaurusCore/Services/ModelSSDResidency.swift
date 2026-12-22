@@ -14,15 +14,29 @@
 import Foundation
 
 enum ModelSSDResidency {
-    /// Tensor-name markers of SSD-resident tables (Qwen4Exp/Qwen4MoE PLE n-gram tables and Hy4-flash Engram tables).
-    /// Must match vmlx-swift's `SSDTableMetadata.ssdResidentTensorMarkers`.
+    /// Tensor-name markers of SSD-resident tables (Qwen4Exp/Qwen4MoE PLE n-gram tables,
+    /// Gemma-4 per-layer embeddings, and Hy4-flash/DeepSeek Engram/hash tables).
+    /// Superset of vmlx-swift's `SSDTableMetadata.ssdResidentTensorMarkers` and TREX's
+    /// `is_ssd_resident_table_tensor`.
     static let ngramTensorMarker = ".ple.ngram_embedding."
     static let rawNgramTensorMarker = ".ple.ple_embedding.ngram_embedding."
     static let engramTensorMarker = ".engram_layer.multi_head_embedding.embedding."
-    static let ssdResidentTensorMarkers = [ngramTensorMarker, rawNgramTensorMarker, engramTensorMarker]
+    static let embedTokensPerLayerMarker = "embed_tokens_per_layer"
+    static let engramTableMarker = "engram_table"
+    static let engramSegmentMarker = ".engram."
+    static let hashEmbeddingsMarker = "hash_embeddings"
+    static let ssdResidentTensorMarkers = [
+        ngramTensorMarker,
+        rawNgramTensorMarker,
+        engramTensorMarker,
+        embedTokensPerLayerMarker,
+        engramTableMarker,
+        engramSegmentMarker,
+        hashEmbeddingsMarker,
+    ]
 
     static func isSSDResidentTensor(_ name: String) -> Bool {
-        ssdResidentTensorMarkers.contains { name.contains($0) }
+        ssdResidentTensorMarkers.contains { name.contains($0) } || name.hasPrefix("engram.")
     }
 
     static func weightFilesCacheKey(_ repoId: String) -> String { repoId + "#target-weight-files-v1" }
@@ -47,9 +61,10 @@ enum ModelSSDResidency {
     }
 
     private nonisolated static func localTableBytes(at directory: URL) -> Int64? {
+        let resolvedDir = directory.resolvingSymlinksInPath()
         guard
             let entries = try? FileManager.default.contentsOfDirectory(
-                at: directory.resolvingSymlinksInPath(),
+                at: resolvedDir,
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles]
             )
@@ -71,7 +86,57 @@ enum ModelSSDResidency {
             guard !overflow else { return nil }
             total = sum
         }
+        if total == 0, let sidecarBytes = standaloneNGramTableSidecarBytes(at: resolvedDir) {
+            return sidecarBytes
+        }
         return total
+    }
+
+    /// Qwen4-style standalone `ngram_table` sidecar declared in `config.json`
+    /// (`"ngram_table": {"file": "..."}` or `"ngram_table": "..."`) or an
+    /// unprefixed `ngram_embedding.safetensors` sidecar when not already
+    /// counted by tensor-name markers.
+    private nonisolated static func standaloneNGramTableSidecarBytes(at directory: URL) -> Int64? {
+        let fm = FileManager.default
+        let configURL = directory.appendingPathComponent("config.json")
+        if let data = try? Data(contentsOf: configURL),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let rawTable = object["ngram_table"]
+        {
+            let fileName: String? =
+                (rawTable as? [String: Any])?["file"] as? String
+                ?? (rawTable as? String)
+            if let fileName, isSafeShardPath(fileName) {
+                let candidate = directory.appendingPathComponent(fileName)
+                if let size = validatedSidecarFileSize(candidate, inside: directory, fm: fm) {
+                    return size
+                }
+            }
+        }
+        let defaultSidecar = directory.appendingPathComponent("ngram_embedding.safetensors")
+        if fm.fileExists(atPath: defaultSidecar.path),
+            let size = validatedSidecarFileSize(defaultSidecar, inside: directory, fm: fm)
+        {
+            return size
+        }
+        return nil
+    }
+
+    private nonisolated static func validatedSidecarFileSize(
+        _ candidate: URL,
+        inside directory: URL,
+        fm: FileManager
+    ) -> Int64? {
+        let resolvedRoot = directory.standardizedFileURL.resolvingSymlinksInPath().path
+        let resolvedFile = candidate.standardizedFileURL.resolvingSymlinksInPath()
+        guard resolvedFile.path.hasPrefix(resolvedRoot + "/") else { return nil }
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: resolvedFile.path, isDirectory: &isDir), !isDir.boolValue,
+            let attrs = try? fm.attributesOfItem(atPath: resolvedFile.path),
+            let size = (attrs[.size] as? NSNumber)?.int64Value,
+            size > 0
+        else { return nil }
+        return size
     }
 
     /// Discover storage from tensor headers, independent of repo names, quantization labels or Hub tags.

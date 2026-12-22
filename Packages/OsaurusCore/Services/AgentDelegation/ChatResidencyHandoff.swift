@@ -37,6 +37,9 @@ struct ChatResidencyLease: Sendable, Equatable {
     /// restoring the parent avoids a redundant cache reconfigure / teardown on
     /// the next chat turn.
     var parentKeepCacheInRAM: Bool?
+    /// Per-agent TREX expert SSD offload override active on the unloaded parent
+    /// so restoring the parent avoids a redundant weight reload on the next turn.
+    var parentExpertOffload: TrexExpertOffloadOverride?
     /// The parent may itself belong to an outer delegation. Restore that owner,
     /// never the inner image job's token, after the temporary unload.
     var parentOwnershipToken: ModelResidencyOwnershipToken?
@@ -48,6 +51,7 @@ struct ChatResidencyLease: Sendable, Equatable {
         unloadedParentIdentity: ModelResidencyIdentity? = nil,
         parentSource: RequestSource? = nil,
         parentKeepCacheInRAM: Bool? = nil,
+        parentExpertOffload: TrexExpertOffloadOverride? = nil,
         parentOwnershipToken: ModelResidencyOwnershipToken? = nil,
         childOwnershipToken: ModelResidencyOwnershipToken = ModelResidencyOwnershipToken()
     ) {
@@ -56,6 +60,7 @@ struct ChatResidencyLease: Sendable, Equatable {
         self.unloadedParentIdentity = unloadedParentIdentity
         self.parentSource = parentSource
         self.parentKeepCacheInRAM = parentKeepCacheInRAM
+        self.parentExpertOffload = parentExpertOffload
         self.parentOwnershipToken = parentOwnershipToken
         self.childOwnershipToken = childOwnershipToken
     }
@@ -387,6 +392,9 @@ enum ChatResidencyHandoff {
         let parentKeepCacheInRAM = await ModelRuntime.shared.keepCacheInRAMOverride(
             named: identity.modelName
         )
+        let parentExpertOffload = await ModelRuntime.shared.expertOffloadOverride(
+            named: identity.modelName
+        )
         let token = ModelResidencyOwnershipToken()
         onPhase("unloading_chat_models", identity.modelName)
         let result = await ModelRuntime.shared.unloadExact(
@@ -401,6 +409,7 @@ enum ChatResidencyHandoff {
             unloadedParentIdentity: identity,
             parentSource: currentInferenceSource,
             parentKeepCacheInRAM: parentKeepCacheInRAM,
+            parentExpertOffload: parentExpertOffload,
             parentOwnershipToken: result.ownershipToken,
             childOwnershipToken: token
         )
@@ -540,7 +549,8 @@ enum ChatResidencyHandoff {
                 intent: .handoffRestore,
                 restoreOwnershipToken: lease.childOwnershipToken,
                 restoreSource: lease.parentSource,
-                keepCacheInRAM: lease.parentKeepCacheInRAM
+                keepCacheInRAM: lease.parentKeepCacheInRAM,
+                expertOffload: lease.parentExpertOffload
             )
         }
         let resident = await ModelRuntime.shared.cachedModelSummaries().map(\.name)

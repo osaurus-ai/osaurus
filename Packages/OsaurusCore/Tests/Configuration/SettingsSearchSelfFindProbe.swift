@@ -155,6 +155,8 @@ struct SettingsSearchSelfFindProbe {
             ("Safety Level", "settings.server.memorySafetyLevel"),
             ("Local Runtime", "settings.server.runtime.default"),
             ("TREX Memory", "settings.server.runtime.trexMemory"),
+            ("TREX Expert SSD Offload", "settings.server.runtime.trexExpertOffload"),
+            ("Expert Offload Percentage", "settings.server.runtime.trexExpertOffloadPercent"),
             ("TREX Speculative Decoding", "settings.server.runtime.trexSpeculation"),
             ("TREX PLE / N-gram Placement", "settings.server.runtime.trexNgramPlacement"),
             ("TREX Accelerator Mode", "settings.server.runtime.trexAccelerator"),
@@ -922,6 +924,7 @@ struct SettingsSearchSelfFindProbe {
             ("Thinking", "agents.generation.thinking"),
             ("Speculative Decoding", "agents.generation.speculativeDecoding"),
             ("Keep Cache in RAM", "agents.generation.keepCacheInRAM"),
+            ("Expert SSD Offload", "agents.generation.expertOffload"),
             ("Reasoning effort", "agents.generation.reasoningEffort"),
             ("Template parameters (JSON)", "agents.generation.templateKwargs"),
             // Agents → Abilities → Tools: the per-agent skill allow-list card.

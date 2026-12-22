@@ -1138,6 +1138,7 @@ final class TextSubagentKind:
                 reasoningEffort: scope.reasoningEffort(forDelegatedModel: resolved.name),
                 speculativeDecoding: scope.speculativeDecoding(forDelegatedModel: resolved.name),
                 keepCacheInRAM: scope.keepCacheInRAM(forDelegatedModel: resolved.name),
+                expertOffload: scope.expertOffload(forDelegatedModel: resolved.name),
                     isInterrupted: { interrupt.isInterrupted },
                 toolset: toolset,
                 onProgress: { [feed] tokens, tokensPerSecond in

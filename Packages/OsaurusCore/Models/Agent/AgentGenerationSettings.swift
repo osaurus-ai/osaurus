@@ -18,6 +18,10 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
     public var speculativeDecoding: Bool?
     /// Host-only preference: nil inherits Server; false keeps KV cache on SSD; true keeps KV cache in RAM.
     public var keepCacheInRAM: Bool?
+    /// Host-only preference for TREX routed MoE expert SSD offloading (`nil` inherits Server).
+    public var expertOffloadMode: TrexExpertOffloadMode?
+    /// Optional offload percentage (`0...100`) applied when `expertOffloadMode == .on`.
+    public var expertOffloadPercent: Int?
     /// Per-agent context window cap, in tokens. Nil inherits the global
     /// Context Window Cap and the model's own window. Applied as
     /// `min(this, global cap, model window)`, so it can only lower the window.
@@ -30,6 +34,8 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         enableThinking: Bool? = nil, reasoningEffort: String? = nil,
         templateKwargs: [String: JSONValue]? = nil, speculativeDecoding: Bool? = nil,
         keepCacheInRAM: Bool? = nil,
+        expertOffloadMode: TrexExpertOffloadMode? = nil,
+        expertOffloadPercent: Int? = nil,
         contextLengthCap: Int? = nil
     ) {
         self.topP = topP
@@ -45,6 +51,8 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         self.templateKwargs = templateKwargs
         self.speculativeDecoding = speculativeDecoding
         self.keepCacheInRAM = keepCacheInRAM
+        self.expertOffloadMode = expertOffloadMode
+        self.expertOffloadPercent = expertOffloadPercent
         self.contextLengthCap = contextLengthCap
     }
 
@@ -61,7 +69,17 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         case templateKwargs = "template_kwargs"
         case speculativeDecoding = "speculative_decoding"
         case keepCacheInRAM = "keep_cache_in_ram"
+        case expertOffloadMode = "expert_offload_mode"
+        case expertOffloadPercent = "expert_offload_percent"
         case contextLengthCap = "context_length_cap"
+    }
+
+    public var expertOffloadOverride: TrexExpertOffloadOverride? {
+        guard let mode = expertOffloadMode else { return nil }
+        return TrexExpertOffloadOverride(
+            mode: mode,
+            offloadPercent: mode == .on ? expertOffloadPercent : nil
+        )
     }
 
     var hasReasoningOverride: Bool {
@@ -77,6 +95,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
             && frequencyPenalty == nil && presencePenalty == nil && seed == nil
             && stop == nil && enableThinking == nil && reasoningEffort == nil
             && templateKwargs == nil && speculativeDecoding == nil && keepCacheInRAM == nil
+            && expertOffloadMode == nil && expertOffloadPercent == nil
             && contextLengthCap == nil
     }
 
@@ -87,6 +106,10 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         ).validate()
         if let reason = RequestValidator.repetitionPenaltyReason(repetitionPenalty) {
             throw ChatTurnOverrides.ValidationError.invalid(reason)
+        }
+        if let expertOffloadPercent, !(0 ... 100).contains(expertOffloadPercent) {
+            throw ChatTurnOverrides.ValidationError.invalid(
+                "Expert offload percentage must be between 0 and 100.")
         }
         if let contextLengthCap, contextLengthCap < 1 {
             throw ChatTurnOverrides.ValidationError.invalid(

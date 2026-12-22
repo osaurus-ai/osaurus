@@ -208,6 +208,7 @@ enum AgentSubagentRunner {
         reasoningEffort: String? = nil,
         speculativeDecoding: Bool? = nil,
         keepCacheInRAM: Bool? = nil,
+        expertOffload: TrexExpertOffloadOverride? = nil,
         isAgentRequest: Bool = true,
         stopOnToolRejection: Bool = false,
         treatEmptyChoicesAsFinal: Bool = false,
@@ -319,6 +320,7 @@ enum AgentSubagentRunner {
                 request.context.agentReasoningDefaults = AgentReasoningDefaults(settings: generationSettings)
                 request.context.speculativeDecoding = generationSettings?.speculativeDecoding ?? speculativeDecoding
                 request.context.keepCacheInRAM = generationSettings?.keepCacheInRAM ?? keepCacheInRAM
+                request.context.expertOffload = generationSettings?.expertOffloadOverride ?? expertOffload
                 request.context.admissionPositionLimit = admissionPositionLimit ?? contextWindow
                 request.context.samplingParametersAreImplicit = true
                 request.context.isAgentRequest = isAgentRequest

@@ -1093,6 +1093,9 @@ public enum SubagentSession {
                             try await ChatExecutionContext.$currentKeepCacheInRAM.withValue(
                                 prepared.scope.keepCacheInRAM
                             ) {
+                            try await ChatExecutionContext.$currentExpertOffload.withValue(
+                                prepared.scope.expertOffload
+                            ) {
                             try await ChatExecutionContext.$currentToolCallId.withValue(
                                 prepared.scope.toolCallId
                             ) {
@@ -1133,6 +1136,7 @@ public enum SubagentSession {
                                     }
                                 }
                                 }
+                            }
                             }
                             }
                             }

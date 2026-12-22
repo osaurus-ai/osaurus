@@ -661,6 +661,9 @@ public actor ModelRuntime {
     /// Per-agent `keepCacheInRAM` override currently active on each TREX resident,
     /// mirroring `SessionHolder.keepCacheInRAMOverride` for `ChatResidencyHandoff`.
     private var trexKeepCacheInRAMOverride: [String: Bool] = [:]
+    /// Per-agent TREX routed-expert SSD offload override currently active on each
+    /// TREX resident, preserved across background/auxiliary requests and handoffs.
+    private var trexExpertOffloadOverride: [String: TrexExpertOffloadOverride] = [:]
     /// Names of models currently performing a cold load on TREX.
     private var trexLoadingModels: Set<String> = []
     private struct TrexLoadingTaskRecord {
@@ -1523,6 +1526,11 @@ public actor ModelRuntime {
         return trexKeepCacheInRAMOverride[key]
     }
 
+    func expertOffloadOverride(named name: String) -> TrexExpertOffloadOverride? {
+        guard let key = residentKey(matching: name) else { return nil }
+        return trexExpertOffloadOverride[key]
+    }
+
     /// Unload only the exact published residency named by a parent lease.
     /// A same-name reload is protected by the generation comparison.
     func unloadExact(
@@ -1598,7 +1606,8 @@ public actor ModelRuntime {
         restoreOwnershipToken: ModelResidencyOwnershipToken? = nil,
         restoreSource: RequestSource? = nil,
         source: RequestSource? = nil,
-        keepCacheInRAM: Bool? = nil
+        keepCacheInRAM: Bool? = nil,
+        expertOffload: TrexExpertOffloadOverride? = nil
     ) async throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -1633,7 +1642,8 @@ public actor ModelRuntime {
                 intent: intent,
                 restoreOwnershipToken: restoreOwnershipToken,
                 source: source ?? restoreSource,
-                keepCacheInRAM: keepCacheInRAM
+                keepCacheInRAM: keepCacheInRAM,
+                expertOffload: expertOffload
             )
             return
         }
@@ -3111,6 +3121,8 @@ public actor ModelRuntime {
                     trexResidentWeights.removeValue(forKey: name)
                     trexKeepCacheInRAMOverride.removeValue(forKey: trexTarget)
                     trexKeepCacheInRAMOverride.removeValue(forKey: name)
+                    trexExpertOffloadOverride.removeValue(forKey: trexTarget)
+                    trexExpertOffloadOverride.removeValue(forKey: name)
                     residentMetadata.removeValue(forKey: trexTarget)
                     residentMetadata.removeValue(forKey: name)
                     lastUseSource.removeValue(forKey: trexTarget)
@@ -3479,6 +3491,7 @@ public actor ModelRuntime {
         let wasTracked = trexResidentModels.remove(name) != nil
         trexResidentWeights.removeValue(forKey: name)
         trexKeepCacheInRAMOverride.removeValue(forKey: name)
+        trexExpertOffloadOverride.removeValue(forKey: name)
         trexLoadingModels.remove(name)
         residentMetadata.removeValue(forKey: name)
         lastUseSource.removeValue(forKey: name)
@@ -3657,6 +3670,7 @@ public actor ModelRuntime {
             trexResidentModels.removeAll()
             trexResidentWeights.removeAll()
             trexKeepCacheInRAMOverride.removeAll()
+            trexExpertOffloadOverride.removeAll()
             trexLoadingModels.removeAll()
             trexLoadingTasks.removeAll()
             loadingTasks.removeAll()
@@ -3684,6 +3698,7 @@ public actor ModelRuntime {
             for name in clearedTrexNames where !remainingTrex.contains(name) {
                 trexResidentWeights.removeValue(forKey: name)
                 trexKeepCacheInRAMOverride.removeValue(forKey: name)
+                trexExpertOffloadOverride.removeValue(forKey: name)
             }
             trexLoadingModels.removeAll()
             trexLoadingTasks.removeAll()
@@ -8208,6 +8223,8 @@ public actor ModelRuntime {
                         continuation.yield(StreamingInputTokenHint.encode(count))
                     case .tokens(let text) where !text.isEmpty:
                         continuation.yield(text)
+                    case .logprobs(let items) where !items.isEmpty:
+                        continuation.yield(StreamingLogprobsHint.encode(items))
                     default:
                         break
                     }
@@ -8333,6 +8350,7 @@ public actor ModelRuntime {
         rawWeightsBytes: Int64? = nil,
         engine: LocalInferenceEngine? = nil,
         backendSettings: LocalRuntimeBackendSettings? = nil,
+        expertOffloadOverride: TrexExpertOffloadOverride? = nil,
         inspectionOverride: LocalBundleInspection? = nil
     ) -> UInt64 {
         let effectiveEngine =
@@ -8373,10 +8391,27 @@ public actor ModelRuntime {
                 let (sum, overflow) = resident.addingReportingOverflow(inspection.ssdResidentBytes)
                 resident = overflow ? UInt64.max : sum
             }
-            if effectiveBackend.trexMemory == .ssd, inspection.routedExpertBytes > 0 {
-                let subtractable = min(resident, inspection.routedExpertBytes)
-                let allowance = min(inspection.routedExpertBytes, Self.trexSSDExpertCacheAllowanceBytes)
-                resident = (resident - subtractable) &+ allowance
+            let resolvedOffload = effectiveBackend.resolvedExpertOffload(
+                agentOverride: expertOffloadOverride
+            )
+            let shouldOffloadExperts =
+                inspection.supportsExpertOffload
+                && inspection.routedExpertBytes > 0
+                && (resolvedOffload.mode == .on
+                    || (resolvedOffload.mode == .auto && effectiveBackend.trexMemory == .ssd))
+            if shouldOffloadExperts {
+                let pct = Double(min(max(resolvedOffload.offloadPercent ?? 100, 0), 100)) / 100.0
+                let offloadedBytes = UInt64(
+                    (Double(min(resident, inspection.routedExpertBytes)) * pct).rounded(.down)
+                )
+                let allowance: UInt64 =
+                    pct > 0
+                    ? max(
+                        inspection.expertStagingBytes,
+                        min(offloadedBytes, Self.trexSSDExpertCacheAllowanceBytes)
+                    )
+                    : 0
+                resident = (resident - min(resident, offloadedBytes)) &+ allowance
             }
             return resident
         }
@@ -8535,6 +8570,7 @@ public actor ModelRuntime {
         directory: URL,
         runtimeSettings: VMLXServerRuntimeSettings,
         backendSettings: LocalRuntimeBackendSettings? = nil,
+        expertOffloadOverride: TrexExpertOffloadOverride? = nil,
         inspectionOverride: LocalBundleInspection? = nil,
         physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
         host: MemoryStatus? = nil
@@ -8545,6 +8581,7 @@ public actor ModelRuntime {
             directory: directory,
             engine: .trex,
             backendSettings: backendSettings,
+            expertOffloadOverride: expertOffloadOverride,
             inspectionOverride: inspectionOverride
         )
         let estimatedWorkingSetBytes = Self.estimatedTrexWorkingSetBytes(
@@ -8592,13 +8629,15 @@ public actor ModelRuntime {
         modelName: String,
         directory: URL,
         runtimeSettings: VMLXServerRuntimeSettings,
-        backendSettings: LocalRuntimeBackendSettings
+        backendSettings: LocalRuntimeBackendSettings,
+        expertOffloadOverride: TrexExpertOffloadOverride? = nil
     ) throws -> Int64 {
         let (decision, refusal) = Self.evaluateTrexMemorySafetyAdmission(
             modelName: modelName,
             directory: directory,
             runtimeSettings: runtimeSettings,
-            backendSettings: backendSettings
+            backendSettings: backendSettings,
+            expertOffloadOverride: expertOffloadOverride
         )
         lastMemorySafetyLoadDecision = decision
         let loadFootprintBytes = Int64(
@@ -8607,7 +8646,8 @@ public actor ModelRuntime {
                 modelName: modelName,
                 directory: directory,
                 engine: .trex,
-                backendSettings: backendSettings
+                backendSettings: backendSettings,
+                expertOffloadOverride: expertOffloadOverride
             )
         )
         let rawWeightsBytes = max(
@@ -8724,6 +8764,7 @@ public actor ModelRuntime {
         intent: ModelLoadIntent,
         restoreOwnershipToken: ModelResidencyOwnershipToken?,
         keepCacheInRAM: Bool?,
+        expertOffload: TrexExpertOffloadOverride? = nil,
         auxiliaryCacheIntent: Bool,
         suppressProgressUI: Bool,
         sessionId: String?
@@ -8737,11 +8778,19 @@ public actor ModelRuntime {
             !auxiliaryCacheIntent
             && keepCacheInRAM != nil
             && Self.shouldReconfigureResidentCache(intent: intent, keepCacheInRAM: keepCacheInRAM)
+        let allowExpertOffloadReconfigure =
+            !auxiliaryCacheIntent
+            && !(intent == .background && expertOffload == nil)
 
         func canReuseResidentWithoutLoad() -> Bool {
             guard trexResidentModels.contains(modelName) else { return false }
-            if !allowCacheReconfigure { return true }
-            return trexKeepCacheInRAMOverride[modelName] == keepCacheInRAM
+            if allowCacheReconfigure && trexKeepCacheInRAMOverride[modelName] != keepCacheInRAM {
+                return false
+            }
+            if allowExpertOffloadReconfigure && trexExpertOffloadOverride[modelName] != expertOffload {
+                return false
+            }
+            return true
         }
 
         // Loop 1: check warm reuse, coalesce in-flight loads, and resolve
@@ -8839,6 +8888,11 @@ public actor ModelRuntime {
             SwapPressureMonitor.shared.beginResidencyEpisode(model: modelName)
         }
 
+        let effectiveExpertOffload =
+            (!isColdLoad && !allowExpertOffloadReconfigure)
+            ? trexExpertOffloadOverride[modelName]
+            : expertOffload
+
         let loadFootprintBytes: Int64
         do {
             loadFootprintBytes = try admitTrexModelLoad(
@@ -8846,7 +8900,8 @@ public actor ModelRuntime {
                 modelName: modelName,
                 directory: directory,
                 runtimeSettings: runtimeSettings,
-                backendSettings: backendSettings
+                backendSettings: backendSettings,
+                expertOffloadOverride: effectiveExpertOffload
             )
         } catch {
             if isColdLoad {
@@ -8900,6 +8955,7 @@ public actor ModelRuntime {
             suppressProgressUI: suppressProgressUI || intent == .background,
             loadSignature: backendSettings.trexWeightLoadSignature,
             keepCacheInRAMOverride: effectiveKeepCache,
+            expertOffloadOverride: effectiveExpertOffload,
             allowCacheReconfigure: allowCacheReconfigure
         )
 
@@ -8954,6 +9010,11 @@ public actor ModelRuntime {
                 trexKeepCacheInRAMOverride[modelName] = effectiveKeepCache
             } else if isColdLoad || allowCacheReconfigure {
                 trexKeepCacheInRAMOverride.removeValue(forKey: modelName)
+            }
+            if let effectiveExpertOffload {
+                trexExpertOffloadOverride[modelName] = effectiveExpertOffload
+            } else if isColdLoad || allowExpertOffloadReconfigure {
+                trexExpertOffloadOverride.removeValue(forKey: modelName)
             }
             unloadCauses.removeValue(forKey: modelName)
             chatCloseReleases.remove(modelName)
@@ -9015,7 +9076,8 @@ public actor ModelRuntime {
         intent: ModelLoadIntent,
         restoreOwnershipToken: ModelResidencyOwnershipToken? = nil,
         source: RequestSource?,
-        keepCacheInRAM: Bool?
+        keepCacheInRAM: Bool?,
+        expertOffload: TrexExpertOffloadOverride? = nil
     ) async throws {
         let directory = try resolveLocalDirectoryForTrex(modelId: modelId, modelName: modelName)
         _ = try await ensureTrexLoadedForRuntime(
@@ -9026,6 +9088,7 @@ public actor ModelRuntime {
             intent: intent,
             restoreOwnershipToken: restoreOwnershipToken,
             keepCacheInRAM: keepCacheInRAM,
+            expertOffload: expertOffload,
             auxiliaryCacheIntent: false,
             suppressProgressUI: intent == .background,
             sessionId: nil
@@ -9053,7 +9116,8 @@ public actor ModelRuntime {
         let resolvedTemp: Float? = reqTemp ?? runtimeDefaults.temperature.map(Float.init)
         let resolvedMaxTokens: Int? =
             parameters.maxTokensExplicit ? parameters.maxTokens : runtimeDefaults.maxTokens
-        let resolvedTopP: Float? = parameters.topPOverride ?? runtimeDefaults.topP.map(Float.init)
+        let reqTopP: Float? = parameters.samplingParametersAreImplicit ? nil : parameters.topPOverride
+        let resolvedTopP: Float? = reqTopP ?? runtimeDefaults.topP.map(Float.init)
         let resolvedTopK: Int? = parameters.topKOverride ?? runtimeDefaults.topK
         let resolvedMinP: Float? = parameters.minPOverride ?? runtimeDefaults.minP.map(Float.init)
         let resolvedRepPenalty: Float? =
@@ -9149,11 +9213,27 @@ public actor ModelRuntime {
         let parentRetention = ParentResidencyRetentionContext.current
         let callerOwnershipToken = ModelResidencyOwnershipContext.childOwnershipToken
 
+        // Compute native response_format before message preparation so TREX does
+        // not mutate the system prompt (busting the prefix cache) when native
+        // grammar-constrained JSON mode is already active.
+        let responseFormatJSON: String?
+        if let jsonSchema = parameters.jsonSchema, !jsonSchema.isEmpty {
+            responseFormatJSON = #"{"type":"json_schema","json_schema":{"name":"response","schema":\#(jsonSchema),"strict":true}}"#
+        } else if parameters.jsonMode {
+            responseFormatJSON = #"{"type":"json_object"}"#
+        } else {
+            responseFormatJSON = nil
+        }
+
         // Validate and convert media/messages before touching residency or loading weights.
-        let augmentedMessages = Self.applyJSONMode(messages, jsonMode: parameters.jsonMode)
+        // Preserve structured tool history even on follow-up turns where `tools` is empty.
+        let augmentedMessages =
+            responseFormatJSON != nil
+            ? messages
+            : Self.applyJSONMode(messages, jsonMode: parameters.jsonMode)
         let localMessages = try Self.makeLocalChatMessages(
             augmentedMessages,
-            preserveStructuredToolHistory: !(tools?.isEmpty ?? true)
+            preserveStructuredToolHistory: true
         )
 
         let deletionAccess = try await beginModelDeletionProtectedAccess(
@@ -9199,24 +9279,18 @@ public actor ModelRuntime {
         do {
             let directory = try resolveLocalDirectoryForTrex(modelId: modelId, modelName: modelName)
 
-            let localTools: [[String: JSONValue]]? =
-                Self.makeTokenizerTools(tools: tools, toolChoice: toolChoice)?.map { spec in
-                    spec.mapValues { Self.convertSendableToJSONValue($0) }
-                }
+            // TREX enforces `tool_choice` natively against the full tools list,
+            // preserving the tool-schema prefix for prefix-cache reuse even when
+            // `toolChoice == .function(name)`.
+            let localTools: [[String: JSONValue]]? = Self.makeTrexTools(
+                tools: tools,
+                toolChoice: toolChoice
+            )
 
             let templateResolved = Self.resolveTrexTemplateAndThinking(
                 parameters: parameters,
                 toolChoice: toolChoice
             )
-
-            let responseFormatJSON: String?
-            if let jsonSchema = parameters.jsonSchema, !jsonSchema.isEmpty {
-                responseFormatJSON = #"{"type":"json_schema","json_schema":{"name":"response","schema":\#(jsonSchema),"strict":true}}"#
-            } else if parameters.jsonMode {
-                responseFormatJSON = #"{"type":"json_object"}"#
-            } else {
-                responseFormatJSON = nil
-            }
 
             let cacheIntent: LocalCachePromptIntent
             if parameters.warmupPrefill {
@@ -9241,6 +9315,7 @@ public actor ModelRuntime {
                     intent: parameters.loadIntent,
                     restoreOwnershipToken: nil,
                     keepCacheInRAM: parameters.keepCacheInRAM,
+                    expertOffload: parameters.expertOffload,
                     auxiliaryCacheIntent: parameters.auxiliaryCacheIntent,
                     suppressProgressUI: parameters.suppressProgressUI,
                     sessionId: parameters.sessionId
@@ -9286,6 +9361,11 @@ public actor ModelRuntime {
                         ))
                     ? self.trexKeepCacheInRAMOverride[modelName]
                     : parameters.keepCacheInRAM
+                let effectiveExpertOffload =
+                    (parameters.auxiliaryCacheIntent
+                        || (parameters.loadIntent == .background && parameters.expertOffload == nil))
+                    ? self.trexExpertOffloadOverride[modelName]
+                    : parameters.expertOffload
 
                 let localRequest = LocalGenerationRequest(
                     modelId: modelId,
@@ -9331,7 +9411,8 @@ public actor ModelRuntime {
                     doSample: parameters.doSample,
                     contextLengthCap: resolvedContextLengthCap,
                     ignoreEos: parameters.ignoreEos,
-                    keepCacheInRAM: effectiveKeepCache
+                    keepCacheInRAM: effectiveKeepCache,
+                    expertOffload: effectiveExpertOffload
                 )
 
                 try self.validateParentRetention(parentRetention, target: modelName)
@@ -9459,62 +9540,76 @@ public actor ModelRuntime {
         }
     }
 
-    private nonisolated static func makeLocalChatMessages(
+    nonisolated static func makeTrexTools(
+        tools: [Tool]?,
+        toolChoice: ToolChoiceOption?
+    ) -> [[String: JSONValue]]? {
+        guard let tools, !tools.isEmpty else { return nil }
+        if case .none? = toolChoice { return nil }
+        return tools.map { spec in
+            spec.toTokenizerToolSpec().mapValues { convertSendableToJSONValue($0) }
+        }
+    }
+
+    nonisolated static func makeLocalChatMessages(
         _ messages: [ChatMessage],
         preserveStructuredToolHistory: Bool
     ) throws -> [LocalChatMessage] {
         var out: [LocalChatMessage] = []
         out.reserveCapacity(messages.count)
         for m in messages {
+            let allowsMedia = (m.role != "system" && m.role != "developer" && m.role != "assistant")
             var media: [LocalMediaAttachment] = []
-            for (index, urlString) in m.imageUrls.enumerated() {
-                if urlString.prefix(5).lowercased() == "data:" {
-                    guard let commaIndex = urlString.firstIndex(of: ","),
-                        urlString[..<commaIndex].lowercased().hasPrefix("data:image/"),
-                        urlString[..<commaIndex].lowercased().hasSuffix(";base64")
-                    else {
-                        throw ImageInputError(imageIndex: index, reason: "invalid image data URL.")
+            if allowsMedia {
+                for (index, urlString) in m.imageUrls.enumerated() {
+                    if urlString.prefix(5).lowercased() == "data:" {
+                        guard let commaIndex = urlString.firstIndex(of: ","),
+                            urlString[..<commaIndex].lowercased().hasPrefix("data:image/"),
+                            urlString[..<commaIndex].lowercased().hasSuffix(";base64")
+                        else {
+                            throw ImageInputError(imageIndex: index, reason: "invalid image data URL.")
+                        }
+                        let header = String(urlString[..<commaIndex])
+                        let mime = header
+                            .replacingOccurrences(of: "data:", with: "")
+                            .replacingOccurrences(of: ";base64", with: "")
+                        let base64String = String(urlString[urlString.index(after: commaIndex)...])
+                        guard let data = Data(base64Encoded: base64String), !data.isEmpty else {
+                            throw ImageInputError(imageIndex: index, reason: "invalid or empty base64 image data.")
+                        }
+                        media.append(.imageData(data, mimeType: mime))
+                    } else if let url = URL(string: urlString), url.scheme != nil {
+                        media.append(.imageURL(url))
+                    } else {
+                        throw ImageInputError(imageIndex: index, reason: "invalid image URL.")
                     }
-                    let header = String(urlString[..<commaIndex])
-                    let mime = header
-                        .replacingOccurrences(of: "data:", with: "")
-                        .replacingOccurrences(of: ";base64", with: "")
-                    let base64String = String(urlString[urlString.index(after: commaIndex)...])
-                    guard let data = Data(base64Encoded: base64String), !data.isEmpty else {
-                        throw ImageInputError(imageIndex: index, reason: "invalid or empty base64 image data.")
+                }
+                for urlString in m.videoUrls {
+                    if urlString.hasPrefix("data:video/"),
+                        let url = materializeMediaDataUrl(urlString, defaultExtension: "mp4")
+                    {
+                        media.append(.videoURL(url))
+                    } else if let url = URL(string: urlString) {
+                        media.append(.videoURL(url))
                     }
-                    media.append(.imageData(data, mimeType: mime))
-                } else if let url = URL(string: urlString), url.scheme != nil {
-                    media.append(.imageURL(url))
-                } else {
-                    throw ImageInputError(imageIndex: index, reason: "invalid image URL.")
                 }
-            }
-            for urlString in m.videoUrls {
-                if urlString.hasPrefix("data:video/"),
-                    let url = materializeMediaDataUrl(urlString, defaultExtension: "mp4")
-                {
-                    media.append(.videoURL(url))
-                } else if let url = URL(string: urlString) {
-                    media.append(.videoURL(url))
-                }
-            }
-            for (data, format, localSamples) in m.audioInputsWithLocalSamples {
-                if let localSamples {
-                    let wav = LocalMediaCodecs.encodePCMToWAV(
-                        samples: localSamples.samples,
-                        sampleRate: localSamples.sampleRate
-                    )
-                    media.append(.audioData(wav, sampleRate: localSamples.sampleRate))
-                } else if let bytes = Data(base64Encoded: data), !bytes.isEmpty {
-                    let ext = format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    if ext == "wav" || ext.isEmpty {
-                        media.append(.audioData(bytes, sampleRate: 16_000))
-                    } else if let file = materializeMediaDataUrlResult(
-                        "data:audio/\(ext);base64,\(data)",
-                        defaultExtension: ext
-                    ) {
-                        media.append(.audioURL(file.url))
+                for (data, format, localSamples) in m.audioInputsWithLocalSamples {
+                    if let localSamples {
+                        let wav = LocalMediaCodecs.encodePCMToWAV(
+                            samples: localSamples.samples,
+                            sampleRate: localSamples.sampleRate
+                        )
+                        media.append(.audioData(wav, sampleRate: localSamples.sampleRate))
+                    } else if let bytes = Data(base64Encoded: data), !bytes.isEmpty {
+                        let ext = format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        if ext == "wav" || ext.isEmpty {
+                            media.append(.audioData(bytes, sampleRate: 16_000))
+                        } else if let file = materializeMediaDataUrlResult(
+                            "data:audio/\(ext);base64,\(data)",
+                            defaultExtension: ext
+                        ) {
+                            media.append(.audioURL(file.url))
+                        }
                     }
                 }
             }
@@ -9525,7 +9620,8 @@ public actor ModelRuntime {
                     LocalChatMessage(
                         role: m.role == "developer" ? .developer : .system,
                         content: m.content ?? "",
-                        mediaAttachments: media
+                        name: m.name,
+                        mediaAttachments: []
                     )
                 )
             case "assistant":
@@ -9552,7 +9648,8 @@ public actor ModelRuntime {
                         content: content,
                         reasoningContent: m.reasoning_content,
                         toolCalls: toolCalls,
-                        mediaAttachments: media
+                        name: m.name,
+                        mediaAttachments: []
                     )
                 )
             case "tool":
@@ -9562,6 +9659,7 @@ public actor ModelRuntime {
                             role: .tool,
                             content: m.content ?? "",
                             toolCallId: m.tool_call_id,
+                            name: m.name,
                             mediaAttachments: media
                         )
                     )
@@ -9570,6 +9668,7 @@ public actor ModelRuntime {
                         LocalChatMessage(
                             role: .user,
                             content: "Tool result: \(content)",
+                            name: m.name,
                             mediaAttachments: media
                         )
                     )
@@ -9579,6 +9678,7 @@ public actor ModelRuntime {
                     LocalChatMessage(
                         role: .user,
                         content: m.content ?? "",
+                        name: m.name,
                         mediaAttachments: media
                     )
                 )
@@ -9732,9 +9832,13 @@ public actor ModelRuntime {
                             continuation.yield(StreamingToolHint.encodeArgs(argsJSON))
                             hasCompletedToolPreview = true
                         }
-                    case .completionInfo:
-                        continue
-                    case .cachedInputTokenCount, .reasoningBudget, .logprobs, .completionMetadata:
+                    case .logprobs(let items) where !items.isEmpty:
+                        continuation.yield(StreamingLogprobsHint.encode(items))
+                    case .reasoningBudget(let report):
+                        continuation.yield(StreamingReasoningBudgetHint.encode(report))
+                    case .completionMetadata(let metadata):
+                        continuation.yield(StreamingCompletionMetadataHint.encode(metadata))
+                    case .completionInfo, .cachedInputTokenCount, .logprobs:
                         continue
                     }
                 }
@@ -10230,11 +10334,40 @@ public actor ModelRuntime {
     /// is resident — that model (its own name is reported, so a mismatch
     /// stays visible). nil when no resident model matches: callers must
     /// treat that as "resolution unavailable", never as "MTP off".
+    /// Merged snapshot of the last effective generation settings across vMLX and
+    /// TREX residents. Nonisolated so admin/UI diagnostics stay responsive while
+    /// `ModelRuntime` is busy with a load or teardown.
+    nonisolated func lastEffectiveGenerationSettingsSnapshot() async
+        -> [String: MLXBatchAdapter.EffectiveGenerationSettings]
+    {
+        var merged = await MLXBatchAdapter.lastEffectiveGenerationSettingsSnapshot()
+        if let trex = LocalRuntimeBackends.trexText {
+            let trexSnapshot = await trex.lastEffectiveGenerationSettingsSnapshot()
+            for (name, settings) in trexSnapshot {
+                merged[name] = settings
+            }
+        }
+        return merged
+    }
+
+    /// Merged snapshot of the last completed speculative-decoding stats across
+    /// vMLX and TREX residents.
+    nonisolated func lastMTPStatsSnapshot() async -> [String: MTPStatsSummary] {
+        var merged = await MLXBatchAdapter.lastMTPStatsSnapshot()
+        if let trex = LocalRuntimeBackends.trexText {
+            let trexSnapshot = await trex.lastMTPStatsSnapshot()
+            for (name, stats) in trexSnapshot {
+                merged[name] = stats
+            }
+        }
+        return merged
+    }
+
     public static func mtpResolution(forModel name: String) async -> MTPResolutionSnapshot? {
         await shared.mtpResolutionSnapshot(forModel: name)
     }
 
-    private func mtpResolutionSnapshot(forModel name: String) -> MTPResolutionSnapshot? {
+    private func mtpResolutionSnapshot(forModel name: String) async -> MTPResolutionSnapshot? {
         let holder: SessionHolder?
         if let exact = modelCache.values.first(where: { $0.name == name }) {
             holder = exact
@@ -10242,24 +10375,50 @@ public actor ModelRuntime {
             $0.name.lowercased() == name.lowercased()
         }) {
             holder = ci
-        } else if modelCache.count == 1 {
-            holder = modelCache.values.first
         } else {
             holder = nil
         }
-        guard let holder else { return nil }
-        let strategy =
-            (try? holder.nativeMTPAdmission.requestStrategy(
-                loaded: holder.draftStrategy,
-                mtp: ServerRuntimeSettingsStore.snapshot().mtp
-            ))
-        return MTPResolutionSnapshot(
-            modelName: holder.name,
-            loadStatus: holder.nativeMTPStatus,
-            loadReason: holder.nativeMTPReason,
-            requestStrategy: Self.describeDraftStrategy(strategy),
-            requestConfiguredDepth: Self.nativeMTPDepth(strategy)
-        )
+        if let holder {
+            let strategy =
+                (try? holder.nativeMTPAdmission.requestStrategy(
+                    loaded: holder.draftStrategy,
+                    mtp: ServerRuntimeSettingsStore.snapshot().mtp
+                ))
+            return MTPResolutionSnapshot(
+                modelName: holder.name,
+                loadStatus: holder.nativeMTPStatus,
+                loadReason: holder.nativeMTPReason,
+                requestStrategy: Self.describeDraftStrategy(strategy),
+                requestConfiguredDepth: Self.nativeMTPDepth(strategy)
+            )
+        }
+        if let trex = LocalRuntimeBackends.trexText,
+            let trexSnap = await trex.mtpResolution(modelName: name)
+        {
+            return trexSnap
+        }
+        // Single-resident fallback across both engines when exact/CI name did not match.
+        if modelCache.count == 1 && trexResidentModels.isEmpty, let soleHolder = modelCache.values.first {
+            let strategy =
+                (try? soleHolder.nativeMTPAdmission.requestStrategy(
+                    loaded: soleHolder.draftStrategy,
+                    mtp: ServerRuntimeSettingsStore.snapshot().mtp
+                ))
+            return MTPResolutionSnapshot(
+                modelName: soleHolder.name,
+                loadStatus: soleHolder.nativeMTPStatus,
+                loadReason: soleHolder.nativeMTPReason,
+                requestStrategy: Self.describeDraftStrategy(strategy),
+                requestConfiguredDepth: Self.nativeMTPDepth(strategy)
+            )
+        }
+        if modelCache.isEmpty, let trex = LocalRuntimeBackends.trexText {
+            let trexResidents = await trex.residentModelNames()
+            if trexResidents.count == 1, let sole = trexResidents.first {
+                return await trex.mtpResolution(modelName: sole)
+            }
+        }
+        return nil
     }
 
     private nonisolated static func describeDraftStrategy(

@@ -66,6 +66,8 @@ struct AgentGenerationDraft: Equatable {
     var reasoningEffort = ""
     var speculation = "inherit"
     var keepCacheInRAM = "inherit"
+    var expertOffloadMode = "inherit"
+    var expertOffloadPercent: Int = 100
     var contextLengthCap = AgentGenerationFieldDraft()
 
     init(temperature: Float? = nil, maxTokens: Int? = nil, settings: AgentGenerationSettings? = nil) {
@@ -82,6 +84,8 @@ struct AgentGenerationDraft: Equatable {
         reasoningEffort = settings?.reasoningEffort ?? ""
         speculation = settings?.speculativeDecoding.map { $0 ? "on" : "off" } ?? "inherit"
         keepCacheInRAM = settings?.keepCacheInRAM.map { $0 ? "on" : "off" } ?? "inherit"
+        expertOffloadMode = settings?.expertOffloadMode?.rawValue ?? "inherit"
+        expertOffloadPercent = min(max(settings?.expertOffloadPercent ?? 100, 0), 100)
         contextLengthCap = .init(settings?.contextLengthCap.map { String($0) })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -109,12 +113,19 @@ struct AgentGenerationDraft: Equatable {
         }
         if speculation == previous.speculation { speculation = latest.speculation }
         if keepCacheInRAM == previous.keepCacheInRAM { keepCacheInRAM = latest.keepCacheInRAM }
+        if expertOffloadMode == previous.expertOffloadMode,
+            expertOffloadPercent == previous.expertOffloadPercent
+        {
+            expertOffloadMode = latest.expertOffloadMode
+            expertOffloadPercent = latest.expertOffloadPercent
+        }
     }
 
     var overrideCount: Int {
         AgentGenerationField.allCases.filter { self[keyPath: $0.path].isCustom }.count
             + (thinking == "inherit" ? 0 : 1) + (reasoningEffort.isEmpty ? 0 : 1)
             + (speculation == "inherit" ? 0 : 1) + (keepCacheInRAM == "inherit" ? 0 : 1)
+            + (expertOffloadMode == "inherit" ? 0 : 1)
     }
 
     func stopSequencesIncludingPending() throws -> [String] {
@@ -159,6 +170,10 @@ struct AgentGenerationDraft: Equatable {
         let kwargs = try templateKwargs.value(named: "Template parameters").map {
             try JSONDecoder().decode([String: JSONValue].self, from: Data($0.utf8))
         }
+        let resolvedExpertOffloadMode: TrexExpertOffloadMode? =
+            expertOffloadMode == "inherit" ? nil : TrexExpertOffloadMode(rawValue: expertOffloadMode)
+        let resolvedExpertOffloadPercent: Int? =
+            resolvedExpertOffloadMode == .on ? expertOffloadPercent : nil
         let settings = AgentGenerationSettings(
             topP: try topP.float(named: "Top P"),
             topK: try topK.integer(named: "Top K"),
@@ -173,6 +188,8 @@ struct AgentGenerationDraft: Equatable {
             templateKwargs: kwargs,
             speculativeDecoding: speculation == "inherit" ? nil : speculation == "on",
             keepCacheInRAM: keepCacheInRAM == "inherit" ? nil : keepCacheInRAM == "on",
+            expertOffloadMode: resolvedExpertOffloadMode,
+            expertOffloadPercent: resolvedExpertOffloadPercent,
             contextLengthCap: try contextLengthCap.integer(named: "Context window cap")
         )
         try settings.validate()

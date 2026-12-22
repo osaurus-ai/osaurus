@@ -91,6 +91,10 @@ public struct TrexBundleInspector: LocalBundleInspector, Sendable {
                 subdirs = ["dspark"]
             } else if lower.contains("eagle") {
                 subdirs = ["eagle3", "eagle"]
+            } else if lower.contains("lilicorr") {
+                subdirs = ["lilicorr"]
+            } else if lower.contains("dfly") {
+                subdirs = ["dfly2", "dfly"]
             } else {
                 subdirs = [lower]
             }
@@ -113,6 +117,16 @@ public struct TrexBundleInspector: LocalBundleInspector, Sendable {
         let reasoning = resolveReasoningCapability(raw: raw, directory: directory)
 
         let supportedEngines: Set<LocalInferenceEngine> = raw.supported ? [.trex] : []
+        let trimmedToolSyntax = raw.toolCallSyntax?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedToolSyntax = (trimmedToolSyntax?.isEmpty == false) ? trimmedToolSyntax : nil
+        let supportsTools =
+            resolvedToolSyntax != nil
+            && raw.supported
+            && !isEmbedding
+            && !isDecision
+            && !isImageGen
+            && !isVideoGen
 
         return LocalBundleInspection(
             directory: directory,
@@ -126,7 +140,15 @@ public struct TrexBundleInspector: LocalBundleInspector, Sendable {
             routedExpertBytes: raw.routedExpertBytes,
             speculation: speculation,
             reasoning: reasoning,
-            contextLength: raw.contextLength.map(Int.init)
+            contextLength: raw.contextLength.map(Int.init),
+            supportsTools: supportsTools,
+            toolCallSyntax: resolvedToolSyntax,
+            isMoE: raw.isMoe,
+            supportsExpertOffload: raw.supportsExpertOffload,
+            moeLayerCount: Int(raw.moeLayerCount),
+            expertsPerLayer: Int(raw.expertsPerLayer),
+            expertsTopK: Int(raw.expertsTopK),
+            expertStagingBytes: raw.expertStagingBytes
         )
     }
 
@@ -248,6 +270,7 @@ public struct TrexBundleInspector: LocalBundleInspector, Sendable {
         if normalized.contains("bonsai") { return .bonsai }
         if normalized.contains("mlx") { return .mlx }
         if normalized.contains("safetensors")
+            || normalized == "dense"
             || normalized == "bf16"
             || normalized == "f16"
             || normalized == "fp16"

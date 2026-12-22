@@ -654,6 +654,7 @@ final class SSEResponseWriter: ResponseWriter {
         completionTokens: Int,
         tokensPerSecond: Double? = nil,
         cachedPromptTokens: Int? = nil,
+        reasoningTokens: Int? = nil,
         model: String,
         responseId: String,
         created: Int,
@@ -672,7 +673,10 @@ final class SSEResponseWriter: ResponseWriter {
             total_tokens: promptTokens + completionTokens,
             tokens_per_second: tokensPerSecond,
             prompt_tokens_details: Usage.cachedPromptDetails(
-                cachedPromptTokens, promptTokens: promptTokens)
+                cachedPromptTokens, promptTokens: promptTokens),
+            completion_tokens_details: reasoningTokens.flatMap {
+                $0 > 0 ? Usage.CompletionTokensDetails(reasoning_tokens: $0) : nil
+            }
         )
         writeSSEChunk(chunk, context: context)
     }
@@ -740,11 +744,30 @@ final class SSEResponseWriter: ResponseWriter {
 final class NDJSONResponseWriter: ResponseWriter {
     private var inputTokens: Int?
     private var outputTokens: Int?
+    private var totalDurationNs: Int64?
+    private var loadDurationNs: Int64?
+    private var promptEvalDurationNs: Int64?
+    private var evalDurationNs: Int64?
     private var doneReason = "stop"
     func setDoneReason(_ reason: String) { doneReason = reason }
 
     func setInputTokens(_ count: Int) { inputTokens = max(0, count) }
     func setOutputTokens(_ count: Int) { outputTokens = max(0, count) }
+    func setTotalDurationNs(_ durationNs: Int64?) { totalDurationNs = durationNs.map { max(0, $0) } }
+    func setLoadDurationNs(_ durationNs: Int64?) { loadDurationNs = durationNs.map { max(0, $0) } }
+    func setPromptEvalDurationNs(_ durationNs: Int64?) { promptEvalDurationNs = durationNs.map { max(0, $0) } }
+    func setEvalDurationNs(_ durationNs: Int64?) { evalDurationNs = durationNs.map { max(0, $0) } }
+    func setDurations(
+        totalDurationNs: Int64? = nil,
+        loadDurationNs: Int64? = nil,
+        promptEvalDurationNs: Int64? = nil,
+        evalDurationNs: Int64? = nil
+    ) {
+        if let totalDurationNs { self.totalDurationNs = max(0, totalDurationNs) }
+        if let loadDurationNs { self.loadDurationNs = max(0, loadDurationNs) }
+        if let promptEvalDurationNs { self.promptEvalDurationNs = max(0, promptEvalDurationNs) }
+        if let evalDurationNs { self.evalDurationNs = max(0, evalDurationNs) }
+    }
 
     func writeHeaders(_ context: ChannelHandlerContext, extraHeaders: [(String, String)]? = nil) {
         var head = HTTPResponseHead(version: .http1_1, status: .ok)
@@ -800,11 +823,40 @@ final class NDJSONResponseWriter: ResponseWriter {
         writeNDJSONMessage("", model: model, done: true, context: context)
     }
 
+    func writeFinish(
+        _ model: String,
+        responseId: String,
+        created: Int,
+        totalDurationNs: Int64? = nil,
+        loadDurationNs: Int64? = nil,
+        promptEvalDurationNs: Int64? = nil,
+        evalDurationNs: Int64? = nil,
+        context: ChannelHandlerContext
+    ) {
+        setDurations(
+            totalDurationNs: totalDurationNs,
+            loadDurationNs: loadDurationNs,
+            promptEvalDurationNs: promptEvalDurationNs,
+            evalDurationNs: evalDurationNs
+        )
+        writeNDJSONMessage("", model: model, done: true, context: context)
+    }
+
     func writeToolCalls(
         _ invocations: [ServiceToolInvocation],
         model: String,
+        totalDurationNs: Int64? = nil,
+        loadDurationNs: Int64? = nil,
+        promptEvalDurationNs: Int64? = nil,
+        evalDurationNs: Int64? = nil,
         context: ChannelHandlerContext
     ) {
+        setDurations(
+            totalDurationNs: totalDurationNs,
+            loadDurationNs: loadDurationNs,
+            promptEvalDurationNs: promptEvalDurationNs,
+            evalDurationNs: evalDurationNs
+        )
         guard !invocations.isEmpty else {
             writeFinish(model, responseId: "", created: Int(Date().timeIntervalSince1970), context: context)
             return
@@ -863,6 +915,10 @@ final class NDJSONResponseWriter: ResponseWriter {
             response["done_reason"] = doneReason
             if let inputTokens { response["prompt_eval_count"] = inputTokens }
             if let outputTokens { response["eval_count"] = outputTokens }
+            if let totalDurationNs { response["total_duration"] = totalDurationNs }
+            if let loadDurationNs { response["load_duration"] = loadDurationNs }
+            if let promptEvalDurationNs { response["prompt_eval_duration"] = promptEvalDurationNs }
+            if let evalDurationNs { response["eval_duration"] = evalDurationNs }
         }
         if let jsonData = try? JSONSerialization.data(withJSONObject: response, options: .osaurusCanonical) {
             var buffer = context.channel.allocator.buffer(capacity: 256)
@@ -902,11 +958,30 @@ final class NDJSONResponseWriter: ResponseWriter {
 final class OllamaGenerateNDJSONResponseWriter {
     private var inputTokens: Int?
     private var outputTokens: Int?
+    private var totalDurationNs: Int64?
+    private var loadDurationNs: Int64?
+    private var promptEvalDurationNs: Int64?
+    private var evalDurationNs: Int64?
     private var doneReason = "stop"
     func setDoneReason(_ reason: String) { doneReason = reason }
 
     func setInputTokens(_ count: Int) { inputTokens = max(0, count) }
     func setOutputTokens(_ count: Int) { outputTokens = max(0, count) }
+    func setTotalDurationNs(_ durationNs: Int64?) { totalDurationNs = durationNs.map { max(0, $0) } }
+    func setLoadDurationNs(_ durationNs: Int64?) { loadDurationNs = durationNs.map { max(0, $0) } }
+    func setPromptEvalDurationNs(_ durationNs: Int64?) { promptEvalDurationNs = durationNs.map { max(0, $0) } }
+    func setEvalDurationNs(_ durationNs: Int64?) { evalDurationNs = durationNs.map { max(0, $0) } }
+    func setDurations(
+        totalDurationNs: Int64? = nil,
+        loadDurationNs: Int64? = nil,
+        promptEvalDurationNs: Int64? = nil,
+        evalDurationNs: Int64? = nil
+    ) {
+        if let totalDurationNs { self.totalDurationNs = max(0, totalDurationNs) }
+        if let loadDurationNs { self.loadDurationNs = max(0, loadDurationNs) }
+        if let promptEvalDurationNs { self.promptEvalDurationNs = max(0, promptEvalDurationNs) }
+        if let evalDurationNs { self.evalDurationNs = max(0, evalDurationNs) }
+    }
 
     func writeHeaders(_ context: ChannelHandlerContext, extraHeaders: [(String, String)]? = nil) {
         var head = HTTPResponseHead(version: .http1_1, status: .ok)
@@ -942,8 +1017,18 @@ final class OllamaGenerateNDJSONResponseWriter {
     func writeFinish(
         _ model: String,
         created: Int,
+        totalDurationNs: Int64? = nil,
+        loadDurationNs: Int64? = nil,
+        promptEvalDurationNs: Int64? = nil,
+        evalDurationNs: Int64? = nil,
         context: ChannelHandlerContext
     ) {
+        setDurations(
+            totalDurationNs: totalDurationNs,
+            loadDurationNs: loadDurationNs,
+            promptEvalDurationNs: promptEvalDurationNs,
+            evalDurationNs: evalDurationNs
+        )
         writeMessage("", model: model, done: true, context: context)
     }
 
@@ -1016,6 +1101,10 @@ final class OllamaGenerateNDJSONResponseWriter {
             response["done_reason"] = doneReason
             if let inputTokens { response["prompt_eval_count"] = inputTokens }
             if let outputTokens { response["eval_count"] = outputTokens }
+            if let totalDurationNs { response["total_duration"] = totalDurationNs }
+            if let loadDurationNs { response["load_duration"] = loadDurationNs }
+            if let promptEvalDurationNs { response["prompt_eval_duration"] = promptEvalDurationNs }
+            if let evalDurationNs { response["eval_duration"] = evalDurationNs }
         }
         if let jsonData = try? JSONSerialization.data(withJSONObject: response, options: .osaurusCanonical) {
             var buffer = context.channel.allocator.buffer(capacity: 256)
@@ -1380,6 +1469,10 @@ final class OpenResponsesSSEWriter {
     private var tokensPerSecond: Double?
     private var cachedInputTokens: Int?
     func setCachedInputTokens(_ count: Int) { cachedInputTokens = count }
+    private var reasoningTokens: Int?
+    func setReasoningTokens(_ count: Int?) {
+        reasoningTokens = count.flatMap { $0 > 0 ? $0 : nil }
+    }
     private var reasoningBudget: ReasoningBudgetReport?
     func setReasoningBudget(_ report: ReasoningBudgetReport?) { reasoningBudget = report }
     private var completedOutput: [OpenResponsesOutputItem] = []
@@ -1436,6 +1529,7 @@ final class OpenResponsesSSEWriter {
         self.outputTokens = nil
         self.tokensPerSecond = nil
         self.cachedInputTokens = nil
+        self.reasoningTokens = nil
         self.completedOutput = []
         self.completedOutputIDs = []
         self.sequenceNumber = 0
@@ -1732,7 +1826,13 @@ final class OpenResponsesSSEWriter {
     /// are never converted into estimated usage.
     private var reportedUsage: OpenResponsesUsage? {
         guard let inputTokens, let outputTokens else { return nil }
-        return .init(inputTokens: inputTokens, outputTokens: outputTokens, tokensPerSecond: tokensPerSecond, cachedInputTokens: cachedInputTokens)
+        return .init(
+            inputTokens: inputTokens,
+            outputTokens: outputTokens,
+            tokensPerSecond: tokensPerSecond,
+            cachedInputTokens: cachedInputTokens,
+            reasoningTokens: reasoningTokens.flatMap { $0 > 0 ? $0 : nil }
+        )
     }
 
     func writeResponseCompleted(context: ChannelHandlerContext) {

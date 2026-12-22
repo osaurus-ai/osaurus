@@ -353,11 +353,11 @@ struct LiveActivitySection: View {
 
     private func refresh() {
         Task { @MainActor in
-            snapshot = await MLXBatchAdapter.snapshotDiagnostics()
+            snapshot = await ModelRuntime.batchDiagnosticsSnapshot()
             loadedModels = await ModelRuntime.shared.cachedModelSummaries()
             effectiveGeneration =
-                await MLXBatchAdapter.lastEffectiveGenerationSettingsSnapshot()
-            lastMTP = await MLXBatchAdapter.lastMTPStatsSnapshot()
+                await ModelRuntime.shared.lastEffectiveGenerationSettingsSnapshot()
+            lastMTP = await ModelRuntime.shared.lastMTPStatsSnapshot()
             await refreshActivities()
         }
     }

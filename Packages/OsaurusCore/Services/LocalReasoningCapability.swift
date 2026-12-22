@@ -201,11 +201,22 @@ enum LocalReasoningCapability {
             } else {
                 resolved = analyzed
             }
-            if resolved != .none {
+            if resolved.supportsThinking {
                 return resolved
             }
+            // Non-`<think>` templates (`[THINK]`, `<|channel|>analysis`,
+            // `<thought>`, `<seed:think>`, `<ernie:think>`) can leave
+            // `supportsThinking == false` even when `hasEnableThinkingKwarg`
+            // is true; still consult TREX's template/bundle inspector.
             if let trex = trexReasoningCapability(at: dir) {
-                return trex
+                return Capability(
+                    supportsThinking: trex.supportsThinking,
+                    hasEnableThinkingKwarg: trex.hasEnableThinkingKwarg || resolved.hasEnableThinkingKwarg,
+                    templateInjectsThinkTag: trex.templateInjectsThinkTag || resolved.templateInjectsThinkTag,
+                    defaultThinkingOn: trex.defaultThinkingOn,
+                    declaredDefaultThinkingOn: trex.declaredDefaultThinkingOn ?? resolved.declaredDefaultThinkingOn,
+                    preservesOmittedThinking: trex.preservesOmittedThinking || resolved.preservesOmittedThinking
+                )
             }
             return resolved
         }

@@ -104,6 +104,44 @@ struct AgentGenerationSettingsTests {
         }
         try AgentGenerationSettings(contextLengthCap: 32_768).validate()
     }
+
+    @Test("expert offload mode and percent backward-compat decode, validate 0...100, and derive override")
+    func expertOffloadSettings() throws {
+        // Backward-compatible decode when keys are omitted or null
+        let empty = try JSONDecoder().decode(AgentGenerationSettings.self, from: Data("{}".utf8))
+        #expect(empty.expertOffloadMode == nil)
+        #expect(empty.expertOffloadPercent == nil)
+        #expect(empty.expertOffloadOverride == nil)
+        #expect(empty.isEmpty)
+
+        // Round-trip snake_case JSON encoding
+        let offload = AgentGenerationSettings(expertOffloadMode: .on, expertOffloadPercent: 75)
+        #expect(!offload.isEmpty)
+        #expect(offload.expertOffloadOverride == TrexExpertOffloadOverride(mode: .on, offloadPercent: 75))
+        let data = try JSONEncoder().encode(offload)
+        let decoded = try JSONDecoder().decode(AgentGenerationSettings.self, from: data)
+        #expect(decoded == offload)
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["expert_offload_mode"] as? String == "on")
+        #expect(json["expert_offload_percent"] as? Int == 75)
+
+        // Off/Auto drop offloadPercent on derived override
+        let off = AgentGenerationSettings(expertOffloadMode: .off, expertOffloadPercent: 80)
+        #expect(off.expertOffloadOverride == TrexExpertOffloadOverride(mode: .off, offloadPercent: nil))
+        let auto = AgentGenerationSettings(expertOffloadMode: .auto, expertOffloadPercent: 80)
+        #expect(auto.expertOffloadOverride == TrexExpertOffloadOverride(mode: .auto, offloadPercent: nil))
+
+        // Validation enforces 0...100
+        try AgentGenerationSettings(expertOffloadMode: .on, expertOffloadPercent: 0).validate()
+        try AgentGenerationSettings(expertOffloadMode: .on, expertOffloadPercent: 50).validate()
+        try AgentGenerationSettings(expertOffloadMode: .on, expertOffloadPercent: 100).validate()
+        #expect(throws: (any Error).self) {
+            try AgentGenerationSettings(expertOffloadMode: .on, expertOffloadPercent: -1).validate()
+        }
+        #expect(throws: (any Error).self) {
+            try AgentGenerationSettings(expertOffloadMode: .on, expertOffloadPercent: 101).validate()
+        }
+    }
 }
 
 @MainActor

@@ -9,9 +9,14 @@
 //
 
 import Foundation
+@preconcurrency import MLXLMCommon
 import Testing
 
 @testable import OsaurusCore
+
+#if canImport(TrexLM)
+import TrexLM
+#endif
 
 struct LocalRuntimeBackendTests {
 
@@ -285,5 +290,185 @@ struct LocalRuntimeBackendTests {
         )
         #expect(loadReq.keepCacheInRAMOverride == true)
         #expect(loadReq.allowCacheReconfigure == false)
+
+        // New MoE + tool capability fields default safely and round-trip when set.
+        #expect(inspection.supportsTools == true)
+        #expect(inspection.toolCallSyntax == nil)
+        #expect(inspection.isMoE == false)
+        #expect(inspection.supportsExpertOffload == false)
+        #expect(inspection.moeLayerCount == 0)
+        #expect(inspection.expertsPerLayer == 0)
+        #expect(inspection.expertsTopK == 0)
+        #expect(inspection.expertStagingBytes == 0)
+
+        let moeInspection = LocalBundleInspection(
+            directory: URL(fileURLWithPath: "/tmp/moe"),
+            modelType: "deepseek_v4",
+            format: .janght,
+            supportedEngines: [.trex],
+            supportsTools: false,
+            toolCallSyntax: nil,
+            isMoE: true,
+            supportsExpertOffload: true,
+            moeLayerCount: 60,
+            expertsPerLayer: 256,
+            expertsTopK: 8,
+            expertStagingBytes: 128_000_000
+        )
+        #expect(moeInspection.supportsTools == false)
+        #expect(moeInspection.isMoE == true)
+        #expect(moeInspection.supportsExpertOffload == true)
+        #expect(moeInspection.moeLayerCount == 60)
+        #expect(moeInspection.expertsPerLayer == 256)
+        #expect(moeInspection.expertsTopK == 8)
+        #expect(moeInspection.expertStagingBytes == 128_000_000)
+    }
+
+    #if canImport(TrexLM)
+    @Test func trexBundleInspectorMapsDenseFormatToolsAndMoEFields() {
+        #expect(TrexBundleInspector.mapFormat("dense") == .safetensors)
+
+        let modalities = TrexModalities(
+            text: .presentOnDisk,
+            vision: .absent,
+            video: .absent,
+            audio: .absent,
+            engram: .absent
+        )
+        let baseRaw = TrexBundleInspection(
+            supported: true,
+            blockReason: nil,
+            modelType: "qwen3_moe",
+            weightFormat: "dense",
+            kind: "text",
+            modalities: modalities,
+            totalWeightBytes: 40_000_000_000,
+            ssdResidentBytes: 0,
+            routedExpertBytes: 30_000_000_000,
+            isMoe: true,
+            supportsExpertOffload: true,
+            moeLayerCount: 48,
+            expertsPerLayer: 128,
+            expertsTopK: 8,
+            expertStagingBytes: 64_000_000,
+            supportsGrammar: true,
+            supportsThinking: false,
+            thinkingToggleable: false,
+            preservesOmittedThinking: false,
+            reasoningEfforts: [],
+            toolCallSyntax: nil,
+            speculationNativeMtp: false,
+            speculationBundledDrafter: "lilicorr",
+            contextLength: 32768,
+            defaultSamplingJson: nil
+        )
+        let baseMapped = TrexBundleInspector.mapInspection(
+            baseRaw,
+            directory: URL(fileURLWithPath: "/tmp/qwen3-moe-base")
+        )
+        #expect(baseMapped.format == LocalBundleFormat.safetensors)
+        #expect(baseMapped.supportsTools == false)
+        #expect(baseMapped.toolCallSyntax == nil)
+        #expect(baseMapped.isMoE == true)
+        #expect(baseMapped.supportsExpertOffload == true)
+        #expect(baseMapped.moeLayerCount == 48)
+        #expect(baseMapped.expertsPerLayer == 128)
+        #expect(baseMapped.expertsTopK == 8)
+        #expect(baseMapped.expertStagingBytes == 64_000_000)
+
+        var instructRaw = baseRaw
+        instructRaw.toolCallSyntax = "json_xml"
+        let instructMapped = TrexBundleInspector.mapInspection(
+            instructRaw,
+            directory: URL(fileURLWithPath: "/tmp/qwen3-moe-instruct")
+        )
+        #expect(instructMapped.supportsTools == true)
+        #expect(instructMapped.toolCallSyntax == "json_xml")
+    }
+    #endif
+
+    @Test func serverControllerReloadTriggersRespectTrexPrefillDepthAndVMLXOnlyFields() {
+        let base = VMLXServerRuntimeSettings()
+
+        var prefillChanged = base
+        prefillChanged.concurrency.prefillStepSize = 1024
+        #expect(ServerController.nonSpeculativeLoadInputsRequireRefresh(previous: base, next: prefillChanged))
+        #expect(ServerController.trexNonSpeculativeLoadInputsRequireRefresh(previous: base, next: prefillChanged))
+
+        var depthPrev = VMLXServerMTPSettings(mode: .forceOn, explicitDepth: 1)
+        var depthNext = VMLXServerMTPSettings(mode: .forceOn, explicitDepth: 3)
+        #expect(!ServerController.mtpLoadInputsChanged(previous: depthPrev, next: depthNext))
+        #expect(
+            ServerController.mtpLoadInputsChanged(
+                previous: depthPrev,
+                next: depthNext,
+                includeTrexExplicitDepth: true
+            )
+        )
+        depthPrev.explicitDepth = nil
+        depthNext.explicitDepth = nil
+        #expect(
+            !ServerController.mtpLoadInputsChanged(
+                previous: depthPrev,
+                next: depthNext,
+                includeTrexExplicitDepth: true
+            )
+        )
+
+        // All 10 vMLX-only fields must NOT force a TREX cold reload when only TREX models are resident.
+        var vmlxOnly = base
+        vmlxOnly.multimodal.enableVideo.toggle()
+        vmlxOnly.multimodal.requireMediaSaltForCache.toggle()
+        vmlxOnly.performance = VMLXServerPerformanceSettings(deepseekV4ActivationQAT: true)
+        vmlxOnly.memorySafety.keepModelInMemory.toggle()
+        vmlxOnly.memorySafety.customAllocatorCacheBytes = 256 << 20
+        vmlxOnly.memorySafety.failClosedWhenEstimateUnknown.toggle()
+        vmlxOnly.cache.enableSSMReDerive.toggle()
+        vmlxOnly.cache.storedKVCodec = .turboQuant
+        vmlxOnly.cache.pagedKV.maxBlocks = 512
+        vmlxOnly.cache.prefix.ttlMinutes = 15
+        #expect(ServerController.nonSpeculativeLoadInputsRequireRefresh(previous: base, next: vmlxOnly))
+        #expect(!ServerController.trexNonSpeculativeLoadInputsRequireRefresh(previous: base, next: vmlxOnly))
+
+        // TREX-consumed changes still force a TREX reload.
+        var tiedHead = base
+        tiedHead.performance = VMLXServerPerformanceSettings(tiedHeadCodec: .q8)
+        #expect(ServerController.trexNonSpeculativeLoadInputsRequireRefresh(previous: base, next: tiedHead))
+
+        var audio = base
+        audio.multimodal.enableAudio.toggle()
+        #expect(ServerController.trexNonSpeculativeLoadInputsRequireRefresh(previous: base, next: audio))
+    }
+
+    @Test func ssdResidencyRecognizesGemma4EngramMarkersAndStandaloneNGramTableSidecar() throws {
+        #expect(ModelSSDResidency.isSSDResidentTensor("model.embed_tokens_per_layer.weight"))
+        #expect(ModelSSDResidency.isSSDResidentTensor("model.engram_table.weight"))
+        #expect(ModelSSDResidency.isSSDResidentTensor("model.layers.0.engram.weight"))
+        #expect(ModelSSDResidency.isSSDResidentTensor("model.layers.0.hash_embeddings.weight"))
+        #expect(!ModelSSDResidency.isSSDResidentTensor("model.layers.0.mlp.gate_proj.weight"))
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-ngram-sidecar-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let config: [String: Any] = [
+            "model_type": "qwen4_moe",
+            "ngram_table": ["file": "ngram_table.bin"],
+        ]
+        try JSONSerialization.data(withJSONObject: config)
+            .write(to: dir.appendingPathComponent("config.json"))
+        let header: [String: Any] = [
+            "model.layers.0.mlp.gate.weight": ["dtype": "U8", "shape": [16], "data_offsets": [0, 16]]
+        ]
+        let headerBytes = try JSONSerialization.data(withJSONObject: header)
+        var headerLen = UInt64(headerBytes.count).littleEndian
+        var safetensor = withUnsafeBytes(of: &headerLen) { Data($0) }
+        safetensor.append(headerBytes)
+        safetensor.append(Data(count: 16))
+        try safetensor.write(to: dir.appendingPathComponent("model.safetensors"))
+        try Data(count: 4096).write(to: dir.appendingPathComponent("ngram_table.bin"))
+
+        #expect(ModelSSDResidency.localSSDResidentBytes(at: dir) == 4096)
     }
 }

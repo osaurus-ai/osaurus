@@ -821,6 +821,68 @@ enum ExternalModelLocator {
                 )
                 continue
             }
+            // Multi-GGUF HF snapshots (e.g. `unsloth/*-GGUF` holding multiple quant
+            // files beside optional `mmproj*.gguf` projectors): discover each primary
+            // `.gguf` quant as a distinct model, mirroring `scanReport`, while keeping
+            // single-GGUF snapshots intact below.
+            if LocalRuntimeBackends.isTrexLinked,
+                let items = try? fm.contentsOfDirectory(
+                    at: snapshotDir,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]
+                )
+            {
+                let hasSafetensors = items.contains { $0.pathExtension.lowercased() == "safetensors" }
+                if !hasSafetensors {
+                    let primaryGGUFs = items
+                        .filter { item in
+                            guard item.pathExtension.lowercased() == "gguf",
+                                !isGGUFSidecarOrSecondaryShard(item.lastPathComponent)
+                            else { return false }
+                            let resolved = item.resolvingSymlinksInPath()
+                            var isDir: ObjCBool = false
+                            return fm.fileExists(atPath: resolved.path, isDirectory: &isDir) && !isDir.boolValue
+                        }
+                        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+                    if primaryGGUFs.count >= 2 {
+                        var discoveredAny = false
+                        var sawEscape = false
+                        for gguf in primaryGGUFs {
+                            let resolved = gguf.resolvingSymlinksInPath()
+                            let quantId = "\(repoId)/\(gguf.lastPathComponent)"
+                            guard isContained(resolved, in: root) else {
+                                sawEscape = true
+                                skipped.append(
+                                    Skipped(
+                                        repoId: quantId,
+                                        path: resolved.path,
+                                        reason: .symlinkEscapesRoot,
+                                        detail: "A GGUF file resolves outside the configured cache root."
+                                    )
+                                )
+                                continue
+                            }
+                            let candidate = gguf.standardizedFileURL
+                            if isTrexLoadable(at: candidate) {
+                                results.append(
+                                    Discovered(
+                                        id: quantId,
+                                        bundlePath: candidate.path,
+                                        revision: revision,
+                                        source: Source.huggingFaceCache.rawValue,
+                                        scanRootPath: root.standardizedFileURL.path
+                                    )
+                                )
+                                discoveredAny = true
+                            }
+                        }
+                        if discoveredAny || sawEscape {
+                            continue
+                        }
+                    }
+                }
+            }
             let diagnostic = bundleDiagnostic(at: snapshotDir, root: root)
             let validForSnapshot: Bool
             if diagnostic.isValid {

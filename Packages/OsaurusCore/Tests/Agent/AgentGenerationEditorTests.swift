@@ -250,4 +250,44 @@ struct AgentGenerationEditorTests {
         #expect(decoded.agentDefaultsCaptured == nil)
         #expect(decoded.maxOutputTokens == nil)
     }
+
+    @Test("expert offload draft tracks mode, percent only when on, overrideCount, and mergeSavedChanges")
+    func expertOffloadDraftLifecycle() throws {
+        var draft = AgentGenerationDraft()
+        #expect(draft.expertOffloadMode == "inherit")
+        #expect(draft.expertOffloadPercent == 100)
+        #expect(draft.overrideCount == 0)
+
+        draft.expertOffloadMode = "on"
+        draft.expertOffloadPercent = 45
+        #expect(draft.overrideCount == 1)
+        let onValues = try draft.validated()
+        #expect(onValues.settings?.expertOffloadMode == .on)
+        #expect(onValues.settings?.expertOffloadPercent == 45)
+        #expect(
+            onValues.settings?.expertOffloadOverride
+                == TrexExpertOffloadOverride(mode: .on, offloadPercent: 45)
+        )
+
+        draft.expertOffloadMode = "off"
+        let offValues = try draft.validated()
+        #expect(offValues.settings?.expertOffloadMode == .off)
+        #expect(offValues.settings?.expertOffloadPercent == nil)
+
+        draft.expertOffloadMode = "inherit"
+        #expect(draft.overrideCount == 0)
+        #expect(try draft.validated().settings == nil)
+
+        let previous = AgentGenerationDraft(settings: .init(expertOffloadMode: .auto))
+        let latest = AgentGenerationDraft(settings: .init(expertOffloadMode: .on, expertOffloadPercent: 70))
+        var untouched = previous
+        untouched.mergeSavedChanges(from: previous, to: latest)
+        #expect(untouched.expertOffloadMode == "on")
+        #expect(untouched.expertOffloadPercent == 70)
+
+        var edited = previous
+        edited.expertOffloadMode = "off"
+        edited.mergeSavedChanges(from: previous, to: latest)
+        #expect(edited.expertOffloadMode == "off")
+    }
 }

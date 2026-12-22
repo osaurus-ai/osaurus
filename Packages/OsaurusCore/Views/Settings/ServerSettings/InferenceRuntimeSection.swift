@@ -13,9 +13,16 @@ import SwiftUI
 
 struct InferenceRuntimeSection: View {
     @State private var settings = LocalRuntimeBackendStore.shared.settings()
+    @State private var offloadPercentDraft: Double = Self.draftPercent(
+        from: LocalRuntimeBackendStore.shared.settings()
+    )
     @State private var installed: [MLXModel] = []
     @State private var imageModelIDs: [String] = []
     @Environment(\.theme) private var theme
+
+    private static func draftPercent(from settings: LocalRuntimeBackendSettings) -> Double {
+        Double(min(max(settings.trexExpertOffloadPercent ?? 100, 0), 100))
+    }
 
     private var trexLinked: Bool { LocalRuntimeBackends.isTrexLinked }
     private var trexReady: Bool { LocalRuntimeBackends.isTrexTextAvailable }
@@ -111,6 +118,49 @@ struct InferenceRuntimeSection: View {
             .disabled(!trexLinked)
 
             SettingsRow(
+                title: "TREX Expert SSD Offload",
+                description:
+                    "Stream routed MoE experts from SSD to save unified memory (0% = all RAM/GPU, 100% = stream all routed experts). Auto lets TREX decide.",
+                anchorId: "settings.server.runtime.trexExpertOffload"
+            ) {
+                AssignedBaseSegmentedPicker(
+                    selection: binding(\.trexExpertOffload),
+                    options: [
+                        .init(.auto, "Auto"),
+                        .init(.off, "Off"),
+                        .init(.on, "On"),
+                    ]
+                )
+                .fixedSize()
+                .accessibilityIdentifier("server.runtime.trexExpertOffload")
+            }
+            .disabled(!trexLinked)
+
+            if settings.trexExpertOffload == .on {
+                SettingsSlider(
+                    title: "Expert Offload Percentage",
+                    valueText: "\(Int(offloadPercentDraft))%",
+                    description:
+                        "Percentage of routed MoE experts streamed from SSD on the next TREX load (0% = all RAM/GPU, 100% = stream all routed experts).",
+                    value: $offloadPercentDraft,
+                    range: 0 ... 100,
+                    step: 5,
+                    anchorId: "settings.server.runtime.trexExpertOffloadPercent",
+                    onEditingChanged: { editing in
+                        if !editing {
+                            let committed = min(max(Int(offloadPercentDraft.rounded()), 0), 100)
+                            LocalRuntimeBackendStore.shared.update {
+                                $0.trexExpertOffloadPercent = committed
+                            }
+                            settings = LocalRuntimeBackendStore.shared.settings()
+                        }
+                    }
+                )
+                .accessibilityIdentifier("server.runtime.trexExpertOffloadPercent")
+                .disabled(!trexLinked)
+            }
+
+            SettingsRow(
                 title: "TREX Speculative Decoding",
                 description:
                     "Auto uses the checkpoint's bundled draft head (MTP, DFlash 2, DSpark) with TREX's adaptive depth controller. Off forces plain autoregressive decode. Applies on the next TREX load.",
@@ -165,6 +215,9 @@ struct InferenceRuntimeSection: View {
             perModelOverrides
                 .settingsLandingAnchor("settings.server.runtime.perModel")
         }
+        .onAppear {
+            offloadPercentDraft = Self.draftPercent(from: settings)
+        }
         .task {
             installed = await ModelManager.discoverLocalModelsOffMain()
                 .sorted { $0.id.localizedCaseInsensitiveCompare($1.id) == .orderedAscending }
@@ -176,6 +229,7 @@ struct InferenceRuntimeSection: View {
             NotificationCenter.default.publisher(for: LocalRuntimeBackendStore.didChangeNotification)
         ) { _ in
             settings = LocalRuntimeBackendStore.shared.settings()
+            offloadPercentDraft = Self.draftPercent(from: settings)
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .localModelsChanged)

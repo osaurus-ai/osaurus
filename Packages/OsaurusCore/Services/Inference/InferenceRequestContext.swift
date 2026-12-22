@@ -29,6 +29,8 @@ struct InferenceRequestContext: Sendable {
     var speculativeDecoding: Bool? = nil
     /// Local KV cache residency preference; never encoded into provider Responses/Chat payloads.
     var keepCacheInRAM: Bool? = nil
+    /// Local TREX routed-expert SSD offload preference; never encoded into provider Responses/Chat payloads.
+    var expertOffload: TrexExpertOffloadOverride? = nil
     var modelOptions: [String: ModelOptionValue]? = nil
     var ttftTrace: TTFTTrace? = nil
     var turnId: UUID? = nil

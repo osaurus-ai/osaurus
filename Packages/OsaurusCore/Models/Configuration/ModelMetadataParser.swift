@@ -98,17 +98,13 @@ enum ModelMetadataParser {
         return result
     }
 
-    /// Extracts quantization in Ollama-compatible format (e.g., "Q4_0", "FP16")
+    /// Extracts quantization in Ollama-compatible format (e.g., "Q4_0", "Q4_K_M", "FP16")
     static func quantizationOllama(from repoId: String) -> String? {
-        if let bits = extractBitWidth(from: repoId) { return "Q\(bits)_0" }
-
-        let text = repoId.lowercased()
-        let ggufPatterns: [(String, String)] = [
-            ("q4_0", "Q4_0"), ("q4_k_m", "Q4_K_M"),
-            ("q8_0", "Q8_0"), ("q8_k_m", "Q8_K_M"),
-        ]
-        for (pattern, result) in ggufPatterns {
-            if text.contains(pattern) { return result }
+        if let bits = extractBitWidth(from: repoId) {
+            return bits.contains(".") ? "\(bits)-bit" : "Q\(bits)_0"
+        }
+        if let gguf = extractGGUFQuantization(from: repoId) {
+            return gguf
         }
         return precisionFormat(from: repoId)
     }
@@ -121,12 +117,13 @@ enum ModelMetadataParser {
         let patterns: [String] = [
             #"(?i)\bmxfp\d+\b"#,  // mxfp4
             #"(?i)\bnvfp\d+\b"#,  // nvfp4
-            #"(?i)\bfp(8|16|32)\b"#,  // fp8 / fp16 / fp32
+            #"(?i)\b(?:fp(?:8|16|32)|f(?:16|32))\b"#,  // fp8 / fp16 / f16 / fp32 / f32
             #"(?i)\bbf16\b"#,
             #"(?i)\bexl3\b"#,
             #"(?i)\b\d+(?:\.\d+)?bpw\b"#,  // EXL3 bitrate suffixes (4.0bpw, 4.25bpw)
-            #"(?i)\bi?q\d+(_[a-z0-9]+)*\b"#,  // q4_0, q4_k_m, q8_k_m, iq4_xs
-            #"(?i)\b\d+-?bit\b"#,  // 4bit, 4-bit, 8-bit
+            #"(?i)\bi?q\d+(_[a-z0-9]+)*\b"#,  // q4_0, q4_k_m, q8_k_m, iq4_xs, q1_0_g128, q4_0_4_4
+            #"(?i)\btq[12]_0\b"#,  // ternary GGUF labels (tq1_0, tq2_0)
+            #"(?i)\b\d+(?:\.\d+)?-?bit\b"#,  // 4bit, 4-bit, 8-bit, 1.75bit, 1.75-bit
             #"(?i)\bternary\b"#,  // ternary / two-bit storage variant
             #"(?i)\bmlx\b"#,
             #"(?i)\bit\b"#,  // "it" = instruction tuned
@@ -228,9 +225,9 @@ enum ModelMetadataParser {
             #"^exl3(?:_\d+(?:\.\d+)?bpw)?$"#,  // EXL3 / EXL3_3.5bpw format marker
             #"^\d+(?:\.\d+)?bpw(?:_h\d+)?(?:_exl3)?$"#,  // 4.0bpw / 4.25bpw_h6 / 4.0bpw_exl3
             #"^ternary$"#,  // ternary / two-bit storage variant
-            #"^\d+-?bit$"#,  // 4bit / 8bit / 4-bit
-            #"^(fp8|fp16|bf16|fp32)$"#,
-            #"^i?q\d+(_[a-z0-9]+)*$"#,  // GGUF-style q4_0 / q4_k_m / q8_k_m / iq4_xs
+            #"^\d+(?:\.\d+)?-?bit$"#,  // 4bit / 8bit / 4-bit / 1.75bit / 1.75-bit
+            #"^(fp8|fp16|f16|bf16|fp32|f32)$"#,
+            #"^(?:i?q\d+(_[a-z0-9]+)*|tq[12]_0)$"#,  // GGUF-style q4_0 / q4_k_m / q8_k_m / iq4_xs / q1_0_g128 / q4_0_4_4
             #"^mtp$"#,  // multi-token-prediction speculative decode build
             #"^mlx$"#,
         ]
@@ -321,13 +318,41 @@ enum ModelMetadataParser {
 
     private static func extractBitWidth(from repoId: String) -> String? {
         let text = repoId.lowercased()
-        guard let regex = try? NSRegularExpression(pattern: #"(\d+)-?bit"#, options: .caseInsensitive)
-        else { return nil }
         let range = NSRange(text.startIndex..., in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: range),
+        if let regex = try? NSRegularExpression(
+            pattern: #"(?:^|[-_/\s])(\d+(?:\.\d+)?)-?bit(?=$|[-_/\s.])"#,
+            options: .caseInsensitive
+        ),
+            let match = regex.firstMatch(in: text, options: [], range: range),
             let numRange = Range(match.range(at: 1), in: text)
+        {
+            return String(text[numRange])
+        }
+        // Fractional sub-2-bit shorthand (e.g. `1.75b`, `1.58b`) without
+        // matching standard parameter counts like `1.7B` or `7B`.
+        if let regex = try? NSRegularExpression(
+            pattern: #"(?:^|[-_/\s])(1\.58|1\.75)b(?=$|[-_/\s.])"#,
+            options: .caseInsensitive
+        ),
+            let match = regex.firstMatch(in: text, options: [], range: range),
+            let numRange = Range(match.range(at: 1), in: text)
+        {
+            return String(text[numRange])
+        }
+        return nil
+    }
+
+    private static func extractGGUFQuantization(from repoId: String) -> String? {
+        let text = repoId.lowercased()
+        guard
+            let match = text.range(
+                of: #"(?:^|[-_/.])(?:i?q[1-8](?:_[01k]|_(?:xxs|xs|s|m|l|xl|nl))(?:_(?:xxs|xs|s|m|l|xl|g\d+|\d+_\d+))?|tq[12]_0)(?=$|[-_/.])"#,
+                options: .regularExpression
+            )
         else { return nil }
-        return String(text[numRange])
+        return String(text[match])
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-_/."))
+            .uppercased()
     }
 
     private static func precisionFormat(from repoId: String) -> String? {
@@ -393,15 +418,11 @@ enum ModelMetadataParser {
                 text.range(of: #"(?:^|[-_/.])h\d+(?=$|[-_/.])"#, options: .regularExpression) != nil
             return hasHeadBits ? "EXL3 \(bpwToken)" : bpwToken
         }
-        // GGUF quantization labels (`Q2_K`, `Q3_K`, `Q4_K_M`, `Q4_K_S`, `Q5_K_M`,
-        // `Q6_K`, `Q8_0`, `IQ4_XS`, `IQ4_NL`, `Q4_0`, etc.).
-        if let match = text.range(
-            of: #"(?:^|[-_/.])(?:i?q)[1-8](?:_[01k]|_(?:xxs|xs|s|m|l|xl|nl))(?:_(?:xxs|xs|s|m|l|xl))?(?=$|[-_/.])"#,
-            options: .regularExpression
-        ) {
-            let trimmed = String(text[match])
-                .trimmingCharacters(in: CharacterSet(charactersIn: "-_/."))
-            return trimmed.uppercased()
+        // GGUF quantization labels (`Q1_0_G128`, `Q2_K`, `Q3_K`, `Q4_0_4_4`,
+        // `Q4_K_M`, `Q4_K_S`, `Q5_K_M`, `Q6_K`, `Q8_0`, `IQ4_XS`, `IQ4_NL`,
+        // `Q4_0`, `TQ1_0`, `TQ2_0`, etc.).
+        if let gguf = extractGGUFQuantization(from: repoId) {
+            return gguf
         }
         // Bonsai's ternary checkpoint uses plain affine JANG storage. Ternary
         // is the useful precision label; the trailing `JANG` token identifies
@@ -422,6 +443,18 @@ enum ModelMetadataParser {
         if text.contains("fp16") { return "FP16" }
         if text.contains("bf16") { return "BF16" }
         if text.contains("fp32") { return "FP32" }
+        if text.range(
+            of: #"(?:^|[-_/.])f16(?=$|[-_/.])"#,
+            options: .regularExpression
+        ) != nil {
+            return "F16"
+        }
+        if text.range(
+            of: #"(?:^|[-_/.])f32(?=$|[-_/.])"#,
+            options: .regularExpression
+        ) != nil {
+            return "F32"
+        }
         return nil
     }
 }

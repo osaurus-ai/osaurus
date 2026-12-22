@@ -78,6 +78,8 @@ struct GenerationParameters: Sendable {
     let speculativeDecoding: Bool?
     /// Per-agent host override for the paged in-RAM KV cache tier (`nil` inherits Server settings).
     let keepCacheInRAM: Bool?
+    /// Per-agent host override for TREX routed MoE expert SSD offloading (`nil` inherits Server settings).
+    let expertOffload: TrexExpertOffloadOverride?
     /// Session identifier for chat/history grouping. Not threaded into the
     /// MLX cache layer — vmlx's `CacheCoordinator` handles prefix reuse
     /// autonomously via content addressing.
@@ -221,6 +223,7 @@ struct GenerationParameters: Sendable {
         templateKwargs: [String: JSONValue]? = nil,
         speculativeDecoding: Bool? = nil,
         keepCacheInRAM: Bool? = nil,
+        expertOffload: TrexExpertOffloadOverride? = nil,
         sessionId: String? = nil,
         activityID: UUID = UUID(),
         activitySource: RequestSource? = nil,
@@ -272,6 +275,7 @@ struct GenerationParameters: Sendable {
         self.templateKwargs = templateKwargs
         self.speculativeDecoding = speculativeDecoding
         self.keepCacheInRAM = keepCacheInRAM
+        self.expertOffload = expertOffload
         self.sessionId = sessionId
         self.activityID = activityID
         self.activitySource = activitySource ?? requestSource
@@ -857,6 +861,46 @@ enum StreamingLogprobsHint: Sendable {
         let json = String(delta.dropFirst(prefix.count))
         guard let data = json.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode([LocalStreamTokenLogprob].self, from: data)
+    }
+}
+
+/// In-band signaling for an explicit reasoning-budget enforcement report on
+/// legacy string-delta streams (`streamWithTools`). Uses `\u{FFFE}` sentinel.
+enum StreamingReasoningBudgetHint: Sendable {
+    private static let prefix = "\u{FFFE}reasoning_budget:"
+
+    static func encode(_ report: ReasoningBudgetReport) -> String {
+        guard let data = try? JSONEncoder().encode(report),
+            let json = String(data: data, encoding: .utf8)
+        else { return prefix + "{}" }
+        return prefix + json
+    }
+
+    static func decode(_ delta: String) -> ReasoningBudgetReport? {
+        guard delta.hasPrefix(prefix) else { return nil }
+        let json = String(delta.dropFirst(prefix.count))
+        guard let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(ReasoningBudgetReport.self, from: data)
+    }
+}
+
+/// In-band signaling for rich completion metadata (cache tier, timings,
+/// reasoning tokens, receipt) on legacy string-delta streams (`streamWithTools`).
+enum StreamingCompletionMetadataHint: Sendable {
+    private static let prefix = "\u{FFFE}completion_metadata:"
+
+    static func encode(_ metadata: LocalCompletionMetadata) -> String {
+        guard let data = try? JSONEncoder().encode(metadata),
+            let json = String(data: data, encoding: .utf8)
+        else { return prefix + "{}" }
+        return prefix + json
+    }
+
+    static func decode(_ delta: String) -> LocalCompletionMetadata? {
+        guard delta.hasPrefix(prefix) else { return nil }
+        let json = String(delta.dropFirst(prefix.count))
+        guard let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(LocalCompletionMetadata.self, from: data)
     }
 }
 

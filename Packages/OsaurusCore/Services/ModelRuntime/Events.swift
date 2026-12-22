@@ -199,6 +199,16 @@ public struct LocalCompletionMetadata: Codable, Sendable, Equatable {
     public var receiptJSON: String?
     public var choicePriorsJSON: String?
     public var reasoningBudgetApplied: Bool
+    /// Number of generated tokens emitted inside reasoning/thinking blocks, when reported.
+    public var reasoningTokens: Int?
+    /// Freshly prefilled tokens/sec, when reported by the engine.
+    public var promptTokensPerSecond: Double?
+    /// Engine-reported prompt submission-to-first-output duration (TTFT excluding cold model load).
+    public var promptDurationSeconds: Double?
+    /// Engine-reported prompt prefill duration in seconds.
+    public var prefillDurationSeconds: Double?
+    /// Engine-reported decode/generation duration in seconds.
+    public var generationDurationSeconds: Double?
 
     public init(
         cacheTier: String? = nil,
@@ -207,7 +217,12 @@ public struct LocalCompletionMetadata: Codable, Sendable, Equatable {
         cacheBytesWritten: UInt64 = 0,
         receiptJSON: String? = nil,
         choicePriorsJSON: String? = nil,
-        reasoningBudgetApplied: Bool = false
+        reasoningBudgetApplied: Bool = false,
+        reasoningTokens: Int? = nil,
+        promptTokensPerSecond: Double? = nil,
+        promptDurationSeconds: Double? = nil,
+        prefillDurationSeconds: Double? = nil,
+        generationDurationSeconds: Double? = nil
     ) {
         self.cacheTier = cacheTier
         self.cacheRestoreMs = cacheRestoreMs
@@ -216,5 +231,10 @@ public struct LocalCompletionMetadata: Codable, Sendable, Equatable {
         self.receiptJSON = receiptJSON
         self.choicePriorsJSON = choicePriorsJSON
         self.reasoningBudgetApplied = reasoningBudgetApplied
+        self.reasoningTokens = reasoningTokens
+        self.promptTokensPerSecond = promptTokensPerSecond
+        self.promptDurationSeconds = promptDurationSeconds
+        self.prefillDurationSeconds = prefillDurationSeconds
+        self.generationDurationSeconds = generationDurationSeconds
     }
 }

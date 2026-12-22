@@ -79,7 +79,11 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
         stopSequences: [String]
     ) async throws -> AsyncThrowingStream<String, Error> {
         let model = try selectModel(requestedName: requestedModel)
-        let parameters = try Self.structuredParameters(parameters, model: model.name)
+        let parameters = try Self.structuredParameters(
+            parameters,
+            model: model.name,
+            modelId: model.modelId
+        )
         try Self.validateRuntimePolicy(
             modelName: model.name,
             modelId: model.modelId,
@@ -119,7 +123,10 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
     /// template switch is selected; an explicit `disableThinking` or
     /// `reasoningEffort` is left alone. Nothing is added to the prompt.
     nonisolated static func structuredParameters(
-        _ parameters: GenerationParameters, model: String
+        _ parameters: GenerationParameters,
+        model: String,
+        modelId: String? = nil,
+        modelDirectory: URL? = nil
     ) throws -> GenerationParameters {
         guard let schema = parameters.responseSchema else { return parameters }
         var out = parameters
@@ -130,7 +137,32 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
                 model: model, reason: "the node output schema could not be encoded: \(error.localizedDescription)")
         }
         if out.modelOptions["disableThinking"] == nil, out.modelOptions["reasoningEffort"] == nil {
-            out.modelOptions["disableThinking"] = .bool(true)
+            let resolvedId = modelId ?? model
+            let shouldDisableThinking: Bool
+            if let inspection = trexBundleInspectionIfSelected(
+                modelId: resolvedId,
+                modelName: model,
+                modelDirectory: modelDirectory
+            ) {
+                // TREX rejects `disableThinking` when the active template
+                // exposes no thinking on/off control; inject it only when the
+                // bundle actually supports toggleable thinking.
+                shouldDisableThinking =
+                    inspection.reasoning.supportsThinking
+                    && inspection.reasoning.hasEnableThinkingKwarg
+            } else if let dir = modelDirectory
+                ?? LocalReasoningCapability.localDirectory(forModelId: resolvedId)
+                ?? localModelDirectory(modelId: resolvedId)
+            {
+                shouldDisableThinking = LocalReasoningCapability.detect(at: dir).supportsThinking
+            } else {
+                // Unknown / unscanned target (e.g. unit tests without an
+                // on-disk bundle): preserve existing default behavior.
+                shouldDisableThinking = true
+            }
+            if shouldDisableThinking {
+                out.modelOptions["disableThinking"] = .bool(true)
+            }
         }
         return out
     }
@@ -546,9 +578,19 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
                 return inspection.supportedEngines.contains(.trex)
                     && !inspection.modalities.embedding
                     && !inspection.modalities.decision
+                    && inspection.supportsTools
             }
             if let format = resolvedToolCallFormat(in: directory) {
                 return format != nil
+            }
+            if LocalRuntimeBackends.isTrexLinked,
+                let inspector = LocalRuntimeBackends.trexBundleInspector,
+                let inspection = try? inspector.inspect(directory: directory)
+            {
+                return inspection.supportedEngines.contains(.trex)
+                    && !inspection.modalities.embedding
+                    && !inspection.modalities.decision
+                    && inspection.supportsTools
             }
         }
 

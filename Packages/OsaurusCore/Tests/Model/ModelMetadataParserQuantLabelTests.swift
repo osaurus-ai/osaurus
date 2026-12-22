@@ -49,6 +49,101 @@ struct ModelMetadataParserQuantLabelTests {
             ModelMetadataParser.quantization(from: "OsaurusAI/Bonsai-27b-1bit-JANG")
                 == "1-bit"
         )
+        #expect(
+            ModelMetadataParser.quantization(from: "OsaurusAI/Bonsai-2.5-27B-1.75bit-JANG")
+                == "1.75-bit"
+        )
+        #expect(
+            ModelMetadataParser.quantization(from: "OsaurusAI/Bonsai-2.5-27B-1.75-bit-JANG")
+                == "1.75-bit"
+        )
+        #expect(
+            ModelMetadataParser.quantization(from: "OsaurusAI/Bonsai-2.5-27B-1.75b-JANG")
+                == "1.75-bit"
+        )
+        #expect(
+            ModelMetadataParser.quantizationOllama(from: "OsaurusAI/Bonsai-2.5-27B-1.75bit-JANG")
+                == "1.75-bit"
+        )
+        // Standard parameter counts like `1.7B` must never be misread as bit widths.
+        #expect(ModelMetadataParser.quantization(from: "Qwen/Qwen3-1.7B") == nil)
+        #expect(
+            ModelMetadataParser.familyKey(from: "OsaurusAI/Bonsai-2.5-27B-1.75bit-JANG")
+                == "osaurusai/bonsai-2.5-27b"
+        )
+    }
+
+    @Test func parsesGGUFAndOllamaQuantizationLabels() {
+        let cases: [(String, String)] = [
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-F16.gguf", "F16"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-F32.gguf", "F32"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-BF16.gguf", "BF16"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q2_K.gguf", "Q2_K"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q3_K_M.gguf", "Q3_K_M"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q4_0.gguf", "Q4_0"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q4_0_4_4.gguf", "Q4_0_4_4"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf", "Q4_K_M"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q5_K_S.gguf", "Q5_K_S"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q6_K.gguf", "Q6_K"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q8_0.gguf", "Q8_0"),
+            ("unsloth/Bonsai-8B-GGUF/Bonsai-8B-Q1_0_G128.gguf", "Q1_0_G128"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-IQ1_S.gguf", "IQ1_S"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-IQ2_XXS.gguf", "IQ2_XXS"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-IQ3_M.gguf", "IQ3_M"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-IQ4_XS.gguf", "IQ4_XS"),
+            ("unsloth/Qwen3-8B-GGUF/Qwen3-8B-IQ4_NL.gguf", "IQ4_NL"),
+            ("OsaurusAI/gemma-4-12B-it-MXFP4", "MXFP4"),
+            ("nvidia/Llama-3.3-70B-NVFP4", "NVFP4"),
+            ("turboderp/Llama-3.3-70B-Instruct-4.0bpw-exl3", "EXL3 4.0bpw"),
+        ]
+        for (repoId, expected) in cases {
+            #expect(ModelMetadataParser.quantization(from: repoId) == expected, "\(repoId)")
+            #expect(ModelMetadataParser.quantizationOllama(from: repoId) == expected, "\(repoId)")
+        }
+    }
+
+    @Test func modelInfoShowResponseDetectsGGUFAndEXL3Formats() {
+        let gguf = ModelInfo(
+            name: "unsloth/Qwen3-8B-Q4_K_M.gguf",
+            model: .init(
+                architecture: "qwen3",
+                parameters: "8B",
+                contextLength: 32768,
+                embeddingLength: nil,
+                quantization: "Q4_K_M"
+            ),
+            capabilities: ["completion", "tools"],
+            parameters: .init(temperature: nil, topP: nil, topK: nil, stop: nil, repeatPenalty: nil)
+        )
+        #expect(gguf.toShowResponse().details.format == "gguf")
+
+        let exl3 = ModelInfo(
+            name: "turboderp/Llama-3.3-70B-Instruct-4.0bpw-exl3",
+            model: .init(
+                architecture: "llama",
+                parameters: "70B",
+                contextLength: 131072,
+                embeddingLength: 8192,
+                quantization: "EXL3 4.0bpw"
+            ),
+            capabilities: ["completion"],
+            parameters: .init(temperature: nil, topP: nil, topK: nil, stop: nil, repeatPenalty: nil)
+        )
+        #expect(exl3.toShowResponse().details.format == "exl3")
+
+        let safetensors = ModelInfo(
+            name: "mlx-community/Qwen3-8B-4bit",
+            model: .init(
+                architecture: "qwen3",
+                parameters: "8B",
+                contextLength: 32768,
+                embeddingLength: 4096,
+                quantization: "Q4_0"
+            ),
+            capabilities: ["completion"],
+            parameters: .init(temperature: nil, topP: nil, topK: nil, stop: nil, repeatPenalty: nil)
+        )
+        #expect(safetensors.toShowResponse().details.format == "safetensors")
     }
 
     @Test func parsesBareAndVersionedJANGHTLabels() {

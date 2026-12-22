@@ -133,6 +133,14 @@ public struct LocalBundleInspection: Codable, Sendable, Equatable {
     public var speculation: LocalBundleSpeculationCapability
     public var reasoning: LocalBundleReasoningCapability
     public var contextLength: Int?
+    public var supportsTools: Bool = true
+    public var toolCallSyntax: String? = nil
+    public var isMoE: Bool = false
+    public var supportsExpertOffload: Bool = false
+    public var moeLayerCount: Int = 0
+    public var expertsPerLayer: Int = 0
+    public var expertsTopK: Int = 0
+    public var expertStagingBytes: UInt64 = 0
 
     public init(
         directory: URL,
@@ -146,7 +154,15 @@ public struct LocalBundleInspection: Codable, Sendable, Equatable {
         routedExpertBytes: UInt64 = 0,
         speculation: LocalBundleSpeculationCapability = LocalBundleSpeculationCapability(),
         reasoning: LocalBundleReasoningCapability = LocalBundleReasoningCapability(),
-        contextLength: Int? = nil
+        contextLength: Int? = nil,
+        supportsTools: Bool = true,
+        toolCallSyntax: String? = nil,
+        isMoE: Bool = false,
+        supportsExpertOffload: Bool = false,
+        moeLayerCount: Int = 0,
+        expertsPerLayer: Int = 0,
+        expertsTopK: Int = 0,
+        expertStagingBytes: UInt64 = 0
     ) {
         self.directory = directory
         self.modelType = modelType
@@ -160,6 +176,14 @@ public struct LocalBundleInspection: Codable, Sendable, Equatable {
         self.speculation = speculation
         self.reasoning = reasoning
         self.contextLength = contextLength
+        self.supportsTools = supportsTools
+        self.toolCallSyntax = toolCallSyntax
+        self.isMoE = isMoE
+        self.supportsExpertOffload = supportsExpertOffload
+        self.moeLayerCount = moeLayerCount
+        self.expertsPerLayer = expertsPerLayer
+        self.expertsTopK = expertsTopK
+        self.expertStagingBytes = expertStagingBytes
     }
 }
 

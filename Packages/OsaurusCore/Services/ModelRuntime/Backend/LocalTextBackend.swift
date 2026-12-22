@@ -48,6 +48,7 @@ public struct LocalChatMessage: Sendable, Equatable {
     public var reasoningContent: String?
     public var toolCalls: [ToolCallRecord]
     public var toolCallId: String?
+    public var name: String?
     public var mediaAttachments: [LocalMediaAttachment]
 
     public var mediaCount: Int { mediaAttachments.count }
@@ -58,6 +59,7 @@ public struct LocalChatMessage: Sendable, Equatable {
         reasoningContent: String? = nil,
         toolCalls: [ToolCallRecord] = [],
         toolCallId: String? = nil,
+        name: String? = nil,
         mediaAttachments: [LocalMediaAttachment] = []
     ) {
         self.role = role
@@ -65,6 +67,7 @@ public struct LocalChatMessage: Sendable, Equatable {
         self.reasoningContent = reasoningContent
         self.toolCalls = toolCalls
         self.toolCallId = toolCallId
+        self.name = name
         self.mediaAttachments = mediaAttachments
     }
 }
@@ -198,6 +201,8 @@ public struct LocalModelLoadRequest: Sendable, Equatable {
     public var loadSignature: String
     /// Per-agent override for keeping prefix cache entries resident in RAM.
     public var keepCacheInRAMOverride: Bool?
+    /// Per-agent override for TREX routed MoE expert SSD offloading.
+    public var expertOffloadOverride: TrexExpertOffloadOverride?
     /// When `false`, an already-resident model preserves its existing RAM/SSD
     /// prefix-cache residency policy instead of triggering a weight reload.
     public var allowCacheReconfigure: Bool
@@ -213,6 +218,7 @@ public struct LocalModelLoadRequest: Sendable, Equatable {
         suppressProgressUI: Bool = false,
         loadSignature: String = "",
         keepCacheInRAMOverride: Bool? = nil,
+        expertOffloadOverride: TrexExpertOffloadOverride? = nil,
         allowCacheReconfigure: Bool = true
     ) {
         self.modelId = modelId
@@ -225,6 +231,7 @@ public struct LocalModelLoadRequest: Sendable, Equatable {
         self.suppressProgressUI = suppressProgressUI
         self.loadSignature = loadSignature
         self.keepCacheInRAMOverride = keepCacheInRAMOverride
+        self.expertOffloadOverride = expertOffloadOverride
         self.allowCacheReconfigure = allowCacheReconfigure
     }
 }
@@ -325,6 +332,8 @@ public struct LocalGenerationRequest: Sendable, Equatable {
     public var ignoreEos: Bool
     /// Per-agent override for keeping prefix cache entries resident in RAM.
     public var keepCacheInRAM: Bool?
+    /// Per-agent override for TREX routed MoE expert SSD offloading.
+    public var expertOffload: TrexExpertOffloadOverride?
 
     public init(
         modelId: String,
@@ -365,7 +374,8 @@ public struct LocalGenerationRequest: Sendable, Equatable {
         doSample: Bool? = nil,
         contextLengthCap: Int? = nil,
         ignoreEos: Bool = false,
-        keepCacheInRAM: Bool? = nil
+        keepCacheInRAM: Bool? = nil,
+        expertOffload: TrexExpertOffloadOverride? = nil
     ) {
         self.modelId = modelId
         self.modelName = modelName
@@ -406,6 +416,7 @@ public struct LocalGenerationRequest: Sendable, Equatable {
         self.contextLengthCap = contextLengthCap
         self.ignoreEos = ignoreEos
         self.keepCacheInRAM = keepCacheInRAM
+        self.expertOffload = expertOffload
     }
 }
 
@@ -823,6 +834,15 @@ protocol LocalTextBackend: Sendable {
     /// Aggregated diagnostics snapshot across this backend's resident and retired models.
     func diagnosticsSnapshot() async -> BatchDiagnosticsSnapshot?
 
+    /// Last effective generation settings per model (for LiveActivity & diagnostics parity).
+    func lastEffectiveGenerationSettingsSnapshot() async -> [String: MLXBatchAdapter.EffectiveGenerationSettings]
+
+    /// Last completed speculative-decoding stats per model (for LiveActivity & diagnostics parity).
+    func lastMTPStatsSnapshot() async -> [String: MTPStatsSummary]
+
+    /// Speculative-decoding resolution snapshot for a resident model, or `nil` if not resident.
+    func mtpResolution(modelName: String) async -> ModelRuntime.MTPResolutionSnapshot?
+
     /// Toggles speculative decoding for subsequent requests.
     func setSpeculationEnabled(_ enabled: Bool, modelName: String?) async
 
@@ -896,6 +916,18 @@ extension LocalTextBackend {
     }
 
     func diagnosticsSnapshot() async -> BatchDiagnosticsSnapshot? {
+        nil
+    }
+
+    func lastEffectiveGenerationSettingsSnapshot() async -> [String: MLXBatchAdapter.EffectiveGenerationSettings] {
+        [:]
+    }
+
+    func lastMTPStatsSnapshot() async -> [String: MTPStatsSummary] {
+        [:]
+    }
+
+    func mtpResolution(modelName: String) async -> ModelRuntime.MTPResolutionSnapshot? {
         nil
     }
 

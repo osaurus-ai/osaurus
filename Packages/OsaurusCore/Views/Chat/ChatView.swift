@@ -6423,6 +6423,7 @@ final class ChatSession: ObservableObject {
         // wall-clock, measured from the end of prefill. Used when the rolling
         // window never converges (short replies) — see the final stamp below.
         var engineTokensPerSecond: Double? = nil
+        var enginePromptDurationSeconds: TimeInterval? = nil
         // Throttle UI updates of the live rolling rate. The stream may
         // produce 100+ deltas/sec; clamping rate refreshes to ~5Hz keeps
         // SwiftUI repaints cheap without losing visible smoothness.
@@ -6713,6 +6714,15 @@ final class ChatSession: ObservableObject {
                     if let rate = stats.tokensPerSecond, rate.isFinite, rate > 0 {
                         engineTokensPerSecond = rate
                     }
+                    if let prefillRate = stats.promptTokensPerSecond, prefillRate.isFinite, prefillRate > 0 {
+                        currentTurn.promptTokensPerSecond = prefillRate
+                    }
+                    if let promptDuration = stats.completionMetadata?.promptDurationSeconds
+                        ?? stats.completionMetadata?.prefillDurationSeconds,
+                        promptDuration.isFinite, promptDuration > 0
+                    {
+                        enginePromptDurationSeconds = promptDuration
+                    }
                     currentTurn.generationTokenCount = stats.tokenCount ?? currentTurn.generationTokenCount
                     currentTurn.terminalStopReason = stats.stopReason
                     currentTurn.inputTokenCount = stats.inputTokenCount ?? currentTurn.inputTokenCount
@@ -6892,7 +6902,11 @@ final class ChatSession: ObservableObject {
             // would manufacture a shorter number. A load-excluded metric
             // requires request-correlated runtime timing, not a global union.
             currentTurn.modelLoadSeconds = nil
-            currentTurn.timeToFirstToken = max(0, first.timeIntervalSince(streamStartTime))
+            if let enginePromptDurationSeconds, enginePromptDurationSeconds > 0 {
+                currentTurn.timeToFirstToken = enginePromptDurationSeconds
+            } else {
+                currentTurn.timeToFirstToken = max(0, first.timeIntervalSince(streamStartTime))
+            }
             // Stamp the steady-state tok/s. Single source of truth across
             // local-MLX, remote-API, with-tools, and thinking-on/off paths.
             //
@@ -10561,6 +10575,9 @@ final class ChatSession: ObservableObject {
             await ChatExecutionContext.$currentKeepCacheInRAM.withValue(
                 turnGenerationControls.agentSettings?.keepCacheInRAM
             ) { [self] () async -> Void in
+            await ChatExecutionContext.$currentExpertOffload.withValue(
+                turnGenerationControls.agentSettings?.expertOffloadOverride
+            ) { [self] () async -> Void in
             // Same flag `turnToMessage` uses to encode tool-turn images, so
             // `file_read` never stages an image the request would drop.
             await ChatExecutionContext.$toolResultImagesEnabled.withValue(
@@ -10568,6 +10585,7 @@ final class ChatSession: ObservableObject {
             ) { [self] () async -> Void in
                 await runTurn()
             }  // ChatExecutionContext.$toolResultImagesEnabled.withValue
+            }  // ChatExecutionContext.$currentExpertOffload.withValue
             }  // ChatExecutionContext.$currentKeepCacheInRAM.withValue
             }  // ChatExecutionContext.$currentSpeculativeDecoding.withValue
             }  // ChatExecutionContext.$currentReasoningEffort.withValue

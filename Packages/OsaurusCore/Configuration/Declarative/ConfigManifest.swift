@@ -993,6 +993,14 @@ public enum ConfigManifest {
             comment: "host-only: null inherits Server, false uses SSD cache, true keeps KV cache in RAM"
         ),
         ConfigKeySpec(
+            "expert_offload_mode", .scalar(.string, example: "null", nullable: true),
+            comment: "host-only TREX MoE expert SSD offload: null inherits Server, auto/off/on"
+        ),
+        ConfigKeySpec(
+            "expert_offload_percent", .scalar(.integer, example: "null", nullable: true),
+            comment: "host-only TREX routed expert SSD offload percentage (0...100) when expert_offload_mode is on"
+        ),
+        ConfigKeySpec(
             "context_length_cap", .scalar(.integer, example: "null", nullable: true),
             comment: "per-agent context window cap in tokens; null inherits",
             moreComments: [
