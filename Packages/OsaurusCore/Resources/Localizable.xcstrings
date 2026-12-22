@@ -183546,74 +183546,6 @@
         }
       }
     },
-    "Its chats stay here, but they no longer sync. Sign out below to pair this Mac again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seine Chats bleiben hier, werden aber nicht mehr synchronisiert. Melde dich unten ab, um diesen Mac erneut zu koppeln."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "채팅은 이 Mac에 남지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 아래에서 로그아웃하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чаты остаются здесь, но больше не синхронизируются. Выйдите ниже, чтобы снова связать этот Mac."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天会保留在这里，但不再同步。在下方退出登录即可重新配对此 Mac。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天會保留在這裡，但不再同步。在下方登出即可重新配對此 Mac。"
-          }
-        }
-      }
-    },
-    "Its chats stay here, but they no longer sync. Sign out in Developer Tools → Sync to pair this Mac again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seine Chats bleiben hier, werden aber nicht mehr synchronisiert. Melde dich unter Entwicklerwerkzeuge → Sync ab, um diesen Mac erneut zu koppeln."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "채팅은 여기에 남지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 개발자 도구 → 동기화에서 로그아웃하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Его чаты остаются здесь, но больше не синхронизируются. Чтобы снова выполнить сопряжение этого Mac, выйдите в разделе «Инструменты разработчика → Синхронизация»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天仍保留在这里，但不再同步。请在 开发者工具 → 同步 中退出登录以重新配对此 Mac。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天仍保留在這裡，但不再同步。請在 開發者工具 → 同步 中登出以重新配對此 Mac。"
-          }
-        }
-      }
-    },
     "Its Home widget, with sample data, not your results" : {
 
     },
@@ -395933,40 +395865,6 @@
         }
       }
     },
-    "Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Chats bleiben auf diesem Mac, werden aber nicht mehr synchronisiert. Melde dich unter Entwicklerwerkzeuge → Sync ab, um ihn erneut hinzuzufügen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "채팅은 이 Mac에 남지만 더 이상 동기화되지 않습니다. 다시 추가하려면 개발자 도구 → 동기화에서 로그아웃하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чаты остаются на этом Mac, но больше не синхронизируются. Чтобы добавить его снова, выйдите в разделе «Инструменты разработчика → Синхронизация»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的聊天仍保留在此 Mac 上，但不再同步。请在 开发者工具 → 同步 中退出登录以重新添加。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的聊天仍保留在此 Mac 上，但不再同步。請在 開發者工具 → 同步 中登出以重新加入。"
-          }
-        }
-      }
-    },
     "Your chats stay on this Mac, but they no longer sync. Sign out in Sharing → Devices to add it again." : {
       "localizations" : {
         "de" : {
@@ -409112,6 +409010,40 @@
         }
       }
     },
+    "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Mac, der aus deinen Geräten entfernt wurde, kann sich nicht abmelden und dabei seine Chats behalten. Sie bleiben hier lesbar, bis du „Abmelden und Chats entfernen“ wählst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기에서 제거된 Mac은 채팅을 유지한 채 로그아웃할 수 없습니다. ‘로그아웃하고 채팅 제거’를 선택할 때까지 채팅을 여기에서 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mac, удалённый из ваших устройств, не может выйти, сохранив чаты. Они остаются здесь для чтения, пока вы не выберете «Выйти и удалить чаты»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已从你的设备中移除的 Mac 无法在保留聊天的情况下退出登录。在你选择“退出登录并移除聊天”之前，聊天仍可在此阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已從你的裝置中移除的 Mac 無法在保留聊天的情況下登出。在你選擇「登出並移除聊天」之前，聊天仍可在此閱讀。"
+          }
+        }
+      }
+    },
     "Accent" : {
       "localizations" : {
         "de" : {
@@ -409276,6 +409208,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
+          }
+        }
+      }
+    },
+    "Its chats stay here to read, but they no longer sync. To pair this Mac again, choose Sign Out and Remove Chats below, which deletes its copy of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, wähle unten „Abmelden und Chats entfernen“. Dabei wird seine Kopie der Chats gelöscht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 아래에서 ‘로그아웃하고 채팅 제거’를 선택하세요. 이 Mac의 채팅 사본이 삭제됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выберите ниже «Выйти и удалить чаты». При этом его копия чатов будет удалена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在下方选择“退出登录并移除聊天”，这会删除此 Mac 上的聊天副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在下方選擇「登出並移除聊天」，這會刪除此 Mac 上的聊天副本。"
+          }
+        }
+      }
+    },
+    "Its chats stay here to read, but they no longer sync. To pair this Mac again, sign out in Developer Tools → Sync, which deletes its copy of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, melde dich unter Entwicklerwerkzeuge → Sync ab. Dabei wird seine Kopie der Chats gelöscht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 개발자 도구 → 동기화에서 로그아웃하세요. 로그아웃하면 이 Mac의 채팅 사본이 삭제됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выйдите в разделе «Инструменты разработчика» → «Синхронизация». При этом его копия чатов будет удалена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在“开发者工具 → 同步”中退出登录，这会删除此 Mac 上的聊天副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在「開發者工具 → 同步」中登出，這會刪除此 Mac 上的聊天副本。"
           }
         }
       }
@@ -409528,6 +409528,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to pair it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats bleiben auf diesem Mac lesbar, werden aber nicht mehr synchronisiert. Unter „Geräte“ steht, wie du ihn wieder koppelst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 이 Mac에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 다시 페어링하는 방법은 ‘기기’에서 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты остаются на этом Mac для чтения, но больше не синхронизируются. Как подключить его снова, указано в разделе «Устройства»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上阅读，但不再同步。打开“设备”查看如何重新配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上閱讀，但不再同步。打開「裝置」查看如何重新配對。"
           }
         }
       }
