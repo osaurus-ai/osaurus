@@ -79,7 +79,7 @@ final class SyncStatusModel: ObservableObject {
     /// Bumped by every `startPairing` and anything that ends pairing, so an offer the core
     /// returns late (after a cancel, a join or a newer request) isn't shown.
     private var pairingAttempt = 0
-    /// The link being joined is a version 2 account's (`osaurus-pair:3:`).
+    /// The link being joined is a version 2 account's (`osaurus-pair:4:`).
     private var joiningByGrant = false
     private var unreachableSince: Date?
     private var localNetworkCheck: Task<Void, Never>?
@@ -589,7 +589,7 @@ final class SyncStatusModel: ObservableObject {
 
     /// A version 2 account's code: its device approves by typing the digits this one shows.
     nonisolated static func isGrantPairing(_ payload: String) -> Bool {
-        payload.hasPrefix("osaurus-pair:3:")
+        PhonePairingLink.offerVersion(payload) == PhonePairingLink.accountVersion2Offer
     }
 
     /// Whether `link` looks like a pairing link at all: the payload itself, or
@@ -750,8 +750,8 @@ final class SyncStatusModel: ObservableObject {
     }
 
     /// Version 2: removes `devices` in one action. Each is revoked everywhere and the conversations'
-    /// keys rotate once; the recovery phrase, the user key and the wallet link stay as they are. Each
-    /// removed device erases its copy the next time it connects, and its `wipe` says when it confirmed.
+    /// keys rotate once; the recovery phrase, the user key and the wallet link stay as they are. A
+    /// removed device stops syncing when it hears of it and keeps what it already holds.
     func remove(_ devices: [Device]) async throws {
         guard let core = SyncService.shared.core, let first = devices.first else { return }
         let ids = devices.map(\.id)

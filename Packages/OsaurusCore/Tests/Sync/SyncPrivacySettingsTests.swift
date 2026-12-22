@@ -202,7 +202,6 @@ extension SyncMacHookTests {
                     role: role,
                     addedBy: nil,
                     addedMs: nil,
-                    wipe: .notRemoved,
                     pending: pending
                 )
             }

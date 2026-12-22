@@ -20,7 +20,8 @@ struct SyncOwnChatTests {
         Conversation(
             scope: "scope", kind: .conversation, title: "t", pinned: false, sortOrder: nil, archived: false,
             lastActivityHlc: 0, lastPreview: nil, unread: 0, myRole: nil, members: [], replication: .synced,
-            createdMs: 0, messageCount: 0, tags: tags.map { Tag(key: $0.key, value: $0.value) }, appData: [])
+            createdMs: 0, messageCount: 0, tags: tags.map { Tag(key: $0.key, value: $0.value) }, appData: [], readOnly: false,
+            fromLeftAccount: false)
     }
 
     private func message(
