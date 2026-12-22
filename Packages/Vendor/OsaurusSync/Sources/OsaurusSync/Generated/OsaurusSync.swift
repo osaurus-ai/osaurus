@@ -1339,6 +1339,14 @@ public func FfiConverterTypeSubscription_lower(_ value: Subscription) -> UInt64 
 public protocol SyncCoreProtocol: AnyObject, Sendable {
     
     /**
+     * What the account log says: whether there is one, the main device, the members, where this
+     * device stands, a conflict and its lists, removals the list in effect hadn't seen, and that
+     * list. Read it when the app opens and on `CoreEvent::AccountStatusChanged` and
+     * `CoreEvent::AccountConflictChanged`. Use its `admin`, not `Device::role`, for the main device.
+     */
+    func accountStatus() throws  -> AccountStatus
+    
+    /**
      * 1, or 2 once the account uses device grants. Picks the Remove Device dialog (2) or the
      * revoke-and-rotate one (1).
      */
@@ -1787,8 +1795,8 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
     func rootReset(phrase: String, devices: [String]) throws 
     
     /**
-     * Changes the recovery phrase of a version 2 account, from an admin device. Show the new one
-     * (`recovery_phrase`), then call `confirm_phrase_saved`. The old phrase stops working.
+     * Not available yet: always fails, with `PermissionDenied` on version 2 and `InvalidInput` on
+     * version 1, and changes nothing. Don't offer it.
      */
     func rotateRoot(oldPhrase: String) throws  -> IdentityRotation
     
@@ -1895,6 +1903,20 @@ public protocol SyncCoreProtocol: AnyObject, Sendable {
      * version 1 device gets `DeviceRevoked`.
      */
     func signOut(keepConversations: Bool) async throws 
+    
+    /**
+     * Moves this device to a new identity in no account, keeping its conversations; nothing is sent
+     * to anyone. For when `account_status` says `needs_reset`, or `pairing_unfinished` and pairing
+     * again keeps failing. Call it only when the person asks: nothing does it by itself. In any
+     * other state it fails with `InvalidInput` and changes nothing.
+     *
+     * Like `sign_out(true)`, it closes the core; open a new one to continue. That one has a new
+     * device key and a new recovery phrase, belongs to no account, and is ready to pair or to be
+     * upgraded. After `needs_reset`, conversations that synced stay as read-only archives
+     * (`Conversation.read_only`). After an unfinished pairing, this device's own stay writable,
+     * and those others shared with it become archives.
+     */
+    func startOver() async throws 
     
     func storageUsage() throws  -> StorageUsage
     
@@ -2025,6 +2047,20 @@ public static func `open`(config: CoreConfig, keyStore: KeyStore)throws  -> Sync
 }
     
 
+    
+    /**
+     * What the account log says: whether there is one, the main device, the members, where this
+     * device stands, a conflict and its lists, removals the list in effect hadn't seen, and that
+     * list. Read it when the app opens and on `CoreEvent::AccountStatusChanged` and
+     * `CoreEvent::AccountConflictChanged`. Use its `admin`, not `Device::role`, for the main device.
+     */
+open func accountStatus()throws  -> AccountStatus  {
+    return try  FfiConverterTypeAccountStatus_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+    uniffi_osaurus_sync_ffi_fn_method_synccore_account_status(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
     
     /**
      * 1, or 2 once the account uses device grants. Picks the Remove Device dialog (2) or the
@@ -3079,8 +3115,8 @@ open func rootReset(phrase: String, devices: [String])throws   {try rustCallWith
 }
     
     /**
-     * Changes the recovery phrase of a version 2 account, from an admin device. Show the new one
-     * (`recovery_phrase`), then call `confirm_phrase_saved`. The old phrase stops working.
+     * Not available yet: always fails, with `PermissionDenied` on version 2 and `InvalidInput` on
+     * version 1, and changes nothing. Don't offer it.
      */
 open func rotateRoot(oldPhrase: String)throws  -> IdentityRotation  {
     return try  FfiConverterTypeIdentityRotation_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -3329,6 +3365,35 @@ open func signOut(keepConversations: Bool)async throws   {
         )
 }
     
+    /**
+     * Moves this device to a new identity in no account, keeping its conversations; nothing is sent
+     * to anyone. For when `account_status` says `needs_reset`, or `pairing_unfinished` and pairing
+     * again keeps failing. Call it only when the person asks: nothing does it by itself. In any
+     * other state it fails with `InvalidInput` and changes nothing.
+     *
+     * Like `sign_out(true)`, it closes the core; open a new one to continue. That one has a new
+     * device key and a new recovery phrase, belongs to no account, and is ready to pair or to be
+     * upgraded. After `needs_reset`, conversations that synced stay as read-only archives
+     * (`Conversation.read_only`). After an unfinished pairing, this device's own stay writable,
+     * and those others shared with it become archives.
+     */
+open func startOver()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_osaurus_sync_ffi_fn_method_synccore_start_over(
+                    self.uniffiCloneHandle()
+                    
+                )
+            },
+            pollFunc: ffi_osaurus_sync_ffi_rust_future_poll_void,
+            completeFunc: ffi_osaurus_sync_ffi_rust_future_complete_void,
+            freeFunc: ffi_osaurus_sync_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeSyncError_lift
+        )
+}
+    
 open func storageUsage()throws  -> StorageUsage  {
     return try  FfiConverterTypeStorageUsage_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
     uniffi_osaurus_sync_ffi_fn_method_synccore_storage_usage(
@@ -3527,6 +3592,435 @@ public func FfiConverterTypeSyncCore_lower(_ value: SyncCore) -> UInt64 {
 }
 
 
+
+
+/**
+ * One of the lists of an account in conflict.
+ */
+public struct AccountBranch: Equatable, Hashable {
+    public var id: String
+    public var root: String
+    /**
+     * The device that wrote it.
+     */
+    public var writer: String?
+    /**
+     * `None`, as `devices` is, if there are too many lists to work out.
+     */
+    public var admin: String?
+    public var devices: [String]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, root: String, 
+        /**
+         * The device that wrote it.
+         */writer: String?, 
+        /**
+         * `None`, as `devices` is, if there are too many lists to work out.
+         */admin: String?, devices: [String]?) {
+        self.id = id
+        self.root = root
+        self.writer = writer
+        self.admin = admin
+        self.devices = devices
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountBranch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountBranch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountBranch {
+        return
+            try AccountBranch(
+                id: FfiConverterString.read(from: &buf), 
+                root: FfiConverterString.read(from: &buf), 
+                writer: FfiConverterOptionString.read(from: &buf), 
+                admin: FfiConverterOptionString.read(from: &buf), 
+                devices: FfiConverterOptionSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountBranch, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.root, into: &buf)
+        FfiConverterOptionString.write(value.writer, into: &buf)
+        FfiConverterOptionString.write(value.admin, into: &buf)
+        FfiConverterOptionSequenceString.write(value.devices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountBranch_lift(_ buf: RustBuffer) throws -> AccountBranch {
+    return try FfiConverterTypeAccountBranch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountBranch_lower(_ value: AccountBranch) -> RustBuffer {
+    return FfiConverterTypeAccountBranch.lower(value)
+}
+
+
+/**
+ * The list in effect.
+ */
+public struct AccountCheckpoint: Equatable, Hashable {
+    /**
+     * Show a recovery once for each id.
+     */
+    public var id: String
+    /**
+     * The account's first list. Any other was written with the recovery phrase.
+     */
+    public var first: Bool
+    public var root: String
+    /**
+     * The device that wrote it.
+     */
+    public var writer: String?
+    /**
+     * When this device first saw it.
+     */
+    public var firstSeenMs: UInt64
+    /**
+     * Devices active until it, that it leaves out.
+     */
+    public var dropped: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Show a recovery once for each id.
+         */id: String, 
+        /**
+         * The account's first list. Any other was written with the recovery phrase.
+         */first: Bool, root: String, 
+        /**
+         * The device that wrote it.
+         */writer: String?, 
+        /**
+         * When this device first saw it.
+         */firstSeenMs: UInt64, 
+        /**
+         * Devices active until it, that it leaves out.
+         */dropped: [String]) {
+        self.id = id
+        self.first = first
+        self.root = root
+        self.writer = writer
+        self.firstSeenMs = firstSeenMs
+        self.dropped = dropped
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountCheckpoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountCheckpoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountCheckpoint {
+        return
+            try AccountCheckpoint(
+                id: FfiConverterString.read(from: &buf), 
+                first: FfiConverterBool.read(from: &buf), 
+                root: FfiConverterString.read(from: &buf), 
+                writer: FfiConverterOptionString.read(from: &buf), 
+                firstSeenMs: FfiConverterUInt64.read(from: &buf), 
+                dropped: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountCheckpoint, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.first, into: &buf)
+        FfiConverterString.write(value.root, into: &buf)
+        FfiConverterOptionString.write(value.writer, into: &buf)
+        FfiConverterUInt64.write(value.firstSeenMs, into: &buf)
+        FfiConverterSequenceString.write(value.dropped, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountCheckpoint_lift(_ buf: RustBuffer) throws -> AccountCheckpoint {
+    return try FfiConverterTypeAccountCheckpoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountCheckpoint_lower(_ value: AccountCheckpoint) -> RustBuffer {
+    return FfiConverterTypeAccountCheckpoint.lower(value)
+}
+
+
+public struct AccountMember: Equatable, Hashable {
+    public var device: String
+    /**
+     * `None` until the device's label arrives; `devices` may know it.
+     */
+    public var name: String?
+    public var platform: String?
+    public var standing: AccountStanding
+    /**
+     * The account's main device.
+     */
+    public var isAdmin: Bool
+    public var isSelf: Bool
+    /**
+     * The device that added it. `None` if only a list by the recovery phrase did.
+     */
+    public var addedBy: String?
+    /**
+     * When this device first saw that.
+     */
+    public var addedMs: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * `None` until the device's label arrives; `devices` may know it.
+         */name: String?, platform: String?, standing: AccountStanding, 
+        /**
+         * The account's main device.
+         */isAdmin: Bool, isSelf: Bool, 
+        /**
+         * The device that added it. `None` if only a list by the recovery phrase did.
+         */addedBy: String?, 
+        /**
+         * When this device first saw that.
+         */addedMs: UInt64?) {
+        self.device = device
+        self.name = name
+        self.platform = platform
+        self.standing = standing
+        self.isAdmin = isAdmin
+        self.isSelf = isSelf
+        self.addedBy = addedBy
+        self.addedMs = addedMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountMember: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountMember: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountMember {
+        return
+            try AccountMember(
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                platform: FfiConverterOptionString.read(from: &buf), 
+                standing: FfiConverterTypeAccountStanding.read(from: &buf), 
+                isAdmin: FfiConverterBool.read(from: &buf), 
+                isSelf: FfiConverterBool.read(from: &buf), 
+                addedBy: FfiConverterOptionString.read(from: &buf), 
+                addedMs: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountMember, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.platform, into: &buf)
+        FfiConverterTypeAccountStanding.write(value.standing, into: &buf)
+        FfiConverterBool.write(value.isAdmin, into: &buf)
+        FfiConverterBool.write(value.isSelf, into: &buf)
+        FfiConverterOptionString.write(value.addedBy, into: &buf)
+        FfiConverterOptionUInt64.write(value.addedMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountMember_lift(_ buf: RustBuffer) throws -> AccountMember {
+    return try FfiConverterTypeAccountMember.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountMember_lower(_ value: AccountMember) -> RustBuffer {
+    return FfiConverterTypeAccountMember.lower(value)
+}
+
+
+/**
+ * What the account log says about the account and this device (`account_status`).
+ */
+public struct AccountStatus: Equatable, Hashable {
+    public var log: LogAvailability
+    /**
+     * A version 2 account with no account log, from an earlier beta or joined by the recovery
+     * phrase alone. Nothing syncs, every conversation stays readable, and `start_over` is the way
+     * on, once the person asks for it.
+     */
+    public var needsReset: Bool
+    /**
+     * A pairing on this new device didn't finish. Pairing with the same device again usually
+     * finishes it; if it keeps failing, `start_over`.
+     */
+    public var pairingUnfinished: Bool
+    /**
+     * This device's.
+     */
+    public var standing: AccountStanding
+    /**
+     * The main device. `None` in conflict and without a log.
+     */
+    public var admin: String?
+    /**
+     * Every device of the list in effect and since, removed and left ones included. In conflict,
+     * those on every list.
+     */
+    public var members: [AccountMember]
+    public var inConflict: Bool
+    /**
+     * Empty unless in conflict.
+     */
+    public var branches: [AccountBranch]
+    public var unseenRemovals: [UnseenRemoval]
+    public var unseenAdmissions: [UnseenAdmission]
+    /**
+     * `None` in conflict and without a log.
+     */
+    public var checkpoint: AccountCheckpoint?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(log: LogAvailability, 
+        /**
+         * A version 2 account with no account log, from an earlier beta or joined by the recovery
+         * phrase alone. Nothing syncs, every conversation stays readable, and `start_over` is the way
+         * on, once the person asks for it.
+         */needsReset: Bool, 
+        /**
+         * A pairing on this new device didn't finish. Pairing with the same device again usually
+         * finishes it; if it keeps failing, `start_over`.
+         */pairingUnfinished: Bool, 
+        /**
+         * This device's.
+         */standing: AccountStanding, 
+        /**
+         * The main device. `None` in conflict and without a log.
+         */admin: String?, 
+        /**
+         * Every device of the list in effect and since, removed and left ones included. In conflict,
+         * those on every list.
+         */members: [AccountMember], inConflict: Bool, 
+        /**
+         * Empty unless in conflict.
+         */branches: [AccountBranch], unseenRemovals: [UnseenRemoval], unseenAdmissions: [UnseenAdmission], 
+        /**
+         * `None` in conflict and without a log.
+         */checkpoint: AccountCheckpoint?) {
+        self.log = log
+        self.needsReset = needsReset
+        self.pairingUnfinished = pairingUnfinished
+        self.standing = standing
+        self.admin = admin
+        self.members = members
+        self.inConflict = inConflict
+        self.branches = branches
+        self.unseenRemovals = unseenRemovals
+        self.unseenAdmissions = unseenAdmissions
+        self.checkpoint = checkpoint
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountStatus {
+        return
+            try AccountStatus(
+                log: FfiConverterTypeLogAvailability.read(from: &buf), 
+                needsReset: FfiConverterBool.read(from: &buf), 
+                pairingUnfinished: FfiConverterBool.read(from: &buf), 
+                standing: FfiConverterTypeAccountStanding.read(from: &buf), 
+                admin: FfiConverterOptionString.read(from: &buf), 
+                members: FfiConverterSequenceTypeAccountMember.read(from: &buf), 
+                inConflict: FfiConverterBool.read(from: &buf), 
+                branches: FfiConverterSequenceTypeAccountBranch.read(from: &buf), 
+                unseenRemovals: FfiConverterSequenceTypeUnseenRemoval.read(from: &buf), 
+                unseenAdmissions: FfiConverterSequenceTypeUnseenAdmission.read(from: &buf), 
+                checkpoint: FfiConverterOptionTypeAccountCheckpoint.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountStatus, into buf: inout [UInt8]) {
+        FfiConverterTypeLogAvailability.write(value.log, into: &buf)
+        FfiConverterBool.write(value.needsReset, into: &buf)
+        FfiConverterBool.write(value.pairingUnfinished, into: &buf)
+        FfiConverterTypeAccountStanding.write(value.standing, into: &buf)
+        FfiConverterOptionString.write(value.admin, into: &buf)
+        FfiConverterSequenceTypeAccountMember.write(value.members, into: &buf)
+        FfiConverterBool.write(value.inConflict, into: &buf)
+        FfiConverterSequenceTypeAccountBranch.write(value.branches, into: &buf)
+        FfiConverterSequenceTypeUnseenRemoval.write(value.unseenRemovals, into: &buf)
+        FfiConverterSequenceTypeUnseenAdmission.write(value.unseenAdmissions, into: &buf)
+        FfiConverterOptionTypeAccountCheckpoint.write(value.checkpoint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStatus_lift(_ buf: RustBuffer) throws -> AccountStatus {
+    return try FfiConverterTypeAccountStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStatus_lower(_ value: AccountStatus) -> RustBuffer {
+    return FfiConverterTypeAccountStatus.lower(value)
+}
 
 
 /**
@@ -7383,6 +7877,174 @@ public func FfiConverterTypeTag_lower(_ value: Tag) -> RustBuffer {
 
 
 /**
+ * An admission the list in effect hadn't seen, of a device it doesn't have: added while the list
+ * was written elsewhere, so it is out though no one removed it. Whoever used to be the main
+ * device can write one for a device of its own at any time, so say who added it, and don't offer
+ * to add it back in one tap: it pairs again.
+ */
+public struct UnseenAdmission: Equatable, Hashable {
+    public var id: String
+    public var device: String
+    /**
+     * From the label the device signed; `None` if none arrived.
+     */
+    public var name: String?
+    public var author: String
+    public var authorActive: Bool
+    /**
+     * The author is the main device now.
+     */
+    public var authorAdmin: Bool
+    public var firstSeenMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, device: String, 
+        /**
+         * From the label the device signed; `None` if none arrived.
+         */name: String?, author: String, authorActive: Bool, 
+        /**
+         * The author is the main device now.
+         */authorAdmin: Bool, firstSeenMs: UInt64) {
+        self.id = id
+        self.device = device
+        self.name = name
+        self.author = author
+        self.authorActive = authorActive
+        self.authorAdmin = authorAdmin
+        self.firstSeenMs = firstSeenMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnseenAdmission: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnseenAdmission: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnseenAdmission {
+        return
+            try UnseenAdmission(
+                id: FfiConverterString.read(from: &buf), 
+                device: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                author: FfiConverterString.read(from: &buf), 
+                authorActive: FfiConverterBool.read(from: &buf), 
+                authorAdmin: FfiConverterBool.read(from: &buf), 
+                firstSeenMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnseenAdmission, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterString.write(value.author, into: &buf)
+        FfiConverterBool.write(value.authorActive, into: &buf)
+        FfiConverterBool.write(value.authorAdmin, into: &buf)
+        FfiConverterUInt64.write(value.firstSeenMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenAdmission_lift(_ buf: RustBuffer) throws -> UnseenAdmission {
+    return try FfiConverterTypeUnseenAdmission.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenAdmission_lower(_ value: UnseenAdmission) -> RustBuffer {
+    return FfiConverterTypeUnseenAdmission.lower(value)
+}
+
+
+/**
+ * A removal the list in effect hadn't seen, of a device still in the account. Offer to remove it
+ * again only when `author_admin`; otherwise show a notice.
+ */
+public struct UnseenRemoval: Equatable, Hashable {
+    public var id: String
+    public var device: String
+    public var author: String
+    public var authorActive: Bool
+    /**
+     * The author is the main device now.
+     */
+    public var authorAdmin: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, device: String, author: String, authorActive: Bool, 
+        /**
+         * The author is the main device now.
+         */authorAdmin: Bool) {
+        self.id = id
+        self.device = device
+        self.author = author
+        self.authorActive = authorActive
+        self.authorAdmin = authorAdmin
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnseenRemoval: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnseenRemoval: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnseenRemoval {
+        return
+            try UnseenRemoval(
+                id: FfiConverterString.read(from: &buf), 
+                device: FfiConverterString.read(from: &buf), 
+                author: FfiConverterString.read(from: &buf), 
+                authorActive: FfiConverterBool.read(from: &buf), 
+                authorAdmin: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnseenRemoval, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.author, into: &buf)
+        FfiConverterBool.write(value.authorActive, into: &buf)
+        FfiConverterBool.write(value.authorAdmin, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenRemoval_lift(_ buf: RustBuffer) throws -> UnseenRemoval {
+    return try FfiConverterTypeUnseenRemoval.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnseenRemoval_lower(_ value: UnseenRemoval) -> RustBuffer {
+    return FfiConverterTypeUnseenRemoval.lower(value)
+}
+
+
+/**
  * A device that keeps `upgrade_account` from running: it hasn't connected with a build that
  * understands version 2 accounts. Update it and let it connect, or remove it.
  */
@@ -7517,6 +8179,113 @@ public func FfiConverterTypeUpgradeCandidate_lift(_ buf: RustBuffer) throws -> U
 public func FfiConverterTypeUpgradeCandidate_lower(_ value: UpgradeCandidate) -> RustBuffer {
     return FfiConverterTypeUpgradeCandidate.lower(value)
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Where a device stands in the account log.
+ */
+
+public enum AccountStanding: Equatable, Hashable {
+    
+    case active
+    case removed
+    case left
+    /**
+     * The list in effect leaves it out.
+     */
+    case notListed
+    /**
+     * In conflict: on some lists but not on all, or too many lists to tell.
+     */
+    case someBranches
+    /**
+     * There is no log to say.
+     */
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AccountStanding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountStanding: FfiConverterRustBuffer {
+    typealias SwiftType = AccountStanding
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountStanding {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .active
+        
+        case 2: return .removed
+        
+        case 3: return .left
+        
+        case 4: return .notListed
+        
+        case 5: return .someBranches
+        
+        case 6: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccountStanding, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .active:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .removed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .left:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notListed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .someBranches:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStanding_lift(_ buf: RustBuffer) throws -> AccountStanding {
+    return try FfiConverterTypeAccountStanding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStanding_lower(_ value: AccountStanding) -> RustBuffer {
+    return FfiConverterTypeAccountStanding.lower(value)
+}
+
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -8423,6 +9192,99 @@ public func FfiConverterTypeHistoryMode_lift(_ buf: RustBuffer) throws -> Histor
 #endif
 public func FfiConverterTypeHistoryMode_lower(_ value: HistoryMode) -> RustBuffer {
     return FfiConverterTypeHistoryMode.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Whether this device has an account log to go by.
+ */
+
+public enum LogAvailability: Equatable, Hashable {
+    
+    /**
+     * None: an account on version 1, or on version 2 from before the log (`needs_reset`).
+     */
+    case missing
+    /**
+     * There is one and it couldn't be loaded.
+     */
+    case failed
+    /**
+     * Loaded, but part of what is stored isn't accepted, so it may be out of date.
+     */
+    case incomplete
+    case loaded
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LogAvailability: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLogAvailability: FfiConverterRustBuffer {
+    typealias SwiftType = LogAvailability
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LogAvailability {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .missing
+        
+        case 2: return .failed
+        
+        case 3: return .incomplete
+        
+        case 4: return .loaded
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LogAvailability, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .missing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .incomplete:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .loaded:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLogAvailability_lift(_ buf: RustBuffer) throws -> LogAvailability {
+    return try FfiConverterTypeLogAvailability.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLogAvailability_lower(_ value: LogAvailability) -> RustBuffer {
+    return FfiConverterTypeLogAvailability.lower(value)
 }
 
 
@@ -9393,6 +10255,8 @@ public enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
     )
     case NewerDatabase(code: UInt32, detail: String
     )
+    case NoAccountLog(code: UInt32, detail: String
+    )
 
     
 
@@ -9487,6 +10351,10 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
             detail: try FfiConverterString.read(from: &buf)
             )
         case 17: return .NewerDatabase(
+            code: try FfiConverterUInt32.read(from: &buf), 
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 18: return .NoAccountLog(
             code: try FfiConverterUInt32.read(from: &buf), 
             detail: try FfiConverterString.read(from: &buf)
             )
@@ -9600,6 +10468,12 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
         
         case let .NewerDatabase(code,detail):
             writeInt(&buf, Int32(17))
+            FfiConverterUInt32.write(code, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .NoAccountLog(code,detail):
+            writeInt(&buf, Int32(18))
             FfiConverterUInt32.write(code, into: &buf)
             FfiConverterString.write(detail, into: &buf)
             
@@ -10709,6 +11583,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAccountCheckpoint: FfiConverterRustBuffer {
+    typealias SwiftType = AccountCheckpoint?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAccountCheckpoint.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAccountCheckpoint.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeConversation: FfiConverterRustBuffer {
     typealias SwiftType = Conversation?
 
@@ -10973,6 +11871,30 @@ fileprivate struct FfiConverterOptionCallbackInterfaceLogListener: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -10990,6 +11912,56 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAccountBranch: FfiConverterRustBuffer {
+    typealias SwiftType = [AccountBranch]
+
+    public static func write(_ value: [AccountBranch], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccountBranch.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccountBranch] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccountBranch]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccountBranch.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAccountMember: FfiConverterRustBuffer {
+    typealias SwiftType = [AccountMember]
+
+    public static func write(_ value: [AccountMember], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccountMember.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccountMember] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccountMember]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccountMember.read(from: &buf))
         }
         return seq
     }
@@ -11698,6 +12670,56 @@ fileprivate struct FfiConverterSequenceTypeTag: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeUnseenAdmission: FfiConverterRustBuffer {
+    typealias SwiftType = [UnseenAdmission]
+
+    public static func write(_ value: [UnseenAdmission], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnseenAdmission.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnseenAdmission] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnseenAdmission]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnseenAdmission.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUnseenRemoval: FfiConverterRustBuffer {
+    typealias SwiftType = [UnseenRemoval]
+
+    public static func write(_ value: [UnseenRemoval], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnseenRemoval.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnseenRemoval] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnseenRemoval]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnseenRemoval.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeUpgradeBlocker: FfiConverterRustBuffer {
     typealias SwiftType = [UpgradeBlocker]
 
@@ -12026,6 +13048,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_outgoingstream_push_reasoning() != 36204) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_account_status() != 38432) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_account_version() != 3523) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12257,7 +13282,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_root_reset() != 31309) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_rotate_root() != 17799) {
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_rotate_root() != 53570) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_search() != 46797) {
@@ -12312,6 +13337,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_sign_out() != 9776) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_osaurus_sync_ffi_checksum_method_synccore_start_over() != 33274) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_osaurus_sync_ffi_checksum_method_synccore_storage_usage() != 22629) {

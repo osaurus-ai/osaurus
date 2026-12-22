@@ -39,6 +39,8 @@ extension SyncError {
             return String(localized: "Osaurus couldn't read its sync keys from the Keychain, so it left your conversations as they are. Unlock or restore the Keychain, then try again.", bundle: .module)
         case SyncErrorCode.corrupt:
             return String(localized: "Osaurus can't open your synced conversations, so it left them as they are. If a newer version of Osaurus ran on this Mac, update Osaurus. Otherwise contact Osaurus support. Your other devices still have what they synced.", bundle: .module)
+        case SyncErrorCode.noAccountLog:
+            return String(localized: "This sync account is from an earlier beta of account version 2, so Osaurus can't do that with it.", bundle: .module)
         default:
             return String(localized: "Something went wrong with sync. Save a support report from Developer Tools → Sync → Support and send it to us.", bundle: .module)
         }
@@ -51,7 +53,7 @@ extension SyncError {
             let .AlreadyOpen(_, detail), let .DeviceRevoked(_, detail), let .NoKey(_, detail),
             let .Network(_, detail), let .IncompatibleVersion(_, detail), let .Pairing(_, detail),
             let .Closed(_, detail), let .KeyStore(_, detail), let .Internal(_, detail),
-            let .Corrupt(_, detail), let .NewerDatabase(_, detail):
+            let .Corrupt(_, detail), let .NewerDatabase(_, detail), let .NoAccountLog(_, detail):
             return "sync error \(code): \(detail)"
         }
     }
