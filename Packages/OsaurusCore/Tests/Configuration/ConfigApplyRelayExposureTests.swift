@@ -64,66 +64,72 @@ extension PairedRelaySuites {
         }
 
         @Test func applyWithRelayDisabledLeavesEveryAgentOff() async throws {
-            let named = addRemoteAgent("Relay Apply Named")
-            let unnamed = addRemoteAgent("Relay Apply Unnamed")
-            let (pairing, _) = try pairedService()
+            try await SandboxTestLock.runWithStoragePaths {
+                let named = addRemoteAgent("Relay Apply Named")
+                let unnamed = addRemoteAgent("Relay Apply Unnamed")
+                let (pairing, _) = try pairedService()
 
-            var document = OsaurusConfigDocument()
-            document.agents = [relayDisabledEntry(named.name)]
-            let results = await ConfigApplier.apply(document: document, prune: false)
-            #expect(results.allSatisfy { $0.status != .failed }, "\(results)")
-            await drainMainActor()
+                var document = OsaurusConfigDocument()
+                document.agents = [relayDisabledEntry(named.name)]
+                let results = await ConfigApplier.apply(document: document, prune: false)
+                #expect(results.allSatisfy { $0.status != .failed }, "\(results)")
+                await drainMainActor()
 
-            let stored = RelayConfigurationStore.load()
-            for agent in [named, unnamed] {
-                #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id), "\(agent.name)")
-                #expect(!stored.isEnabled(for: agent.id), "\(agent.name)")
+                let stored = RelayConfigurationStore.load()
+                for agent in [named, unnamed] {
+                    #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id), "\(agent.name)")
+                    #expect(!stored.isEnabled(for: agent.id), "\(agent.name)")
+                }
+
+                withExtendedLifetime(pairing) {}
+                await cleanUp([named, unnamed])
             }
-
-            withExtendedLifetime(pairing) {}
-            await cleanUp([named, unnamed])
         }
 
         @Test func agentCreatedWithRelayDisabledStaysOffOnceAddressed() async throws {
-            let (pairing, _) = try pairedService()
-            let name = "Relay Apply Created \(UUID().uuidString.prefix(6))"
+            try await SandboxTestLock.runWithStoragePaths {
+                let (pairing, _) = try pairedService()
+                let name = "Relay Apply Created \(UUID().uuidString.prefix(6))"
 
-            var document = OsaurusConfigDocument()
-            document.agents = [relayDisabledEntry(name)]
-            let results = await ConfigApplier.apply(document: document, prune: false)
-            #expect(results.allSatisfy { $0.status != .failed }, "\(results)")
+                var document = OsaurusConfigDocument()
+                document.agents = [relayDisabledEntry(name)]
+                let results = await ConfigApplier.apply(document: document, prune: false)
+                #expect(results.allSatisfy { $0.status != .failed }, "\(results)")
 
-            var created = try #require(AgentManager.shared.agents.first { $0.name == name })
-            created.agentAddress = randomAddress()
-            AgentManager.shared.update(created)
-            await drainMainActor()
+                var created = try #require(AgentManager.shared.agents.first { $0.name == name })
+                created.agentAddress = randomAddress()
+                AgentManager.shared.update(created)
+                await drainMainActor()
 
-            #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: created.id))
-            #expect(!RelayConfigurationStore.load().isEnabled(for: created.id))
-            #expect(RelayTunnelManager.shared.isTunnelKeptOff(for: created.id))
+                #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: created.id))
+                #expect(!RelayConfigurationStore.load().isEnabled(for: created.id))
+                #expect(RelayTunnelManager.shared.isTunnelKeptOff(for: created.id))
 
-            withExtendedLifetime(pairing) {}
-            await cleanUp([created])
+                withExtendedLifetime(pairing) {}
+                await cleanUp([created])
+            }
         }
 
         @Test func keptOffRecordIsPersistedToDiskAfterFlush() async throws {
-            let name = "Relay Apply Persisted \(UUID().uuidString.prefix(6))"
+            try await SandboxTestLock.runWithStoragePaths {
+                let name = "Relay Apply Persisted \(UUID().uuidString.prefix(6))"
 
-            var document = OsaurusConfigDocument()
-            document.agents = [relayDisabledEntry(name)]
-            let results = await ConfigApplier.apply(document: document, prune: false)
-            #expect(results.allSatisfy { $0.status != .failed }, "\(results)")
-            let created = try #require(AgentManager.shared.agents.first { $0.name == name })
+                var document = OsaurusConfigDocument()
+                document.agents = [relayDisabledEntry(name)]
+                let results = await ConfigApplier.apply(document: document, prune: false)
+                #expect(results.allSatisfy { $0.status != .failed }, "\(results)")
+                let created = try #require(AgentManager.shared.agents.first { $0.name == name })
 
-            RelayConfigurationStore.flush()
-            let onDisk = try JSONDecoder().decode(
-                RelayConfiguration.self,
-                from: Data(contentsOf: OsaurusPaths.relayConfigFile())
-            )
-            #expect(onDisk.isKeptOff(created.id))
-            #expect(onDisk == RelayConfigurationStore.load())
+                RelayConfigurationStore.flush()
+                let onDisk = try JSONDecoder().decode(
+                    RelayConfiguration.self,
+                    from: Data(contentsOf: OsaurusPaths.relayConfigFile())
+                )
+                #expect(onDisk.isKeptOff(created.id))
+                #expect(onDisk == RelayConfigurationStore.load())
 
-            await cleanUp([created])
+                await cleanUp([created])
+            }
         }
     }
 }
