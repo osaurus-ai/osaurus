@@ -4,12 +4,28 @@ This plan builds agent mode for the Orchestrator behind a flag and proves it hea
 
 ## Documents in this folder
 
-- [orchestrator-agent-mode-spec.md](orchestrator-agent-mode-spec.md) is the product spec. It is kept unchanged. Where this plan disagrees with it, the disagreement is recorded under "Conflicts with the spec" below.
-- [vmlx-swift-probability-hook-spec.md](vmlx-swift-probability-hook-spec.md) is the runtime hook a teammate is building. It is kept unchanged. The Osaurus-side signal interface mirrors its Parts 1 and 2.
+- [orchestrator-agent-mode-spec.md](orchestrator-agent-mode-spec.md) is the product spec. The owner replaced it on Dec 21 (see "Spec changes, Dec 21"). It is kept unchanged. Where this plan disagrees with it, the disagreement is recorded under "Conflicts with the spec" below.
+- [vmlx-swift-probability-hook-spec.md](vmlx-swift-probability-hook-spec.md) is the runtime hook a teammate is building. The owner replaced it on Dec 21. It is kept unchanged. The Osaurus-side signal interface mirrors its Parts 1 and 2.
 - [standing-rules.md](standing-rules.md) holds the user's two notes and the run and document instructions, all verbatim. **If this plan and the standing rules disagree, the standing rules win.**
 - `reports/` holds one report per stage, plus the final summary.
 
 At the start of every stage, and after any context compaction, re-read the spec, this plan, and the standing rules before continuing.
+
+## Spec changes, Dec 21
+
+The owner replaced both specs. What changed:
+
+- **The Gateway method is provider-agnostic.** Product behavior never depends on a signal that only some providers expose. Most of the reliability comes from structure: a clean index, look before invoke, constrained arguments, and the hot set. The only ranking source the product requires is local embeddings with fitted weights, and it orders `discover` results.
+- **Local probes are an instrument only.** They measure calibration, and how well each cheaper source agrees with the chat model's own distribution. No product behavior waits on them.
+- **Decoding-time bias (vmlx Part 4) is dropped.** Part 3 (constrained tool arguments) is still wanted.
+- **New evaluation rules.** Compared arms expose the same capabilities. Labeled cases state their required inputs, and a separate set covers a missing input. An invented required value is an argument error in every arm. Reruns never replace results, and each ranking source is scored separately.
+
+How this plan applies it:
+
+- **Test exception, by name.** The owner allowed `decodingBias` and the one assertion that calls it in `hooksAreInertWithoutFittedWeights` to be removed, because the spec dropped the feature. The rest of that test stays. This is not a precedent for any other test.
+- **Weights are unfitted.** No fitting set is written. `discover` ranks with local embeddings only. The config marks the weights `unfitted`, every report says so, and every reading names the embedding model. Weights get fitted later, on real outcome logs.
+- **Case sets.** `Suites/OrchestratorAgent` is v1 and stays untouched. `Suites/OrchestratorAgentV2` is the reference from now on, with `Suites/OrchestratorAgentMissingInput` beside it. v1 is reported for comparison only.
+- **Leftover in the new spec, not edited.** Resolved decision 17 still says "model probabilities as the primary signal", which contradicts decision 20. The plan follows decision 20.
 
 ## Run rules (summary of standing-rules.md)
 
@@ -270,11 +286,14 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
 
 - **Stage 1, gateway mechanics.**
   - Build one `capability` tool with three actions, `discover`, `describe`, and `invoke`, over skills, scripts, workflows, agents, MCP servers, and plugins. The schema never grows.
+  - Look before invoke: invoking a capability not yet described in this conversation returns its argument contract and does not run it.
+  - `discover` takes the Orchestrator's own short description of the need. Local embeddings rank the results; the fitted weights are empty and marked `unfitted`.
   - Put a one-line-per-entry capability index in the system prompt, rebuilt only at an idle rebuild.
   - Give the hot set a config file that is empty and provisional, with the promote and demote paths applied only at an idle rebuild.
-  - Wire the decoding-bias, result-order, and disagreement-retry hooks to `ModelSignalProvider`. They stay inert while signals are missing, and discover results stay in catalog order.
+  - Record each ranking reading with its source and whether it was measured, estimated, or missing. `ModelSignalProvider` stays, and none of its signals is wired into behavior. The disagreement retry stays inert.
   - Validate arguments after generation, as described in spec conflict 6.
-  - Dev-set comparison against `native-all`. The margin is provisional, and the gate is not evaluated because there is no held-out set.
+  - Dev-set comparison against `native-all` on the v2 cases, with built-in skills left out of both arms. The margin is provisional, and the gate is not evaluated because there is no held-out set.
+  - The tolerance comes from measured run-to-run spread. Until the owner adopts it, a gap inside it reads "no detectable change at this sample size", never "passed".
 - **Stage 2, agent behavior.**
   - Direct work versus delegation, and briefs with goal, inputs, constraints, and expected output.
   - `osaurus_config` changes through the approval card, with scripted approve and decline.
@@ -308,7 +327,7 @@ So the next-token class reading is available on the cloud lane, but only as a to
 
 - Whether the local lane may read downloaded model weights, read-only, through `OSU_MODELS_DIR`. If not, the local lane is blocked.
 - A sandbox VM that can be provisioned fresh inside the throwaway root. Sandbox-dependent cases are skipped if it can't be.
-- vmlx-swift hook Parts 3 (constrained tool arguments) and 4 (capped prior). Parts 1 and 2 are pinned on `main`.
+- vmlx-swift hook Part 3 (constrained tool arguments). Parts 1 and 2 are pinned on `main`, and Part 4 is dropped.
 - Spec open decisions 2 (the 27B line), 3 (budgets), and 8 (cloud signals).
 - A held-out set built by someone other than the coding agent, stored outside the repository.
 - A hand-review of a sample of the dev cases.

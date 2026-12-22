@@ -82,6 +82,18 @@ Answers to the follow-up questions:
 - plists: "Yes, delete them" (the 6 `~/Library/Preferences/osaurus-evals*.plist` files from earlier unsandboxed eval runs)
 - protected: "The pre-check skips entries flagged no-unlink by the system; the isolation check still fails the run if they change"
 
+## Part B go-ahead (answered Dec 21, about 21:45 UTC-8)
+
+The Part B message replaced the spec and the vmlx hook spec with new versions and set the Stage 1 rework. Two of its steps conflicted with the rules in this file, and the ranking weights had nothing to be fitted on. The answers, verbatim:
+
+> 1. Yes. Remove decodingBias and the one assertion in hooksAreInertWithoutFittedWeights that calls it. Keep the rest of that test. This is a named exception because the spec dropped the feature. Record it in the plan and the stage report. It is not a precedent for any other test.
+>
+> 2. Yes. Leave the original cases untouched as v1. Add the revised cases as v2, with the separate missing-input set. Score both. v2 is the reference from now on, and v1 is reported alongside for comparison only.
+>
+> 3. Do not write a fitting set. Rank discover results with local embeddings only. Leave the fitted weights empty, mark them unfitted in the config, and say so in every report. Record which embedding model is used. Weights get fitted later, on real outcome logs.
+>
+> Everything else in Part B stands.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

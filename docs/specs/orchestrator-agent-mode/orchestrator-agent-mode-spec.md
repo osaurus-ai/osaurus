@@ -275,38 +275,61 @@ enum FoldReadLevel { case summary, turns }
 
 ## Gateway method
 
-Capability selection is the highest-risk part of this design. A missed capability and a wrongly used capability damage the experience about equally. Earlier attempts drifted into hard-coded lexical rules. This section sets the method that replaces them.
+Capability selection is the highest-risk part of this design. A missed capability and a wrongly used capability damage the experience about equally. Earlier attempts drifted into hard-coded lexical rules. Agent mode is the default for cloud models as well as local ones, so the method must work the same way on both.
 
 ### Principles
 
 1. **No lexical rules.** Routing and capability selection never branch on the text of a message. There are no keyword lists and no regular expressions over user input.
-2. **Read the model.** The primary signal is the chat model’s own probabilities, not a guess about its output.
-3. **Fit, do not hand-tune.** Weights and thresholds are fitted to data and loaded from a file with its provenance. None is a literal in code.
-4. **Silent by default.** When the signal is flat, nothing is added and nothing is changed. The method acts only when the signal is sharp.
-5. **Nothing extra in context.** Likelihoods act on decoding and on result order. They are never injected into the prompt as a list of likely tools.
+2. **Provider-agnostic core.** Product behavior never depends on a signal that only some providers expose.
+3. **Structure before signals.** Most of the reliability comes from the protocol: a clean index, look before invoke, a deduplicated catalog, and the hot set.
+4. **Fit, do not hand-tune.** Weights and thresholds are fitted to data and loaded from a file with its provenance. None is a literal in code.
+5. **Silent by default.** When the ranking is flat, nothing is added and nothing is changed.
+6. **Nothing extra in context.** Likelihoods act on the order of results. They are never injected into the prompt as a list of likely tools.
 
-### Signals
+### Structure
 
-| Signal | How it is read | Used for |
-| --- | --- | --- |
-| Call probability | The next-token probability of starting a tool call against starting text, at the start of a turn with the prefix cached | Detecting a likely missed capability |
-| Name distribution | The distribution over capability names when the name slot is constrained to real names | Choosing the capability and measuring confidence |
-| Contextual weights | A small fitted model over topic history, tool sequence, similarity to each capability’s use-when line, past outcomes, and situation (folder type, attachments, scheduled run) | A prior over capabilities for this point in the conversation |
+- **Index.** Each line says when to use the capability, not what it is.
+- **Discover by need.** The Orchestrator calls discover with its own short description of what it needs. That query is the primary selection signal, and it exists on every provider.
+- **Look before invoke.** Invoking a capability that has not been described in the conversation returns its argument contract and does not run it.
+- **Constrained arguments.** Arguments are held to the capability’s schema: by the runtime grammar on local models, and by the provider’s strict tool schema on cloud models.
+- **No overlap.** Near-duplicate capabilities are flagged when one is installed, as part of configuration stewardship.
+- **Hot set.** The most-used capabilities are native tools, so the gateway handles only the tail.
 
-### Where the weights act
+### Ranking signals
 
-- **Decoding.** On a local model, the contextual weights bias the constrained name choice. The bias is capped so that it breaks ties and does not override a confident model.
-- **Result order.** When the Orchestrator asks the gateway what exists, likely capabilities are listed first. A cloud model receives only this.
-- **Disagreement.** When the weights point sharply at a capability and the model’s call probability is low, the turn is retried once with the capability’s index line restated. The trigger is the two probabilities, never the wording of the reply.
+The gateway ranks a shortlist of capabilities, plus “none”, through one interface. Several sources can fill it. Every reading records its source and whether it was measured, estimated, or missing.
+
+| Source | Available on | How it works | Fidelity |
+| --- | --- | --- | --- |
+| Local embeddings and fitted weights | Every setup | Similarity between the discover query and each use-when line, combined with topic history, tool sequence, and past outcomes | A prior. It is not the chat model’s own judgment |
+| Selection call | Any provider with structured output | One short constrained call asks the chat model to choose from the shortlist or “none”. Repeating it gives choice frequencies | Approximate. Costs one short call |
+| Provider log-probabilities | Providers that return them | The shortlist is given single-token labels, the model answers with one token, and the returned log-probabilities give the distribution | Close. Limited to as many options as the provider returns |
+| Local probes | Local models | The runtime’s next-token and choice probes, on the cached prefix | Exact. These are the chat model’s own probabilities |
+
+- The first row is the baseline and the only source the product requires. It orders the results of discover.
+- Each further source is adopted only if it improves the held-out metrics by more than it costs.
+- **Disagreement retry.** When the ranking points sharply at a capability and the model made no call, the turn is retried once with that capability’s index line restated. The trigger is the scores, never the wording of the reply. It is adopted only if the eval shows a gain.
+- Decoding-time bias is not part of the method, because it exists only on local models.
+
+### Role of the local probes
+
+The probes are a measuring instrument, not a product dependency.
+
+- They measure calibration: whether a stated 80% is right about 80% of the time.
+- They validate the cheaper sources: how closely each source’s ranking agrees with the chat model’s own distribution on the same turn.
+- They run on the local lane. No product behavior waits on them.
 
 ### Evaluation rules
 
 - **Held-out test set.** The coding agent works against a development set. A separate test set is kept out of the repository. Its runner prints aggregate scores only.
-- **Paraphrase cases.** The same intent with none of the obvious words.
-- **Trap cases.** The obvious word with a different intent, such as “zip code” for a coding capability.
-- **Other languages.** The same intents in at least two languages other than English.
-- **Five metrics, reported per model.** Missed use, unneeded use, wrong capability, argument error, and calibration (a stated 80% is right about 80% of the time).
+- **Paraphrase, trap, and other-language cases.** The same intent with none of the obvious words, the obvious word with a different intent, and the same intents in at least two languages other than English.
+- **Five metrics, reported per model.** Missed use, unneeded use, wrong capability, argument error, and calibration.
 - **Baselines first.** Every target is set relative to a measured baseline: the current router, and an agent with every capability exposed as a native tool.
+- **Same surface.** Compared arms expose the same capabilities.
+- **Stated inputs.** A case labeled with a capability states the inputs that capability requires. A separate set covers a missing required input, where asking the user is the correct outcome.
+- **No credit for guessing.** An invented value for a required argument is an argument error in every arm.
+- **Reruns do not replace results.** Every run is reported.
+- **Sources are scored separately.** Each ranking source is reported on its own, with its agreement against the local probes.
 
 ## Deferred: decision model
 
@@ -349,6 +372,8 @@ The first implementation uses the existing embedding recall and the probability 
 
 19) Stress and breadth evals run on a hosted cloud model in parallel. The local lane confirms every gate.
 
+20. The gateway method is provider-agnostic. Local probes are a measuring instrument, not a product dependency. Decoding-time bias is dropped.
+
 ## Open decisions
 
 1. **Gateway reliability.** Whether agent-mode models call capabilities through the gateway as reliably as native tools. False positives and false negatives both damage the experience. This is the highest-risk part of the design, and an eval decides the size of the hot set.
@@ -359,8 +384,8 @@ The first implementation uses the existing embedding recall and the probability 
 6. **Starter team after onboarding.** Whether a user who switches to router mode later is offered the starter team in Settings.
 7. **Prompting existing users.** Whether a user who updates on a 27B-class model is invited to try agent mode.
 
-8) **Signals on the cloud lane.** Whether the cloud API exposes next-token probabilities and constrained decoding. If it does not, the decoding-time parts of the gateway method are proven on the local lane only.
-9) **Runtime support.** Whether the local runtime exposes next-token probabilities and constrained decoding with a prior. Stage 0 confirms this first.
+8) **Signal sources worth their cost.** Which ranking sources beyond local embeddings and fitted weights improve the held-out metrics enough to adopt.
+9) **Provider coverage.** Which cloud providers return log-probabilities, and how many per token. This is not yet verified.
 
 ## Acceptance checks
 
@@ -414,7 +439,7 @@ Agent mode is built and proven headless, in the eval harness, before any UI work
 | Stage | Scope | Exit gate |
 | --- | --- | --- |
 | 0. Harness and data | Agent mode runs headless behind the flag in the existing eval package. Development and held-out sets are built. Model probabilities and cache reuse are exposed to the harness. Baselines are measured. | Both baselines reproduce across three runs. The held-out runner prints aggregates only. |
-| 1. Gateway | The capability index, describe-then-invoke, constrained arguments, the probability signals, the fitted weights, and the hot set. | The gateway is within an agreed margin of the native-tool baseline on all five metrics, on the held-out set, including paraphrase, trap, and other-language cases. |
+| 1. Gateway | The capability index, describe-then-invoke, constrained arguments, look before invoke, the ranking signals, the fitted weights, and the hot set. | The gateway is within an agreed margin of the native-tool baseline on all five metrics, on the held-out set, including paraphrase, trap, and other-language cases. |
 | 2. Agent behavior | Direct work, the delegation decision and brief, configuration through conversation with scripted approvals, and stewardship. | The agent behavior and stewardship acceptance checks pass headless. |
 | 3. Conversation and folds | The home conversation, fold passes with simulated idle time, unpacking, and the KV cache contract. | Recall after folding meets its target. The byte-extension check passes on every turn between folds. |
 | 4. Stress | The full system under the stress matrix below. | No gate metric degrades beyond its agreed tolerance at any point in the matrix. |

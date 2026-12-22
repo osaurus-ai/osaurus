@@ -108,6 +108,8 @@ In an ordinary agent turn, the model stays free to answer in text or to call any
 
 ## Part 4: capped prior
 
+**Status: dropped.** The Osaurus gateway method is now provider-agnostic, and a decoding-time prior exists only on local models. Part 4 is not planned. Parts 1 and 2 are merged and serve as measuring instruments on the local eval lane. Part 3 is still wanted.
+
 Inside a constrained choice, the caller may supply a prior over the candidates. The engine adds it to the model’s own scores, within a cap.
 
 ### Behavior
