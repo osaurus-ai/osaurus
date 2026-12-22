@@ -258,23 +258,6 @@ final class SyncAccountModel: ObservableObject {
 
     func dismissUpgradeError() { upgradeError = nil }
 
-    /// From an admin device: a new root the core makes, so the wallet no longer derives it.
-    /// The new phrase waits on the Devices page until the user says they saved it.
-    func changePhrase(oldPhrase: String) async throws {
-        guard let core = SyncService.shared.core else { return }
-        let words = oldPhrase.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-        let phrase = try await Task.detached(priority: .userInitiated) { () throws -> [String] in
-            _ = try core.rotateRoot(oldPhrase: words)
-            return try core.recoveryPhrase()
-        }.value
-        SyncWalletLink.clear()
-        rootSource = .random
-        revealedPhrase = phrase
-        holdsUnsavedPhrase = !phrase.isEmpty
-        SyncStatusModel.shared.refresh()
-        refresh()
-    }
-
     // MARK: - Add a Device
 
     func startAddDevice() {

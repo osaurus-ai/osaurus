@@ -318,9 +318,8 @@ On a version 1 account with the switch on, the Devices page shows **Upgrade Acco
 - **The phrase.** After the upgrade the card becomes **Write Down Your New Recovery Phrase** with
   the 24 words. **I Saved It** stays disabled until the user ticks "I wrote down all 24 words",
   then calls `confirmPhraseSaved()`. Until then this Mac holds the root: after a relaunch the
-  card comes back with **Show Phrase**, behind the owner check. Changing the phrase from
-  Developer Tools → Sync → Recovery → **Change Recovery Phrase** (`rotateRoot(oldPhrase:)`, admin
-  devices only) ends on the same card, and clears the wallet link.
+  card comes back with **Show Phrase**, behind the owner check. The core can't change the phrase of a
+  version 2 account yet (`rotateRoot` always fails), so nothing offers it.
 - **Failures.** A device that showed up between the list and the upgrade gets "A device still
   needs the latest Osaurus"; anything else is the core's error. An upgrade interrupted between
   key writes is finished or undone by the core when it opens next.
@@ -394,7 +393,7 @@ account"):
   Devices page lists it in its own **Waiting for Approval** section, not with the user's
   devices, with how it came and when it gets the chats. An admin Mac shows **Allow**
   (`approveDevice`) and **Remove Device…**. A recovered one adds "A Device Used Your Recovery
-  Phrase": if the user doesn't recognise it, remove it and change the phrase. `devicePending`
+  Phrase": if the user doesn't recognise it, remove it. `devicePending`
   also raises a toast.
 - **Root resets.** A phrase-signed reset that removes devices, held back because a waiting device
   sent it (`rootResetPending`, `pendingRootResets()`), shows a callout naming the devices it

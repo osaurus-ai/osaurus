@@ -178,8 +178,8 @@ struct SyncPendingSection: View {
                         icon: "exclamationmark.shield.fill",
                         title: "A Device Used Your Recovery Phrase",
                         message: account.isAdmin
-                            ? "If it's yours, allow it. If you don't recognise it, someone has your recovery phrase: remove the device, then change your phrase in Advanced Sync Settings."
-                            : "If it's yours, allow it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device and change your phrase.",
+                            ? "If it's yours, allow it. If you don't recognise it, someone has your recovery phrase: remove the device. The phrase can't be changed yet."
+                            : "If it's yours, allow it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device. The phrase can't be changed yet.",
                         tone: .warning
                     )
                 }
@@ -320,7 +320,7 @@ struct SyncRootResetNotices: View {
         let date = Date(timeIntervalSince1970: Double(reset.untilMs) / 1000)
         let when = RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
         return String(
-            format: L("%@ asked to remove %@. It takes effect %@. Confirm only if you did this. If you didn't, someone has your recovery phrase: change it from an admin device before then."),
+            format: L("%@ asked to remove %@. It takes effect %@. Confirm only if you did this. If you didn't, someone has your recovery phrase. The phrase can't be changed yet."),
             presenter, names.formatted(.list(type: .and)), when)
     }
 

@@ -979,15 +979,6 @@ public enum SettingsSearchIndex {
                 "Shown when this Mac still has the chat history from before sync (~/.osaurus/chat-history). Copies those chats back in; chats already here and chats you deleted are skipped. Chats made after the move to sync aren't in it: Restore From Phrase or the Devices page brings those back."
         ),
         .init(
-            id: "settings.sync.changePhrase",
-            tab: .syncAdvanced,
-            section: "Recovery",
-            title: "Change Recovery Phrase",
-            keywords: ["new recovery phrase", "rotate phrase", "leaked phrase", "someone has my phrase", "replace phrase"],
-            disambiguation:
-                "Account version 2, admin devices only: enter the current phrase, then write down the new one. The old phrase stops working."
-        ),
-        .init(
             id: "settings.sync.accountVersion2",
             tab: .syncAdvanced,
             section: "Account",
