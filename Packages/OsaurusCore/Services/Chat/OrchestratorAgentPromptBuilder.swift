@@ -115,7 +115,8 @@ public enum OrchestratorAgentPromptBuilder {
         if exposure.gateway {
             lines.append(
                 "- Installed capabilities are listed at the end. Reach one with `capability`: `describe` "
-                    + "returns its arguments, and `invoke` runs it by name."
+                    + "returns its arguments, and `invoke` runs it by name. Invoking one you haven't "
+                    + "described returns its arguments without running it."
             )
         }
         if exposure.clarify {

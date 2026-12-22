@@ -7,10 +7,13 @@
 //  writes one JSON line per case, catalog, and framing.
 //
 //    osaurus-evals signal-replay --model <local id> --out rows.jsonl
-//        [--suite Suites/OrchestratorAgent] [--catalogs Fixtures/Catalogs]
+//        [--suite Suites/OrchestratorAgentV2] [--catalogs Fixtures/Catalogs]
 //        [--framing Fixtures/SignalReplay/framing.json]
 //        [--catalog small,medium,large] [--framings gateway,nativeAll]
-//        [--filter <case id substring>]
+//        [--filter <case id substring>] [--embeddings-only]
+//
+//  `--embeddings-only` loads no chat model: every probe reading is missing,
+//  and only the embedding ranking is recorded.
 //
 
 import Darwin
@@ -24,7 +27,7 @@ extension OsaurusEvalsCLI {
     static func runSignalReplay(_ args: [String]) async -> Int32 {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        var suite = packageRoot.appendingPathComponent("Suites/OrchestratorAgent")
+        var suite = packageRoot.appendingPathComponent("Suites/OrchestratorAgentV2")
         var catalogsDir = packageRoot.appendingPathComponent("Fixtures/Catalogs")
         var framingFile = packageRoot.appendingPathComponent("Fixtures/SignalReplay/framing.json")
         var catalogs = ["small", "medium", "large"]
@@ -33,9 +36,16 @@ extension OsaurusEvalsCLI {
         var out: String?
         var filter: String?
 
+        var embeddingsOnly = false
+
         var index = 0
         while index < args.count {
             let flag = args[index]
+            if flag == "--embeddings-only" {
+                embeddingsOnly = true
+                index += 1
+                continue
+            }
             guard index + 1 < args.count else {
                 FileHandle.standardError.write(Data("signal-replay: \(flag) needs a value\n".utf8))
                 return 2
@@ -72,7 +82,7 @@ extension OsaurusEvalsCLI {
         await EvalBootstrap.run(bootstrapPlan)
 
         do {
-            try await ModelRuntime.preloadForProbe(modelName: model)
+            if !embeddingsOnly { try await ModelRuntime.preloadForProbe(modelName: model) }
         } catch {
             FileHandle.standardError.write(Data("signal-replay: could not load \(model): \(error)\n".utf8))
             return 1
@@ -89,12 +99,15 @@ extension OsaurusEvalsCLI {
         }
         defer { try? handle.close() }
 
+        let provider: any ModelSignalProvider =
+            embeddingsOnly
+            ? UnavailableModelSignalProvider(reason: "not probed: --embeddings-only") : LocalProbeModelSignalProvider()
         let options = SignalReplay.Options(
             suiteDir: suite, catalogsDir: catalogsDir, framingFile: framingFile, catalogs: catalogs,
             framings: framings, modelId: model, filter: filter)
         do {
             let rows = try await SignalReplay.run(
-                options, provider: LocalProbeModelSignalProvider(), output: handle
+                options, provider: provider, output: handle
             ) { line in
                 FileHandle.standardError.write(Data("[signal-replay] \(line)\n".utf8))
             }

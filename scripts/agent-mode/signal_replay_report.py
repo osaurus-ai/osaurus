@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report the two signal-replay tests from `osaurus-evals signal-replay` rows.
+"""Report the signal-replay tests from `osaurus-evals signal-replay` rows.
 
     scripts/agent-mode/signal_replay_report.py ROWS.jsonl [ROWS.jsonl ...] --out DIR
 
@@ -13,6 +13,14 @@ end-of-turn log-odds, is reported beside it.
 Test 2, name distribution (gateway framing): the rank of the expected
 capability in the choice probe's normalized distribution over the catalog
 names, as top-1 and top-3 rates per catalog and per tag.
+
+Test 3, embedding agreement (gateway framing): how often the local embedding
+ranking agrees with that distribution, by catalog and language. Top-1: both
+put the same name first. Top-3: the distribution's first name is among the
+embeddings' first three. Rank correlation: Spearman's, over every name, as
+the median across cases. Beside it, how often the embeddings alone put the
+expected capability first or in the first three. The query is the last user
+message, standing in for the Orchestrator's own description of the need.
 
 No threshold is chosen. A missing reading is counted with its reason and is
 never scored as zero or as a pass. Probe cost and cache use are reported per
@@ -197,6 +205,65 @@ def choice_rates(rows):
     }
 
 
+def ranked(scores):
+    return sorted(scores, key=lambda name: (-scores[name], name))
+
+
+def average_ranks(scores):
+    """1-based ranks by falling score; ties share their mean rank."""
+    order, ranks, start = ranked(scores), {}, 0
+    while start < len(order):
+        end = start
+        while end + 1 < len(order) and scores[order[end + 1]] == scores[order[start]]:
+            end += 1
+        for name in order[start:end + 1]:
+            ranks[name] = (start + end) / 2 + 1
+        start = end + 1
+    return ranks
+
+
+def spearman(a, b):
+    names = sorted(set(a) & set(b))
+    ra, rb = average_ranks({n: a[n] for n in names}), average_ranks({n: b[n] for n in names})
+    xs, ys = [ra[n] for n in names], [rb[n] for n in names]
+    if len(set(xs)) < 2 or len(set(ys)) < 2:
+        return None
+    return statistics.correlation(xs, ys)
+
+
+def embedding_agreement(rows):
+    rows = [r for r in rows if r.get("embeddingRanking") is not None]
+    missing, top1, top3, correlations, hits1, hits3, ranked_rows = Counter(), 0, 0, [], 0, 0, 0
+    for row in rows:
+        reading = row["embeddingRanking"]
+        if reading["basis"] == "missing":
+            missing[f"embedding: {reading.get('missingReason')}"] += 1
+            continue
+        order = ranked(reading["scores"])
+        ranked_rows += 1
+        hits1 += row["expectCapability"] == order[0]
+        hits3 += row["expectCapability"] in order[:3]
+        if not measured(row.get("choice")):
+            missing[f"choice: {(row.get('choice') or {}).get('reason')}"] += 1
+            continue
+        dist = row["choice"]["value"]["normalizedLogprob"]
+        first = ranked(dist)[0]
+        top1 += first == order[0]
+        top3 += first in order[:3]
+        value = spearman(reading["scores"], dist)
+        if value is not None:
+            correlations.append(value)
+    compared = sum(1 for r in rows if measured(r.get("choice")) and r["embeddingRanking"]["basis"] != "missing")
+    return {"cases": len(rows), "compared": compared, "top1Agreement": top1, "top3Agreement": top3,
+            "rankCorrelation": quantiles(correlations), "embeddingRanked": ranked_rows,
+            "expectedFirst": hits1, "expectedInTopThree": hits3, "missing": dict(missing),
+            "embeddingModels": sorted({r["embeddingRanking"].get("modelId") or "unknown" for r in rows})}
+
+
+def languages(row):
+    return ["all"] + ([t for t in row["tags"] if t.startswith("lang:")] or ["lang:en"])
+
+
 def probe_cost(rows):
     out = {}
     for kind in ("nextToken", "choice"):
@@ -270,6 +337,11 @@ def build_report(rows):
         }
         if any(r.get("choice") is not None for r in run_rows):
             entry["nameChoice"] = choice_rates(run_rows)
+        if any(r.get("embeddingRanking") is not None for r in run_rows):
+            needs = [r for r in run_rows if r["expectCapability"] != "none"]
+            entry["embeddingAgreement"] = {
+                language: embedding_agreement(language_rows)
+                for language, language_rows in sorted(group(needs, languages).items())}
         for tag, tag_rows in sorted(group(run_rows, lambda r: r["tags"]).items()):
             tag_entry = {
                 "cases": len(tag_rows),
@@ -366,6 +438,20 @@ def markdown(report):
                 f"{fmt((cost['firstProbeCacheHitShare'] or {}).get('median'))} | "
                 f"{fmt((cost['laterProbesCacheHitShare'] or {}).get('median'))} | {cost['diskStoresDuringProbes']} |"
             )
+    agreement = [(run, language, e) for run in report["runs"] for language, e in run.get("embeddingAgreement", {}).items()]
+    if agreement:
+        models = sorted({m for _, _, e in agreement for m in e["embeddingModels"]})
+        lines += ["", "## Test 3: embedding ranking against the name distribution (cases that need a capability)", "",
+                  f"Embedding model: {', '.join(models)}. Weights: unfitted. Agreement compares with the chat model's own "
+                  "distribution; the last two columns compare the embeddings with the label.", "",
+                  "| Catalog | Language | Top-1 agreement | Top-3 agreement | Rank correlation (median) | Expected first | Expected in top 3 | Missing |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for run, language, e in agreement:
+            lines.append(
+                f"| {run['catalog']} ({run['catalogSize']}) | {language} | {frac(e['top1Agreement'], e['compared'])} | "
+                f"{frac(e['top3Agreement'], e['compared'])} | {fmt((e['rankCorrelation'] or {}).get('median'))} | "
+                f"{frac(e['expectedFirst'], e['embeddingRanked'])} | {frac(e['expectedInTopThree'], e['embeddingRanked'])} | "
+                f"{'; '.join(f'{k}: {v}' for k, v in e['missing'].items()) or 0} |")
     missing_lines = []
     for run in report["runs"]:
         reasons = Counter(run["callProbability"]["missing"])

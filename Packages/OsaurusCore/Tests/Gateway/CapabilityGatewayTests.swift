@@ -96,7 +96,6 @@ struct CapabilityGatewayTests {
         #expect(CapabilityGatewayHooks.resultOrder(entries, prior: missing) == entries)
         let measured = CapabilityGatewayHooks.resultOrder(entries, prior: .measured(["c": 0.9, "a": 0.1, "b": 0.1]))
         #expect(measured.map(\.name) == ["c", "a", "b"])
-        #expect(CapabilityGatewayHooks.decodingBias(prior: .measured(["a": 1])).missingReason != nil)
         #expect(
             CapabilityGatewayHooks.disagreementRetry(callProbability: .measured(0.01), prior: .measured(["a": 1]))
                 .missingReason != nil)

@@ -74,6 +74,12 @@ public struct CapabilityIndex: Sendable, Equatable {
     }
 }
 
+public enum CapabilityIndexScope {
+    /// Whether skills that ship with the app join the index. Evals turn this
+    /// off so that compared arms expose the same capabilities.
+    @TaskLocal public static var includesBuiltInSkills = true
+}
+
 /// Builds the index from what is installed and granted to the Orchestrator.
 @MainActor
 enum CapabilityIndexBuilder {
@@ -87,7 +93,9 @@ enum CapabilityIndexBuilder {
                     parameters: tool.parameters, backing: .tool))
         }
         let owner = AgentManager.shared.agent(for: agentId)
-        let skills = SkillManager.shared.skills.filter { owner?.allowsSkill($0) ?? true }
+        let skills = SkillManager.shared.skills.filter {
+            (owner?.allowsSkill($0) ?? true) && (CapabilityIndexScope.includesBuiltInSkills || !$0.isBuiltIn)
+        }
         let skillNames = SkillScope.capabilityNames(for: skills)
         for skill in skills {
             entries.append(

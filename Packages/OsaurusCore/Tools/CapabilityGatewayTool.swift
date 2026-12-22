@@ -3,10 +3,12 @@
 //  osaurus
 //
 //  The agent-mode Orchestrator's one tool for everything installed. Its
-//  schema never changes: `discover` lists capabilities, `describe` returns
-//  one capability's argument contract, and `invoke` runs one by name. Both
-//  results are appended to the context; nothing joins the tool schema.
-//  Arguments are checked against the contract before anything runs.
+//  schema never changes: `discover` lists capabilities, ordered by a stated
+//  need, `describe` returns one capability's argument contract, and `invoke`
+//  runs one by name. Results are appended to the context; nothing joins the
+//  tool schema. Invoking a capability the conversation hasn't been shown the
+//  contract of returns that contract and runs nothing, and arguments are
+//  checked against the contract before anything runs.
 //
 
 import Foundation
@@ -21,8 +23,9 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
     let name = CapabilityGatewayTool.toolName
     let description =
         "Use an installed capability from the Installed capabilities list. `describe` returns a "
-        + "capability's arguments, `invoke` runs it by name with `arguments`, and `discover` lists "
-        + "the installed capabilities, optionally of one `kind`."
+        + "capability's arguments, and `invoke` runs it by name with `arguments`; invoking one that "
+        + "hasn't been described returns its arguments without running it. `discover` lists the "
+        + "installed capabilities, closest first to the need in `query`, optionally of one `kind`."
 
     let parameters: JSONValue? = .object([
         "type": .string("object"),
@@ -41,6 +44,10 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                 "additionalProperties": .bool(true),
                 "description": .string("The capability's arguments, for invoke."),
             ]),
+            "query": .object([
+                "type": .string("string"),
+                "description": .string("What you need, in your own short description, for discover."),
+            ]),
             "kind": .object([
                 "type": .string("string"),
                 "enum": .array(CapabilityKind.allCases.map { .string($0.rawValue) }),
@@ -50,7 +57,7 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
         "required": .array([.string("action")]),
     ])
 
-    var parameterOrder: [String]? { ["action", "name", "arguments", "kind"] }
+    var parameterOrder: [String]? { ["action", "name", "arguments", "query", "kind"] }
 
     func execute(argumentsJSON: String) async throws -> String {
         guard let args = JSONValue.parse(argumentsJSON)?.objectValue else {
@@ -65,7 +72,7 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
         let index = await MainActor.run { CapabilityIndexStore.snapshot() }
         switch action {
         case .discover:
-            return await discover(index, kind: args["kind"]?.stringValue)
+            return await discover(index, query: args["query"]?.stringValue, kind: args["kind"]?.stringValue)
         case .describe, .invoke:
             guard let target = args["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !target.isEmpty
@@ -79,12 +86,27 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                     kind: .notFound, message: "No installed capability is named '\(target)'.", field: "name",
                     tool: name, retryable: false)
             }
-            if action == .describe { return describe(entry) }
+            let sessionId = ChatExecutionContext.currentSessionId
+            let described = await MainActor.run {
+                let before = CapabilityDescribedLog.contains(entry, sessionId: sessionId)
+                CapabilityDescribedLog.record(entry, sessionId: sessionId)
+                return before
+            }
+            if action == .describe {
+                CapabilityGatewayObserver.current?(.init(.described, entry: entry))
+                return ToolEnvelope.success(tool: name, text: Self.encode(entry.contract))
+            }
+            guard described else {
+                CapabilityGatewayObserver.current?(.init(.contractReturned, entry: entry))
+                return ToolEnvelope.success(
+                    tool: name, text: Self.encode(entry.contract),
+                    warnings: ["\(entry.name) did not run. These are its arguments; invoke it again with them."])
+            }
             return await invoke(entry, arguments: args["arguments"])
         }
     }
 
-    private func discover(_ index: CapabilityIndex, kind rawKind: String?) async -> String {
+    private func discover(_ index: CapabilityIndex, query rawQuery: String?, kind rawKind: String?) async -> String {
         var entries = index.entries
         if let rawKind {
             guard let kind = CapabilityKind(rawValue: rawKind) else {
@@ -95,21 +117,18 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
             }
             entries = entries.filter { $0.kind == kind }
         }
-        let prior = await CapabilityGatewayHooks.priorProvider.prior(over: entries.map(\.name))
+        let query = rawQuery?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let reading = query.isEmpty ? nil : await CapabilityGatewayHooks.ranker.rank(query: query, entries: entries)
+        let prior: SignalReading<[String: Double]>
+        if let reading {
+            prior = reading.prior
+        } else {
+            prior = await CapabilityGatewayHooks.priorProvider.prior(over: entries.map(\.name))
+        }
         let ordered = CapabilityGatewayHooks.resultOrder(entries, prior: prior)
+        CapabilityGatewayObserver.current?(.init(.discovered, query: query.isEmpty ? nil : query, reading: reading))
         let text = ordered.isEmpty ? "No installed capabilities." : ordered.map(CapabilityIndex.line).joined(separator: "\n")
         return ToolEnvelope.success(tool: name, text: text)
-    }
-
-    private func describe(_ entry: CapabilityEntry) -> String {
-        let contract = entry.parameters ?? .object(["type": .string("object"), "properties": .object([:])])
-        let body: JSONValue = .object([
-            "name": .string(entry.name),
-            "kind": .string(entry.kind.rawValue),
-            "use_when": .string(entry.useWhen),
-            "arguments": contract,
-        ])
-        return ToolEnvelope.success(tool: name, text: Self.encode(body))
     }
 
     private func invoke(_ entry: CapabilityEntry, arguments: JSONValue?) async -> String {
@@ -121,6 +140,7 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
         }
         let errors = CapabilityArgumentValidator.errors(argumentsJSON, schema: entry.parameters)
         guard errors.isEmpty else {
+            CapabilityGatewayObserver.current?(.init(.invalidArguments, entry: entry))
             return ToolEnvelope.failure(
                 kind: .invalidArgs,
                 message: "Arguments don't match \(entry.name)'s contract: \(errors.joined(separator: "; ")).",
@@ -129,6 +149,7 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                 tool: name,
                 retryable: true)
         }
+        CapabilityGatewayObserver.current?(.init(.ran, entry: entry))
         switch entry.backing {
         case .tool:
             let spec = await MainActor.run { ToolRegistry.shared.specs(forTools: [entry.name]) }

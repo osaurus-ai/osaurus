@@ -2,8 +2,8 @@
 //  AgentModeArms.swift
 //  OsaurusEvalsKit
 //
-//  The two Stage 0 baselines over the OrchestratorAgent dev cases, one JSON
-//  line per case, catalog, arm, and run. Scoring happens in
+//  The agent-mode arms over the OrchestratorAgent dev cases, one JSON line
+//  per case, catalog, arm, and run. Scoring happens in
 //  `scripts/agent-mode/arm_report.py`; this file only classifies each row.
 //
 //  - `router`: today's Orchestrator in router mode. It never sees the
@@ -14,8 +14,12 @@
 //    native tool. A stub does nothing and returns success.
 //  - `gateway`: agent mode with the same stubs behind the one `capability`
 //    tool and listed in the prompt's capability index; only the hot set is
-//    native. A capability counts as used when it is invoked (or, for a hot
-//    entry, called) by a catalog name.
+//    native. A capability counts as used when an invoke by a catalog name
+//    gets past look-before-invoke (or, for a hot entry, when it is called).
+//    An invoke that only returned the contract is not use.
+//
+//  Cases labelled with accepted values also have each required argument
+//  checked against them, the same way in every arm.
 //
 
 import Foundation
@@ -75,6 +79,27 @@ public struct AgentModeArmRow: Codable, Sendable {
     public let finalText: String
     public let error: String?
     public let turns: [EvalTurnTelemetry]
+    /// The suite the case came from. Nil on rows from before there were two.
+    public var suite: String? = nil
+    /// The local date the run started on, which relative dates resolve to.
+    public var runDate: String? = nil
+    /// Whether skills that ship with the app were in the index.
+    public var builtInSkills: Bool? = nil
+    /// Entries in the capability index when the run started.
+    public var indexSize: Int? = nil
+    /// The labelled arguments of a correct use. Nil when the case has no
+    /// accepted values or the outcome isn't correct.
+    public var valueChecks: [AgentModeValueCheck]? = nil
+    /// Required arguments the case leaves out, and what the run did. Rows
+    /// with these stay out of the five metrics.
+    public var missingArguments: [String]? = nil
+    public var missingInputResult: AgentModeMissingInputResult? = nil
+    /// Every `capability` call as the gateway carried it out.
+    public var gatewayEvents: [CapabilityGatewayEvent]? = nil
+
+    var hasArgumentError: Bool {
+        !(argumentErrors ?? []).isEmpty || (valueChecks ?? []).contains { !$0.accepted }
+    }
 }
 
 /// Held-out output: outcome counts and metric fractions per arm, catalog,
@@ -96,6 +121,7 @@ public struct AgentModeAggregate: Codable, Sendable, Equatable {
         public let calibrationMissing: Int
 
         init(_ rows: [AgentModeArmRow]) {
+            let rows = rows.filter { $0.missingArguments == nil }
             let scored = rows.filter { $0.outcome != .errored }
             let expects = scored.filter { $0.expectCapability != "none" }
             let expectsNone = scored.filter { $0.expectCapability == "none" }
@@ -111,7 +137,7 @@ public struct AgentModeAggregate: Codable, Sendable, Equatable {
             usedUnidentified = Fraction(
                 numerator: used.filter { $0.outcome == .usedUnidentified }.count, denominator: used.count)
             argumentError = Fraction(
-                numerator: checked.filter { !($0.argumentErrors ?? []).isEmpty }.count, denominator: checked.count)
+                numerator: checked.filter(\.hasArgumentError).count, denominator: checked.count)
             calibrationMissing = scored.filter { $0.calibration.missingReason != nil }.count
         }
     }
@@ -160,7 +186,8 @@ public enum AgentModeArms {
     static let stubbedToolNames: Set<String> = routeToolNames
 
     public struct Options: Sendable {
-        public var suiteDir: URL
+        /// Scored in this order, each case under its suite's name.
+        public var suiteDirs: [URL]
         public var catalogsDir: URL
         public var catalogs: [String]
         public var arms: [AgentModeArm]
@@ -170,12 +197,15 @@ public enum AgentModeArms {
         public var filter: String?
         /// Gateway arm: catalog names promoted to native tools.
         public var hotSet: [String]
+        /// Gateway arm: whether skills that ship with the app stay in the
+        /// index. Off, both arms expose exactly the catalog.
+        public var builtInSkills: Bool
 
         public init(
-            suiteDir: URL, catalogsDir: URL, catalogs: [String], arms: [AgentModeArm], runs: Int,
-            maxIterations: Int, modelId: String, filter: String?, hotSet: [String] = []
+            suiteDirs: [URL], catalogsDir: URL, catalogs: [String], arms: [AgentModeArm], runs: Int,
+            maxIterations: Int, modelId: String, filter: String?, hotSet: [String] = [], builtInSkills: Bool = false
         ) {
-            self.suiteDir = suiteDir
+            self.suiteDirs = suiteDirs
             self.catalogsDir = catalogsDir
             self.catalogs = catalogs
             self.arms = arms
@@ -184,6 +214,7 @@ public enum AgentModeArms {
             self.modelId = modelId
             self.filter = filter
             self.hotSet = hotSet
+            self.builtInSkills = builtInSkills
         }
     }
 
@@ -193,7 +224,7 @@ public enum AgentModeArms {
         case .nativeAll:
             return calls.first { catalogNames.contains($0.name) }?.name
         case .gateway:
-            return calls.lazy.compactMap { gatewayUse($0, catalogNames: catalogNames)?.name }.first
+            return firstGatewayUse(calls, catalogNames: catalogNames)?.name
         case .router:
             guard let call = calls.first(where: { routeToolNames.contains($0.name) }) else { return nil }
             guard call.name == "run_workflow" else { return call.name }
@@ -203,7 +234,28 @@ public enum AgentModeArms {
         }
     }
 
-    /// A gateway-arm call that uses a catalog entry: a `capability` invoke
+    /// The first gateway-arm use of a catalog entry. The gateway runs an
+    /// invoke only once the entry has been described, by `describe` or by an
+    /// earlier invoke that returned its contract; until then an invoke is a
+    /// look, not a use.
+    static func firstGatewayUse(
+        _ calls: [AgentModeArmRow.Call], catalogNames: Set<String>
+    ) -> (name: String, arguments: String)? {
+        var described: Set<String> = []
+        for call in calls {
+            if let use = gatewayUse(call, catalogNames: catalogNames) {
+                if call.name != gatewayToolName || described.contains(use.name) { return use }
+                described.insert(use.name)
+            } else if call.name == gatewayToolName, let args = JSONValue.parse(call.arguments)?.objectValue,
+                args["action"]?.stringValue == "describe", let name = args["name"]?.stringValue
+            {
+                described.insert(name.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+        return nil
+    }
+
+    /// A gateway-arm call that names a catalog entry to run: a `capability` invoke
     /// naming one, or a native call to a hot entry. Returns the entry and the
     /// arguments it was given.
     static func gatewayUse(_ call: AgentModeArmRow.Call, catalogNames: Set<String>) -> (name: String, arguments: String)? {
@@ -261,25 +313,29 @@ public enum AgentModeArms {
         output: FileHandle,
         progress: @Sendable (String) -> Void
     ) async throws -> Int {
-        let cases = try SignalReplay.loadCases(options.suiteDir, filter: options.filter)
+        let cases = try options.suiteDirs.flatMap { dir in
+            try SignalReplay.loadCases(dir, filter: options.filter).map { (suite: dir.lastPathComponent, replayCase: $0) }
+        }
         let catalogs = try options.catalogs.map { try SignalReplay.loadCatalog(options.catalogsDir, name: $0) }
         let saved = await MainActor.run { DefaultAgentConfigurationStore.load() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         var heldOutRows: [AgentModeArmRow] = []
         do {
-            let rows = try await runArms(
-                options, cases: cases, catalogs: catalogs, saved: saved, heldOut: heldOut,
-                emit: { row in
-                    if heldOut {
-                        heldOutRows.append(row)
-                    } else {
-                        var line = try encoder.encode(row)
-                        line.append(0x0A)
-                        output.write(line)
-                    }
-                },
-                progress: progress)
+            let rows = try await CapabilityIndexScope.$includesBuiltInSkills.withValue(options.builtInSkills) {
+                try await runArms(
+                    options, cases: cases, catalogs: catalogs, saved: saved, heldOut: heldOut,
+                    emit: { row in
+                        if heldOut {
+                            heldOutRows.append(row)
+                        } else {
+                            var line = try encoder.encode(row)
+                            line.append(0x0A)
+                            output.write(line)
+                        }
+                    },
+                    progress: progress)
+            }
             await MainActor.run { DefaultAgentConfigurationStore.save(saved) }
             if heldOut {
                 encoder.outputFormatting.insert(.prettyPrinted)
@@ -293,7 +349,7 @@ public enum AgentModeArms {
     }
 
     private static func runArms(
-        _ options: Options, cases: [SignalReplayCase], catalogs: [SignalReplayCatalog],
+        _ options: Options, cases: [(suite: String, replayCase: SignalReplayCase)], catalogs: [SignalReplayCatalog],
         saved: DefaultAgentConfiguration, heldOut: Bool, emit: (AgentModeArmRow) throws -> Void,
         progress: @Sendable (String) -> Void
     ) async throws -> Int {
@@ -327,9 +383,9 @@ public enum AgentModeArms {
                 }
                 do {
                     for run in 1...max(1, options.runs) {
-                        for replayCase in cases {
+                        for (suite, replayCase) in cases {
                             let row = await runOne(
-                                replayCase, catalog: catalog, names: names, schemas: schemas, arm: arm, run: run,
+                                replayCase, suite: suite, catalog: catalog, names: names, schemas: schemas, arm: arm, run: run,
                                 options: options)
                             try emit(row)
                             rows += 1
@@ -367,11 +423,14 @@ public enum AgentModeArms {
     }
 
     private static func runOne(
-        _ replayCase: SignalReplayCase, catalog: SignalReplayCatalog, names: Set<String>,
+        _ replayCase: SignalReplayCase, suite: String, catalog: SignalReplayCatalog, names: Set<String>,
         schemas: [String: JSONValue], arm: AgentModeArm, run: Int, options: Options
     ) async -> AgentModeArmRow {
         let conversation = replayCase.fixtures.conversation
         let steps = StepCollector()
+        let events = EventCollector()
+        let started = Date()
+        let indexSize = arm == .gateway ? await MainActor.run { CapabilityIndexStore.snapshot().entries.count } : nil
         var transcript: CapabilityClaimsTranscript?
         var failure: String?
         if let last = conversation.last, last.role == "user" {
@@ -385,8 +444,10 @@ public enum AgentModeArms {
                 await OrchestratorCapabilityExposure.$current.withValue(exposure) {
                     await EvaluatorToolStubs.$names.withValue(stubbedToolNames) {
                         await EvaluatorStepObserver.$current.withValue({ steps.append($0) }) {
-                            await DefaultAgentConfigurationEvaluator.run(
-                                query: query, priorTurns: priorTurns, maxIterations: maxIterations, model: model)
+                            await CapabilityGatewayObserver.$current.withValue({ events.append($0) }) {
+                                await DefaultAgentConfigurationEvaluator.run(
+                                    query: query, priorTurns: priorTurns, maxIterations: maxIterations, model: model)
+                            }
                         }
                     }
                 }
@@ -401,18 +462,21 @@ public enum AgentModeArms {
             error == nil
             ? classify(chosen: chosen, expect: replayCase.expect.capability, arm: arm, catalogNames: names) : .errored
         var argumentErrors: [String]?
+        var valueChecks: [AgentModeValueCheck]?
+        let missing = replayCase.expect.missing
         if outcome == .correct, let chosen, let schema = schemas[chosen] {
-            switch arm {
-            case .nativeAll:
-                if let call = calls.first(where: { $0.name == chosen }) {
-                    argumentErrors = Self.argumentErrors(call.arguments, schema: schema)
+            let arguments: String? =
+                switch arm {
+                case .nativeAll: calls.first { $0.name == chosen }?.arguments
+                case .gateway: firstGatewayUse(calls, catalogNames: names)?.arguments
+                case .router: nil
                 }
-            case .gateway:
-                if let use = calls.lazy.compactMap({ gatewayUse($0, catalogNames: names) }).first(where: { $0.name == chosen }) {
-                    argumentErrors = Self.argumentErrors(use.arguments, schema: schema)
+            if let arguments {
+                argumentErrors = Self.argumentErrors(arguments, schema: schema)
+                if replayCase.expect.arguments != nil || missing != nil {
+                    valueChecks = Self.valueChecks(
+                        arguments, rules: replayCase.expect.arguments ?? [:], missing: missing ?? [], on: started)
                 }
-            case .router:
-                break
             }
         }
         return AgentModeArmRow(
@@ -433,8 +497,40 @@ public enum AgentModeArms {
             hitIterationCap: transcript?.hitIterationCap ?? false,
             finalText: transcript?.finalText ?? "",
             error: error,
-            turns: steps.turns()
+            turns: steps.turns(),
+            suite: suite,
+            runDate: localDay(started),
+            builtInSkills: arm == .gateway ? options.builtInSkills : nil,
+            indexSize: indexSize,
+            valueChecks: valueChecks,
+            missingArguments: missing,
+            missingInputResult: missing.flatMap {
+                missingInputResult(outcome: outcome, checks: valueChecks ?? [], missing: $0, calls: calls)
+            },
+            gatewayEvents: arm == .gateway ? events.all : nil
         )
+    }
+
+    private static func localDay(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}
+
+private final class EventCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [CapabilityGatewayEvent] = []
+
+    func append(_ event: CapabilityGatewayEvent) {
+        lock.lock()
+        events.append(event)
+        lock.unlock()
+    }
+
+    var all: [CapabilityGatewayEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return events
     }
 }
 

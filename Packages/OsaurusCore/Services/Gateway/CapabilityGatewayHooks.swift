@@ -2,13 +2,12 @@
 //  CapabilityGatewayHooks.swift
 //  osaurus
 //
-//  The three places the gateway method lets probabilities act: the order of
-//  `discover` results, a capped bias on the constrained name choice, and a
-//  retry when a sharp prior and a low call probability disagree. Each needs
-//  a fitted weights file, and the bias also needs the runtime's prior hook
-//  (vmlx-swift Part 4). Neither exists, so every hook is inert: results
-//  stay in index order, no bias is applied, and no retry fires. Nothing
-//  here reads message text.
+//  The two places the gateway method lets a ranking act: the order of
+//  `discover` results, and one retry when a sharp ranking and a missing call
+//  disagree. A stated need orders `discover` through `CapabilityRanker`;
+//  without one, the order needs fitted weights, which don't exist, so
+//  results stay in index order. The retry is not adopted and never fires.
+//  Nothing here reads message text.
 //
 
 import Foundation
@@ -43,6 +42,8 @@ public struct UnfittedCapabilityPriorProvider: CapabilityPriorProvider {
 
 public enum CapabilityGatewayHooks {
     @TaskLocal public static var priorProvider: any CapabilityPriorProvider = UnfittedCapabilityPriorProvider()
+    /// Orders `discover` results when the call states a need.
+    @TaskLocal public static var ranker: any CapabilityRanker = LocalEmbeddingCapabilityRanker()
 
     /// `discover` order: by a measured prior, highest first and ties in index
     /// order; index order when the prior is missing.
@@ -57,11 +58,6 @@ public enum CapabilityGatewayHooks {
                 return l == r ? lhs.offset < rhs.offset : l > r
             }
             .map(\.element)
-    }
-
-    /// The bias the constrained name choice would receive.
-    public static func decodingBias(prior _: SignalReading<[String: Double]>) -> SignalReading<[String: Double]> {
-        .missing(reason: "runtime prior hook (vmlx-swift Part 4) is not pinned")
     }
 
     /// Whether to retry the turn with the capability's index line restated.
