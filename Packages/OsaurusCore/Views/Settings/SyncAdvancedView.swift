@@ -504,7 +504,7 @@ struct SyncAdvancedView: View {
         SettingsDestructiveZone(title: "Sign Out") {
             SettingsDestructiveRow(
                 title: "Sign Out and Keep Chats",
-                description: model.revoked
+                description: cannotKeepChats
                     ? "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats."
                     : "This Mac stops syncing. Its chats stay here, on this Mac only, and you can pair it again later.",
                 actionTitle: "Sign Out…",
@@ -513,8 +513,7 @@ struct SyncAdvancedView: View {
             ) {
                 confirmSignOut(keepConversations: true)
             }
-            // The core refuses it once this Mac was removed.
-            .disabled(!model.isOpen || isSigningOut || model.revoked)
+            .disabled(!model.isOpen || isSigningOut || cannotKeepChats)
             SettingsDestructiveRow(
                 title: "Sign Out and Remove Chats",
                 description: "Deletes this Mac's copy of every chat and its sync keys. Your other devices keep theirs.",
@@ -526,6 +525,9 @@ struct SyncAdvancedView: View {
             .disabled(!model.isOpen || isSigningOut)
         }
     }
+
+    /// The core won't sign a Mac out with its chats once it was removed from a version 1 account.
+    private var cannotKeepChats: Bool { model.revoked && !account.isVersion2 }
 
     private func confirmSignOut(keepConversations: Bool) {
         let confirmed =

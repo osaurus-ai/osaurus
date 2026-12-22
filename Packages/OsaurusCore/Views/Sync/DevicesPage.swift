@@ -198,15 +198,7 @@ struct DevicesPage: View {
                 SettingsButton(.secondary, "Try again") { model.retryOpen() }
             }
         }
-        if account.removedFromAccount {
-            SettingsCallout(
-                icon: "iphone.slash",
-                title: "This Mac Was Removed From Your Osaurus Account",
-                message: "Another of your devices removed it, so this Mac erased its synced chats. Chats that were only on this Mac are still here. To sync again, add this Mac from one of your devices.",
-                tone: .warning
-            )
-            .dismissible { account.dismissRemovedNotice() }
-        } else if model.revoked {
+        if model.revoked {
             SettingsCallout(
                 icon: "iphone.slash",
                 title: "This Mac Was Removed",
@@ -221,9 +213,7 @@ struct DevicesPage: View {
         if model.recoveryAvailable { recoveryNotice }
         SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
-        if !account.removedFromAccount {
-            SyncUpgradeCard(account: account, status: model, onRemove: remove)
-        }
+        SyncUpgradeCard(account: account, status: model, onRemove: remove)
         if account.isVersion2, account.role == .member {
             SettingsCallout(
                 icon: "person.badge.shield.checkmark",
@@ -487,17 +477,11 @@ struct DevicesPage: View {
         }
     }
 
-    /// Account version 2, in place of `detail`: whether a removed device confirmed it erased its copy
-    /// (only its signed receipt confirms it), or that a device is waiting to be let in.
+    /// Account version 2, in place of `detail`: that a device is waiting to be let in.
     static func grantDetail(for device: Device) -> String? {
         guard !device.isSelf else { return nil }
-        let kind = device.devicePlatform.kindLabel
-        switch device.wipe {
-        case .confirmed: return String(format: L("%@ · Removed, wipe confirmed"), kind)
-        case .unconfirmed: return String(format: L("%@ · Removed, wipe not confirmed"), kind)
-        case .notRemoved: break
-        }
-        return device.pending ? String(format: L("%@ · Waiting for approval"), kind) : nil
+        return device.pending
+            ? String(format: L("%@ · Waiting for approval"), device.devicePlatform.kindLabel) : nil
     }
 
     // MARK: - An iPhone paired the old way

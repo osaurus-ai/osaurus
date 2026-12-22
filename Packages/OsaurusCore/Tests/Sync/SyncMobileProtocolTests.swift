@@ -285,7 +285,7 @@ struct SyncMobileProtocolTests {
         func device(_ id: String, _ name: String, _ platform: String, revoked: Bool = false, isSelf: Bool = false) -> Device {
             Device(
                 id: id, user: "u", name: name, platform: platform, lastSeenMs: nil, revoked: revoked, isSelf: isSelf,
-                role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false)
+                role: nil, addedBy: nil, addedMs: nil, pending: false)
         }
         let mac = device("m", "Studio", "macos", isSelf: true)
         let phone = device("p1", "Tae's iPhone", "ios")
@@ -431,7 +431,7 @@ struct SyncMobileProtocolTests {
             )
             let device = Device(
                 id: other, user: "u", name: "Other Mac", platform: "macos", lastSeenMs: 0, revoked: false, isSelf: false,
-                role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false)
+                role: nil, addedBy: nil, addedMs: nil, pending: false)
             try directory([fallback])
             #expect(SyncAgentDirectory.hosts(core: core, devices: [device]).isEmpty)
 

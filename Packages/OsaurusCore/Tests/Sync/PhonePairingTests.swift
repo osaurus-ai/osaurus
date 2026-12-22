@@ -15,7 +15,7 @@ import Testing
 struct PhonePairingLinkTests {
     private static let payload = "osaurus-pair:2:dev_9f3A-b_c:K7Q2-M4XZ"
 
-    private static let version2Payload = "osaurus-pair:3:dev_9f3A-b_c:K7Q2-M4XZ"
+    private static let version2Payload = "osaurus-pair:4:dev_9f3A-b_c:K7Q2-M4XZ"
 
     /// TestFlight 1.0 (17) and older read only text that starts with `osaurus-pair:` (iOSaurus
     /// `SyncService.isPairingOffer`) and ignore anything else the scanner sees.
@@ -46,7 +46,7 @@ struct PhonePairingLinkTests {
     @Test
     func theOfferVersionIsReadFromThePayload() {
         #expect(PhonePairingLink.offerVersion(Self.payload) == 2)
-        #expect(PhonePairingLink.offerVersion(" \(Self.version2Payload)\n") == 3)
+        #expect(PhonePairingLink.offerVersion(" \(Self.version2Payload)\n") == 4)
         #expect(PhonePairingLink.offerVersion("osaurus-pair:12345:d:c") == nil)
         #expect(PhonePairingLink.offerVersion("osaurus-pair:x:d:c") == nil)
         #expect(PhonePairingLink.offerVersion("osaurus-pair::d:c") == nil)
@@ -111,7 +111,7 @@ struct PhonePairingLinkTests {
     // MARK: - Address hints
 
     private static let device = String(repeating: "ab", count: 32)
-    private static let hexPayload = "osaurus-pair:3:\(device):K7Q2-M4XZ-9P0A"
+    private static let hexPayload = "osaurus-pair:4:\(device):K7Q2-M4XZ-9P0A"
     private static let relay = "https://edag1kfpk3whvwgcf.use1.relay.iroh-svc.com/"
     private static let hints = PhonePairingLink.AddressHints(
         addresses: ["192.168.1.23:51719", "10.0.0.5:51719"], relay: relay)
@@ -151,7 +151,7 @@ struct PhonePairingLinkTests {
             PhonePairingLink.peerAddress(payload: Self.hexPayload, hints: Self.hints)
                 == "\(Self.device);192.168.1.23:51719;10.0.0.5:51719;relay=\(Self.relay)")
         #expect(PhonePairingLink.peerAddress(payload: Self.hexPayload, hints: .init()) == nil)
-        #expect(PhonePairingLink.peerAddress(payload: "osaurus-pair:3::c", hints: Self.hints) == nil)
+        #expect(PhonePairingLink.peerAddress(payload: "osaurus-pair:4::c", hints: Self.hints) == nil)
         #expect(PhonePairingLink.peerAddress(payload: "nonsense", hints: Self.hints) == nil)
     }
 

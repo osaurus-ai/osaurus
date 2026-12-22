@@ -42,14 +42,15 @@ struct SyncControlListTests {
     private func device(_ id: String, platform: String = "ios", revoked: Bool = false, isSelf: Bool = false) -> Device {
         Device(
             id: id, user: "u", name: id, platform: platform, lastSeenMs: nil, revoked: revoked, isSelf: isSelf,
-            role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false)
+            role: nil, addedBy: nil, addedMs: nil, pending: false)
     }
 
     private func conversation(_ entries: [AppDataEntry]) -> Conversation {
         Conversation(
             scope: "scope", kind: .conversation, title: "t", pinned: false, sortOrder: nil, archived: false,
             lastActivityHlc: 0, lastPreview: nil, unread: 0, myRole: nil, members: [], replication: .synced,
-            createdMs: 0, messageCount: 0, tags: [], appData: entries)
+            createdMs: 0, messageCount: 0, tags: [], appData: entries, readOnly: false,
+            fromLeftAccount: false)
     }
 
     // MARK: - Signatures

@@ -23,7 +23,7 @@ enum PhonePairingLink {
 
     /// What the QR code shows for `payload`. A version 1 offer (`osaurus-pair:2:`) stays raw: iPhone builds
     /// before iOSaurus #23 (TestFlight 1.0 (17)) read only text that starts with `osaurus-pair:` and ignore the
-    /// link. A version 2 offer (`osaurus-pair:3:`) is the link, which the Camera opens in the app: every
+    /// link. A version 2 offer (`osaurus-pair:4:`) is the link, which the Camera opens in the app: every
     /// iPhone build that can join a version 2 account reads it. The link carries `hints`.
     static func qrText(for payload: String, hints: AddressHints = AddressHints()) -> String {
         guard let version = offerVersion(payload), version >= accountVersion2Offer else { return payload }
@@ -145,8 +145,9 @@ enum PhonePairingLink {
         return inet_pton(AF_INET, host, &address) == 1
     }
 
-    /// The `osaurus-pair:<version>:` of a version 2 account's offer.
-    static let accountVersion2Offer = 3
+    /// The `osaurus-pair:<version>:` of a version 2 account's offer. The core refuses 3, from builds before
+    /// the account log.
+    static let accountVersion2Offer = 4
 
     /// The version field of an `osaurus-pair:<version>:…` offer, or nil.
     static func offerVersion(_ payload: String) -> Int? {

@@ -2258,40 +2258,6 @@
         }
       }
     },
-    "Its synced chats were erased from this Mac. Chats that were only on this Mac are still here." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Die synchronisierten Chats wurden von diesem Mac gelöscht. Chats, die nur auf diesem Mac waren, sind noch da."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "동기화된 채팅이 이 Mac에서 지워졌습니다. 이 Mac에만 있던 채팅은 그대로 남아 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Синхронизированные чаты удалены с этого Mac. Чаты, которые были только на этом Mac, остались."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已同步的聊天已从此 Mac 中清除。仅在此 Mac 上的聊天仍然保留。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已同步的聊天已從此 Mac 中清除。僅在此 Mac 上的聊天仍然保留。"
-          }
-        }
-      }
-    },
     "Join %@" : {
       "localizations" : {
         "de" : {
@@ -3036,40 +3002,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "然後在此選擇「加入 %@」。只加入屬於你的裝置。"
-          }
-        }
-      }
-    },
-    "This Mac was removed from your Osaurus account" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Dieser Mac wurde aus deinem Osaurus-Konto entfernt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이 Mac이 Osaurus 계정에서 제거되었습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Этот Mac удалён из вашей учётной записи Osaurus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "此 Mac 已从你的 Osaurus 账户中移除"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "此 Mac 已從你的 Osaurus 帳號中移除"
           }
         }
       }
@@ -4397,74 +4329,6 @@
         }
       }
     },
-    "This Mac Was Removed From Your Osaurus Account" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Dieser Mac wurde aus deinem Osaurus-Konto entfernt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이 Mac이 Osaurus 계정에서 제거되었습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Этот Mac удалён из вашей учётной записи Osaurus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "此 Mac 已从你的 Osaurus 账户中移除"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "此 Mac 已從你的 Osaurus 帳號中移除"
-          }
-        }
-      }
-    },
-    "Another of your devices removed it, so this Mac erased its synced chats. Chats that were only on this Mac are still here. To sync again, add this Mac from one of your devices." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Eines deiner anderen Geräte hat ihn entfernt, daher hat dieser Mac seine synchronisierten Chats gelöscht. Chats, die nur auf diesem Mac waren, sind noch da. Um wieder zu synchronisieren, füge diesen Mac auf einem deiner Geräte hinzu."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "다른 기기에서 이 Mac을 제거했으므로 이 Mac은 동기화된 채팅을 지웠습니다. 이 Mac에만 있던 채팅은 그대로 남아 있습니다. 다시 동기화하려면 다른 기기에서 이 Mac을 추가하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Одно из ваших устройств удалило его, поэтому этот Mac стёр синхронизированные чаты. Чаты, которые были только на этом Mac, остались. Чтобы снова синхронизироваться, добавьте этот Mac с одного из ваших устройств."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的另一台设备移除了它，因此此 Mac 已清除其同步的聊天。仅在此 Mac 上的聊天仍然保留。要重新同步，请从你的某台设备添加此 Mac。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的另一台裝置移除了它，因此此 Mac 已清除其同步的聊天。僅在此 Mac 上的聊天仍然保留。要重新同步，請從你的某台裝置新增此 Mac。"
-          }
-        }
-      }
-    },
     "This Mac Is a Member" : {
       "localizations" : {
         "de" : {
@@ -4907,74 +4771,6 @@
         }
       }
     },
-    "%@ · Removed, wipe confirmed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · Entfernt, Löschung bestätigt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 제거됨, 삭제 확인됨"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · Удалено, стирание подтверждено"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 已移除，已确认清除"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 已移除，已確認清除"
-          }
-        }
-      }
-    },
-    "%@ · Removed, wipe not confirmed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · Entfernt, Löschung nicht bestätigt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 제거됨, 삭제 확인되지 않음"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · Удалено, стирание не подтверждено"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 已移除，尚未确认清除"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 已移除，尚未確認清除"
-          }
-        }
-      }
-    },
     "%@ · Waiting for approval" : {
       "localizations" : {
         "de" : {
@@ -5387,36 +5183,36 @@
         }
       }
     },
-    "It stops receiving your chats and erases its copy the next time it connects." : {
+    "It stops receiving your chats. It keeps the chats it already has." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Es empfängt deine Chats nicht mehr und löscht seine Kopie, sobald es sich das nächste Mal verbindet."
+            "value" : "Es empfängt deine Chats nicht mehr. Die Chats, die es schon hat, behält es."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "더 이상 채팅을 받지 않으며, 다음에 연결될 때 사본을 지웁니다."
+            "value" : "더 이상 채팅을 받지 않습니다. 이미 있는 채팅은 그대로 유지됩니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Оно перестанет получать ваши чаты и сотрёт свою копию при следующем подключении."
+            "value" : "Оно перестанет получать ваши чаты. Чаты, которые на нём уже есть, останутся."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "它将不再接收你的聊天，并在下次连接时清除其副本。"
+            "value" : "它将不再接收你的聊天，但会保留已有的聊天。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "它將不再接收你的聊天，並在下次連線時清除其副本。"
+            "value" : "它將不再接收你的聊天，但會保留已有的聊天。"
           }
         }
       }
