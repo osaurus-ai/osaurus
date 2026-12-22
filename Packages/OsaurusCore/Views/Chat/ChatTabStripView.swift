@@ -916,8 +916,8 @@ private struct ChatTabContextMenu {
         // Rename / Pin / Move to Project work for a never-saved tab too: the
         // live session carries the values into its first save.
         if id != nil || isBlank {
-            add(to: menu, L("Rename")) { requestRename() }
-            add(to: menu, session.pinned ? L("Unpin") : L("Pin")) {
+            add(to: menu, L("Rename"), icon: "pencil") { requestRename() }
+            add(to: menu, session.pinned ? L("Unpin") : L("Pin"), icon: session.pinned ? "pin.slash" : "pin") {
                 let pinned = !session.pinned
                 if let id { ChatSessionsManager.shared.setPinned(id: id, pinned: pinned) }
                 session.pinned = pinned
@@ -928,6 +928,7 @@ private struct ChatTabContextMenu {
                 let item = NSMenuItem(
                     title: session.projectId == nil ? L("Move to Project") : L("Change Project"),
                     action: nil, keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
                 item.submenu = makeProjectSubmenu(projects: projects)
                 menu.addItem(item)
             }
@@ -935,20 +936,23 @@ private struct ChatTabContextMenu {
         }
         if let id {
             if persisted != nil {
-                add(to: menu, L("Export…")) { requestExport() }
+                add(to: menu, L("Export…"), icon: "square.and.arrow.up") { requestExport() }
                 menu.addItem(.separator())
             }
-            add(to: menu, session.archived ? L("Unarchive") : L("Archive")) {
+            add(
+                to: menu, session.archived ? L("Unarchive") : L("Archive"),
+                icon: session.archived ? "tray.and.arrow.up" : "archivebox"
+            ) {
                 let archived = !session.archived
                 ChatSessionsManager.shared.setArchived(id: id, archived: archived)
                 session.archived = archived
                 windowState.refreshSessions()
             }
-            add(to: menu, L("Delete")) { requestDelete() }
+            add(to: menu, L("Delete"), icon: "trash") { requestDelete() }
             menu.addItem(.separator())
         }
         if canClose {
-            add(to: menu, L("Close Tab"), handler: onClose)
+            add(to: menu, L("Close Tab"), icon: "xmark", handler: onClose)
         }
         if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
         return menu
@@ -959,12 +963,12 @@ private struct ChatTabContextMenu {
     private func makeProjectSubmenu(projects: [Project]) -> NSMenu {
         let submenu = NSMenu()
         for project in projects {
-            let item = add(to: submenu, project.name) { setProject(project.id) }
+            let item = add(to: submenu, project.name, icon: "folder") { setProject(project.id) }
             item.state = project.id == session.projectId ? .on : .off
         }
         if session.projectId != nil {
             submenu.addItem(.separator())
-            add(to: submenu, L("Remove from Project")) { setProject(nil) }
+            add(to: submenu, L("Remove from Project"), icon: "folder.badge.minus") { setProject(nil) }
         }
         return submenu
     }
@@ -1082,7 +1086,7 @@ private struct ChatTabContextMenu {
             ChatWindowManager.shared.deleteSession(id: id)
             windowState.refreshSessions()
         }
-        if DeleteConfirmationPreference.shared.skipForSession {
+        if DeleteConfirmationPreference.shared.skip {
             perform()
             return
         }

@@ -2,7 +2,7 @@
 //  CommandLineToolSection.swift
 //  osaurus
 //
-//  "Command Line Tool" card on Developer Tools → Server → Overview. Installs
+//  "Command Line Tool" card on Developer Tools → Server → Connect Apps. Installs
 //  the `osaurus` CLI into the user's PATH via a symlink to the embedded
 //  binary. Lived on the General tab until the settings cleanup moved every
 //  developer-facing control under Developer Tools.
@@ -14,21 +14,46 @@ import SwiftUI
 struct CommandLineToolSection: View {
     @State private var installMessage: String? = nil
     @State private var installSucceeded: Bool = false
+    @State private var installedPath: String?
 
     var body: some View {
         SettingsSection(
             title: "Command Line Tool",
             subtitle:
                 "Install the `osaurus` CLI into your PATH for terminal access. If installed to ~/.local/bin, make sure that folder is in your PATH.",
-            anchorId: "server.cli",
-            layout: .plain
+            anchorId: "server.cli"
         ) {
-            SettingsButton(.secondary, "Install CLI", size: .compact, help: "Create a symlink to the embedded CLI", action: installCLI)
-        } content: {
+            SettingsRow(
+                title: installedPath == nil ? "Not Installed" : "Installed",
+                description: installedPath
+                    ?? L("Adds the osaurus command to /usr/local/bin, or to ~/.local/bin when that isn't writable."),
+                verbatimDescription: true
+            ) {
+                SettingsButton(
+                    .secondary,
+                    installedPath == nil ? "Install CLI" : "Reinstall",
+                    size: .compact,
+                    help: "Create a symlink to the embedded CLI",
+                    action: installCLI
+                )
+            }
             if let message = installMessage {
                 InlineBanner(kind: installSucceeded ? .success : .warning, title: message)
             }
         }
+        .onAppear { installedPath = Self.installedLinkPath() }
+    }
+
+    /// The `osaurus` link this installer would have made, if one exists.
+    static func installedLinkPath() -> String? {
+        let fm = FileManager.default
+        let candidates = [
+            URL(fileURLWithPath: "/usr/local/bin/osaurus"),
+            fm.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/osaurus"),
+        ]
+        return candidates.first { url in
+            (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil || fm.fileExists(atPath: url.path)
+        }?.path
     }
 }
 
@@ -36,6 +61,7 @@ struct CommandLineToolSection: View {
 
 extension CommandLineToolSection {
     private func installCLI() {
+        defer { installedPath = Self.installedLinkPath() }
         let fm = FileManager.default
 
         guard let cliURL = resolveCLIExecutableURL() else {

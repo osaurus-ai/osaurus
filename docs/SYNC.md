@@ -447,7 +447,9 @@ syncs. This Mac itself is always allowed.
   attention answers count only from a device on the list.
 - **Management requests** (`SyncManageFeed.sources`) count only from a device on the list, read
   from that device's own namespace and signed by it. The shared request list older iPhone builds
-  wrote isn't read.
+  wrote isn't read. One of the user's current devices off the list gets the same `host_declined`
+  answer as a hosted run for each request, in its own result namespace, and nothing runs; a
+  request refused this way stays refused after the device is let in.
 - **Seeding.** The first device list a build with the list sees (`SyncService.refreshDevices`)
   seeds it with every current device, so nothing that worked stops. A Mac that hasn't loaded
   its device list yet saves nothing.
@@ -638,6 +640,17 @@ From osaurus-sync 0.2.0-beta.7:
   writes, so it can no longer stop runs, approve tools, answer prompts or send management
   requests (editing agents, models and workflows, running workflows, picking folders) to a Mac
   with this build until it updates.
+
+From osaurus-sync 0.2.0-beta.8:
+
+- **Live reasoning in the core.** `OutgoingStream.pushReasoning(delta:)` streams a reply's
+  thinking beside its text, and `StreamUpdate.reasoning` carries the thinking so far (empty when
+  the sender has none or runs an older core). This build doesn't send it yet.
+- **Catch-up from two devices.** A conversation caught up from two devices at once reaches each
+  of them on the same connection, instead of after a reconnect.
+- **Versions.** API 8 (was 5), since `StreamUpdate` gained a field: the generated Swift and the
+  static libraries must come from the same release. Protocol (1), store (8) and view (4) versions
+  are unchanged, so beta.3 through beta.8 open each other's data and sync together.
 
 ## Recovery phrase
 

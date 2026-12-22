@@ -401,6 +401,11 @@ RustBuffer uniffi_osaurus_sync_ffi_fn_method_outgoingstream_message_id(uint64_t 
 void uniffi_osaurus_sync_ffi_fn_method_outgoingstream_push(uint64_t ptr, RustBuffer delta, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_FN_METHOD_OUTGOINGSTREAM_PUSH_REASONING
+#define UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_FN_METHOD_OUTGOINGSTREAM_PUSH_REASONING
+void uniffi_osaurus_sync_ffi_fn_method_outgoingstream_push_reasoning(uint64_t ptr, RustBuffer delta, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_FN_CLONE_SYNCCORE
 #define UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_FN_CLONE_SYNCCORE
 uint64_t uniffi_osaurus_sync_ffi_fn_clone_synccore(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1456,6 +1461,12 @@ uint16_t uniffi_osaurus_sync_ffi_checksum_method_outgoingstream_message_id(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_CHECKSUM_METHOD_OUTGOINGSTREAM_PUSH
 #define UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_CHECKSUM_METHOD_OUTGOINGSTREAM_PUSH
 uint16_t uniffi_osaurus_sync_ffi_checksum_method_outgoingstream_push(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_CHECKSUM_METHOD_OUTGOINGSTREAM_PUSH_REASONING
+#define UNIFFI_FFIDEF_UNIFFI_OSAURUS_SYNC_FFI_CHECKSUM_METHOD_OUTGOINGSTREAM_PUSH_REASONING
+uint16_t uniffi_osaurus_sync_ffi_checksum_method_outgoingstream_push_reasoning(void
     
 );
 #endif

@@ -60,7 +60,7 @@ struct ConcurrencySection: View {
 
             OptionalIntField(
                 label: "Prompt Prefill Chunk Size",
-                placeholder: "Empty = engine default",
+                placeholder: "Engine default",
                 help: "How many prompt tokens are prefilled per step.",
                 value: $draft.concurrency.prefillStepSize,
                 anchorId: "settings.server.prefillChunkSize"

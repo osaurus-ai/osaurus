@@ -487,6 +487,8 @@ final class SyncManageFeed {
         var device: String
         var requests: [SyncDeviceFeedContract.ManageRequest]
         var results: [String: SyncDeviceFeedContract.ManageResult]
+        /// A current device of this user that's off this Mac's list: its requests are answered, not run.
+        var declined = false
 
         /// Ledger keys for this source, so two iPhones' `r1` never collide.
         var keyPrefix: String { "\(device)/" }
@@ -496,7 +498,8 @@ final class SyncManageFeed {
 
     /// The lists this Mac takes requests from: each signed by the device its namespace names, a current device on
     /// this Mac's list (`SyncControlList`). A request may change settings, start work or touch files, so an unsigned
-    /// list names no device to check and never counts.
+    /// list names no device to check and never counts. A signed list from a current device off the list comes back
+    /// `declined`, so that device is told why nothing happens.
     nonisolated static func sources(
         in conversation: Conversation,
         me: String,
@@ -511,15 +514,36 @@ final class SyncManageFeed {
             signedOnly: true
         )
         return lists.sorted(by: { $0.key < $1.key }).compactMap { device, list in
-            guard SyncHostRunner.mayControl(device, me: me, devices: devices, allowed: allowed) else { return nil }
+            let declined = !SyncHostRunner.mayControl(device, me: me, devices: devices, allowed: allowed)
+            guard !declined || SyncHostRunner.isOwnDevice(device, me: me, devices: devices) else { return nil }
             let results =
                 SyncHostedRunContract.read(
                     SyncDeviceFeedContract.ManageResults.self,
                     SyncDeviceFeedContract.manageResultNamespace(device: device),
                     from: conversation
                 )?.results ?? [:]
-            return RequestSource(device: device, requests: list.requests, results: results)
+            return RequestSource(device: device, requests: list.requests, results: results, declined: declined)
         }
+    }
+
+    /// A declined source's answers: each of its requests refused, keeping any answer already written, so a request
+    /// refused once stays refused after the device is let in.
+    nonisolated static func declinedResults(
+        _ source: RequestSource,
+        nowMs: Int64
+    ) -> [String: SyncDeviceFeedContract.ManageResult] {
+        Dictionary(
+            source.requests.map { request in
+                let refusal = SyncDeviceFeedContract.ManageResult(
+                    ok: false,
+                    error: SyncHostedRunContract.declinedStopReason,
+                    message: SyncHostRunner.notOnListText,
+                    doneMs: nowMs
+                )
+                return (request.id, source.results[request.id] ?? refusal)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func applyOnce() async {
@@ -602,7 +626,7 @@ final class SyncManageFeed {
     }
 
     /// `apply(requests:…)` for one source, its ledger keys prefixed with
-    /// the requesting device. Results come back under the iPhone's own ids.
+    /// the requesting device. Results come back under the iPhone's own ids. A declined source runs nothing.
     static func apply(
         source: RequestSource,
         ledger: inout Ledger,
@@ -610,6 +634,7 @@ final class SyncManageFeed {
         save: (Ledger) -> Void,
         perform: (SyncDeviceFeedContract.ManageRequest) async -> SyncDeviceFeedContract.ManageResult
     ) async -> (results: [String: SyncDeviceFeedContract.ManageResult], applied: Int) {
+        if source.declined { return (declinedResults(source, nowMs: nowMs), 0) }
         let prefix = source.keyPrefix
         let keyed = source.requests.map { request -> SyncDeviceFeedContract.ManageRequest in
             var copy = request
@@ -1302,20 +1327,6 @@ final class SyncManageFeed {
                 onDecline: { declinedOpens[key] = Date() }
             )
         )
-    }
-
-    /// Whether `op` is taken only from a request this user's own device signed. Deny by default: every op needs a
-    /// signature except the few a phone from before signed requests (0.1.0-beta.6) could send, listed here, so a
-    /// new op is never taken unsigned because it was left off a list.
-    nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
-        switch op {
-        case .createAgent, .updateAgent, .deleteAgent, .setModel, .setToolPreset, .setTool, .setFavorite,
-            .getModelOptions, .setModelOption, .contextUsage, .warm, .cancelCallback,
-            // Answered `unsupported_op` whatever it is, as before.
-            .unsupported:
-            return false
-        default: return true
-        }
     }
 
     static func draftFailure(_ failure: SyncWorkflowDrafts.RequestFailure) -> SyncDeviceFeedContract.ManageResult {

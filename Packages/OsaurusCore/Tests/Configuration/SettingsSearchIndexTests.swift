@@ -45,8 +45,8 @@ struct SettingsSearchIndexTests {
                 )
             case .server:
                 #expect(
-                    ServerSettingsSection(rawValue: subTab) != nil,
-                    "\(entry.id): \(subTab) is not a ServerSettingsSection raw value"
+                    ServerSettingsSection(rawValue: subTab) != nil || ServerTab(rawValue: subTab) != nil,
+                    "\(entry.id): \(subTab) is neither a ServerSettingsSection nor a ServerTab raw value"
                 )
             case .imageGeneration:
                 #expect(
@@ -169,10 +169,9 @@ struct SettingsSearchIndexTests {
     }
 
     @Test func searchFindsRelocatedCLIAndToolPermissionEntries() {
-        // Command Line Tool moved from General to Server → Overview.
+        // Command Line Tool moved from General to Server → Connect Apps.
         let cliHits = SettingsSearchIndex.search("command line tool")
-        // The Server page opens on Overview by default, so the row carries no subTab.
-        #expect(cliHits.contains { $0.id == "server.cli" && $0.tab == .server && $0.subTab == nil })
+        #expect(cliHits.contains { $0.id == "server.cli" && $0.tab == .server && $0.subTab == "commandLineTool" })
         #expect(!SettingsSearchIndex.entries.contains { $0.id == "settings.general.cli" })
 
         // Auto-Allow moved from Chat to Tools & MCP → All Tools.

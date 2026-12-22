@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  Osaurus-owned model memory policy (eviction + idle residency) for
-//  the Server → Settings tab. Persisted to `server.json`.
+//  the Server settings pages. Persisted to `server.json`.
 //
 
 import SwiftUI
@@ -18,8 +18,7 @@ struct ModelResidencySection: View {
             section: .modelMemory,
             status: .hostOwned,
             blurb:
-                "When to unload a loaded model from RAM, and whether to load it while you type.",
-            spacing: theme.space.s16
+                "When to unload a loaded model from RAM, and whether to load it while you type."
         ) {
             if let replacedPolicy {
                 SettingsCallout(

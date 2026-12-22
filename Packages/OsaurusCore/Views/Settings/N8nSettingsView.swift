@@ -546,7 +546,7 @@ struct N8nSettingsView: View {
                     tone: serverExposedToNetwork ? .success : .warning,
                     text: serverExposedToNetwork
                         ? L("Server is exposed to the network. Pairing code URL: http://\(lanAddress ?? "<this-mac-ip>"):\(serverPort)")
-                        : L("The server is not exposed to the network yet. Turn on Expose to Network in Server settings, then come back.")
+                        : L("The server is not exposed to the network yet. Set Who Can Connect to Your Network in Server → Network & Access, then come back.")
                 )
                 consequenceRow(
                     icon: shareableAgent != nil ? "lock.shield" : "lock.open",
@@ -891,7 +891,7 @@ struct N8nSettingsView: View {
             action = (L("Enable Relay in Who answers?"), .howOsaurusReplies)
         case .needsExposeToNetwork:
             message = L(
-                "No pairing code yet: the server is not exposed to the network, so another machine has no address to reach. Turn on Expose to Network in Server settings, then reopen this sheet."
+                "No pairing code yet: the server is not exposed to the network, so another machine has no address to reach. Set Who Can Connect to Your Network in Server → Network & Access, then reopen this sheet."
             )
             action = (L("Review Where is your n8n?"), .location)
         case .needsPlaintextOrAgent:

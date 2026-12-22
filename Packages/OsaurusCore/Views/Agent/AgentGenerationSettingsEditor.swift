@@ -569,7 +569,7 @@ struct AgentGenerationSettingsEditor: View {
         }
         if isLocal, let resolvedKVCap, resolvedKVCap > 0, requestedCap > resolvedKVCap {
             notes.append(
-                "Exceeds the current RAM-safe KV retention limit (\(resolvedKVCap.formatted()) tokens). Raising KV Retention Override in Server → Settings → Cache uses more unified memory."
+                "Exceeds the current RAM-safe KV retention limit (\(resolvedKVCap.formatted()) tokens). Raising KV Retention Override in Server → Performance → Cache uses more unified memory."
             )
         }
         return notes.isEmpty ? nil : notes.joined(separator: " ")

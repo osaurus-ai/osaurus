@@ -827,7 +827,7 @@ private struct KnowledgeCollectionCard: View {
                             monogramFontSize: 9,
                             borderWidth: 0
                         )
-                        .overlay(Circle().stroke(theme.surface.subtle, lineWidth: theme.stroke.default))
+                        .overlay(Circle().stroke(theme.surface.subtle, lineWidth: theme.stroke.knockout))
                     }
                 }
                 Text(

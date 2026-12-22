@@ -2594,7 +2594,7 @@ extension FloatingInputCard {
                     ]
             ),
             help: L(
-                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Server Settings → Speculative Decoding shows why a request fell back."
+                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Performance → Speculative shows why a request fell back."
             ),
             notice: manuallyBlocked
                 ? L(
@@ -8055,7 +8055,7 @@ private struct ContextBreakdownPopover: View {
             SettingsHighlightCoordinator.shared.request("settings.chat.contextLength")
             AppDelegate.shared?.showManagementWindow(initialTab: .server)
         }
-        .localizedHelp("Open Settings… (⌘,) → Server → Settings → Cache → Context Window Cap")
+        .localizedHelp("Open Settings… (⌘,) → Server → Performance → Cache → Context Window Cap")
     }
 
     // MARK: - Disk cache
@@ -10340,7 +10340,7 @@ struct NavigationUsageButton: View {
                 Circle()
                     .fill(dotColor)
                     .frame(width: theme.space.s8, height: theme.space.s8)
-                    .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
+                    .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.knockout))
                     .padding(theme.space.s2)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

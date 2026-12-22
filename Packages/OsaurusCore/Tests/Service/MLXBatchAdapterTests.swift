@@ -471,8 +471,8 @@ struct MLXBatchAdapterTests {
 
     /// Settings → Sampling Defaults must actually change sampling.
     ///
-    /// The panel's own copy promises it: every field reads "Blank = model
-    /// default", and the card says "Leave blank to honor the model's own
+    /// The panel's own copy promises it: every field reads "Model default",
+    /// and the card says "Leave blank to honor the model's own
     /// defaults." A filled field therefore has to apply.
     ///
     /// It did not. The user's values sat BEHIND the bundle's shipped

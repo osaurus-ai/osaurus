@@ -1749,7 +1749,7 @@ extension OsaurusInspectTool {
         }
         if settingsUIOnlyScopes.contains(scope.lowercased()) {
             let path =
-                "Settings… (⌘,) → Server → Server Settings (Listening Port, Sampling Defaults, Cache → Context Window Cap, KV). "
+                "Settings… (⌘,) → Server → Network & Access (Listening Port), Generation (Sampling Defaults), Performance (Cache → Context Window Cap, KV). "
                 + "Find the exact control with osaurus_help {action: 'find', query: '…'}."
             return ToolEnvelope.failure(
                 kind: .invalidArgs,

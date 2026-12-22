@@ -1,6 +1,144 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Off. Chat in Osaurus and Sync with your iPhone still work." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Phones, iPads and other devices on your network" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "No endpoints match your search." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "\\(model.displayName) needs about \\(peak) at its peak, but Server → Memory & Power → Memory Safety (`\\(field)`) allows \\(allowed). Make fewer or smaller images, or change Memory Safety." : {
+      "comment" : "Settings and server UI text (MediaNodeExecutor.swift)."
+    },
+    "\\(model.displayName) needs about \\(peak) at its peak, which Server → Memory & Power → Memory Safety does not allow (`\\(field)`): \\(message) Make fewer or smaller images, or change Memory Safety." : {
+      "comment" : "Settings and server UI text (MediaNodeExecutor.swift)."
+    },
+    "%d endpoints" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "%d%% of model maximum" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "1 endpoint" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Active · %@" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Adds the osaurus command to /usr/local/bin, or to ~/.local/bin when that isn't writable." : {
+      "comment" : "Settings and server UI text (CommandLineToolSection.swift)."
+    },
+    "Apps, Shortcuts and the osaurus command on this Mac" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Chat in Osaurus and Sync with your iPhone still work." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Codex CLI" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Command Line" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Concurrency, cache, decode speed and speculative decoding." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Connect Apps" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Core" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Decode" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Default sampling, tools and templates, and image, audio and video input." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Embeddings" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Follows the model" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Install the osaurus command and set up Codex CLI." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Make fewer or smaller images, or change Server → Memory & Power → Memory Safety." : {
+      "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "Memory & Power" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Memory safety, when models unload, and sleep." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Mode Default" : {
+      "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "Network & Access" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "No One" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "No model loaded" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Not enough memory. Close other models or apps, or change Server → Memory & Power → Memory Safety." : {
+      "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "Open Settings… (⌘,) → Server → Performance → Cache → Context Window Cap" : {
+      "comment" : "Settings and server UI text (FloatingInputCard.swift)."
+    },
+    "Per selected model" : {
+      "comment" : "Settings and server UI text (CacheSection.swift)."
+    },
+    "Port, who can connect, network adapter, access keys and request limits." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Proxy" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Sampling" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "Server Off" : {
+      "comment" : "Settings and server UI text (ServerHealth.swift)."
+    },
+    "Server On" : {
+      "comment" : "Settings and server UI text (ServerHealth.swift)."
+    },
+    "Server is off" : {
+      "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
+    },
+    "Speculative" : {
+      "comment" : "Settings and server UI text (ServerSettingsSection.swift)."
+    },
+    "The model needs more memory than Memory Safety allows. Use a smaller model, or change Server → Memory & Power → Memory Safety." : {
+      "comment" : "Settings and server UI text (WorkflowFailure.swift)."
+    },
+    "The server is not exposed to the network yet. Set Who Can Connect to Your Network in Server → Network & Access, then come back." : {
+      "comment" : "Settings and server UI text (N8nSettingsView.swift)."
+    },
+    "This Mac and devices on your network, at %@." : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
+    "Turn Server Off" : {
+      "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
+    },
+    "Turn Server On" : {
+      "comment" : "Settings and server UI text (MenuBarPanelView.swift)."
+    },
+    "Unlimited" : {
+      "comment" : "Settings and server UI text (MemorySafetySection.swift)."
+    },
+    "Your Network" : {
+      "comment" : "Settings and server UI text (ServerView.swift)."
+    },
     "Hide Wrapped" : {
       "comment" : "Tooltip and accessibility label for the X beside the Your Wrapped chip on the new-chat greeting; hides the chip and the seasonal snow for this year."
     },
@@ -31069,6 +31207,12 @@
             "value" : "(du)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "（あなた）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -54219,6 +54363,12 @@
             "value" : "Eine Warteschlange mit diesem Namen existiert bereits."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この名前のキューはすでに存在します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -63150,6 +63300,12 @@
             "value" : "Agent-Adresse"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントアドレス"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -64644,6 +64800,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Besitzer des Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントの所有者"
           }
         },
         "ko" : {
@@ -71208,6 +71370,12 @@
             "value" : "Ein Agent braucht deine Eingabe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントがあなたの入力を待っています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73098,6 +73266,12 @@
             "value" : "Jedes Ergebnis"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべての結果"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74030,6 +74204,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "API-Anfrage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API リクエスト"
           }
         },
         "ko" : {
@@ -75384,6 +75564,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Genehmigung für einen freigegebenen Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有エージェントの承認"
           }
         },
         "ko" : {
@@ -81706,6 +81892,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisierungen wählen eine Warteschlange über diesen Namen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動化はこの名前でキューを選択します。"
           }
         },
         "ko" : {
@@ -93767,6 +93959,12 @@
             "value" : "Kanal-Absender"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャンネルの送信者"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -105370,6 +105568,12 @@
             "value" : "Computer-Use-Bestätigung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンピュータ操作の確認"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -106032,6 +106236,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konfigurationsänderung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定変更"
           }
         },
         "ko" : {
@@ -106836,6 +107046,9 @@
           }
         }
       }
+    },
+    "Confirm Before Deleting Chats" : {
+
     },
     "Confirm bot privacy is disabled via @BotFather /setprivacy if the message was sent in a group." : {
       "comment" : "Guidance to confirm that bot privacy is disabled via @BotFather /setprivacy if the message was sent in a group.",
@@ -146835,6 +147048,12 @@
             "value" : "Jede Anfrage und jeder Tool-Aufruf dieser Aufgabe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このタスクが行ったすべてのリクエストとツール呼び出し"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -158736,6 +158955,12 @@
             "value" : "Aus einem Chat"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1つのチャットから"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -164461,6 +164686,12 @@
             "value" : "Gast"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ゲスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -165279,6 +165510,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Handle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ハンドル"
           }
         },
         "ko" : {
@@ -175597,6 +175834,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eingehende Nachricht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信メッセージ"
           }
         },
         "ko" : {
@@ -199381,6 +199624,12 @@
             "value" : "MCP-Formular"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP フォーム"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -212550,6 +212799,12 @@
             "value" : "Neue Nachricht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいメッセージ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -220931,6 +221186,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seit über einer Minute kein Fortschritt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1分以上進捗がありません"
           }
         },
         "ko" : {
@@ -231493,6 +231754,12 @@
             "value" : "Ein Agent"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1つのエージェント"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -232332,6 +232599,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Workflow"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1つのワークフロー"
           }
         },
         "ko" : {
@@ -243576,6 +243849,12 @@
             "value" : "Besitzer (anderes Gerät)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "所有者（別のデバイス）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -251944,6 +252223,12 @@
             "value" : "Plugin-Anfrage"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグインのリクエスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -255993,6 +256278,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Datenschutzprüfung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プライバシーレビュー"
           }
         },
         "ko" : {
@@ -267833,6 +268124,12 @@
             "value" : "Frage von einem Agenten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントからの質問"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -267975,6 +268272,12 @@
             "value" : "Warteschlange voll"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キューが満杯"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -268053,6 +268356,12 @@
             "value" : "Warteschlange pausiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キュー一時停止中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -268086,6 +268395,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warteschlangen-Einstellungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キューの設定"
           }
         },
         "ko" : {
@@ -268429,6 +268744,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warteschlangen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キュー"
           }
         },
         "ko" : {
@@ -277652,6 +277973,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entfernter Agent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートエージェント"
           }
         },
         "ko" : {
@@ -307198,6 +307525,12 @@
             "value" : "Geheimnis-Anfrage"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレットのリクエスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -315221,6 +315554,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gespräch mit freigegebenem Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有エージェントの会話"
           }
         },
         "ko" : {
@@ -324729,6 +325068,12 @@
             "value" : "Jemand verwendet deinen freigegebenen Agenten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "誰かがあなたの共有エージェントを使用しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -329811,6 +330156,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schritte und Ausgaben des Laufs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "実行のステップと出力"
           }
         },
         "ko" : {
@@ -343193,6 +343544,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Unterhaltung, in der diese Aufgabe lief"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このタスクが実行された会話"
           }
         },
         "ko" : {
@@ -356869,6 +357226,12 @@
             "value" : "Diese Anfrage ist beendet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このリクエストは終了しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362176,6 +362539,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tool-Genehmigung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツールの承認"
           }
         },
         "ko" : {
@@ -370253,6 +370622,12 @@
             "value" : "nicht verifiziert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未検証"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -374614,6 +374989,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Benutzername"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ユーザー名"
           }
         },
         "ko" : {
@@ -379684,6 +380065,12 @@
             "value" : "Wartet, bis der Chat fertig ist"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットの終了を待機中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -383802,6 +384189,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was diese Aufgabe gestartet hat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このタスクを開始したもの"
           }
         },
         "ko" : {
@@ -388632,6 +389025,12 @@
             "value" : "Workflow-Formular"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフローフォーム"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390181,6 +390580,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Workspace-Teammitglied"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークスペースのチームメンバー"
           }
         },
         "ko" : {
@@ -392007,6 +392412,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gibt Vorrang"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "譲っています"
           }
         },
         "ko" : {
@@ -408634,6 +409045,520 @@
     },
     "Uses %@, which this Mac doesn't have. The system font is used instead." : {
       "comment" : "Theme install review: fonts the theme names that aren't installed."
+    },
+    "\"%@.%@\" was %@; uses %@ (allowed %@–%@ in steps of %@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "\"%1$@.%2$@\" was %3$@; uses %4$@ (allowed %5$@–%6$@ in steps of %7$@)."
+          }
+        }
+      }
+    },
+    "%@ only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@만"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Только %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅%@"
+          }
+        }
+      }
+    },
+    "0% leaves the row unfilled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bei 0 % bleibt die Zeile ohne Füllung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "0%이면 행을 채우지 않습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "При 0% строка не заливается"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "0% 时该行不填充"
+          }
+        }
+      }
+    },
+    "Accent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Akzent"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "강조색"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Акцент"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "强调色"
+          }
+        }
+      }
+    },
+    "Activity Hover" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktivität beim Überfahren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "활동 호버"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Наведение на активность"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "活动悬停"
+          }
+        }
+      }
+    },
+    "Activity Hover Opacity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deckkraft beim Überfahren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "활동 호버 불투명도"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Непрозрачность при наведении"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "活动悬停不透明度"
+          }
+        }
+      }
+    },
+    "Borders around cards and fields. Focus rings follow." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ränder um Karten und Felder. Fokusringe passen sich an."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "카드와 필드 주변 테두리입니다. 포커스 링도 따라갑니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Рамки вокруг карточек и полей. Кольца фокуса меняются вместе с ними."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "卡片和字段周围的边框。焦点环随之变化。"
+          }
+        }
+      }
+    },
+    "Field and focus outlines stay readable whatever you pick" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Feld- und Fokuskonturen bleiben bei jeder Wahl gut erkennbar"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "무엇을 선택하든 필드와 포커스 윤곽선은 잘 보입니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Контуры полей и фокуса остаются заметными при любом выборе"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无论选择什么，字段和焦点轮廓都保持清晰可辨"
+          }
+        }
+      }
+    },
+    "Hover the rows to test" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zum Testen über die Zeilen fahren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "행 위에 포인터를 올려 테스트하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Наведите указатель на строки для проверки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "将指针悬停在行上进行测试"
+          }
+        }
+      }
+    },
+    "Outline Color" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konturfarbe"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "윤곽선 색상"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Цвет контуров"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "轮廓颜色"
+          }
+        }
+      }
+    },
+    "Outline Opacity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konturdeckkraft"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "윤곽선 불투명도"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Непрозрачность контуров"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "轮廓不透明度"
+          }
+        }
+      }
+    },
+    "Outline Thickness" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konturstärke"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "윤곽선 두께"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Толщина контуров"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "轮廓粗细"
+          }
+        }
+      }
+    },
+    "Outlines" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Konturen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "윤곽선"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Контуры"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "轮廓"
+          }
+        }
+      }
+    },
+    "Preview appearance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorschau-Darstellung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "미리보기 모양"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оформление предпросмотра"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "预览外观"
+          }
+        }
+      }
+    },
+    "Readability" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lesbarkeit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "가독성"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удобочитаемость"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可读性"
+          }
+        }
+      }
+    },
+    "The Working group, tool calls and thoughts in a chat while the pointer is over them" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Arbeitsgruppe, Tool-Aufrufe und Gedanken in einem Chat, während der Zeiger darüber ist"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "포인터를 채팅의 작업 그룹, 도구 호출, 생각 위에 올렸을 때"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Группа «Работа», вызовы инструментов и размышления в чате при наведении указателя"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "指针悬停在聊天中的工作组、工具调用和思考上时"
+          }
+        }
+      }
+    },
+    "Tone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Farbton"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "톤"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Тон"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "色调"
+          }
+        }
+      }
+    },
+    "Window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fenster"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "윈도우"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Окно"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "窗口"
+          }
+        }
+      }
+    },
+    "Worked for 12s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "12 s gearbeitet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "12초 동안 작업함"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Работа: 12 с"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已工作 12 秒"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

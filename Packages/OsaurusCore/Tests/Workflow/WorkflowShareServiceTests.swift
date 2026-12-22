@@ -96,7 +96,7 @@ struct WorkflowRegistryContractTests {
     @Test
     func theCanonicalHashPortReproducesTheRegistrysFixtureHashes() throws {
         let expected = try RegistryFixtures.expectedHashes()
-        #expect(expected.count == 7)
+        #expect(expected.count == 8)
         for (name, hash) in expected {
             #expect(try registryCanonicalHash(RegistryFixtures.data(name)) == hash, "\(name)")
         }

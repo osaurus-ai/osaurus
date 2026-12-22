@@ -14,7 +14,7 @@ struct NativeMTPAdmission: Sendable {
         let reason: String
 
         var errorDescription: String? {
-            "Native MTP request refused: \(reason) Choose Off (AR) or review the resolved On (Adaptive) status in Server → Speculative Decoding."
+            "Native MTP request refused: \(reason) Choose Off (AR) or review the resolved On (Adaptive) status in Server → Performance → Speculative Decoding."
         }
     }
 
