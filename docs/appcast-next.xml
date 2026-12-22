@@ -3,6 +3,46 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>1.0.25</title>
+            <pubDate>Tue, 22 Dec 2026 04:51:06 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>1.0.25</sparkle:version>
+            <sparkle:shortVersionString>1.0.25</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.25/Osaurus-1.0.25.dmg" length="141280079" type="application/octet-stream" sparkle:edSignature="lpTMXwlg4zXxUmJI2oxWReN/077KtNMkFQK163ZAcZ4vP5gn/eps593L+RC/5XGuKZaGbMpCgWY70j/W0fQbAw=="/>
+            <description sparkle:format="markdown"><![CDATA[
+## What's Changed
+* i18n(ja): continue Japanese localization (Router views, batch 23) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3821
+* fix(anthropic): no-argument tool calls no longer fail on an empty input_json_delta by @tpae in https://github.com/osaurus-ai/osaurus/pull/3842
+* Sync core 0.2.0-beta.6: security fix for shared chats by @tpae in https://github.com/osaurus-ai/osaurus/pull/3844
+* perf(runtime): pin vmlx-swift#901 (cooperative INT8 NAX prefill, windowed SDPA, Muse Glimmer fusions) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3849
+* hide wrapped snow on all chats page and add dismiss button to wrapped chip by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3848
+* Server: tighten local API authentication and retire legacy iPhone routes by @tpae in https://github.com/osaurus-ai/osaurus/pull/3851
+* Fix WhatsApp err-client-outdated: osaurus-wa 0.2.4 on upstream whatsmeow by @tpae in https://github.com/osaurus-ai/osaurus/pull/3853
+* Sync core 0.2.0-beta.7: security hardening by @tpae in https://github.com/osaurus-ai/osaurus/pull/3852
+* Sync core 0.2.0-beta.7: security hardening by @tpae in https://github.com/osaurus-ai/osaurus/pull/3856
+* i18n(ja): continue Japanese localization (MCP services, batch 26) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3854
+* Chat: remember "Don't ask me again" for chat deletes, add Confirm Before Deleting Chats, icons on chat menus by @universenz in https://github.com/osaurus-ai/osaurus/pull/3860
+* Sync core 0.2.0-beta.7: security hardening by @tpae in https://github.com/osaurus-ai/osaurus/pull/3859
+* Server settings: pages with tabs, a redesigned overview, and a design pass by @universenz in https://github.com/osaurus-ai/osaurus/pull/3846
+* feat(themes): Theme Designer polish — accent preview, menu rules, activity hover, outlines, tabs by @universenz in https://github.com/osaurus-ai/osaurus/pull/3843
+* i18n(ja): continue Japanese localization (Attention services, batch 25) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3841
+* Sync core 0.2.0-beta.8 by @tpae in https://github.com/osaurus-ai/osaurus/pull/3871
+* Memory: list the default agent once in the agent menus by @universenz in https://github.com/osaurus-ai/osaurus/pull/3870
+* Chat: open Mail, Calendar, Reminders and Contacts links again by @universenz in https://github.com/osaurus-ai/osaurus/pull/3869
+* Architect: keep the preview on Build after a failed turn on a saved workflow by @universenz in https://github.com/osaurus-ai/osaurus/pull/3868
+* i18n(ja): continue Japanese localization (Task views, batch 27) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3872
+* feat(server): report and cancel model downloads over HTTP by @chrismessina in https://github.com/osaurus-ai/osaurus/pull/2957
+* thinking streams live to the iphone over sync, and synced thinking no longer names this mac's data folder by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3862
+
+## New Contributors
+* @chrismessina made their first contribution in https://github.com/osaurus-ai/osaurus/pull/2957
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.24...1.0.25
+]]></description>
+        </item>
+        <item>
             <title>1.0.24</title>
             <pubDate>Sat, 19 Dec 2026 11:31:44 +0000</pubDate>
             <sparkle:channel>release</sparkle:channel>
