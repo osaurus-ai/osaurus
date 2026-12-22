@@ -117,6 +117,21 @@ enum SyncVersion2 {
 
     // MARK: - After a removal
 
+    /// Why this Mac may start over with a new identity, as the core reports it.
+    enum StartOver: Equatable {
+        /// The account is from an earlier beta of version 2: nothing syncs until each device starts over.
+        case earlierBeta
+        /// Adding this Mac to an account was cut off. Adding it again usually finishes it.
+        case pairingUnfinished
+    }
+
+    /// Nil when there is nothing to start over from, and while a pairing is still under way.
+    static func startOver(_ status: AccountStatus?, isPairing: Bool) -> StartOver? {
+        guard let status else { return nil }
+        if status.needsReset { return .earlierBeta }
+        return status.pairingUnfinished && !isPairing ? .pairingUnfinished : nil
+    }
+
     /// One of the device lists of an account in conflict, for the Devices page.
     struct ConflictList: Equatable, Identifiable {
         let id: String
