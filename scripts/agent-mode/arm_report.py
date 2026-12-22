@@ -226,9 +226,9 @@ def gateway_checks(rows):
         events = row["gatewayEvents"]
         outcomes.update(e["outcome"] for e in events)
         carried = [e for e in events if e["outcome"] in ("ran", "invalidArguments")]
-        listed = [e["name"] for e in carried if e["name"] == row["chosen"]]
-        hot = any(c["name"] == row["chosen"] for c in row["toolCalls"])
-        if bool(row["chosen"]) != bool(listed or hot):
+        listed = [e["name"] for e in carried if e["name"] == row.get("chosen")]
+        hot = any(c["name"] == row.get("chosen") for c in row["toolCalls"])
+        if bool(row.get("chosen")) != bool(listed or hot):
             disagree.append(row_key(row))
         if row["expectCapability"] != "none" and carried and row.get("builtInSkills"):
             first = carried[0]

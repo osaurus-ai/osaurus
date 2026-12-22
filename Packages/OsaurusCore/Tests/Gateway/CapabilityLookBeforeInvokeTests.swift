@@ -185,6 +185,39 @@ struct CapabilityLookBeforeInvokeTests {
         #expect(await blank.rank(query: "q", entries: entries).missingReason == "the query has no embedding")
     }
 
+    /// The eval compares the two exposures, so without the app's own skills
+    /// each must reach exactly what the other does.
+    @Test
+    func bothExposuresReachTheSameCapabilities() async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            await SubagentStoreTestLock.shared.acquire()
+            defer { SubagentStoreTestLock.shared.release() }
+            ConfigurationDomainBootstrap.registerBuiltIns()
+            let before = DefaultAgentConfigurationStore.load()
+            var config = before
+            config.orchestratorMode = .agent
+            DefaultAgentConfigurationStore.save(config)
+            defer { DefaultAgentConfigurationStore.save(before) }
+            try await CapabilityIndexScope.$includesBuiltInSkills.withValue(false) {
+                try await withStubs {
+                    func tools(_ exposure: OrchestratorCapabilityExposure) async -> Set<String> {
+                        await OrchestratorCapabilityExposure.$current.withValue(exposure) {
+                            await DynamicCatalogTestLock.shared.run {
+                                await SystemPromptComposer.composeChatContext(
+                                    agentId: Agent.defaultId, executionMode: .none, model: "anthropic/claude-x")
+                            }
+                        }.tools.reduce(into: []) { $0.insert($1.function.name) }
+                    }
+                    let indexed = Set(CapabilityIndexStore.snapshot().entries.map(\.name))
+                    let native = await tools(.nativeAll)
+                    let gateway = await tools(.gateway).subtracting([CapabilityGatewayTool.toolName])
+                    #expect(indexed.isSuperset(of: ["lbi_stub_atlas", "lbi_stub_weather"]))
+                    #expect(native == gateway.union(indexed), "\(native.symmetricDifference(gateway.union(indexed)).sorted())")
+                }
+            }
+        }
+    }
+
     @Test
     func builtInSkillsLeaveTheIndexOnlyWhenScopedOut() async throws {
         try await SandboxTestLock.runWithStoragePaths {
