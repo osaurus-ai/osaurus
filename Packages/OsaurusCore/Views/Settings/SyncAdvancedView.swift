@@ -297,7 +297,8 @@ struct SyncAdvancedView: View {
             SettingsValueRow(
                 title: "Account Version",
                 value: account.isVersion2
-                    ? (account.isAdmin ? L("2: device grants, this Mac is an admin") : L("2: device grants, this Mac is a member"))
+                    ? (account.mainDevice != nil && account.mainDevice == model.devices.first(where: \.isSelf)?.id
+                        ? L("2: device grants, this Mac is the main device") : L("2: device grants"))
                     : L("1: one shared key")
             )
             SettingsPickerRow(
