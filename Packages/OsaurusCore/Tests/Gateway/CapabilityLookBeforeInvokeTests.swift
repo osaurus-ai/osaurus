@@ -190,7 +190,7 @@ struct CapabilityLookBeforeInvokeTests {
         try await SandboxTestLock.runWithStoragePaths {
             await SkillManager.shared.refresh()
             let builtIn = Set(SkillManager.shared.skills.filter(\.isBuiltIn).map(\.name))
-            func skillNames() -> Set<String> {
+            @MainActor func skillNames() -> Set<String> {
                 Set(CapabilityIndexStore.idleRebuild().entries.filter { $0.backing == .skill }.map(\.name))
             }
             defer { CapabilityIndexStore._resetForTests() }
