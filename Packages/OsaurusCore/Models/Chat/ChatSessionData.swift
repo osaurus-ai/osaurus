@@ -74,6 +74,9 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
     /// Sync device id of the Mac that served this `.workspace` chat, from the
     /// conversation's `servedBy` tag. Never encoded: only that Mac writes it.
     public var servedBy: String?
+    /// Kept, read-only, from a sync account this Mac left after it was removed
+    /// (`Conversation.readOnly`). Never encoded: the core says it.
+    public var isReadOnlyArchive = false
     /// The explicit workspace mode a delegated run started with (`.delegation`
     /// rows only). A `continue:` reattach keeps it, including after a
     /// relaunch, so the follow-up turn gets the same tool surface.
@@ -236,7 +239,8 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
             && conversationSummary == other.conversationSummary && projectId == other.projectId
             && workspace == other.workspace && parkedWorkflowRuns == other.parkedWorkflowRuns
             && sessionState == other.sessionState && hostDevice == other.hostDevice
-            && servedBy == other.servedBy && delegationWorkspaceMode == other.delegationWorkspaceMode
+            && servedBy == other.servedBy && isReadOnlyArchive == other.isReadOnlyArchive
+            && delegationWorkspaceMode == other.delegationWorkspaceMode
     }
 
     static func sameListRows(_ lhs: [ChatSessionData], _ rhs: [ChatSessionData]) -> Bool {

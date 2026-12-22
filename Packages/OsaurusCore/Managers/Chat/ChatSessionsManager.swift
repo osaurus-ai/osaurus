@@ -304,6 +304,22 @@ final class ChatSessionsManager: ObservableObject {
         }
     }
 
+    /// Whether the sync core would refuse any change to `session`: this Mac was removed from its
+    /// account, or the chat was kept from one it left. Says so once.
+    static func refusesChanges(to session: ChatSessionData) -> Bool {
+        let removed = SyncAccountModel.shared.isRemoved
+        guard removed || session.isReadOnlyArchive else { return false }
+        let title = L("This chat is read-only")
+        if !ToastManager.shared.toasts.contains(where: { $0.title == title }) {
+            ToastManager.shared.info(
+                title,
+                message: removed
+                    ? L("This Mac was removed from your account. Leave it on the Devices page to change chats again.")
+                    : L("It was kept from the account this Mac left."))
+        }
+        return true
+    }
+
     /// Rename a session.
     ///
     /// Pulls from the in-memory list first because new sessions are only
@@ -320,6 +336,7 @@ final class ChatSessionsManager: ObservableObject {
             var session = sessions.first(where: { $0.id == id })
                 ?? ChatSessionStore.load(id: id)
         else { return }
+        guard !Self.refusesChanges(to: session) else { return }
         session.title = title
         session.updatedAt = Date()
         // Targeted title update, not a full save: the in-memory copy is
@@ -357,7 +374,7 @@ final class ChatSessionsManager: ObservableObject {
         // fast path; neither operation bumps the conversation timestamp.
         (retainedTaskManager ?? BackgroundTaskManager.sharedIfInitialized)?
             .synchronizeCanonicalTitle(id, title: title)
-        guard session.title != title else { return }
+        guard session.title != title, !session.isReadOnlyArchive, !SyncAccountModel.shared.isRemoved else { return }
         session.title = title
         // Title-only DB update: the in-memory copy may be metadata-only
         // (empty turns), and a full save would delete the conversation's
@@ -398,7 +415,7 @@ final class ChatSessionsManager: ObservableObject {
             var session = sessions.first(where: { $0.id == id })
                 ?? ChatSessionStore.load(id: id)
         else { return }
-        guard session.archived != archived else { return }
+        guard session.archived != archived, !Self.refusesChanges(to: session) else { return }
         session.archived = archived
         // Flag-only update for the same reason as `rename`: the in-memory
         // copy is metadata-only and a full save would delete turn rows.
@@ -417,7 +434,7 @@ final class ChatSessionsManager: ObservableObject {
             var session = sessions.first(where: { $0.id == id })
                 ?? ChatSessionStore.load(id: id)
         else { return }
-        guard session.pinned != pinned else { return }
+        guard session.pinned != pinned, !Self.refusesChanges(to: session) else { return }
         session.pinned = pinned
         // Flag-only update; see `setArchived`.
         ChatSessionStore.setPinnedAsync(id: id, pinned: pinned)
@@ -437,7 +454,7 @@ final class ChatSessionsManager: ObservableObject {
             var session = sessions.first(where: { $0.id == id })
                 ?? ChatSessionStore.load(id: id)
         else { return }
-        guard session.projectId != projectId else { return }
+        guard session.projectId != projectId, !Self.refusesChanges(to: session) else { return }
         session.projectId = projectId
         ChatSessionStore.setProjectAsync(id: id, projectId: projectId)
         upsertInMemory(session)

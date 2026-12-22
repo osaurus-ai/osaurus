@@ -196,7 +196,9 @@ struct DevicesPage: View {
                 SettingsButton(.secondary, "Try again") { model.retryOpen() }
             }
         }
-        if model.revoked {
+        if account.isRemoved {
+            SyncRemovedNotice(account: account, onError: { actionError = $0 })
+        } else if model.revoked, !account.isVersion2 {
             SettingsCallout(
                 icon: "iphone.slash",
                 title: "This Mac Was Removed",
@@ -208,6 +210,7 @@ struct DevicesPage: View {
                 }
             }
         }
+        SyncPhraseAfterLeaving(account: account)
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
         SyncUpgradeCard(account: account, status: model, onRemove: remove)

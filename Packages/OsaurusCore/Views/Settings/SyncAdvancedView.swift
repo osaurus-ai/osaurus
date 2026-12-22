@@ -72,7 +72,9 @@ struct SyncAdvancedView: View {
                 SettingsButton(.secondary, "Try again") { model.retryOpen() }
             }
         }
-        if model.revoked {
+        if account.isRemoved {
+            SyncRemovedNotice(account: account, onError: { actionError = $0 })
+        } else if model.revoked, !account.isVersion2 {
             SettingsCallout(
                 icon: "iphone.slash",
                 title: "This Mac Was Removed",
@@ -80,6 +82,7 @@ struct SyncAdvancedView: View {
                 tone: .warning
             )
         }
+        SyncPhraseAfterLeaving(account: account)
         SyncLocalNetworkCallout(model: model)
         if let actionError {
             SettingsCallout(icon: "exclamationmark.circle.fill", title: "That Didn't Work", message: actionError, tone: .error) {
@@ -477,7 +480,11 @@ struct SyncAdvancedView: View {
                 severity: .warning,
                 anchorId: "settings.sync.signOutKeep"
             ) {
-                confirmSignOut(keepConversations: true)
+                if account.isRemoved {
+                    SyncAccountActions.leaveAfterRemoval(account: account, onError: { actionError = $0 })
+                } else {
+                    confirmSignOut(keepConversations: true)
+                }
             }
             .disabled(!model.isOpen || isSigningOut || cannotKeepChats)
             SettingsDestructiveRow(
