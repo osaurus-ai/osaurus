@@ -229,9 +229,8 @@ struct SyncRemoveDeviceTests {
     }
 
     @Test
-    func versionTwoRowsSayTheRole() {
+    func aRowSaysTheKindThenHowItsDoing() {
         let model = SyncStatusModel.shared
-        #expect(DevicesPage.detail(for: stubDevice("A"), model: model, showsRole: true).hasPrefix("iPhone · Member · "))
         #expect(DevicesPage.detail(for: stubDevice("A"), model: model).hasPrefix("iPhone · Not seen yet"))
     }
 

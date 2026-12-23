@@ -469,6 +469,23 @@ struct SyncVersion2Tests {
     // MARK: - Push
 
     @Test
+    func aMemberIsWhatTheCoreSaysAndNothingElse() {
+        func status(admin: String?, me: AccountStanding = .active, mainIsMe: Bool = false) -> AccountStatus {
+            var status = SyncAccountStatusSample.status
+            status.admin = admin
+            status.standing = me
+            status.members = [SyncAccountStatusSample.member("me", isAdmin: mainIsMe, isSelf: true)]
+            return status
+        }
+        #expect(SyncVersion2.isMember(status(admin: "pc")))
+        #expect(!SyncVersion2.isMember(status(admin: "me", mainIsMe: true)))
+        // No main device to name: not read yet, no account log, or a conflict.
+        #expect(!SyncVersion2.isMember(nil))
+        #expect(!SyncVersion2.isMember(status(admin: nil)))
+        #expect(!SyncVersion2.isMember(status(admin: "pc", me: .removed)))
+    }
+
+    @Test
     func pushGoesToTheVersionsPath() {
         #expect(SyncWorkflowPush.sendPath(accountVersion: 1) == "v1/send")
         #expect(SyncWorkflowPush.sendPath(accountVersion: 2) == "v2/send")
@@ -522,5 +539,20 @@ struct SyncVersion2Tests {
         let detail = SyncPendingSection.detail(device, pending: pending, now: now)
         #expect(detail.hasPrefix("iPhone · Recovered with your recovery phrase · Gets your chats "))
         #expect(SyncPendingSection.detail(device, pending: nil, now: now).hasSuffix("Waiting for approval"))
+    }
+}
+
+/// An account status to change for a test: a loaded log and an account in order.
+enum SyncAccountStatusSample {
+    static var status: AccountStatus {
+        AccountStatus(
+            log: .loaded, needsReset: false, pairingUnfinished: false, standing: .active, admin: "me",
+            members: [], inConflict: false, branches: [], unseenRemovals: [], unseenAdmissions: [], checkpoint: nil)
+    }
+
+    static func member(_ device: String, name: String? = nil, isAdmin: Bool = false, isSelf: Bool = false) -> AccountMember {
+        AccountMember(
+            device: device, name: name, platform: nil, standing: .active, isAdmin: isAdmin, isSelf: isSelf,
+            addedBy: nil, addedMs: nil)
     }
 }

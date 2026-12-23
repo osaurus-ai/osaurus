@@ -144,6 +144,8 @@ struct SyncVersion2CoreTests {
             let mac = try await upgradedMac()
             let account = SyncAccountModel.shared
             defer { account.endAddDevice() }
+            #expect(account.mainDevice == mac.deviceKey())
+            #expect(!account.isMember)
 
             // The core suggests admin for a PC; it joins as a member all the same.
             let pcEvents = Events()
@@ -226,6 +228,11 @@ struct SyncVersion2CoreTests {
             try link([mac, pc])
             try await SyncTestPairing.pair(mac, into: pc)
             try await waitUntil("the Mac joined") { try mac.userKey() == pc.userKey() }
+
+            // The core names the PC as the main device, and this Mac as a member.
+            account.refresh()
+            try await waitUntil("the main device") { account.mainDevice == pc.deviceKey() }
+            #expect(account.isMember)
 
             account.startAddDevice()
             try await waitUntil("the refusal") { screen == .notMainDevice }

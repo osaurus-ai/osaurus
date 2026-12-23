@@ -217,7 +217,7 @@ struct DevicesPage: View {
         SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
         SyncUpgradeCard(account: account, status: model, onRemove: remove)
-        if account.isVersion2, account.role == .member {
+        if account.isMember {
             SettingsCallout(
                 icon: "person.badge.shield.checkmark",
                 title: "This Mac Is a Member",
@@ -389,12 +389,13 @@ struct DevicesPage: View {
         SettingsRow(
             title: device.name,
             description: Self.grantDetail(for: device)
-                ?? Self.detail(for: device, model: model, showsRole: account.isVersion2),
+                ?? Self.detail(for: device, model: model),
             verbatimTitle: true,
             verbatimDescription: true,
             leading: { SettingsIconTile(icon: device.devicePlatform.symbol) }
         ) {
             HStack(spacing: theme.space.s8) {
+                if device.id == account.mainDevice { StatusChip(L("Main Device"), tone: .accent) }
                 deviceChip(device)
                 if !device.isSelf, !device.revoked {
                     if removingId == device.id {
@@ -438,15 +439,12 @@ struct DevicesPage: View {
         }
     }
 
-    /// The device's kind (and on account version 2 its role), then how it's doing: in sync and how it's
+    /// The device's kind, then how it's doing: in sync and how it's
     /// connected, or when it was last seen. A device that may not steer this Mac says so last.
     static func detail(
-        for device: Device, model: SyncStatusModel, showsRole: Bool = false, now: Date = Date()
+        for device: Device, model: SyncStatusModel, now: Date = Date()
     ) -> String {
-        var kind = device.devicePlatform.kindLabel
-        if showsRole, let role = device.role {
-            kind = String(format: L("%@ · %@"), kind, role == .admin ? L("Admin") : L("Member"))
-        }
+        let kind = device.devicePlatform.kindLabel
         if device.isSelf { return kind }
         if device.revoked { return String(format: L("%@ · No longer syncs"), kind) }
         let status: String

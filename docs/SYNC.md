@@ -249,6 +249,12 @@ from `accountVersion()`, read when the screen opens, never from the app's versio
 `SyncAccountModel` holds what the Devices page shows about it; `SyncAddDevice` is the pairing
 state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the root.
 
+The page marks one device **Main Device**: `SyncAccountModel.mainDevice`, which is `admin` in the
+core's `accountStatus()`, read again on `accountStatusChanged` and `accountConflictChanged`. It is
+never worked out from `Device.role`, since more than one device can hold an admin role, and no device
+is marked while the core names none. A Mac in the account that isn't the main device gets "This Mac Is
+a Member" (`SyncVersion2.isMember`). Rows don't show a role.
+
 ### The switch
 
 Nightly builds offer the upgrade and release builds don't yet (`SyncVersion2.offeredByDefault`,
@@ -402,7 +408,7 @@ account"):
 - **Devices a removed device still vouches for.** `removeDevices` re-grants, as this Mac, only the
   devices a removed admin added that have no other chain; a root reset re-grants none. A device
   still in the account whose `addedBy` is a removed device (`SyncVersion2.notRegranted`) kept
-  another chain's role, which may be lower than its row shows, or may miss new chats. On an admin
+  another chain's role, which may be lower than the one it had, or may miss new chats. On an admin
   Mac the Devices page names these devices in **Check Devices Added by a Removed Device**, with
   **Remove <name>** for each (the usual Remove Device) and a close button that hides it for those
   devices (`sync.notRegrantedDismissed`). The core gives neither the new role nor a way to raise
