@@ -607,6 +607,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
 
     private func updateMetadata(of session: ChatSessionData, scope: String, core: SyncCore) throws {
         guard let conversation = try core.conversation(scope: scope) else { return }
+        // Kept from an account this Mac left: every write is refused, and reading it needs none.
+        guard !conversation.readOnly else { return }
         var wrote = false
         if conversation.title != session.title {
             try core.renameConversation(scope: scope, title: session.title)
@@ -634,7 +636,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
             try core.setConversationAppData(scope: scope, namespace: SyncConversationMapper.sessionNamespace, bytes: bytes)
             wrote = true
         }
-        if session.source.syncsAcrossDevices, conversation.replication == .deviceLocal {
+        // One still owned by an account this Mac left stays on this Mac; the core refuses to sync it.
+        if session.source.syncsAcrossDevices, conversation.replication == .deviceLocal, !conversation.fromLeftAccount {
             try core.promoteToSynced(scope: scope)
             wrote = true
         }
@@ -1091,7 +1094,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
             lock.withLock { scopes[session.id] = conversation.scope }
             return session
         }
-        return sessions.filter(matches).max { $0.updatedAt < $1.updatedAt }
+        // A chat kept from an account this Mac left can't be continued: whoever asks starts a new chat.
+        return sessions.filter { !$0.isReadOnlyArchive && matches($0) }.max { $0.updatedAt < $1.updatedAt }
     }
 
     /// Sessions for every conversation, optionally filtered.

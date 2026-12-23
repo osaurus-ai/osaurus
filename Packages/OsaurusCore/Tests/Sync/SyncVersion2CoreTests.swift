@@ -6,7 +6,7 @@
 //  wallet's root and its phrase step across a relaunch, Add Device on both
 //  routes through `SyncAccountModel` with a wrong code, a Mac that isn't the
 //  main device turned down, a recovered device approved from the Mac, and
-//  this Mac keeping its chats after an admin removed it.
+//  this Mac keeping its chats after an admin removed it, then leaving.
 //
 
 import Foundation
@@ -351,6 +351,121 @@ struct SyncVersion2CoreTests {
         }
     }
 
+    /// Removed, this Mac shows its chats read-only and refuses changes. Leaving keeps them as
+    /// archives, also once paired again, and the one from before it joined writable.
+    @Test
+    func aRemovedMacIsReadOnlyUntilItLeavesAndKeepsItsChats() async throws {
+        try await ChatHistoryTestStorage.run {
+            let account = SyncAccountModel.shared
+            account.start()
+            defer { account.dismissPhraseAfterLeaving() }
+            let store = SyncConversationStore.shared
+            let mac = try SyncService.shared.open()
+            try await mac.resume()
+            let pc = try Self.open("pc", platform: .windows, events: Events())
+            _ = try pc.upgradeAccount(rootEntropy: Data((0..<32).map { UInt8(90 &+ $0) }), devices: [])
+
+            func chat(_ title: String) -> ChatSessionData {
+                ChatSessionData(
+                    id: UUID(), title: title, createdAt: Date(timeIntervalSince1970: 1_767_225_600),
+                    updatedAt: Date(timeIntervalSince1970: 1_767_225_600),
+                    turns: [ChatTurnData(role: .user, content: "Hello", createdAt: Date(timeIntervalSince1970: 1_767_225_600))],
+                    agentId: Agent.defaultId)
+            }
+            // From before this Mac joined, still only here.
+            let held = chat("Before")
+            let heldScope = try mac.importLegacyConversation(
+                conversation: LegacyConversation(
+                    title: held.title, createdMs: 1_767_225_600_000, replication: .deviceLocal, pinned: false, archived: false,
+                    tags: SyncConversationMapper.tags(for: held),
+                    appData: [
+                        AppDataEntry(
+                            namespace: SyncConversationMapper.sessionNamespace,
+                            bytes: try SyncConversationMapper.sessionAppData(for: held))
+                    ]),
+                messages: [])
+            try link([mac, pc])
+            // As the app adds every device.
+            try await SyncTestPairing.pair(mac, into: pc, role: .member)
+            try await waitUntil("the Mac joined") { try mac.userKey() == pc.userKey() }
+
+            let synced = chat("Synced")
+            try store.saveSession(synced)
+            // Started here while in the account, and only here.
+            let inside = try mac.createConversation(title: "Only here", replication: .deviceLocal)
+            let notes = try pc.createConversation(title: "Notes", replication: .synced)
+            pc.syncNow()
+            try await waitUntil("the Mac has the PC's chat", timeout: 60) { try mac.conversation(scope: notes) != nil }
+            #expect(!account.isRemoved)
+            SyncWalletLink.record(userKey: try mac.userKey())
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            #expect(window.composerLock == nil)
+
+            let oldKey = mac.deviceKey()
+            _ = try pc.removeDevices(devices: [oldKey])
+            try link([mac, pc])
+            pc.syncNow()
+            mac.syncNow()
+            try await waitUntil("the Mac is read-only", timeout: 60) { account.isRemoved }
+            #expect(window.composerLock == .removedFromAccount)
+            #expect(ChatSessionsManager.refusesChanges(to: synced))
+            #expect(throws: (any Error).self) { try store.saveSession(chat("New")) }
+            #expect(store.loadSession(id: synced.id)?.turns.count == 1)
+
+            try await account.leaveAfterRemoval()
+            let core = try #require(SyncService.shared.core)
+            #expect(core.deviceKey() != oldKey)
+            #expect(try core.userKey() != pc.userKey())
+            #expect(account.phraseAfterLeaving.count == 24)
+            #expect(try core.recoveryPhrase() == account.phraseAfterLeaving)
+            #expect(!account.isRemoved)
+            #expect(SyncConfigurationStore.load().walletUserKey == nil)
+            #expect(window.composerLock == nil)
+
+            // The synced chat reads, and takes no change.
+            var archive = try #require(store.loadSession(id: synced.id))
+            #expect(archive.isReadOnlyArchive)
+            #expect(archive.turns.map(\.content) == ["Hello"])
+            #expect(ChatSessionsManager.refusesChanges(to: archive))
+            #expect(throws: Never.self) { try store.saveSession(archive) }
+            window.session.load(from: archive)
+            #expect(window.composerLock == .keptFromLeftAccount)
+            archive.turns.append(ChatTurnData(role: .user, content: "More", createdAt: Date()))
+            #expect(throws: (any Error).self) { try store.saveSession(archive) }
+
+            #expect(try core.conversation(scope: inside)?.readOnly == true)
+
+            // The chat from before it joined is written as before.
+            var local = try #require(store.loadSession(id: held.id))
+            #expect(!local.isReadOnlyArchive)
+            #expect(!ChatSessionsManager.refusesChanges(to: local))
+            local.title = "Renamed"
+            local.turns.append(ChatTurnData(role: .user, content: "More", createdAt: Date()))
+            #expect(throws: Never.self) { try store.saveSession(local) }
+            #expect(try core.conversation(scope: heldScope)?.title == "Renamed")
+
+            // New chats are this Mac's own.
+            let fresh = chat("New")
+            try store.saveSession(fresh)
+            #expect(store.loadSession(id: fresh.id)?.isReadOnlyArchive == false)
+
+            // Paired into the account again: new chats sync, and the kept one is still read-only.
+            try await core.resume()
+            try link([core, pc])
+            try await SyncTestPairing.pair(core, into: pc, role: .member)
+            try await waitUntil("the Mac joined again") { try core.userKey() == pc.userKey() }
+            let later = try pc.createConversation(title: "Later", replication: .synced)
+            pc.syncNow()
+            try await waitUntil("a new chat syncs", timeout: 60) { try core.conversation(scope: later) != nil }
+            #expect(store.loadAllMetadata().filter { $0.id == synced.id }.map(\.isReadOnlyArchive) == [true])
+
+            try store.deleteSession(id: synced.id)
+            #expect(store.loadSession(id: synced.id) == nil)
+            window.cleanup()
+            try await pc.close()
+        }
+    }
+
     @Test
     func removedFromAVersion1AccountTheMacSaysSyncStopped() async throws {
         try await ChatHistoryTestStorage.run {
@@ -369,6 +484,7 @@ struct SyncVersion2CoreTests {
             account.refresh()
             try await waitUntil("the model reads version 1") { account.accountVersion == 1 }
             ToastManager.shared.dismissAll()
+            defer { #expect(!account.isRemoved, "version 1 keeps its own screens") }
 
             try pc.revokeDevice(device: mac.deviceKey())
             try link([mac, pc])

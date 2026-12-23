@@ -353,3 +353,46 @@ struct SyncRootResetNotices: View {
         }
     }
 }
+
+/// On a Mac removed from its version 2 account: what happened, that its chats are read-only, and the
+/// way out that keeps them.
+struct SyncRemovedNotice: View {
+    @ObservedObject var account: SyncAccountModel
+    let onError: @MainActor (String) -> Void
+
+    var body: some View {
+        SettingsCallout(
+            icon: "iphone.slash",
+            title: "This Mac Was Removed",
+            message: "Another of your devices removed it, so it no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, leave the account first.",
+            tone: .warning
+        ) {
+            SettingsButton(.primary, "Leave and Keep Chats…", isLoading: account.isLeaving) {
+                SyncAccountActions.leaveAfterRemoval(account: account, onError: onError)
+            }
+            .disabled(account.isLeaving)
+        }
+    }
+}
+
+/// This Mac's own recovery phrase, after it left the account it was removed from.
+struct SyncPhraseAfterLeaving: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var account: SyncAccountModel
+
+    var body: some View {
+        if !account.phraseAfterLeaving.isEmpty {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                SettingsCallout(
+                    icon: "key.horizontal.fill",
+                    title: "Write Down Your New Recovery Phrase",
+                    message: "This Mac left the account and has its own recovery phrase. These 24 words open its chats if its sync keys are ever lost. To see them again, go to Developer Tools → Sync.",
+                    tone: .warning
+                ) {
+                    SettingsButton(.secondary, "I Wrote It Down") { account.dismissPhraseAfterLeaving() }
+                }
+                SyncPhraseGrid(words: account.phraseAfterLeaving)
+            }
+        }
+    }
+}

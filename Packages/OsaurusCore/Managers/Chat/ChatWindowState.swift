@@ -63,12 +63,19 @@ public enum ComposerLock: Equatable, Sendable {
     /// The user's other Mac that runs this chat's agent isn't connected.
     /// Sending waits for it to be awake and online.
     case hostOffline(hostName: String)
+    /// This Mac was removed from its sync account (version 2), so nothing it
+    /// holds can be written until it leaves the account.
+    case removedFromAccount
+    /// Kept, read-only, from a sync account this Mac left.
+    case keptFromLeftAccount
 
     /// Whether the user may retry a connection from the notice.
     public var offersRetry: Bool {
         switch self {
         case .agentOffline, .agentNotConnected: return true
-        case .connecting, .teammateConversation, .agentUnavailable, .hostOffline: return false
+        case .connecting, .teammateConversation, .agentUnavailable, .hostOffline, .removedFromAccount,
+            .keptFromLeftAccount:
+            return false
         }
     }
 }
@@ -1804,6 +1811,7 @@ final class ChatWindowState: ObservableObject {
                 session.workspaceContext = nil
                 session.hostDevice = nil
                 session.servedBy = nil
+                session.isReadOnlyArchive = false
                 adoptAgentWorkingFolder()
             }
             reconcileRemoteMode()
@@ -1995,6 +2003,7 @@ final class ChatWindowState: ObservableObject {
     private func stampHostedAgent(device: String, agentId hostedAgentId: UUID, on target: ChatSession) {
         target.workspaceContext = nil
         target.servedBy = nil
+        target.isReadOnlyArchive = false
         target.folderState.clearFolder(reason: .sessionReset)
         target.agentId = hostedAgentId
         target.hostDevice = device
@@ -2145,6 +2154,8 @@ final class ChatWindowState: ObservableObject {
     /// can send. Evaluated by the view on every relevant publisher change
     /// (roster presence, pairing, connection phase, session swap).
     var composerLock: ComposerLock? {
+        if SyncAccountModel.shared.isRemoved { return .removedFromAccount }
+        if session.isReadOnlyArchive { return .keptFromLeftAccount }
         if let device = session.hostDeviceElsewhere {
             let monitor = SyncHostedRunMonitor.shared
             return monitor.isConnected(device) ? nil : .hostOffline(hostName: monitor.hostName(device))

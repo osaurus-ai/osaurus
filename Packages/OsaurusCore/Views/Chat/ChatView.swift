@@ -618,6 +618,9 @@ final class ChatSession: ObservableObject {
     /// Mirrors `ChatSessionData.servedBy`: the Mac that served this chat for
     /// a teammate, an invite-link caller or the paired iPhone.
     @Published var servedBy: String?
+    /// Mirrors `ChatSessionData.isReadOnlyArchive`: kept from a sync account
+    /// this Mac left, so it's read here and never continued.
+    @Published var isReadOnlyArchive = false
     /// The stream carrying a reply to the user's other devices. Saves leave
     /// that reply out until the stream commits it, or it would be written twice.
     weak var syncStream: SyncTurnStreamer?
@@ -3749,6 +3752,7 @@ final class ChatSession: ObservableObject {
         externalSessionKey = nil
         dispatchTaskId = nil
         servedBy = nil
+        isReadOnlyArchive = false
         archived = false
         pinned = false
         // Cleared like the other per-session flags; the sidebar's New Chat
@@ -4332,6 +4336,7 @@ final class ChatSession: ObservableObject {
             modelControls: modelControls.isEmpty ? nil : modelControls
         )
         data.servedBy = servedBy
+        data.isReadOnlyArchive = isReadOnlyArchive
         data.delegationWorkspaceMode = source == .delegation ? delegationWorkspaceMode : nil
         return data
     }
@@ -4436,6 +4441,7 @@ final class ChatSession: ObservableObject {
         modelControls = data.modelControls ?? [:]
         hostDevice = data.hostDevice
         servedBy = data.servedBy
+        isReadOnlyArchive = data.isReadOnlyArchive
         delegationWorkspaceMode = data.source == .delegation ? data.delegationWorkspaceMode : nil
         hostRunState = nil
         hostApprovals = []
@@ -4547,6 +4553,7 @@ final class ChatSession: ObservableObject {
         if projectId != data.projectId { projectId = data.projectId }
         if hostDevice != data.hostDevice { hostDevice = data.hostDevice }
         if let served = data.servedBy, servedBy != served { servedBy = served }
+        if isReadOnlyArchive != data.isReadOnlyArchive { isReadOnlyArchive = data.isReadOnlyArchive }
         updatedAt = max(updatedAt, data.updatedAt)
     }
 
@@ -11136,15 +11143,19 @@ struct ChatView: View {
         _ = observedSession.workspaceContext
         _ = observedSession.hostDevice
         _ = hostedRunMonitor.connectedDevices
+        _ = observedSession.isReadOnlyArchive
+        _ = syncAccount.isRemoved
         return windowState.composerLock
     }
 
     /// A conversation this Mac hosted for someone else (a teammate, or its
-    /// own paired iPhone): read here, continued where it started, so there
-    /// is no input card to show.
+    /// own paired iPhone), read here and continued where it started, or one
+    /// kept from a sync account this Mac left: there is no input card to show.
     private var isReadOnlyConversation: Bool {
-        if case .teammateConversation = composerLock { return true }
-        return false
+        switch composerLock {
+        case .teammateConversation, .keptFromLeftAccount: return true
+        default: return false
+        }
     }
 
     /// One-line explanation of the composer lock with its action (Retry /
@@ -11158,6 +11169,33 @@ struct ChatView: View {
                     .glyphSize(.caption, weight: .semibold)
                     .foregroundColor(theme.status.warning.foreground)
                 Text(String(format: L("%@ is offline. You can send when it's awake and online."), hostName))
+                    .textStyle(.caption, weight: 500)
+                    .foregroundColor(theme.text.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if composerLock == .removedFromAccount {
+            remoteAgentNoticeRow(tone: theme.status.warning) {
+                Image(systemName: "iphone.slash")
+                    .glyphSize(.caption, weight: .semibold)
+                    .foregroundColor(theme.status.warning.foreground)
+                Text(L("This Mac was removed from your account, so its chats are read-only."))
+                    .textStyle(.caption, weight: 500)
+                    .foregroundColor(theme.text.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: theme.space.s8)
+                Button(action: { AppDelegate.shared?.showManagementWindow(initialTab: .devices) }) {
+                    Text(L("Open Devices"))
+                }
+                .assignedSettingsButtonStyle(.primary, size: .compact)
+            }
+        } else if composerLock == .keptFromLeftAccount {
+            remoteAgentNoticeRow(tone: theme.status.info) {
+                Image(systemName: "archivebox")
+                    .glyphSize(.caption, weight: .semibold)
+                    .foregroundColor(theme.status.info.foreground)
+                Text(L("Kept from the account this Mac left. You can read it here, but not continue it."))
                     .textStyle(.caption, weight: 500)
                     .foregroundColor(theme.text.primary)
                     .lineLimit(2)
@@ -11586,6 +11624,8 @@ struct ChatView: View {
     @ObservedObject private var hostedRunMonitor = SyncHostedRunMonitor.shared
     @ObservedObject private var hostRunner = SyncHostRunner.shared
     @ObservedObject private var agentDirectory = SyncAgentDirectory.shared
+    /// Whether this Mac was removed from its sync account.
+    @ObservedObject private var syncAccount = SyncAccountModel.shared
     /// Per-agent pool-billing preference for the composer chip on local
     /// tabs; publishes when the "Bill the workspace pool" switch changes or
     /// the roster-driven default binds an agent.
