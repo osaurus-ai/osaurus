@@ -354,6 +354,49 @@ struct SyncRootResetNotices: View {
     }
 }
 
+/// The account is in conflict: what that means, and each device list the core reports. The core has no
+/// way to settle one yet, so nothing here offers to.
+struct SyncConflictNotice: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var account: SyncAccountModel
+    @ObservedObject var status: SyncStatusModel
+
+    var body: some View {
+        if account.inConflict {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                SettingsCallout(
+                    icon: "exclamationmark.triangle.fill",
+                    title: "Your Devices Don't Agree on Your Account",
+                    message: "There is more than one list of the devices in your account. Until one is chosen, only devices on every list sync, and no device can be added or removed. Your chats are safe. This version of Osaurus can't choose a list yet.",
+                    tone: .warning
+                )
+                if !lists.isEmpty {
+                    SettingsGroup {
+                        ForEach(lists) { list in
+                            SettingsRow(
+                                title: list.title,
+                                description: list.detail,
+                                verbatimTitle: true,
+                                verbatimDescription: true,
+                                leading: { SettingsIconTile(icon: "list.bullet") }
+                            ) {
+                                EmptyView()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var lists: [SyncVersion2.ConflictList] {
+        SyncVersion2.conflictLists(account.accountStatus) { key in
+            status.devices.first { $0.id == key }?.name
+                ?? account.accountStatus?.members.first { $0.device == key }?.name
+        }
+    }
+}
+
 /// On a Mac removed from its version 2 account: what happened, that its chats are read-only, and the
 /// way out that keeps them.
 struct SyncRemovedNotice: View {
