@@ -62,17 +62,19 @@ enum SyncVersion2 {
     }
 
     /// The phrase step outranks the switch: once this Mac holds a root, it shows it until the user
-    /// confirms, on any build.
+    /// confirms, on any build. Not on an account from an earlier beta: this Mac is about to leave it
+    /// (`startOver`) and gets another phrase then.
     static func card(
         offered: Bool,
         isOpen: Bool,
         revoked: Bool,
+        needsReset: Bool,
         accountVersion: UInt32?,
         blockers: [UpgradeBlocker],
         holdsUnsavedPhrase: Bool,
         revealed: [String]
     ) -> Card {
-        guard isOpen, !revoked, let accountVersion else { return .hidden }
+        guard isOpen, !revoked, !needsReset, let accountVersion else { return .hidden }
         if accountVersion >= 2 { return holdsUnsavedPhrase ? .savePhrase(revealed) : .hidden }
         guard offered else { return .hidden }
         return blockers.isEmpty ? .ready : .blocked(blockers)

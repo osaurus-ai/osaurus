@@ -281,7 +281,8 @@ off, a version 1 account looks exactly as before: no card, the version 1 Add Dev
 Device. The switch gates only the offer: the account moves to version 2 only when the user
 chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the switch turns on. An
 account another device already upgraded is version 2 on every build, and a Mac holding an
-unsaved new phrase shows it whatever the switch says.
+unsaved new phrase shows it whatever the switch says, unless the account is from an earlier beta and
+this Mac has to start over.
 
 Version 2 ships on in nightly builds with osaurus-sync 0.2.0-beta.2's accepted limitations (its
 changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix

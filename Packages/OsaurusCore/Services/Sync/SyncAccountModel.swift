@@ -103,7 +103,7 @@ final class SyncAccountModel: ObservableObject {
     var card: SyncVersion2.Card {
         let status = SyncStatusModel.shared
         return SyncVersion2.card(
-            offered: isOffered, isOpen: status.isOpen, revoked: status.revoked,
+            offered: isOffered, isOpen: status.isOpen, revoked: status.revoked, needsReset: needsReset,
             accountVersion: accountVersion, blockers: blockers,
             holdsUnsavedPhrase: holdsUnsavedPhrase, revealed: revealedPhrase)
     }

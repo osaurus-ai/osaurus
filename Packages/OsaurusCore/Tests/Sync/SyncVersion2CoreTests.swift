@@ -502,6 +502,7 @@ struct SyncVersion2CoreTests {
             try await waitUntil("the Mac says to start over") { account.needsReset }
             #expect(account.mainDevice == nil)
             #expect(!account.isMember)
+            #expect(account.card == .hidden, "no phrase to save for the account being left")
             let oldKey = core.deviceKey()
             #expect(store.loadSession(id: session.id)?.turns.count == 1)
 
