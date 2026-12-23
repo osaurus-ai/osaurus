@@ -98,6 +98,10 @@ The Part B message replaced the spec and the vmlx hook spec with new versions an
 
 - large_run: "Stop it now and redo the large catalog; I'll keep every Osaurus build closed for about 22 hours (Recommended)"
 
+## After the thirteenth stop (answered Dec 22, after 23:15 UTC-8)
+
+- continue_how: "Run in smaller pieces with the check unchanged, and redo a piece automatically when only another named app's files caused the failure (Recommended)"
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
