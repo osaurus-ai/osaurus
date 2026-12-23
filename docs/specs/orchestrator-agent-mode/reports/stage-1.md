@@ -66,6 +66,16 @@ Median step latency was 5.8 to 7.0 s for the gateway and 5.9 to 7.8 s for native
 
 None of this was used to change behavior or scoring. No heuristic was added, and no case was edited.
 
+## Thirteenth stop (Dec 22, 23:15 PST): CleanMyMac wrote its own WebKit data during the large-catalog redo
+
+The run is `build/agent-mode/partb/v2-large-attempt2-uncounted`: source bbb2e5517 (docs-only change since 8fcc665fc, from which the evals binary was built), same pins, model, suites, and arms as the first attempt. It ran from 19:24 to 23:15 and wrote all 498 rows. The wrapper exited 90, and the rerun driver stopped.
+
+**What the check found.** One group failed, `~/Library/WebKit`: 10 entries created and 3 removed, all under `com.macpaw.CleanMyMac4`. Nothing changed in the real `~/.osaurus`, the instance roots, the models folder, or the eval-named paths, and nothing was created or removed in `~/Library/HTTPStorages`.
+
+**Cause: another app, not the eval.** The folder belongs to CleanMyMac. The sandbox denies the eval every write outside its run root. No Osaurus app ran: the 9 entries in `app-watch.log` are all the `grep` command of a side watcher I had started, whose search text matched the wrapper's process pattern.
+
+**What was done.** The rows don't count, and they are kept as uncounted. The check was not relaxed. No run is in progress, and how to continue is the owner's decision. Spend went from $12.55 to $14.30 of the $25 cap.
+
 ## Twelfth stop (Dec 22, 17:28 PST): Osaurus test builds ran during the Part B large-catalog step
 
 The run is `build/agent-mode/partb/v2-large-attempt1-uncounted`: source 8fcc665fc, vmlx-swift 58c9e2303, `nearai/Qwen/Qwen3.8-27B`, v2 plus missing-input, native-all and gateway, 3 runs, large catalog. It ran from 11:56 to 17:28 and wrote all 498 rows. The wrapper exited 90, and the rerun driver stopped.
