@@ -262359,6 +262359,30 @@
         }
       }
     },
+    "privacy.presets.nanoAddress.description" : {
+      "comment" : "One-line description of the Nano (XNO) address preset rule.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nano_ (or legacy xrb_) followed by 60 base32 characters."
+          }
+        }
+      }
+    },
+    "privacy.presets.nanoAddress.title" : {
+      "comment" : "Display title of the Nano (XNO) address preset rule.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nano (XNO) address"
+          }
+        }
+      }
+    },
     "privacy.presets.ng.bvn.description" : {
       "comment" : "One-line description of the Nigerian BVN preset rule.",
       "extractionState" : "stale",
