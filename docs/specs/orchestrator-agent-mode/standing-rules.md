@@ -94,6 +94,10 @@ The Part B message replaced the spec and the vmlx hook spec with new versions an
 >
 > Everything else in Part B stands.
 
+## After the twelfth stop (answered Dec 22, before 19:24 UTC-8)
+
+- large_run: "Stop it now and redo the large catalog; I'll keep every Osaurus build closed for about 22 hours (Recommended)"
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

@@ -66,6 +66,16 @@ Median step latency was 5.8 to 7.0 s for the gateway and 5.9 to 7.8 s for native
 
 None of this was used to change behavior or scoring. No heuristic was added, and no case was edited.
 
+## Twelfth stop (Dec 22, 17:28 PST): Osaurus test builds ran during the Part B large-catalog step
+
+The run is `build/agent-mode/partb/v2-large-attempt1-uncounted`: source 8fcc665fc, vmlx-swift 58c9e2303, `nearai/Qwen/Qwen3.8-27B`, v2 plus missing-input, native-all and gateway, 3 runs, large catalog. It ran from 11:56 to 17:28 and wrote all 498 rows. The wrapper exited 90, and the rerun driver stopped.
+
+**What the check found.** One group failed, `~/Library/HTTPStorages`, on two created folders: `com.dinoki.osaurus.synctest-earlier` and `com.dinoki.osaurus.synctest-new`, with three SQLite files in each. Nothing changed in the real `~/.osaurus`, the instance roots, the models folder, `~/Library/WebKit`, or the eval-named paths.
+
+**Cause: other work on this Mac, not the eval.** The in-run watcher logged Osaurus builds from `~/dev/sync-v2-apps/manual-test/apps` at 14:01 to 14:02 and 15:51 to 15:53. The two folders carry those builds' names. The sandbox denies the eval every write outside its run root.
+
+**What was done.** The rows don't count, and they are kept and reported as uncounted. The check was not relaxed, and the two folders were not deleted. The owner chose to redo the large catalog from the start with every Osaurus build closed. The small and medium steps had already finished with clean checks. Spend went from $10.84 to $12.55 of the $25 cap.
+
 ## Eleventh stop (Dec 21, 02:16 PST): an eval-named file in the shared `/tmp` was removed during the run
 
 The run is `build/agent-mode/arms-cloud-stage1-a2261/small`: source a2261a926, vmlx-swift 58c9e2303, `nearai/Qwen/Qwen3.8-27B`, arms native-all and gateway, 3 runs, `armMaxIterations` 3, small catalog. It ran from about 22:45 on Dec 20 to 02:16 on Dec 21 and wrote 414 rows. The wrapper exited 90.
