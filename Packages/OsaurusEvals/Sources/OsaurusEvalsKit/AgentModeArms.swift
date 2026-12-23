@@ -318,6 +318,9 @@ public enum AgentModeArms {
         }
         let catalogs = try options.catalogs.map { try SignalReplay.loadCatalog(options.catalogsDir, name: $0) }
         let saved = await MainActor.run { DefaultAgentConfigurationStore.load() }
+        // The skill manager loads in the background, and the index only holds
+        // what has loaded when it is built.
+        if options.builtInSkills { await SkillManager.shared.refresh() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         var heldOutRows: [AgentModeArmRow] = []
@@ -381,6 +384,12 @@ public enum AgentModeArms {
                     await MainActor.run { EvalStubTools.uninstall(installed) }
                     throw ArmError.stubNamesTaken(catalog: catalog.catalog, names: taken)
                 }
+                if arm == .gateway, options.builtInSkills,
+                    await MainActor.run(body: { !CapabilityIndexStore.snapshot().entries.contains { $0.backing == .skill } })
+                {
+                    await MainActor.run { EvalStubTools.uninstall(installed) }
+                    throw ArmError.noBuiltInSkills(catalog: catalog.catalog)
+                }
                 do {
                     for run in 1...max(1, options.runs) {
                         for (suite, replayCase) in cases {
@@ -412,11 +421,14 @@ public enum AgentModeArms {
     public enum ArmError: Error, CustomStringConvertible {
         case stubNamesTaken(catalog: String, names: [String])
         case noUserTurn(caseId: String)
+        case noBuiltInSkills(catalog: String)
 
         public var description: String {
             switch self {
             case .stubNamesTaken(let catalog, let names):
                 "catalog \(catalog): stub names already registered as other tools: \(names.joined(separator: ", "))"
+            case .noBuiltInSkills(let catalog):
+                "catalog \(catalog): built-in skills were requested, but none is in the gateway's index"
             case .noUserTurn(let id): "case \(id): the conversation does not end with a user turn"
             }
         }
