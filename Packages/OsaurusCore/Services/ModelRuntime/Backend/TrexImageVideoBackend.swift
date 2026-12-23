@@ -231,6 +231,10 @@ actor TrexImageVideoBackend: LocalImageVideoBackend {
         return name
     }
 
+    var activeDriveCount: Int { activeDrives }
+
+    var loadedModelName: String? { loadedImage?.id ?? loadedVideo?.id }
+
     // MARK: - Request mapping & validation helpers (unit-tested)
 
     /// Suppresses audio WAV muxing when the caller explicitly requested `audio == false`.

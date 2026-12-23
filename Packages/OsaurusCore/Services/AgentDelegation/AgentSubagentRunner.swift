@@ -259,11 +259,13 @@ enum AgentSubagentRunner {
         let engine = ChatEngine(
             source: .chatUI, activitySource: .agent, privacyReviewMode: Self.privacyReviewMode)
         // The wall-clock budget stands still while a person decides on an
-        // approval card one of the child's tools raised.
+        // approval card one of the child's tools raised, OR while waiting on
+        // local GPU admission / residency handoff / media lanes (`queueWait`).
         let started = Date()
         let budget = deadline.timeIntervalSince(started)
         let clock = DeadlineClock()
         let approvalWait = clock.observer(chainingTo: ChatExecutionContext.approvalWaitObserver)
+        let queueWait = clock.observer(chainingTo: ChatExecutionContext.queueWait?.notify)
 
         /// One probe for all three cancel sources, in specificity order: the
         /// subagent's own stop button first, then its wall-clock budget, then
@@ -495,7 +497,9 @@ enum AgentSubagentRunner {
                     ChatExecutionContext.$currentModelName.withValue(modelName) {
                         ChatExecutionContext.$toolResultImagesEnabled.withValue(childAcceptsImages) {
                             ChatExecutionContext.$approvalWait.withValue(.init(notify: approvalWait)) {
-                                toolset.beginExecution(invocation)
+                                ChatExecutionContext.$queueWait.withValue(.init(notify: queueWait)) {
+                                    toolset.beginExecution(invocation)
+                                }
                             }
                         }
                     }
@@ -555,15 +559,17 @@ enum AgentSubagentRunner {
         taskState.dynamicToolClassifier = { dynamicToolNames.contains($0) }
 
         do {
-            let runResult = try await AgentToolLoop.run(
-                policy: AgentLoopPolicy(
-                    maxIterations: maxIterations,
-                    stopOnToolRejection: stopOnToolRejection,
-                    dedupeNoticeEnabled: false
-                ),
-                state: taskState,
-                hooks: hooks
-            )
+            let runResult = try await ChatExecutionContext.$queueWait.withValue(.init(notify: queueWait)) {
+                try await AgentToolLoop.run(
+                    policy: AgentLoopPolicy(
+                        maxIterations: maxIterations,
+                        stopOnToolRejection: stopOnToolRejection,
+                        dedupeNoticeEnabled: false
+                    ),
+                    state: taskState,
+                    hooks: hooks
+                )
+            }
             if runResult.exit == .iterationCapReached, let notice = options.wrapUpOnIterationCap,
                 cancelCause() == nil
             {

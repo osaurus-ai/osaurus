@@ -101,9 +101,6 @@ enum ImageHTTPParameterBuilder {
         let rawCount = (request.images ?? [request.image].compactMap { $0 }).count
         let sources: [Data]
         if policy.isDual {
-            guard request.mask == nil else {
-                throw ImageGenerationError.invalidRequest("mask editing is not supported by this model")
-            }
             guard decodedSources.count == rawCount,
                 rawCount > 0, decodedSources.allSatisfy({ $0 != nil })
             else { throw ImageGenerationError.invalidRequest("edit requires valid ordered source images") }
@@ -116,9 +113,21 @@ enum ImageHTTPParameterBuilder {
             sources = decodedSources.compactMap { $0 }
             try validateSourceImages(sources, maximumBytes: 80 * 1024 * 1024)
         }
+        var maskData: Data?
+        if let rawMask = request.mask {
+            guard let decodedMask = HTTPHandler.decodeImageInput(rawMask), !decodedMask.isEmpty else {
+                throw ImageGenerationError.invalidRequest("mask image must be valid base64 or a data URI")
+            }
+            guard info.capabilities.mask else {
+                throw ImageGenerationError.engine("mask editing is not implemented for this model")
+            }
+            try validateSourceImages([decodedMask], maximumBytes: policy.isCFGFreeDual ? nil : 80 * 1024 * 1024)
+            maskData = decodedMask
+        }
         let (width, height) = try dimensions(size: request.size, width: request.width,
             height: request.height, isQwen21: q21)
         return ImageEditParameters(model: info.id, prompt: request.prompt, sourceImages: sources,
+            maskImage: maskData,
             negativePrompt: request.negative_prompt, strength: request.strength.map(Float.init),
             width: width, height: height,
             steps: request.steps,
@@ -161,14 +170,26 @@ enum ImageHTTPParameterBuilder {
         }
     }
 
-    private static func outputFormat(_ raw: String?, isQwen21: Bool) throws -> ImageOutputFormat {
-        if isQwen21, let raw, raw.lowercased() != "png" {
-            throw ImageGenerationError.invalidRequest("This image model supports PNG output only")
-        }
-        switch raw?.lowercased() {
+    /// Strict output format parser matching `/images/upscale`: accepts `nil`,
+    /// `"png"`, `"jpeg"`, `"jpg"`, or `"webp"` and rejects any unknown format.
+    static func parseOutputFormat(_ raw: String?) throws -> ImageOutputFormat {
+        guard let raw else { return .png }
+        switch raw.lowercased() {
+        case "png": return .png
         case "jpeg", "jpg": return .jpeg
         case "webp": return .webp
-        default: return .png
+        default:
+            throw ImageGenerationError.invalidRequest(
+                "Invalid output_format: use png, jpeg, jpg or webp as supported by the model"
+            )
         }
+    }
+
+    private static func outputFormat(_ raw: String?, isQwen21: Bool) throws -> ImageOutputFormat {
+        let parsed = try parseOutputFormat(raw)
+        if isQwen21, parsed != .png {
+            throw ImageGenerationError.invalidRequest("This image model supports PNG output only")
+        }
+        return parsed
     }
 }

@@ -874,6 +874,17 @@ protocol LocalTextBackend: Sendable {
     @discardableResult
     func unload(modelName: String) async -> Bool
 
+    /// Unloads one resident model using an explicit lease-drain timeout
+    /// (`nil` waits until zero without a fixed 5s cap) and explicit control
+    /// over whether active generation tasks should be cancelled (`false` on
+    /// `.modelSwitch` / `.handoff` reclaim so active work drains cleanly).
+    @discardableResult
+    func unload(
+        modelName: String,
+        leaseDrainTimeoutSeconds: Double?,
+        cancelActiveWork: Bool
+    ) async -> Bool
+
     /// Unloads all resident models on this backend.
     func unloadAll() async
 
@@ -957,5 +968,16 @@ extension LocalTextBackend {
 
     func loadingModelNames() async -> [String] {
         []
+    }
+
+    @discardableResult
+    func unload(
+        modelName: String,
+        leaseDrainTimeoutSeconds: Double?,
+        cancelActiveWork: Bool
+    ) async -> Bool {
+        _ = leaseDrainTimeoutSeconds
+        _ = cancelActiveWork
+        return await unload(modelName: modelName)
     }
 }

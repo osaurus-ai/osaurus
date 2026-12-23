@@ -29,6 +29,68 @@ import MLXLMCommon
 import os
 import vMLXFlux
 
+/// Process-wide refcounted tracker for local image/video jobs that are
+/// preparing (inside `NativeImageJobCoordinator` before MetalGate acquisition)
+/// or held hot across a workflow `map` loop (`MediaBatchResidencySession`).
+/// Consulted by `ImageGenerationService.residencyState()`,
+/// `ChatWarmupController`, and `ModelRuntime.preload(..., intent: .background)`
+/// so background LLM warmup never races active or preparing local media work.
+final class LocalMediaActivityTracker: Sendable {
+    static let shared = LocalMediaActivityTracker()
+
+    private struct State: Sendable {
+        var preparingCount = 0
+        var batchSessionCount = 0
+        var activeTokens: Set<UUID> = []
+    }
+
+    struct Token: Sendable, Hashable {
+        let id: UUID
+        let isBatchSession: Bool
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    @discardableResult
+    func beginPreparing() -> Token {
+        let token = Token(id: UUID(), isBatchSession: false)
+        state.withLock { s in
+            s.activeTokens.insert(token.id)
+            s.preparingCount += 1
+        }
+        return token
+    }
+
+    @discardableResult
+    func beginBatchSession() -> Token {
+        let token = Token(id: UUID(), isBatchSession: true)
+        state.withLock { s in
+            s.activeTokens.insert(token.id)
+            s.batchSessionCount += 1
+        }
+        return token
+    }
+
+    func end(_ token: Token) {
+        state.withLock { s in
+            guard s.activeTokens.remove(token.id) != nil else { return }
+            if token.isBatchSession {
+                s.batchSessionCount = max(0, s.batchSessionCount - 1)
+            } else {
+                s.preparingCount = max(0, s.preparingCount - 1)
+            }
+        }
+    }
+
+    var snapshot: (preparingCount: Int, batchSessionCount: Int) {
+        state.withLock { ($0.preparingCount, $0.batchSessionCount) }
+    }
+
+    var hasActivity: Bool {
+        state.withLock { $0.preparingCount > 0 || $0.batchSessionCount > 0 }
+    }
+}
+
 public actor ImageGenerationService {
     public static let shared = ImageGenerationService()
 
@@ -164,6 +226,58 @@ public actor ImageGenerationService {
         public let bytes: Int64
     }
 
+    /// Snapshot of local image/video model residency and activity across BOTH
+    /// vMLXFlux and TREX, plus coordinator preparation and workflow batch loops.
+    public struct MediaResidencyState: Sendable, Equatable {
+        public let loadedVMLXModel: String?
+        public let loadedTrexModel: String?
+        public let activeVMLXDrives: Int
+        public let activeTrexDrives: Int
+        public let preparingJobCount: Int
+        public let activeBatchSessionCount: Int
+
+        public var hasLoadedModel: Bool {
+            loadedVMLXModel != nil || loadedTrexModel != nil
+        }
+
+        public var hasActiveOrPreparingJob: Bool {
+            activeVMLXDrives > 0
+                || activeTrexDrives > 0
+                || preparingJobCount > 0
+                || activeBatchSessionCount > 0
+        }
+    }
+
+    public func residencyState() async -> MediaResidencyState {
+        let tracker = LocalMediaActivityTracker.shared.snapshot
+        #if canImport(TrexLM)
+            let trexModel: String?
+            let trexDrives: Int
+            if testResolve == nil {
+                trexModel = await TrexImageVideoBackend.shared.loadedModelName
+                trexDrives = await TrexImageVideoBackend.shared.activeDriveCount
+            } else {
+                trexModel = nil
+                trexDrives = 0
+            }
+        #else
+            let trexModel: String? = nil
+            let trexDrives = 0
+        #endif
+        return MediaResidencyState(
+            loadedVMLXModel: loadedDirectoryName,
+            loadedTrexModel: trexModel,
+            activeVMLXDrives: activeDrives,
+            activeTrexDrives: trexDrives,
+            preparingJobCount: tracker.preparingCount,
+            activeBatchSessionCount: tracker.batchSessionCount
+        )
+    }
+
+    public func hasActiveOrPreparingLocalJob() async -> Bool {
+        await residencyState().hasActiveOrPreparingJob
+    }
+
     /// The resident image or video model (vMLX or TREX), or nil when nothing is loaded.
     public func loadedModelSummary() async -> LoadedModelSummary? {
         if let name = loadedDirectoryName, let dir = loadedDirectoryURL {
@@ -286,8 +400,11 @@ public actor ImageGenerationService {
     }
 
     /// Under `strictSingleModel`, when a direct (non-delegated) image or video
-    /// job loads outside a parent-retention context, unloads idle LLMs via
-    /// `ModelRuntime.shared` BEFORE acquiring `MetalGate.enterImageGeneration()`.
+    /// job loads outside a parent-retention context, atomically reclaims ONLY
+    /// confirmed-idle LLMs across BOTH vMLX and TREX (checking leases, active
+    /// generation tasks, loading tasks, voice calls, parent retentions, child
+    /// ownership tokens, conversation holds, and deletion leases) BEFORE
+    /// acquiring `MetalGate.enterImageGeneration()`.
     static func unloadIdleLLMsForStrictSingleModelIfDirect() async {
         let policy = await MainActor.run {
             ServerConfigurationStore.load()?.modelEvictionPolicy ?? .strictSingleModel
@@ -298,12 +415,14 @@ public actor ImageGenerationService {
             isSubagentActive: SubagentSession.isActive
         ) else { return }
 
-        for name in await ModelRuntime.shared.residentModelNames() {
-            guard await ModelLease.shared.count(for: name) == 0,
-                !(await ModelRuntime.shared.isHeldByConversation(name))
-            else { continue }
-            _ = await ModelRuntime.shared.unload(name: name, reason: .modelSwitch)
-        }
+        _ = try? await ModelRuntime.shared.reclaimIdleResidents(
+            modelNames: nil,
+            excludingConversationHold: nil,
+            excludingChildOwnershipToken: nil,
+            respectConversationHolds: true,
+            reason: .modelSwitch,
+            leaseDrainTimeoutSeconds: 2.0
+        )
     }
 
     public func unload() async {

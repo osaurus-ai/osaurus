@@ -84,7 +84,7 @@ enum AuxiliaryModelHandoff {
                     )
                     let feed = SubagentFeed(toolCallId: scope.toolCallId, kindId: operationName, title: operationName)
                     let value: Value
-                    if plan.shouldUnload {
+                    if plan.shouldUnload || plan.needsIdleReclaim {
                         let handoff = ResidencyHandoff.production { _ in plan }
                         value = try await handoff.withResidency(
                             scope: scope,

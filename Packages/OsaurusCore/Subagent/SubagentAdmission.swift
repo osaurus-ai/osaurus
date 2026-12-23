@@ -114,6 +114,8 @@ public actor SubagentAdmission {
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         var signaledWait = false
         var registeredExclusiveWaiter = false
+        let queueWaitNotify = ChatExecutionContext.queueWait?.notify
+        var pausedQueueWait = false
         while !canAdmit(admissionClass, modelKey: normalizedModelKey, remoteCapacity: remoteCapacity) {
             if admissionClass == .localExclusive, !registeredExclusiveWaiter {
                 exclusiveWaiters += 1
@@ -123,12 +125,18 @@ public actor SubagentAdmission {
                 signaledWait = true
                 onWait?(admissionClass == .remote ? remoteDescription(normalizedModelKey) : activeDescription)
             }
+            if !pausedQueueWait, let queueWaitNotify {
+                pausedQueueWait = true
+                await queueWaitNotify(true)
+            }
             if Task.isCancelled || cancellationRequested?() == true {
                 if registeredExclusiveWaiter { exclusiveWaiters -= 1 }
+                if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
                 return .cancelled
             }
             if Date() >= deadline {
                 if registeredExclusiveWaiter { exclusiveWaiters -= 1 }
+                if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
                 return .timedOut(
                     activeDescription: admissionClass == .remote
                         ? remoteDescription(normalizedModelKey) : activeDescription)
@@ -138,6 +146,7 @@ public actor SubagentAdmission {
             try? await Task.sleep(nanoseconds: pollNanoseconds)
         }
         if registeredExclusiveWaiter { exclusiveWaiters -= 1 }
+        if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
         take(admissionClass, modelKey: normalizedModelKey)
         return .admitted
     }
@@ -161,12 +170,15 @@ public actor SubagentAdmission {
         let capacity = max(1, slotCapacity)
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         var signaledWait = false
+        let queueWaitNotify = ChatExecutionContext.queueWait?.notify
+        var pausedQueueWait = false
 
         while true {
             if canReserveInPlace(modelKey: key, capacity: capacity) {
                 let active = inPlaceByModel[key] ?? 0
                 let granted = min(requested, max(0, capacity - active))
                 if granted > 0 {
+                    if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
                     inPlaceByModel[key, default: 0] += granted
                     return .admitted(slots: granted)
                 }
@@ -175,13 +187,101 @@ public actor SubagentAdmission {
                 signaledWait = true
                 onWait?(activeDescription)
             }
+            if !pausedQueueWait, let queueWaitNotify {
+                pausedQueueWait = true
+                await queueWaitNotify(true)
+            }
             if Task.isCancelled || cancellationRequested?() == true {
+                if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
                 return .cancelled
             }
             if Date() >= deadline {
+                if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
                 return .timedOut(activeDescription: activeDescription)
             }
             try? await Task.sleep(nanoseconds: pollNanoseconds)
+        }
+    }
+
+    /// Acquire a `.localExclusive` slot on `self` for the duration of `body`
+    /// while handling re-entrancy safely:
+    /// - If the current task already holds `.localExclusive` on `self` (e.g.
+    ///   `VideoSubagentKind` calling `MediaGenerationCoordinator`, or a
+    ///   workflow `MediaBatchResidencySession` calling `MediaJobLane`), runs
+    ///   `body` directly without deadlocking.
+    /// - If the current task holds a shared `.localInPlace` ancestor lease on
+    ///   `self`, yields it via `SubagentAdmissionLease.suspending` and acquires
+    ///   `.localExclusive` for `body`.
+    /// - Otherwise admits `.localExclusive`, binds a `SubagentAdmissionLease`
+    ///   into `SubagentAdmissionContext.current`, and releases it on exit.
+    nonisolated func withLocalExclusiveAdmission<Value: Sendable>(
+        modelKey: String?,
+        timeoutSeconds: TimeInterval = SubagentAdmission.defaultWaitTimeoutSeconds,
+        cancellationRequested: (@Sendable () -> Bool)? = nil,
+        onWait: (@Sendable (_ activeDescription: String) -> Void)? = nil,
+        _ body: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        if let existing = SubagentAdmissionContext.current,
+            await existing.belongs(to: self)
+        {
+            if await existing.isHoldingExclusive {
+                return try await body()
+            }
+            let result: Result<Value, Error> = try await existing.suspending(
+                cancellationRequested: cancellationRequested ?? { false },
+                onWait: { onWait?("another subagent") }
+            ) {
+                await SubagentAdmissionContext.$current.withValue(nil) {
+                    do {
+                        let value = try await self.withLocalExclusiveAdmission(
+                            modelKey: modelKey,
+                            timeoutSeconds: timeoutSeconds,
+                            cancellationRequested: cancellationRequested,
+                            onWait: onWait,
+                            body
+                        )
+                        return .success(value)
+                    } catch {
+                        return .failure(error)
+                    }
+                }
+            }
+            return try result.get()
+        }
+
+        let outcome = await admit(
+            .localExclusive,
+            modelKey: modelKey,
+            timeoutSeconds: timeoutSeconds,
+            onWait: onWait,
+            cancellationRequested: cancellationRequested
+        )
+        switch outcome {
+        case .cancelled:
+            throw CancellationError()
+        case .timedOut(let active):
+            throw SubagentError.unavailable(
+                "Local GPU admission timed out while waiting for \(active) to finish. Retry when that work completes.",
+                reason: .modelBusy
+            )
+        case .admitted:
+            let lease = SubagentAdmissionLease(
+                gate: self,
+                admissionClass: .localExclusive,
+                modelKey: modelKey,
+                slots: 0,
+                requiresCleanupAdmission: false
+            )
+            do {
+                let value = try await SubagentAdmissionContext.$current.withValue(lease) {
+                    try await body()
+                }
+                await lease.finish()
+                return value
+            } catch {
+                await lease.finish()
+                throw error
+            }
         }
     }
 

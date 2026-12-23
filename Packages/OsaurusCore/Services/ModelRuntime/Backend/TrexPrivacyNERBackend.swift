@@ -36,6 +36,10 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
     public static let aiguardWindowCap = 800
     /// Maximum allowed `[UNK]` fraction on Rampart WordPiece spans.
     public static let rampartMaxUnkFraction: Float = 0.5
+    /// Idle-unload delay (180 s) so large privacy classifiers (such as the
+    /// 2.8 GB BF16 `openAIPrivacyFilter`) do not stay pinned in unified memory
+    /// indefinitely after use.
+    public static let defaultIdleUnloadSeconds: Int = 180
 
     private static let logger = Logger(subsystem: "ai.osaurus", category: "TrexPrivacyNERBackend")
 
@@ -46,15 +50,53 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
     }
 
     private let gate: MetalGate
+    private let idleUnloadDelay: Duration
     private var loaded: [LocalPrivacyNERModelKind: LoadedClassifier] = [:]
     private var inFlightKinds: [LocalPrivacyNERModelKind: Int] = [:]
+    private var idleTasks: [LocalPrivacyNERModelKind: Task<Void, Never>] = [:]
 
     public init() {
         self.gate = .shared
+        self.idleUnloadDelay = .seconds(Self.defaultIdleUnloadSeconds)
     }
 
-    init(gate: MetalGate) {
+    init(
+        gate: MetalGate,
+        idleUnloadDelay: Duration = .seconds(TrexPrivacyNERBackend.defaultIdleUnloadSeconds)
+    ) {
         self.gate = gate
+        self.idleUnloadDelay = idleUnloadDelay
+    }
+
+    private func cancelIdleUnload(for kind: LocalPrivacyNERModelKind) {
+        idleTasks.removeValue(forKey: kind)?.cancel()
+    }
+
+    private func scheduleIdleUnload(for kind: LocalPrivacyNERModelKind) {
+        guard loaded[kind] != nil, (inFlightKinds[kind] ?? 0) == 0 else { return }
+        idleTasks[kind]?.cancel()
+        let delay = idleUnloadDelay
+        idleTasks[kind] = Task { [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            await self?.unloadKindIfIdle(kind)
+        }
+    }
+
+    private func unloadKindIfIdle(_ kind: LocalPrivacyNERModelKind) async {
+        idleTasks.removeValue(forKey: kind)
+        guard (inFlightKinds[kind] ?? 0) == 0, loaded[kind] != nil else { return }
+        let owner = "trex-pii:idle-\(kind.rawValue)"
+        await gate.enterModelTeardown(model: owner)
+        if (inFlightKinds[kind] ?? 0) == 0, let entry = loaded.removeValue(forKey: kind) {
+            try? await entry.container.unload()
+            Self.logger.info("Unloaded idle TREX privacy NER model \(kind.rawValue, privacy: .public)")
+        }
+        await gate.exitModelTeardown(model: owner)
     }
 
     // MARK: - Label mappings (unit-tested)
@@ -343,7 +385,11 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
 
     public func loadIfNeeded(kind: LocalPrivacyNERModelKind, directory: URL) async throws {
         let normalizedDir = directory.standardizedFileURL
+        cancelIdleUnload(for: kind)
         if let existing = loaded[kind], existing.directory == normalizedDir {
+            if (inFlightKinds[kind] ?? 0) == 0 {
+                scheduleIdleUnload(for: kind)
+            }
             return
         }
 
@@ -354,8 +400,20 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
             openAIBundle = nil
         }
 
-        try await gate.enterPIIDetection()
+        let activityID = UUID()
+        let activitySource = ChatExecutionContext.currentRequestSource ?? .chatUI
+        await InferenceActivityRegistry.shared.begin(
+            id: activityID,
+            modelName: "privacy:\(kind.rawValue)",
+            source: activitySource,
+            sessionID: ChatExecutionContext.currentSessionId,
+            phase: .loading
+        )
+
+        var gateAcquired = false
         do {
+            try await gate.enterPIIDetection()
+            gateAcquired = true
             if let prior = loaded.removeValue(forKey: kind) {
                 try? await prior.container.unload()
             }
@@ -373,9 +431,16 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
                 openAIBundle: openAIBundle
             )
             await gate.exitPIIDetection()
+            await InferenceActivityRegistry.shared.finish(id: activityID)
+            if (inFlightKinds[kind] ?? 0) == 0 {
+                scheduleIdleUnload(for: kind)
+            }
             Self.logger.info("Loaded TREX privacy NER model \(kind.rawValue, privacy: .public) from \(normalizedDir.lastPathComponent, privacy: .public)")
         } catch {
-            await gate.exitPIIDetection()
+            if gateAcquired {
+                await gate.exitPIIDetection()
+            }
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             throw error
         }
     }
@@ -466,19 +531,39 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
             let bundle = entry.openAIBundle
         else { return [] }
 
+        cancelIdleUnload(for: .openAIPrivacyFilter)
         inFlightKinds[.openAIPrivacyFilter, default: 0] += 1
         defer {
             let next = (inFlightKinds[.openAIPrivacyFilter] ?? 1) - 1
             inFlightKinds[.openAIPrivacyFilter] = next > 0 ? next : nil
+            if next <= 0 {
+                scheduleIdleUnload(for: .openAIPrivacyFilter)
+            }
         }
 
-        try await gate.enterPIIDetection()
+        let activityID = UUID()
+        let activitySource = ChatExecutionContext.currentRequestSource ?? .chatUI
+        await InferenceActivityRegistry.shared.begin(
+            id: activityID,
+            modelName: "privacy:\(LocalPrivacyNERModelKind.openAIPrivacyFilter.rawValue)",
+            source: activitySource,
+            sessionID: ChatExecutionContext.currentSessionId,
+            phase: .generating
+        )
+
+        var gateAcquired = false
         let tokens: [TrexTokenClassification]
         do {
+            try await gate.enterPIIDetection()
+            gateAcquired = true
             tokens = try await entry.container.classifyTokens(text)
             await gate.exitPIIDetection()
+            await InferenceActivityRegistry.shared.finish(id: activityID)
         } catch {
-            await gate.exitPIIDetection()
+            if gateAcquired {
+                await gate.exitPIIDetection()
+            }
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             throw error
         }
 
@@ -502,10 +587,14 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         try await loadIfNeeded(kind: kind, directory: directory)
         guard let entry = loaded[kind] else { return LocalPrivacyTokenLogits(logits: []) }
 
+        cancelIdleUnload(for: kind)
         inFlightKinds[kind, default: 0] += 1
         defer {
             let next = (inFlightKinds[kind] ?? 1) - 1
             inFlightKinds[kind] = next > 0 ? next : nil
+            if next <= 0 {
+                scheduleIdleUnload(for: kind)
+            }
         }
 
         let decodedText = await entry.container.perform { context in
@@ -518,13 +607,29 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
             return LocalPrivacyTokenLogits(logits: [], truncatedTokenCount: inputIds.count)
         }
 
-        try await gate.enterPIIDetection()
+        let activityID = UUID()
+        let activitySource = ChatExecutionContext.currentRequestSource ?? .chatUI
+        await InferenceActivityRegistry.shared.begin(
+            id: activityID,
+            modelName: "privacy:\(kind.rawValue)",
+            source: activitySource,
+            sessionID: ChatExecutionContext.currentSessionId,
+            phase: .generating
+        )
+
+        var gateAcquired = false
         let tokens: [TrexTokenClassification]
         do {
+            try await gate.enterPIIDetection()
+            gateAcquired = true
             tokens = try await entry.container.classifyTokens(decodedText)
             await gate.exitPIIDetection()
+            await InferenceActivityRegistry.shared.finish(id: activityID)
         } catch {
-            await gate.exitPIIDetection()
+            if gateAcquired {
+                await gate.exitPIIDetection()
+            }
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             throw error
         }
         let logits = tokens.map(\.logits)
@@ -549,6 +654,7 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         await gate.enterModelTeardown(model: owner)
         var unloaded: [LocalPrivacyNERModelKind] = []
         for kind in candidates {
+            cancelIdleUnload(for: kind)
             guard (inFlightKinds[kind] ?? 0) == 0,
                 let entry = loaded.removeValue(forKey: kind)
             else { continue }
@@ -562,8 +668,10 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
     public func unload(kind: LocalPrivacyNERModelKind?) async {
         let targets: [LocalPrivacyNERModelKind]
         if let kind {
+            cancelIdleUnload(for: kind)
             targets = loaded[kind] != nil ? [kind] : []
         } else {
+            for existingKind in Array(idleTasks.keys) { cancelIdleUnload(for: existingKind) }
             targets = Array(loaded.keys)
         }
         guard !targets.isEmpty else { return }
@@ -571,6 +679,7 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         let owner = "trex-pii:\(kind?.rawValue ?? "all")"
         await gate.enterModelTeardown(model: owner)
         for target in targets {
+            cancelIdleUnload(for: target)
             if let entry = loaded.removeValue(forKey: target) {
                 try? await entry.container.unload()
             }
@@ -588,14 +697,30 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
         filterUnk: Bool,
         categoryLookup: (String) -> EntityCategory?
     ) async throws -> [LocalPrivacyNERSpan] {
+        cancelIdleUnload(for: kind)
         inFlightKinds[kind, default: 0] += 1
         defer {
             let next = (inFlightKinds[kind] ?? 1) - 1
             inFlightKinds[kind] = next > 0 ? next : nil
+            if next <= 0 {
+                scheduleIdleUnload(for: kind)
+            }
         }
-        try await gate.enterPIIDetection()
+        let activityID = UUID()
+        let activitySource = ChatExecutionContext.currentRequestSource ?? .chatUI
+        await InferenceActivityRegistry.shared.begin(
+            id: activityID,
+            modelName: "privacy:\(kind.rawValue)",
+            source: activitySource,
+            sessionID: ChatExecutionContext.currentSessionId,
+            phase: .generating
+        )
+
+        var gateAcquired = false
         var raw: [(category: EntityCategory, rawLabel: String, range: Range<String.Index>, score: Float, unkFraction: Float)] = []
         do {
+            try await gate.enterPIIDetection()
+            gateAcquired = true
             for window in windows {
                 if Task.isCancelled { break }
                 let windowStr = String(window.text)
@@ -611,8 +736,12 @@ public actor TrexPrivacyNERBackend: LocalPrivacyNERBackend {
                 }
             }
             await gate.exitPIIDetection()
+            await InferenceActivityRegistry.shared.finish(id: activityID)
         } catch {
-            await gate.exitPIIDetection()
+            if gateAcquired {
+                await gate.exitPIIDetection()
+            }
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             throw error
         }
 

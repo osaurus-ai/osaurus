@@ -125,7 +125,7 @@ struct SubagentResidencyTests {
         #expect(plan.maxElapsedSeconds == 90)
     }
 
-    @Test("handoff refuses before unloading when unrelated non-chat work is resident")
+    @Test("handoff refuses before unloading when a voice call or another handoff holds a resident")
     func unrelatedProtectedResidentRefusesHandoff() {
         do {
             _ = try SubagentResidency.decidePlan(
@@ -139,20 +139,20 @@ struct SubagentResidencyTests {
                 idleWaitSeconds: 90,
                 deniedMessage: denied
             )
-            Issue.record("unrelated protected residency should refuse before handoff")
+            Issue.record("hard-blocked residency should refuse before handoff")
         } catch let error as SubagentError {
             guard case .unavailable(let message, _) = error else {
                 Issue.record("expected unavailable, got \(error)")
                 return
             }
             #expect(message.contains("api-b"))
-            #expect(message.contains("non-chat"))
+            #expect(message.contains("voice call or another handoff"))
         } catch {
             Issue.record("unexpected error: \(error)")
         }
     }
 
-    @Test("protected target refuses before a non-coexisting parent handoff")
+    @Test("hard-blocked target refuses before a non-coexisting parent handoff")
     func protectedTargetRefusesBeforeParentUnload() {
         do {
             _ = try SubagentResidency.decidePlan(
@@ -166,14 +166,14 @@ struct SubagentResidencyTests {
                 idleWaitSeconds: 90,
                 deniedMessage: denied
             )
-            Issue.record("protected target should refuse before the parent is unloaded")
+            Issue.record("hard-blocked target should refuse before the parent is unloaded")
         } catch let error as SubagentError {
             guard case .unavailable(let message, _) = error else {
                 Issue.record("expected unavailable, got \(error)")
                 return
             }
             #expect(message.contains("api-b"))
-            #expect(message.contains("restored"))
+            #expect(message.contains("voice call or another handoff"))
         } catch {
             Issue.record("unexpected error: \(error)")
         }

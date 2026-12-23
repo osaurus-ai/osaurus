@@ -59,6 +59,9 @@ enum SubagentResidency {
         modelName: String,
         residentChatModels: [String],
         protectedResidentModels: [String] = [],
+        idleResidentModels: [String] = [],
+        transientActiveModels: [String] = [],
+        evictionPolicy: ModelEvictionPolicy = .strictSingleModel,
         handoffEnabled: Bool,
         ramSafetyEnabled: Bool,
         requiredBytes: Int64,
@@ -68,20 +71,23 @@ enum SubagentResidency {
     ) throws -> ResidencyPlan {
         // A remote/router model never touches local GPU residency.
         guard isLocal else { return .none }
+
+        func hardBlockerError(_ blockers: [String]) -> SubagentError {
+            let formatted = Array(Set(blockers)).sorted().joined(separator: ", ")
+            return SubagentError.unavailable(
+                "Cannot hand off to local model '\(modelName)' while a voice call or another handoff is using: \(formatted). Try again when that work finishes.",
+                reason: .modelBusy
+            )
+        }
+
         // Only a DIFFERENT resident chat model forces a swap; the same model
-        // already resident is reused in place. Preserve the owning RAM-safety
-        // policy and target footprint even though no handoff is required:
-        // same-model batched children still allocate independent KV/SSM and
-        // activation state, so returning the hard-coded `.none` plan here
-        // would silently disable the batch admission memory clamp.
+        // already resident as the invoking parent is reused in place. Preserve
+        // the owning RAM-safety policy and target footprint so same-model
+        // batched children still obey the batch admission memory clamp.
         let targetIsInvokingParentResident = residentChatModels.contains {
             $0.caseInsensitiveCompare(modelName) == .orderedSame
         }
         if targetIsInvokingParentResident {
-            // The invoking parent already owns the exact target model. This
-            // spawn neither loads a model nor unloads/restores residency, so an
-            // unrelated protected API/plugin model is not in its ownership
-            // path and must not cause a false refusal.
             return ResidencyPlan(
                 shouldUnload: false,
                 requiredBytes: requiredBytes,
@@ -90,99 +96,189 @@ enum SubagentResidency {
             )
         }
 
-        let otherResidentModels = residentChatModels.filter {
+        let otherParentModels = residentChatModels.filter {
             $0.caseInsensitiveCompare(modelName) != .orderedSame
         }
-        if !handoffEnabled,
-            !otherResidentModels.isEmpty
-                || invokingParentModelName.map({ $0.caseInsensitiveCompare(modelName) != .orderedSame }) == true
-        {
+        let hasLocalParentToRestore = invokingParentModelName.map {
+            $0.caseInsensitiveCompare(modelName) != .orderedSame
+        } == true
+
+        let targetIsIdleResident = idleResidentModels.contains {
+            $0.caseInsensitiveCompare(modelName) == .orderedSame
+        }
+        let otherIdleModels = idleResidentModels.filter {
+            $0.caseInsensitiveCompare(modelName) != .orderedSame
+        }
+        let otherTransientModels = transientActiveModels.filter {
+            $0.caseInsensitiveCompare(modelName) != .orderedSame
+        }
+        let targetIsTransientActive = transientActiveModels.contains {
+            $0.caseInsensitiveCompare(modelName) == .orderedSame
+        }
+        let unrelatedHardBlocked = protectedResidentModels.filter {
+            $0.caseInsensitiveCompare(modelName) != .orderedSame
+        }
+        let targetIsHardBlocked = protectedResidentModels.contains {
+            $0.caseInsensitiveCompare(modelName) == .orderedSame
+        }
+
+        // Failure D: target is ALREADY loaded & idle (vMLX or TREX).
+        if targetIsIdleResident {
+            if !otherParentModels.isEmpty {
+                // Both parent and target are already loaded and target is idle:
+                // run on warm target in coexistence (zero unload/reload churn
+                // and preserves parent across the run without risking restore).
+                return ResidencyPlan(
+                    shouldUnload: false,
+                    requiredBytes: requiredBytes,
+                    ramSafetyEnabled: ramSafetyEnabled,
+                    maxElapsedSeconds: idleWaitSeconds,
+                    coexists: true,
+                    reclaimableIdleModels: [],
+                    waitForActiveModels: otherTransientModels.sorted()
+                )
+            }
+            // No local parent to protect: reuse idle target in place. Under
+            // Strict, reclaim any stray unrelated idle models first.
+            let reclaimUnderStrict =
+                evictionPolicy == .strictSingleModel
+                ? Array(Set(otherIdleModels + otherTransientModels)).sorted()
+                : []
+            let waitModels =
+                evictionPolicy == .strictSingleModel ? otherTransientModels.sorted() : []
+            if evictionPolicy == .strictSingleModel, !unrelatedHardBlocked.isEmpty {
+                throw hardBlockerError(unrelatedHardBlocked)
+            }
             return ResidencyPlan(
                 shouldUnload: false,
                 requiredBytes: requiredBytes,
                 ramSafetyEnabled: ramSafetyEnabled,
                 maxElapsedSeconds: idleWaitSeconds,
-                coexists: true
+                coexists: false,
+                reclaimableIdleModels: reclaimUnderStrict,
+                waitForActiveModels: waitModels
             )
         }
-        guard !otherResidentModels.isEmpty else {
-            let unrelatedProtectedModels = protectedResidentModels.filter {
-                $0.caseInsensitiveCompare(modelName) != .orderedSame
-            }
-            guard unrelatedProtectedModels.isEmpty else {
-                throw SubagentError.unavailable(
-                    "Cannot load local subagent model '\(modelName)' because no exact invoking "
-                        + "parent is reclaimable and unrelated resident model(s) are protected: "
-                        + unrelatedProtectedModels.sorted().joined(separator: ", ")
-                        + ". Finish the other local work or select the same resident model."
-                )
-            }
-            // Parity leg: the invoking parent is a known local model that is
-            // NOT loaded right now (evicted, or never warmed). With the
-            // handoff toggle ON the sequence still ends with the chat model
-            // loaded back, so schedule the swap plan — its unload leg finds
-            // nothing to unload and returns a restore-only lease.
-            if handoffEnabled,
-                let invokingParentModelName,
-                invokingParentModelName.caseInsensitiveCompare(modelName) != .orderedSame
-            {
+
+        // Swap OFF (keep-parent / coexistence mode).
+        if !handoffEnabled {
+            if !otherParentModels.isEmpty || hasLocalParentToRestore {
+                // Keep invoking parent loaded and run child alongside it via
+                // CoexistenceHandoff. Wait for any transiently active work to
+                // finish before launching.
+                let waitModels = Array(
+                    Set(otherTransientModels + (targetIsTransientActive ? [modelName] : []))
+                ).sorted()
                 return ResidencyPlan(
-                    shouldUnload: true,
+                    shouldUnload: false,
                     requiredBytes: requiredBytes,
                     ramSafetyEnabled: ramSafetyEnabled,
-                    maxElapsedSeconds: idleWaitSeconds
+                    maxElapsedSeconds: idleWaitSeconds,
+                    coexists: true,
+                    reclaimableIdleModels: [],
+                    waitForActiveModels: waitModels
+                )
+            }
+            // Failure C: Swap OFF + no local parent + other resident model(s).
+            if !protectedResidentModels.isEmpty {
+                throw hardBlockerError(protectedResidentModels)
+            }
+            let nonTargetActiveOrIdle = Array(Set(otherIdleModels + otherTransientModels)).sorted()
+            if !nonTargetActiveOrIdle.isEmpty {
+                if evictionPolicy == .manualMultiModel {
+                    // Flexible + Swap OFF + no local parent: coexist alongside
+                    // idle local model(s) when RAM safety fits.
+                    return ResidencyPlan(
+                        shouldUnload: false,
+                        requiredBytes: requiredBytes,
+                        ramSafetyEnabled: ramSafetyEnabled,
+                        maxElapsedSeconds: idleWaitSeconds,
+                        coexists: true,
+                        reclaimableIdleModels: [],
+                        waitForActiveModels: otherTransientModels.sorted()
+                    )
+                }
+                // Strict + Swap OFF + no local parent: atomically reclaim idle
+                // local model(s) (waiting for transiently active ones first) so
+                // the single-model slot opens cleanly without restoring them.
+                return ResidencyPlan(
+                    shouldUnload: false,
+                    requiredBytes: requiredBytes,
+                    ramSafetyEnabled: ramSafetyEnabled,
+                    maxElapsedSeconds: idleWaitSeconds,
+                    coexists: false,
+                    reclaimableIdleModels: nonTargetActiveOrIdle,
+                    waitForActiveModels: otherTransientModels.sorted()
                 )
             }
             return ResidencyPlan(
                 shouldUnload: false,
                 requiredBytes: requiredBytes,
                 ramSafetyEnabled: ramSafetyEnabled,
-                maxElapsedSeconds: idleWaitSeconds
-            )
-        }
-        // Reusing a protected target is safe only in keep-parent mode. Unloading the
-        // parent and running on an API/plugin/scheduled-owned target would
-        // strand the parent: restore correctly refuses to evict a resident the
-        // handoff does not own. Refuse before touching the parent.
-        let protectedTargetIsResident = protectedResidentModels.contains {
-            $0.caseInsensitiveCompare(modelName) == .orderedSame
-        }
-        guard !protectedTargetIsResident else {
-            throw SubagentError.unavailable(
-                "Cannot hand off from the invoking local model to protected resident "
-                    + "'\(modelName)' because the parent cannot be restored without "
-                    + "evicting unrelated API/plugin/scheduled work. Enable a RAM-safe "
-                    + "coexistence configuration or finish the protected work first."
+                maxElapsedSeconds: idleWaitSeconds,
+                coexists: false,
+                reclaimableIdleModels: [],
+                waitForActiveModels: targetIsTransientActive ? [modelName] : []
             )
         }
 
-        // A single-residency handoff may reclaim only chat-owned models. If an
-        // unrelated API/plugin/P2P/scheduled model is also resident, loading a
-        // third child and later restoring the parent could make the runtime's
-        // eviction policy choose that protected model. Refuse before unloading
-        // anything.
-        let unrelatedProtectedModels = protectedResidentModels.filter {
-            $0.caseInsensitiveCompare(modelName) != .orderedSame
+        // Swap ON: immediately refuse ONLY hard-blocked models (voice call,
+        // another handoff's promised keep, or another handoff's active child).
+        if targetIsHardBlocked || !unrelatedHardBlocked.isEmpty {
+            throw hardBlockerError(protectedResidentModels)
         }
-        guard unrelatedProtectedModels.isEmpty else {
-            throw SubagentError.unavailable(
-                "Cannot hand off to local subagent model '\(modelName)' while unrelated "
-                    + "non-chat model(s) remain resident: "
-                    + unrelatedProtectedModels.sorted().joined(separator: ", ")
-                    + ". Use the same resident model, enable a RAM-safe coexistence configuration, "
-                    + "or finish the other API/plugin work first."
+
+        let reclaimableOthers = Array(Set(otherIdleModels + otherTransientModels)).sorted()
+        let waitOthers = Array(
+            Set(otherTransientModels + (targetIsTransientActive ? [modelName] : []))
+        ).sorted()
+
+        guard !otherParentModels.isEmpty else {
+            // Parity leg: invoking parent is a known installed local model that
+            // is currently unloaded. Still schedule swap so the parent reloads
+            // after the delegate runs, and reclaim any unrelated idle models.
+            if hasLocalParentToRestore {
+                return ResidencyPlan(
+                    shouldUnload: true,
+                    requiredBytes: requiredBytes,
+                    ramSafetyEnabled: ramSafetyEnabled,
+                    maxElapsedSeconds: idleWaitSeconds,
+                    coexists: false,
+                    reclaimableIdleModels: reclaimableOthers,
+                    waitForActiveModels: waitOthers
+                )
+            }
+            // Failure A: cloud draft / no local parent + idle local model(s) loaded.
+            // Reclaim idle models atomically (after waiting for any transiently
+            // active ones) WITHOUT restoring them since there is no local parent.
+            return ResidencyPlan(
+                shouldUnload: false,
+                requiredBytes: requiredBytes,
+                ramSafetyEnabled: ramSafetyEnabled,
+                maxElapsedSeconds: idleWaitSeconds,
+                coexists: false,
+                reclaimableIdleModels: reclaimableOthers,
+                waitForActiveModels: waitOthers
             )
         }
+
+        // Failure B & standard local→local swap: invoking local parent is loaded
+        // (and possibly additional idle/transiently-active models under Flexible).
+        // Swap out the parent (to restore after), and atomically reclaim any
+        // unrelated idle models (without restoring them).
         return ResidencyPlan(
             shouldUnload: true,
             requiredBytes: requiredBytes,
             ramSafetyEnabled: ramSafetyEnabled,
-            maxElapsedSeconds: idleWaitSeconds
+            maxElapsedSeconds: idleWaitSeconds,
+            coexists: false,
+            reclaimableIdleModels: reclaimableOthers,
+            waitForActiveModels: waitOthers
         )
     }
 
     /// Live residency decision for a resolved model name. Reads the installed
-    /// bundle (`ModelManager`) + the resident chat models (`ModelRuntime`) and
+    /// bundle (`ModelManager`) + live activity snapshot (`ModelRuntime`) and
     /// feeds them to `decidePlan`. A different local model with the handoff
     /// toggle OFF uses scoped parent retention, not the ordinary interactive
     /// eviction path. Memory admission and ownership guards remain separate.
@@ -207,7 +303,7 @@ enum SubagentResidency {
     }
 
     /// Local image bundles use a different registry, but must make the same
-    /// exact-parent/protected-resident decision before any unload occurs.
+    /// active-vs-idle decision before any unload occurs.
     /// Callers must resolve and validate their installed target first.
     static func planForLocalTarget(
         modelName: String,
@@ -218,18 +314,15 @@ enum SubagentResidency {
         invokingParentModelName: String?,
         memoryEstimateIsAdvisory: Bool = false
     ) async throws -> ResidencyPlan {
-        // Compare on the canonical installed-bundle identity, not the raw
-        // request string. `ModelRuntime` records resident chat models under
-        // their canonical name (e.g. `qwen3.5-4b-optiq-4bit`), while a spawn
-        // target is frequently a full repo id (`mlx-community/Qwen3.5-4B-OptiQ-4bit`).
-        // Resolving BOTH sides through `findInstalledModel` lets the
-        // "same model already resident" check match across those forms — so
-        // spawning the SAME model the user is chatting with runs in place
-        // instead of needlessly unloading + reloading the identical bundle.
-        let residentSummaries = await ModelRuntime.shared.cachedModelSummaries()
-        let residentModels: [String] = residentSummaries.map {
-            ModelManager.findInstalledModel(named: $0.name)?.name ?? $0.name
+        // Inspect live vMLX + TREX residency and active blockers atomically.
+        let activity = await ModelRuntime.shared.residencyActivitySnapshot(
+            excludingConversationHold: ConversationResidencyHoldContext.current,
+            excludingChildOwnershipToken: ModelResidencyOwnershipContext.childOwnershipToken
+        )
+        let evictionPolicy = await MainActor.run {
+            ServerConfigurationStore.load()?.modelEvictionPolicy ?? .strictSingleModel
         }
+
         let canonicalParentName = invokingParentModelName.flatMap {
             ModelManager.findInstalledModel(named: $0)?.name ?? $0
         }
@@ -253,19 +346,61 @@ enum SubagentResidency {
         } else {
             parentIsOwned = false
         }
-        let invokingParentModels = residentModels.filter { resident in
-            guard parentIsOwned, let canonicalParentName else { return false }
-            return resident.caseInsensitiveCompare(canonicalParentName) == .orderedSame
+
+        var invokingParentModels: [String] = []
+        var hardBlockedModels: [String] = []
+        var idleResidentModels: [String] = []
+        var transientActiveModels: [String] = []
+
+        for entry in activity.residents {
+            let canonicalName = ModelManager.findInstalledModel(named: entry.modelName)?.name ?? entry.modelName
+            let matchesParent =
+                parentIsOwned
+                && canonicalParentName.map { canonicalName.caseInsensitiveCompare($0) == .orderedSame } == true
+            if matchesParent {
+                // If the invoking parent is actively on a voice call or held by
+                // another handoff's retention/deletion lease, only same-model
+                // reuse is safe; swapping it out must refuse immediately.
+                if entry.hasHardRefusalBlocker && canonicalName.caseInsensitiveCompare(modelName) != .orderedSame {
+                    hardBlockedModels.append(canonicalName)
+                } else {
+                    invokingParentModels.append(canonicalName)
+                }
+                continue
+            }
+
+            if entry.hasHardRefusalBlocker {
+                hardBlockedModels.append(canonicalName)
+            } else if entry.hasTransientActiveBlocker {
+                transientActiveModels.append(canonicalName)
+            } else {
+                // Confirmed idle (vMLX OR TREX, even under Flexible or `.never`
+                // idle-unload policy).
+                idleResidentModels.append(canonicalName)
+            }
         }
-        let invokingParentKeys = Set(invokingParentModels.map { $0.lowercased() })
-        let protectedResidentModels = residentModels.filter {
-            !invokingParentKeys.contains($0.lowercased())
+
+        // Also wait on any models currently mid-load (not yet resident) across
+        // vMLX and TREX so a handoff never races an in-flight cold load.
+        let accountedLower = Set(
+            (invokingParentModels + hardBlockedModels + idleResidentModels + transientActiveModels)
+                .map { $0.lowercased() }
+        )
+        for loadingName in activity.loadingOnlyModels {
+            let canonicalLoading = ModelManager.findInstalledModel(named: loadingName)?.name ?? loadingName
+            if !accountedLower.contains(canonicalLoading.lowercased()) {
+                transientActiveModels.append(canonicalLoading)
+            }
         }
+
         return try decidePlan(
             isLocal: true,
             modelName: modelName,
             residentChatModels: invokingParentModels,
-            protectedResidentModels: protectedResidentModels,
+            protectedResidentModels: hardBlockedModels,
+            idleResidentModels: idleResidentModels,
+            transientActiveModels: transientActiveModels,
+            evictionPolicy: evictionPolicy,
             handoffEnabled: config.localOrchestratorTextHandoffActive,
             ramSafetyEnabled: config.ramSafetyPreflightEnabled && !memoryEstimateIsAdvisory,
             requiredBytes: requiredBytes,
@@ -306,10 +441,11 @@ enum SubagentResidency {
     }
 
     /// Map a resolved plan onto the host handoff middleware: a real
-    /// `ResidencyHandoff` when it unloads, the idle-drain `CoexistenceHandoff`
-    /// when both models stay resident, otherwise the passthrough default.
+    /// `ResidencyHandoff` when it unloads or reclaims idle models, the
+    /// idle-drain `CoexistenceHandoff` when both models stay resident,
+    /// otherwise the passthrough default.
     static func handoff(for plan: ResidencyPlan) -> SubagentHandoff {
-        if plan.shouldUnload { return ResidencyHandoff.production { _ in plan } }
+        if plan.shouldUnload || plan.needsIdleReclaim { return ResidencyHandoff.production { _ in plan } }
         if plan.coexists {
             return CoexistenceHandoff.production(plan: plan)
         }
@@ -317,13 +453,13 @@ enum SubagentResidency {
     }
 
     /// Map a resolved plan onto the process-wide admission class
-    /// (`SubagentAdmission`): a plan that unloads resident models owns the GPU
-    /// exclusively; a coexistence run ALSO admits exclusively (two resident
-    /// graphs must never both generate — the run may share residency but not
-    /// the GPU's producer slot); a local run without a swap shares with other
-    /// in-place runs; remote never contends.
+    /// (`SubagentAdmission`): a plan that unloads resident models or reclaims
+    /// idle models owns the GPU exclusively; a coexistence run ALSO admits
+    /// exclusively (two resident graphs must never both generate — the run may
+    /// share residency but not the GPU's producer slot); a local run without a
+    /// swap shares with other in-place runs; remote never contends.
     static func admissionClass(isLocal: Bool, plan: ResidencyPlan) -> SubagentAdmissionClass {
-        if plan.shouldUnload || plan.coexists { return .localExclusive }
+        if plan.shouldUnload || plan.coexists || plan.needsIdleReclaim { return .localExclusive }
         return isLocal ? .localInPlace : .remote
     }
 }

@@ -59,10 +59,22 @@ struct MediaNodeRuntime: Sendable {
             try await drain { await NativeImageJobCoordinator.shared.upscale(request, interrupt: interrupt) }
         },
         generateLocalVideo: { request, context, interrupt, progress in
-            try await Task.detached(priority: .userInitiated) {
-                try await context.invocation.withContext {
-                    try await NativeImageJobCoordinator.shared.generateVideo(
-                        request, context: context, interrupt: interrupt, progress: progress)
+            let batchSession = MediaBatchResidencySession.current
+            let workflowHold = ConversationResidencyHoldContext.current
+            let queueWait = ChatExecutionContext.queueWait
+            let approvalWait = ChatExecutionContext.approvalWait
+            return try await Task.detached(priority: .userInitiated) {
+                try await MediaBatchResidencySession.$current.withValue(batchSession) {
+                    try await ConversationResidencyHoldContext.$current.withValue(workflowHold) {
+                        try await ChatExecutionContext.$queueWait.withValue(queueWait) {
+                            try await ChatExecutionContext.$approvalWait.withValue(approvalWait) {
+                                try await context.invocation.withContext {
+                                    try await NativeImageJobCoordinator.shared.generateVideo(
+                                        request, context: context, interrupt: interrupt, progress: progress)
+                                }
+                            }
+                        }
+                    }
                 }
             }.value
         },
@@ -77,14 +89,27 @@ struct MediaNodeRuntime: Sendable {
     /// The job stream is consumed on a detached task: a cancel that the
     /// residency unload itself can trigger must not abort the engine drain
     /// (the same reason `ImageSubagentKind` detaches). A stop reaches the
-    /// job through its interrupt token.
+    /// job through its interrupt token. Propagates workflow/batch residency
+    /// and queue-wait task-locals across the detachment boundary.
     private static func drain(
         _ make: @escaping @Sendable () async -> AsyncThrowingStream<NativeImageJobResult, Error>
     ) async throws -> NativeImageJobResult {
+        let batchSession = MediaBatchResidencySession.current
+        let workflowHold = ConversationResidencyHoldContext.current
+        let queueWait = ChatExecutionContext.queueWait
+        let approvalWait = ChatExecutionContext.approvalWait
         let result = try await Task.detached(priority: .userInitiated) { () -> NativeImageJobResult? in
-            var last: NativeImageJobResult?
-            for try await value in await make() { last = value }
-            return last
+            try await MediaBatchResidencySession.$current.withValue(batchSession) {
+                try await ConversationResidencyHoldContext.$current.withValue(workflowHold) {
+                    try await ChatExecutionContext.$queueWait.withValue(queueWait) {
+                        try await ChatExecutionContext.$approvalWait.withValue(approvalWait) {
+                            var last: NativeImageJobResult?
+                            for try await value in await make() { last = value }
+                            return last
+                        }
+                    }
+                }
+            }
         }.value
         guard let result else { throw WorkflowNodeError.unsupported(L("The image job finished without a result.")) }
         return result
@@ -122,26 +147,33 @@ struct MediaNodeRuntime: Sendable {
     }
 }
 
-/// Local media jobs from every workflow run go one at a time. The coordinator
-/// unloads the chat model before the GPU gate and restores it after, so
-/// overlapping jobs swap it out and back repeatedly. A job keeps the lane
-/// until its stream ends, residency restore included, even when the step
-/// that started it was stopped or timed out: the stop reaches the engine
-/// (generate, edit and upscale all stop at their next step), and a stopped
-/// job still queued leaves at once through its interrupt.
+/// Local media jobs from every workflow run go one at a time, unified onto
+/// `SubagentAdmission.shared` `.localExclusive` so workflow media steps, agent
+/// spawns/tools, HTTP image/video jobs, and subagents NEVER race
+/// `ChatResidencyHandoff` simultaneously. When executing inside a workflow map
+/// `MediaBatchResidencySession` that already holds `.localExclusive`, reuses
+/// that batch lease without releasing/re-acquiring between items.
 actor MediaJobLane {
     static let shared = MediaJobLane()
 
-    private var tail: Task<Void, Never>?
-
-    func run<T: Sendable>(_ body: @escaping @Sendable () async throws -> T) async throws -> T {
-        let previous = tail
-        let task = Task.detached(priority: .userInitiated) { () async throws -> T in
-            await previous?.value
+    nonisolated func run<T: Sendable>(
+        modelKey: String? = "local-media",
+        cancellationRequested: (@Sendable () -> Bool)? = nil,
+        _ body: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        if let batchSession = MediaBatchResidencySession.current {
+            await batchSession.beginLocalMediaUse()
+            try await batchSession.ensureExclusiveAdmissionIfNeeded(
+                modelKey: modelKey,
+                cancellationRequested: cancellationRequested
+            )
             return try await body()
         }
-        tail = Task { _ = try? await task.value }
-        return try await task.value
+        return try await SubagentAdmission.shared.withLocalExclusiveAdmission(
+            modelKey: modelKey,
+            cancellationRequested: cancellationRequested,
+            body
+        )
     }
 }
 
@@ -446,10 +478,16 @@ enum MediaNodeExecutor {
     /// Runs one local job in the lane, keeping a failed batch's finished
     /// images.
     private static func laneJob(
+        modelKey: String? = "local-media",
+        interrupt: InterruptToken? = nil,
         _ body: @escaping @Sendable () async throws -> NativeImageJobResult
     ) async throws -> NativeImageJobResult {
         do {
-            return try await MediaJobLane.shared.run(body)
+            return try await MediaJobLane.shared.run(
+                modelKey: modelKey,
+                cancellationRequested: { interrupt?.isInterrupted == true },
+                body
+            )
         } catch let partial as NativeImageJobPartialFailure {
             throw PartialBatch(produced: partial.images.map(Produced.init), underlying: partial.underlying)
         }
@@ -517,6 +555,7 @@ enum MediaNodeExecutor {
         jobContext.trigger = .workflow
         jobContext.agentID = jobContext.agentID ?? context.caller.agentID
         jobContext.returnsPartialImages = true
+        jobContext.restorePolicy = .restoreOnlyIfChatNeedsIt
         if context.residentParentModel != nil || jobContext.invocation.parentModelName == nil {
             jobContext.invocation = await invocation(context: context, runtime: runtime)
         }
@@ -540,8 +579,9 @@ enum MediaNodeExecutor {
                     seed: params.seed, numImages: params.count, seeds: params.seeds, batchSize: params.batchSize,
                     outputFormat: params.format, sampler: params.sampler, scheduler: params.scheduler,
                     shift: params.shift.map(Float.init), previewInterval: params.previewInterval, context: jobContext)
-                let out = try await laneJob { try await runtime.generateLocal(request, interrupt) }.images
-                    .map(Produced.init)
+                let out = try await laneJob(modelKey: model.id, interrupt: interrupt) {
+                    try await runtime.generateLocal(request, interrupt)
+                }.images.map(Produced.init)
                 logs += Self.adjustments(out, params: params)
                 return out
             case .edit:
@@ -552,8 +592,9 @@ enum MediaNodeExecutor {
                     seed: params.seed, outputFormat: params.format, sampler: params.sampler,
                     scheduler: params.scheduler, shift: params.shift.map(Float.init),
                     previewInterval: params.previewInterval, context: jobContext)
-                let out = try await laneJob { try await runtime.editLocal(request, interrupt) }.images
-                    .map(Produced.init)
+                let out = try await laneJob(modelKey: model.id, interrupt: interrupt) {
+                    try await runtime.editLocal(request, interrupt)
+                }.images.map(Produced.init)
                 logs += Self.adjustments(out, params: params)
                 return out
             case .upscale:
@@ -561,8 +602,9 @@ enum MediaNodeExecutor {
                 let request = NativeImageUpscaleJobRequest(
                     model: model.id, sourceImage: source, scale: params.scale, steps: steps, seed: params.seed,
                     outputFormat: params.format, context: jobContext)
-                let out = try await laneJob { try await runtime.upscaleLocal(request, interrupt) }.images
-                    .map(Produced.init)
+                let out = try await laneJob(modelKey: model.id, interrupt: interrupt) {
+                    try await runtime.upscaleLocal(request, interrupt)
+                }.images.map(Produced.init)
                 logs += Self.adjustments(out, params: params)
                 return out
             case .video:
@@ -618,6 +660,7 @@ enum MediaNodeExecutor {
         var job = NativeImageJobContext.current()
         job.trigger = .workflow
         job.agentID = job.agentID ?? context.caller.agentID
+        job.restorePolicy = .restoreOnlyIfChatNeedsIt
         if context.residentParentModel != nil || job.invocation.parentModelName == nil {
             job.invocation = await invocation(context: context, runtime: runtime)
         }
@@ -625,7 +668,10 @@ enum MediaNodeExecutor {
         let interrupt = InterruptToken()
         let onProgress = context.onProgress
         let video = try await withTaskCancellationHandler {
-            try await MediaJobLane.shared.run {
+            try await MediaJobLane.shared.run(
+                modelKey: model.id,
+                cancellationRequested: { interrupt.isInterrupted }
+            ) {
                 try await runtime.generateLocalVideo(request, jobContext, interrupt) { event in
                     if let progress = Self.videoProgress(event) { onProgress?(progress) }
                 }

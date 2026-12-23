@@ -268,11 +268,24 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
         let questionsJson = try Self.wrapSingleQuestionJSON(request.question, key: "q")
         let media = try await Self.decodeMedia(images: request.images, videos: request.videos)
 
-        try await gate.enterDecision()
+        let activityID = UUID()
+        let activitySource = ChatExecutionContext.currentRequestSource ?? .httpAPI
+        await InferenceActivityRegistry.shared.begin(
+            id: activityID,
+            modelName: request.directory.lastPathComponent,
+            source: activitySource,
+            sessionID: ChatExecutionContext.currentSessionId,
+            phase: .loading
+        )
+
+        var gateAcquired = false
         var container: DecisionContainer?
         do {
+            try await gate.enterDecision()
+            gateAcquired = true
             let loaded = try await DecisionContainer.load(from: request.directory)
             container = loaded
+            await InferenceActivityRegistry.shared.update(id: activityID, phase: .generating)
             if !media.images.isEmpty || !media.videos.isEmpty {
                 let hasVision = try await loaded.hasVision()
                 try Self.validateVisionRequirement(
@@ -299,12 +312,16 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
             await loaded.unload()
             container = nil
             await gate.exitDecision()
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             return result
         } catch {
             if let loaded = container {
                 await loaded.unload()
             }
-            await gate.exitDecision()
+            if gateAcquired {
+                await gate.exitDecision()
+            }
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             throw error
         }
     }
@@ -314,11 +331,24 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
         let stateJson = try Self.encodeJSON(request.state)
         let media = try await Self.decodeMedia(images: request.images, videos: request.videos)
 
-        try await gate.enterDecision()
+        let activityID = UUID()
+        let activitySource = ChatExecutionContext.currentRequestSource ?? .httpAPI
+        await InferenceActivityRegistry.shared.begin(
+            id: activityID,
+            modelName: request.directory.lastPathComponent,
+            source: activitySource,
+            sessionID: ChatExecutionContext.currentSessionId,
+            phase: .loading
+        )
+
+        var gateAcquired = false
         var container: DecisionContainer?
         do {
+            try await gate.enterDecision()
+            gateAcquired = true
             let loaded = try await DecisionContainer.load(from: request.directory)
             container = loaded
+            await InferenceActivityRegistry.shared.update(id: activityID, phase: .generating)
             let hasVision = try await loaded.hasVision()
             try Self.validateVisionRequirement(
                 hasVision: hasVision,
@@ -339,12 +369,16 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
             await loaded.unload()
             container = nil
             await gate.exitDecision()
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             return result
         } catch {
             if let loaded = container {
                 await loaded.unload()
             }
-            await gate.exitDecision()
+            if gateAcquired {
+                await gate.exitDecision()
+            }
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             throw error
         }
     }
@@ -649,11 +683,24 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
         try Task.checkCancellation()
         let media = try await Self.decodeMedia(images: imageURLs, videos: videoURLs)
 
-        try await gate.enterDecision()
+        let activityID = UUID()
+        let activitySource = ChatExecutionContext.currentRequestSource ?? .httpAPI
+        await InferenceActivityRegistry.shared.begin(
+            id: activityID,
+            modelName: modelName,
+            source: activitySource,
+            sessionID: ChatExecutionContext.currentSessionId,
+            phase: .loading
+        )
+
+        var gateAcquired = false
         var container: DecisionContainer?
         do {
+            try await gate.enterDecision()
+            gateAcquired = true
             let loaded = try await DecisionContainer.load(from: directory)
             container = loaded
+            await InferenceActivityRegistry.shared.update(id: activityID, phase: .generating)
             let hasVision = try await loaded.hasVision()
             if !media.images.isEmpty || !media.videos.isEmpty {
                 try Self.validateVisionRequirement(
@@ -702,12 +749,16 @@ public actor TrexDecisionBackend: LocalDecisionBackend {
             await loaded.unload()
             container = nil
             await gate.exitDecision()
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             return data
         } catch {
             if let loaded = container {
                 await loaded.unload()
             }
-            await gate.exitDecision()
+            if gateAcquired {
+                await gate.exitDecision()
+            }
+            await InferenceActivityRegistry.shared.finish(id: activityID)
             throw error
         }
     }

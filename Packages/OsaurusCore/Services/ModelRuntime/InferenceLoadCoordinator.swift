@@ -201,6 +201,35 @@ public actor InferenceLoadCoordinator {
         return true
     }
 
+    /// Cancellation-distinguishing variant of `waitForChatIdle(timeoutMs:)`:
+    /// returns `true` when chat went idle, `false` on timeout, and throws
+    /// `CancellationError` immediately when the caller task is cancelled (Stop)
+    /// so callers never misclassify Stop as `.chatBusy` or trigger unloads.
+    public func waitForChatIdleThrowing(timeoutMs: Int) async throws -> Bool {
+        try Task.checkCancellation()
+        if activeChats == 0 { return true }
+
+        let deadline = Date().addingTimeInterval(Double(max(0, timeoutMs)) / 1000.0)
+
+        while activeChats > 0 {
+            try Task.checkCancellation()
+            let remaining = deadline.timeIntervalSinceNow
+            if remaining <= 0 { return false }
+
+            let signal = await parkUntilIdleOrDeadline(remaining: remaining)
+            switch signal {
+            case .idle:
+                break
+            case .timedOut:
+                return false
+            case .cancelled:
+                throw CancellationError()
+            }
+        }
+        try Task.checkCancellation()
+        return true
+    }
+
     private func parkUntilIdleOrDeadline(remaining: TimeInterval) async -> IdleWaitSignal {
         let waiterID = UUID()
         if Task.isCancelled { return .cancelled }

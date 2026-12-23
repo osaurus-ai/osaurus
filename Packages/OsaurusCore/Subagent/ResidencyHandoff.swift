@@ -52,27 +52,46 @@ struct ResidencyPlan: Sendable {
     /// (the BUG G crash class) at run start; process-wide exclusivity for the
     /// run itself comes from the admission class.
     var coexists: Bool
+    /// Unrelated idle resident models (vMLX or TREX) to atomically reclaim
+    /// before loading the target, WITHOUT restoring them afterwards.
+    var reclaimableIdleModels: [String]
+    /// Transiently active resident or loading models (generating/loading) that
+    /// the handoff waits (`15...300`s, cancellation-safe) to drain before
+    /// reclaiming or proceeding.
+    var waitForActiveModels: [String]
+
     init(
         shouldUnload: Bool,
         requiredBytes: Int64 = 0,
         ramSafetyEnabled: Bool = false,
         maxElapsedSeconds: Int = 300,
-        coexists: Bool = false
+        coexists: Bool = false,
+        reclaimableIdleModels: [String] = [],
+        waitForActiveModels: [String] = []
     ) {
         self.shouldUnload = shouldUnload
         self.requiredBytes = requiredBytes
         self.ramSafetyEnabled = ramSafetyEnabled
         self.maxElapsedSeconds = maxElapsedSeconds
         self.coexists = coexists
+        self.reclaimableIdleModels = reclaimableIdleModels
+        self.waitForActiveModels = waitForActiveModels
     }
 
     /// A plan that performs no residency change.
     static let none = ResidencyPlan(shouldUnload: false)
 
+    /// True when the handoff must wait on active models and/or atomically
+    /// reclaim unrelated idle models before loading the target.
+    var needsIdleReclaim: Bool {
+        !reclaimableIdleModels.isEmpty || !waitForActiveModels.isEmpty
+    }
+
     /// Stable readout token for the tool result / diagnostics.
     var mode: String {
         if shouldUnload { return "swap_unload_reload" }
         if coexists { return "coexist" }
+        if !reclaimableIdleModels.isEmpty { return "reclaim_idle" }
         return "in_place"
     }
 }
@@ -192,6 +211,11 @@ struct ResidencyHandoff: SubagentHandoff {
     typealias ReleaseDelegate =
         @Sendable (_ lease: ChatResidencyLease, _ onPhase: (String, String) -> Void) async throws
         -> [String]
+    /// Wait for transiently active models to drain and atomically reclaim
+    /// confirmed-idle unrelated models (without restoring them afterwards).
+    typealias ReclaimIdle =
+        @Sendable (_ targetModelName: String, _ plan: ResidencyPlan, _ onPhase: (String, String) -> Void) async throws
+        -> [String]
 
     let plan: PlanProvider
     let preflight: Preflight
@@ -199,6 +223,7 @@ struct ResidencyHandoff: SubagentHandoff {
     let restore: Restore
     let releaseDelegate: ReleaseDelegate?
     let postUnloadPreflight: Preflight?
+    let reclaimIdle: ReclaimIdle?
 
     init(
         plan: @escaping PlanProvider,
@@ -206,7 +231,8 @@ struct ResidencyHandoff: SubagentHandoff {
         unload: @escaping Unload,
         restore: @escaping Restore,
         releaseDelegate: ReleaseDelegate? = nil,
-        postUnloadPreflight: Preflight? = nil
+        postUnloadPreflight: Preflight? = nil,
+        reclaimIdle: ReclaimIdle? = nil
     ) {
         self.plan = plan
         self.preflight = preflight
@@ -214,6 +240,7 @@ struct ResidencyHandoff: SubagentHandoff {
         self.restore = restore
         self.releaseDelegate = releaseDelegate
         self.postUnloadPreflight = postUnloadPreflight
+        self.reclaimIdle = reclaimIdle
     }
 
     /// Production wiring: the injectable operations call `ChatResidencyHandoff`.
@@ -250,11 +277,22 @@ struct ResidencyHandoff: SubagentHandoff {
             },
             postUnloadPreflight: { requiredBytes, enabled, onPhase in
                 guard enabled else { return }
-                _ = await ModelRuntime.shared.reclaimMemoryForSubagentAdmission()
-                try await Task.sleep(for: .milliseconds(1_100))
-                try await ChatResidencyHandoff.memoryPreflight(
-                    requiredBytes: requiredBytes,
-                    enabled: enabled,
+                try await ChatExecutionContext.withQueueWaitPaused {
+                    _ = await ModelRuntime.shared.reclaimMemoryForSubagentAdmission()
+                    try await Task.sleep(for: .milliseconds(1_100))
+                    try await ChatResidencyHandoff.memoryPreflight(
+                        requiredBytes: requiredBytes,
+                        enabled: enabled,
+                        onPhase: onPhase
+                    )
+                }
+            },
+            reclaimIdle: { targetModelName, plan, onPhase in
+                try await ChatResidencyHandoff.waitAndReclaimIdleResidents(
+                    targetModelName: targetModelName,
+                    waitForActiveModels: plan.waitForActiveModels,
+                    reclaimableIdleModels: plan.reclaimableIdleModels,
+                    maxElapsedSeconds: plan.maxElapsedSeconds,
                     onPhase: onPhase
                 )
             }
@@ -309,19 +347,30 @@ struct ResidencyHandoff: SubagentHandoff {
         // the orchestrator evicted and nothing loaded.
         try await preflight(plan.requiredBytes, plan.ramSafetyEnabled, emit)
 
+        // Wait on any transiently active unrelated models and atomically reclaim
+        // confirmed-idle unrelated models BEFORE touching the invoking parent.
+        if plan.needsIdleReclaim, let reclaimIdle {
+            _ = try await ChatExecutionContext.withQueueWaitPaused {
+                try await reclaimIdle(resolved.name, plan, emit)
+            }
+        }
+
         guard plan.shouldUnload else {
-            // No release means current host capacity is the authority.
+            // No parent release: current host capacity (after any idle reclaim)
+            // is the authority.
             try await postUnloadPreflight?(plan.requiredBytes, plan.ramSafetyEnabled, emit)
             return try await body()
         }
 
         // Step 1 — unload the main chat model (or, when it is not loaded,
         // record the restore-only lease so step 6 still runs).
-        let lease = try await unload(
-            scope.parentModelName,
-            plan.maxElapsedSeconds,
-            emit
-        )
+        let lease = try await ChatExecutionContext.withQueueWaitPaused {
+            try await unload(
+                scope.parentModelName,
+                plan.maxElapsedSeconds,
+                emit
+            )
+        }
         let mainWasResident = !lease.unloadedModelNames.isEmpty
         // Steps 2–4 — hand the task to the delegate; its model cold-loads
         // under this lease's ownership token so step 5 can release exactly it.
@@ -346,7 +395,9 @@ struct ResidencyHandoff: SubagentHandoff {
             // running restore inline after Stop can otherwise fail before the
             // different-local orchestrator is resident again.
             do {
-                _ = try await restoreOutsideCancelledRun(lease, feed: feed)
+                _ = try await ChatExecutionContext.withQueueWaitPaused {
+                    try await restoreOutsideCancelledRun(lease, feed: feed)
+                }
             } catch let restoreError {
                 throw ResidencyHandoffFailure.bodyAndRestoreFailed(
                     body: Self.errorContext(bodyError),
@@ -356,7 +407,9 @@ struct ResidencyHandoff: SubagentHandoff {
             throw bodyError
         }
         // Steps 5–6 — unload the delegate, load the main chat model back.
-        _ = try await restoreOutsideCancelledRun(lease, feed: feed)
+        _ = try await ChatExecutionContext.withQueueWaitPaused {
+            try await restoreOutsideCancelledRun(lease, feed: feed)
+        }
 
         return onCompleted(result, plan, lease)
     }
@@ -462,11 +515,13 @@ struct ResidencyOwnershipHandoff: SubagentHandoff {
 /// injectable for tests; `.production` wires it to `InferenceLoadCoordinator`.
 struct CoexistenceHandoff: SubagentHandoff {
     typealias WaitForIdle = @Sendable (_ timeoutMs: Int) async -> Bool
+    typealias WaitForIdleThrowing = @Sendable (_ timeoutMs: Int) async throws -> Bool
     typealias Retain = @Sendable (SubagentScope, ResolvedModel) async throws -> ParentResidencyRetention
     typealias Finish = @Sendable (ParentResidencyRetention) async throws -> Void
 
     let maxElapsedSeconds: Int
     let waitForIdle: WaitForIdle
+    var waitForIdleThrowing: WaitForIdleThrowing? = nil
     var retain: Retain? = nil
     var finish: Finish? = nil
 
@@ -475,6 +530,34 @@ struct CoexistenceHandoff: SubagentHandoff {
             maxElapsedSeconds: plan.maxElapsedSeconds,
             waitForIdle: { timeoutMs in
                 await InferenceLoadCoordinator.shared.waitForChatIdle(timeoutMs: timeoutMs)
+            },
+            waitForIdleThrowing: { timeoutMs in
+                try await ChatExecutionContext.withQueueWaitPaused {
+                    let waitSeconds = Double(timeoutMs) / 1000.0
+                    if !plan.waitForActiveModels.isEmpty {
+                        let outcome = try await ModelRuntime.shared.waitUntilReclaimable(
+                            modelNames: plan.waitForActiveModels,
+                            excludingConversationHold: ConversationResidencyHoldContext.current,
+                            excludingChildOwnershipToken: ModelResidencyOwnershipContext.childOwnershipToken,
+                            timeoutSeconds: waitSeconds,
+                            clampToHandoffWindow: true,
+                            waitForChatCoordinator: true
+                        )
+                        switch outcome {
+                        case .reclaimable:
+                            return true
+                        case .timedOut:
+                            return false
+                        case .hardBlocked(let blockersByModel):
+                            let names = blockersByModel.keys.sorted().joined(separator: ", ")
+                            throw SubagentError.unavailable(
+                                "Cannot hand off to local model while a voice call or another handoff is using: \(names). Try again when that work finishes.",
+                                reason: .modelBusy
+                            )
+                        }
+                    }
+                    return try await InferenceLoadCoordinator.shared.waitForChatIdleThrowing(timeoutMs: timeoutMs)
+                }
             },
             retain: { scope, resolved in
                 // Warm reuse allocates no second set of weights. Per-child
@@ -536,14 +619,24 @@ struct CoexistenceHandoff: SubagentHandoff {
             "coexisting",
             detail: "keeping the chat model loaded; waiting for local generation to go idle"
         )
-        let wentIdle = await waitForIdle(waitMs)
+        let wentIdle: Bool
+        if let waitForIdleThrowing {
+            wentIdle = try await waitForIdleThrowing(waitMs)
+        } else {
+            wentIdle = await ChatExecutionContext.withQueueWaitPaused {
+                await waitForIdle(waitMs)
+            }
+        }
+        try Task.checkCancellation()
         guard wentIdle else {
             throw SubagentError.unavailable(
                 "Local chat generation did not become idle before the coexistence run.", reason: .modelBusy
             )
         }
         guard let retain, let finish else { return try await body() }
-        let retention = try await retain(scope, resolved)
+        let retention = try await ChatExecutionContext.withQueueWaitPaused {
+            try await retain(scope, resolved)
+        }
         feed.emitPhase(
             "parent_retained",
             detail: retention.parentIdentity?.modelName ?? "invoking model was not resident"
@@ -559,9 +652,11 @@ struct CoexistenceHandoff: SubagentHandoff {
             }
         } catch let bodyError {
             do {
-                try await Task.detached(priority: .userInitiated) {
-                    try await finish(retention)
-                }.value
+                try await ChatExecutionContext.withQueueWaitPaused {
+                    try await Task.detached(priority: .userInitiated) {
+                        try await finish(retention)
+                    }.value
+                }
             } catch let cleanupError {
                 throw ResidencyHandoffFailure.bodyAndRestoreFailed(
                     body: bodyError.localizedDescription,
@@ -570,9 +665,11 @@ struct CoexistenceHandoff: SubagentHandoff {
             }
             throw bodyError
         }
-        try await Task.detached(priority: .userInitiated) {
-            try await finish(retention)
-        }.value
+        try await ChatExecutionContext.withQueueWaitPaused {
+            try await Task.detached(priority: .userInitiated) {
+                try await finish(retention)
+            }.value
+        }
         return result
     }
 }

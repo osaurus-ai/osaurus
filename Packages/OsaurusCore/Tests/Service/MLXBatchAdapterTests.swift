@@ -2987,9 +2987,11 @@ struct MLXBatchAdapterTests {
                 )
             )
         )
-        #expect(selected?.count == 1)
-        let function = selected?.first?["function"] as? [String: any Sendable]
-        #expect(function?["name"] as? String == "write_file")
+        // #3316: keep the full tool list intact on `.function(target)` so vMLX
+        // matches TREX and does not bust KV/SSD prefix caches.
+        #expect(selected?.count == 2)
+        let selectedNames = selected?.compactMap { ($0["function"] as? [String: any Sendable])?["name"] as? String }
+        #expect(selectedNames == ["read_file", "write_file"])
 
         let unknown = ModelRuntime.makeTokenizerTools(
             tools: tools,
@@ -3026,10 +3028,7 @@ struct MLXBatchAdapterTests {
                 #expect(request.generation.temperature == nil && request.generation.topP == nil && request.generation.topK == nil)
                 let schemas = try #require(ModelRuntime.makeTokenizerTools(tools: request.tools, toolChoice: choice))
                 let names = schemas.compactMap { ($0["function"] as? [String: any Sendable])?["name"] as? String }
-                switch choice {
-                case .function: #expect(names == ["record_count"])
-                default: #expect(names == ["record_count", "complete"])
-                }
+                #expect(names == ["record_count", "complete"])
             }
         }
     }

@@ -147,9 +147,33 @@ public enum ChatExecutionContext {
 
     /// Like `approvalWait`, but the wait is not on a person: the work is
     /// queued behind another run of something only one run may use at a
-    /// time (an agent's browser). The workflow step's time budget stands
+    /// time (an agent's browser, local GPU admission, residency handoff, or
+    /// local media lane). The workflow step's / worker's time budget stands
     /// still and the step is not shown as waiting for the user.
     @TaskLocal static var queueWait: ApprovalWaitObserver?
+
+    /// Pauses the enclosing step/worker `DeadlineClock` via `queueWait` for
+    /// the duration of `body` (admission wait, chat-idle wait, model unload/
+    /// reload handoff, media lane wait). Safe to nest (underlying clocks and
+    /// `DeadlineClock.WaitGate` are depth-counted) and guaranteed to resume on
+    /// normal return, error, or cancellation.
+    static func withQueueWaitPaused<Value>(
+        isolation: isolated (any Actor)? = #isolation,
+        _ body: () async throws -> Value
+    ) async rethrows -> Value {
+        guard let notify = queueWait?.notify else {
+            return try await body()
+        }
+        await notify(true)
+        do {
+            let value = try await body()
+            await notify(false)
+            return value
+        } catch {
+            await notify(false)
+            throw error
+        }
+    }
 
     /// The current batch ID for grouped operations (nil for non-batch operations).
     @TaskLocal public static var currentBatchId: UUID?

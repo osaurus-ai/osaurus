@@ -102,6 +102,66 @@ public final class DeadlineClock: Sendable {
             await outer?(waiting)
         }
     }
+
+    /// Depth-counted wait gate for nested queue/residency/approval pauses.
+    /// Uses `depth: Int` rather than a single `Bool` so nested waits enter
+    /// cleanly (`0 -> 1` pauses once) and only resume on the final matching
+    /// exit (`1 -> 0`), preventing inner waits from unpausing an enclosing wait.
+    public final class WaitGate: Sendable {
+        private let depth = OSAllocatedUnfairLock(initialState: 0)
+        private let notify: (@Sendable (_ waiting: Bool) async -> Void)?
+
+        public init(notify: (@Sendable (_ waiting: Bool) async -> Void)?) {
+            self.notify = notify
+        }
+
+        public var currentDepth: Int { depth.withLock { $0 } }
+        public var isPaused: Bool { currentDepth > 0 }
+
+        public func enter() async {
+            let shouldNotify = depth.withLock { current -> Bool in
+                let entered = (current == 0)
+                current += 1
+                return entered
+            }
+            if shouldNotify {
+                await notify?(true)
+            }
+        }
+
+        public func leave() async {
+            let shouldNotify = depth.withLock { current -> Bool in
+                guard current > 0 else { return false }
+                current -= 1
+                return current == 0
+            }
+            if shouldNotify {
+                await notify?(false)
+            }
+        }
+
+        public func withPaused<Value>(
+            isolation: isolated (any Actor)? = #isolation,
+            _ body: () async throws -> Value
+        ) async rethrows -> Value {
+            await enter()
+            do {
+                let value = try await body()
+                await leave()
+                return value
+            } catch {
+                await leave()
+                throw error
+            }
+        }
+    }
+
+    /// Creates a depth-counted `WaitGate` wired to this clock and chained to `outer`.
+    public func waitGate(
+        chainingTo outer: (@Sendable (_ waiting: Bool) async -> Void)? = nil
+    ) -> WaitGate {
+        WaitGate(notify: observer(chainingTo: outer))
+    }
 }
 
 /// Race `operation` against a wall-clock deadline and the caller's own

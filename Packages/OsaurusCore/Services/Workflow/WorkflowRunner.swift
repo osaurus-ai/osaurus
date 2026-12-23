@@ -555,7 +555,16 @@ public actor WorkflowRunner {
         let workspace = workspaceURL
         try? FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
 
-        let failure = await schedule(def, order: order, workspace: workspace)
+        // Detach from any calling chat's ConversationResidencyHold and bind a
+        // fresh workflow-run-scoped hold so models used by this workflow's
+        // steps stay resident across step gaps, do not pin onto the calling
+        // chat's hold, and are excluded when this workflow swaps/reclaims its
+        // own earlier step's model. Always release on exit.
+        let workflowHold = ConversationResidencyHold(origin: .workflow(request.runID))
+        let failure = await ConversationResidencyHoldContext.withWorkflowHold(workflowHold) {
+            await schedule(def, order: order, workspace: workspace)
+        }
+        await ModelRuntime.shared.releaseConversationResidencyHold(workflowHold)
         if Task.isCancelled || stoppedByPerson {
             markUnfinished(.skipped)
             return await finish(
@@ -1178,6 +1187,16 @@ public actor WorkflowRunner {
         }
         let timeout = node.timeout
         let started = Date()
+        let mapClock = DeadlineClock()
+        let mapApprovalWait = mapClock.observer(chainingTo: ChatExecutionContext.approvalWaitObserver)
+        let mapQueueWait = mapClock.observer(chainingTo: ChatExecutionContext.queueWait?.notify)
+        let mediaBatchSession: MediaBatchResidencySession?
+        if case .media = body.kind {
+            mediaBatchSession = MediaBatchResidencySession(restorePolicy: .restoreOnlyIfChatNeedsIt)
+        } else {
+            mediaBatchSession = nil
+        }
+
         var results = [JSONValue](repeating: .null, count: items.count)
         var failed: [(index: Int, error: String)] = []
         var merged = WorkflowNodeOutcome(output: .null)
@@ -1186,75 +1205,84 @@ public actor WorkflowRunner {
         var settled = 0
         run.update(node.id) { $0.mapItems = Array(repeating: .pending, count: items.count) }
 
-        await withTaskGroup(of: (Int, Result<WorkflowNodeOutcome, Error>).self, isolation: self) { group in
-            var next = 0
-            var inFlight = 0
-            func launch() {
-                while next < items.count, inFlight < concurrency {
-                    let index = next
-                    next += 1
-                    inFlight += 1
-                    setMapItem(node.id, index, .running)
-                    let itemBindings = bindings.forItem(items[index], index: index)
-                    let input = BindingRenderer.render(body.input, in: itemBindings)
-                    let remaining = max(1, timeout - Date().timeIntervalSince(started))
-                    group.addTask { [self] in
-                        (
-                            index,
-                            await attempt(
-                                body, recordAs: node.id, input: input, bindings: itemBindings, workspace: workspace,
-                                timeout: min(body.timeout, remaining), item: index)
-                        )
+        await MediaBatchResidencySession.$current.withValue(mediaBatchSession) {
+            await ChatExecutionContext.$approvalWait.withValue(.init(notify: mapApprovalWait)) {
+                await ChatExecutionContext.$queueWait.withValue(.init(notify: mapQueueWait)) {
+                    await withTaskGroup(of: (Int, Result<WorkflowNodeOutcome, Error>).self, isolation: self) { group in
+                        var next = 0
+                        var inFlight = 0
+                        func launch() {
+                            while next < items.count, inFlight < concurrency {
+                                let index = next
+                                next += 1
+                                inFlight += 1
+                                setMapItem(node.id, index, .running)
+                                let itemBindings = bindings.forItem(items[index], index: index)
+                                let input = BindingRenderer.render(body.input, in: itemBindings)
+                                let remaining = max(1, mapClock.remaining(timeout, since: started))
+                                group.addTask { [self] in
+                                    (
+                                        index,
+                                        await attempt(
+                                            body, recordAs: node.id, input: input, bindings: itemBindings, workspace: workspace,
+                                            timeout: min(body.timeout, remaining), item: index)
+                                    )
+                                }
+                            }
+                        }
+                        launch()
+                        lastProgressPublish = Date()
+                        await publish()
+                        while let (index, result) = await group.next() {
+                            inFlight -= 1
+                            settled += 1
+                            switch result {
+                            case .success(let outcome):
+                                setMapItem(node.id, index, .done)
+                                results[index] = outcome.output
+                                merged.logs += outcome.logs.map { L("Item \(index + 1): ") + $0 }
+                                merged.fetches += outcome.fetches
+                                merged.toolCalls += outcome.toolCalls
+                                merged.toolCallRecords += outcome.toolCallRecords
+                                merged.artifacts += outcome.artifacts
+                                if let tokens = outcome.inputTokens { merged.inputTokens = (merged.inputTokens ?? 0) + tokens }
+                                if let tokens = outcome.outputTokens { merged.outputTokens = (merged.outputTokens ?? 0) + tokens }
+                                if merged.model == nil { merged.model = outcome.model }
+                            case .failure(let error):
+                                if error is WorkflowStepStopped {
+                                    setMapItem(node.id, index, .pending)
+                                    if firstError == nil { firstError = error }
+                                    group.cancelAll()
+                                } else if error is CancellationError {
+                                    setMapItem(node.id, index, .pending)
+                                    // Items we cancelled ourselves after a failure are
+                                    // not a cancellation of the run.
+                                    if firstError == nil && !cancelled {
+                                        cancelled = true
+                                        group.cancelAll()
+                                    }
+                                } else if spec.onItemError == .skip {
+                                    setMapItem(node.id, index, .failed)
+                                    let message = WorkflowFailure.message(error)
+                                    failed.append((index, message))
+                                    run.update(node.id) {
+                                        $0.logs.append(L("Item \(index + 1) failed and was skipped: \(message)"))
+                                    }
+                                } else {
+                                    setMapItem(node.id, index, .failed)
+                                    if firstError == nil { firstError = error }
+                                    group.cancelAll()
+                                }
+                            }
+                            if firstError == nil, !cancelled, !mapClock.hasElapsed(timeout, since: started) { launch() }
+                            await publishMapItems()
+                        }
                     }
                 }
             }
-            launch()
-            lastProgressPublish = Date()
-            await publish()
-            while let (index, result) = await group.next() {
-                inFlight -= 1
-                settled += 1
-                switch result {
-                case .success(let outcome):
-                    setMapItem(node.id, index, .done)
-                    results[index] = outcome.output
-                    merged.logs += outcome.logs.map { L("Item \(index + 1): ") + $0 }
-                    merged.fetches += outcome.fetches
-                    merged.toolCalls += outcome.toolCalls
-                    merged.toolCallRecords += outcome.toolCallRecords
-                    merged.artifacts += outcome.artifacts
-                    if let tokens = outcome.inputTokens { merged.inputTokens = (merged.inputTokens ?? 0) + tokens }
-                    if let tokens = outcome.outputTokens { merged.outputTokens = (merged.outputTokens ?? 0) + tokens }
-                    if merged.model == nil { merged.model = outcome.model }
-                case .failure(let error):
-                    if error is WorkflowStepStopped {
-                        setMapItem(node.id, index, .pending)
-                        if firstError == nil { firstError = error }
-                        group.cancelAll()
-                    } else if error is CancellationError {
-                        setMapItem(node.id, index, .pending)
-                        // Items we cancelled ourselves after a failure are
-                        // not a cancellation of the run.
-                        if firstError == nil && !cancelled {
-                            cancelled = true
-                            group.cancelAll()
-                        }
-                    } else if spec.onItemError == .skip {
-                        setMapItem(node.id, index, .failed)
-                        let message = WorkflowFailure.message(error)
-                        failed.append((index, message))
-                        run.update(node.id) {
-                            $0.logs.append(L("Item \(index + 1) failed and was skipped: \(message)"))
-                        }
-                    } else {
-                        setMapItem(node.id, index, .failed)
-                        if firstError == nil { firstError = error }
-                        group.cancelAll()
-                    }
-                }
-                if firstError == nil, !cancelled, Date().timeIntervalSince(started) < timeout { launch() }
-                await publishMapItems()
-            }
+        }
+        if let mediaBatchSession {
+            _ = await mediaBatchSession.finish()
         }
         if cancelled || Task.isCancelled { return .failure(CancellationError()) }
         if let firstError { return .failure(firstError) }

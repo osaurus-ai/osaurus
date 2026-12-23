@@ -27,6 +27,15 @@ actor SubagentAdmissionLease {
 
     func belongs(to controller: SubagentAdmission) -> Bool { gate === controller }
 
+    /// True when this lease currently holds a `.localExclusive` slot (not yielded
+    /// and not closing). Used by `SubagentAdmission.withLocalExclusiveAdmission`
+    /// so nested local media calls inside an already-exclusive run (e.g.
+    /// `VideoSubagentKind`, or a `MediaBatchResidencySession`) reuse the held
+    /// writer slot without deadlocking.
+    var isHoldingExclusive: Bool {
+        held && !borrowing && !closing && admissionClass == .localExclusive
+    }
+
     /// Only one nested operation yields this owner at a time. Parallel image
     /// calls must not each refund the same in-place reservation.
     func suspending<Value: Sendable>(
@@ -35,11 +44,26 @@ actor SubagentAdmissionLease {
         operation: @escaping @Sendable () async -> Value
     ) async throws -> Value {
         var signalledWait = false
+        let queueWaitNotify = ChatExecutionContext.queueWait?.notify
+        var pausedQueueWait = false
         while borrowing {
-            if closing || Task.isCancelled || cancellationRequested() { throw CancellationError() }
+            if closing || Task.isCancelled || cancellationRequested() {
+                if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
+                throw CancellationError()
+            }
             if !signalledWait { signalledWait = true; onWait() }
-            try await Task.sleep(nanoseconds: 20_000_000)
+            if !pausedQueueWait, let queueWaitNotify {
+                pausedQueueWait = true
+                await queueWaitNotify(true)
+            }
+            do {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            } catch {
+                if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
+                throw error
+            }
         }
+        if pausedQueueWait, let queueWaitNotify { await queueWaitNotify(false) }
         guard !closing, held, !Task.isCancelled, !cancellationRequested() else { throw CancellationError() }
         borrowing = true
         held = false
@@ -60,6 +84,10 @@ actor SubagentAdmissionLease {
         // The cancellation-independent waiter performs no model/GPU work.
         let controller = gate
         let key = modelKey
+        if !closing, let queueWaitNotify {
+            await queueWaitNotify(true)
+        }
+        let pausedForReclaim = !closing && queueWaitNotify != nil
         while !closing {
             let reclaim = Task.detached {
                 await controller.admit(.localExclusive, modelKey: key)
@@ -78,6 +106,9 @@ actor SubagentAdmissionLease {
                 held = true
                 break
             }
+        }
+        if pausedForReclaim, let queueWaitNotify {
+            await queueWaitNotify(false)
         }
         // A terminal owner cannot resume its model. Once the borrower drains,
         // cleanup need not queue behind a peer just to refund this old slot.
@@ -98,36 +129,38 @@ actor SubagentAdmissionLease {
     /// Called INSIDE the handoff body, before its success/error cleanup can
     /// unload or restore anything. Keep this writer until around() returns.
     func prepareForCleanup(onWait: @escaping @Sendable () -> Void) async {
-        closing = true
-        reclaimTask?.cancel()
-        if borrowing {
-            onWait()
-            await withCheckedContinuation { drainWaiters.append($0) }
-        }
-        guard requiresCleanupAdmission else { return }
-        if held, admissionClass == .localExclusive { return }
-        if held {
-            held = false
-            if slots > 0 {
-                await gate.releaseLocalInPlace(modelKey: modelKey, slots: slots)
-            } else {
-                await gate.release(admissionClass, modelKey: modelKey)
+        await ChatExecutionContext.withQueueWaitPaused {
+            closing = true
+            reclaimTask?.cancel()
+            if borrowing {
+                onWait()
+                await withCheckedContinuation { drainWaiters.append($0) }
             }
-        }
-        let controller = gate
-        let key = modelKey
-        // This is mandatory owned residency cleanup, not cancelled child work.
-        // A cancelled passthrough run never enters this waiter.
-        let cleanupAdmission = Task.detached {
-            while true {
-                let outcome = await controller.admit(.localExclusive, modelKey: key, onWait: { _ in onWait() })
-                if outcome == .admitted { return }
+            guard requiresCleanupAdmission else { return }
+            if held, admissionClass == .localExclusive { return }
+            if held {
+                held = false
+                if slots > 0 {
+                    await gate.releaseLocalInPlace(modelKey: modelKey, slots: slots)
+                } else {
+                    await gate.release(admissionClass, modelKey: modelKey)
+                }
             }
+            let controller = gate
+            let key = modelKey
+            // This is mandatory owned residency cleanup, not cancelled child work.
+            // A cancelled passthrough run never enters this waiter.
+            let cleanupAdmission = Task.detached {
+                while true {
+                    let outcome = await controller.admit(.localExclusive, modelKey: key, onWait: { _ in onWait() })
+                    if outcome == .admitted { return }
+                }
+            }
+            await cleanupAdmission.value
+            admissionClass = .localExclusive
+            slots = 0
+            held = true
         }
-        await cleanupAdmission.value
-        admissionClass = .localExclusive
-        slots = 0
-        held = true
     }
 
     /// The dispatched chat can publish cancelled before its owned tool has

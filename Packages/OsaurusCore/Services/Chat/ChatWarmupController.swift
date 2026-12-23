@@ -281,6 +281,12 @@ final class ChatWarmupController: ObservableObject {
     var memoryPressureIsNormal: @MainActor () -> Bool = {
         MemoryPressureResponder.shared.currentLevel == .normal
     }
+    /// Whether a local image or video job is currently preparing, running, or
+    /// held across a workflow media batch loop. Typing warmup yields whenever
+    /// local media work is active so it never races Metal/residency.
+    var localMediaJobIsActive: @MainActor () async -> Bool = {
+        await ImageGenerationService.shared.hasActiveOrPreparingLocalJob()
+    }
     /// Loads weights only: no prefill and no generation request. `.background`
     /// makes the runtime refuse, in the same actor step as its residency check,
     /// rather than evict a resident model or cancel another model's load in
@@ -319,8 +325,9 @@ final class ChatWarmupController: ObservableObject {
                 self.typingLoad = nil
                 self.isLoadingForTyping = false
             }
+            let mediaActive = await self.localMediaJobIsActive()
             let snapshot = await self.runtimeResidencySnapshot()
-            guard !self.isShutDown, snapshot.names.isEmpty, self.memoryPressureIsNormal() else { return }
+            guard !self.isShutDown, !mediaActive, snapshot.names.isEmpty, self.memoryPressureIsNormal() else { return }
             self.isLoadingForTyping = true
             do {
                 try await self.typingPreload(model)

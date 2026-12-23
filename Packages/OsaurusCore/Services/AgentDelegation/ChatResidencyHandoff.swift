@@ -86,11 +86,56 @@ struct ChatResidencyLease: Sendable, Equatable {
     var isRestoreOnly: Bool { unloadedModelNames.isEmpty && !restoreModelNames.isEmpty }
 }
 
+/// Controls whether a displaced local draft LLM should be reloaded once a
+/// local media job finishes. Interactive chat tools use `.restoreAlways`,
+/// while workflow media steps use `.restoreOnlyIfChatNeedsIt` so standalone
+/// workflow runs do not pay a redundant LLM reload unless a live `.chat`
+/// hold actually needs the model back.
+enum ResidencyRestorePolicy: Sendable, Equatable {
+    case restoreAlways
+    case restoreOnlyIfChatNeedsIt
+}
+
 enum ChatResidencyHandoff {
     private static let logger = Logger(
         subsystem: "com.dinoki.osaurus",
         category: "ChatResidencyHandoff"
     )
+
+    /// Pure restore policy evaluator (unit-tested with no runtime).
+    static func shouldRestore(
+        policy: ResidencyRestorePolicy,
+        hasLiveChatHold: Bool,
+        isInteractiveChatCaller: Bool
+    ) -> Bool {
+        switch policy {
+        case .restoreAlways:
+            return true
+        case .restoreOnlyIfChatNeedsIt:
+            return hasLiveChatHold || isInteractiveChatCaller
+        }
+    }
+
+    /// Live restore decision querying `ModelRuntime` for `.chat`-origin holds.
+    static func shouldRestore(
+        _ lease: ChatResidencyLease,
+        policy: ResidencyRestorePolicy,
+        isInteractiveChatCaller: Bool
+    ) async -> Bool {
+        guard !lease.isEmpty else { return false }
+        switch policy {
+        case .restoreAlways:
+            return true
+        case .restoreOnlyIfChatNeedsIt:
+            if isInteractiveChatCaller { return true }
+            for name in lease.restoreModelNames {
+                if await ModelRuntime.shared.hasLiveChatHold(for: name) {
+                    return true
+                }
+            }
+            return false
+        }
+    }
 
     /// Restore the orchestrator, logging (not swallowing) a failure. Use on the
     /// cleanup / failure paths where the caller can't propagate — a reload
@@ -109,6 +154,32 @@ enum ChatResidencyHandoff {
             )
             return []
         }
+    }
+
+    /// Conditional best-effort restore: releases owned child models always, and
+    /// reloads displaced parent models only when `policy` says a caller needs them.
+    @discardableResult
+    static func restoreBestEffort(
+        _ lease: ChatResidencyLease,
+        policy: ResidencyRestorePolicy,
+        isInteractiveChatCaller: Bool,
+        onPhase: (_ phase: String, _ detail: String) -> Void = { _, _ in }
+    ) async -> [String] {
+        let shouldReload = await shouldRestore(
+            lease,
+            policy: policy,
+            isInteractiveChatCaller: isInteractiveChatCaller
+        )
+        guard shouldReload else {
+            _ = try? await releaseOwnedChildModels(lease, onPhase: onPhase)
+            if !lease.isEmpty {
+                logger.info(
+                    "Skipping draft LLM restore for \(lease.restoreModelNames.joined(separator: ", "), privacy: .public) (restorePolicy=restoreOnlyIfChatNeedsIt, no live chat hold)"
+                )
+            }
+            return []
+        }
+        return await restoreBestEffort(lease, onPhase: onPhase)
     }
 
     enum HandoffError: Error, CustomStringConvertible, LocalizedError {
@@ -328,22 +399,110 @@ enum ChatResidencyHandoff {
     /// queued for reload) instead of refusing, so the sequence ends with the
     /// chat model loaded back whether or not it was loaded at the start.
     /// Shared delegation and image jobs opt into this restore-only leg.
+    /// Waits (`15...300`s clamped, cancellation-safe, pausing `queueWait`) for
+    /// transiently active models / chat generation to drain, then atomically
+    /// reclaims confirmed-idle unrelated models (vMLX & TREX) without scheduling
+    /// them for restore.
+    @discardableResult
+    static func waitAndReclaimIdleResidents(
+        targetModelName: String,
+        waitForActiveModels: [String],
+        reclaimableIdleModels: [String],
+        maxElapsedSeconds: Int,
+        onPhase: (_ phase: String, _ detail: String) -> Void = { _, _ in }
+    ) async throws -> [String] {
+        let waitTargets = Array(Set(waitForActiveModels + reclaimableIdleModels)).sorted()
+        guard !waitTargets.isEmpty else { return [] }
+
+        let clampedSeconds = Double(max(15, min(maxElapsedSeconds, 300)))
+        onPhase("waiting_for_chat_idle", "waiting for active local work to finish before reclaiming idle models")
+        let waitOutcome = try await ChatExecutionContext.withQueueWaitPaused {
+            try await ModelRuntime.shared.waitUntilReclaimable(
+                modelNames: waitTargets,
+                excludingConversationHold: ConversationResidencyHoldContext.current,
+                excludingChildOwnershipToken: ModelResidencyOwnershipContext.childOwnershipToken,
+                timeoutSeconds: clampedSeconds,
+                clampToHandoffWindow: true,
+                waitForChatCoordinator: true
+            )
+        }
+        switch waitOutcome {
+        case .reclaimable:
+            break
+        case .timedOut:
+            throw HandoffError.chatBusy
+        case .hardBlocked(let blockersByModel):
+            let formatted = blockersByModel.keys.sorted().joined(separator: ", ")
+            throw SubagentError.unavailable(
+                "Cannot hand off to local model '\(targetModelName)' while a voice call or another handoff is using: \(formatted). Try again when that work finishes.",
+                reason: .modelBusy
+            )
+        }
+
+        guard !reclaimableIdleModels.isEmpty else { return [] }
+        onPhase("unloading_chat_models", reclaimableIdleModels.joined(separator: ", "))
+        let reclaimResult = try await ChatExecutionContext.withQueueWaitPaused {
+            try await ModelRuntime.shared.reclaimIdleResidents(
+                modelNames: reclaimableIdleModels,
+                excludingConversationHold: ConversationResidencyHoldContext.current,
+                excludingChildOwnershipToken: ModelResidencyOwnershipContext.childOwnershipToken,
+                respectConversationHolds: false,
+                reason: .handoff,
+                leaseDrainTimeoutSeconds: clampedSeconds
+            )
+        }
+        if !reclaimResult.blockedModels.isEmpty {
+            let hardBlocked = reclaimResult.blockedModels.compactMap { name, blockers in
+                blockers.contains(where: \.isHardRefusalBlocker) ? name : nil
+            }.sorted()
+            if !hardBlocked.isEmpty {
+                throw SubagentError.unavailable(
+                    "Cannot hand off to local model '\(targetModelName)' while a voice call or another handoff is using: \(hardBlocked.joined(separator: ", ")). Try again when that work finishes.",
+                    reason: .modelBusy
+                )
+            }
+            throw HandoffError.chatBusy
+        }
+        return reclaimResult.unloadedModels
+    }
+
     static func unloadResidentChatModels(
         parentModelName: String? = nil,
         maxElapsedSeconds: Int,
         restoreParentWhenNotResident: Bool = false,
         onPhase: (_ phase: String, _ detail: String) -> Void = { _, _ in }
     ) async throws -> ChatResidencyLease {
-        let waitMs = max(15, min(maxElapsedSeconds, 300)) * 1000
-        onPhase("waiting_for_chat_idle", "waiting for local chat generation to become idle")
-        let wentIdle = await InferenceLoadCoordinator.shared.waitForChatIdle(timeoutMs: waitMs)
-        guard wentIdle else { throw HandoffError.chatBusy }
-
+        let clampedSeconds = Double(max(15, min(maxElapsedSeconds, 300)))
         let requestedParent =
             parentModelName ?? ChatExecutionContext.currentModelName
-        guard let requestedParent,
-            !requestedParent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
+        let trimmedParent = requestedParent?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let waitTargets: [String]? = (trimmedParent?.isEmpty == false) ? [trimmedParent!] : nil
+
+        onPhase("waiting_for_chat_idle", "waiting for local chat generation to become idle")
+        let waitOutcome = try await ChatExecutionContext.withQueueWaitPaused {
+            try await ModelRuntime.shared.waitUntilReclaimable(
+                modelNames: waitTargets,
+                excludingConversationHold: ConversationResidencyHoldContext.current,
+                excludingChildOwnershipToken: ModelResidencyOwnershipContext.childOwnershipToken,
+                timeoutSeconds: clampedSeconds,
+                clampToHandoffWindow: true,
+                waitForChatCoordinator: true
+            )
+        }
+        switch waitOutcome {
+        case .reclaimable:
+            break
+        case .timedOut:
+            throw HandoffError.chatBusy
+        case .hardBlocked(let blockersByModel):
+            let formatted = blockersByModel.keys.sorted().joined(separator: ", ")
+            throw SubagentError.unavailable(
+                "Cannot hand off to local model '\(trimmedParent ?? "target")' while a voice call or another handoff is using: \(formatted). Try again when that work finishes.",
+                reason: .modelBusy
+            )
+        }
+
+        guard let requestedParent = trimmedParent, !requestedParent.isEmpty else {
             return .empty
         }
         let currentInferenceSource =
@@ -397,10 +556,12 @@ enum ChatResidencyHandoff {
         )
         let token = ModelResidencyOwnershipToken()
         onPhase("unloading_chat_models", identity.modelName)
-        let result = await ModelRuntime.shared.unloadExact(
-            identity,
-            leaseDrainTimeoutSeconds: Double(max(15, min(maxElapsedSeconds, 300)))
-        )
+        let result = await ChatExecutionContext.withQueueWaitPaused {
+            await ModelRuntime.shared.unloadExact(
+                identity,
+                leaseDrainTimeoutSeconds: clampedSeconds
+            )
+        }
         guard result.result == .unloaded else {
             throw HandoffError.parentNotReclaimable(requestedParent)
         }
@@ -443,29 +604,31 @@ enum ChatResidencyHandoff {
         _ lease: ChatResidencyLease,
         onPhase: (_ phase: String, _ detail: String) -> Void = { _, _ in }
     ) async throws -> [String] {
-        let ownedChildren = await ModelRuntime.shared.childOwnedResidentNames(
-            by: lease.childOwnershipToken
-        )
-        guard !ownedChildren.isEmpty else { return [] }
-        onPhase("releasing_delegate_model", ownedChildren.joined(separator: ", "))
-        var cleanupFailures: [String] = []
-        var released: [String] = []
-        for child in ownedChildren {
-            let result = await ModelRuntime.shared.unloadChildOwned(
-                name: child,
-                by: lease.childOwnershipToken,
-                leaseDrainTimeoutSeconds: 5
+        try await ChatExecutionContext.withQueueWaitPaused {
+            let ownedChildren = await ModelRuntime.shared.childOwnedResidentNames(
+                by: lease.childOwnershipToken
             )
-            if result != .unloaded && result != .notResident {
-                cleanupFailures.append(child)
-            } else {
-                released.append(child)
+            guard !ownedChildren.isEmpty else { return [] }
+            onPhase("releasing_delegate_model", ownedChildren.joined(separator: ", "))
+            var cleanupFailures: [String] = []
+            var released: [String] = []
+            for child in ownedChildren {
+                let result = await ModelRuntime.shared.unloadChildOwned(
+                    name: child,
+                    by: lease.childOwnershipToken,
+                    leaseDrainTimeoutSeconds: 5
+                )
+                if result != .unloaded && result != .notResident {
+                    cleanupFailures.append(child)
+                } else {
+                    released.append(child)
+                }
             }
+            guard cleanupFailures.isEmpty else {
+                throw HandoffError.ownedChildCleanupFailed(models: cleanupFailures)
+            }
+            return released
         }
-        guard cleanupFailures.isEmpty else {
-            throw HandoffError.ownedChildCleanupFailed(models: cleanupFailures)
-        }
-        return released
     }
 
     /// Sequence leg "load the main chat model back": reload every name in the
@@ -477,56 +640,58 @@ enum ChatResidencyHandoff {
         onPhase: (_ phase: String, _ detail: String) -> Void = { _, _ in }
     ) async throws -> [String] {
         guard !lease.isEmpty else { return [] }
-        onPhase("restoring_chat_models", lease.restoreModelNames.joined(separator: ", "))
+        return try await ChatExecutionContext.withQueueWaitPaused {
+            onPhase("restoring_chat_models", lease.restoreModelNames.joined(separator: ", "))
 
-        // Surface the reload in the chat input's "Loading Model…" indicator.
-        // `preload` bypasses `generateEventStream` (which is what normally bumps
-        // this counter), so without this the post-job restore looks like a
-        // frozen, empty chat while the orchestrator weights reload. Balanced by
-        // the `defer` across every exit (success, retry, throw).
-        InferenceProgressManager.shared.modelLoadWillStartAsync()
-        defer { InferenceProgressManager.shared.modelLoadDidFinishAsync() }
+            // Surface the reload in the chat input's "Loading Model…" indicator.
+            // `preload` bypasses `generateEventStream` (which is what normally bumps
+            // this counter), so without this the post-job restore looks like a
+            // frozen, empty chat while the orchestrator weights reload. Balanced by
+            // the `defer` across every exit (success, retry, throw).
+            InferenceProgressManager.shared.modelLoadWillStartAsync()
+            defer { InferenceProgressManager.shared.modelLoadDidFinishAsync() }
 
-        var restored: [String] = []
-        var failures: [String] = []
-        for name in lease.restoreModelNames {
-            do {
-                try await reloadAndVerify(name, lease: lease)
-                restored.append(name)
-                continue
-            } catch let error as ModelRuntime.HandoffRestoreBlockedError {
-                throw HandoffError.restoreBlocked(
-                    parent: name,
-                    protectedResidents: [error.protectedResident]
-                )
-            } catch {
-                logger.error(
-                    "Orchestrator restore: preload threw for \(name, privacy: .public): \(error.localizedDescription, privacy: .public)"
-                )
+            var restored: [String] = []
+            var failures: [String] = []
+            for name in lease.restoreModelNames {
+                do {
+                    try await reloadAndVerify(name, lease: lease)
+                    restored.append(name)
+                    continue
+                } catch let error as ModelRuntime.HandoffRestoreBlockedError {
+                    throw HandoffError.restoreBlocked(
+                        parent: name,
+                        protectedResidents: [error.protectedResident]
+                    )
+                } catch {
+                    logger.error(
+                        "Orchestrator restore: preload threw for \(name, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                    )
+                }
+                // One retry before giving up: a transient reload failure (the GPU
+                // still settling behind the just-released image/teardown lane, or a
+                // racing evict) must not strand the orchestrator unloaded with no
+                // resident model and only a log to show for it.
+                onPhase("restoring_chat_models_retry", name)
+                do {
+                    try await reloadAndVerify(name, lease: lease)
+                    restored.append(name)
+                } catch let error as ModelRuntime.HandoffRestoreBlockedError {
+                    throw HandoffError.restoreBlocked(
+                        parent: name,
+                        protectedResidents: [error.protectedResident]
+                    )
+                } catch {
+                    failures.append(name)
+                }
             }
-            // One retry before giving up: a transient reload failure (the GPU
-            // still settling behind the just-released image/teardown lane, or a
-            // racing evict) must not strand the orchestrator unloaded with no
-            // resident model and only a log to show for it.
-            onPhase("restoring_chat_models_retry", name)
-            do {
-                try await reloadAndVerify(name, lease: lease)
-                restored.append(name)
-            } catch let error as ModelRuntime.HandoffRestoreBlockedError {
-                throw HandoffError.restoreBlocked(
-                    parent: name,
-                    protectedResidents: [error.protectedResident]
-                )
-            } catch {
-                failures.append(name)
-            }
-        }
 
-        guard failures.isEmpty else {
-            onPhase("restore_failed", failures.joined(separator: ", "))
-            throw HandoffError.restoreFailed(models: failures)
+            guard failures.isEmpty else {
+                onPhase("restore_failed", failures.joined(separator: ", "))
+                throw HandoffError.restoreFailed(models: failures)
+            }
+            return restored
         }
-        return restored
     }
 
     /// Preload `name` and confirm it is actually resident afterwards. A bare

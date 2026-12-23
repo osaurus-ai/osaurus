@@ -883,16 +883,18 @@ public enum SubagentSession {
             if refreshedClass == .localInPlace {
                 let recoveryPlan = currentPlan
                 let recovery = OwnedSubagentOperation {
-                    if let postAdmissionLocalCapacityOverride {
-                        return LocalInPlaceCapacityDecision(
-                            capacity: await postAdmissionLocalCapacityOverride(prepared, recoveryPlan)
+                    await ChatExecutionContext.withQueueWaitPaused {
+                        if let postAdmissionLocalCapacityOverride {
+                            return LocalInPlaceCapacityDecision(
+                                capacity: await postAdmissionLocalCapacityOverride(prepared, recoveryPlan)
+                            )
+                        }
+                        return await localInPlaceCapacityDecision(
+                            for: prepared,
+                            residencyPlan: recoveryPlan,
+                            rejectUnsafeSingleRun: true
                         )
                     }
-                    return await localInPlaceCapacityDecision(
-                        for: prepared,
-                        residencyPlan: recoveryPlan,
-                        rejectUnsafeSingleRun: true
-                    )
                 }
                 var decision = try? await recovery.value(
                     cancellationRequested: { interrupt.isInterrupted }

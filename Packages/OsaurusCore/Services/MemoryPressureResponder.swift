@@ -120,6 +120,12 @@ public final class MemoryPressureResponder: @unchecked Sendable {
         if let image = await ImageGenerationService.shared.unloadIfIdle() {
             Self.log.warning("critical memory pressure: unloaded image model \(image, privacy: .public)")
         }
+        let unloadedVMLXEmbeddings = await VMLXTransformerEmbedder.unloadAllIdleUnderMemoryPressure()
+        if !unloadedVMLXEmbeddings.isEmpty {
+            Self.log.warning(
+                "critical memory pressure: unloaded vMLX embedding models \(unloadedVMLXEmbeddings.joined(separator: ", "), privacy: .public)"
+            )
+        }
         #if canImport(TrexLM)
             if let trexImage = await TrexImageVideoBackend.shared.unloadIfIdle() {
                 Self.log.warning(

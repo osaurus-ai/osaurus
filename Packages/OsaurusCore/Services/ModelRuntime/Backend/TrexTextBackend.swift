@@ -57,6 +57,7 @@ private struct DirectBatchCapacitySnapshot: Sendable, Equatable {
 /// redundant media copies on the hot path).
 private actor TrexDirectBatchEngine {
     private(set) var maxBatchSize: Int
+    private let continuousBatchingActive: Bool
     private let model: TrexModel
     private var active: [Int: TrexStream] = [:]
     private var waiting: [(
@@ -69,9 +70,14 @@ private actor TrexDirectBatchEngine {
     private var highWatermark = 0
     private var isShutdown = false
 
-    init(model: TrexModel, maxBatchSize: Int) {
+    init(model: TrexModel, maxBatchSize: Int, continuousBatchingActive: Bool = true) {
         self.model = model
         self.maxBatchSize = max(1, maxBatchSize)
+        self.continuousBatchingActive = continuousBatchingActive
+    }
+
+    private var effectiveMaxBatchSize: Int {
+        continuousBatchingActive ? maxBatchSize : 1
     }
 
     func updateMaxBatchSize(_ newMaxBatchSize: Int) {
@@ -81,13 +87,14 @@ private actor TrexDirectBatchEngine {
     }
 
     var capacitySnapshot: DirectBatchCapacitySnapshot {
-        DirectBatchCapacitySnapshot(
+        let effective = effectiveMaxBatchSize
+        return DirectBatchCapacitySnapshot(
             requestedMaximum: maxBatchSize,
-            architectureMaximum: nil,
-            configuredMaximum: maxBatchSize,
+            architectureMaximum: continuousBatchingActive ? nil : 1,
+            configuredMaximum: effective,
             activeCount: active.count,
             pendingCount: waiting.count,
-            nominalAvailableCount: max(0, maxBatchSize - active.count),
+            nominalAvailableCount: max(0, effective - active.count),
             isAcceptingRequests: !isShutdown,
             isShutdown: isShutdown,
             activeCountHighWatermark: highWatermark
@@ -163,7 +170,8 @@ private actor TrexDirectBatchEngine {
     }
 
     private func admit() {
-        while active.count < maxBatchSize, !waiting.isEmpty {
+        let limit = effectiveMaxBatchSize
+        while active.count < limit, !waiting.isEmpty {
             let next = waiting.removeFirst()
             if let stream = next.start() {
                 active[next.id] = stream
@@ -381,7 +389,8 @@ public actor TrexTextBackend: LocalTextBackend {
         physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
         effectiveDiskCacheDir: URL? = nil,
         prefillChunkOverride: Int? = nil,
-        estimatedResidentWeightBytesOverride: UInt64? = nil
+        estimatedResidentWeightBytesOverride: UInt64? = nil,
+        bundleHasDraftHeadOverride: Bool? = nil
     ) -> TrexLM.LoadConfiguration {
         let canonicalRuntime = ServerRuntimeSettingsStore.canonicalizedContextAndKVPolicy(runtimeSettings)
         let safetyPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
@@ -616,10 +625,26 @@ public actor TrexTextBackend: LocalTextBackend {
             override: maxBatchSizeOverride
         )
         // Setting `batch = true` in TREX forces continuous batching with
-        // speculation disabled; enable it only when concurrency > 1 and
-        // speculation is explicitly off so speculative decoding stays active
+        // speculation disabled. Enable it when concurrency > 1 AND either
+        // speculation is explicitly off OR `speculation == .auto` on a bundle
+        // inspected to have NO native MTP / bundled / external draft head
+        // (#3326), so non-speculative models keep continuous batching active
         // under default settings.
-        let forceBatch = canonicalRuntime.concurrency.continuousBatching && maxBatch > 1 && speculation == .off
+        let canForceBatch: Bool
+        if speculation == .off {
+            canForceBatch = true
+        } else if speculation == .auto {
+            let hasDraftHead =
+                bundleHasDraftHeadOverride
+                ?? Self.bundleHasSpeculationHead(
+                    directory: directory,
+                    specDraftPath: specDraftPath
+                )
+            canForceBatch = (hasDraftHead == false)
+        } else {
+            canForceBatch = false
+        }
+        let forceBatch = canonicalRuntime.concurrency.continuousBatching && maxBatch > 1 && canForceBatch
 
         // Only forward an explicit prefill-chunk override; never feed vMLX's
         // `ModelPrefillTuningStore` into TREX so TREX's UMA-aware chunking works.
@@ -652,6 +677,41 @@ public actor TrexTextBackend: LocalTextBackend {
             contextLengthCap: nil,
             useMmap: safetyPlan.loadConfiguration.useMmapSafetensors
         )
+    }
+
+    /// Zero-GPU check whether `directory` (or an explicit `specDraftPath`) has
+    /// a native MTP or bundled/external speculative draft head. Returns `nil`
+    /// when `directory` does not exist or cannot be inspected.
+    public nonisolated static func bundleHasSpeculationHead(
+        directory: URL,
+        specDraftPath: String?
+    ) -> Bool? {
+        if nonEmptyTrimmed(specDraftPath) != nil {
+            return true
+        }
+        let path = directory.standardizedFileURL.path
+        guard FileManager.default.fileExists(atPath: path) else {
+            return nil
+        }
+        if let inspection = try? TrexBundleInspector.shared.inspect(directory: directory) {
+            return inspection.speculation.supportsNativeMTP
+                || inspection.speculation.bundledDrafterKind != nil
+        }
+        return nil
+    }
+
+    /// Pure capacity calculation matching `TrexDirectBatchEngine.capacitySnapshot`:
+    /// reports `configuredMaximum = 1` (and `architectureMaximum = 1`) whenever
+    /// the loaded `TrexModel` has `batch == false` (#3326).
+    public nonisolated static func effectiveBatchCapacity(
+        requestedMaximum: Int,
+        modelBatchEnabled: Bool
+    ) -> (configuredMaximum: Int, architectureMaximum: Int?) {
+        let clamped = max(1, requestedMaximum)
+        if modelBatchEnabled {
+            return (configuredMaximum: clamped, architectureMaximum: nil)
+        }
+        return (configuredMaximum: 1, architectureMaximum: 1)
     }
 
     /// Resolves whether a global `dflash2DrafterPath` should be forwarded for
@@ -1688,7 +1748,11 @@ public actor TrexTextBackend: LocalTextBackend {
                         loadConfiguration: loadConfig
                     )
                     loadedModel = model
-                    let engine = TrexDirectBatchEngine(model: model, maxBatchSize: effectiveMaxBatch)
+                    let engine = TrexDirectBatchEngine(
+                        model: model,
+                        maxBatchSize: effectiveMaxBatch,
+                        continuousBatchingActive: loadConfig.batch
+                    )
                     batchEngine = engine
                     if !protected.isEmpty {
                         let sortedProtected = Array(protected).sorted()
@@ -1967,6 +2031,11 @@ public actor TrexTextBackend: LocalTextBackend {
         let decodePath = entry.lastSpeculationSummary ?? (entry.speculationEnabled ? "trex:spec" : "trex:ar")
 
         let producerTask = Task<Void, Never> {
+            let genActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                reason: "Osaurus TREX local text generation"
+            )
+            defer { ProcessInfo.processInfo.endActivity(genActivity) }
             var acquiredGate = false
             var firstOutputSeen = false
             var emittedEarlyInputTokenCount = false
@@ -2248,6 +2317,11 @@ public actor TrexTextBackend: LocalTextBackend {
         )
         let leaseKey = entry.modelName
         let model = entry.model
+        let probeActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+            reason: "Osaurus TREX next-token probe"
+        )
+        defer { ProcessInfo.processInfo.endActivity(probeActivity) }
         await ModelLease.shared.acquire(leaseKey)
         var acquiredGate = false
         let response: TrexNextTokenProbeResponse
@@ -2336,6 +2410,11 @@ public actor TrexTextBackend: LocalTextBackend {
         )
         let leaseKey = entry.modelName
         let model = entry.model
+        let probeActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+            reason: "Osaurus TREX choice probe"
+        )
+        defer { ProcessInfo.processInfo.endActivity(probeActivity) }
         await ModelLease.shared.acquire(leaseKey)
         var acquiredGate = false
         let response: TrexChoiceProbeResponse
@@ -2970,7 +3049,17 @@ public actor TrexTextBackend: LocalTextBackend {
 
     @discardableResult
     public func unload(modelName: String) async -> Bool {
-        if let loadKey = matchingLoadingKey(for: modelName),
+        await unload(modelName: modelName, leaseDrainTimeoutSeconds: 5.0, cancelActiveWork: true)
+    }
+
+    @discardableResult
+    public func unload(
+        modelName: String,
+        leaseDrainTimeoutSeconds: Double?,
+        cancelActiveWork: Bool = true
+    ) async -> Bool {
+        if cancelActiveWork,
+            let loadKey = matchingLoadingKey(for: modelName),
             let rec = loadingTasks.removeValue(forKey: loadKey)
         {
             rec.task.cancel()
@@ -2978,14 +3067,20 @@ public actor TrexTextBackend: LocalTextBackend {
         guard let key = matchingKey(for: modelName) else {
             return false
         }
-        let tasks = activeGenerationTasks.removeValue(forKey: key)?.values ?? [:].values
-        for task in tasks { task.cancel() }
-        let drained = await ModelLease.shared.waitForZero(key, timeoutSeconds: 5.0)
-        guard drained else {
-            trexLog.error(
-                "unload: timed out waiting for lease drain for \(key, privacy: .public); keeping weights resident"
-            )
-            return false
+        if cancelActiveWork {
+            let tasks = activeGenerationTasks.removeValue(forKey: key)?.values ?? [:].values
+            for task in tasks { task.cancel() }
+        }
+        if let leaseDrainTimeoutSeconds {
+            let drained = await ModelLease.shared.waitForZero(key, timeoutSeconds: leaseDrainTimeoutSeconds)
+            guard drained else {
+                trexLog.error(
+                    "unload: timed out waiting for lease drain for \(key, privacy: .public); keeping weights resident"
+                )
+                return false
+            }
+        } else {
+            await ModelLease.shared.waitForZero(key)
         }
         guard let entry = loaded.removeValue(forKey: key) else { return false }
         standaloneTokenizers.removeValue(forKey: entry.directory.standardizedFileURL.path)

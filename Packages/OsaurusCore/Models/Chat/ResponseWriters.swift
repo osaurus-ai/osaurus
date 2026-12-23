@@ -1135,6 +1135,8 @@ final class AnthropicSSEResponseWriter {
     private var currentBlockIndex: Int = 0
     private var hasStartedTextBlock: Bool = false
     private var hasStartedThinkingBlock: Bool = false
+    private var hasStartedToolUseBlock: Bool = false
+    private var hasEmittedToolInputDelta: Bool = false
     private var accumulatedThinking = ""
 
     func writeHeaders(_ context: ChannelHandlerContext, extraHeaders: [(String, String)]? = nil) {
@@ -1169,6 +1171,8 @@ final class AnthropicSSEResponseWriter {
         self.currentBlockIndex = 0
         self.hasStartedTextBlock = false
         self.hasStartedThinkingBlock = false
+        self.hasStartedToolUseBlock = false
+        self.hasEmittedToolInputDelta = false
 
         messageStartConfigured = true
         hasStartedMessage = false
@@ -1190,6 +1194,9 @@ final class AnthropicSSEResponseWriter {
     /// Write content_block_start for a text block
     func writeTextBlockStart(context: ChannelHandlerContext) {
         guard !hasStartedTextBlock else { return }
+        if hasStartedThinkingBlock || hasStartedToolUseBlock {
+            writeBlockStop(context: context)
+        }
         hasStartedTextBlock = true
 
         let event = ContentBlockStartEvent(index: currentBlockIndex, textBlock: true)
@@ -1201,9 +1208,9 @@ final class AnthropicSSEResponseWriter {
     func writeTextDelta(_ text: String, context: ChannelHandlerContext) {
         guard !text.isEmpty else { return }
 
-        // Close any open thinking block before opening a text block —
+        // Close any open thinking or tool_use block before opening a text block —
         // Anthropic content blocks are sequential, never nested.
-        if hasStartedThinkingBlock {
+        if hasStartedThinkingBlock || hasStartedToolUseBlock {
             writeBlockStop(context: context)
         }
 
@@ -1219,11 +1226,21 @@ final class AnthropicSSEResponseWriter {
 
     /// Write content_block_stop for current block
     func writeBlockStop(context: ChannelHandlerContext) {
+        // Ensure zero-argument tool_use blocks emit a valid "{}" input_json_delta
+        // before content_block_stop so downstream Anthropic SSE parsers always
+        // see a complete JSON object payload.
+        if hasStartedToolUseBlock && !hasEmittedToolInputDelta {
+            hasEmittedToolInputDelta = true
+            let deltaEvent = ContentBlockDeltaEvent(index: currentBlockIndex, partialJson: "{}")
+            writeSSEEvent("content_block_delta", payload: deltaEvent, context: context)
+        }
         let event = ContentBlockStopEvent(index: currentBlockIndex)
         writeSSEEvent("content_block_stop", payload: event, context: context)
         currentBlockIndex += 1
         hasStartedTextBlock = false
         hasStartedThinkingBlock = false
+        hasStartedToolUseBlock = false
+        hasEmittedToolInputDelta = false
         accumulatedThinking = ""
     }
 
@@ -1233,8 +1250,8 @@ final class AnthropicSSEResponseWriter {
     func writeThinkingBlockStart(context: ChannelHandlerContext) {
         guard !hasStartedThinkingBlock else { return }
 
-        // Close any open text block first — content blocks are sequential.
-        if hasStartedTextBlock {
+        // Close any open text or tool_use block first — content blocks are sequential.
+        if hasStartedTextBlock || hasStartedToolUseBlock {
             writeBlockStop(context: context)
         }
 
@@ -1281,7 +1298,7 @@ final class AnthropicSSEResponseWriter {
             }
             writeBlockStop(context: context)
         } else if type == "redacted_thinking" {
-            if hasStartedThinkingBlock || hasStartedTextBlock { writeBlockStop(context: context) }
+            if hasStartedThinkingBlock || hasStartedTextBlock || hasStartedToolUseBlock { writeBlockStop(context: context) }
             struct Block: Encodable {
                 let type = "content_block_start"
                 let index: Int
@@ -1313,12 +1330,14 @@ final class AnthropicSSEResponseWriter {
         toolName: String,
         context: ChannelHandlerContext
     ) {
-        // Close any open block (text or thinking) — content blocks are
+        // Close any open block (text, thinking, or prior tool_use) — content blocks are
         // sequential.
-        if hasStartedTextBlock || hasStartedThinkingBlock {
+        if hasStartedTextBlock || hasStartedThinkingBlock || hasStartedToolUseBlock {
             writeBlockStop(context: context)
         }
 
+        hasStartedToolUseBlock = true
+        hasEmittedToolInputDelta = false
         let event = ContentBlockStartEvent(index: currentBlockIndex, toolId: toolId, toolName: toolName)
         writeSSEEvent("content_block_start", payload: event, context: context)
     }
@@ -1328,6 +1347,7 @@ final class AnthropicSSEResponseWriter {
     func writeToolInputDelta(_ partialJson: String, context: ChannelHandlerContext) {
         guard !partialJson.isEmpty else { return }
 
+        hasEmittedToolInputDelta = true
         let event = ContentBlockDeltaEvent(index: currentBlockIndex, partialJson: partialJson)
         writeSSEEvent("content_block_delta", payload: event, context: context)
     }
@@ -1411,8 +1431,8 @@ final class AnthropicSSEResponseWriter {
             writeError("Anthropic compatibility requires reported input and output token counts.", context: context)
             return
         }
-        // Close any open block (text or thinking) before finishing.
-        if hasStartedTextBlock || hasStartedThinkingBlock {
+        // Close any open block (text, thinking, or tool_use) before finishing.
+        if hasStartedTextBlock || hasStartedThinkingBlock || hasStartedToolUseBlock {
             writeBlockStop(context: context)
         }
 

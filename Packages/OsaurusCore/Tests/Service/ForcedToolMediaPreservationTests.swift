@@ -30,7 +30,6 @@ struct ForcedToolMediaPreservationTests {
         #expect(request.generation.temperature == nil && request.generation.topP == nil && request.generation.topK == nil)
         let schemas = ModelRuntime.makeTokenizerTools(tools: request.tools, toolChoice: request.toolChoice)
         switch toolChoice {
-        case .some(.function(_)): #expect(schemas?.count == 1)
         case .some(.none): #expect(schemas == nil)
         default: #expect(schemas?.count == 2)
         }

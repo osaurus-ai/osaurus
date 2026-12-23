@@ -363,10 +363,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             || normalizedPath.hasPrefix("/events/")
     }
 
-    /// Open local TREX probability probe routes (same loopback policy as `/chat/completions`).
+    /// Open local TREX probability probe & rerank routes (same loopback policy as `/chat/completions` and `/embeddings`).
     private static func isOpenLocalTrexProbeRoute(method: HTTPMethod, path normalizedPath: String) -> Bool {
         method == .POST
-            && (normalizedPath == "/trex/probes/next-token" || normalizedPath == "/trex/probes/choice")
+            && (normalizedPath == "/trex/probes/next-token"
+                || normalizedPath == "/trex/probes/choice"
+                || normalizedPath == "/rerank")
     }
 
     /// Whether a caller on this Mac must prove ownership (app token, CLI
@@ -688,6 +690,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             // scope check, and routing untouched. The response encryptor is
             // armed here so everything the route writes goes out sealed.
             let outerHead = head
+            var rawPath = pathOnly
             if head.method == .POST, path == "/secure/call" {
                 guard let rewritten = decryptSecureCall(head: head, context: context) else {
                     // decryptSecureCall already sent the error response.
@@ -697,6 +700,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 }
                 head = rewritten.head
                 path = rewritten.path
+                rawPath = extractPath(from: head.uri)
                 stateRef.value.requestHead = head
                 stateRef.value.normalizedPath = path
                 stateRef.value.isSecureChannel = true
@@ -1394,13 +1398,22 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 handleDecisionModels(head: head, context: context)
             } else if head.method == .POST, path == "/systemone" {
                 handleSystemOne(head: head, context: context, startTime: startTime, userAgent: userAgent)
-            } else if head.method == .POST, path == "/embeddings" || path == "/embed" {
+            } else if head.method == .POST,
+                let embeddingMode = Self.embeddingEndpointMode(rawPath: rawPath, normalizedPath: path)
+            {
                 handleEmbeddings(
                     head: head,
                     context: context,
                     startTime: startTime,
                     userAgent: userAgent,
-                    ollamaFormat: path == "/embed"
+                    mode: embeddingMode
+                )
+            } else if head.method == .POST, path == "/rerank" {
+                handleRerank(
+                    head: head,
+                    context: context,
+                    startTime: startTime,
+                    userAgent: userAgent
                 )
             } else if head.method == .GET, path == "/images/models" {
                 handleImageModels(head: head, context: context, startTime: startTime, userAgent: userAgent)
@@ -4596,7 +4609,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         guard let root = components.first else { return false }
         switch (root, components.count) {
         case ("chat", 1), ("completions", 1), ("generate", 1), ("messages", 1), ("responses", 1),
-            ("embeddings", 1), ("embed", 1), ("systemone", 1):
+            ("embeddings", 1), ("embed", 1), ("rerank", 1), ("systemone", 1):
             return true
         case ("chat", 2):
             return components[1] == "completions"
@@ -10967,14 +10980,100 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         }
     }
 
+    enum EmbeddingEndpointMode: Sendable, Equatable {
+        /// OpenAI-compatible `/v1/embeddings` or `/embeddings`.
+        case openAI
+        /// Ollama batch `/api/embed` or `/embed`.
+        case ollamaBatch
+        /// Ollama legacy `/api/embeddings` accepting `prompt` and returning `{"embedding": [Float]}`.
+        case ollamaLegacy
+
+        var isOllama: Bool {
+            switch self {
+            case .openAI: return false
+            case .ollamaBatch, .ollamaLegacy: return true
+            }
+        }
+
+        var logPath: String {
+            switch self {
+            case .openAI: return "/embeddings"
+            case .ollamaBatch: return "/embed"
+            case .ollamaLegacy: return "/api/embeddings"
+            }
+        }
+    }
+
+    /// Classifies an embedding route BEFORE `/api` prefix stripping erases the
+    /// distinction between Ollama legacy `/api/embeddings` and OpenAI `/v1/embeddings`.
+    static func embeddingEndpointMode(rawPath: String, normalizedPath: String) -> EmbeddingEndpointMode? {
+        if normalizedPath == "/embed" {
+            return .ollamaBatch
+        }
+        if normalizedPath == "/embeddings" {
+            if rawPath == "/api/embeddings" || rawPath == "/v1/api/embeddings" {
+                return .ollamaLegacy
+            }
+            return .openAI
+        }
+        return nil
+    }
+
+    private func sendEmbeddingError(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        status: HTTPResponseStatus,
+        mode: EmbeddingEndpointMode,
+        message: String,
+        type: String,
+        param: String? = nil,
+        code: String,
+        startTime: Date,
+        userAgent: String?,
+        requestBody: String?,
+        model: String? = nil,
+        details: [String: String] = [:]
+    ) {
+        let payload: [String: Any]
+        if mode.isOllama {
+            payload = ["error": message]
+        } else {
+            var errorObj: [String: Any] = [
+                "message": message,
+                "type": type,
+                "code": code,
+            ]
+            if let param { errorObj["param"] = param }
+            payload = ["error": errorObj]
+        }
+        let json = (try? JSONSerialization.data(withJSONObject: payload))
+            .map { String(decoding: $0, as: UTF8.self) }
+            ?? #"{"error":"Invalid request"}"#
+        var headers = [("Content-Type", "application/json; charset=utf-8")]
+        headers.append(contentsOf: stateRef.value.corsHeaders)
+        sendResponse(context: context, version: head.version, status: status, headers: headers, body: json)
+        logRequest(
+            method: "POST",
+            path: mode.logPath,
+            userAgent: userAgent,
+            requestBody: requestBody,
+            responseBody: json,
+            responseStatus: Int(status.code),
+            startTime: startTime,
+            model: model,
+            errorMessage: message,
+            details: details
+        )
+    }
+
     private func handleEmbeddings(
         head: HTTPRequestHead,
         context: ChannelHandlerContext,
         startTime: Date,
         userAgent: String?,
-        ollamaFormat: Bool
+        mode: EmbeddingEndpointMode
     ) {
-        let logPath = ollamaFormat ? "/embed" : "/embeddings"
+        let logPath = mode.logPath
 
         let data: Data
         let requestBodyString: String?
@@ -10988,62 +11087,139 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             requestBodyString = nil
         }
 
-        guard let request = try? JSONDecoder().decode(EmbeddingRequest.self, from: data) else {
-            let errorBody =
-                ollamaFormat
-                ? #"{"error":"invalid request body"}"#
-                : #"{"error":{"message":"Invalid request body","type":"invalid_request_error","code":"invalid_body"}}"#
-            sendResponse(
+        let requestedModel: String
+        let texts: [String]
+        let encodingFormat: EmbeddingEncodingFormat
+        let requestedDimensions: Int?
+
+        switch mode {
+        case .ollamaLegacy:
+            guard let legacyReq = try? JSONDecoder().decode(OllamaLegacyEmbeddingRequest.self, from: data),
+                let promptText = legacyReq.resolvedPromptText()
+            else {
+                sendEmbeddingError(
+                    head: head,
+                    context: context,
+                    status: .badRequest,
+                    mode: mode,
+                    message: "invalid request body: expected 'model' and 'prompt' string",
+                    type: "invalid_request_error",
+                    code: "invalid_body",
+                    startTime: startTime,
+                    userAgent: userAgent,
+                    requestBody: requestBodyString
+                )
+                return
+            }
+            requestedModel = legacyReq.model
+            texts = [promptText]
+            encodingFormat = .float
+            requestedDimensions = legacyReq.dimensions
+
+        case .openAI, .ollamaBatch:
+            guard let request = try? JSONDecoder().decode(EmbeddingRequest.self, from: data) else {
+                sendEmbeddingError(
+                    head: head,
+                    context: context,
+                    status: .badRequest,
+                    mode: mode,
+                    message: mode.isOllama ? "invalid request body" : "Invalid request body",
+                    type: "invalid_request_error",
+                    code: "invalid_body",
+                    startTime: startTime,
+                    userAgent: userAgent,
+                    requestBody: requestBodyString
+                )
+                return
+            }
+            if mode == .openAI {
+                guard let parsedFormat = EmbeddingEncodingFormat.parse(request.encoding_format) else {
+                    let raw = request.encoding_format ?? ""
+                    sendEmbeddingError(
+                        head: head,
+                        context: context,
+                        status: .badRequest,
+                        mode: mode,
+                        message: "Invalid encoding_format '\(raw)'. Supported values are 'float' and 'base64'.",
+                        type: "invalid_request_error",
+                        param: "encoding_format",
+                        code: "invalid_encoding_format",
+                        startTime: startTime,
+                        userAgent: userAgent,
+                        requestBody: requestBodyString
+                    )
+                    return
+                }
+                encodingFormat = parsedFormat
+            } else {
+                encodingFormat = .float
+            }
+            requestedModel = request.model
+            texts = request.input.texts
+            requestedDimensions = request.dimensions
+        }
+
+        if let dims = requestedDimensions, dims <= 0 {
+            sendEmbeddingError(
+                head: head,
                 context: context,
-                version: head.version,
                 status: .badRequest,
-                headers: [("Content-Type", "application/json; charset=utf-8")],
-                body: errorBody
-            )
-            logRequest(
-                method: "POST",
-                path: logPath,
-                userAgent: userAgent,
-                requestBody: requestBodyString,
-                responseStatus: 400,
+                mode: mode,
+                message: EmbeddingDimensionsError.nonPositive(dims).localizedDescription,
+                type: "invalid_request_error",
+                param: "dimensions",
+                code: "invalid_dimensions",
                 startTime: startTime,
-                errorMessage: "Invalid request body"
+                userAgent: userAgent,
+                requestBody: requestBodyString
             )
             return
         }
 
         do {
-            try EmbeddingService.validateAPIModel(request.model)
+            try EmbeddingService.validateAPIModel(requestedModel)
         } catch {
             let message = error.localizedDescription
             let unavailable: Bool
             if case EmbeddingService.APIModelError.unavailable = error { unavailable = true } else { unavailable = false }
-            let payload: [String: Any] = ollamaFormat
-                ? ["error": message]
-                : ["error": [
-                    "message": message,
-                    "type": unavailable ? "server_error" : "invalid_request_error",
-                    "param": "model",
-                    "code": unavailable ? "embedding_model_unavailable" : "unsupported_embedding_model",
-                ]]
-            // Model IDs are caller-controlled; encode rather than interpolate
-            // so quotes, newlines and backslashes remain valid JSON.
-            let json = (try? JSONSerialization.data(withJSONObject: payload))
-                .map { String(decoding: $0, as: UTF8.self) }
-                ?? #"{"error":"Unsupported embedding model"}"#
-            var headers = [("Content-Type", "application/json; charset=utf-8")]
-            headers.append(contentsOf: stateRef.value.corsHeaders)
-            let status: HTTPResponseStatus = unavailable ? .serviceUnavailable : .badRequest
-            sendResponse(context: context, version: head.version, status: status, headers: headers, body: json)
-            logRequest(
-                method: "POST", path: logPath, userAgent: userAgent,
-                requestBody: requestBodyString, responseBody: json, responseStatus: Int(status.code),
-                startTime: startTime, errorMessage: message
+            sendEmbeddingError(
+                head: head,
+                context: context,
+                status: unavailable ? .serviceUnavailable : .badRequest,
+                mode: mode,
+                message: message,
+                type: unavailable ? "server_error" : "invalid_request_error",
+                param: "model",
+                code: unavailable ? "embedding_model_unavailable" : "unsupported_embedding_model",
+                startTime: startTime,
+                userAgent: userAgent,
+                requestBody: requestBodyString
             )
             return
         }
 
-        let texts = request.input.texts
+        if let dims = requestedDimensions, EmbeddingService.activeProfile != nil,
+            dims > EmbeddingService.embeddingDimension
+        {
+            sendEmbeddingError(
+                head: head,
+                context: context,
+                status: .badRequest,
+                mode: mode,
+                message: EmbeddingDimensionsError.exceedsModelDimension(
+                    requested: dims,
+                    available: EmbeddingService.embeddingDimension
+                ).localizedDescription,
+                type: "invalid_request_error",
+                param: "dimensions",
+                code: "invalid_dimensions",
+                startTime: startTime,
+                userAgent: userAgent,
+                requestBody: requestBodyString
+            )
+            return
+        }
+
         let cors = stateRef.value.corsHeaders
         let loop = context.eventLoop
         let ctx = NIOLoopBound(context, eventLoop: loop)
@@ -11055,17 +11231,27 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
 
         runRequestTask(priority: .userInitiated) {
             do {
-                let embeddings = try await EmbeddingService.shared.embed(texts: texts)
+                let rawEmbeddings = try await EmbeddingService.shared.embed(texts: texts)
+                let embeddings = try EmbeddingVector.project(rawEmbeddings, dimensions: requestedDimensions)
 
                 let json: String
-                if ollamaFormat {
+                switch mode {
+                case .ollamaLegacy:
+                    let response = OllamaLegacyEmbeddingResponse(embedding: embeddings.first ?? [])
+                    json =
+                        (try? JSONEncoder.osaurusCanonical().encode(response)).map {
+                            String(decoding: $0, as: UTF8.self)
+                        } ?? "{}"
+                case .ollamaBatch:
                     let response = OllamaEmbedResponse(model: EmbeddingService.modelName, embeddings: embeddings)
                     json =
                         (try? JSONEncoder.osaurusCanonical().encode(response)).map {
                             String(decoding: $0, as: UTF8.self)
                         } ?? "{}"
-                } else {
-                    let objects = embeddings.enumerated().map { OpenAIEmbeddingObject(embedding: $1, index: $0) }
+                case .openAI:
+                    let objects = embeddings.enumerated().map {
+                        OpenAIEmbeddingObject(embedding: $1, index: $0, encodingFormat: encodingFormat)
+                    }
                     let tokenCount = texts.reduce(0) { $0 + $1.split(separator: " ").count }
                     let response = OpenAIEmbeddingResponse(
                         data: objects,
@@ -11100,13 +11286,49 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     model: EmbeddingService.modelName,
                     details: Self.embeddingActivityDetails(texts: texts, dimensions: embeddings.first?.count)
                 )
+            } catch let dimError as EmbeddingDimensionsError {
+                let payload: [String: Any] =
+                    mode.isOllama
+                    ? ["error": dimError.localizedDescription]
+                    : ["error": [
+                        "message": dimError.localizedDescription,
+                        "type": "invalid_request_error",
+                        "param": "dimensions",
+                        "code": "invalid_dimensions",
+                    ]]
+                let errorJson = (try? JSONSerialization.data(withJSONObject: payload))
+                    .map { String(decoding: $0, as: UTF8.self) }
+                    ?? #"{"error":"Invalid dimensions"}"#
+                hop {
+                    var headers = [("Content-Type", "application/json; charset=utf-8")]
+                    headers.append(contentsOf: cors)
+                    self.sendResponse(
+                        context: ctx.value,
+                        version: head.version,
+                        status: .badRequest,
+                        headers: headers,
+                        body: errorJson
+                    )
+                }
+                logSelf.logRequest(
+                    method: "POST",
+                    path: logPath,
+                    userAgent: logUserAgent,
+                    requestBody: logRequestBody,
+                    responseBody: errorJson,
+                    responseStatus: 400,
+                    startTime: logStartTime,
+                    model: EmbeddingService.modelName,
+                    errorMessage: dimError.localizedDescription,
+                    details: Self.embeddingActivityDetails(texts: texts, dimensions: nil)
+                )
             } catch {
                 // Memory Safety refusals and load failures are the selected
                 // model being unavailable, not a malformed request.
                 let isProfileError = error is EmbeddingProfileError
                 let status: HTTPResponseStatus = isProfileError ? .serviceUnavailable : .internalServerError
                 let payload: [String: Any] =
-                    ollamaFormat
+                    mode.isOllama
                     ? ["error": error.localizedDescription]
                     : ["error": [
                         "message": error.localizedDescription,
@@ -11140,6 +11362,274 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     errorMessage: error.localizedDescription,
                     details: Self.embeddingActivityDetails(texts: texts, dimensions: nil)
                 )
+            }
+        }
+    }
+
+    // MARK: - Rerank (/v1/rerank)
+
+    private func sendRerankError(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        status: HTTPResponseStatus,
+        message: String,
+        type: String,
+        param: String? = nil,
+        code: String,
+        cors: [(String, String)],
+        startTime: Date,
+        userAgent: String?,
+        requestBody: String?,
+        model: String? = nil
+    ) {
+        var errorObj: [String: Any] = [
+            "message": message,
+            "type": type,
+            "code": code,
+        ]
+        if let param { errorObj["param"] = param }
+        let payload: [String: Any] = ["error": errorObj]
+        let json = (try? JSONSerialization.data(withJSONObject: payload))
+            .map { String(decoding: $0, as: UTF8.self) }
+            ?? #"{"error":{"message":"Rerank failed","type":"server_error"}}"#
+        var headers = [("Content-Type", "application/json; charset=utf-8")]
+        headers.append(contentsOf: cors)
+        sendResponse(context: context, version: head.version, status: status, headers: headers, body: json)
+        logRequest(
+            method: "POST",
+            path: "/rerank",
+            userAgent: userAgent,
+            requestBody: requestBody,
+            responseBody: json,
+            responseStatus: Int(status.code),
+            startTime: startTime,
+            model: model,
+            errorMessage: message
+        )
+    }
+
+    private func handleRerank(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        startTime: Date,
+        userAgent: String?
+    ) {
+        let (data, requestBodyString) = requestBodyData()
+        let cors = stateRef.value.corsHeaders
+
+        let request: RerankRequestDTO
+        do {
+            request = try RerankRequestDTO.decodeAndValidate(from: data)
+        } catch let validation as RerankValidationError {
+            sendRerankError(
+                head: head,
+                context: context,
+                status: .badRequest,
+                message: validation.message,
+                type: "invalid_request_error",
+                param: validation.param,
+                code: "invalid_request",
+                cors: cors,
+                startTime: startTime,
+                userAgent: userAgent,
+                requestBody: requestBodyString
+            )
+            return
+        } catch {
+            sendRerankError(
+                head: head,
+                context: context,
+                status: .badRequest,
+                message: "Invalid request body",
+                type: "invalid_request_error",
+                code: "invalid_body",
+                cors: cors,
+                startTime: startTime,
+                userAgent: userAgent,
+                requestBody: requestBodyString
+            )
+            return
+        }
+
+        let loop = context.eventLoop
+        let ctx = NIOLoopBound(context, eventLoop: loop)
+        let hop = Self.makeHop(channel: context.channel, loop: loop)
+        let logSelf = self
+
+        runRequestTask(priority: .userInitiated) {
+            // 1. Route to a configured remote provider if one handles this model.
+            let remoteService = await MainActor.run {
+                RemoteProviderManager.shared.findService(forModel: request.model)
+            }
+            if let remoteService {
+                do {
+                    let upstream = try await remoteService.rerank(
+                        model: request.model,
+                        query: request.query,
+                        documents: request.documents,
+                        topN: request.top_n,
+                        returnDocuments: request.return_documents
+                    )
+                    let body = String(decoding: upstream.data, as: UTF8.self)
+                    let status = HTTPResponseStatus(statusCode: upstream.statusCode)
+                    hop {
+                        var headers = [("Content-Type", "application/json; charset=utf-8")]
+                        headers.append(contentsOf: cors)
+                        self.sendResponse(
+                            context: ctx.value,
+                            version: head.version,
+                            status: status,
+                            headers: headers,
+                            body: body
+                        )
+                    }
+                    logSelf.logRequest(
+                        method: "POST",
+                        path: "/rerank",
+                        userAgent: userAgent,
+                        requestBody: requestBodyString,
+                        responseBody: body,
+                        responseStatus: upstream.statusCode,
+                        startTime: startTime,
+                        model: request.model
+                    )
+                } catch {
+                    let message = error.localizedDescription
+                    hop {
+                        self.sendRerankError(
+                            head: head,
+                            context: ctx.value,
+                            status: .badGateway,
+                            message: message,
+                            type: "server_error",
+                            code: "remote_rerank_failed",
+                            cors: cors,
+                            startTime: startTime,
+                            userAgent: userAgent,
+                            requestBody: requestBodyString,
+                            model: request.model
+                        )
+                    }
+                }
+                return
+            }
+
+            // 2. Local embedding-based cosine-similarity rerank when the model matches
+            // the active local embedding profile; otherwise return typed 404 / 503.
+            do {
+                try EmbeddingService.validateAPIModel(request.model)
+            } catch EmbeddingService.APIModelError.unavailable(let profileError) {
+                let message = profileError.localizedDescription
+                hop {
+                    self.sendRerankError(
+                        head: head,
+                        context: ctx.value,
+                        status: .serviceUnavailable,
+                        message: message,
+                        type: "server_error",
+                        param: "model",
+                        code: "rerank_model_unavailable",
+                        cors: cors,
+                        startTime: startTime,
+                        userAgent: userAgent,
+                        requestBody: requestBodyString,
+                        model: request.model
+                    )
+                }
+                return
+            } catch {
+                let message =
+                    "Rerank model '\(request.model)' was not found. Configure a remote provider "
+                    + "that handles this model or use the active local embedding model "
+                    + "'\(EmbeddingService.modelName)'."
+                hop {
+                    self.sendRerankError(
+                        head: head,
+                        context: ctx.value,
+                        status: .notFound,
+                        message: message,
+                        type: "invalid_request_error",
+                        param: "model",
+                        code: "model_not_found",
+                        cors: cors,
+                        startTime: startTime,
+                        userAgent: userAgent,
+                        requestBody: requestBodyString,
+                        model: request.model
+                    )
+                }
+                return
+            }
+
+            do {
+                let allTexts = [request.query] + request.documents.map(\.text)
+                let vectors = try await EmbeddingService.shared.embed(texts: allTexts)
+                guard let queryVector = vectors.first, vectors.count == allTexts.count else {
+                    throw NSError(
+                        domain: "OsaurusRerank",
+                        code: 500,
+                        userInfo: [NSLocalizedDescriptionKey: "Embedding backend returned unexpected vector count"]
+                    )
+                }
+                let docVectors = Array(vectors.dropFirst())
+                let results = RerankResponseDTO.rankByCosineSimilarity(
+                    queryVector: queryVector,
+                    documentVectors: docVectors,
+                    documents: request.documents,
+                    topN: request.top_n,
+                    returnDocuments: request.return_documents ?? false
+                )
+                let totalTokens = allTexts.reduce(0) { $0 + $1.split(separator: " ").count }
+                let response = RerankResponseDTO(
+                    id: Self.shortId(prefix: "rerank-"),
+                    model: EmbeddingService.modelName,
+                    results: results,
+                    usage: RerankUsage(total_tokens: totalTokens)
+                )
+                let json =
+                    (try? JSONEncoder.osaurusCanonical().encode(response)).map {
+                        String(decoding: $0, as: UTF8.self)
+                    } ?? "{}"
+                hop {
+                    var headers = [("Content-Type", "application/json; charset=utf-8")]
+                    headers.append(contentsOf: cors)
+                    self.sendResponse(
+                        context: ctx.value,
+                        version: head.version,
+                        status: .ok,
+                        headers: headers,
+                        body: json
+                    )
+                }
+                logSelf.logRequest(
+                    method: "POST",
+                    path: "/rerank",
+                    userAgent: userAgent,
+                    requestBody: requestBodyString,
+                    responseBody: json,
+                    responseStatus: 200,
+                    startTime: startTime,
+                    model: EmbeddingService.modelName
+                )
+            } catch {
+                let isProfileError = error is EmbeddingProfileError
+                let status: HTTPResponseStatus = isProfileError ? .serviceUnavailable : .internalServerError
+                let message = error.localizedDescription
+                hop {
+                    self.sendRerankError(
+                        head: head,
+                        context: ctx.value,
+                        status: status,
+                        message: message,
+                        type: "server_error",
+                        code: isProfileError ? "rerank_model_unavailable" : "rerank_failed",
+                        cors: cors,
+                        startTime: startTime,
+                        userAgent: userAgent,
+                        requestBody: requestBodyString,
+                        model: EmbeddingService.modelName
+                    )
+                }
             }
         }
     }
@@ -11248,14 +11738,46 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         return nil
     }
 
-    private static func redactedMediaRequestBody(_ body: String?) -> String? {
+    static func redactedMediaRequestBody(_ body: String?) -> String? {
         guard let body else { return nil }
         guard
             let data = body.data(using: .utf8),
             var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return body }
-        if object["source_image"] != nil {
-            object["source_image"] = "[REDACTED IMAGE]"
+        else {
+            if let regex = try? NSRegularExpression(
+                pattern: #"data:(image|audio)/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]+"#,
+                options: [.caseInsensitive]
+            ) {
+                let range = NSRange(body.startIndex ..< body.endIndex, in: body)
+                return regex.stringByReplacingMatches(in: body, range: range, withTemplate: "[REDACTED MEDIA]")
+            }
+            return body
+        }
+        for key in ["source_image", "image", "mask", "last_frame_image"] where object[key] != nil {
+            object[key] = "[REDACTED IMAGE]"
+        }
+        for key in ["images", "reference_images"] {
+            if let array = object[key] as? [Any] {
+                object[key] = array.map { _ in "[REDACTED IMAGE]" }
+            } else if object[key] != nil {
+                object[key] = "[REDACTED IMAGE]"
+            }
+        }
+        if let refs = object["reference_audios"] as? [Any] {
+            object["reference_audios"] = refs.map { item -> Any in
+                if let str = item as? String, str.lowercased().hasPrefix("data:") {
+                    return "[REDACTED AUDIO]"
+                }
+                return item
+            }
+        }
+        if let styles = object["style_references"] as? [Any] {
+            object["style_references"] = styles.map { item -> Any in
+                if let str = item as? String, str.lowercased().hasPrefix("data:") || str.count > 256 {
+                    return "[REDACTED IMAGE]"
+                }
+                return item
+            }
         }
         guard
             let redacted = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
@@ -11312,8 +11834,22 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         // text such as "strength ... is not implemented" in its detail.
         if m.hasPrefix("invalid request:") { return .badRequest }
         if m == "image generation cancelled" { return .conflict }
-        if m.contains("not found") { return .notFound }
-        if m.contains("incomplete") { return .conflict }
+        if m.contains("memory admission refused")
+            || m.contains("memory check refused")
+            || m.contains("insufficient memory")
+            || m.contains("insufficient resources")
+        {
+            return .serviceUnavailable
+        }
+        if m.contains("not found") || m.hasPrefix("unknown image model:") { return .notFound }
+        if m.contains("incomplete")
+            || m.contains("already running")
+            || m.contains("did not become idle")
+            || m.contains("no longer owned by")
+            || m.contains("was blocked because unrelated")
+        {
+            return .conflict
+        }
         if m.contains("not implemented") { return .notImplemented }
         if m.contains("invalid request") || m.contains("wrong model kind") { return .badRequest }
         return .internalServerError
@@ -11406,6 +11942,21 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             )
             return
         }
+        do {
+            _ = try ImageHTTPParameterBuilder.parseOutputFormat(req.output_format)
+        } catch {
+            sendImageError(
+                head: head,
+                context: context,
+                status: .badRequest,
+                message: error.localizedDescription,
+                path: "/images/generations",
+                startTime: startTime,
+                userAgent: userAgent,
+                requestBody: loggedBody
+            )
+            return
+        }
         let trimmedModel = req.model?.trimmingCharacters(in: .whitespacesAndNewlines)
         let configuredTarget = SubagentConfigurationStore.snapshot().defaultImageGenerationTarget
         let selectedTarget =
@@ -11426,7 +11977,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 path: "/images/generations",
                 startTime: startTime,
                 userAgent: userAgent,
-                requestBody: bodyString
+                requestBody: loggedBody
             )
             return
         }
@@ -11448,7 +11999,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     path: "/images/generations",
                     startTime: startTime,
                     userAgent: userAgent,
-                    requestBody: bodyString
+                    requestBody: loggedBody
                 )
                 return
             }
@@ -11487,7 +12038,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 context: context,
                 startTime: startTime,
                 userAgent: userAgent,
-                requestBody: bodyString
+                requestBody: loggedBody
             )
             return
         }
@@ -11517,7 +12068,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             startTime: startTime,
             userAgent: userAgent,
             path: "/images/generations",
-            requestBody: bodyString,
+            requestBody: loggedBody,
             streaming: req.stream ?? false,
             responseFormat: req.response_format ?? "url",
             jobID: jobID,
@@ -11919,7 +12470,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 path: "/videos/quote",
                 startTime: startTime,
                 userAgent: userAgent,
-                requestBody: bodyString
+                requestBody: loggedBody
             )
             return
         }
@@ -12241,21 +12792,69 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         }
     }
 
-    private static func mediaErrorStatus(_ error: Error) -> HTTPResponseStatus {
-        guard let media = error as? MediaGenerationError else {
-            return .internalServerError
+    static func mediaErrorStatus(_ error: Error) -> HTTPResponseStatus {
+        if let media = error as? MediaGenerationError {
+            switch media {
+            case .authenticationRequired: return .unauthorized
+            case .insufficientFunds: return HTTPResponseStatus(statusCode: 402)
+            case .contentPolicy, .invalidRequest, .invalidTarget: return .badRequest
+            case .regionRestricted: return .forbidden
+            case .providerUnavailable, .modelUnavailable: return .notFound
+            case .queuedJobContinues: return .accepted
+            case .unsupported: return .notImplemented
+            case .server(let status, _): return HTTPResponseStatus(statusCode: status)
+            case .invalidResponse, .transport: return .badGateway
+            }
         }
-        switch media {
-        case .authenticationRequired: return .unauthorized
-        case .insufficientFunds: return HTTPResponseStatus(statusCode: 402)
-        case .contentPolicy, .invalidRequest, .invalidTarget: return .badRequest
-        case .regionRestricted: return .forbidden
-        case .providerUnavailable, .modelUnavailable: return .notFound
-        case .queuedJobContinues: return .accepted
-        case .unsupported: return .notImplemented
-        case .server(let status, _): return HTTPResponseStatus(statusCode: status)
-        case .invalidResponse, .transport: return .badGateway
+        if let img = error as? ImageGenerationError {
+            switch img {
+            case .modelNotFound, .unknownModel:
+                return .notFound
+            case .modelIncomplete:
+                return .conflict
+            case .wrongModelKind, .invalidRequest:
+                return .badRequest
+            case .memoryAdmission:
+                return .serviceUnavailable
+            case .engine(let message):
+                return imageErrorStatus(message: message, hfAuth: false)
+            }
         }
+        if let handoff = error as? ChatResidencyHandoff.HandoffError {
+            switch handoff {
+            case .chatBusy, .parentNotReclaimable, .restoreBlocked:
+                return .conflict
+            case .insufficientMemory, .restoreFailed, .ownedChildCleanupFailed:
+                return .serviceUnavailable
+            }
+        }
+        if let subagent = error as? SubagentError {
+            switch subagent {
+            case .invalidArgs:
+                return .badRequest
+            case .denied, .userDenied:
+                return .conflict
+            case .unavailable(_, let reason),
+                .timedOut(_, let reason, _),
+                .executionFailed(_, _, let reason, _):
+                switch reason {
+                case .userStopped, .parentCancelled, .policyDenied:
+                    return .conflict
+                default:
+                    return .serviceUnavailable
+                }
+            case .iterationCap, .toolRejected, .overBudget, .emptyExhausted:
+                return .serviceUnavailable
+            }
+        }
+        if error is CancellationError {
+            return .conflict
+        }
+        let runtimeStatus = localRuntimeHTTPStatus(for: error)
+        if runtimeStatus != .internalServerError {
+            return runtimeStatus
+        }
+        return .internalServerError
     }
 
     func handleImageEdits(
@@ -12265,6 +12864,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         userAgent: String?
     ) {
         let (data, bodyString) = requestBodyData()
+        let loggedBody = Self.redactedMediaRequestBody(bodyString)
         guard let req = try? JSONDecoder().decode(ImageEditRequestDTO.self, from: data) else {
             sendImageError(
                 head: head,
@@ -12274,7 +12874,22 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 path: "/images/edits",
                 startTime: startTime,
                 userAgent: userAgent,
-                requestBody: bodyString
+                requestBody: loggedBody
+            )
+            return
+        }
+        do {
+            _ = try ImageHTTPParameterBuilder.parseOutputFormat(req.output_format)
+        } catch {
+            sendImageError(
+                head: head,
+                context: context,
+                status: .badRequest,
+                message: error.localizedDescription,
+                path: "/images/edits",
+                startTime: startTime,
+                userAgent: userAgent,
+                requestBody: loggedBody
             )
             return
         }
@@ -12293,28 +12908,47 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 path: "/images/edits",
                 startTime: startTime,
                 userAgent: userAgent,
-                requestBody: bodyString
+                requestBody: loggedBody
             )
             return
         }
-        // No model exposes a real mask path today — reject masks up front.
-        if req.mask != nil {
-            sendImageError(
-                head: head,
-                context: context,
-                status: .notImplemented,
-                message: "mask editing is not supported by this model",
-                path: "/images/edits",
-                startTime: startTime,
-                userAgent: userAgent,
-                requestBody: bodyString
-            )
-            return
+        // Validate mask encoding up front when provided; capability gating runs
+        // against the resolved target model below so models with `capabilities.mask`
+        // receive `maskImage` / `maskPng`.
+        var hasValidMask = false
+        if let rawMask = req.mask {
+            guard let decodedMask = Self.decodeImageInput(rawMask), !decodedMask.isEmpty else {
+                sendImageError(
+                    head: head,
+                    context: context,
+                    status: .badRequest,
+                    message: "Invalid mask image: expected valid base64 or a data URI",
+                    path: "/images/edits",
+                    startTime: startTime,
+                    userAgent: userAgent,
+                    requestBody: loggedBody
+                )
+                return
+            }
+            hasValidMask = true
         }
         // If the caller explicitly targeted a remote provider (MiniMax H3, Krea,
         // Gemini, Venice, Osaurus Cloud), route through MediaGenerationCoordinator
         // with the decoded source reference images instead of the local-only edit path.
         if let remoteTarget = req.target?.target(), remoteTarget.backend != .local {
+            if hasValidMask {
+                sendImageError(
+                    head: head,
+                    context: context,
+                    status: .notImplemented,
+                    message: "mask editing is not supported by this remote media provider",
+                    path: "/images/edits",
+                    startTime: startTime,
+                    userAgent: userAgent,
+                    requestBody: loggedBody
+                )
+                return
+            }
             guard req.allow_remote_media_spend == true else {
                 sendImageError(
                     head: head,
@@ -12324,7 +12958,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     path: "/images/edits",
                     startTime: startTime,
                     userAgent: userAgent,
-                    requestBody: bodyString
+                    requestBody: loggedBody
                 )
                 return
             }
@@ -12407,7 +13041,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                         method: "POST",
                         path: "/images/edits",
                         userAgent: userAgent,
-                        requestBody: bodyString,
+                        requestBody: loggedBody,
                         responseBody: json,
                         responseStatus: 200,
                         startTime: startTime,
@@ -12429,7 +13063,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                             path: "/images/edits",
                             startTime: startTime,
                             userAgent: userAgent,
-                            requestBody: bodyString
+                            requestBody: loggedBody
                         )
                     }
                 }
@@ -12455,7 +13089,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 path: "/images/edits",
                 startTime: startTime,
                 userAgent: userAgent,
-                requestBody: bodyString
+                requestBody: loggedBody
             )
             return
         }
@@ -12478,13 +13112,69 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             return
         }
         let jobID = phoneJob.started?.id ?? Self.shortId(prefix: "img")
+        let startedPhoneJob = phoneJob.started
+        if hasValidMask {
+            let loop = context.eventLoop
+            let ctx = NIOLoopBound(context, eventLoop: loop)
+            let hop = Self.makeHop(channel: context.channel, loop: loop)
+            runRequestTask(priority: .userInitiated) {
+                if let models = try? await ImageGenerationService.shared.availableModels(),
+                    let matched = models.first(where: {
+                        $0.id.caseInsensitiveCompare(editModelId) == .orderedSame
+                            || $0.displayName.caseInsensitiveCompare(editModelId) == .orderedSame
+                    }),
+                    !matched.capabilities.mask
+                {
+                    startedPhoneJob?.finish()
+                    hop {
+                        self.sendImageError(
+                            head: head,
+                            context: ctx.value,
+                            status: .notImplemented,
+                            message: "mask editing is not supported by model '\(matched.id)'",
+                            path: "/images/edits",
+                            startTime: startTime,
+                            userAgent: userAgent,
+                            requestBody: loggedBody
+                        )
+                    }
+                    return
+                }
+                hop {
+                    self.runImageJob(
+                        head: head,
+                        context: ctx.value,
+                        startTime: startTime,
+                        userAgent: userAgent,
+                        path: "/images/edits",
+                        requestBody: loggedBody,
+                        streaming: req.stream ?? false,
+                        responseFormat: req.response_format ?? "url",
+                        jobID: jobID,
+                        model: editModelId,
+                        activityDetails: Self.mediaActivityDetails(
+                            kind: "image", operation: "edit", backend: .local,
+                            count: nil, width: nil, height: nil,
+                            aspect: nil, resolution: nil,
+                            extra: ["source_images": String(rawSources.count), "job_id": jobID]),
+                        onCompleted: Self.imageSessionAppender(
+                            continuedSession, prompt: req.prompt, sourceImages: sources, model: editModelId),
+                        detached: startedPhoneJob
+                    ) {
+                        await ImageGenerationService.shared.editHTTP(req, modelID: editModelId,
+                            decodedSources: decodedSources, jobID: jobID)
+                    }
+                }
+            }
+            return
+        }
         runImageJob(
             head: head,
             context: context,
             startTime: startTime,
             userAgent: userAgent,
             path: "/images/edits",
-            requestBody: bodyString,
+            requestBody: loggedBody,
             streaming: req.stream ?? false,
             responseFormat: req.response_format ?? "url",
             jobID: jobID,
@@ -12496,7 +13186,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 extra: ["source_images": String(rawSources.count), "job_id": jobID]),
             onCompleted: Self.imageSessionAppender(
                 continuedSession, prompt: req.prompt, sourceImages: sources, model: editModelId),
-            detached: phoneJob.started
+            detached: startedPhoneJob
         ) {
             await ImageGenerationService.shared.editHTTP(req, modelID: editModelId,
                 decodedSources: decodedSources, jobID: jobID)
@@ -12510,6 +13200,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         userAgent: String?
     ) {
         let (data, bodyString) = requestBodyData()
+        let loggedBody = Self.redactedMediaRequestBody(bodyString)
         guard let req = try? JSONDecoder().decode(ImageUpscaleRequestDTO.self, from: data),
             let source = Self.decodeImageInput(req.image)
         else {
@@ -12521,7 +13212,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 path: "/images/upscale",
                 startTime: startTime,
                 userAgent: userAgent,
-                requestBody: bodyString
+                requestBody: loggedBody
             )
             return
         }
@@ -12529,7 +13220,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
            !["png", "jpeg", "jpg", "webp"].contains(format.lowercased()) {
             sendImageError(head: head, context: context, status: .badRequest,
                 message: "Invalid output_format: use png, jpeg, jpg or webp as supported by the model",
-                path: "/images/upscale", startTime: startTime, userAgent: userAgent, requestBody: bodyString)
+                path: "/images/upscale", startTime: startTime, userAgent: userAgent, requestBody: loggedBody)
             return
         }
         let params = ImageUpscaleParameters(
@@ -12547,7 +13238,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             startTime: startTime,
             userAgent: userAgent,
             path: "/images/upscale",
-            requestBody: bodyString,
+            requestBody: loggedBody,
             streaming: req.stream ?? false,
             responseFormat: req.response_format ?? "url",
             jobID: jobID,
@@ -12610,6 +13301,20 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 startTime: startTime
             )
         }
+    }
+
+    /// Evaluates whether local HTTP `/v1/images/*` jobs should unload resident
+    /// image weights after completing, honoring the user's "Free Memory After Each Job"
+    /// vs "Stay Ready for the Next Job" cleanup setting.
+    static func shouldUnloadImageAfterLocalHTTPJob(
+        policy: SubagentImageLoadPolicy = SubagentConfigurationStore.snapshot().imageJobLoadPolicy
+    ) -> Bool {
+        policy.unloadAfterJob(restoresParent: false)
+    }
+
+    private static func unloadImageAfterLocalHTTPJobIfConfigured() async {
+        guard shouldUnloadImageAfterLocalHTTPJob() else { return }
+        await ImageGenerationService.shared.unload()
     }
 
     /// Shared driver for the three image endpoints: streams SSE progress when
@@ -12704,6 +13409,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                         )
                     )
                 }
+                await Self.unloadImageAfterLocalHTTPJobIfConfigured()
                 write { writer.value.writeEnd(ctx.value) }
                 logSelf.logRequest(
                     method: "POST",
@@ -12774,6 +13480,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             } catch {
                 failure = (String(describing: error), false)
             }
+            await Self.unloadImageAfterLocalHTTPJobIfConfigured()
 
             if let failure {
                 let status = Self.imageErrorStatus(message: failure.message, hfAuth: failure.hfAuth)
@@ -17926,7 +18633,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             toolName: inv.toolName,
             context: context
         )
-        Self.forEachStringChunk(inv.jsonArguments, size: 512) { chunk in
+        let trimmedArgs = inv.jsonArguments.trimmingCharacters(in: .whitespacesAndNewlines)
+        let argsToEmit = trimmedArgs.isEmpty ? "{}" : inv.jsonArguments
+        Self.forEachStringChunk(argsToEmit, size: 512) { chunk in
             writer.writeToolInputDelta(chunk, context: context)
         }
         writer.writeBlockStop(context: context)

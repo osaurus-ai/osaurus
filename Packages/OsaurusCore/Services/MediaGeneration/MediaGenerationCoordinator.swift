@@ -68,35 +68,40 @@ actor MediaGenerationCoordinator {
         try await validateImageRequest(request)
         switch request.target.backend {
         case .local:
-            let stream = await NativeImageJobCoordinator.shared.generate(
-                NativeImageGenerateJobRequest(
-                    prompt: request.prompt,
-                    model: request.target.modelID,
-                    negativePrompt: request.negativePrompt,
-                    width: request.width,
-                    height: request.height,
-                    steps: request.steps,
-                    guidance: request.guidance.map(Float.init),
-                    seed: request.seed.flatMap { $0 >= 0 ? UInt64($0) : nil },
-                    numImages: request.count, seeds: request.seeds, batchSize: request.batchSize,
-                    outputFormat: request.format,
-                    sampler: request.sampler, scheduler: request.scheduler, shift: request.shift,
-                    previewInterval: request.previewInterval, previewMaxPixel: request.previewMaxPixel,
-                    adapters: request.adapters,
-                    context: .current()
-                )
-            )
-            for try await result in stream {
-                return result.images.map {
-                    GeneratedMedia(
-                        url: $0.url,
-                        mimeType: "image/\(request.format.rawValue)",
-                        modelID: result.model,
-                        kind: .image
+            let jobContext = NativeImageJobContext.current()
+            return try await SubagentAdmission.shared.withLocalExclusiveAdmission(
+                modelKey: request.target.modelID
+            ) {
+                let stream = await NativeImageJobCoordinator.shared.generate(
+                    NativeImageGenerateJobRequest(
+                        prompt: request.prompt,
+                        model: request.target.modelID,
+                        negativePrompt: request.negativePrompt,
+                        width: request.width,
+                        height: request.height,
+                        steps: request.steps,
+                        guidance: request.guidance.map(Float.init),
+                        seed: request.seed.flatMap { $0 >= 0 ? UInt64($0) : nil },
+                        numImages: request.count, seeds: request.seeds, batchSize: request.batchSize,
+                        outputFormat: request.format,
+                        sampler: request.sampler, scheduler: request.scheduler, shift: request.shift,
+                        previewInterval: request.previewInterval, previewMaxPixel: request.previewMaxPixel,
+                        adapters: request.adapters,
+                        context: jobContext
                     )
+                )
+                for try await result in stream {
+                    return result.images.map {
+                        GeneratedMedia(
+                            url: $0.url,
+                            mimeType: "image/\(request.format.rawValue)",
+                            modelID: result.model,
+                            kind: .image
+                        )
+                    }
                 }
+                throw MediaGenerationError.invalidResponse
             }
-            throw MediaGenerationError.invalidResponse
         case .remoteProvider(let providerID):
             let provider = await MainActor.run {
                 RemoteProviderManager.shared.configuredProvider(id: providerID)
@@ -235,8 +240,18 @@ actor MediaGenerationCoordinator {
         try Task.checkCancellation()
 
         if request.target.backend == .local {
-            return try await NativeImageJobCoordinator.shared.generateVideo(request,
-                context: .current(), interrupt: interrupt, progress: progress)
+            let jobContext = NativeImageJobContext.current()
+            return try await SubagentAdmission.shared.withLocalExclusiveAdmission(
+                modelKey: request.target.modelID,
+                cancellationRequested: { interrupt?.isInterrupted == true }
+            ) {
+                try await NativeImageJobCoordinator.shared.generateVideo(
+                    request,
+                    context: jobContext,
+                    interrupt: interrupt,
+                    progress: progress
+                )
+            }
         }
 
         var durableID: UUID?
@@ -312,8 +327,16 @@ actor MediaGenerationCoordinator {
             let context = NativeImageJobContext.current()
             recoveryTasks[id] = Task {
                 do {
-                    let media = try await NativeImageJobCoordinator.shared.generateVideo(request,
-                        context: context, interrupt: nil, progress: { _ in })
+                    let media = try await SubagentAdmission.shared.withLocalExclusiveAdmission(
+                        modelKey: request.target.modelID
+                    ) {
+                        try await NativeImageJobCoordinator.shared.generateVideo(
+                            request,
+                            context: context,
+                            interrupt: nil,
+                            progress: { _ in }
+                        )
+                    }
                     try await self.jobs.update(id: id, state: .completed, outputURL: media.url,
                         effectiveVideo: media.effectiveVideo)
                 } catch {

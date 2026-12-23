@@ -2467,12 +2467,28 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                     state.accumulatedToolCalls[idx] ?? (
                         id: nil, name: nil, args: "", thoughtSignature: nil
                     )
-                current.args += jsonDelta.partial_json
+                // Anthropic streams empty `partial_json: ""` deltas for zero-argument
+                // tool calls (#3842). Skip empty fragments instead of yielding broken
+                // empty-string arg hints; `content_block_stop` normalizes empty
+                // accumulated arguments cleanly to "{}".
+                if !jsonDelta.partial_json.isEmpty {
+                    current.args += jsonDelta.partial_json
+                    yield(StreamingToolHint.encodeArgs(jsonDelta.partial_json))
+                }
                 state.accumulatedToolCalls[idx] = current
-                yield(StreamingToolHint.encodeArgs(jsonDelta.partial_json))
             } else if case .thinkingDelta(let thinkingDelta) = deltaEvent.delta, !thinkingDelta.thinking.isEmpty {
                 // Summarized thinking goes to the Think panel, not the answer.
                 yield(StreamingReasoningHint.encode(thinkingDelta.thinking))
+            }
+
+        case "content_block_stop":
+            let stopEvent = try state.decoder.decode(ContentBlockStopEvent.self, from: jsonData)
+            if var current = state.accumulatedToolCalls[stopEvent.index],
+                current.args.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                current.args = "{}"
+                state.accumulatedToolCalls[stopEvent.index] = current
+                yield(StreamingToolHint.encodeArgs("{}"))
             }
 
         case "content_block_start":
@@ -8306,6 +8322,46 @@ extension RemoteProviderService {
 
     static func isUserMediaContentShapeRejection(_ message: String) -> Bool {
         message.lowercased().contains("user message content must be a string")
+    }
+
+    /// Forward a `/v1/rerank` request to this remote provider.
+    func rerank(
+        model: String,
+        query: String,
+        documents: [RerankDocumentInput],
+        topN: Int?,
+        returnDocuments: Bool?
+    ) async throws -> (statusCode: Int, data: Data) {
+        guard let url = provider.url(for: "/rerank") else {
+            throw RemoteProviderServiceError.invalidURL
+        }
+        let upstreamModel = extractModelName(model) ?? model
+        let payload = RerankRequestDTO(
+            model: upstreamModel,
+            query: query,
+            documents: documents,
+            top_n: topN,
+            return_documents: returnDocuments
+        )
+        let bodyData = try JSONEncoder.osaurusCanonical().encode(payload)
+        var urlRequest = URLRequest(url: url)
+        urlRequest.httpMethod = "POST"
+        urlRequest.httpBody = bodyData
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        let headers = await provider.resolvedHeadersOffMainActor()
+        for (name, value) in headers {
+            urlRequest.setValue(value, forHTTPHeaderField: name)
+        }
+        guard beginSessionRequest() else {
+            throw RemoteProviderServiceError.sessionReplaced
+        }
+        defer { endSessionRequest() }
+        let (data, response) = try await session.data(for: urlRequest)
+        guard let http = response as? HTTPURLResponse else {
+            throw RemoteProviderServiceError.invalidResponse
+        }
+        return (http.statusCode, data)
     }
 
     /// Rewrite known upstream-adapter rejections into actionable copy. The

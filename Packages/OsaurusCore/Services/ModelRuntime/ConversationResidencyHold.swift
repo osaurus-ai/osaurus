@@ -19,8 +19,21 @@ import os
 /// The hold affects only the idle timer. Explicit unloads, model switches, memory-pressure eviction and settings
 /// changes are unchanged, and nothing is ever refused because of it.
 final class ConversationResidencyHold: Sendable {
+    /// Distinguishes an interactive chat turn's hold from a workflow run's own
+    /// step-scoped hold so post-media conditional restore reloads a displaced
+    /// LLM only when a live `.chat` hold actually needs it.
+    enum Origin: Sendable, Equatable, Hashable {
+        case chat
+        case workflow(UUID)
+    }
+
     let id = UUID()
+    let origin: Origin
     private let released = OSAllocatedUnfairLock(initialState: false)
+
+    init(origin: Origin = .chat) {
+        self.origin = origin
+    }
 
     /// False once the loop has exited. A generation that starts after that (a background request spawned inside the
     /// loop that outlives it) must not re-register the hold: nothing would release it again.
@@ -47,6 +60,19 @@ enum ConversationResidencyHoldContext {
             try await body()
         }
     }
+
+    /// Detaches from any enclosing chat hold and binds a fresh workflow-run-scoped
+    /// hold so models loaded by the workflow's steps belong to the workflow run
+    /// rather than pinning onto a calling chat's hold.
+    static func withWorkflowHold<Value>(
+        _ hold: ConversationResidencyHold,
+        isolation: isolated (any Actor)? = #isolation,
+        _ body: () async throws -> Value
+    ) async rethrows -> Value {
+        try await $current.withValue(hold) {
+            try await body()
+        }
+    }
 }
 
 /// Which models which live holds keep resident. Mutated only on `ModelRuntime`'s actor; a value type so the tests
@@ -54,6 +80,7 @@ enum ConversationResidencyHoldContext {
 struct ConversationResidencyHolds: Sendable {
     private var modelsByHold: [UUID: Set<String>] = [:]
     private var holdsByModel: [String: Set<UUID>] = [:]
+    private var originsByHold: [UUID: ConversationResidencyHold.Origin] = [:]
 
     /// Records that `hold`'s loop generated with `model`. Ignored once the hold was released.
     @discardableResult
@@ -61,11 +88,51 @@ struct ConversationResidencyHolds: Sendable {
         guard hold.isActive else { return false }
         modelsByHold[hold.id, default: []].insert(model)
         holdsByModel[model, default: []].insert(hold.id)
+        originsByHold[hold.id] = hold.origin
         return true
     }
 
-    func holds(_ model: String) -> Bool {
-        !(holdsByModel[model]?.isEmpty ?? true)
+    func holds(_ model: String, excluding excludedHold: ConversationResidencyHold? = nil) -> Bool {
+        guard let ids = holdsByModel[model], !ids.isEmpty else { return false }
+        guard let excludedID = excludedHold?.id else { return true }
+        return ids.contains { $0 != excludedID }
+    }
+
+    /// Case-insensitive hold check across registered model keys, optionally
+    /// excluding a specific hold (such as the current workflow run's own hold).
+    func holdsMatching(_ model: String, excluding excludedHold: ConversationResidencyHold? = nil) -> Bool {
+        let excludedID = excludedHold?.id
+        for (registeredModel, ids) in holdsByModel
+        where registeredModel.caseInsensitiveCompare(model) == .orderedSame {
+            if let excludedID {
+                if ids.contains(where: { $0 != excludedID }) { return true }
+            } else if !ids.isEmpty {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// True when at least one active `.chat`-origin hold currently pins `model`.
+    func hasLiveChatHold(for model: String) -> Bool {
+        for (registeredModel, ids) in holdsByModel
+        where registeredModel.caseInsensitiveCompare(model) == .orderedSame {
+            if ids.contains(where: { originsByHold[$0] == .chat }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// True when any active hold of the specified origin pins `model`.
+    func holds(_ model: String, origin: ConversationResidencyHold.Origin) -> Bool {
+        for (registeredModel, ids) in holdsByModel
+        where registeredModel.caseInsensitiveCompare(model) == .orderedSame {
+            if ids.contains(where: { originsByHold[$0] == origin }) {
+                return true
+            }
+        }
+        return false
     }
 
     func holdCount(for model: String) -> Int {
@@ -75,6 +142,7 @@ struct ConversationResidencyHolds: Sendable {
     /// Ends `hold`. Returns the models no live hold keeps anymore (their idle timers may start now).
     mutating func release(_ hold: ConversationResidencyHold) -> [String] {
         hold.markReleased()
+        originsByHold.removeValue(forKey: hold.id)
         guard let models = modelsByHold.removeValue(forKey: hold.id) else { return [] }
         var freed: [String] = []
         for model in models.sorted() {

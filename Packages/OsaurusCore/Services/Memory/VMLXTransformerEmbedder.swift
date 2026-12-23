@@ -45,6 +45,15 @@ public actor VMLXTransformerEmbedder: VecturaEmbedder {
 
     private static let logger = Logger(subsystem: "ai.osaurus", category: "Embedding")
 
+    private final class WeakInstanceBox: @unchecked Sendable {
+        weak var value: VMLXTransformerEmbedder?
+        init(_ value: VMLXTransformerEmbedder) { self.value = value }
+    }
+    /// Weak registry of live embedders so `MemoryPressureResponder` can release
+    /// idle transformer weights on `.critical` pressure without triggering lazy
+    /// initialization of `EmbeddingService`.
+    private static let liveInstances = OSAllocatedUnfairLock<[WeakInstanceBox]>(initialState: [])
+
     private let profile: EmbeddingProfile
     private let tokenizerLoader: any TokenizerLoader
     private let idleUnloadDelay: Duration
@@ -61,6 +70,26 @@ public actor VMLXTransformerEmbedder: VecturaEmbedder {
         self.profile = profile
         self.tokenizerLoader = tokenizerLoader
         self.idleUnloadDelay = idleUnloadDelay
+        Self.liveInstances.withLock { boxes in
+            boxes.removeAll { $0.value == nil }
+            boxes.append(WeakInstanceBox(self))
+        }
+    }
+
+    /// Unloads every live, currently idle `VMLXTransformerEmbedder` instance in
+    /// response to `.critical` memory pressure. Returns the unloaded model IDs.
+    static func unloadAllIdleUnderMemoryPressure() async -> [String] {
+        let instances: [VMLXTransformerEmbedder] = liveInstances.withLock { boxes in
+            boxes.removeAll { $0.value == nil }
+            return boxes.compactMap(\.value)
+        }
+        var unloaded: [String] = []
+        for instance in instances {
+            if await instance.unloadIfIdle() {
+                unloaded.append(instance.profile.modelId)
+            }
+        }
+        return unloaded
     }
 
     public var dimension: Int {
@@ -168,17 +197,22 @@ public actor VMLXTransformerEmbedder: VecturaEmbedder {
 
     /// Drops the weights when no embed is running. The teardown gate keeps
     /// the allocator flush from overlapping another model's Metal work.
-    func unloadIfIdle() async {
-        guard container != nil, inFlight == 0, loadTask == nil else { return }
+    /// Returns `true` if weights were actually unloaded.
+    @discardableResult
+    func unloadIfIdle() async -> Bool {
+        guard container != nil, inFlight == 0, loadTask == nil else { return false }
         let owner = "embedding:\(profile.modelId)"
         await MetalGate.shared.enterModelTeardown(model: owner)
+        var didUnload = false
         if inFlight == 0, loadTask == nil, container != nil {
             container = nil
             Stream.gpu.synchronize()
             Memory.clearCache()
+            didUnload = true
             Self.logger.info("Unloaded idle embedding model \(self.profile.modelId, privacy: .public)")
         }
         await MetalGate.shared.exitModelTeardown(model: owner)
+        return didUnload
     }
 
     // MARK: - Encoding

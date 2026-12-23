@@ -30,9 +30,15 @@ private let leaseLog = Logger(subsystem: "ai.osaurus", category: "ModelLease")
 public actor ModelLease {
     public static let shared = ModelLease()
 
-    /// Per-model active refcount. A name is removed from the dictionary
-    /// when it drops to zero so `activeNames()` is cheap.
+    /// Per-model active refcount keyed by normalized canonical lease key.
+    /// A key is removed from the dictionary when it drops to zero so
+    /// `activeNames()` is cheap.
     private var counts: [String: Int] = [:]
+
+    /// Preserves original caller-supplied names per canonical key so
+    /// diagnostics and `activeNames()` keep human-readable casing while
+    /// lookup/drain operations match across case, whitespace, and org/repo aliases.
+    private var rawNameCounts: [String: [String: Int]] = [:]
 
     /// A parked `waitForZero` caller. `timeoutItem` (if any) fires the timed
     /// variant's deadline off a Dispatch queue; it is cancelled the moment the
@@ -42,12 +48,13 @@ public actor ModelLease {
     /// quit-teardown awaits this drain backstops.
     private struct Waiter {
         let id: UInt64
+        let requestedName: String
         let continuation: CheckedContinuation<Void, Never>
         let timeoutItem: DispatchWorkItem?
     }
 
-    /// Per-model continuations waiting for the count to reach zero. Keyed by
-    /// model name; resumed in FIFO order when the last lease is released.
+    /// Per-canonical-key continuations waiting for matching counts to reach zero.
+    /// Resumed in FIFO order when the last matching lease is released.
     private var waiters: [String: [Waiter]] = [:]
 
     /// Monotonic id source so the timed variant can find and remove its own
@@ -63,16 +70,60 @@ public actor ModelLease {
 
     private init() {}
 
+    // MARK: - Key normalization & alias matching
+
+    /// Canonical internal key for lease accounting: trimmed, resolved through
+    /// the non-blocking installed-model cache when available, and lowercased
+    /// so TREX/vMLX alias or casing differences never split one model's lease.
+    private static func canonicalKey(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if let installed = ModelManager.findInstalledModelFromCache(named: trimmed) {
+            return installed.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        return trimmed.lowercased()
+    }
+
+    private static func tailKey(_ normalizedKey: String) -> String {
+        if let last = normalizedKey.split(separator: "/").last {
+            return String(last)
+        }
+        return normalizedKey
+    }
+
+    /// True when two normalized keys denote the same model (exact match, or
+    /// one is an unqualified repo tail matching the other's `org/repo` tail;
+    /// two distinct `orgA/repo` and `orgB/repo` keys do NOT alias).
+    private static func keysMatch(_ lhs: String, _ rhs: String) -> Bool {
+        if lhs == rhs { return true }
+        guard !lhs.isEmpty, !rhs.isEmpty else { return false }
+        let lhsQualified = lhs.contains("/")
+        let rhsQualified = rhs.contains("/")
+        if lhsQualified == rhsQualified { return false }
+        return tailKey(lhs) == tailKey(rhs)
+    }
+
+    private func matchingActiveCount(for requestedName: String) -> Int {
+        let key = Self.canonicalKey(requestedName)
+        var total = 0
+        for (activeKey, count) in counts where Self.keysMatch(activeKey, key) {
+            total += count
+        }
+        return total
+    }
+
     // MARK: - Acquire / release
 
     /// Pin `name` against eviction. Pair with exactly one `release(name)` on
     /// every exit path of the holder (success, throw, cancel).
     public func acquire(_ name: String) {
-        counts[name, default: 0] += 1
+        let key = Self.canonicalKey(name)
+        counts[key, default: 0] += 1
+        rawNameCounts[key, default: [:]][name, default: 0] += 1
     }
 
     /// Drop one lease on `name`. When the count reaches zero, all `waitForZero`
-    /// waiters for that name are resumed.
+    /// waiters matching that name are resumed.
     ///
     /// An unbalanced release (no active lease) is a programming error — a
     /// missing `defer { release }` pairing or a double release. Rather than
@@ -80,33 +131,67 @@ public actor ModelLease {
     /// release letting `waitForZero` win while Metal work is live), we count
     /// it, log it, and trap in debug builds.
     public func release(_ name: String) {
-        let current = counts[name] ?? 0
-        guard current > 0 else {
-            // Detect (don't silently floor): count + log loudly so the
-            // acquire/release pairing bug is observable via `releaseUnderflows()`
-            // / `/health`. We deliberately do NOT `fatalError`/`assertionFailure`
-            // here — a phantom release is a bug, but trapping would turn a
-            // latent imbalance into a hard crash, which is worse for a server.
-            underflowCount += 1
-            leaseLog.error(
-                "release underflow for \(name, privacy: .public) — released with no active lease (total underflows: \(self.underflowCount, privacy: .public))"
-            )
-            return
-        }
-        let next = current - 1
-        if next == 0 {
-            counts.removeValue(forKey: name)
-            wakeWaiters(for: name)
+        let requestedKey = Self.canonicalKey(name)
+        let resolvedKey: String
+        if (counts[requestedKey] ?? 0) > 0 {
+            resolvedKey = requestedKey
         } else {
-            counts[name] = next
+            let aliasMatches = counts.keys.filter { Self.keysMatch($0, requestedKey) && (counts[$0] ?? 0) > 0 }
+            if aliasMatches.count == 1, let only = aliasMatches.first {
+                resolvedKey = only
+            } else {
+                // Detect (don't silently floor): count + log loudly so the
+                // acquire/release pairing bug is observable via `releaseUnderflows()`
+                // / `/health`. We deliberately do NOT `fatalError`/`assertionFailure`
+                // here — a phantom release is a bug, but trapping would turn a
+                // latent imbalance into a hard crash, which is worse for a server.
+                underflowCount += 1
+                leaseLog.error(
+                    "release underflow for \(name, privacy: .public) — released with no active lease (total underflows: \(self.underflowCount, privacy: .public))"
+                )
+                return
+            }
+        }
+        let current = counts[resolvedKey] ?? 0
+        let next = current - 1
+        if var rawBucket = rawNameCounts[resolvedKey] {
+            if let exactRawCount = rawBucket[name], exactRawCount > 0 {
+                if exactRawCount == 1 {
+                    rawBucket.removeValue(forKey: name)
+                } else {
+                    rawBucket[name] = exactRawCount - 1
+                }
+            } else if let anyRaw = rawBucket.keys.first, let anyCount = rawBucket[anyRaw] {
+                if anyCount <= 1 {
+                    rawBucket.removeValue(forKey: anyRaw)
+                } else {
+                    rawBucket[anyRaw] = anyCount - 1
+                }
+            }
+            if rawBucket.isEmpty {
+                rawNameCounts.removeValue(forKey: resolvedKey)
+            } else {
+                rawNameCounts[resolvedKey] = rawBucket
+            }
+        }
+        if next == 0 {
+            counts.removeValue(forKey: resolvedKey)
+            rawNameCounts.removeValue(forKey: resolvedKey)
+            wakeMatchingWaiters(forReleasedKey: resolvedKey)
+        } else {
+            counts[resolvedKey] = next
         }
     }
 
-    private func wakeWaiters(for name: String) {
-        guard let pending = waiters.removeValue(forKey: name) else { return }
-        for waiter in pending {
-            waiter.timeoutItem?.cancel()
-            waiter.continuation.resume()
+    private func wakeMatchingWaiters(forReleasedKey releasedKey: String) {
+        let candidateKeys = waiters.keys.filter { Self.keysMatch($0, releasedKey) }
+        for waiterKey in candidateKeys {
+            guard matchingActiveCount(for: waiterKey) == 0 else { continue }
+            guard let pending = waiters.removeValue(forKey: waiterKey) else { continue }
+            for waiter in pending {
+                waiter.timeoutItem?.cancel()
+                waiter.continuation.resume()
+            }
         }
     }
 
@@ -114,15 +199,15 @@ public actor ModelLease {
     /// with `id` (if it's still parked) and resumes it so the timed caller
     /// returns `false`. A no-op if the lease already drained and the release
     /// path resumed/removed it first.
-    private func timeoutWaiter(name: String, id: UInt64) {
-        guard var pending = waiters[name],
+    private func timeoutWaiter(waiterKey: String, id: UInt64) {
+        guard var pending = waiters[waiterKey],
             let index = pending.firstIndex(where: { $0.id == id })
         else { return }
         let waiter = pending.remove(at: index)
         if pending.isEmpty {
-            waiters.removeValue(forKey: name)
+            waiters.removeValue(forKey: waiterKey)
         } else {
-            waiters[name] = pending
+            waiters[waiterKey] = pending
         }
         waiter.continuation.resume()
     }
@@ -135,16 +220,17 @@ public actor ModelLease {
     /// that can happen under sustained load is handled correctly: the waiter
     /// simply re-suspends until the count actually stabilises at zero.
     public func waitForZero(_ name: String) async {
-        while (counts[name] ?? 0) > 0 {
+        let key = Self.canonicalKey(name)
+        while matchingActiveCount(for: name) > 0 {
             let id = nextWaiterID
             nextWaiterID &+= 1
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 // Re-check atomically inside the actor before parking.
-                if (counts[name] ?? 0) == 0 {
+                if matchingActiveCount(for: name) == 0 {
                     continuation.resume()
                 } else {
-                    waiters[name, default: []].append(
-                        Waiter(id: id, continuation: continuation, timeoutItem: nil)
+                    waiters[key, default: []].append(
+                        Waiter(id: id, requestedName: name, continuation: continuation, timeoutItem: nil)
                     )
                 }
             }
@@ -154,21 +240,22 @@ public actor ModelLease {
     /// A queued head upgrade must be cancellable while another agent is generating.
     /// Reuse the same waiter registry so cancelling one wait never changes active leases.
     public func waitForZeroCancellable(_ name: String) async throws {
-        while (counts[name] ?? 0) > 0 {
+        let key = Self.canonicalKey(name)
+        while matchingActiveCount(for: name) > 0 {
             try Task.checkCancellation()
             let id = nextWaiterID
             nextWaiterID &+= 1
             await withTaskCancellationHandler {
                 await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    if Task.isCancelled || (counts[name] ?? 0) == 0 {
+                    if Task.isCancelled || matchingActiveCount(for: name) == 0 {
                         continuation.resume()
                     } else {
-                        waiters[name, default: []].append(
-                            Waiter(id: id, continuation: continuation, timeoutItem: nil))
+                        waiters[key, default: []].append(
+                            Waiter(id: id, requestedName: name, continuation: continuation, timeoutItem: nil))
                     }
                 }
             } onCancel: {
-                Task { await self.timeoutWaiter(name: name, id: id) }
+                Task { await self.timeoutWaiter(waiterKey: key, id: id) }
             }
         }
         try Task.checkCancellation()
@@ -185,13 +272,14 @@ public actor ModelLease {
     ///   bounded wait is exactly what teardown wants.
     @discardableResult
     public func waitForZero(_ name: String, timeoutSeconds: Double) async -> Bool {
-        if (counts[name] ?? 0) == 0 { return true }
+        if matchingActiveCount(for: name) == 0 { return true }
 
+        let key = Self.canonicalKey(name)
         let id = nextWaiterID
         nextWaiterID &+= 1
 
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            if (counts[name] ?? 0) == 0 {
+            if matchingActiveCount(for: name) == 0 {
                 continuation.resume()
                 return
             }
@@ -201,21 +289,21 @@ public actor ModelLease {
             // `clearAll` — the exact hang this bound exists to prevent. The
             // work item hops back into the actor to remove/resume the waiter;
             // `timeoutWaiter` is a no-op if a release already drained it, and
-            // `wakeWaiters` cancels this item so the timer never fires post-drain.
+            // `wakeMatchingWaiters` cancels this item so the timer never fires post-drain.
             let timeoutItem = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                Task { await self.timeoutWaiter(name: name, id: id) }
+                Task { await self.timeoutWaiter(waiterKey: key, id: id) }
             }
             DispatchQueue.global(qos: .userInitiated).asyncAfter(
                 deadline: .now() + max(0, timeoutSeconds),
                 execute: timeoutItem
             )
-            waiters[name, default: []].append(
-                Waiter(id: id, continuation: continuation, timeoutItem: timeoutItem)
+            waiters[key, default: []].append(
+                Waiter(id: id, requestedName: name, continuation: continuation, timeoutItem: timeoutItem)
             )
         }
 
-        return (counts[name] ?? 0) == 0
+        return matchingActiveCount(for: name) == 0
     }
 
     // MARK: - Inspection
@@ -224,12 +312,21 @@ public actor ModelLease {
     /// Callers use this to merge into "do not GC" sets when computing which
     /// models to unload after a chat window closes.
     public func activeNames() -> Set<String> {
-        Set(counts.keys)
+        var names = Set<String>()
+        for (key, count) in counts where count > 0 {
+            if let raws = rawNameCounts[key], !raws.isEmpty {
+                for raw in raws.keys { names.insert(raw) }
+            } else {
+                names.insert(key)
+            }
+        }
+        return names
     }
 
-    /// Current refcount for `name`. Primarily for diagnostics / tests.
+    /// Current refcount for `name`. Matches across casing, whitespace, and
+    /// canonical/repo-tail aliases. Primarily for diagnostics / tests.
     public func count(for name: String) -> Int {
-        counts[name] ?? 0
+        matchingActiveCount(for: name)
     }
 
     /// Number of unbalanced `release` calls observed since launch. Non-zero
@@ -243,6 +340,11 @@ public actor ModelLease {
     /// to surface contention so external observers can detect when one
     /// model is starving the others without having to scrape logs.
     public func snapshot() -> [String: Int] {
-        counts
+        var out: [String: Int] = [:]
+        for (key, count) in counts where count > 0 {
+            let label = rawNameCounts[key]?.keys.sorted().first ?? key
+            out[label] = count
+        }
+        return out
     }
 }
