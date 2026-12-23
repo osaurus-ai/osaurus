@@ -141,6 +141,39 @@ struct AgentBundleImportIdentityTests {
         #expect(b.agent.agentAddress == "0x1")
     }
 
+    /// A bundle's `agent.json` as a build with the Lock Model switch wrote it.
+    private func oldBundleJSON(model: String, locked: Bool?) throws -> Data {
+        var exported = agent(name: "Exported")
+        exported.defaultModel = model
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var json = try #require(
+            JSONSerialization.jsonObject(with: encoder.encode(exported)) as? [String: Any])
+        json["modelLocked"] = locked
+        json["lastUsedModel"] = nil
+        return try JSONSerialization.data(withJSONObject: json)
+    }
+
+    @Test func oldBundle_withAnUnlockedModel_importsAsAPickNotALock() throws {
+        for locked in [nil, false] as [Bool?] {
+            let imported = try AgentBundleService.decodeBundledAgent(
+                oldBundleJSON(model: "mlx-test/last-pick", locked: locked))
+            // `activate` stores it through `AgentStore.save`, which marks a set model.
+            let stored = AgentStore.markingSetModel(imported)
+            #expect(stored.defaultModel == nil)
+            #expect(stored.lastUsedModel == "mlx-test/last-pick")
+            #expect(stored.modelLocked == nil)
+        }
+    }
+
+    @Test func bundle_withALockedModel_staysLocked() throws {
+        let imported = try AgentBundleService.decodeBundledAgent(
+            oldBundleJSON(model: "mlx-test/set", locked: true))
+        #expect(imported.defaultModel == "mlx-test/set")
+        #expect(imported.lastUsedModel == nil)
+        #expect(AgentStore.markingSetModel(imported).modelLocked == true)
+    }
+
     @Test func builtInLocalAgent_neverCounts() {
         let imported = agent(name: "Writer", index: 0, scope: nil, address: "0xAAA")
         let builtInLocal = agent(name: "Default", index: 0, scope: nil, address: "0xAAA", builtIn: true)

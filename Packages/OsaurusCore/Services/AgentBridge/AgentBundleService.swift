@@ -411,9 +411,7 @@ public actor AgentBundleService {
             throw AgentBundleError.manifestInvalid("no agent.json in bundle")
         }
         let agentData = try Data(contentsOf: agentURL)
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let bundled = try decoder.decode(Agent.self, from: agentData)
+        let bundled = try Self.decodeBundledAgent(agentData)
         guard bundled.id == manifest.agentId else {
             throw AgentBundleError.manifestInvalid("manifest agentId mismatch")
         }
@@ -500,6 +498,16 @@ public actor AgentBundleService {
         }
         try? FileManager.default.removeItem(at: staging)
         return agent
+    }
+
+    /// The agent in a bundle's `agent.json`, read the way `AgentStore` reads
+    /// its own files: a bundle from before the model lock became the rule may
+    /// carry a chat pick as `defaultModel`, and saving that as it is would
+    /// lock the agent to it.
+    static func decodeBundledAgent(_ data: Data) throws -> Agent {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return AgentStore.movingUnlockedPick(try decoder.decode(Agent.self, from: data))
     }
 
     /// Discard a preview without activating. Always safe to call.
