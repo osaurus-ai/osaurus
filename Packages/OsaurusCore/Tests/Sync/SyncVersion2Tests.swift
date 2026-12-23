@@ -212,33 +212,25 @@ struct SyncVersion2Tests {
     }
 
     @Test
-    func theQRRouteAsksForTheDigitsWithTheRolePreselected() throws {
+    func theQRRouteAsksForTheDigits() throws {
         var flow = offering()
         asked(&flow)
         var shown = try #require(approval(flow))
         #expect(shown.enterDigits)
-        #expect(shown.role == .admin)
-        #expect(shown.defaultRole == .admin)
         #expect(!SyncAddDevice.canApprove(shown))
 
         flow.setDigits("48 29-13 7")
         shown = try #require(approval(flow))
         #expect(shown.digits == "482913")
         #expect(SyncAddDevice.canApprove(shown))
-
-        flow.setRole(.member)
-        #expect(approval(flow)?.role == .member)
-        flow.setRole(.admin)
-        #expect(approval(flow)?.role == .admin)
     }
 
     @Test
-    func aPhoneStartsAsAMemberAndTheTypedRouteNeedsNoDigits() throws {
+    func theTypedRouteNeedsNoDigits() throws {
         var flow = offering()
         asked(&flow, digits: false, role: .member, platform: .ios)
         let shown = try #require(approval(flow))
         #expect(!shown.enterDigits)
-        #expect(shown.role == .member)
         #expect(SyncAddDevice.canApprove(shown))
         #expect(SyncDevicePlatform(shown.platform) == .iPhone)
     }
@@ -332,7 +324,7 @@ struct SyncVersion2Tests {
     }
 
     @Test
-    func aSecondApprovalKeepsWaitingWithTheFirstRole() throws {
+    func aSecondApprovalKeepsWaiting() throws {
         let already = SyncError.InvalidInput(code: SyncErrorCode.invalidInput, detail: "already approved")
         var flow = offering()
         asked(&flow)
@@ -352,17 +344,6 @@ struct SyncVersion2Tests {
             Issue.record("expected waiting, got \(typed.screen)")
             return
         }
-    }
-
-    @Test
-    func adminForAnExistingMemberResetsThePicker() throws {
-        var flow = offering()
-        asked(&flow, role: .member)
-        flow.setRole(.admin)
-        flow.approveFailed(SyncError.PermissionDenied(code: SyncErrorCode.permissionDenied, detail: "no promotion"))
-        let shown = try #require(approval(flow))
-        #expect(shown.role == .member)
-        #expect(shown.notice?.hasPrefix("Studio Mac is already a Member of your account.") == true)
     }
 
     @Test
@@ -453,10 +434,16 @@ struct SyncVersion2Tests {
     }
 
     @Test
-    func aMemberDeviceCantOffer() {
+    func onlyTheMainDeviceCanOffer() {
         var flow = SyncAddDevice()
-        flow.offerFailed(SyncError.PermissionDenied(code: SyncErrorCode.permissionDenied, detail: "member"))
-        #expect(closed(flow)?.message == "Only an admin device can add devices. Add it from a Mac or PC that's an admin.")
+        flow.offerFailed(SyncError.PermissionDenied(code: SyncErrorCode.permissionDenied, detail: "not the main device"))
+        #expect(flow.screen == .notMainDevice)
+        #expect(!flow.isOfferOpen)
+
+        // Any other failure can be tried again.
+        var other = SyncAddDevice()
+        other.offerFailed(SyncError.Pairing(code: SyncErrorCode.pairing, detail: "busy"))
+        #expect(closed(other)?.canRetry == true)
     }
 
     @Test
@@ -464,6 +451,7 @@ struct SyncVersion2Tests {
         var flow = SyncAddDevice()
         flow.apply(.pairingFailed(reason: "the pairing code didn't match"), deviceName: names)
         flow.apply(.pairingApproval(device: "x", name: "X", platform: .ios, role: .member, enterDigits: true), deviceName: names)
+        flow.apply(.paired(device: "phone"), deviceName: names)
         #expect(flow.screen == .preparing)
     }
 

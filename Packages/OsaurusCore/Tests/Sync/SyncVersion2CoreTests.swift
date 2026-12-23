@@ -4,9 +4,9 @@
 //
 //  Account version 2 against real cores over loopback: the upgrade from the
 //  wallet's root and its phrase step across a relaunch, Add Device on both
-//  routes through `SyncAccountModel` with a wrong code and both roles, a
-//  recovered device approved from the Mac, and this Mac keeping its chats
-//  after an admin removed it.
+//  routes through `SyncAccountModel` with a wrong code, a Mac that isn't the
+//  main device turned down, a recovered device approved from the Mac, and
+//  this Mac keeping its chats after an admin removed it.
 //
 
 import Foundation
@@ -139,13 +139,13 @@ struct SyncVersion2CoreTests {
     // MARK: - Add Device
 
     @Test
-    func theQRRouteCountsWrongDigitsThenAddsWithThePickedRole() async throws {
+    func theQRRouteCountsWrongDigitsThenAddsTheDeviceAsAMember() async throws {
         try await ChatHistoryTestStorage.run {
             let mac = try await upgradedMac()
             let account = SyncAccountModel.shared
             defer { account.endAddDevice() }
 
-            // A PC starts as an admin; picked as a member, it joins as one.
+            // The core suggests admin for a PC; it joins as a member all the same.
             let pcEvents = Events()
             let pc = try Self.open("pc", platform: .windows, events: pcEvents)
             try link([mac, pc])
@@ -158,7 +158,6 @@ struct SyncVersion2CoreTests {
             try await pc.pairWithOffer(payload: offer.offer.payload)
             try await waitUntil("the approval") { approval() != nil }
             #expect(approval()?.enterDigits == true)
-            #expect(approval()?.role == .admin)
             let code = try #require(pcEvents.lastCode)
             account.setApprovalDigits(code == "000000" ? "111111" : "000000")
             account.approve()
@@ -170,11 +169,10 @@ struct SyncVersion2CoreTests {
             try await pc.pairWithOffer(payload: offer.offer.payload)
             try await waitUntil("the second approval") { approval() != nil }
             let secondCode = try #require(pcEvents.lastCode)
-            account.setApprovalRole(.member)
             account.setApprovalDigits(secondCode)
             account.approve()
             try await waitUntil("waiting for the PC") { if case .waiting? = screen { return true } else { return false } }
-            // The first approval is final: another is refused and keeps the role picked first.
+            // The first approval is final: another is refused.
             do {
                 try mac.approvePairing(device: pc.deviceKey(), digits: secondCode, role: .admin)
                 Issue.record("a second approval went through")
@@ -189,7 +187,7 @@ struct SyncVersion2CoreTests {
             }
             account.endAddDevice()
 
-            // An iPhone starts as a member; picked as an admin, it joins as one.
+            // An iPhone joins the same way.
             let phoneEvents = Events()
             let phone = try Self.open("phone", platform: .ios, events: phoneEvents)
             try link([mac, phone])
@@ -198,8 +196,6 @@ struct SyncVersion2CoreTests {
             let payload = try #require(openOffer()).offer.payload
             try await phone.pairWithOffer(payload: payload)
             try await waitUntil("the phone's approval") { approval() != nil }
-            #expect(approval()?.role == .member)
-            account.setApprovalRole(.admin)
             // Typed on an Arabic-Indic number pad: the core reads them as their ASCII digits.
             let arabic = try #require(phoneEvents.lastCode).unicodeScalars.compactMap { UnicodeScalar(0x0660 + $0.value - 0x30) }
             account.setApprovalDigits(String(String.UnicodeScalarView(arabic)))
@@ -208,11 +204,34 @@ struct SyncVersion2CoreTests {
             try await waitUntil("waiting for the phone") { if case .waiting? = screen { return true } else { return false } }
             try phone.confirmPairing(device: mac.deviceKey())
             let phoneKey = phone.deviceKey()
-            try await waitUntil("the Mac lists the phone as an admin") {
-                try mac.devices().first { $0.id == phoneKey }?.role == .admin
+            try await waitUntil("the Mac lists the phone as a member") {
+                try mac.devices().first { $0.id == phoneKey }?.role == .member
             }
             try await pc.close()
             try await phone.close()
+        }
+    }
+
+    /// The core decides who may add devices; a Mac it turns down says where to do it.
+    @Test
+    func aMacThatIsntTheMainDeviceSaysToUseTheMainDevice() async throws {
+        try await ChatHistoryTestStorage.run {
+            let account = SyncAccountModel.shared
+            account.start()
+            defer { account.endAddDevice() }
+            let mac = try SyncService.shared.open()
+            try await mac.resume()
+            let pc = try Self.open("pc", platform: .windows, events: Events())
+            _ = try pc.upgradeAccount(rootEntropy: Data((0..<32).map { UInt8(90 &+ $0) }), devices: [])
+            try link([mac, pc])
+            try await SyncTestPairing.pair(mac, into: pc)
+            try await waitUntil("the Mac joined") { try mac.userKey() == pc.userKey() }
+
+            account.startAddDevice()
+            try await waitUntil("the refusal") { screen == .notMainDevice }
+            #expect(throws: Never.self) { try pc.pairingOffer(ttlMs: SyncAddDevice.offerTTLMs) }
+            pc.cancelPairing()
+            try await pc.close()
         }
     }
 
@@ -239,7 +258,6 @@ struct SyncVersion2CoreTests {
             let joining = Task { try await pad.pairWithHost(device: macKey, code: code) }
             try await waitUntil("the approval") { approval() != nil }
             #expect(approval()?.enterDigits == false)
-            #expect(approval()?.role == .member)
             account.approve()
             try await joining.value
             try await waitUntil("the iPad is added") { if case .paired? = screen { return true } else { return false } }

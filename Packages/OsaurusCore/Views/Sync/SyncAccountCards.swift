@@ -57,8 +57,8 @@ struct SyncUpgradeCard: View {
             icon: "lock.shield.fill",
             title: "Upgrade Account Security (Beta)",
             message: OsaurusIdentity.existsCached()
-                ? "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down; your Osaurus recovery phrase restores sync too. Nothing is paired again and no chat moves."
-                : "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down, and the old one stops working. Nothing is paired again and no chat moves.",
+                ? "Each device gets its own key instead of sharing one, and this Mac becomes your account's main device, the only one that adds devices. You get a new sync recovery phrase to write down; your Osaurus recovery phrase restores sync too. Nothing is paired again and no chat moves."
+                : "Each device gets its own key instead of sharing one, and this Mac becomes your account's main device, the only one that adds devices. You get a new sync recovery phrase to write down, and the old one stops working. Nothing is paired again and no chat moves.",
             tone: .info
         ) {
             SettingsButton(.primary, "Upgrade…", isLoading: account.isUpgrading) { confirmUpgrade() }
