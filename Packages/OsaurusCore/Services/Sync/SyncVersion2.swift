@@ -62,17 +62,19 @@ enum SyncVersion2 {
     }
 
     /// The phrase step outranks the switch: once this Mac holds a root, it shows it until the user
-    /// confirms, on any build.
+    /// confirms, on any build. Not on an account from an earlier beta: this Mac is about to leave it
+    /// (`startOver`) and gets another phrase then.
     static func card(
         offered: Bool,
         isOpen: Bool,
         revoked: Bool,
+        needsReset: Bool,
         accountVersion: UInt32?,
         blockers: [UpgradeBlocker],
         holdsUnsavedPhrase: Bool,
         revealed: [String]
     ) -> Card {
-        guard isOpen, !revoked, let accountVersion else { return .hidden }
+        guard isOpen, !revoked, !needsReset, let accountVersion else { return .hidden }
         if accountVersion >= 2 { return holdsUnsavedPhrase ? .savePhrase(revealed) : .hidden }
         guard offered else { return .hidden }
         return blockers.isEmpty ? .ready : .blocked(blockers)
@@ -116,6 +118,21 @@ enum SyncVersion2 {
     }
 
     // MARK: - After a removal
+
+    /// Why this Mac may start over with a new identity, as the core reports it.
+    enum StartOver: Equatable {
+        /// The account is from an earlier beta of version 2: nothing syncs until each device starts over.
+        case earlierBeta
+        /// Adding this Mac to an account was cut off. Adding it again usually finishes it.
+        case pairingUnfinished
+    }
+
+    /// Nil when there is nothing to start over from, and while a pairing is still under way.
+    static func startOver(_ status: AccountStatus?, isPairing: Bool) -> StartOver? {
+        guard let status else { return nil }
+        if status.needsReset { return .earlierBeta }
+        return status.pairingUnfinished && !isPairing ? .pairingUnfinished : nil
+    }
 
     /// One of the device lists of an account in conflict, for the Devices page.
     struct ConflictList: Equatable, Identifiable {

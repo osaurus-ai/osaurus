@@ -473,6 +473,49 @@ struct SyncVersion2CoreTests {
         }
     }
 
+    /// An account without a device list, here one joined by its phrase alone: the Mac says so and keeps
+    /// its chats when the user starts over. Nothing starts over by itself.
+    @Test
+    func startingOverKeepsTheChatsAndGivesANewPhrase() async throws {
+        try await ChatHistoryTestStorage.run {
+            let account = SyncAccountModel.shared
+            account.start()
+            defer { account.dismissPhraseAfterLeaving() }
+            let mac = try SyncService.shared.open()
+            try await mac.resume()
+            account.refresh()
+            try await waitUntil("the status is read") { account.accountStatus != nil }
+            #expect(!account.needsReset)
+            await #expect(throws: (any Error).self) { try await account.startOver() }
+            #expect(account.phraseAfterLeaving.isEmpty)
+
+            let core = try #require(SyncService.shared.core, "sync is back on after a refusal")
+            let store = SyncConversationStore.shared
+            let session = ChatSessionData(
+                id: UUID(), title: "Kept", createdAt: Date(timeIntervalSince1970: 1_767_225_600),
+                updatedAt: Date(timeIntervalSince1970: 1_767_225_600),
+                turns: [ChatTurnData(role: .user, content: "Hello", createdAt: Date(timeIntervalSince1970: 1_767_225_600))],
+                agentId: Agent.defaultId)
+            try store.saveSession(session)
+            let entropy = Data((0..<32).map { UInt8(40 &+ $0) })
+            try core.recoverAccount(phrase: MasterKeyMnemonic.mnemonic(forKey: entropy).joined(separator: " "))
+            try await waitUntil("the Mac says to start over") { account.needsReset }
+            #expect(account.mainDevice == nil)
+            #expect(!account.isMember)
+            #expect(account.card == .hidden, "no phrase to save for the account being left")
+            let oldKey = core.deviceKey()
+            #expect(store.loadSession(id: session.id)?.turns.count == 1)
+
+            try await account.startOver()
+            let fresh = try #require(SyncService.shared.core)
+            #expect(fresh.deviceKey() != oldKey)
+            #expect(try fresh.accountVersion() == 1)
+            #expect(account.phraseAfterLeaving.count == 24)
+            #expect(store.loadSession(id: session.id)?.turns.count == 1)
+            try await waitUntil("the notice goes") { account.accountStatus?.needsReset == false }
+        }
+    }
+
     @Test
     func removedFromAVersion1AccountTheMacSaysSyncStopped() async throws {
         try await ChatHistoryTestStorage.run {

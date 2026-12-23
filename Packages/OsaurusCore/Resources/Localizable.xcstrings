@@ -408550,6 +408550,108 @@
         }
       }
     },
+    "Add it again with the same device, which usually finishes it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge ihn mit demselben Gerät noch einmal hinzu, das schließt es meist ab."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "같은 기기로 다시 추가하면 대부분 완료됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавьте его ещё раз с того же устройства — обычно этого достаточно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请用同一台设备再次添加，通常即可完成。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請用同一台裝置再次加入，通常即可完成。"
+          }
+        }
+      }
+    },
+    "Add it again with the same device, which usually finishes it. If that keeps failing, start over on this Mac and then add it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge ihn mit demselben Gerät noch einmal hinzu, das schließt es meist ab. Wenn das immer wieder fehlschlägt, fange auf diesem Mac neu an und füge ihn dann hinzu."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "같은 기기로 다시 추가하면 대부분 완료됩니다. 계속 실패하면 이 Mac에서 새로 시작한 다음 추가하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавьте его ещё раз с того же устройства — обычно этого достаточно. Если это не помогает, начните заново на этом Mac и затем добавьте его."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请用同一台设备再次添加，通常即可完成。如果一直失败，请在此 Mac 上重新开始，然后再添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請用同一台裝置再次加入，通常即可完成。如果一直失敗，請在這台 Mac 上重新開始，然後再加入。"
+          }
+        }
+      }
+    },
+    "Adding This Mac Didn't Finish" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Hinzufügen dieses Mac wurde nicht abgeschlossen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac 추가가 완료되지 않았습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавление этого Mac не завершено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 的添加未完成"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這台 Mac 的加入未完成"
+          }
+        }
+      }
+    },
     "Another of your devices removed it, so it no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, leave the account first." : {
       "localizations" : {
         "de" : {
@@ -409144,6 +409246,74 @@
         }
       }
     },
+    "It doesn't sync with this version of Osaurus, so each of your devices has to start over. Your chats stay on each one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es synchronisiert nicht mit dieser Version von Osaurus, daher muss jedes deiner Geräte neu anfangen. Deine Chats bleiben auf jedem Gerät."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 버전의 Osaurus와 동기화되지 않으므로 각 기기에서 새로 시작해야 합니다. 채팅은 각 기기에 그대로 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Она не синхронизируется с этой версией Osaurus, поэтому на каждом вашем устройстве нужно начать заново. Чаты останутся на каждом из них."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它无法与此版本的 Osaurus 同步，因此你的每台设备都需要重新开始。聊天会保留在各台设备上。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它無法與此版本的 Osaurus 同步，因此你的每台裝置都需要重新開始。聊天會保留在各台裝置上。"
+          }
+        }
+      }
+    },
+    "It doesn't sync with this version of Osaurus, so each of your devices has to start over. Your chats stay on each one. Enter your recovery phrase first: starting over would lock the chats it opens." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es synchronisiert nicht mit dieser Version von Osaurus, daher muss jedes deiner Geräte neu anfangen. Deine Chats bleiben auf jedem Gerät. Gib zuerst deine Wiederherstellungsphrase ein: Ein Neuanfang würde die Chats sperren, die sie öffnet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 버전의 Osaurus와 동기화되지 않으므로 각 기기에서 새로 시작해야 합니다. 채팅은 각 기기에 그대로 남습니다. 먼저 복구 문구를 입력하세요. 그러지 않고 새로 시작하면 그 문구로 여는 채팅이 잠깁니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Она не синхронизируется с этой версией Osaurus, поэтому на каждом вашем устройстве нужно начать заново. Чаты останутся на каждом из них. Сначала введите фразу восстановления: иначе чаты, которые она открывает, станут недоступны."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它无法与此版本的 Osaurus 同步，因此你的每台设备都需要重新开始。聊天会保留在各台设备上。请先输入恢复短语：重新开始会锁住它能打开的聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它無法與此版本的 Osaurus 同步，因此你的每台裝置都需要重新開始。聊天會保留在各台裝置上。請先輸入復原短語：重新開始會鎖住它能打開的聊天。"
+          }
+        }
+      }
+    },
     "Its devices aren't known: there are too many lists." : {
       "localizations" : {
         "de" : {
@@ -409516,6 +409686,142 @@
         }
       }
     },
+    "Start Over" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neu anfangen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새로 시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Начать заново"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新开始"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新開始"
+          }
+        }
+      }
+    },
+    "Start over on this Mac?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf diesem Mac neu anfangen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에서 새로 시작할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Начать заново на этом Mac?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在此 Mac 上重新开始？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在這台 Mac 上重新開始？"
+          }
+        }
+      }
+    },
+    "start over with your sync account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "mit deinem Sync-Konto neu anfangen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 계정 새로 시작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "начать заново с учётной записью синхронизации"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新开始使用同步账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新開始使用同步帳號"
+          }
+        }
+      }
+    },
+    "Start Over…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neu anfangen …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새로 시작…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Начать заново…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新开始…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "重新開始⋯"
+          }
+        }
+      }
+    },
     "The Working group, tool calls and thoughts in a chat while the pointer is over them" : {
       "localizations" : {
         "de" : {
@@ -409680,6 +409986,40 @@
         }
       }
     },
+    "This Mac keeps its chats and gets a new identity and its own recovery phrase to write down. Chats other devices shared with it can be read but not continued. Then add it again. If your account lists this Mac twice afterwards, remove the older one. This can't be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac behält seine Chats und erhält eine neue Identität und eine eigene Wiederherstellungsphrase zum Aufschreiben. Chats, die andere Geräte mit ihm geteilt haben, lassen sich lesen, aber nicht fortsetzen. Füge ihn danach wieder hinzu. Wenn dein Konto diesen Mac dann zweimal aufführt, entferne den älteren. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 채팅을 유지하고 새 ID와 적어 둘 자체 복구 문구를 받습니다. 다른 기기가 공유한 채팅은 읽을 수 있지만 이어서 쓸 수 없습니다. 그런 다음 다시 추가하세요. 이후 계정에 이 Mac이 두 번 표시되면 오래된 항목을 제거하세요. 이 작업은 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac сохранит свои чаты и получит новый идентификатор и собственную фразу восстановления, которую нужно записать. Чаты, которыми с ним поделились другие устройства, можно читать, но не продолжать. Затем добавьте его снова. Если после этого Mac будет указан в учётной записи дважды, удалите более старую запись. Это нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 会保留聊天，并获得新的身份和自己的恢复短语，请记下来。其他设备与它共享的聊天可以阅读但不能继续。之后请重新添加它。如果你的账户随后将此 Mac 列出两次，请移除较旧的那一项。此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這台 Mac 會保留聊天，並取得新的身分和自己的復原短語，請寫下來。其他裝置與它共享的聊天可以閱讀但不能繼續。之後請重新加入它。如果你的帳號隨後將這台 Mac 列出兩次，請移除較舊的那一項。此操作無法還原。"
+          }
+        }
+      }
+    },
     "This Mac leaves the account and keeps its chats to read. Some chats that never synced can still be continued. Kept chats don't sync again, even if you pair this Mac with the same account. This Mac gets its own recovery phrase to write down. This can't be undone." : {
       "localizations" : {
         "de" : {
@@ -409710,6 +410050,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "此 Mac 將離開該帳號，並保留其聊天供閱讀。部分從未同步過的聊天仍可繼續。即使將此 Mac 與同一帳號重新配對，保留的聊天也不會再同步。此 Mac 會取得自己的復原短語，請寫下保存。此動作無法還原。"
+          }
+        }
+      }
+    },
+    "This Mac leaves the account and keeps its chats. The ones that synced can be read but not continued, and don't sync again. This Mac gets its own recovery phrase to write down. Do the same on each of your devices, then add them to each other again. This can't be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac verlässt das Konto und behält seine Chats. Synchronisierte Chats lassen sich lesen, aber nicht fortsetzen, und synchronisieren nicht mehr. Dieser Mac erhält eine eigene Wiederherstellungsphrase zum Aufschreiben. Mache dasselbe auf jedem deiner Geräte und füge sie dann wieder zusammen. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 계정을 떠나고 채팅은 유지합니다. 동기화되었던 채팅은 읽을 수 있지만 이어서 쓸 수 없고 다시 동기화되지 않습니다. 이 Mac에는 적어 둘 자체 복구 문구가 생깁니다. 각 기기에서 똑같이 한 다음 서로 다시 추가하세요. 이 작업은 되돌릴 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac покинет учётную запись и сохранит свои чаты. Синхронизированные чаты можно читать, но не продолжать, и они больше не синхронизируются. Этот Mac получит собственную фразу восстановления, которую нужно записать. Сделайте то же на каждом своём устройстве, затем снова добавьте их друг к другу. Это нельзя отменить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 将离开账户并保留聊天。已同步的聊天可以阅读但不能继续，也不会再同步。此 Mac 会获得自己的恢复短语，请记下来。请在你的每台设备上执行同样的操作，然后重新将它们相互添加。此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這台 Mac 將離開帳號並保留聊天。已同步的聊天可以閱讀但不能繼續，也不會再同步。這台 Mac 會取得自己的復原短語，請寫下來。請在你的每台裝置上執行相同操作，然後重新將它們互相加入。此操作無法還原。"
           }
         }
       }
@@ -410004,6 +410378,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你的裝置對帳號的記錄不一致"
+          }
+        }
+      }
+    },
+    "Your Account Is From an Earlier Beta" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Konto stammt aus einer früheren Beta"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 베타에서 만든 계정입니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваша учётная запись создана в более ранней бета-версии"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的账户来自早期测试版"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的帳號來自較早的測試版"
           }
         }
       }

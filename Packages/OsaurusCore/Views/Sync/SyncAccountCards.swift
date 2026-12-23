@@ -354,6 +354,50 @@ struct SyncRootResetNotices: View {
     }
 }
 
+/// An account from an earlier beta, or adding this Mac to one that was cut off: what happened, and Start
+/// Over, which keeps this Mac's chats. With chats a recovery phrase would unlock, the phrase comes first.
+struct SyncStartOverNotice: View {
+    @ObservedObject var account: SyncAccountModel
+    @ObservedObject var status: SyncStatusModel
+    let onError: @MainActor (String) -> Void
+
+    var body: some View {
+        switch SyncVersion2.startOver(account.accountStatus, isPairing: status.pairing == .joining) {
+        case nil:
+            EmptyView()
+        case .earlierBeta?:
+            SettingsCallout(
+                icon: "arrow.counterclockwise.circle.fill",
+                title: "Your Account Is From an Earlier Beta",
+                message: status.recoveryAvailable
+                    ? "It doesn't sync with this version of Osaurus, so each of your devices has to start over. Your chats stay on each one. Enter your recovery phrase first: starting over would lock the chats it opens."
+                    : "It doesn't sync with this version of Osaurus, so each of your devices has to start over. Your chats stay on each one.",
+                tone: .warning
+            ) {
+                if !status.recoveryAvailable { button(.earlierBeta, role: .primary) }
+            }
+        case .pairingUnfinished?:
+            SettingsCallout(
+                icon: "link.badge.plus",
+                title: "Adding This Mac Didn't Finish",
+                message: status.recoveryAvailable
+                    ? "Add it again with the same device, which usually finishes it."
+                    : "Add it again with the same device, which usually finishes it. If that keeps failing, start over on this Mac and then add it.",
+                tone: .info
+            ) {
+                if !status.recoveryAvailable { button(.pairingUnfinished, role: .secondary) }
+            }
+        }
+    }
+
+    private func button(_ reason: SyncVersion2.StartOver, role: SettingsButtonRole) -> some View {
+        SettingsButton(role, "Start Over…", isLoading: account.isLeaving) {
+            SyncAccountActions.startOver(reason, account: account, onError: onError)
+        }
+        .disabled(account.isLeaving)
+    }
+}
+
 /// The account is in conflict: what that means, and each device list the core reports. The core has no
 /// way to settle one yet, so nothing here offers to.
 struct SyncConflictNotice: View {
