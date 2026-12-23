@@ -155,81 +155,89 @@ extension PairedRelaySuites {
         }
 
         @Test func agentCreatedWhilePairedGetsRemoteAccessOnceAddressed() async throws {
-            let defaults = reachableDefaults()
-            let service = try pairedService(defaults)
+            try await SandboxTestLock.runWithStoragePaths {
+                let defaults = reachableDefaults()
+                let service = try pairedService(defaults)
 
-            let agent = Agent(name: "Relay New Agent \(UUID().uuidString.prefix(6))")
-            AgentManager.shared.add(agent)
-            await drainMainActor()
-            #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
+                let agent = Agent(name: "Relay New Agent \(UUID().uuidString.prefix(6))")
+                AgentManager.shared.add(agent)
+                await drainMainActor()
+                #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
 
-            var addressed = try #require(AgentManager.shared.agent(for: agent.id))
-            addressed.agentAddress = randomAddress()
-            AgentManager.shared.update(addressed)
-            await drainMainActor()
+                var addressed = try #require(AgentManager.shared.agent(for: agent.id))
+                addressed.agentAddress = randomAddress()
+                AgentManager.shared.update(addressed)
+                await drainMainActor()
 
-            #expect(RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
-            #expect(service.relayManagedAgentIds.contains(agent.id))
-            releaseRelay(service, defaults)
-            #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
-            await cleanUp(agent)
+                #expect(RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
+                #expect(service.relayManagedAgentIds.contains(agent.id))
+                releaseRelay(service, defaults)
+                #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
+                await cleanUp(agent)
+            }
         }
 
         @Test func turnedOffAgentStaysOffWhenAnotherAgentIsEdited() async throws {
-            let defaults = reachableDefaults()
-            let service = try pairedService(defaults)
-            let first = addRemoteAgent()
-            let second = addRemoteAgent()
-            await drainMainActor()
-            #expect(RelayTunnelManager.shared.isTunnelEnabled(for: first.id))
-            #expect(RelayTunnelManager.shared.isTunnelEnabled(for: second.id))
+            try await SandboxTestLock.runWithStoragePaths {
+                let defaults = reachableDefaults()
+                let service = try pairedService(defaults)
+                let first = addRemoteAgent()
+                let second = addRemoteAgent()
+                await drainMainActor()
+                #expect(RelayTunnelManager.shared.isTunnelEnabled(for: first.id))
+                #expect(RelayTunnelManager.shared.isTunnelEnabled(for: second.id))
 
-            RelayTunnelManager.shared.setTunnelEnabled(false, for: first.id)
-            var edited = try #require(AgentManager.shared.agent(for: second.id))
-            edited.description = "Edited while a phone is paired."
-            AgentManager.shared.update(edited)
-            await drainMainActor()
+                RelayTunnelManager.shared.setTunnelEnabled(false, for: first.id)
+                var edited = try #require(AgentManager.shared.agent(for: second.id))
+                edited.description = "Edited while a phone is paired."
+                AgentManager.shared.update(edited)
+                await drainMainActor()
 
-            #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: first.id))
-            #expect(!RelayConfigurationStore.load().isEnabled(for: first.id))
-            #expect(RelayTunnelManager.shared.isTunnelEnabled(for: second.id))
-            releaseRelay(service, defaults)
-            await cleanUp(first)
-            await cleanUp(second)
+                #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: first.id))
+                #expect(!RelayConfigurationStore.load().isEnabled(for: first.id))
+                #expect(RelayTunnelManager.shared.isTunnelEnabled(for: second.id))
+                releaseRelay(service, defaults)
+                await cleanUp(first)
+                await cleanUp(second)
+            }
         }
 
         @Test func adoptingMultiPhonePairingTurnsOnRemoteAccess() async throws {
-            let agent = addRemoteAgent()
-            let keptOff = addRemoteAgent()
-            RelayTunnelManager.shared.keepTunnelOff(for: keptOff.id)
-            let defaults = reachableDefaults()
-            defaults.set(try JSONEncoder().encode([pairedDevice()]), forKey: "mobileConnectPairedDevices")
+            try await SandboxTestLock.runWithStoragePaths {
+                let agent = addRemoteAgent()
+                let keptOff = addRemoteAgent()
+                RelayTunnelManager.shared.keepTunnelOff(for: keptOff.id)
+                let defaults = reachableDefaults()
+                defaults.set(try JSONEncoder().encode([pairedDevice()]), forKey: "mobileConnectPairedDevices")
 
-            let service = MobilePairingService(defaults: defaults)
-            await drainMainActor()
+                let service = MobilePairingService(defaults: defaults)
+                await drainMainActor()
 
-            #expect(service.pairedDevice?.deviceId == "iphone")
-            #expect(RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
-            #expect(RelayConfigurationStore.load().isEnabled(for: agent.id))
-            #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: keptOff.id))
-            releaseRelay(service, defaults)
-            await cleanUp(agent)
-            await cleanUp(keptOff)
+                #expect(service.pairedDevice?.deviceId == "iphone")
+                #expect(RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
+                #expect(RelayConfigurationStore.load().isEnabled(for: agent.id))
+                #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: keptOff.id))
+                releaseRelay(service, defaults)
+                await cleanUp(agent)
+                await cleanUp(keptOff)
+            }
         }
 
         @Test func explicitToggleStillControlsRemoteAccess() async throws {
-            let agent = addRemoteAgent()
-            let defaults = reachableDefaults()
-            defaults.set(try JSONEncoder().encode(pairedDevice()), forKey: "mobileConnectPairedDevice")
-            let service = MobilePairingService(defaults: defaults)
+            try await SandboxTestLock.runWithStoragePaths {
+                let agent = addRemoteAgent()
+                let defaults = reachableDefaults()
+                defaults.set(try JSONEncoder().encode(pairedDevice()), forKey: "mobileConnectPairedDevice")
+                let service = MobilePairingService(defaults: defaults)
 
-            service.syncRelay()
-            #expect(RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
+                service.syncRelay()
+                #expect(RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
 
-            defaults.set(false, forKey: MobilePairingService.reachAnywhereDefaultsKey)
-            service.syncRelay()
-            #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
-            await cleanUp(agent)
+                defaults.set(false, forKey: MobilePairingService.reachAnywhereDefaultsKey)
+                service.syncRelay()
+                #expect(!RelayTunnelManager.shared.isTunnelEnabled(for: agent.id))
+                await cleanUp(agent)
+            }
         }
     }
 }
