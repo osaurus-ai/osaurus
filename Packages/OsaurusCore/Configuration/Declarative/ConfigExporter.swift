@@ -201,7 +201,8 @@ enum ConfigExporter {
         entry.systemPrompt = agent.systemPrompt
         entry.avatar = agent.avatar.flatMap(AgentMascot.init(storedID:))?.rawValue
         entry.model = agent.defaultModel.map { .value($0) } ?? .null
-        entry.modelLocked = agent.modelLocked == true ? true : nil
+        // Implied by `model` here; written so an older Mac keeps the lock.
+        entry.modelLocked = AgentStore.markingSetModel(agent).modelLocked
         entry.temperature = agent.temperature.map { .value(Double($0)) } ?? .null
         entry.maxTokens = agent.maxTokens.map { .value($0) } ?? .null
         entry.generationSettings = agent.generationSettings.map { .value($0) } ?? .null

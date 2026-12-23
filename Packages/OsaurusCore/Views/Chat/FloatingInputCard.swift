@@ -28,7 +28,7 @@ extension EnvironmentValues {
 enum ModelPinReason: Equatable {
     /// Mode 2: the remote agent runs on its owner's model.
     case remoteAgent
-    /// The agent is locked to its model (`Agent.modelLocked`).
+    /// The agent has a model set (`AgentManager.lockedModel(for:)`).
     case agentLocked
 }
 

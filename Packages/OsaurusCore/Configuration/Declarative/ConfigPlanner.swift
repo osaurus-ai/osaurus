@@ -1479,7 +1479,6 @@ enum ConfigPlanner {
     /// what the new agent will be able to reach.
     private static func summarizePortableSettings(_ entry: AgentEntry, into changes: inout [String]) {
         if entry.generationSettings.valueOrNil != nil { changes.append("generation_settings: configured") }
-        if entry.modelLocked == true { changes.append("model_locked: true") }
         if let show = entry.showResponseMetrics { changes.append("show_response_metrics: \(show)") }
         if entry.followUpSuggestions == false { changes.append("follow_up_suggestions: false") }
         if let avatar = entry.avatar, !avatar.isEmpty { changes.append("avatar: \(avatar)") }
@@ -1548,7 +1547,13 @@ enum ConfigPlanner {
 
         for entry in entries {
             let key = entry.name.lowercased()
-            if let agent = existing.first(where: { $0.name.lowercased() == key }) {
+            let current = existing.first(where: { $0.name.lowercased() == key })
+            if entry.modelLocked == false,
+                (entry.model.isSpecified ? entry.model.valueOrNil : current?.defaultModel) != nil
+            {
+                notes.append("\(entry.name): \(ConfigApplier.unlockedModelNote)")
+            }
+            if let agent = current {
                 matchedIds.insert(agent.id)
                 var changes: [String] = []
                 var risks: [String] = []
@@ -1559,9 +1564,6 @@ enum ConfigPlanner {
                 diff(
                     "model", desired: entry.model,
                     current: agent.defaultModel.map { ConfigField.value($0) } ?? .null, into: &changes)
-                if let locked = entry.modelLocked, locked != (agent.modelLocked == true) {
-                    changes.append("model_locked: \(agent.modelLocked == true) -> \(locked)")
-                }
                 diff(
                     "temperature", desired: entry.temperature,
                     current: agent.temperature.map { ConfigField.value(Double($0)) } ?? .null,

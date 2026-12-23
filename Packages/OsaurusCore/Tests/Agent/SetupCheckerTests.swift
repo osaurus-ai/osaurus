@@ -109,7 +109,7 @@ struct SetupCheckerTests {
     @Test
     func aModelStillDownloading_withAStandIn_isAdvisory() {
         var a = agent()
-        a.defaultModel = "mlx-community/Gemma-4-4bit"
+        a.lastUsedModel = "mlx-community/Gemma-4-4bit"
         let report = SetupChecker.check(a, environment: downloading(standIn: "osaurus/router-auto"))
         #expect(!report.hasBlockers)
         #expect(report.items.map(\.kind) == [.model])
@@ -120,13 +120,13 @@ struct SetupCheckerTests {
     @Test
     func aModelStillDownloading_withNoStandIn_orALock_blocks() {
         var a = agent()
-        a.defaultModel = "mlx-community/Gemma-4-4bit"
+        a.lastUsedModel = "mlx-community/Gemma-4-4bit"
         let noStandIn = SetupChecker.check(a, environment: downloading(standIn: nil))
         #expect(noStandIn.blocking.map(\.kind) == [.model])
         #expect(noStandIn.blocking.first?.detail.contains("still downloading") == true)
         #expect(noStandIn.blocking.first?.isModelDownloading == false)
 
-        a.modelLocked = true
+        a.defaultModel = "mlx-community/Gemma-4-4bit"
         let locked = SetupChecker.check(a, environment: downloading(standIn: "osaurus/router-auto"))
         #expect(locked.blocking.map(\.kind) == [.model])
         #expect(locked.blocking.first?.detail.contains("still downloading") == true)
@@ -135,7 +135,7 @@ struct SetupCheckerTests {
     @Test
     func aDownloadingModel_doesNotExcuseAFolderWithoutABookmark() {
         var a = agent()
-        a.defaultModel = "mlx-community/Gemma-4-4bit"
+        a.lastUsedModel = "mlx-community/Gemma-4-4bit"
         a.workingFolderPath = "/Users/someone/Downloads"
         a.workingFolderBookmark = nil
         let report = SetupChecker.check(a, environment: downloading(standIn: "osaurus/router-auto"))

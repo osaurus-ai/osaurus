@@ -70,7 +70,7 @@ also reaches beta users who updated earlier and still have no team.
   not on disk. When it fits the Mac, the card has a switch (on when it runs
   smoothly, off when it would be tight) that downloads it with either button.
   Nothing is pointed at it while it downloads. Once it lands, the
-  Orchestrator, custom agents (not ones with Lock Model on), and the model new
+  Orchestrator, custom agents (not ones with a model set in their settings), and the model new
   agents start with move to Raptor 0.7 only if they were on Raptor v0.5 or 0.6
   (`raptorUpgradePending` stays set until then).
 - The choice is stored in UserDefaults as `classicUpgradeChoice`

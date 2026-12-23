@@ -2789,12 +2789,10 @@ struct AgentDetailView: View {
         }
     }
 
-    /// What runs the agent, then (on the built-in runtime) its model and
-    /// whether chats may switch it.
+    /// What runs the agent, then (on the built-in runtime) its model. A set
+    /// model is the only one its chats use.
     private var modelSection: some View {
-        let isLocked = currentAgent.modelLocked == true
-        let hasModel = selectedModel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        return SettingsSection(title: "Model") {
+        SettingsSection(title: "Model") {
             SettingsButton(.tertiary, "Manage Runtimes", icon: "arrow.right", size: .compact) {
                 ManagementStateManager.shared.selectedTab = .agentRuntimes
             }
@@ -2812,24 +2810,17 @@ struct AgentDetailView: View {
                             showSaveIndicator()
                         }
                     ),
-                    noneTitle: L("Default (from global settings)")
+                    noneTitle: currentAgent.isBuiltIn ? L("Default (from global settings)") : L("Chosen in each chat")
                 )
 
                 if !currentAgent.isBuiltIn {
-                    SettingsToggle(
-                        title: "Lock Model",
-                        description: "Chats with this agent always use this model and hide the model picker.",
-                        anchorId: "agents.model.locked",
-                        isOn: Binding(
-                            get: { isLocked },
-                            set: { locked in
-                                agentManager.updateModelLocked(for: agent.id, locked: locked)
-                                showSaveIndicator()
-                            }
-                        )
+                    Text(
+                        "A model set here is the only one this agent's chats use. Change it here to change it in chats.",
+                        bundle: .module
                     )
-                    .accessibilityIdentifier("agent.modelLocked")
-                    .disabled(!isLocked && !hasModel)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+                    .settingsLandingAnchor("agents.model.locked")
                 }
             }
         }
@@ -6175,6 +6166,7 @@ struct AgentDetailView: View {
         updated.workingFolderBookmark = current.workingFolderBookmark
         updated.workingFolderPath = current.workingFolderPath
         updated.defaultModel = current.defaultModel
+        updated.lastUsedModel = current.lastUsedModel
         let values = generationValues ?? .init(
             temperature: current.temperature, maxTokens: current.maxTokens,
             settings: current.generationSettings

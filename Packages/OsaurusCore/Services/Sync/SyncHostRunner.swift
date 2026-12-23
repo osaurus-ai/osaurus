@@ -470,7 +470,8 @@ final class SyncHostRunner: ObservableObject {
             requester: snapshot.requester,
             me: snapshot.me,
             devices: SyncService.shared.devices,
-            pickerItems: await ModelPickerItemCache.shared.currentItems()
+            pickerItems: await ModelPickerItemCache.shared.currentItems(),
+            lockedModel: workspaceTarget == nil ? AgentManager.shared.lockedModel(for: agent?.id) : nil
         ) {
         case .success(let resolved): choices = resolved
         case .failure(let refusal):
@@ -720,18 +721,21 @@ final class SyncHostRunner: ObservableObject {
 
     /// What a run request's own fields ask for. They're honoured only from
     /// this Mac or another of the user's devices that's still on the
-    /// account; from anyone else the turn runs the agent as set up here.
+    /// account; from anyone else the turn runs the agent as set up here. An
+    /// agent with a model set runs on it whatever the request names: a pick
+    /// kept by a phone from before must neither run nor decline the turn.
     static func choices(
         for marker: HostRunRequest,
         requester: String?,
         me: String,
         devices: [Device],
-        pickerItems: [ModelPickerItem]
+        pickerItems: [ModelPickerItem],
+        lockedModel: String? = nil
     ) -> Result<HostedChoices, ChoiceRefusal> {
         guard isOwnDevice(requester, me: me, devices: devices) else { return .success(HostedChoices()) }
 
         var run = DispatchRequest.HostedRunChoices()
-        if let model = marker.pinnedModel {
+        if lockedModel == nil, let model = marker.pinnedModel {
             guard let id = ChatSession.resolvePickerModelId(model, in: pickerItems) else {
                 return .failure(
                     ChoiceRefusal(

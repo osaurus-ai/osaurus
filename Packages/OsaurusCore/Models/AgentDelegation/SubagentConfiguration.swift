@@ -1371,7 +1371,7 @@ struct SpawnTargetAuthority: Equatable, Sendable {
         id = agent.id
         createdAt = agent.createdAt
         systemPrompt = agent.systemPrompt
-        defaultModel = agent.defaultModel
+        defaultModel = agent.defaultModel ?? agent.lastUsedModel
         temperature = agent.temperature
         maxTokens = agent.maxTokens
         generationSettings = agent.generationSettings

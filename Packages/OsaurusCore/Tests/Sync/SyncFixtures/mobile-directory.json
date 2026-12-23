@@ -24,7 +24,9 @@
             "address": "0x5a8d3b0e6f4c2a1d9e7b8c6f4a2d0e1b3c5f7a9d",
             "name": "Writer",
             "description": "Drafts posts and notes.",
-            "avatar": "✍️"
+            "avatar": "✍️",
+            "model": "OsaurusAI/gemma-4-qat-mxfp4",
+            "modelLocked": true
           }
         ],
         "updatedMs": 1767571000000,
@@ -71,7 +73,8 @@
           "workflow_publish",
           "privacy_settings",
           "router_link",
-          "agent_abilities"
+          "agent_abilities",
+          "agent_model_lock"
         ],
         "build": "0.25.31 (1234)",
         "presence": {

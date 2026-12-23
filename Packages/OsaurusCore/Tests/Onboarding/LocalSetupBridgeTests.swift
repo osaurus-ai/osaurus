@@ -91,13 +91,13 @@ struct LocalSetupBridgeTests {
     func anAgentsDelegatedWork_movesToTheStandIn_unlessItIsLocked() async {
         let agent = Agent(name: "Bridge Agent \(UUID().uuidString)", autonomousExec: AutonomousExecConfig(enabled: false))
         AgentManager.shared.add(agent)
-        AgentManager.shared.updateDefaultModel(for: agent.id, model: Self.raptor)
+        AgentManager.shared.updateLastUsedModel(for: agent.id, model: Self.raptor)
         let downloading = Self.state(.downloading(progress: 0.2))
 
         #expect(LocalSetupBridge.runModel(forAgent: agent.id, items: [Self.routerItem], downloadState: downloading) == Self.router)
         #expect(AgentManager.shared.effectiveModel(for: agent.id) == Self.raptor, "the pin is untouched")
 
-        AgentManager.shared.updateModelLocked(for: agent.id, locked: true)
+        AgentManager.shared.updateDefaultModel(for: agent.id, model: Self.raptor)
         #expect(LocalSetupBridge.runModel(forAgent: agent.id, items: [Self.routerItem], downloadState: downloading) == Self.raptor)
         _ = await AgentManager.shared.delete(id: agent.id)
     }

@@ -942,8 +942,10 @@ public enum SetupChecker {
             }
         }
 
-        // Model: pinned to something this Mac cannot route.
-        if let model = agent.defaultModel?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
+        // Model: its own (set, or last used in a chat) is something this Mac cannot route.
+        if let model = (agent.defaultModel ?? agent.lastUsedModel)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty
+        {
             if case .invalid = ConfigModelReference.resolve(model, catalog: env.modelCatalog) {
                 if env.modelDownloading(model) {
                     // A locked agent never moves to the stand-in

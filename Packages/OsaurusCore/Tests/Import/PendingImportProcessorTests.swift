@@ -192,10 +192,10 @@ struct PendingImportProcessorTests {
         }
     }
 
-    /// A bundle whose main model is `strictness: always` installs the agent
-    /// locked to it; `preferred` leaves it unlocked.
-    @Test(arguments: [("always", true), ("preferred", false)])
-    func alwaysMainModel_installsTheAgentLocked(strictness: String, locked: Bool) async throws {
+    /// A bundle that names a main model installs the agent locked to it,
+    /// whichever strictness it has.
+    @Test(arguments: ["always", "preferred"])
+    func mainModel_installsTheAgentLocked(strictness: String) async throws {
         try await exclusive {
             let fixture = try makeFixture(model: "foundation", modelStrictness: strictness)
             defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -204,8 +204,7 @@ struct PendingImportProcessorTests {
             #expect(installed.status == .applied, "\(installed.items)")
             let installedAgent = try #require(agent(named: fixture.agent))
             #expect(installedAgent.defaultModel == "foundation")
-            #expect((installedAgent.modelLocked == true) == locked)
-            #expect((AgentManager.shared.lockedModel(for: installedAgent.id) == "foundation") == locked)
+            #expect(AgentManager.shared.lockedModel(for: installedAgent.id) == "foundation")
 
             _ = try await run(.remove, fixture)
         }

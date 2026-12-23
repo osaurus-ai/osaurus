@@ -25,8 +25,8 @@ enum RaptorUpgrade {
     struct Store {
         var orchestratorModel: @MainActor () -> String?
         var setOrchestratorModel: @MainActor (String) -> Void
-        /// Custom agents with a model of their own that may change. A locked
-        /// model stays.
+        /// Custom agents that last ran a model picked in a chat. A model set
+        /// in an agent's configuration stays.
         var agentModels: @MainActor () -> [(id: UUID, model: String)]
         var setAgentModel: @MainActor (UUID, String) -> Void
         var seedModel: @MainActor () -> String?
@@ -38,13 +38,13 @@ enum RaptorUpgrade {
                 setOrchestratorModel: { AgentManager.shared.updateDefaultModel(for: Agent.defaultId, model: $0) },
                 agentModels: {
                     AgentManager.shared.agents.compactMap { agent in
-                        guard !agent.isBuiltIn, agent.modelLocked != true, let model = agent.defaultModel else {
+                        guard !agent.isBuiltIn, agent.defaultModel == nil, let model = agent.lastUsedModel else {
                             return nil
                         }
                         return (agent.id, model)
                     }
                 },
-                setAgentModel: { AgentManager.shared.updateDefaultModel(for: $0, model: $1) },
+                setAgentModel: { AgentManager.shared.updateLastUsedModel(for: $0, model: $1) },
                 seedModel: { ChatConfigurationStore.load().defaultModel },
                 setSeedModel: { model in
                     var config = ChatConfigurationStore.load()

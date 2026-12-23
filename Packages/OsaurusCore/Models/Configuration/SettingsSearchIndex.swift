@@ -4300,12 +4300,12 @@ public enum SettingsSearchIndex {
             id: "agents.model.locked",
             tab: .agents,
             section: "Model",
-            title: "Lock Model",
+            title: "Agent's Model",
             keywords: [
                 "lock model", "required model", "pin model", "hide model picker", "fixed model",
-                "model_locked", "strictness always",
+                "model_locked", "strictness always", "change an agent's model", "unlock model",
             ],
-            disambiguation: "Custom agent → General → Model. On: chats with this agent always use its model, the chat model picker becomes a fixed lock chip, and a missing model or provider fails the turn instead of falling back. Templates and bundles whose main model is `strictness: always` turn it on at install. Declarative key: `model_locked` on agents[].",
+            disambiguation: "Custom agent → General → Model. With a model set, chats with this agent always use it: the chat model picker becomes a fixed lock chip, and a missing model or provider fails the turn instead of falling back. Set to Chosen in each chat, every chat has its own picker and a new one opens on the last model used. Declarative key: `model` on agents[].",
             declarativeSection: "agents"
         ),
         .init(
