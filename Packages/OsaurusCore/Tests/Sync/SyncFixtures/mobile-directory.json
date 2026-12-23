@@ -73,6 +73,7 @@
           "workflow_publish",
           "privacy_settings",
           "router_link",
+          "agent_abilities",
           "agent_model_lock"
         ],
         "build": "0.25.31 (1234)",

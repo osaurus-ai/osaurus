@@ -125,6 +125,9 @@ enum SyncHostedRunContract {
         var arguments: String
         var surface: String?
         var offersRunLease: Bool
+        /// Whether Always Allow is on offer; false for a tool that asks on every call (`arrange_callback`). Optional so
+        /// a record from an older Mac still reads; a phone takes nil as offered.
+        var offersAlwaysAllow: Bool?
         var requestedMs: Int64
     }
 

@@ -641,7 +641,7 @@ private extension SandboxView {
             stats.append(SettingsStat(label: "CPU Load", value: cpu, icon: "cpu"))
         }
         if let mem = info.memoryUsage {
-            stats.append(SettingsStat(label: "Memory", value: mem, icon: "memorychip"))
+            stats.append(SettingsStat(label: "hardware.memory.label", value: mem, icon: "memorychip"))
         }
         if let disk = info.diskUsage {
             stats.append(SettingsStat(label: "Workspace", value: disk, icon: "internaldrive"))
@@ -1044,7 +1044,7 @@ private extension SandboxView {
             )
             stepperWithWarning(
                 SettingsStepperRow(
-                    label: "Memory",
+                    label: "hardware.memory.label",
                     help: "Memory the sandbox VM can use, shared by every agent's container.",
                     value: $pendingConfig.memoryGB,
                     range: 1 ... 8,
