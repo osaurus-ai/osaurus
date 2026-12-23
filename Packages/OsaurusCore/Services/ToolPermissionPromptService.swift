@@ -397,6 +397,9 @@ enum ToolPermissionPromptService {
         let description: String
         let argumentsJSON: String
         let offersRunLease: Bool
+        /// Whether "Always Allow" is on offer: never for a tool that asks on every call (`PerCallApprovalTool`, e.g.
+        /// `arrange_callback`), whose stored policy it could never change.
+        let offersAlwaysAllow: Bool
         let surface: String?
         let requestedAt: Date
     }
@@ -419,6 +422,7 @@ enum ToolPermissionPromptService {
                 description: request.description,
                 argumentsJSON: request.argumentsJSON,
                 offersRunLease: request.offersRunLease && !request.perCallApprovalOnly,
+                offersAlwaysAllow: !request.perCallApprovalOnly,
                 surface: request.executionSurface?.rawValue,
                 requestedAt: Date()
             ),
@@ -443,7 +447,15 @@ enum ToolPermissionPromptService {
     @discardableResult
     static func resolveFromSyncedDevice(id: UUID, scope: String, outcome: PromptResolution) -> Bool {
         guard let held = syncedHeld[id], held.scope == scope else { return false }
-        let outcome = !held.prompt.offersRunLease && outcome == .allowForRun ? .allowOnce : outcome
+        // Only what the card offered, as `resolveFromTerminal` does: a phone answering Always Allow to a tool that
+        // asks every call is taken as Allow Once, not stored as a policy that is never honoured.
+        let outcome: PromptResolution =
+            switch outcome {
+            case .allowForRun where !held.prompt.offersRunLease: .allowOnce
+            case .alwaysAllow where !held.prompt.offersAlwaysAllow: .allowOnce
+            case .alwaysAllowForAgent, .neverAskForAgent: .allowOnce
+            default: outcome
+            }
         resolve(id: id, outcome: outcome)
         return true
     }

@@ -1002,6 +1002,7 @@ final class SyncHostRunner: ObservableObject {
                 arguments: prompt.argumentsJSON,
                 surface: prompt.surface,
                 offersRunLease: prompt.offersRunLease,
+                offersAlwaysAllow: prompt.offersAlwaysAllow,
                 requestedMs: Int64((prompt.requestedAt.timeIntervalSince1970 * 1000).rounded())
             )
         }

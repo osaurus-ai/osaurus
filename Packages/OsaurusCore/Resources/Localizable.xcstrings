@@ -22306,7 +22306,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当 Osaurus 要求访问密钥时，osaurus 命令会先在这里请求你允许。批准后，它无需密钥即可调用此服务器。"
+            "value" : "当 Osaurus 要求访问密钥时，osaurus 命令会先在这里请求你的允许。批准后，它即可免密钥调用此服务端。"
           }
         },
         "zh-Hant" : {
@@ -68080,7 +68080,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许屏蔽敏感信息后的截图发送到云端模型"
+            "value" : "允许将脱敏后的截图发送到云端模型"
           }
         },
         "zh-Hant" : {
@@ -68543,7 +68543,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "允许发送邮件"
+            "value" : "允许回复邮件"
           }
         },
         "zh-Hant" : {
@@ -79068,7 +79068,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "精确审计每个工具如何暴露给模型"
+            "value" : "查看每个工具对模型的可见状态"
           }
         },
         "zh-Hant" : {
@@ -82209,7 +82209,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自主门控检查器"
+            "value" : "操作策略预览"
           }
         },
         "zh-Hant" : {
@@ -106677,7 +106677,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配置内置代理：负责设置 Osaurus 并委派工作"
+            "value" : "配置内置智能体：负责设置 Osaurus 并委派任务"
           }
         },
         "zh-Hant" : {
@@ -129702,7 +129702,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通讯录"
+            "value" : "目录"
           }
         },
         "zh-Hant" : {
@@ -135259,7 +135259,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "丢弃概率低于（P × 最高 Token 概率）的 Token。"
+            "value" : "丢弃概率低于（Min-P × 最高 Token 概率）的 Token。"
           }
         },
         "zh-Hant" : {
@@ -147828,7 +147828,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "卸载策略"
+            "value" : "模型驻留策略"
           }
         },
         "zh-Hant" : {
@@ -149696,7 +149696,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "导出纯文本备份"
+            "value" : "导出明文备份"
           }
         },
         "zh-Hant" : {
@@ -149732,7 +149732,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "导出脱敏后的暴露报告"
+            "value" : "导出脱敏后的工具可见性报告"
           }
         },
         "zh-Hant" : {
@@ -163311,6 +163311,53 @@
         }
       }
     },
+    "Good afternoon." : {
+      "comment" : "Onboarding welcome greeting in the afternoon. Localized with terminal punctuation so non-Latin locales do not receive a hardcoded ASCII period.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guten Tag."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good afternoon."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "こんにちは。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "좋은 오후입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добрый день."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下午好。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "下午好。"
+          }
+        }
+      }
+    },
     "Good evening" : {
       "localizations" : {
         "de" : {
@@ -163351,6 +163398,53 @@
         }
       }
     },
+    "Good evening." : {
+      "comment" : "Onboarding welcome greeting in the evening or night. Localized with terminal punctuation so non-Latin locales do not receive a hardcoded ASCII period.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guten Abend."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good evening."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "こんばんは。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "좋은 저녁입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добрый вечер."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "晚上好。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "晚上好。"
+          }
+        }
+      }
+    },
     "Good morning" : {
       "localizations" : {
         "de" : {
@@ -163387,6 +163481,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "早安"
+          }
+        }
+      }
+    },
+    "Good morning." : {
+      "comment" : "Onboarding welcome greeting in the morning. Localized with terminal punctuation so non-Latin locales do not receive a hardcoded ASCII period.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guten Morgen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good morning."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "おはようございます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "좋은 아침입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Доброе утро."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "早上好。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "早安。"
           }
         }
       }
@@ -165611,6 +165752,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "對傳入請求體的硬性上限。超過此限制的請求將被拒絕，並返回 HTTP 413 錯誤。"
+          }
+        }
+      }
+    },
+    "hardware.memory.label" : {
+      "comment" : "Label for hardware RAM capacity or usage (Local Models memory gauge/column and Sandbox VM memory stat/stepper). Kept separate from the generic 'Memory' key, which means conversational agent memory.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arbeitsspeicher"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메모리"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Память"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記憶體"
           }
         }
       }
@@ -183546,74 +183734,6 @@
         }
       }
     },
-    "Its chats stay here, but they no longer sync. Sign out below to pair this Mac again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seine Chats bleiben hier, werden aber nicht mehr synchronisiert. Melde dich unten ab, um diesen Mac erneut zu koppeln."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "채팅은 이 Mac에 남지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 아래에서 로그아웃하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чаты остаются здесь, но больше не синхронизируются. Выйдите ниже, чтобы снова связать этот Mac."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天会保留在这里，但不再同步。在下方退出登录即可重新配对此 Mac。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天會保留在這裡，但不再同步。在下方登出即可重新配對此 Mac。"
-          }
-        }
-      }
-    },
-    "Its chats stay here, but they no longer sync. Sign out in Developer Tools → Sync to pair this Mac again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seine Chats bleiben hier, werden aber nicht mehr synchronisiert. Melde dich unter Entwicklerwerkzeuge → Sync ab, um diesen Mac erneut zu koppeln."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "채팅은 여기에 남지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 개발자 도구 → 동기화에서 로그아웃하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Его чаты остаются здесь, но больше не синхронизируются. Чтобы снова выполнить сопряжение этого Mac, выйдите в разделе «Инструменты разработчика → Синхронизация»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天仍保留在这里，但不再同步。请在 开发者工具 → 同步 中退出登录以重新配对此 Mac。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它的聊天仍保留在這裡，但不再同步。請在 開發者工具 → 同步 中登出以重新配對此 Mac。"
-          }
-        }
-      }
-    },
     "Its Home widget, with sample data, not your results" : {
 
     },
@@ -184578,7 +184698,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保留文件历史记录"
+            "value" : "文件历史保留时长"
           }
         },
         "zh-Hant" : {
@@ -186096,7 +186216,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "放大控件"
+            "value" : "增加控件高度"
           }
         },
         "zh-Hant" : {
@@ -198921,7 +199041,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "单模型峰值上限"
+            "value" : "单模型并发峰值"
           }
         },
         "zh-Hant" : {
@@ -214952,7 +215072,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "还没有智能体使用“电脑操控”"
+            "value" : "还没有智能体开启“电脑操控”"
           }
         },
         "zh-Hant" : {
@@ -220011,7 +220131,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未加载模型——一旦某个请求创建了 BatchEngine，诊断信息就会显示。"
+            "value" : "未加载模型——请求创建 BatchEngine 后，这里会显示诊断信息。"
           }
         },
         "zh-Hant" : {
@@ -222659,7 +222779,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂无服务"
+            "value" : "尚未连接服务"
           }
         },
         "zh-Hant" : {
@@ -224454,7 +224574,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "尚未启用任何工作流"
+            "value" : "此智能体尚未启用任何工作流"
           }
         },
         "zh-Hant" : {
@@ -229633,7 +229753,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭（推荐）：发送前遮蔽所有屏幕文本。开启：发送截图，其中仅检测到的敏感文本（姓名、邮箱、数字、密钥）被遮蔽 — 其余文本对模型保持可读。"
+            "value" : "关闭（推荐）：发送前对所有屏幕文本脱敏。开启：仅对检测到的敏感文本（姓名、邮箱、数字、密钥）脱敏，其余文本对模型保持可读。"
           }
         },
         "zh-Hant" : {
@@ -231445,7 +231565,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在个人数据离开你的 Mac 前识别它们的本地模型"
+            "value" : "在数据离开你的 Mac 前，于本机识别个人信息的模型"
           }
         },
         "zh-Hant" : {
@@ -236926,7 +237046,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "打开“设置”"
+            "value" : "打开语音设置"
           }
         },
         "zh-Hant" : {
@@ -248623,7 +248743,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "感知功能默认在本机运行。如果智能体使用云端模型，你可以允许其发送截图以处理屏幕文字不足的极少数情况——但前提是敏感文字已在本地完成屏蔽。"
+            "value" : "感知功能默认在本机运行。如果智能体使用云端模型，在屏幕文字不足的极少数情况下，你可以允许它发送截图——但前提是敏感文字已先在本地脱敏。"
           }
         },
         "zh-Hant" : {
@@ -248887,7 +249007,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "权限诊断和自主权限门控检查器。"
+            "value" : "权限诊断与操作策略预览。"
           }
         },
         "zh-Hant" : {
@@ -253239,7 +253359,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发帖规则"
+            "value" : "发送规则"
           }
         },
         "zh-Hant" : {
@@ -274407,7 +274527,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务端空闲时回收 GPU 和磁盘资源。目前设置已持久化；主机生命周期桥接器将在后续版本中推出。"
+            "value" : "服务端空闲时回收 GPU 和磁盘资源。目前仅保存这些设置，将在后续版本中接入生效。"
           }
         },
         "zh-Hant" : {
@@ -289845,7 +289965,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "智能体根据任务需要加载的可复用指令"
+            "value" : "智能体按需加载的可复用指令"
           }
         },
         "zh-Hant" : {
@@ -291628,7 +291748,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "危险行为"
+            "value" : "高风险操作"
           }
         },
         "zh-Hant" : {
@@ -301023,7 +301143,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "记住我的决定"
+            "value" : "保存我的决定"
           }
         },
         "zh-Hant" : {
@@ -301970,7 +302090,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前这些设置仅会被保存；请求管道将在后续更新中开始强制执行。"
+            "value" : "目前仅保存这些设置；请求管道将在后续更新中生效。"
           }
         },
         "zh-Hant" : {
@@ -305238,7 +305358,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "专为 AI 智能体打造的搜索——回答质量最佳，适合作为事实依据。"
+            "value" : "专为 AI 智能体打造的搜索——结果质量最佳，适合为回答提供事实依据。"
           }
         },
         "zh-Hant" : {
@@ -311192,7 +311312,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送中"
+            "value" : "发送"
           }
         },
         "zh-Hant" : {
@@ -320070,7 +320190,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "登录 MCP 服务器、模型提供商或工作流连接后，相应账户会显示在这里。"
+            "value" : "登录 MCP 服务器、模型提供商，或关联工作流连接后，相应账户会显示在这里。"
           }
         },
         "zh-Hant" : {
@@ -320365,7 +320485,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "使用已有的订阅账户登录，或粘贴 API 密钥。可用模型会立即显示在对话中。"
+            "value" : "使用已有的订阅登录，或粘贴 API 密钥。可用模型会立即出现在聊天中。"
           }
         },
         "zh-Hant" : {
@@ -341937,7 +342057,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此频道上的智能体决定已验证请求执行的内容。此处的本地智能体还会为配对码启用端到端加密；使用中继时，远程 n8n 也会连接到该智能体。"
+            "value" : "请求通过验证后，由此频道上的智能体决定执行什么操作。在这里配置本地智能体还会为配对码启用端到端加密；使用中继时，远程 n8n 也会连接到该智能体。"
           }
         },
         "zh-Hant" : {
@@ -355595,7 +355715,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "这台 Mac、Docker、局域网或远程"
+            "value" : "本机、Docker、局域网或远程"
           }
         },
         "zh-Hant" : {
@@ -364481,7 +364601,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "转写文本"
+            "value" : "对话记录"
           }
         },
         "zh-Hant" : {
@@ -376114,7 +376234,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "动作基线：%@"
+            "value" : "动作默认类别：%@"
           }
         },
         "zh-Hant" : {
@@ -386069,7 +386189,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭时，即使“并发会话数”设得更高，Osaurus 也会将每个本地模型限制为同时只执行一个任务。远程任务仍可并发，不同本地模型的任务则受模型驻留策略限制，仍会串行执行。"
+            "value" : "关闭时，即使“并发会话”设得更高，Osaurus 也会将每个本地模型限制为同时只执行一个任务。远程任务仍可并发，不同本地模型的任务仍会按模型驻留策略串行执行。"
           }
         },
         "zh-Hant" : {
@@ -387552,7 +387672,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "谁来回答？"
+            "value" : "谁来回复？"
           }
         },
         "zh-Hant" : {
@@ -395929,40 +396049,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的聊天現在會與 %@ 同步。"
-          }
-        }
-      }
-    },
-    "Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Chats bleiben auf diesem Mac, werden aber nicht mehr synchronisiert. Melde dich unter Entwicklerwerkzeuge → Sync ab, um ihn erneut hinzuzufügen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "채팅은 이 Mac에 남지만 더 이상 동기화되지 않습니다. 다시 추가하려면 개발자 도구 → 동기화에서 로그아웃하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чаты остаются на этом Mac, но больше не синхронизируются. Чтобы добавить его снова, выйдите в разделе «Инструменты разработчика → Синхронизация»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的聊天仍保留在此 Mac 上，但不再同步。请在 开发者工具 → 同步 中退出登录以重新添加。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的聊天仍保留在此 Mac 上，但不再同步。請在 開發者工具 → 同步 中登出以重新加入。"
           }
         }
       }
@@ -409112,6 +409198,40 @@
         }
       }
     },
+    "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Mac, der aus deinen Geräten entfernt wurde, kann sich nicht abmelden und dabei seine Chats behalten. Sie bleiben hier lesbar, bis du „Abmelden und Chats entfernen“ wählst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기에서 제거된 Mac은 채팅을 유지한 채 로그아웃할 수 없습니다. ‘로그아웃하고 채팅 제거’를 선택할 때까지 채팅을 여기에서 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mac, удалённый из ваших устройств, не может выйти, сохранив чаты. Они остаются здесь для чтения, пока вы не выберете «Выйти и удалить чаты»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已从你的设备中移除的 Mac 无法在保留聊天的情况下退出登录。在你选择“退出登录并移除聊天”之前，聊天仍可在此阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已從你的裝置中移除的 Mac 無法在保留聊天的情況下登出。在你選擇「登出並移除聊天」之前，聊天仍可在此閱讀。"
+          }
+        }
+      }
+    },
     "Accent" : {
       "localizations" : {
         "de" : {
@@ -409276,6 +409396,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
+          }
+        }
+      }
+    },
+    "Its chats stay here to read, but they no longer sync. To pair this Mac again, choose Sign Out and Remove Chats below, which deletes its copy of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, wähle unten „Abmelden und Chats entfernen“. Dabei wird seine Kopie der Chats gelöscht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 아래에서 ‘로그아웃하고 채팅 제거’를 선택하세요. 이 Mac의 채팅 사본이 삭제됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выберите ниже «Выйти и удалить чаты». При этом его копия чатов будет удалена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在下方选择“退出登录并移除聊天”，这会删除此 Mac 上的聊天副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在下方選擇「登出並移除聊天」，這會刪除此 Mac 上的聊天副本。"
+          }
+        }
+      }
+    },
+    "Its chats stay here to read, but they no longer sync. To pair this Mac again, sign out in Developer Tools → Sync, which deletes its copy of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Seine Chats bleiben hier lesbar, werden aber nicht mehr synchronisiert. Um diesen Mac wieder zu koppeln, melde dich unter Entwicklerwerkzeuge → Sync ab. Dabei wird seine Kopie der Chats gelöscht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 여기에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 개발자 도구 → 동기화에서 로그아웃하세요. 로그아웃하면 이 Mac의 채팅 사본이 삭제됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Его чаты остаются здесь для чтения, но больше не синхронизируются. Чтобы снова подключить этот Mac, выйдите в разделе «Инструменты разработчика» → «Синхронизация». При этом его копия чатов будет удалена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此阅读，但不再同步。要重新配对此 Mac，请在“开发者工具 → 同步”中退出登录，这会删除此 Mac 上的聊天副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其聊天仍可在此閱讀，但不再同步。若要重新配對此 Mac，請在「開發者工具 → 同步」中登出，這會刪除此 Mac 上的聊天副本。"
           }
         }
       }
@@ -409528,6 +409716,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "Your chats stay on this Mac to read, but they no longer sync. Open Devices to see how to pair it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Chats bleiben auf diesem Mac lesbar, werden aber nicht mehr synchronisiert. Unter „Geräte“ steht, wie du ihn wieder koppelst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 이 Mac에서 계속 읽을 수 있지만 더 이상 동기화되지 않습니다. 다시 페어링하는 방법은 ‘기기’에서 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши чаты остаются на этом Mac для чтения, но больше не синхронизируются. Как подключить его снова, указано в разделе «Устройства»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上阅读，但不再同步。打开“设备”查看如何重新配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的聊天仍可在此 Mac 上閱讀，但不再同步。打開「裝置」查看如何重新配對。"
           }
         }
       }

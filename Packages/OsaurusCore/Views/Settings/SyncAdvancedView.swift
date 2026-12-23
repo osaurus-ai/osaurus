@@ -78,7 +78,7 @@ struct SyncAdvancedView: View {
             SettingsCallout(
                 icon: "iphone.slash",
                 title: "This Mac Was Removed",
-                message: "Its chats stay here, but they no longer sync. Sign out below to pair this Mac again.",
+                message: "Its chats stay here to read, but they no longer sync. To pair this Mac again, choose Sign Out and Remove Chats below, which deletes its copy of them.",
                 tone: .warning
             )
         }
@@ -504,14 +504,17 @@ struct SyncAdvancedView: View {
         SettingsDestructiveZone(title: "Sign Out") {
             SettingsDestructiveRow(
                 title: "Sign Out and Keep Chats",
-                description: "This Mac stops syncing. Its chats stay here, on this Mac only, and you can pair it again later.",
+                description: model.revoked
+                    ? "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats."
+                    : "This Mac stops syncing. Its chats stay here, on this Mac only, and you can pair it again later.",
                 actionTitle: "Sign Out…",
                 severity: .warning,
                 anchorId: "settings.sync.signOutKeep"
             ) {
                 confirmSignOut(keepConversations: true)
             }
-            .disabled(!model.isOpen || isSigningOut)
+            // The core refuses it once this Mac was removed.
+            .disabled(!model.isOpen || isSigningOut || model.revoked)
             SettingsDestructiveRow(
                 title: "Sign Out and Remove Chats",
                 description: "Deletes this Mac's copy of every chat and its sync keys. Your other devices keep theirs.",

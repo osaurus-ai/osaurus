@@ -417,7 +417,9 @@ When an admin removes this Mac, the core erases the account's data and makes a n
 then delivers `selfRevoked` and `wiped`. By then `accountVersion()` reads 1, so
 `SyncAccountModel` picks the notice by the version it knew before: it doesn't take a drop from 2
 to 1 on the same core, and says it once for both events. On a version 1 account `selfRevoked`
-alone gets version 1's toast, "This Mac was removed from your devices". `SyncService` closes the
+alone gets version 1's toast, "This Mac was removed from your devices": its chats stay readable,
+and **Sign Out and Keep Chats** is off with the reason, since the core refuses it on a removed Mac.
+On version 2 `SyncService` closes the
 core, posts `didReplaceIdentity` (so caches and chat lists drop what they held) and opens it again
 under the new key, off the listener's thread. Chats that were only on this Mac stay, and from
 osaurus-sync 0.2.0-beta.3 so do databases waiting in `locked/` for their recovery phrase. The Devices page shows **This Mac Was Removed From Your
