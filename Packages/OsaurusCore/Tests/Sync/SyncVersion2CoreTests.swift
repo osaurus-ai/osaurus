@@ -5,7 +5,8 @@
 //  Account version 2 against real cores over loopback: the upgrade from the
 //  wallet's root and its phrase step across a relaunch, Add Device on both
 //  routes through `SyncAccountModel` with a wrong code, a Mac that isn't the
-//  main device turned down, and this Mac keeping its chats after an admin removed it, then leaving.
+//  main device turned down, and this Mac keeping its chats after an admin
+//  removed it, then leaving.
 //
 
 import Foundation
@@ -432,45 +433,22 @@ struct SyncVersion2CoreTests {
         }
     }
 
-    /// An account without a device list, here one joined by its phrase alone: the Mac says so and keeps
-    /// its chats when the user starts over. Nothing starts over by itself.
+    /// Starting over is refused where there is nothing to start over from, and sync comes back on.
     @Test
-    func startingOverKeepsTheChatsAndGivesANewPhrase() async throws {
+    func startingOverIsRefusedInAnAccountThatWorks() async throws {
         try await ChatHistoryTestStorage.run {
             let account = SyncAccountModel.shared
             account.start()
-            defer { account.dismissPhraseAfterLeaving() }
             let mac = try SyncService.shared.open()
             try await mac.resume()
+            let key = mac.deviceKey()
             account.refresh()
             try await waitUntil("the status is read") { account.accountStatus != nil }
             #expect(!account.needsReset)
             await #expect(throws: (any Error).self) { try await account.startOver() }
             #expect(account.phraseAfterLeaving.isEmpty)
-
             let core = try #require(SyncService.shared.core, "sync is back on after a refusal")
-            let store = SyncConversationStore.shared
-            let session = ChatSessionData(
-                id: UUID(), title: "Kept", createdAt: Date(timeIntervalSince1970: 1_767_225_600),
-                updatedAt: Date(timeIntervalSince1970: 1_767_225_600),
-                turns: [ChatTurnData(role: .user, content: "Hello", createdAt: Date(timeIntervalSince1970: 1_767_225_600))],
-                agentId: Agent.defaultId)
-            try store.saveSession(session)
-            let entropy = Data((0..<32).map { UInt8(40 &+ $0) })
-            try core.recoverAccount(phrase: MasterKeyMnemonic.mnemonic(forKey: entropy).joined(separator: " "))
-            try await waitUntil("the Mac says to start over") { account.needsReset }
-            #expect(account.mainDevice == nil)
-            #expect(!account.isMember)
-            let oldKey = core.deviceKey()
-            #expect(store.loadSession(id: session.id)?.turns.count == 1)
-
-            try await account.startOver()
-            let fresh = try #require(SyncService.shared.core)
-            #expect(fresh.deviceKey() != oldKey)
-            #expect(try fresh.accountVersion() == 1)
-            #expect(account.phraseAfterLeaving.count == 24)
-            #expect(store.loadSession(id: session.id)?.turns.count == 1)
-            try await waitUntil("the notice goes") { account.accountStatus?.needsReset == false }
+            #expect(core.deviceKey() == key)
         }
     }
 

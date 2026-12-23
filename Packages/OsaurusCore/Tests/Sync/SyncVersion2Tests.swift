@@ -59,12 +59,12 @@ struct SyncVersion2Tests {
     private let oldMac = UpgradeBlocker(device: "a", name: "Old Mac", platform: "macOS", lastSeenMs: nil)
 
     private func card(
-        offered: Bool = true, isOpen: Bool = true, revoked: Bool = false, version: UInt32? = 1,
+        offered: Bool = true, isOpen: Bool = true, revoked: Bool = false, needsReset: Bool = false, version: UInt32? = 1,
         blockers: [UpgradeBlocker] = [], holds: Bool = false, revealed: [String] = []
     ) -> SyncVersion2.Card {
         SyncVersion2.card(
-            offered: offered, isOpen: isOpen, revoked: revoked, accountVersion: version, blockers: blockers,
-            holdsUnsavedPhrase: holds, revealed: revealed)
+            offered: offered, isOpen: isOpen, revoked: revoked, needsReset: needsReset, accountVersion: version,
+            blockers: blockers, holdsUnsavedPhrase: holds, revealed: revealed)
     }
 
     @Test
@@ -98,6 +98,13 @@ struct SyncVersion2Tests {
         #expect(card(offered: false, version: 2, holds: true) == .savePhrase([]))
         #expect(card(version: 2) == .hidden)
         #expect(card(offered: false, version: 2) == .hidden)
+    }
+
+    @Test
+    func anAccountToStartOverFromDoesNotAskToSaveItsPhrase() {
+        let words = (1...24).map { "word\($0)" }
+        #expect(card(needsReset: true, version: 2, holds: true) == .hidden)
+        #expect(card(needsReset: true, version: 2, holds: true, revealed: words) == .hidden)
     }
 
     @Test
