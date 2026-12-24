@@ -3060,6 +3060,16 @@ public struct SystemPromptComposer: Sendable {
         // session's persisted source on every turn, so the strip holds for
         // follow-up turns (background-task quick replies) too, keeping the schema
         // stable across the whole delegated session.
+        if snapshot.isOrchestratorAgent {
+            // Its helpers count as agents, not only the custom ones. Behind
+            // the gateway the tool is always there, so creating the first
+            // agent doesn't grow the schema.
+            if CapabilityIndexScope.includesTeam, gatewayExposed || !OrchestratorTargets.agents().isEmpty {
+                visibleDelegation.insert(RunWorkflowTool.toolName)
+            } else {
+                visibleDelegation.remove(RunWorkflowTool.toolName)
+            }
+        }
         if ChatExecutionContext.currentSessionSource == .delegation {
             visibleDelegation.remove(RunWorkflowTool.toolName)
             // `clarify` asks the USER a question, but a delegated child's
@@ -3225,8 +3235,9 @@ public struct SystemPromptComposer: Sendable {
         // Everything installed is reached through the one gateway instead.
         if snapshot.isOrchestratorAgent {
             byName.removeValue(forKey: "capabilities")
-            if gatewayExposed, !snapshot.toolsDisabled {
-                for spec in ToolRegistry.shared.specs(forTools: [CapabilityGatewayTool.toolName]) {
+            if !snapshot.toolsDisabled {
+                let own = [WorkingNotesTool.toolName] + (gatewayExposed ? [CapabilityGatewayTool.toolName] : [])
+                for spec in ToolRegistry.shared.specs(forTools: own) {
                     byName[spec.function.name] = spec
                 }
             }
@@ -3310,7 +3321,12 @@ public struct SystemPromptComposer: Sendable {
             let names =
                 currentTargets.agents.filter { allowedAgentIDs.contains($0.id) }.map(\.name)
                 + currentTargets.workspaceAgents.map(\.qualifiedName)
-            if names.isEmpty {
+            if snapshot.isOrchestratorAgent {
+                // Behind the gateway the index lists the names; the schema
+                // stays the same whatever agents exist.
+                byName[RunWorkflowTool.toolName] = RunWorkflowTool.delegationSpec(
+                    runWorkflow, agentNames: gatewayExposed ? [] : OrchestratorTargets.agents().map(\.name).sorted())
+            } else if names.isEmpty {
                 byName.removeValue(forKey: RunWorkflowTool.toolName)
             } else {
                 byName[RunWorkflowTool.toolName] = RunWorkflowTool.delegationSpec(runWorkflow, agentNames: names)
@@ -3327,7 +3343,10 @@ public struct SystemPromptComposer: Sendable {
             var allowed =
                 additionalToolNames
                 .union(visibleSandboxControlPlane)
-            if snapshot.isOrchestratorAgent { allowed.formUnion(ToolRegistry.orchestratorAgentConfigureToolNames) }
+            if snapshot.isOrchestratorAgent {
+                allowed.formUnion(ToolRegistry.orchestratorAgentConfigureToolNames)
+                allowed.insert(WorkingNotesTool.toolName)
+            }
             if gatewayExposed { allowed.insert(CapabilityGatewayTool.toolName) }
             if hasExecutionWorkspace {
                 add(
@@ -4079,7 +4098,8 @@ public struct SystemPromptComposer: Sendable {
             persona: snapshot.systemPrompt,
             toolsAvailable: !toolsOff,
             exposure: exposure,
-            capabilityIndex: exposure.gateway ? CapabilityIndexStore.snapshot().renderedLines : nil
+            capabilityIndex: exposure.gateway ? CapabilityIndexStore.snapshot().renderedLines : nil,
+            notes: exposure.notes ? CapabilityIndexStore.notes() : nil
         )
     }
 

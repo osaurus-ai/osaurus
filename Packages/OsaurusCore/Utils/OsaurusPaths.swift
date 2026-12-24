@@ -93,6 +93,11 @@ public enum OsaurusPaths {
         config().appendingPathComponent("history.sqlite")
     }
 
+    /// The agent-mode Orchestrator's notes file.
+    public static func orchestratorNotesFile() -> URL {
+        config().appendingPathComponent("orchestrator-notes.md")
+    }
+
     /// Voice-related configuration directory
     public static func voiceConfig() -> URL {
         config().appendingPathComponent("voice", isDirectory: true)

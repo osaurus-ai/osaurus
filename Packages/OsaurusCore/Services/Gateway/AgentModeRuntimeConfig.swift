@@ -18,7 +18,15 @@ struct AgentModeRuntimeConfig: Decodable, Sendable {
         let checkSeconds: Double
     }
 
+    struct Notes: Decodable, Sendable {
+        let provisional: Bool
+        let source: String
+        /// The most the Orchestrator's notes file may hold.
+        let maxCharacters: Int
+    }
+
     let idle: Idle
+    let notes: Notes
 
     /// Nil only if the app was packaged without the file.
     static let bundled: AgentModeRuntimeConfig? = {

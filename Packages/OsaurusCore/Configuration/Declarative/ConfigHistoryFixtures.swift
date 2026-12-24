@@ -126,6 +126,29 @@ public enum ConfigHistoryFixtures {
         return (changed.sorted { $0.rawValue < $1.rawValue }, failed)
     }
 
+    /// One recorded change, for a case to check who made it and why.
+    public struct Change: Codable, Sendable {
+        public let sequence: Int64
+        public let caller: String
+        public let sessionId: String?
+        public let approved: Bool
+        public let requestText: String?
+        public let sections: [String]
+    }
+
+    /// The recorded changes that weren't only noticed, oldest first.
+    public static func changes() -> [Change] {
+        ((try? ConfigHistoryRecorder.database.list(limit: 200)) ?? []).filter { !$0.caller.isObserved }.map {
+            Change(
+                sequence: Int64($0.sequence), caller: $0.caller.kind, sessionId: $0.caller.detail,
+                approved: $0.approvalId != nil, requestText: $0.requestText,
+                sections: $0.sectionsChanged.map(\.rawValue).sorted())
+        }.sorted { $0.sequence < $1.sequence }
+    }
+
+    /// The whole document as it is now; empty if it can't be rendered.
+    public static func canonicalDocument() async -> String { (try? await canonicalLiveDocument()) ?? "" }
+
     private static func canonicalLiveDocument() async throws -> String {
         try ConfigYAML.canonical(await ConfigExporter.exportOffMain())
     }

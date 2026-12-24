@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import Combine
 import Foundation
 
 @MainActor
@@ -18,6 +19,7 @@ final class CapabilityIndexIdleRebuilder {
     private let secondsSinceLastInput: @MainActor () -> TimeInterval
     private let isWorkInProgress: @MainActor () -> Bool
     private var observers: [NSObjectProtocol] = []
+    private var workflowChanges: AnyCancellable?
     private var pending: Task<Void, Never>?
 
     init(
@@ -39,6 +41,9 @@ final class CapabilityIndexIdleRebuilder {
                     MainActor.assumeIsolated { self?.installedSetChanged() }
                 })
         }
+        workflowChanges = InstalledWorkflowStore.shared.$workflows.dropFirst().map { _ in }
+            .merge(with: HostedWorkflowLinkStore.shared.$links.dropFirst().map { _ in })
+            .sink { [weak self] in self?.installedSetChanged() }
     }
 
     func installedSetChanged() {

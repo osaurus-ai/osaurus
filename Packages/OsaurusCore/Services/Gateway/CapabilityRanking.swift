@@ -186,13 +186,19 @@ enum CapabilityDescribedLog {
 }
 
 extension CapabilityEntry {
-    /// What `describe` returns: the entry and its argument schema.
+    /// What `describe` returns: the entry, its argument schema, and an
+    /// installed workflow's steps.
+    @MainActor
     var contract: JSONValue {
-        .object([
+        var contract: [String: JSONValue] = [
             "name": .string(name),
             "kind": .string(kind.rawValue),
             "use_when": .string(useWhen),
             "arguments": parameters ?? .object(["type": .string("object"), "properties": .object([:])]),
-        ])
+        ]
+        if case .workflow(let id) = backing, let steps = OrchestratorTargets.steps(ofWorkflow: id) {
+            contract["steps"] = .array(steps.map(JSONValue.string))
+        }
+        return .object(contract)
     }
 }

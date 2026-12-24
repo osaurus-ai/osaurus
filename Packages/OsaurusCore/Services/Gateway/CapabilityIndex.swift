@@ -26,6 +26,14 @@ public struct CapabilityEntry: Sendable, Equatable {
         case tool
         /// A skill, read for its instructions.
         case skill
+        /// An installed workflow, run by id.
+        case workflow(UUID)
+        /// A teammate's workflow, run on their Mac.
+        case hostedWorkflow(UUID)
+        /// An agent or built-in helper, handed a written task.
+        case agent
+        /// The Architect, which builds a workflow.
+        case architect
     }
 
     public let name: String
@@ -78,6 +86,11 @@ public enum CapabilityIndexScope {
     /// Whether skills that ship with the app join the index. Evals turn this
     /// off so that compared arms expose the same capabilities.
     @TaskLocal public static var includesBuiltInSkills = true
+    /// Whether agents, helpers, workflows, and the Architect can be reached.
+    /// Evals turn this off in every arm to compare arms on the catalog alone;
+    /// unset, it follows `includesBuiltInSkills`.
+    @TaskLocal public static var team: Bool?
+    static var includesTeam: Bool { team ?? includesBuiltInSkills }
 }
 
 /// Builds the index from what is installed and granted to the Orchestrator.
@@ -103,19 +116,22 @@ enum CapabilityIndexBuilder {
                     name: skillNames[skill.id] ?? skill.name, kind: .skill, useWhen: skill.description,
                     parameters: nil, backing: .skill))
         }
+        if CapabilityIndexScope.includesTeam { entries += OrchestratorTargets.entries() }
         return CapabilityIndex(entries: entries, hotSet: hotSet)
     }
 }
 
 /// The Orchestrator's current index. Composition and the gateway read the
-/// same snapshot; only `idleRebuild` replaces it, and only then is the hot
-/// set re-read from the stored configuration. An index built before skills
-/// loaded is replaced by a complete one as soon as they have.
+/// same snapshot; only `idleRebuild` replaces it, and only then are the hot
+/// set and the notes file re-read. An index built before skills loaded is
+/// replaced by a complete one as soon as they have.
 @MainActor
 public enum CapabilityIndexStore {
     private static var current: CapabilityIndex?
     /// The stored hot set as of the last rebuild.
     private static var hotSet: [String] = []
+    /// The notes file as of the last rebuild.
+    private static var notesCopy: String?
     private static var includesSkills = false
     /// Whether something installed, granted, or configured may differ from
     /// what `current` holds.
@@ -134,11 +150,20 @@ public enum CapabilityIndexStore {
         return build()
     }
 
-    /// Re-reads what is installed and the stored hot set. Call only while the
-    /// user is away: the next request's prompt and schema change from here.
+    /// The Orchestrator's notes as the prompt shows them; nil when empty.
+    public static func notes() -> String? {
+        _ = snapshot()
+        return notesCopy
+    }
+
+    /// Re-reads what is installed, the stored hot set, and the notes. Call
+    /// only while the user is away: the next request's prompt and schema
+    /// change from here.
     @discardableResult
     public static func idleRebuild() -> CapabilityIndex {
         hotSet = DefaultAgentConfigurationStore.load().capabilityHotSet
+        let notes = OrchestratorNotes.read()
+        notesCopy = notes.isEmpty ? nil : notes
         isStale = false
         return build()
     }
@@ -159,6 +184,7 @@ public enum CapabilityIndexStore {
     public static func _resetForTests() {
         current = nil
         hotSet = []
+        notesCopy = nil
         includesSkills = false
         isStale = false
     }
