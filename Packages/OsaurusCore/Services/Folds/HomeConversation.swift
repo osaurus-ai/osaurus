@@ -57,6 +57,14 @@ final class HomeConversation {
         state = store?.load(id) ?? FoldState()
     }
 
+    /// The same conversation, to continue separately. Not stored.
+    func copy() -> HomeConversation {
+        let copy = HomeConversation(budget: budget, turns: turns)
+        copy.state = state
+        copy.holds = holds
+        return copy
+    }
+
     // MARK: Turns
 
     @discardableResult

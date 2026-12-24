@@ -285,9 +285,28 @@ public enum EvaluatorToolStubs {
     /// arguments, instead of `done`.
     @TaskLocal public static var respond: (@Sendable (String, String) -> String?)?
 
+    /// How a stubbed tool or a catalog stub ends, given its name and
+    /// arguments; nil leaves its usual result.
+    @TaskLocal public static var outcome: (@Sendable (String, String) -> Outcome?)?
+
+    public enum Outcome: Sendable, Codable, Equatable {
+        case text(String)
+        /// `kind` is a `ToolEnvelope.Kind` raw value.
+        case failure(kind: String, message: String)
+
+        func envelope(tool: String) -> String {
+            switch self {
+            case .text(let text): ToolEnvelope.success(tool: tool, text: text)
+            case .failure(let kind, let message):
+                ToolEnvelope.failure(kind: .init(rawValue: kind) ?? .executionError, message: message, tool: tool)
+            }
+        }
+    }
+
     /// The result of a stubbed tool; nil when `tool` isn't stubbed.
     static func envelope(for tool: String, argumentsJSON: String) -> String? {
         guard names.contains(tool) else { return nil }
+        if let outcome = outcome?(tool, argumentsJSON) { return outcome.envelope(tool: tool) }
         return ToolEnvelope.success(tool: tool, text: respond?(tool, argumentsJSON) ?? "done")
     }
 }

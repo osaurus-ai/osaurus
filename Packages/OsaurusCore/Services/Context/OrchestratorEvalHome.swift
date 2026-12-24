@@ -96,6 +96,14 @@ public final class OrchestratorEvalHome {
         self.recall = recall
     }
 
+    /// This conversation at this point, to continue separately, so several
+    /// questions can be asked of the same history. Its fold calls count here.
+    public func fork() -> OrchestratorEvalHome {
+        let fork = OrchestratorEvalHome(conversation: conversation.copy(), pass: pass, recall: recall, meter: meter)
+        fork.generation = generation
+        return fork
+    }
+
     // MARK: Scripted input
 
     /// Appends one earlier exchange as if it had been sent.

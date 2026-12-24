@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  Catalog entries as stub dynamic tools for the agent-mode evals. A stub
-//  returns a fixed success envelope and does nothing; the arm scores which
+//  returns a fixed success envelope, or the outcome a case scripts, and does nothing; the arm scores which
 //  tool the model chose and the arguments it wrote, not what the tool did.
 //
 
@@ -16,8 +16,9 @@ struct EvalStubTool: OsaurusTool {
     /// What the catalog says this entry is; the capability index lists it so.
     let kind: CapabilityKind
 
-    func execute(argumentsJSON _: String) async throws -> String {
-        ToolEnvelope.success(tool: name, text: "done")
+    func execute(argumentsJSON: String) async throws -> String {
+        EvaluatorToolStubs.outcome?(name, argumentsJSON)?.envelope(tool: name)
+            ?? ToolEnvelope.success(tool: name, text: "done")
     }
 }
 

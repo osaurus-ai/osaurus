@@ -8,7 +8,7 @@
 `charge` adds the cost of every case in the given reports at full input
 price (cache discounts are ignored, so the ledger only over-counts). A case
 without token telemetry is charged the configured unmetered amount.
-A `.jsonl` file holds `arm-run` or `fold-run` rows: each row is charged its turns'
+A `.jsonl` file holds `arm-run`, `fold-run`, or `stress-run` rows: each row is charged its turns'
 runtime token counts, or the unmetered amount when it has no turns or any
 turn lacks a prompt count.
 """
@@ -59,7 +59,7 @@ def main(argv):
         for case in cases:
             if path.endswith(".jsonl"):
                 turns = case.get("turns") or []
-                metered = bool(turns) and all(t.get("promptTokens") is not None for t in turns)
+                metered = bool(turns or case.get("build")) and all(t.get("promptTokens") is not None for t in turns)
                 prompt = sum(t["promptTokens"] for t in turns) if metered else None
                 completion = sum(t.get("completionTokens") or 0 for t in turns)
                 folds = case.get("conversation") or {}

@@ -115,6 +115,8 @@ public struct AgentModeFoldRow: Codable, Sendable {
     public let extensionChecks: Int
     public let extensionBreaks: Int
     public var conversation: Conversation?
+    /// Stress runs: where in which conversation this was asked.
+    public var stress: AgentModeStressPosition? = nil
 }
 
 public enum AgentModeFolds {
@@ -232,31 +234,12 @@ public enum AgentModeFolds {
                 await EvaluatorToolStubs.$respond.withValue({ tool, _ in stubs[tool] }) {
                     await EvaluatorStepObserver.$current.withValue({ steps.append($0) }) {
                         for (index, question) in foldCase.questions.enumerated() {
-                            // A due pass runs before the turn, so the fact's
-                            // place is read after it.
-                            await home.settle()
-                            let fact = question.fact.flatMap { facts[$0] }
-                            let place = fact.map { state(of: $0, in: home.folds()) }
-                            let unpacksBefore = home.unpacks.filter { $0.attached != nil }.count
-                            let transcript = await DefaultAgentConfigurationEvaluator.runTurn(
-                                query: question.query, conversation: conversation, maxIterations: options.maxIterations,
-                                model: options.modelId)
-                            let turns = steps.takeTurns()
-                            let checked = home.generation == generation ? turns : Array(turns.dropFirst())
-                            // A turn that failed before any request leaves
-                            // the pass for the next request to answer for.
-                            if !turns.isEmpty { generation = home.generation }
                             rows.append(
-                                AgentModeFoldRow(
-                                    caseId: foldCase.id, tags: foldCase.tags, arm: arm, run: run, modelId: options.modelId,
-                                    index: index, kind: question.kind, query: question.query, fact: question.fact,
-                                    factState: place, reply: transcript.finalText,
-                                    answered: fact.map { $0.isIn(transcript.finalText) },
-                                    toolCalls: transcript.toolCalls.map { .init(name: $0.name, arguments: $0.arguments) },
-                                    hostUnpacked: home.unpacks.filter { $0.attached != nil }.count > unpacksBefore,
-                                    hitIterationCap: transcript.hitIterationCap, error: transcript.error, turns: turns,
-                                    extensionChecks: checked.filter { $0.extendsPrevious != nil }.count,
-                                    extensionBreaks: checked.filter { $0.extendsPrevious == false }.count))
+                                await ask(
+                                    question, index: index, about: question.fact.flatMap { facts[$0] }, in: conversation,
+                                    home: home, steps: steps, generation: &generation, caseId: foldCase.id,
+                                    tags: foldCase.tags, arm: arm, run: run, maxIterations: options.maxIterations,
+                                    modelId: options.modelId))
                         }
                     }
                 }
@@ -270,6 +253,37 @@ public enum AgentModeFolds {
                 foldInputTokens: home.foldInputTokens, foldOutputTokens: home.foldOutputTokens)
         }
         return rows
+    }
+
+    /// One live question. The caller has bound the exposure, the stubs, and
+    /// `steps` as the observer.
+    @MainActor
+    static func ask(
+        _ question: AgentModeFoldCase.Question, index: Int, about fact: AgentModeFoldCase.Fact?,
+        in conversation: OrchestratorEvalConversation, home: OrchestratorEvalHome, steps: StepCollector,
+        generation: inout Int, caseId: String, tags: [String], arm: AgentModeFoldArm, run: Int, maxIterations: Int,
+        modelId: String
+    ) async -> AgentModeFoldRow {
+        // A due pass runs before the turn, so the fact's place is read after it.
+        await home.settle()
+        let place = fact.map { state(of: $0, in: home.folds()) }
+        let unpacksBefore = home.unpacks.filter { $0.attached != nil }.count
+        let transcript = await DefaultAgentConfigurationEvaluator.runTurn(
+            query: question.query, conversation: conversation, maxIterations: maxIterations, model: modelId)
+        let turns = steps.takeTurns()
+        let checked = home.generation == generation ? turns : Array(turns.dropFirst())
+        // A turn that failed before any request leaves the pass for the next
+        // request to answer for.
+        if !turns.isEmpty { generation = home.generation }
+        return AgentModeFoldRow(
+            caseId: caseId, tags: tags, arm: arm, run: run, modelId: modelId, index: index, kind: question.kind,
+            query: question.query, fact: question.fact, factState: place, reply: transcript.finalText,
+            answered: fact.map { $0.isIn(transcript.finalText) },
+            toolCalls: transcript.toolCalls.map { .init(name: $0.name, arguments: $0.arguments) },
+            hostUnpacked: home.unpacks.filter { $0.attached != nil }.count > unpacksBefore,
+            hitIterationCap: transcript.hitIterationCap, error: transcript.error, turns: turns,
+            extensionChecks: checked.filter { $0.extendsPrevious != nil }.count,
+            extensionBreaks: checked.filter { $0.extendsPrevious == false }.count)
     }
 
     static func state(

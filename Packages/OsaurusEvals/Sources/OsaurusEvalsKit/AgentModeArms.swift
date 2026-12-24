@@ -110,6 +110,8 @@ public struct AgentModeArmRow: Codable, Sendable {
     public var turnCount: Int? = nil
     /// Catalog entries that were native tools behind the gateway.
     public var hotSet: [String]? = nil
+    /// Stress runs: where in which conversation this was asked.
+    public var stress: AgentModeStressPosition? = nil
 
     var hasArgumentError: Bool {
         !(argumentErrors ?? []).isEmpty || (valueChecks ?? []).contains { !$0.accepted }
@@ -528,7 +530,7 @@ public enum AgentModeArms {
         }
     }
 
-    private static func score(
+    static func score(
         _ turn: AgentModeArmCase.Turn, of armCase: AgentModeArmCase, suite: String, catalog: SignalReplayCatalog,
         names: Set<String>, schemas: [String: JSONValue], arm: AgentModeArm, run: Int, options: Options,
         transcript: CapabilityClaimsTranscript?, error: String?, described: Set<String>, started: Date
@@ -667,7 +669,7 @@ struct AgentModeArmCase: Sendable {
     }
 }
 
-private final class EventCollector: @unchecked Sendable {
+final class EventCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var events: [CapabilityGatewayEvent] = []
 
