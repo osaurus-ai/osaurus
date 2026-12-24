@@ -9,5 +9,24 @@
     "provisional": true,
     "source": "No value in the spec, which says only that the file is bounded. 2,000 characters is about 500 tokens, small beside the prompt it joins.",
     "maxCharacters": 2000
+  },
+  "folds": {
+    "provisional": true,
+    "source": "highWater and lowWater are the spec's illustrative 80% and 50%. The rest has no value in the spec (open decision 3, budgets) and is a starting point, not fitted: a history budget of half the window, at most 32,000 tokens, so a cloud model's large window doesn't leave history unfolded; two exchanges and a quarter of the budget kept verbatim; a result of about a page counts as bulky; unpackMinSimilarity is a cosine under the discover embedding model.",
+    "historyWindowFraction": 0.5,
+    "historyMaxTokens": 32000,
+    "highWater": 0.8,
+    "lowWater": 0.5,
+    "liveTailMinExchanges": 2,
+    "liveTailFraction": 0.25,
+    "bulkyResultTokens": 600,
+    "readMaxCharacters": 6000,
+    "foldMessageCharacters": 4000,
+    "foldResultCharacters": 1200,
+    "foldMaxTokens": 6000,
+    "foldTimeoutSeconds": 240,
+    "titleAfterPasses": 4,
+    "outOfContextAfterPasses": 12,
+    "unpackMinSimilarity": 0.55
   }
 }

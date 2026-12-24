@@ -1,0 +1,56 @@
+//
+//  FoldBudget.swift
+//  osaurus
+//
+//  The marks a fold pass works between, from `agent-mode-runtime.json`,
+//  resolved for one context window.
+//
+
+import Foundation
+
+struct FoldConfig: Codable, Sendable, Equatable {
+    var provisional: Bool
+    var source: String
+    /// The history budget: this share of the context window, at most
+    /// `historyMaxTokens`.
+    var historyWindowFraction: Double
+    var historyMaxTokens: Int
+    /// A pass starts at the high mark and folds down to the low one.
+    var highWater: Double
+    var lowWater: Double
+    /// The newest exchanges that never fold: at least this many, and as many
+    /// as fit in this share of the history budget.
+    var liveTailMinExchanges: Int
+    var liveTailFraction: Double
+    /// A tool result at least this long folds on its own.
+    var bulkyResultTokens: Int
+    /// The most one `read_fold` call returns.
+    var readMaxCharacters: Int
+    /// What the fold model sees of each message and each tool result.
+    var foldMessageCharacters: Int
+    var foldResultCharacters: Int
+    var foldMaxTokens: Int
+    var foldTimeoutSeconds: Double
+    /// Passes after which a settled fold shrinks to its title line, and then
+    /// leaves the prompt.
+    var titleAfterPasses: Int
+    var outOfContextAfterPasses: Int
+    /// Least similarity between a user message and a folded topic for the
+    /// host to attach that topic's summary.
+    var unpackMinSimilarity: Double
+}
+
+/// `FoldConfig` for one context window.
+struct FoldBudget: Sendable, Equatable {
+    let config: FoldConfig
+    let historyTokens: Int
+
+    init(config: FoldConfig, contextWindow: Int) {
+        self.config = config
+        historyTokens = min(config.historyMaxTokens, Int(Double(max(0, contextWindow)) * config.historyWindowFraction))
+    }
+
+    var highWaterTokens: Int { Int(Double(historyTokens) * config.highWater) }
+    var lowWaterTokens: Int { Int(Double(historyTokens) * config.lowWater) }
+    var liveTailTokens: Int { Int(Double(historyTokens) * config.liveTailFraction) }
+}

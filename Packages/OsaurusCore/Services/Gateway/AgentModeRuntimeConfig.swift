@@ -27,6 +27,7 @@ struct AgentModeRuntimeConfig: Decodable, Sendable {
 
     let idle: Idle
     let notes: Notes
+    let folds: FoldConfig
 
     /// Nil only if the app was packaged without the file.
     static let bundled: AgentModeRuntimeConfig? = {

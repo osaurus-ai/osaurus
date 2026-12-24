@@ -98,6 +98,11 @@ public enum OsaurusPaths {
         config().appendingPathComponent("orchestrator-notes.md")
     }
 
+    /// Fold records of the agent-mode conversation, one file each.
+    public static func orchestratorFoldsDirectory() -> URL {
+        config().appendingPathComponent("orchestrator-folds", isDirectory: true)
+    }
+
     /// Voice-related configuration directory
     public static func voiceConfig() -> URL {
         config().appendingPathComponent("voice", isDirectory: true)

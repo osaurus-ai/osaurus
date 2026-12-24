@@ -3236,7 +3236,9 @@ public struct SystemPromptComposer: Sendable {
         if snapshot.isOrchestratorAgent {
             byName.removeValue(forKey: "capabilities")
             if !snapshot.toolsDisabled {
-                let own = [WorkingNotesTool.toolName] + (gatewayExposed ? [CapabilityGatewayTool.toolName] : [])
+                let own =
+                    [WorkingNotesTool.toolName] + (gatewayExposed ? [CapabilityGatewayTool.toolName] : [])
+                    + (ReadFoldTool.conversation != nil ? [ReadFoldTool.toolName] : [])
                 for spec in ToolRegistry.shared.specs(forTools: own) {
                     byName[spec.function.name] = spec
                 }
@@ -3346,6 +3348,7 @@ public struct SystemPromptComposer: Sendable {
             if snapshot.isOrchestratorAgent {
                 allowed.formUnion(ToolRegistry.orchestratorAgentConfigureToolNames)
                 allowed.insert(WorkingNotesTool.toolName)
+                if ReadFoldTool.conversation != nil { allowed.insert(ReadFoldTool.toolName) }
             }
             if gatewayExposed { allowed.insert(CapabilityGatewayTool.toolName) }
             if hasExecutionWorkspace {

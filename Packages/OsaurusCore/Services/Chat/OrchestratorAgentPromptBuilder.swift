@@ -25,13 +25,18 @@ public enum OrchestratorAgentPromptBuilder {
         public var clarify: Bool
         public var gateway: Bool
         public var notes: Bool
+        public var folds: Bool
 
-        public init(configure: Bool, delegate: Bool, clarify: Bool, gateway: Bool = false, notes: Bool = false) {
+        public init(
+            configure: Bool, delegate: Bool, clarify: Bool, gateway: Bool = false, notes: Bool = false,
+            folds: Bool = false
+        ) {
             self.configure = configure
             self.delegate = delegate
             self.clarify = clarify
             self.gateway = gateway
             self.notes = notes
+            self.folds = folds
         }
 
         public static func from(toolNames: Set<String>) -> Exposure {
@@ -40,7 +45,8 @@ public enum OrchestratorAgentPromptBuilder {
                 delegate: toolNames.contains(RunWorkflowTool.toolName),
                 clarify: toolNames.contains("clarify"),
                 gateway: toolNames.contains(CapabilityGatewayTool.toolName),
-                notes: toolNames.contains(WorkingNotesTool.toolName)
+                notes: toolNames.contains(WorkingNotesTool.toolName),
+                folds: toolNames.contains(ReadFoldTool.toolName)
             )
         }
     }
@@ -69,7 +75,7 @@ public enum OrchestratorAgentPromptBuilder {
         let index = toolsAvailable && exposure.gateway ? capabilityIndex : nil
         let key =
             "\(name)\u{1F}\(persona)\u{1F}\(toolsAvailable)|\(exposure.configure)|\(exposure.delegate)|\(exposure.clarify)"
-            + "|\(exposure.gateway)|\(exposure.notes)\u{1F}\(index ?? "")\u{1F}\(notes ?? "")"
+            + "|\(exposure.gateway)|\(exposure.notes)|\(exposure.folds)\u{1F}\(index ?? "")\u{1F}\(notes ?? "")"
         if let cached = cache[key] { return cached }
         let rendered = build(
             name: name, persona: persona, toolsAvailable: toolsAvailable, exposure: exposure, capabilityIndex: index,
@@ -145,6 +151,13 @@ public enum OrchestratorAgentPromptBuilder {
             lines.append(
                 "- When the user settles a lasting preference or way of working, record it with "
                     + "`working_notes`. Your notes appear at the end of this prompt after a while, not at once."
+            )
+        }
+        if exposure.folds {
+            lines.append(
+                "- Older parts of this conversation are folded into short topics marked `[Folded topic …]`. When "
+                    + "a stub doesn't hold a detail you need, read the original messages with `read_fold` before "
+                    + "you answer or say you don't know."
             )
         }
         lines.append("- Never type a tool call or its JSON into your reply.")
