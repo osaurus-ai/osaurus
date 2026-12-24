@@ -46,6 +46,24 @@ struct FoldPassTests {
     }
 
     @Test
+    func everyFoldLeavesOneEpisodeInMemory() async throws {
+        let database = MemoryDatabase()
+        try database.openInMemory()
+        let conversation = HomeConversation(budget: FoldFixture.budget(4000))
+        while !conversation.foldIsDue { FoldFixture.exchange(conversation, "\(conversation.exchanges.count)") }
+        let sink = MemoryFoldEpisodes(agentId: "fold-test", model: "m", database: database)
+        _ = await FoldPass(writer: ScriptedFoldWriter(), episodes: sink).runIfDue(conversation, trigger: .idle)
+
+        let stored = try database.loadEpisodes(agentId: "fold-test", days: 3650, limit: 100)
+        let folds = conversation.state.folds
+        #expect(!folds.isEmpty)
+        #expect(Set(stored.map(\.summary)) == Set(folds.map(\.summary)))
+        #expect(stored.count == folds.count)
+        #expect(stored.allSatisfy { $0.conversationId == conversation.id.uuidString })
+        #expect(Set(stored.map(\.decisions)) == Set(folds.map { $0.decisions.joined(separator: "\n") }))
+    }
+
+    @Test
     func longResultsFoldBeforeTheTurnsAroundThem() async throws {
         let conversation = HomeConversation(budget: FoldFixture.budget(4000))
         FoldFixture.exchange(conversation, "a")
@@ -258,7 +276,6 @@ struct FoldPassTests {
             if isIdle { FoldPass.idleRebuild(conversation) }
         }
         let passes = conversation.state.passes
-        print("LONG idleEvery=\(idleEvery) passes=\(passes.count) highest=\(highest) after=\(passes.map(\.tokensAfter)) problems=\(passes.compactMap(\.problem).count)")
         #expect(highest <= conversation.budget.historyTokens)
         #expect(passes.count <= 40)
     }
