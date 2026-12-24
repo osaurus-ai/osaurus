@@ -257,6 +257,101 @@ struct SyncHostedRunTests {
         }
     }
 
+    /// A chat started on the device that has the agent names no host. On this
+    /// Mac it listed under Osaurus, a message ran here on this Mac's default
+    /// model, and its folder's Windows path was opened here: "Working folder
+    /// unavailable" at every send (Discord, 2026-12-23).
+    @Test
+    func aChatStartedOnTheOtherDeviceRunsAndListsThereAndItsFolderIsOnlyShown() async throws {
+        try await ChatHistoryTestStorage.run {
+            defer { ChatSessionsManager.shared.refresh() }
+            let agentId = UUID()
+            var builder = entry("Builder")
+            builder.id = agentId.uuidString.lowercased()
+            SyncAgentDirectory.shared._setHostsForTesting([.init(device: "pc", name: "Desk PC", agents: [builder])])
+            defer { SyncAgentDirectory.shared._setHostsForTesting([]) }
+            let folder = #"C:\Users\sam\Projects\garden"#
+            let started = ChatSessionData(
+                title: "Started on the PC",
+                turns: [
+                    ChatTurnData(from: ChatTurn(role: .user, content: "Hello")),
+                    ChatTurnData(from: ChatTurn(role: .assistant, content: "Hello!")),
+                ],
+                agentId: agentId,
+                folderPath: folder
+            )
+            #expect(started.hostDevice == nil)
+            ChatSessionStore.save(started)
+            ChatSessionsManager.shared.refresh()
+
+            #expect(ChatSessionsManager.shared.sessions(forHost: "pc", agentId: agentId).map(\.id) == [started.id])
+            #expect(!ChatSessionsManager.shared.sessions(for: nil).contains { $0.id == started.id })
+
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+            window.loadSession(started)
+            #expect(window.session.hostDeviceElsewhere == "pc", "a message goes to the PC, not to this Mac's model")
+            #expect(window.activeScope == .hosted(device: "pc", agentId: agentId))
+            #expect(window.effectiveChatIdentity.name == "Builder")
+
+            let state = window.session.folderState
+            await state.waitForAccess()
+            #expect(state.issue == nil, "this Mac has no such folder to open")
+            #expect(!state.hasSelection)
+            #expect(state.elsewherePath == folder)
+            #expect(state.persistedPath == folder, "a save here must not take the folder off the chat")
+            #expect(window.session.toSessionData().hostDevice == nil, "it stays the PC's own chat")
+        }
+    }
+
+    /// The directory can arrive after the chat was opened.
+    @Test
+    func aChatOpenedBeforeItsDeviceIsKnownGoesThereOnceItIs() async throws {
+        try await ChatHistoryTestStorage.run {
+            defer { ChatSessionsManager.shared.refresh() }
+            SyncAgentDirectory.shared._setHostsForTesting([])
+            let agentId = UUID()
+            var builder = entry("Builder")
+            builder.id = agentId.uuidString.lowercased()
+            let session = ChatSession()
+            session.load(from: ChatSessionData(agentId: agentId, folderPath: "/Users/sam/nowhere-\(UUID())"))
+            #expect(session.hostDeviceElsewhere == nil)
+
+            SyncAgentDirectory.shared._setHostsForTesting([.init(device: "studio", name: "Studio", agents: [builder])])
+            defer { SyncAgentDirectory.shared._setHostsForTesting([]) }
+            session.releaseFolderToHost()
+            #expect(session.hostDeviceElsewhere == "studio")
+            #expect(session.folderState.issue == nil)
+            #expect(session.folderState.elsewherePath != nil)
+        }
+    }
+
+    @Test
+    func onlyAnAgentOneOtherDeviceHasDecidesWhereAChatRuns() {
+        var agent = entry("Builder")
+        let id = UUID()
+        agent.id = id.uuidString.lowercased()
+        let pc = SyncAgentDirectory.Host(device: "pc", name: "PC", agents: [agent])
+        let studio = SyncAgentDirectory.Host(device: "studio", name: "Studio", agents: [agent])
+        #expect(SyncAgentDirectory.ownChatHosts(in: [pc]) == [id: "pc"])
+        #expect(SyncAgentDirectory.ownChatHosts(in: [pc, studio]).isEmpty, "two devices have it: neither is the chat's for sure")
+        #expect(SyncAgentDirectory.ownChatHosts(in: [
+            .init(device: "pc", name: "PC", agents: [agent], continuesOwnChats: false)
+        ]).isEmpty, "an older build runs only chats that name it")
+        agent.isDefault = true
+        #expect(SyncAgentDirectory.ownChatHosts(in: [.init(device: "pc", name: "PC", agents: [agent])]).isEmpty)
+    }
+
+    @Test
+    func aWindowsPathIsNeverAMacFolder() {
+        #expect(ChatFolderState.isOtherSystemsPath(#"C:\Users\sam\Projects"#))
+        #expect(ChatFolderState.isOtherSystemsPath(#"\\server\share"#))
+        #expect(!ChatFolderState.isOtherSystemsPath("/Users/sam/Code"))
+        #expect(!ChatFolderState.isOtherSystemsPath("~/Code"))
+        #expect(ChatFolderState.folderName(#"C:\Users\sam\Projects\garden"#) == "garden")
+        #expect(ChatFolderState.folderName("/Users/sam/Code") == "Code")
+    }
+
     @Test
     func openingAHostedChatFromHistoryKeepsTheWindowOnTheDefaultAgent() async throws {
         try await ChatHistoryTestStorage.run {
