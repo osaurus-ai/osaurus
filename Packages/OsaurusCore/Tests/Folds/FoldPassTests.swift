@@ -209,4 +209,57 @@ struct FoldPassTests {
         #expect(episode.actionItems == "Book the hotel")
         #expect(episode.conversationId == id.uuidString)
     }
+
+    @Test
+    func stubsAreShortenedInAPassOnlyWhenNothingElseIsLeft() {
+        func fold(_ number: Int, topic: UUID = UUID(), open: [String] = [], depth: FoldDepth = .summary) -> TopicFold {
+            TopicFold(
+                id: UUID(), number: number, topicID: topic, title: "T", line: "L.", summary: "S.", decisions: [],
+                openItems: open, references: [], coveredTurnIDs: [], createdInPass: 1, depth: depth)
+        }
+        let topic = UUID()
+        var state = FoldState()
+        state.folds = [fold(1, open: ["x"]), fold(2), fold(3, topic: topic, open: ["y"]), fold(4, topic: topic)]
+        var order: [String] = []
+        while let (index, depth) = FoldPlanner.nextToShorten(state) {
+            state.folds[index].depth = depth
+            order.append("\(state.folds[index].handle) \(depth)")
+        }
+        #expect(
+            order == [
+                "F3 title", "F2 title", "F4 title", "F2 outOfContext", "F3 outOfContext", "F4 outOfContext", "F1 title",
+            ])
+    }
+
+    /// Stubs pile up over a long conversation. The history must stay inside
+    /// its budget, and a pass must buy enough room that the next is not due
+    /// a turn later.
+    @Test(arguments: [25, 0])
+    func aThousandExchangesStayInBudgetWithoutConstantPasses(idleEvery: Int) async {
+        let conversation = HomeConversation(budget: FoldFixture.budget(32000))
+        let writer = ScriptedFoldWriter { request, _ in
+            // Eight topics that keep coming back, each fold as long as a real one.
+            let known = Dictionary(request.topics.map { ($0.title, $0.number) }, uniquingKeysWith: { _, b in b })
+            let topics = Dictionary(grouping: request.exchanges.map(\.index)) { $0 / 3 % 8 }.sorted { $0.key < $1.key }
+            let entries = topics.map { topic, exchanges in
+                let words = String(repeating: "word ", count: 60)
+                let earlier = known["T\(topic)"].map(String.init) ?? "null"
+                return #"{"exchanges":\#(exchanges),"continues":\#(earlier),"title":"T\#(topic)","line":"Line.","summary":"\#(words)","decisions":["\#(words)"],"open_items":[]}"#
+            }
+            return #"{"topics":[\#(entries.joined(separator: ","))]}"#
+        }
+        let pass = FoldPass(writer: writer, episodes: nil)
+        var highest = 0
+        for index in 1...1000 {
+            FoldFixture.exchange(conversation, "\(index)", tokens: 200)
+            highest = max(highest, conversation.historyTokens)
+            let isIdle = idleEvery > 0 && index % idleEvery == 0
+            await pass.runIfDue(conversation, trigger: isIdle ? .idle : .pressure)
+            if isIdle { FoldPass.idleRebuild(conversation) }
+        }
+        let passes = conversation.state.passes
+        print("LONG idleEvery=\(idleEvery) passes=\(passes.count) highest=\(highest) after=\(passes.map(\.tokensAfter)) problems=\(passes.compactMap(\.problem).count)")
+        #expect(highest <= conversation.budget.historyTokens)
+        #expect(passes.count <= 40)
+    }
 }

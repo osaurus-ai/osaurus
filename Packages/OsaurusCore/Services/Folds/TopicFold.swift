@@ -18,7 +18,8 @@ struct FoldReference: Codable, Sendable, Equatable {
     let label: String
 }
 
-/// How much of a fold is in the prompt. Changes only at an idle rebuild.
+/// How much of a fold is in the prompt. Shrinks at an idle rebuild, or in a
+/// pass that has nothing else left to fold.
 enum FoldDepth: Int, Codable, Sendable, Comparable {
     case summary, title, outOfContext
 
@@ -92,6 +93,8 @@ struct FoldPassRecord: Codable, Sendable, Equatable {
     var folds: [Int] = []
     var resultFolds: [Int] = []
     var droppedUnpacks = 0
+    /// Older stubs this pass had to shorten.
+    var shortenedStubs = 0
     /// Where the rendered history first differs from the one before; nil when
     /// nothing changed.
     var earliestChangedMessage: Int?

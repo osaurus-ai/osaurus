@@ -97,11 +97,11 @@ def main():
     passes = [p for _, c in talks for p in c["passes"]]
     out += ["## Fold passes", ""]
     out += table(["Conversations", "Passes", "Fewest in one", "Fewest before the questions", "Idle", "Pressure", "Folds",
-                  "Result folds", "With a problem"],
+                  "Result folds", "Stubs shortened", "With a problem"],
                  [[len(talks), len(passes), min((len(c["passes"]) for _, c in talks), default=0),
                    min((c["passesBeforeQuestions"] for _, c in talks), default=0),
                    sum(p["trigger"] == "idle" for p in passes), sum(p["trigger"] == "pressure" for p in passes),
-                   sum(p["folds"] for p in passes), sum(p["resultFolds"] for p in passes),
+                   sum(p["folds"] for p in passes), sum(p["resultFolds"] for p in passes), sum(p["shortenedStubs"] for p in passes),
                    sum(bool(p.get("problem")) for p in passes)]])
     if passes:
         def mean(name):

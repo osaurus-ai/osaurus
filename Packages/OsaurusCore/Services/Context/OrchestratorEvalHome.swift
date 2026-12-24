@@ -51,6 +51,7 @@ public final class OrchestratorEvalHome {
         public let folds: Int
         public let resultFolds: Int
         public let droppedUnpacks: Int
+        public let shortenedStubs: Int
         public let earliestChangedByte: Int?
         public let tokensReevaluated: Int
         public let seconds: Double
@@ -169,6 +170,7 @@ public final class OrchestratorEvalHome {
             PassView(
                 number: $0.number, trigger: $0.trigger.rawValue, tokensBefore: $0.tokensBefore, tokensAfter: $0.tokensAfter,
                 folds: $0.folds.count, resultFolds: $0.resultFolds.count, droppedUnpacks: $0.droppedUnpacks,
+                shortenedStubs: $0.shortenedStubs,
                 earliestChangedByte: $0.earliestChangedByte, tokensReevaluated: $0.tokensReevaluated, seconds: $0.seconds,
                 problem: $0.problem)
         }

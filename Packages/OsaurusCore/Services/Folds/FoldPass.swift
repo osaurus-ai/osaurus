@@ -64,11 +64,21 @@ struct FoldPass {
                         record.folds.append(fold.number)
                         written.append((fold, exchanges[group.exchanges[0]].turns[0].at))
                     }
-                    if tokens() > budget.lowWaterTokens { record.problem = "everything foldable was folded" }
                 } catch {
                     record.problem = "no usable fold: \(error)"
                 }
             }
+        }
+
+        // Shortening stubs waits for an idle rebuild unless there is nothing
+        // else left: stubs alone would otherwise outgrow the budget while the
+        // user stays, and start a pass every turn.
+        if record.problem == nil || foldable.isEmpty {
+            while tokens() > budget.lowWaterTokens, let (index, depth) = FoldPlanner.nextToShorten(next) {
+                next.folds[index].depth = depth
+                record.shortenedStubs += 1
+            }
+            if tokens() > budget.lowWaterTokens { record.problem = "everything foldable was folded" }
         }
 
         record.tokensAfter = tokens()
@@ -81,7 +91,7 @@ struct FoldPass {
         record.seconds = (ContinuousClock.now - started) / .seconds(1)
         conversation.updateLastPass(record)
         foldLogger.info(
-            "fold pass \(record.number) \(record.trigger.rawValue, privacy: .public): \(record.tokensBefore) to \(record.tokensAfter) tokens, folds \(record.folds.count), results \(record.resultFolds.count), first change at byte \(record.earliestChangedByte ?? -1), re-evaluated \(record.tokensReevaluated), problem \(record.problem ?? "none", privacy: .public)"
+            "fold pass \(record.number) \(record.trigger.rawValue, privacy: .public): \(record.tokensBefore) to \(record.tokensAfter) tokens, folds \(record.folds.count), results \(record.resultFolds.count), shortened \(record.shortenedStubs), first change at byte \(record.earliestChangedByte ?? -1), re-evaluated \(record.tokensReevaluated), problem \(record.problem ?? "none", privacy: .public)"
         )
         for (fold, at) in written { await episodes?.record(fold, conversation: conversation.id, at: at) }
         return record

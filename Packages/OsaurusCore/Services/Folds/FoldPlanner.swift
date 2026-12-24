@@ -55,6 +55,23 @@ enum FoldPlanner {
         return ids.subtracting(state.droppedUnpackTurnIDs)
     }
 
+    /// Folds to shorten when every span that may fold has folded and the
+    /// history is still too long, each with its next depth. Oldest first:
+    /// folds a newer one of their topic replaces, then settled topics, then
+    /// stubs that are already title lines, then topics with open items.
+    static func nextToShorten(_ state: FoldState) -> (index: Int, depth: FoldDepth)? {
+        let newest = Set(state.topics.map(\.number))
+        func first(_ depth: FoldDepth, where matches: (TopicFold) -> Bool) -> Int? {
+            state.folds.firstIndex { $0.depth == depth && matches($0) }
+        }
+        if let index = first(.summary, where: { !newest.contains($0.number) }) { return (index, .title) }
+        if let index = first(.summary, where: \.openItems.isEmpty) { return (index, .title) }
+        if let index = first(.title, where: { !newest.contains($0.number) || $0.openItems.isEmpty }) {
+            return (index, .outOfContext)
+        }
+        return first(.summary, where: { _ in true }).map { ($0, .title) }
+    }
+
     /// Drafted groups in the order they fold: settled before active, then
     /// oldest first.
     static func order(_ groups: [FoldDraft.Group]) -> [FoldDraft.Group] {
