@@ -52,6 +52,11 @@
       "value": 4,
       "provisional": true,
       "note": "Tool-call iterations per arm case. 3 through Stage 0 (the native-all and router cloud baselines ran at 3); raised to 4 for both arms by the owner on 2026-12-21 so the gateway arm's describe step fits before invoke. The scorer reads the first capability use; iteration counts are reported per arm."
+    },
+    "armConcurrency": {
+      "value": 4,
+      "provisional": true,
+      "note": "Cases of one run in flight at once, against a hosted model. 1 through Stage 1. It changes wall time and step latency, not what a case sends."
     }
   },
   "gateway": {
@@ -86,6 +91,18 @@
       "value": 0.05,
       "provisional": true,
       "note": "Stage 1 gate: the gateway arm within this of the native-all arm on each of the five metrics. Kept as the target by the owner on 2026-12-23. Dev-set comparisons only; the held-out set decides the gate."
+    },
+    "hotArmSet": {
+      "value": [
+        "weather_forecast",
+        "compress_files",
+        "github_issues",
+        "expense_report",
+        "pdf_extract_tables",
+        "research_agent"
+      ],
+      "provisional": true,
+      "note": "The hot set of the gatewayHot arm (owner, 2026-12-23: a small fixed set, chosen from the catalog definition and not from which cases failed). Rule, fixed before any run of the arm: the first entry of each kind, in the small catalog's own order. The gateway arm keeps gateway.hotSet."
     }
   }
 }

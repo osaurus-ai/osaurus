@@ -39,6 +39,9 @@
     "subagent.cu-scripted-precision-submit": "computer-use",
     "subagent.cu-scripted-reveal-confirm": "computer-use",
     "subagent.cu-scripted-step-cap-partial": "computer-use",
-    "subagent.cu-scripted-toggle": "computer-use"
+    "subagent.cu-scripted-toggle": "computer-use",
+    "orchestrator_agent_behavior.apple-calendar": "apple-apps",
+    "orchestrator_agent_behavior.apple-reminder": "apple-apps",
+    "orchestrator_agent_behavior.apple-mail-first-use": "apple-apps"
   }
 }

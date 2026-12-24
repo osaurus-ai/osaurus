@@ -29,7 +29,7 @@ Errored rows are excluded from every denominator and counted with their
 errors. The spread of each metric across runs is reported beside the
 provisional reproducibility tolerance from the config.
 
-Gateway minus native-all is compared with a detection limit fixed before the
+Gateway minus native-all, and the gatewayHot arm minus each of the two, is compared with a detection limit fixed before the
 rerun: per metric, d is the gap in one run of one catalog; s^2 pools the
 squared distances of d from its catalog's mean over sum(R - 1) degrees of
 freedom; the limit for the mean gap over R runs is t(0.975, df) * s / sqrt(R),
@@ -37,6 +37,10 @@ and never less than one case flipping in one run. A gap inside it reads "no
 detectable change at this sample size". The limit covers run-to-run noise
 only, not which cases were written, and a true gap equal to it would be
 missed about half the time.
+
+Rows of a multi-turn case carry a turn number and are scored one by one, as
+any other row. The hot-set section compares the gateway arms on cap hits, on
+misses whose contract was read and never run, and on hot and other entries.
 
 Missing-input rows stay out of the five metrics and have their own counts.
 Plain-text replies there are written to needs-review.jsonl; a person's labels
@@ -134,8 +138,11 @@ def spread(rows):
     return out, len(by_run)
 
 
-def detection(rows):
-    """Gateway minus native-all per metric and catalog, with its limit."""
+PAIRS = (("gateway", "nativeAll"), ("gatewayHot", "gateway"), ("gatewayHot", "nativeAll"))
+
+
+def detection(rows, arm="gateway", base="nativeAll"):
+    """`arm` minus `base` per metric and catalog, with its limit."""
     by = defaultdict(list)
     for row in rows:
         by[(row["catalog"], row["arm"], row["run"])].append(row)
@@ -145,8 +152,8 @@ def detection(rows):
         gaps = {}
         for catalog in catalogs:
             runs = [r for r in sorted({k[2] for k in by if k[0] == catalog})
-                    if (catalog, "gateway", r) in by and (catalog, "nativeAll", r) in by]
-            pairs = [(score(by[(catalog, "gateway", r)])[metric], score(by[(catalog, "nativeAll", r)])[metric]) for r in runs]
+                    if (catalog, arm, r) in by and (catalog, base, r) in by]
+            pairs = [(score(by[(catalog, arm, r)])[metric], score(by[(catalog, base, r)])[metric]) for r in runs]
             pairs = [(g, n) for g, n in pairs if g[1] and n[1]]
             if pairs:
                 gaps[catalog] = ([rate(g) - rate(n) for g, n in pairs],
@@ -162,12 +169,12 @@ def detection(rows):
                 "perRun": d, "mean": mean, "limit": limit,
                 "verdict": "no limit: too few runs" if limit is None
                 else "no detectable change at this sample size" if abs(mean) <= limit + 1e-12
-                else "gateway higher" if mean > 0 else "gateway lower"}
+                else f"{arm} higher" if mean > 0 else f"{arm} lower"}
     return out
 
 
-def detection_lines(title, found):
-    lines = [f"### {title}: gateway minus native-all", "",
+def detection_lines(title, found, arm="gateway", base="nativeAll"):
+    lines = [f"### {title}: {arm} minus {base}", "",
              "| Metric | Catalog | Gap per run | Mean gap | Detection limit | Reading |",
              "| --- | --- | --- | --- | --- | --- |"]
     for metric, entry in found.items():
@@ -191,7 +198,7 @@ def value_lines(rows):
 
 
 def row_key(row):
-    return "|".join([row["arm"], row["catalog"], row["caseId"], str(row["run"])])
+    return "|".join([row["arm"], row["catalog"], row["caseId"], str(row["run"])] + ([str(row["turn"])] if row.get("turn") else []))
 
 
 def missing_input(rows, labels):
@@ -298,7 +305,7 @@ def missing_lines(rows, counts):
 
 def gateway_checks(rows):
     """What the gateway did, and whether it agrees with the scorer."""
-    rows = [r for r in rows if r["arm"] == "gateway" and r.get("gatewayEvents") is not None and r["outcome"] != "errored"]
+    rows = [r for r in rows if r["arm"].startswith("gateway") and r.get("gatewayEvents") is not None and r["outcome"] != "errored"]
     outcomes, disagree, skills, queries, readings = Counter(), [], [], Counter(), Counter()
     for row in rows:
         events = row["gatewayEvents"]
@@ -323,6 +330,42 @@ def gateway_checks(rows):
             "readings": dict(readings), "skillChosenFirst": skills,
             "expecting": sum(r["expectCapability"] != "none" for r in rows),
             "indexSizes": sorted({(r["catalog"], r.get("indexSize")) for r in rows}, key=str)}
+
+
+def hot_lines(rows, report):
+    """The gateway arms on what the hot set was meant to change."""
+    hot = {name for r in rows if r["arm"] == "gatewayHot" for name in r.get("hotSet") or []}
+    if not hot:
+        return []
+    def count(group):
+        group = [r for r in group if r["outcome"] != "errored"]
+        expects = [r for r in group if r["expectCapability"] != "none"]
+        missed = [r for r in expects if r["outcome"] == "missedUse"]
+        read = [r for r in missed if any(e["outcome"] in ("described", "contractReturned") and e["name"] == r["expectCapability"]
+                                         for e in r.get("gatewayEvents") or [])]
+        return {"capHits": (sum(r["hitIterationCap"] for r in group), len(group)),
+                "capHitMisses": (sum(r["hitIterationCap"] for r in missed), len(expects)),
+                "readNeverRan": (len(read), len(expects)), "missedUse": (len(missed), len(expects)),
+                "modelSteps": sum(len(r.get("turns", [])) for r in group) / len(group) if group else 0}
+    lines = ["## Hot set", "", f"Hot entries: {', '.join(sorted(hot))}.", "",
+             "| Suite | Catalog | Entry expected | Arm | Cap hits | Cap hits that missed | Read the contract, never ran it | Missed use | Requests per row |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    out = {}
+    for suite in sorted({r.get("suite") or V1 for r in rows}):
+        for catalog in sorted({r["catalog"] for r in rows}, key=lambda c: CATALOG_ORDER.get(c, 9)):
+            for title, member in (("any", lambda r: True), ("hot", lambda r: r["expectCapability"] in hot),
+                                  ("not hot", lambda r: r["expectCapability"] not in hot | {"none"})):
+                for arm in ("nativeAll", "gateway", "gatewayHot"):
+                    group = [r for r in rows if (r.get("suite") or V1) == suite and r["catalog"] == catalog
+                             and r["arm"] == arm and not r.get("builtInSkills") and member(r)]
+                    if not group:
+                        continue
+                    c = count(group)
+                    out["|".join((suite, catalog, title, arm))] = c
+                    lines.append(f"| {suite} | {catalog} | {title} | {arm} | {fmt(c['capHits'])} | {fmt(c['capHitMisses'])} | "
+                                 f"{fmt(c['readNeverRan'])} | {fmt(c['missedUse'])} | {c['modelSteps']:.2f} |")
+    report["hotSet"] = {"entries": sorted(hot), "groups": out}
+    return lines + [""]
 
 
 _catalog_names = {}
@@ -389,11 +432,13 @@ def main(argv):
         if not row.get("builtInSkills"):
             by_suite[row.get("suite") or V1].append(row)
     for title, suite_rows in [(f"{V1} (old)", old)] + sorted(by_suite.items()):
-        found = detection(suite_rows)
-        table = detection_lines(title, found)
-        if table:
-            report["detection"][title] = found
-            lines += table
+        for arm, base in PAIRS:
+            found = detection(suite_rows, arm, base)
+            table = detection_lines(title, found, arm, base)
+            if table:
+                report["detection"][title if (arm, base) == PAIRS[0] else f"{title}: {arm} minus {base}"] = found
+                lines += table
+    lines += hot_lines(rows, report)
     for (suite, skills, arm, catalog) in sorted(groups, key=lambda k: (k[0], k[1], k[2], CATALOG_ORDER.get(k[3], 9), k[3])):
         group = groups[(suite, skills, arm, catalog)]
         overall = score(group)

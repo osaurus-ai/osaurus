@@ -9,7 +9,7 @@
 //    osaurus-evals arm-run --model <id> --out rows.jsonl --runs N --max-iterations N
 //        [--suite dir,dir] [--catalogs Fixtures/Catalogs]
 //        [--catalog small,medium,large] [--arms router,nativeAll,gateway]
-//        [--hot-set name,name] [--filter <case id substring>]
+//        [--hot-set name,name] [--hot-arm-set name,name] [--concurrency N] [--filter <case id substring>]
 //        [--with-builtin-skills] [--heldout]
 //
 //  The default suites are the v2 dev cases and the missing-input cases. A
@@ -17,7 +17,10 @@
 //  app stay out of the gateway's index unless `--with-builtin-skills` is
 //  given, so that every arm exposes the same capabilities.
 //
-//  `--runs`, `--max-iterations`, and `--hot-set` come from
+//  `--hot-set` promotes entries in the gateway arm, `--hot-arm-set` in the
+//  gatewayHot arm, which runs only when `--arms` names it.
+//
+//  `--runs`, `--max-iterations`, and the hot sets come from
 //  Config/agent-mode.json; the lane scripts read them there. `--heldout` reads the cases from
 //  OSAURUS_EVALS_HELDOUT_DIR and writes only `AgentModeAggregate` counts to
 //  --out: no rows, case ids, or text, and progress lines name no case.
@@ -37,13 +40,15 @@ extension OsaurusEvalsCLI {
         var suites = ["OrchestratorAgentV2", "OrchestratorAgentMissingInput"].map { suitesRoot.appendingPathComponent($0) }
         var catalogsDir = packageRoot.appendingPathComponent("Fixtures/Catalogs")
         var catalogs = ["small", "medium", "large"]
-        var arms = AgentModeArm.allCases
+        var arms: [AgentModeArm] = [.router, .nativeAll, .gateway]
         var model: String?
         var out: String?
         var filter: String?
         var runs: Int?
         var maxIterations: Int?
         var hotSet: [String] = []
+        var hotArmSet: [String] = []
+        var concurrency = 1
 
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data("arm-run: \(message)\n".utf8))
@@ -78,6 +83,10 @@ extension OsaurusEvalsCLI {
             case "--catalog": catalogs = value.split(separator: ",").map(String.init)
             case "--filter": filter = value
             case "--hot-set": hotSet = value.split(separator: ",").map(String.init)
+            case "--hot-arm-set": hotArmSet = value.split(separator: ",").map(String.init)
+            case "--concurrency":
+                guard let n = Int(value), n > 0 else { return fail("invalid --concurrency \(value)") }
+                concurrency = n
             case "--runs":
                 guard let n = Int(value), n > 0 else { return fail("invalid --runs \(value)") }
                 runs = n
@@ -103,6 +112,7 @@ extension OsaurusEvalsCLI {
             }
             suites = [URL(fileURLWithPath: dir)]
         }
+        if arms.contains(.gatewayHot), hotArmSet.isEmpty { return fail("the gatewayHot arm needs --hot-arm-set") }
 
         let bootstrapPlan = EvalBootstrapPlan(loadInstalledPlugins: false, searchIndexScope: .empty)
         _ = EvalBootstrap.configureIsolatedRunStorage(for: bootstrapPlan)
@@ -123,7 +133,7 @@ extension OsaurusEvalsCLI {
         let options = AgentModeArms.Options(
             suiteDirs: suites, catalogsDir: catalogsDir, catalogs: catalogs, arms: arms, runs: runs,
             maxIterations: maxIterations, modelId: model, filter: filter, hotSet: hotSet,
-            builtInSkills: builtInSkills)
+            builtInSkills: builtInSkills, hotArmSet: hotArmSet, concurrency: concurrency)
         do {
             let rows = try await ModelOverride.withSelection(selection) {
                 try await AgentModeArms.run(options, heldOut: heldOut, output: handle) { line in

@@ -1926,6 +1926,7 @@ public enum EvalRunner {
         // selections, or the pre-run binding for keep-current ("(unset)"
         // when nothing was configured — fall back to the store for that).
         let pinnedModel = modelId == "(unset)" ? nil : modelId
+        var agentModeRecord: AgentModeBehaviorRecord?
         let transcript = await EvalDefaultAgentModelBinding.run(model: pinnedModel) {
             // Seeded after the model pin, so the pin is part of every
             // version rather than a change the first history read notices.
@@ -1940,6 +1941,13 @@ public enum EvalRunner {
             }
             if testCase.domain == "configurator" {
                 return await ConfiguratorEvaluator.run(query: testCase.query, model: pinnedModel)
+            }
+            if let agentMode = exp.agentMode {
+                let ran = await AgentModeBehavior.run(
+                    queries: [testCase.query] + (exp.followUpTurns ?? []), expectations: agentMode,
+                    maxIterations: exp.maxIterations ?? 6, model: pinnedModel)
+                agentModeRecord = ran.record
+                return ran.transcript
             }
             if let followUps = exp.followUpTurns, !followUps.isEmpty {
                 return CapabilityClaimsTranscript.merging(
@@ -2103,6 +2111,13 @@ public enum EvalRunner {
         for note in scoreAutomations(exp, created: createdAutomations) {
             passed = passed && note.passed
             notes.append(note.note)
+        }
+        if let agentMode = exp.agentMode, let agentModeRecord {
+            for check in AgentModeBehavior.score(agentModeRecord, against: agentMode) {
+                passed = passed && check.passed
+                notes.append(check.note)
+            }
+            notes.append(agentModeRecord.note)
         }
         if exp.settingsPathsMustBeGrounded == true {
             let invented = Self.ungroundedSettingsPaths(in: transcript)
