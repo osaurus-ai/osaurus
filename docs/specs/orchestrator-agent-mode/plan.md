@@ -4,7 +4,7 @@ This plan builds agent mode for the Orchestrator behind a flag and proves it hea
 
 ## Documents in this folder
 
-- [orchestrator-agent-mode-spec.md](orchestrator-agent-mode-spec.md) is the product spec. The owner replaced it on Dec 21 (see "Spec changes, Dec 21"). It is kept unchanged. Where this plan disagrees with it, the disagreement is recorded under "Conflicts with the spec" below.
+- [orchestrator-agent-mode-spec.md](orchestrator-agent-mode-spec.md) is the product spec. The owner replaced it on Dec 21 and again on Dec 23 (see "Spec changes, Dec 21" and "Spec changes, Dec 23"). It is kept unchanged. Where this plan disagrees with it, the disagreement is recorded under "Conflicts with the spec" below.
 - [vmlx-swift-probability-hook-spec.md](vmlx-swift-probability-hook-spec.md) is the runtime hook a teammate is building. The owner replaced it on Dec 21. It is kept unchanged. The Osaurus-side signal interface mirrors its Parts 1 and 2.
 - [standing-rules.md](standing-rules.md) holds the user's two notes and the run and document instructions, all verbatim. **If this plan and the standing rules disagree, the standing rules win.**
 - `reports/` holds one report per stage, plus the final summary.
@@ -26,6 +26,24 @@ How this plan applies it:
 - **Weights are unfitted.** No fitting set is written. `discover` ranks with local embeddings only. The config marks the weights `unfitted`, every report says so, and every reading names the embedding model. Weights get fitted later, on real outcome logs.
 - **Case sets.** `Suites/OrchestratorAgent` is v1 and stays untouched. `Suites/OrchestratorAgentV2` is the reference from now on, with `Suites/OrchestratorAgentMissingInput` beside it. v1 is reported for comparison only.
 - **Leftover in the new spec, not edited.** Resolved decision 17 still says "model probabilities as the primary signal", which contradicts decision 20. The plan follows decision 20.
+
+## Spec changes, Dec 23
+
+The owner replaced the product spec again and sent instructions for Stages 2 to 4 (verbatim in [standing-rules.md](standing-rules.md)). What changed in the spec:
+
+- **The first version ships without ranking sources.** There is no selection call, no provider log-probabilities, no fitted weights, and no disagreement retry. `discover` stays as built, ordered by plain embedding similarity. Selection comes from the index, look before invoke, and the hot set.
+- **Resolved decision 17** no longer says "model probabilities as the primary signal". That was the leftover recorded on Dec 21.
+- **New resolved decision 21** records the first point.
+
+How this plan applies it, and the decisions that came with it. Where an older section of this plan disagrees, this section is current:
+
+- **Signals.** No weights are fitted, no cloud signal provider is built, and no signal is wired into behavior. `ModelSignalProvider` and the readings stay as they are.
+- **No local chat model runs on this Mac, in any stage.** The local lane, the probe replay, the local arm baselines, and the local router reference are deferred until the owner says otherwise, and every gate that needs them reads PARTIAL. No model is downloaded. The one exception is the small embedding model `discover` uses.
+- **Stage 2 starts with Stage 1 at PARTIAL.** Stages 2, 3, and 4 run in order without a review between them. Work stops after the Stage 4 report.
+- **Margin.** `marginAbsolute` stays at 0.05 as the target. The detection limit is reported beside every gap and does not replace it.
+- **Labels v3.** Additive to v2. They accept equivalent capabilities per case, and they accept two assumptions (the city from the system time zone, and the working folder) only when the reply states them. v2 and v3 are reported side by side. Missing-input rows get four outcomes: asked, assumed and stated, assumed silently, invented.
+- **Spend.** The cap is $75 and the notice $60. `summary.md` says when spend passes $40 and $60. Runs are cut from 3 to 2 before any case is cut.
+- **Router mode.** A change in router results still stops all work (confirmed Dec 23).
 
 ## Run rules (summary of standing-rules.md)
 
@@ -294,21 +312,32 @@ Aggregates count missing signals explicitly, and a missing signal never counts a
   - Validate arguments after generation, as described in spec conflict 6.
   - Dev-set comparison against `native-all` on the v2 cases, with built-in skills left out of both arms. The margin is provisional, and the gate is not evaluated because there is no held-out set.
   - The tolerance comes from measured run-to-run spread. Until the owner adopts it, a gap inside it reads "no detectable change at this sample size", never "passed".
-- **Stage 2, agent behavior.**
+- **Stage 2, agent behavior.** Added by the owner on Dec 23:
+  - Fix the index race: the index is never built before skills load, and the app gets a rebuild path at idle, with a test that fails on the old behavior.
+  - A small fixed hot set as a third arm, chosen from the catalog definition and not from which cases failed.
+  - Multi-turn dev cases of 6 or more turns, scored per turn on the same five metrics.
+  - Missing input as its own metric, with the four outcomes, in every arm.
+
+  As planned before:
   - Direct work versus delegation, and briefs with goal, inputs, constraints, and expected output.
   - `osaurus_config` changes through the approval card, with scripted approve and decline.
   - Checks of provenance, history, and undo (code conflict 7).
   - A bounded notes file.
   - The Apple-app steps are skipped, because they need the user's Apple apps.
   - Run the acceptance checks headless on the dev set.
-- **Stage 3, folds and the KV contract.**
+- **Stage 3, folds and the KV contract.** Added by the owner on Dec 23:
+  - The byte-extension check is a deterministic test that needs no model. Cloud cache share is reported, not gated on.
+  - Recall after at least two fold passes, including a question whose answer sits only inside a fold.
+  - A silent-loss check: every stated decision and open item in the folded turns is recoverable from the stub or from `readFold`.
+
+  As planned before:
   - `TopicFold` storage that holds pointers only.
   - Fold passes with a provisional 80% high-water and 50% low-water mark. The live-tail size and idle threshold are also provisional.
   - Deterministic stubs, `readFold`, host unpacking per spec conflict 7, and one memory episode per fold.
   - Fold-pass logging.
   - Report dev-set recall after folding and the byte-extension check on every turn between folds.
 - **Stage 4, stress.**
-  - Run the stress matrix on the local lane, using installed models only, plus the cloud lane when allowed.
+  - Run the stress matrix on the cloud lane only (owner, Dec 23). The local rows are deferred, not waived, and read PARTIAL.
   - Record the soak and failure rows.
   - Every metric's tolerance is provisional and comes from the config file.
 

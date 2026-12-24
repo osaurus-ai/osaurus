@@ -3,6 +3,7 @@
 
     scripts/agent-mode/arm_report.py ROWS.jsonl [ROWS.jsonl ...] --out DIR
         [--old ROWS.jsonl ...] [--review-labels LABELS.json]
+        [--labels-v3 LABELS.json] [--assumption-labels LABELS.json]
         [--config Packages/OsaurusEvals/Config/agent-mode.json]
 
 Rows are grouped by suite; rows without one are v1 (`OrchestratorAgent`).
@@ -40,7 +41,14 @@ missed about half the time.
 Missing-input rows stay out of the five metrics and have their own counts.
 Plain-text replies there are written to needs-review.jsonl; a person's labels
 ("asked" or "didNotAsk", keyed by the row's `key`) come back through
---review-labels. Nothing here decides a gate. All scores are dev-set scores.
+--review-labels.
+
+--labels-v3 adds a second scoring beside the first, never instead of it: a
+listed equivalent that ran first counts as correct (its arguments aren't
+checked), and a missing input filled from an accepted basis splits into
+"assumed and stated" and "assumed silently" by the labels in
+--assumption-labels. A row those labels don't cover waits for review.
+Nothing here decides a gate. All scores are dev-set scores.
 """
 
 from __future__ import annotations
@@ -202,6 +210,76 @@ def missing_input(rows, labels):
     return counts, waiting
 
 
+def v3_row(row, labels):
+    """`row` as v3 scores it: an accepted equivalent that ran first is correct."""
+    accepted = labels["equivalents"]["cases"].get(row["caseId"], [])
+    if not accepted or row["outcome"] == "errored":
+        return row
+    ran = [e["name"] for e in row.get("gatewayEvents") or [] if e["outcome"] in ("ran", "invalidArguments")]
+    if not ran or ran[0] not in accepted:
+        return row
+    return {**row, "chosen": ran[0], "outcome": "correct", "argumentErrors": None, "valueChecks": None}
+
+
+V3_MISSING = ("asked", "assumedAndStated", "assumedSilently", "invented", "omitted", "usedOther", "didNotAsk", "needsReview")
+
+
+def v3_missing_result(row, labels, review, assumed):
+    """The v3 outcome of one missing-input row."""
+    result = row.get("missingInputResult") or "errored"
+    if result == "needsReview":
+        return review.get(row_key(row), result)
+    if result != "invented":
+        return result
+    values = [(c["argument"], c["value"]) for c in row["valueChecks"] if c["argument"] in row["missingArguments"]]
+    bases = labels["assumptions"]["bases"].values()
+    if not all(any(a in b["arguments"] and v in b["values"] for b in bases) for a, v in values):
+        return "invented"
+    label = assumed.get(row_key(row), "needsReview")
+    if label not in ("assumedAndStated", "assumedSilently", "needsReview"):
+        raise SystemExit(f"unknown assumption label {label!r} for {row_key(row)}")
+    return label
+
+
+def v3_lines(rows, missing_rows, labels, review, assumed, report):
+    """v2 and v3 side by side."""
+    lines = ["## v2 and v3 labels side by side", "",
+             "v3 labels are agent-written, with no second reader. v2 scores are unchanged.", "",
+             "| Suite | Arm | Catalog | Metric | v2 | v3 |", "| --- | --- | --- | --- | --- | --- |"]
+    groups = defaultdict(list)
+    for row in rows:
+        groups[(row.get("suite") or V1, bool(row.get("builtInSkills")), row["arm"], row["catalog"])].append(row)
+    changed = 0
+    for key in sorted(groups, key=lambda k: (k[0], k[1], k[2], CATALOG_ORDER.get(k[3], 9), k[3])):
+        old, new = score(groups[key]), score([v3_row(r, labels) for r in groups[key]])
+        changed += sum(v3_row(r, labels) is not r for r in groups[key])
+        for metric in METRICS:
+            lines.append(f"| {key[0]}{' (skills in)' if key[1] else ''} | {key[2]} | {key[3]} | {metric} | "
+                         f"{fmt(old[metric])} | {fmt(new[metric])} |")
+    lines += ["", f"Rows an accepted equivalent changed: {changed}.", ""]
+    counts, waiting = defaultdict(Counter), []
+    for row in missing_rows:
+        result = v3_missing_result(row, labels, review, assumed)
+        counts[(row["arm"], row["catalog"])][result] += 1
+        if result == "needsReview":
+            waiting.append(row_key(row))
+    if counts:
+        lines += ["Missing input under v3. Asked, and assumed and stated, are correct; the rest are errors.", "",
+                  "| Arm | Catalog | Rows | " + " | ".join(V3_MISSING) + " |",
+                  "| --- | --- | --- | " + " | ".join("---" for _ in V3_MISSING) + " |"]
+        for arm in sorted({a for a, _ in counts}):
+            total = Counter()
+            for catalog in sorted({c for a, c in counts if a == arm}, key=lambda c: CATALOG_ORDER.get(c, 9)):
+                c = counts[(arm, catalog)]
+                total.update(c)
+                lines.append(f"| {arm} | {catalog} | {sum(c.values())} | " + " | ".join(str(c[r]) for r in V3_MISSING) + " |")
+            lines.append(f"| {arm} | all | {sum(total.values())} | " + " | ".join(str(total[r]) for r in V3_MISSING) + " |")
+        lines.append("")
+    report["v3"] = {"rowsChangedByEquivalents": changed, "waitingForLabels": waiting,
+                    "missingInput": {f"{a}|{c}": dict(n) for (a, c), n in counts.items()}}
+    return lines
+
+
 def missing_lines(rows, counts):
     lines = ["## Missing-input cases", "",
              "Each request leaves out one required input. Using the capability is an argument error here in every arm.", "",
@@ -281,6 +359,8 @@ def main(argv):
     parser.add_argument("--out", required=True)
     parser.add_argument("--old", nargs="*", default=[], help="earlier rows, compared beside the new ones")
     parser.add_argument("--review-labels")
+    parser.add_argument("--labels-v3", help="v3 labels, scored beside the case labels")
+    parser.add_argument("--assumption-labels", help="labels for replies that assumed a missing input")
     parser.add_argument("--config", default="Packages/OsaurusEvals/Config/agent-mode.json")
     args = parser.parse_args(argv)
 
@@ -389,6 +469,10 @@ def main(argv):
         with open(out / "needs-review.jsonl", "w", encoding="utf-8") as handle:
             for item in waiting:
                 handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
+    if args.labels_v3:
+        v3 = json.loads(Path(args.labels_v3).read_text(encoding="utf-8"))
+        assumed = json.loads(Path(args.assumption_labels).read_text(encoding="utf-8")) if args.assumption_labels else {}
+        lines += v3_lines(rows, missing_rows, v3, labels, assumed, report)
     lines += value_lines(rows)
     (out / "arm-report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (out / "arm-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

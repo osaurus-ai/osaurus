@@ -289,7 +289,7 @@ Capability selection is the highest-risk part of this design. A missed capabilit
 ### Structure
 
 - **Index.** Each line says when to use the capability, not what it is.
-- **Discover by need.** The Orchestrator calls discover with its own short description of what it needs. That query is the primary selection signal, and it exists on every provider.
+- **Discover by need.** The Orchestrator calls discover with its own short description of what it needs. It is the fallback for when the index does not settle the choice. In the Stage 1 dev runs the model chose from the index and called discover in 13 of 745 rows.
 - **Look before invoke.** Invoking a capability that has not been described in the conversation returns its argument contract and does not run it.
 - **Constrained arguments.** Arguments are held to the capability’s schema: by the runtime grammar on local models, and by the provider’s strict tool schema on cloud models.
 - **No overlap.** Near-duplicate capabilities are flagged when one is installed, as part of configuration stewardship.
@@ -297,7 +297,7 @@ Capability selection is the highest-risk part of this design. A missed capabilit
 
 ### Ranking signals
 
-The gateway ranks a shortlist of capabilities, plus “none”, through one interface. Several sources can fill it. Every reading records its source and whether it was measured, estimated, or missing.
+The gateway ranks a shortlist of capabilities, plus “none”, through one interface. Several sources can fill it, and the first version ships with only the first, without fitted weights. Selection comes from the index, look before invoke, and the hot set. Every reading records its source and whether it was measured, estimated, or missing.
 
 | Source | Available on | How it works | Fidelity |
 | --- | --- | --- | --- |
@@ -306,7 +306,7 @@ The gateway ranks a shortlist of capabilities, plus “none”, through one inte
 | Provider log-probabilities | Providers that return them | The shortlist is given single-token labels, the model answers with one token, and the returned log-probabilities give the distribution | Close. Limited to as many options as the provider returns |
 | Local probes | Local models | The runtime’s next-token and choice probes, on the cached prefix | Exact. These are the chat model’s own probabilities |
 
-- The first row is the baseline and the only source the product requires. It orders the results of discover.
+- The first row, as plain embedding similarity, orders the results of discover. Its weights are fitted later, on real outcome logs. Ranking is revisited if missed use or wrong capability rises with catalog size, or if the index outgrows its token budget.
 - Each further source is adopted only if it improves the held-out metrics by more than it costs.
 - **Disagreement retry.** When the ranking points sharply at a capability and the model made no call, the turn is retried once with that capability’s index line restated. The trigger is the scores, never the wording of the reply. It is adopted only if the eval shows a gain.
 - Decoding-time bias is not part of the method, because it exists only on local models.
@@ -345,7 +345,7 @@ protocol DecisionProvider {
 }
 ```
 
-The first implementation uses the existing embedding recall and the probability signals from the gateway method. It uses no lexical rules. A decision model is adopted only if a shadow-mode comparison shows a clear gain.
+The first implementation uses the index, look before invoke, and the hot set from the gateway method. It uses no lexical rules. A decision model is adopted only if a shadow-mode comparison shows a clear gain.
 
 ## Resolved decisions
 
@@ -367,12 +367,13 @@ The first implementation uses the existing embedding recall and the probability 
 
 16) The existing configuration system is assumed to support provenance, history, and health as described. This is revisited if prototyping shows a gap.
 
-17. Capability selection follows the gateway method: no lexical rules, model probabilities as the primary signal, fitted weights, and a held-out test set.
+17. Capability selection follows the gateway method: no lexical rules, structure before ranking, and a held-out test set.
 18. The work is proven in the eval harness, with stress testing, before any UI is built.
 
 19) Stress and breadth evals run on a hosted cloud model in parallel. The local lane confirms every gate.
 
 20. The gateway method is provider-agnostic. Local probes are a measuring instrument, not a product dependency. Decoding-time bias is dropped.
+21. The first version of the gateway ships without the selection call, provider log-probabilities, fitted weights, or the disagreement retry. On the Stage 1 dev set (one cloud model, catalogs of 10, 50, and 300 entries) the gateway showed no detectable difference from native tools, and the model rarely called discover.
 
 ## Open decisions
 

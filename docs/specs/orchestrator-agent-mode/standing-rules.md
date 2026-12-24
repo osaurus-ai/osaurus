@@ -102,6 +102,92 @@ The Part B message replaced the spec and the vmlx hook spec with new versions an
 
 - continue_how: "Run in smaller pieces with the check unchanged, and redo a piece automatically when only another named app's files caused the failure (Recommended)"
 
+## Stage 2 to 4 instructions (sent Dec 23, 10:29 PM UTC-8)
+
+The whole note, verbatim. It says that where it and the plan disagree, the note wins.
+
+> I reviewed the Part B rerun. Good work, and the report is honest about what it does and does not show. Decisions and next steps below. The standing rules stay in force. Where this note and the plan disagree, this note wins.
+>
+> ## Answers to your four questions
+>
+> 1. **Start Stage 2: yes.** Stage 1 stays PARTIAL and no gate is evaluated. More cloud runs on the same dev cases will not change that.
+> 2. **Detection limit: it does not replace the margin.** Keep `marginAbsolute` at 0.05 as the target. Report the detection limit beside every gap. Do not spend to tighten it on dev cases. The held-out set decides the gate.
+> 3. **Equivalent capabilities: both count as correct.** Do not edit the v2 labels. Add a new label set, v3, that lists accepted equivalents per case (for example "Web Researcher" and `research_agent`). Report v2 and v3 side by side from now on. Also list every pair of index entries that do the same job, since that is a catalog problem the Orchestrator should flag.
+> 4. **Invented values: two are acceptable, only when stated.** A city taken from the system time zone and the working folder count as correct in v3 if the reply tells the user what was assumed. A silent assumption is still an argument error. EUR, `~/Pictures`, `~/Documents/Receipts`, and any other guessed value stay errors. Score "assumed and stated", "assumed silently", "asked", and "invented" as four separate outcomes.
+>
+> ## Spec change, Dec 23
+>
+> I am replacing `orchestrator-agent-mode-spec.md` with the attached copy. Record the change in `plan.md` the way you did on Dec 21. What changed:
+>
+> - **The first version ships without ranking sources.** No selection call, no provider log-probabilities, no fitted weights, no disagreement retry. `discover` stays as built, ordered by plain embedding similarity. Selection comes from the index, look before invoke, and the hot set.
+> - **Resolved decision 17 no longer says "model probabilities as the primary signal".** That was the leftover you flagged.
+> - **New resolved decision 21** records the above.
+>
+> So: do not fit weights, do not build a cloud signal provider, and do not wire any signal into behavior. Keep `ModelSignalProvider` and the readings as they are. The probe replay stays deferred and does not block anything.
+>
+> ## No local models
+>
+> Do not load or run any local chat model on this Mac, in any stage. It takes resources I need for other work.
+>
+> - The local lane, the probe replay, the local arm baselines, and the local router reference are all deferred until I say otherwise. Do not start them, and do not ask to.
+> - Everything that needs a chat model runs on the cloud lane.
+> - Every gate that needs local confirmation reads PARTIAL. Record it and continue.
+> - The one exception is the small embedding model that `discover` already uses (`minishlab/potion-base-4M`). If it costs more than a trivial amount of memory or CPU, tell me.
+> - Do not download any model.
+>
+> ## Before Stage 2, from the rows you already have (no new spend)
+>
+> 1. **The 7 v2 rows that read the right contract and never ran it.** For each, say whether it hit the 4-iteration cap, and what the last assistant turn was.
+> 2. **Cap hits.** The gateway hit the cap on 35, 42, and 38 of 207 rows against 15, 14, and 12. Report how many gateway cap hits ended as a miss, and how many requests the describe step added per case.
+> 3. **Large-catalog cache share** (80.4% against 90.7%). Say how much of the gap is the tool-less request after the cap. Then check directly, with no model: are the system prompt, index, and hot set byte-identical on every request within a case?
+> 4. **Index size.** Tokens in the index for each catalog, with and without built-in skills.
+>
+> ## Stage 2 to Stage 4
+>
+> Proceed through Stages 2, 3, and 4 in order without waiting for my review between them. For each stage: a stacked draft PR, a stage report, and an updated `summary.md`. Stop only for an isolation failure, the spend cap, or a decision that cannot be skipped and recorded.
+>
+> **Stage 2, agent behavior.** As in the plan, plus:
+>
+> - **Fix the index race you found.** The capability index must not be built before skills load, and the app needs a rebuild path at idle. Add a test that fails on the old behavior.
+> - **Hot set.** Test a small, fixed hot set on the dev set as a third arm, and report whether it reduces cap hits and the "read the contract, never ran it" misses. Choose the entries from the catalog definition, not from which cases failed.
+> - **Multi-turn cases.** Stage 1 cases are single requests. Write dev cases that run 6 or more turns, where the capability is needed late, where an earlier turn used a different capability, and where the topic changes. Score the same five metrics per turn.
+> - **Missing input as its own metric,** with the four outcomes above, in every arm.
+> - **Configuration through the approval card,** with scripted approve and decline, and the provenance, history, and undo checks.
+> - **Apple app steps stay skipped.** Tag and report them with the denominator.
+>
+> **Stage 3, folds and the KV contract.** As in the plan, plus:
+>
+> - **Byte-extension check on every turn between folds,** as a deterministic test that needs no model. Cloud cache share is a proxy and is reported, not gated on.
+> - **Recall after folding** on multi-topic conversations long enough to force at least two fold passes, including a question whose answer sits only inside a fold, so `readFold` is exercised.
+> - **Silent loss.** For each fold, check that every stated decision and open item in the folded turns is recoverable from the stub or from `readFold`. Report what was lost.
+>
+> **Stage 4, stress.** Run the stress matrix on the cloud lane only. Record the soak and failure rows. The local rows are deferred, not waived, and read PARTIAL.
+>
+> **After the Stage 4 report, stop.** Do not start Stage 5. I will review the reports and the held-out results first.
+>
+> ## Spend
+>
+> Raise the cap to $75, with the notice at $60. Tell me in `summary.md` when spend passes each of $40 and $60. If a stage looks likely to exceed the cap, cut runs from 3 to 2 before cutting cases, and say so.
+>
+> ## Unchanged
+>
+> - Dev-set scores only. You do not create, read, or list the held-out cases.
+> - No branch on message text. No heuristic stand-in for a missing signal.
+> - Do not edit or delete existing tests or v1 and v2 cases or labels. v3 labels are additive.
+> - Reruns never replace results. Uncounted runs stay reported as uncounted.
+> - The isolation check is not relaxed. Never merge, never push to main or release branches, draft PRs only.
+> - "No detectable change at this sample size" is the wording for any gap inside its limit. Never "passed".
+> - If a step needs my real config, my Apple apps, a local model, or a decision from me: skip it, record it in `summary.md` under what I must decide, and continue.
+
+## Go-ahead for Stages 2 to 4 (answered Dec 23, 10:32 PM UTC-8)
+
+> Confirmed. Go.
+>
+> 1. Router mode: yes, a change in router results still stops all work. The standing rules win.
+> 2. Osaurus and CleanMyMac: I will keep both closed, and I am quitting the CleanMyMac helper now. Check that it is gone before the first run and tell me if it is not.
+> 3. The NEAR AI key rule still applies: read it from the environment at run time only, never print, log, or commit it.
+> 4. The v3 labels for "assumed and stated" are your own reading of the replies. Mark them as agent-labeled, with no second reader, and commit the labels and replies the way you did for the 22 missing-input rows.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

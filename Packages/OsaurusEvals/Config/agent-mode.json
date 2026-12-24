@@ -14,9 +14,9 @@
       "retrieved": "2026-12-17"
     },
     "spendCapUSD": {
-      "value": 25.0,
+      "value": 75.0,
       "provisional": false,
-      "note": "Raised from 10 by the owner on 2026-12-20 when the run moved cloud-first. Applies to the whole run."
+      "note": "Raised from 25 by the owner on 2026-12-23 for Stages 2 to 4 (10 at first, then 25 on 2026-12-20). Applies to the whole run."
     },
     "unmeteredCaseChargeTokens": {
       "input": 60000,
@@ -25,9 +25,9 @@
       "note": "Charged for a cloud case whose report carries no token telemetry, so the ledger never undercounts."
     },
     "spendNoticeUSD": {
-      "value": 20.0,
+      "value": 60.0,
       "provisional": false,
-      "note": "The owner asked to be told when spend passes this amount (raised from 7 with the cap on 2026-12-20)."
+      "note": "The owner asked to be told when spend passes this amount (7 at first, 20 from 2026-12-20, 60 from 2026-12-23). summary.md also reports when spend passes 40."
     }
   },
   "routerUnchanged": {
@@ -75,7 +75,7 @@
       },
       "sourceRows": "build/agent-mode/partb/{v2-small,v2-medium,v2-large-nativeAll,v2-large-gateway}/arms/arms.jsonl, suite OrchestratorAgentV2, 3 runs per arm and catalog, source 8fcc665fc, 2026-12-22 to 2026-12-23. Absolute rates; the largest catalog value per metric.",
       "provisional": true,
-      "note": "The method was fixed before the v2 rerun; the values are filled in from it. Run-to-run noise only, not case sampling. Proposed to the owner as the replacement for marginAbsolute and reproducibilityToleranceAbsolute; not adopted."
+      "note": "The method was fixed before the v2 rerun; the values are filled in from it. Run-to-run noise only, not case sampling. Reported beside every gap. The owner decided on 2026-12-23 that it does not replace marginAbsolute."
     },
     "hotSet": {
       "value": [],
@@ -85,7 +85,7 @@
     "marginAbsolute": {
       "value": 0.05,
       "provisional": true,
-      "note": "Stage 1 gate: the gateway arm within this of the native-all arm on each of the five metrics. The spec gives no number; set equal to baselines.reproducibilityToleranceAbsolute so a gap inside run-to-run spread is not counted. Dev-set comparisons only; the gate itself needs the held-out set."
+      "note": "Stage 1 gate: the gateway arm within this of the native-all arm on each of the five metrics. Kept as the target by the owner on 2026-12-23. Dev-set comparisons only; the held-out set decides the gate."
     }
   }
 }

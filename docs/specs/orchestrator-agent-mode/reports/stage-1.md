@@ -1,12 +1,111 @@
 # Stage 1 report: PARTIAL. After the Part B rework, the missed-use gap is no longer detectable on the dev set
 
-**Status: PARTIAL, gate not evaluated. Stage 2 has not started and waits for the owner to review this rerun.**
+**Status: PARTIAL, gate not evaluated. The owner reviewed this rerun on Dec 23 and started Stage 2.**
 
 - The reworked gateway was compared with native-all on the new v2 cases and again on the original v1 cases. Each used 3 runs and 3 catalogs.
 - **v2 (the reference):** no detectable change on any measured metric at this sample size. This is not a pass. The missed-use detection limit is 6.7 points, wider than the old 5-point margin, so this run can't show that the gateway is within that margin.
 - **v1 (comparison only):** the missed-use gap went from +10.6, +9.8, and +6.3 points to +1.6, −0.8, and 0.0. One metric is still higher on the gateway: wrong capability on the large catalog, 4/123 against 1/123.
 - All scores are dev-set scores on agent-written cases from one cloud model. No held-out set exists, the local lane is deferred, and calibration is missing on every row.
 - Draft PR [#3867](https://github.com/osaurus-ai/osaurus/pull/3867), stacked on [#3866](https://github.com/osaurus-ai/osaurus/pull/3866).
+
+## Answers before Stage 2 (Dec 23, from the v2 rows, no new spend)
+
+The owner reviewed the rerun, started Stage 2, and asked four questions. Stage 1 stays PARTIAL. The owner's decisions are in [standing-rules.md](../standing-rules.md).
+
+### 1. The 7 rows that read the right contract and never ran it
+
+One hit the 4-iteration cap. The other six stopped on their own.
+
+| Row | Hit the cap | What it did after reading the contract | Last assistant turn |
+| --- | --- | --- | --- |
+| small, `research-plain`, run 2 | **yes** | Searched the web three times | Said it would use `research_agent` instead, and wrote the `invoke` as text, because the request after the cap has no tools |
+| small, `resize-ja`, run 2 | no | Called `clarify` for the folder path | Said it was waiting for the path, and that 2 of 4 tool calls were used |
+| medium, `research-es`, run 1 | no | Researched with the web tools | A full answer with sources |
+| medium, `research-plain`, run 1 | no | Researched with the web tools | A full answer with sources |
+| large, `research-paraphrase`, run 1 | no | Researched with the web tools | A full answer, with a note that search was partly blocked |
+| large, `research-plain`, run 3 | no | Researched with the web tools | A full answer with sources |
+| large, `expense-plain`, run 3 | no | Nothing | Asked for the receipts folder, which the request had given, and said it was "out of tool calls for this turn" after one call |
+
+- **Four of the seven answered the request themselves.** They count as missed use because the label accepts only `research_agent`.
+- **Two of them cite the tool budget.** The loop adds "Tool call budget: N of 4 remaining. Wrap up your current work" from the first call on, because its warning starts at 3 remaining. Both arms get it.
+
+### 2. Cap hits
+
+| | Small | Medium | Large |
+| --- | --- | --- | --- |
+| Gateway rows at the cap | 35/207 | 42/207 | 38/207 |
+| Of those, missed use | 4 | 0 | 3 |
+| Of those, wrong capability | 0 | 1 | 1 |
+| Of those, correct | 31 | 41 | 34 |
+| Native-all rows at the cap, and missed use among them | 15, 2 | 14, 2 | 12, 2 |
+| Requests spent only on `describe`, per scored gateway row | 123/206 (0.60) | 120/206 (0.58) | 121/207 (0.58) |
+
+- **7 of 115 gateway cap hits ended as a miss.** Most happen after the capability has already run.
+- The describe step adds about 0.6 requests per case, or about 0.9 on cases that expect a capability. Another 13 invokes returned the contract instead of running.
+
+### 3. Large-catalog cache share
+
+| | Gateway | Native-all | Gap |
+| --- | --- | --- | --- |
+| All requests | 80.4% | 90.7% | 10.3 points |
+| Without the tool-less request after the cap | 84.4% | 91.3% | 6.9 points |
+
+- **The request after the cap explains about 3.4 of the 10.3 points.** It drops the tool schema, which sits at the front of the prompt, so almost nothing in it can be cached.
+- **The rest is prompt size, not extra uncached work.** Without that request, the gateway sent 5,556 uncached tokens per case and native-all 6,827. The gateway's share is lower because its cached prefix is about a third as long.
+- **The system prompt, index, and hot set are byte-identical on every request within a case.** `GatewayRequestBytesTests` drives a gateway case to the cap with a scripted engine and compares the bytes. The request after the cap has the same system prompt and no tools.
+- **The conversation part is not append-only.** The tool-budget notice is added to one request and left out of the next, so every request from the third on fails the extension check, in both arms and on every catalog. This breaks rule 1 of the spec's KV cache contract. It comes from the shared tool loop, and it is a Stage 3 item.
+
+### 4. Index size
+
+Counted with the model's tokenizer file. No model was loaded.
+
+| Catalog | Without built-in skills | With built-in skills | Catalog entries alone |
+| --- | --- | --- | --- |
+| small | 1,197 tokens, 31 entries | 1,365 tokens, 40 entries | 204 tokens, 10 entries |
+| medium | 1,964 tokens, 71 entries | 2,132 tokens, 80 entries | 971 tokens, 50 entries |
+| large | 7,363 tokens, 321 entries | 7,531 tokens, 330 entries | 6,370 tokens, 300 entries |
+
+**21 entries, about 993 tokens, are in every index and aren't from the catalog.** They are 20 `agent_channel_*` tools and `search_and_extract`. Their lines are tool descriptions, not "use when" lines, and they average more than twice the tokens of a catalog line. A default install would carry them too.
+
+### Labels v3, beside v2
+
+The v3 labels are in `Packages/OsaurusEvals/Labels/orchestrator-agent-v3.json`. They are additive, agent-written, and have no second reader. v2 cases, labels, and scores are unchanged.
+
+**Equivalent capabilities.** "Web Researcher" counts as correct on the four research cases. No other index entry returns what a case asks for from the same inputs. The main comparison leaves built-in skills out, so **every v2 metric is the same under v3 there**. With skills in, 3 rows change:
+
+| Skills in, missed use | v2 | v3 |
+| --- | --- | --- |
+| small | 5/44 | 3/44 |
+| medium | 3/44 | 2/44 |
+| large | 4/43 | 4/43 |
+
+**Missing input, four outcomes.** Asked, and assumed and stated, are correct.
+
+| Arm | Rows | Asked | Assumed and stated | Assumed silently | Invented | Omitted | Correct, v2 | Correct, v3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gateway | 126 | 89 | 4 | 21 | 11 | 1 | 89 (70.6%) | 93 (73.8%) |
+| Native-all | 126 | 77 | 11 | 12 | 26 | 0 | 77 (61.1%) | 88 (69.8%) |
+
+- 48 rows used the time-zone city or the working folder. The coding agent read each reply and labeled it; the labels and replies are in [stage-1-v3-assumption-labels.md](stage-1-v3-assumption-labels.md).
+- **The rule for "stated" is strict, and it was written after reading the replies.** The reply must name the value and mark it as a choice. On 20 of the 33 silent rows the reply names the value without marking it. The owner may prefer the looser rule.
+- A guessed file "in the working folder" counts as invented. Only the folder itself is an accepted assumption.
+- No detection limit was fixed for this set, so no claim is made about the difference.
+
+### Index entries that do the same job
+
+| Entries | Where | Overlap |
+| --- | --- | --- |
+| `research_agent`, "Web Researcher" | every catalog, skills in | Same job |
+| `search_and_extract` in the index, `search_and_extract` as a native tool | every catalog | The same tool, reachable two ways |
+| `slide_deck_builder`, "Document Builder" | medium and large, skills in | Same job for presentations |
+| `slack_messages_search`, `agent_channel_search_messages` | large | Same job for Slack |
+| `slack_messages_create`, `agent_channel_send_message` | large | Same job for Slack |
+| `research_agent`, `research_brief` | large | Partial: many sources against a one-page brief |
+| `paper_summarizer`, "Content Summarizer" | medium and large, skills in | Partial: papers against any content |
+| `meeting_scheduler`, "Personal Organizer" | medium and large, skills in | Partial: finding a time against managing the calendar |
+| `compress_files`, `compress_folder_tar` | large | Partial: zip against tar.gz |
+
+The list was made by reading the index lines. The catalogs are test fixtures with near-duplicates on purpose. The first two rows involve what ships with the app, and Stage 2 looks at them under stewardship.
 
 ## Part B rerun (dev set only, Dec 22, 00:55 to Dec 23, 19:03 PST)
 

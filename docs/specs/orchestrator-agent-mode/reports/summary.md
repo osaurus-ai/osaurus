@@ -1,5 +1,12 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Dec 23, 23:30 PST: the owner reviewed Stage 1 and started Stages 2 to 4.** Stage 1 stays PARTIAL and no gate is evaluated. The four questions asked before Stage 2 are answered at the top of `stage-1.md`, from existing rows and with no new spend. Spend is $19.85 of the new $75 cap. The run stops after the Stage 4 report.
+
+**What you must decide, new since the review:**
+
+1. Whether a reply that names an assumed value without marking it as an assumption counts as "stated". v3 says no. It affects 20 of the 252 missing-input rows (see `stage-1.md`).
+2. Whether research done with the native web tools counts as correct on the research cases. It doesn't under v2 or v3, and it is behind most of the remaining missed use.
+
 **Dec 23, 19:03 PST: the Part B rerun is complete. Stage 1 reads PARTIAL, no gate is evaluated, and Stage 2 waits for the owner's review.** Dev-set scores, one cloud model, 3 runs, 3 catalogs:
 
 - **v2 cases (the reference): no detectable change** between the gateway and native-all on any measured metric at this sample size. Missed use is 5/131, 3/131, and 7/132 against 5/129, 3/132, and 3/131 on small, medium, and large. This is not a pass: the missed-use detection limit is 6.7 points, wider than the old 5-point margin.
