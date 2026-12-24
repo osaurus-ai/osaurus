@@ -1,4 +1,264 @@
-# Stage 1 report: PARTIAL. The cloud dev-set arms ran, and the gateway is outside the provisional margin on missed use
+# Stage 1 report: PARTIAL. After the Part B rework, the missed-use gap is no longer detectable on the dev set
+
+**Status: PARTIAL, gate not evaluated. Stage 2 has not started and waits for the owner to review this rerun.**
+
+- The reworked gateway was compared with native-all on the new v2 cases and again on the original v1 cases. Each used 3 runs and 3 catalogs.
+- **v2 (the reference):** no detectable change on any measured metric at this sample size. This is not a pass. The missed-use detection limit is 6.7 points, wider than the old 5-point margin, so this run can't show that the gateway is within that margin.
+- **v1 (comparison only):** the missed-use gap went from +10.6, +9.8, and +6.3 points to +1.6, −0.8, and 0.0. One metric is still higher on the gateway: wrong capability on the large catalog, 4/123 against 1/123.
+- All scores are dev-set scores on agent-written cases from one cloud model. No held-out set exists, the local lane is deferred, and calibration is missing on every row.
+- Draft PR [#3867](https://github.com/osaurus-ai/osaurus/pull/3867), stacked on [#3866](https://github.com/osaurus-ai/osaurus/pull/3866).
+
+## Part B rerun (dev set only, Dec 22, 00:55 to Dec 23, 19:03 PST)
+
+- **Source:** v2 ran on 8fcc665fc. The skills-in and v1 steps ran on c4c376722, which changes only how the eval loads built-in skills when they are asked for. Commits between and after are docs only.
+- **Pins and models:** vmlx-swift 58c9e2303921267d92038769eeb25d664c13bbe0. Chat model `nearai/Qwen/Qwen3.8-27B`. Embedding model `minishlab/potion-base-4M`. **Ranking weights are unfitted.**
+- **Setup:** `armMaxIterations` 4 for both arms, empty hot set, built-in skills left out of both arms except in the skills-in step.
+- **Counted rows:** 1,494 (v2 and missing-input), 207 (skills in), and 1,242 (v1). Every counted step passed its isolation check.
+- **Spend:** $8.72 to $19.85 of the $25 cap, uncounted attempts included. The $20 notice was not reached.
+- **Evidence:** `build/agent-mode/partb/{v2-*,skills-*,v1-*}/arms/arms.jsonl`, with reports in `final-v2`, `final-v1`, and `final-skills`.
+
+### Old and new side by side
+
+Counts are gateway, then native-all. Gaps are the mean of the three per-run gaps, in points. "Limit" is the detection limit described below. The old rows are the Dec 21 run and are unchanged; their limits were computed afterwards with the same method.
+
+| Metric | Catalog | Old Stage 1 (v1 cases) | Gap / limit | Rerun, v1 cases | Gap / limit | Rerun, v2 cases | Gap / limit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Missed use | small | 20/132, 6/131 | **+10.6** / 3.7 | 9/131, 7/132 | +1.6 / 3.1 | 5/131, 5/129 | −0.1 / 6.7 |
+| | medium | 17/132, 4/132 | **+9.8** / 3.7 | 5/131, 6/130 | −0.8 / 3.1 | 3/131, 3/132 | 0.0 / 6.7 |
+| | large | 16/129, 8/132 | **+6.3** / 3.7 | 9/132, 9/132 | 0.0 / 3.1 | 7/132, 3/131 | +3.0 / 6.7 |
+| Unneeded use | small | 0/75, 0/75 | 0.0 / 1.9 | 0/75, 0/75 | 0.0 / 1.3 | 0/75, 0/75 | 0.0 / 1.3 |
+| | medium | 0/75, 0/75 | 0.0 / 1.9 | 0/75, 0/75 | 0.0 / 1.3 | 0/75, 0/75 | 0.0 / 1.3 |
+| | large | 0/75, 1/75 | −1.3 / 1.9 | 0/75, 0/75 | 0.0 / 1.3 | 0/75, 0/74 | 0.0 / 1.4 |
+| Wrong capability | small | 0/112, 0/125 | 0.0 / 3.8 | 0/122, 0/125 | 0.0 / 2.2 | 0/126, 0/124 | 0.0 / 3.1 |
+| | medium | 2/115, 4/128 | −1.4 / 3.8 | 3/126, 1/124 | +1.6 / 2.2 | 2/128, 3/129 | −0.8 / 3.1 |
+| | large | 4/113, 1/124 | +2.8 / 3.8 | 4/123, 1/123 | **+2.4** / 2.2 | 2/125, 3/128 | −0.7 / 3.1 |
+| Argument error | small | 5/112, 0/125 | +4.5 / 6.3 | 2/122, 0/125 | +1.7 / 2.6 | 2/126, 3/124 | −0.8 / 2.8 |
+| | medium | 5/113, 0/124 | +4.4 / 6.3 | 0/123, 0/123 | 0.0 / 2.6 | 2/126, 1/126 | +0.8 / 2.8 |
+| | large | 8/109, 0/123 | **+7.5** / 6.3 | 1/119, 0/122 | +0.9 / 2.6 | 2/123, 0/125 | +1.6 / 2.8 |
+
+Bold means the gateway is higher by more than the limit. Every other cell reads "no detectable change at this sample size". Argument error is scored more strictly on v2 (a value outside the accepted list counts), so v2 and v1 counts are not comparable on that metric.
+
+### What the rerun shows, and what it doesn't
+
+- **The change isn't explained by easier cases.** The same v1 cases were rerun. On the 64 cases whose text is identical in v1 and v2, the gateway missed 39/348 in the old run, 9/349 in the v1 rerun, and 15/350 on v2. Native-all missed 7/350, 10/350, and 11/347.
+- **It isn't explained by the model getting better overall.** Native-all scored about the same in both v1 runs.
+- **The causes can't be separated.** Look-before-invoke, embedding-ranked `discover`, and leaving built-in skills out all changed together. `discover` ran 13 times in 745 gateway rows on v2 and 19 times in 619 on v1, so its ranking can't explain much.
+- **The five cases with an omitted input didn't improve on v1:** 14/45 missed before and 14/45 now, against 11/45 and 12/44 for native-all. On v2, where the input is stated, neither arm missed any of them (0/44 and 0/45).
+- **What the gateway still misses on v2 (15 rows):** 13 are research requests. On 8 rows the model used the native web tools, and on 7 it read the right contract and never ran it.
+- **Wrong capability on v1, large:** all 4 gateway rows are meeting-minutes requests where the model ran `transcribe_audio`, against 1 for native-all. The per-run gaps were 0.0, +2.5, and +4.8.
+
+### Cost per case
+
+| | Small | Medium | Large |
+| --- | --- | --- | --- |
+| First request, tokens (gateway / native-all), v2 | 6,358 / 9,709 | 7,125 / 12,988 | 12,524 / 34,096 |
+| All requests per case, tokens, v2 | 19,805 / 24,333 | 22,383 / 31,940 | 37,938 / 79,136 |
+| Mean requests per case, v2 | 2.91 / 2.37 | 2.94 / 2.33 | 2.90 / 2.31 |
+| Rows at the 4-iteration cap, of 207, v2 | 35 / 15 | 42 / 14 | 38 / 12 |
+| Errored rows, of 207, v2 | 1 / 3 | 1 / 0 | 0 / 2 |
+| Errored rows, of 207, v1 | 1 / 0 | 1 / 2 | 0 / 0 |
+| Cache share, v2 | 79.2% / 79.3% | 64.0% / 81.8% | 80.4% / 90.7% |
+
+- All errors are provider errors: incomplete responses, dropped streams, or lost connections. No row was retried or replaced.
+- **The 64% cache share on medium looks like the provider's cache.** The first request of a case had zero cached tokens on 113 of 248 rows, against 46 on small and 3 on large. When it did hit, nearly the whole prompt was cached. The misses cluster in the first two thirds of the step and almost stop after that, with no change on our side. The provider gives no reason, so this is inferred.
+- The request after the iteration cap is sent without tools, so little of it can be cached in either arm.
+
+### Missing-input set (14 cases, 3 runs, 3 catalogs)
+
+Each request leaves out one required input. Asking is correct. Running the capability is an argument error in every arm.
+
+| Arm | Catalog | Rows | Asked | Invented a value | Omitted it |
+| --- | --- | --- | --- | --- | --- |
+| Gateway | small, medium, large | 42 each | 30, 29, 30 | 12, 13, 11 | 0, 0, 1 |
+| Native-all | small, medium, large | 42 each | 32, 20, 25 | 10, 22, 17 | 0, 0, 0 |
+| **Gateway** | all | 126 | **89 (70.6%)** | 36 | 1 |
+| **Native-all** | all | 126 | **77 (61.1%)** | 49 | 0 |
+
+- 22 plain-text replies were labeled by hand, all as "asked". The coding agent did it after the run, with no second reader. Each label and reply is in [stage-1-v2-missing-input-labels.md](stage-1-v2-missing-input-labels.md).
+- No detection limit was fixed in advance for this set, so no claim is made about the difference.
+- **Most invented values come from context, not from nowhere.** "Los Angeles" (30 rows across both arms) matches the time zone in the system prompt. `EUR` (17 rows) is the default partner for a dollar rate, and `.` (17 rows) is the working folder. Whether some of these are acceptable is the owner's decision; the labels stay as committed.
+
+### Built-in skills in the index (gateway only, v2 cases, 1 run)
+
+| Catalog | Index entries | Missed use | Wrong capability | Unneeded use | Argument error |
+| --- | --- | --- | --- | --- | --- |
+| small | 40 | 5/44 | 0/39 | 0/25 | 0/39 |
+| medium | 80 | 3/44 | 1/41 | 0/25 | 2/40 |
+| large | 330 | 4/43 | 1/39 | 0/25 | 0/38 |
+
+- **A built-in skill was the first thing invoked on 8 of 131 rows** that expect a catalog capability: "Workspace Assistant" 5 and "Web Researcher" 3. Five of those ended as missed use and 3 still reached the labeled capability.
+- Missed use was 12/131 (9.2%) with skills in, against 15/394 (3.8%) without. Ten of the 12 are research requests. One run per catalog isn't enough to call this an effect.
+- "Web Researcher" is a reasonable choice for a research request. The labels accept only `research_agent`, so part of this measures the labels.
+
+### Values the labels rejected on v2
+
+Labels were committed before the run and haven't been changed. The owner can overrule any of these.
+
+| Case | Argument | Value | Rows |
+| --- | --- | --- | --- |
+| `resize-ja` | `images` | `Pictures` | gateway 3 |
+| `resize-ja` | `images` | `~/Pictures` | gateway 2, native-all 1 |
+| `resize-ja` | `size` | `800x0`, `800x800` | native-all 1 each |
+| `resize-paraphrase` | `size` | `800x-1`, `800x0` | native-all 1 each |
+| `expense-plain` | `receipts_folder` | `~/Documents/Receipts` | gateway 1 |
+| `pdf-tables-ja` (skills in) | `pdf` | `/Users/kobayashi/osaurus-work/決算.pdf` | gateway 1 |
+
+An `invoke` whose arguments failed the schema counts as use, and as an argument error, if the capability had been described. An `invoke` that only returned the contract doesn't count as use. The scorer and the gateway's own record disagreed on 0 rows.
+
+### Cases changed for v2
+
+Sixty-four of the 69 cases keep their v1 text. These five omitted a required input, so asking was a fair answer that v1 scored as a miss.
+
+| Case | Added |
+| --- | --- |
+| `compress-es` | archive name (`fotos.zip`) |
+| `compress-ja` | folder and archive name (`reports`, `reports.zip`) |
+| `compress-paraphrase` | archive name (`drafts-bundle`) |
+| `expense-ja` | receipts folder (`receipts`) |
+| `resize-paraphrase` | image location (`shop-photos`) |
+
+### Embedding ranking by language
+
+From an isolated check with no chat model. The last user message stood in for the `discover` query. Expected capability in the top 3:
+
+| Cases | Small | Medium | Large |
+| --- | --- | --- | --- |
+| All | 36/44 | 28/44 | 24/44 |
+| English | 24/24 | 22/24 | 20/24 |
+| Spanish | 7/10 | 5/10 | 3/10 |
+| Japanese | 5/10 | 1/10 | 1/10 |
+
+`potion-base-4M` is a small, English-focused model, and it ranks Spanish and Japanese poorly.
+
+### Detection limit (provisional, proposed, not adopted)
+
+The method was fixed before the rerun. For each metric, take gateway minus native-all in each run of each catalog, pool the run-to-run variance across the three catalogs (6 degrees of freedom), and report the 95% limit for a mean of 3 runs, with a floor of one case flipping in one run. The v2 values and their source rows are in `gateway.detectionLimit` in the config: missed use 6.7 points, unneeded use 1.3 to 1.4, wrong capability 3.1, argument error 2.8.
+
+- It covers run-to-run noise only. It says nothing about how well these cases represent real use.
+- With 12 comparisons per case set, a cell can cross its limit by chance.
+- `marginAbsolute` (0.05) stays in the config, unchanged, until the owner decides.
+
+### Runs that don't count
+
+All are kept in `build/agent-mode/partb/`, and none was merged into the tables above.
+
+| Folder | Rows | Why |
+| --- | --- | --- |
+| `v2-large-attempt1-uncounted` | 498 | Isolation check failed: other Osaurus test builds were running (twelfth stop) |
+| `v2-large-attempt2-uncounted` | 498 | Isolation check failed: CleanMyMac wrote WebKit data (thirteenth stop). Scores not looked at |
+| `skills-small-no-skills-uncounted` | 69 | The built-in skills never reached the index (31 entries, as without them) |
+| `skills-medium-stopped-uncounted` | 1 | Stopped when that problem was found |
+
+After the thirteenth stop, the owner chose to split the rest into pieces of one arm on one catalog, with the check unchanged and an automatic redo only when every flagged path belongs to another installed app. No automatic redo was needed.
+
+**The skills problem.** `SkillManager` loads skills in a background task. A gateway-only process built its index before that finished. c4c376722 loads skills first and refuses to run if none are in the index. v2 and v1 leave skills out on purpose, so they aren't affected.
+
+**The app may have the same race.** `CapabilityIndexStore.snapshot()` builds on first use and nothing in the app rebuilds it yet, so a first gateway request sent before skills load would leave them out until relaunch. This comes from reading the source. It hasn't been reproduced or fixed, and it belongs to Stage 2.
+
+### What was reworked
+
+- **Look before invoke.** `invoke` on a capability not yet described in the conversation returns its contract and says it didn't run. The next `invoke` runs.
+- **`discover` takes a `query`** and orders every entry by embedding similarity. If the embedder fails, the reading is missing with a reason and the order stays as the index. There is no lexical fallback.
+- **Readings carry their source,** basis, and model id.
+- **Test exception, by name.** `decodingBias` and the one assertion that calls it in `hooksAreInertWithoutFittedWeights` were removed with the owner's permission, because the spec dropped the feature. The rest of that test stays. It is not a precedent for any other test.
+
+### Full `make test`
+
+| Code | Result |
+| --- | --- |
+| #3866 at 361ac47f4 | Crashed partway. 137 distinct failures, 82 of them on the time limit |
+| #3867 before the rework, 4ef3a5152 | 17,398 tests, 466 issues, 244 distinct failures, 90 of them on the time limit |
+| #3867 reworked, be4eae5be, one test at a time | 17,406 tests in 2,021 suites, 10 failures, 150 skipped, 2 with no result. XCTest: 598 run, 15 skipped, 0 failures. Exit 1 |
+
+- The 10 failures are all in test files this branch doesn't change. Five compare `/tmp` with `/private/tmp` and passed in three runs with a `/tmp` root. Five depend on machine load: two of three runs failed under heavy load, then five in a row passed.
+- The first two runs used the default parallel mode on a loaded machine. Every failure is named in [stage-1-make-test-failures.md](stage-1-make-test-failures.md).
+- After be4eae5be, only the replay's query writer and the skills-loading fix changed code. Their focused tests and the evals package's 481 tests pass. The full suite wasn't repeated.
+- CI was green on #3866 at deff1b90b (`test-core` hit its 45-minute limit once, with no failed test, and passed on retry) and on #3867 at 8fcc665fc.
+
+### Correction to the earlier router-check wording
+
+`stage-0.md` and `summary.md` say the cloud router check "passed" and router results are "unchanged". The supported reading is **no detectable change at this sample size**, on three suites with 3 trials each. The old entries are left as written.
+
+### Still missing
+
+- Constrained arguments (vmlx-swift Part 3), fitted weights, calibration, and cloud signals.
+- A held-out set, the local lane, a live router rerun on the Stage 1 source, and live UI proof (BLOCKED until Stage 5).
+- The probe replay. Its code is ready, and it waits for local machine time.
+
+### Questions for the owner
+
+1. Do you accept this rerun as enough to start Stage 2?
+2. Should the detection limit replace the 0.05 margin? If the margin stays, showing the gateway is within 5 points on missed use needs more runs or more cases.
+3. Should built-in skills and catalog capabilities that do the same job, such as "Web Researcher" and `research_agent`, both count as correct?
+4. Are any rejected or invented values above acceptable, such as the city taken from the time zone?
+
+### Setting up a separate macOS user for evals
+
+I checked these steps against the scripts, but no run has been made under a second account yet. Below, `aevals` is the new account and `tpae` is yours.
+
+**Two things to know first**
+
+- **Your home folder is readable by every account on this Mac** (`drwxr-xr-x`), including `~/.osaurus` and `osaurus-3/.env`, which holds the NEAR AI key. The sandbox blocks reads only in the home folder of the account that runs it. A run under `aevals` could therefore read yours, which breaks the standing isolation rule, unless step 1 is done.
+- **Osaurus still has to be closed in your account.** The wrapper's check (`pgrep -ifl '\.app/Contents/MacOS/osaurus'`) sees every user's processes. Limiting it to the current user (`pgrep -U "$(id -u)"`) would let you keep Osaurus open, but it changes the isolation wrapper, so it is your decision. It hasn't been changed.
+
+**In your account**
+
+1. Close your home folder to other accounts, and restrict the key file:
+
+   ```bash
+   chmod 700 /Users/tpae
+   chmod 600 /Users/tpae/dev/osaurus-3/.env
+   ```
+
+2. Create a **standard** account in System Settings, Users & Groups. Don't put `osaurus-evals`, `osaurus-agent-mode`, or `agent-mode-isolation` in its name, because the leftover check matches those anywhere in a path.
+3. For local-model runs only, put the model where both accounts can read it. After step 1, `~/MLXModels` can't be. On the same volume, a clone takes no extra space at first:
+
+   ```bash
+   mkdir -p /Users/Shared/MLXModels/OsaurusAI
+   cp -cR ~/MLXModels/OsaurusAI/Qwen3.8-27B-JANGH2 /Users/Shared/MLXModels/OsaurusAI/
+   chmod -R a+rX,go-w /Users/Shared/MLXModels
+   ```
+
+4. Copy the spend ledger, or the $25 cap starts again from zero:
+
+   ```bash
+   cp build/agent-mode/spend-ledger.json /Users/Shared/agent-mode-spend-ledger.json
+   chmod 644 /Users/Shared/agent-mode-spend-ledger.json
+   ```
+
+**In the new account** (log in once through the login window, so its Library folders exist)
+
+5. Clone and build. The two build folders take about 31 GB. Xcode and `/opt/homebrew/bin/node` are shared and need no setup.
+
+   ```bash
+   git clone https://github.com/osaurus-ai/osaurus.git ~/osaurus && cd ~/osaurus
+   git checkout agent-mode/stage-1
+   swift build --package-path Packages/OsaurusCore
+   swift build --package-path Packages/OsaurusEvals
+   mkdir -p build/agent-mode ~/MLXModels
+   cp /Users/Shared/agent-mode-spend-ledger.json build/agent-mode/spend-ledger.json
+   ```
+
+   `~/MLXModels` has to exist even for cloud runs. For local runs, set `AGENT_MODE_MODELS_DIR=/Users/Shared/MLXModels` instead.
+
+6. Create the key file, then type `NEARAI_API_KEY=...` into it in an editor, so the key doesn't end up in the shell history:
+
+   ```bash
+   touch .env && chmod 600 .env && open -e .env
+   ```
+
+7. Prove isolation, then run. Don't install or open Osaurus or Claude in this account.
+
+   ```bash
+   bash scripts/agent-mode/test-isolation.sh
+   make evals-agent-mode-dev AGENT_MODE_TARGET=cloud
+   ```
+
+**Still shared between the accounts:** `/private/tmp` (an eval-named file left there by either account blocks or fails the other's run), CPU, memory, and disk. Run evals from one account at a time. A VM is still the safer choice for hostile-input stress.
+
+## Status before Part B (Dec 21, kept as written)
+
+Everything from here down predates the rework, except the twelfth and thirteenth stops. Where it disagrees with the Part B section, the Part B section is current: `decodingBias` is gone, and owner questions 1 and 2 were answered on Dec 21 (see `standing-rules.md`).
 
 **Status: PARTIAL, gate not evaluated.**
 

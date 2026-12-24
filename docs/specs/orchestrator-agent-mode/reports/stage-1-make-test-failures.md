@@ -1,0 +1,403 @@
+# Every failed test in the three full `make test` runs
+
+Names as Swift Testing prints them. The first two runs used the default parallel mode on a loaded machine; the third ran one test at a time. No failure in the first two runs has been attributed one by one. Keychain access was disabled in all three. In the one-at-a-time run, none of the 10 failures is a keychain test, and one keychain round-trip test was skipped. In the first two runs, keychain-gated failures were not separated out.
+
+## #3867 reworked, be4eae5be, one at a time (10)
+
+- `"adoption copies the file into the parent store and rekeys the context"`
+- `"client import writes bytes into the session store and skips omitted rows"`
+- `aChatWithUnsavedEditsWaits()`
+- `abortedRegenerationDoesNotPoisonLaterPrivacyCancel()`
+- `exportOverwriteGuard()`
+- `naturalCompletion_autoFlushesQueuedSend()`
+- `pathResolverReadsFromSandboxAgentDir()`
+- `privacyCancelDuringEditRegenerationRestoresEditedHistory()`
+- `privacyCancelDuringRegenerationRestoresHistoricalTurns()`
+- `saveLoadList_roundTripInsideTemplatesDir()`
+
+## #3867 before the rework, 4ef3a5152 (244)
+
+- `"A deleted launching agent never redirects Always Allow into defaults"`
+- `"Allow Once and Deny do not persist an image grant"`
+- `"Caller-owned approval commits once before returning"`
+- `"Cancelling an image approval drains it without a persistent grant"`
+- `"Default-agent Always Allow persists the image kind, not the registry"`
+- `"Headless caller-owned approval cannot commit a grant"`
+- `"Run approval covers repeated local images only within one task"`
+- `"a bulk write cancelled mid-chunk reports the committed rows"`
+- `"a cancelled write leaves rows and _changelog unchanged"`
+- `"a child that prints far more than the pipe buffer finishes instead of hanging"`
+- `"a delegated chat can finish its nested exclusive job"`
+- `"a full bucket drops the overflow deposit AND deletes its file"`
+- `"a non-transient Foundation failure gets one attempt and the fallback answers at once"`
+- `"a non-transient Foundation failure without a fallback is not retried"`
+- `"a primary that never produces a first token is abandoned at its deadline, not the caller timeout"`
+- `"a refused prompt reveals nothing; one approval covers the next minute"`
+- `"a second nested Stop does not refund the first job's live ownership"`
+- `"a service without a first-token deadline keeps the whole timeout for its first output"`
+- `"a terminal owner drains its stopped nested waiter without reacquiring a peer's GPU"`
+- `"adoption copies the file into the parent store and rekeys the context"`
+- `"cancelled inline owner drains without waiting to reclaim"`
+- `"child-card Stop unwinds a parked recovery before the producer releases its gate"`
+- `"client import writes bytes into the session store and skips omitted rows"`
+- `"handoff restoration follows nested drain and retains writer through cleanup"`
+- `"in-place cleanup upgrades only the owner's slot while a peer drains"`
+- `"interrupt during direct residency refresh stops before handoff and run"`
+- `"launch connects run concurrently, not serially"`
+- `"nested admission yields only its own slot and still waits for a peer"`
+- `"outer termination cannot release a still-draining nested job"`
+- `"queued delegation rebinds its own admission before the child tool"`
+- `"queued exclusive work wins before a newer same-model slot reservation"`
+- `"requested repetitions survive both pacing modes and chunk boundaries"`
+- `"simultaneous nested exclusive jobs serialize through the same owner"`
+- `"stopping a nested waiter restores owner admission before continuation"`
+- `"the timeout terminates the child and surfaces a typed timeout"`
+- `aFinishToolEndsTheRun()`
+- `aFinishedInstallSaysTryItAndLeavesHome()`
+- `aHostResultAndAQueuedResultDoNotBecomeUserToolRequests()`
+- `aWorkingFolderComposesTheFolderAttachedPrompt()`
+- `aWrapUpThatStillCallsAToolLeavesNoDigest()`
+- `abandonedCaptureNotifiesThePanel()`
+- `absenceStatementsFromTheReplayAreRejected()`
+- `activeStopDrainsAndPreventsSecondImage()`
+- `activityKeepsASlowCallAlive()`
+- `actualDelegatedSessionPersistsProvenanceBeforeDistillation()`
+- `actualExecutionContextKeepsPromptAndResolvesOnlyThisTurnsTask()`
+- `actualHTTPFactoryPreservesWideAnd2048DimensionsOnRenamedBundle()`
+- `actualTerminalInfoRetainsExactUsageAndStatus(cancelled:)`
+- `admissionTimeDoesNotConsumeGenerationBudget()`
+- `admittedFetchCompletesCancellationAndRejectsReuse()`
+- `anAnnouncedCallGetsAnotherTurn()`
+- `anAnswerIsStillAnAnswer()`
+- `approvalWait_doesNotSpendTheStepTimeLimit_andShowsTheStepWaiting()`
+- `blockingAwaitNotMutating_fastPathDoesNotTouchMainActor()`
+- `blockingRouteCallbackDoesNotDefeatTimeout()`
+- `bothPublicEntryPointsKeepOneWholeBatchAndExactResultIDs(_:)`
+- `boundedRuntimeUnloadFailsClosedWhenLeaseDoesNotDrain()`
+- `boundedWait_deliversCallbackBeforeDeadline()`
+- `byDefaultAnAnnouncementIsTheFinalAnswer()`
+- `byDefaultEveryToolResultStaysInTheHistory()`
+- `byDefaultTheStepCapReturnsNoDigest()`
+- `cachedHit_doesNotRefetch()`
+- `callerCancellationUnblocksImmediately()`
+- `cancellationAfterLastLeafEventMustSuppressCompletion()`
+- `cancellationBeforeAnyCallReachesUpstream(_:)`
+- `cancellationDecisionWinsBeforeBufferedInfoWithoutWaitingForTaskCancellation()`
+- `cancellationDuringBypassToolWaitIsNotReportedAsTimeout()`
+- `cancellationForceKillsTermIgnoringProcessWithinBound()`
+- `cancellationKeepsItsActualPartialStatsOrClearsOnlyItsModel(_:)`
+- `cancellationMissingCompletionAndCleanupErrorsCannotBecomeSamples(_:)`
+- `cancellationReachesEveryMatchingOwnerWithoutAnotherDelta(_:)`
+- `cancellationReapsProcessAndJoinsReaderBeforeThrowing()`
+- `cancellationWhileEventsAreBufferedReachesUpstream(_:_:)`
+- `cancelledOrTimedOutAuthorizationNeverStartsTool(timeout:)`
+- `cancellingLiveConsumerIsNotPreparationFailure()`
+- `canonicalCancelledStatusOverridesStopLabelWithoutInventingUsage()`
+- `changeCountAdvancesOncePerGeneration()`
+- `channels_applyThenExportRoundTrip()`
+- `chatEngineHandsTheBudgetToTheRuntime()`
+- `chatIdleWaitMs_zero_proceeds_even_with_active_chat()`
+- `childRunnerFallsBackToEstimateWithoutRuntimeCount()`
+- `childRunnerPreservesInterleavedReasoningWithoutInlineThinkLeakage()`
+- `childRunnerReportsRuntimePromptTokensOverEstimate()`
+- `cleanEOFWithoutStatsKeepsIdenticalCalls(_:)`
+- `compatibilityDoesNotInventMissingUsageOrSpeed()`
+- `compatibilityKeepsRawItemsCacheUsageAndWholeCallBatch()`
+- `compatibilityLengthStopCannotDispatchParsedCalls()`
+- `completedOperationDoesNotReceiveLateTimerCancellation()`
+- `completedToolCallAppearsBeforeAnyResultOrFurtherText()`
+- `composerSkipsRecallOnlyWhenTheTurnIsHostAuthored()`
+- `configuredIdlePolicyAndClosedUIStayDistinct(source:referenced:)`
+- `consumerCancellationBeforeInfoLogsOnceWithKnownInputAndUnknownOutput(afterReasoning:)`
+- `consumerCancellationWithoutTerminalInfoClearsOnlyItsModel()`
+- `consumerClosingAfterCompletionPreservesProducerDrain()`
+- `consumerClosingAfterMeasuredCompletionPreservesNaturalStopAndOwnedDrain()`
+- `consumerTerminationDrainsBeforeUnloadAndNextLoad()`
+- `controlCommandCaptureTimesOutAndTerminates()`
+- `deadlineUnblocksCallerEvenWhenOperationIgnoresCancellation()`
+- `deadline_completes_within_budget_returns_true()`
+- `deadline_race_returns_nil_when_operation_is_wedged()`
+- `dedupeSurvivesAFreshManagerThroughTheLedger()`
+- `delayedBatchHasStableIDsAndOnlyCompletesOnceBeforeDrain()`
+- `delayedSecondCallWaitsForTheResponseBoundary()`
+- `delegatedSessionNeverWritesTheUsersIdentity()`
+- `dispatchStreamReadsThroughDuplicateAfterClosingOriginalHandle()`
+- `drainFailureCannotReplaceCompletedResponse()`
+- `drainsOutputLargerThanPipeCapacityAndTeeAgrees()`
+- `dynamicToolLoadBuffersSpec()`
+- `editStopAtDrainedBoundarySuppressesSuccess()`
+- `emptyNativeEOFIsAnErrorWithUnknownOutputRatherThanNaturalStop()`
+- `eofWithoutCompletionDoesNotInventSuccessfulResponse()`
+- `errorBeforeCompletionDoesNotPublishAPartialBatch(_:)`
+- `errorBeforeCompletionPublishesNoBatchAndDoesNotWaitForCleanup()`
+- `everyBuiltinWorkflowToolPublishesAnOutputSchema()`
+- `everyEndpointReportsWhetherTheBudgetApplied(_:_:)`
+- `everyPhoneRouteAnswersAsOnUpstreamMain()`
+- `exactEvalWriteIsARealNonretryableRejectionBeforeMutation()`
+- `exactRuntimeRatesAreSeparateFromWallTimeAndReasoningCharacters()`
+- `explicitEvaluationTemperatureIsPreserved()`
+- `explicitGenerationFieldsAreForwardedWithoutSamplerCoercion()`
+- `exportOverwriteGuard()`
+- `failedDelegatedMarkerWriteDoesNotEnqueueUserAttributedSignal()`
+- `failedRegistrationBurstRecoversWithoutAnotherRegistration()`
+- `failedStepReplacesPriorStatsBeforeTheOriginalErrorReachesItsCaller()`
+- `failureWithoutStatsClearsOnlyItsOwnPriorReadout(_:)`
+- `fastRouteCallbackReturnsItsResponse()`
+- `fastToolReturnsItsOwnResultBeforeTimeoutFires()`
+- `fileURLAndImageDataRoundTrip()`
+- `fileURLsEnumerateAllItemsInOrderAndDeduplicateInvalidEntries()`
+- `fileURLsIgnoreRemoteAndMalformedRepresentations()`
+- `finalDrainIncludesInFlightCallbackAndIsIdempotent()`
+- `findsTextInsideGeneratedDocxPdfAndXlsxWithLocators()`
+- `firstFailureStopsDispatchPreservesPartialChannelsAndDrainsBeforeHealthyFollowup(stage:)`
+- `fixedDecodeCapIsABenchmarkSampleAndToolSyntaxIsGeneratedOutput()`
+- `formOutcomeReachesTheServer(_:_:)`
+- `freshCachedValueDoesNotReprobe()`
+- `fullResponseStillRejectsFailureAfterStats()`
+- `fullStatsAndChannelOrderSurviveWithoutStringEncoding()`
+- `generateNodeText_sendsNoSchema_requiresCompleteOutput_andStreams()`
+- `generateNodeText_withoutADeltaSink_usesTheOneShot()`
+- `generateStructured_handsEveryBackendTheObjectRootSchema()`
+- `genuineTerminalInfoWinsBeforeConsumerClose()`
+- `githubTree_downloadsTheArchiveAndKeepsSkillFolders()`
+- `hardCapBoundsEndlessProgress()`
+- `hasAnyActiveAlert_reflects_occupancy_across_scopes()`
+- `hostContinuationHasNoSyntheticUserTextAndKeepsToolsAutomatic()`
+- `hostContinuationStillAllowsAnActualModelToolBatch()`
+- `housekeepingAndSuppressedProgressDoNotOverwriteInteractiveStats(_:_:)`
+- `imagesStartSequentiallyAndPreserveSeedsAndOrder()`
+- `inactivityTimeoutIsNotAFalseSuccessfulExit()`
+- `incompleteDrainCancelsAndJoinsReaderBeforeThrowing()`
+- `inferenceStep_streamsInOrderAndClearsOnCompletion()`
+- `interruptedEvalRowsAreRetainedAndDoNotStartAnotherTurn(_:)`
+- `interruptedResponseNeverDispatchesPreviewedCalls(_:)`
+- `invokeRoundTripsThroughHelperProcess()`
+- `laterCleanupInfoCannotEraseTheFirstFailedStepsStats()`
+- `legacyCompatibilityTextWithoutUsageRemainsTextWithUnknownCounts()`
+- `lengthBoundaryCannotExecutePreviewedCallOrBecomeFinalDigest()`
+- `lengthExhaustionDoesNotPublishAnExecutableBatch(_:_:)`
+- `lengthFailurePreservesTheUpstreamCleanupTail()`
+- `logsOnlyRequestedLimits(route:requestedLimit:)`
+- `mainActorRespondsWhileAccessibilityPluginCallIsStalled()`
+- `mapperAnnouncesTheReportBeforeOutput()`
+- `masterScopedKey_isNotSubjectToThePeerCatalogGate()`
+- `memoryInjectionIsTransientAndMetricsAndProviderHistorySurvive()`
+- `metadataDoesNotStartFirstOutputOrCreateMissingMeasurements()`
+- `missAgainstFreshCache_doesNotRefetch()`
+- `missingEmbedderRecoversIntoTheRealVectorStoreWithoutChangingText()`
+- `mixedCountsSurviveLoggingStoreWithholdingAndExports()`
+- `nativeAndLegacyRuntimeEntrypointsDoNotInjectForcedToolProse()`
+- `nativeCompletionDoesNotCancelOrWaitForTheTail()`
+- `nativeEarlyFailureDoesNotInventResponseSnapshot(hasEarlyID:terminalContractFailure:)`
+- `nativeRoutePreservesInputAndParametersWithoutLegacySerialization(_:)`
+- `nextEnvelopeResetsThePreviousCallPreview()`
+- `nextToolEnvelopeResetsThePreviousCanonicalPreviewOnce()`
+- `noBudgetStaysNilAllTheWayDown()`
+- `noOpAndRestoreWhenAlreadyConfigured()`
+- `noncooperativeCleanupCanDrainWithoutRejoiningTimedOutCaller()`
+- `normalAndNonzeroExitKeepBothStreams()`
+- `normalCompletionCollectsOutput()`
+- `oneBundleSupportsGenerateAndEditWithNativeDefaults()`
+- `oneShotCollectionUsesTheTypedEngineProtocolEntryPoint()`
+- `onlyAProvidersOwnErrorsAreWorthSendingAStepAgain()`
+- `ordinarySuccessPreservesItsExistingStatsContract(_:)`
+- `otherNamesStillExecute()`
+- `outputLimitKeepsDrainingUntilProcessExits()`
+- `parseAll_preservesLegacyPath_whenNoAdapterMatches()`
+- `parseAll_routesThroughRegistry_whenAdapterClaims()`
+- `pathResolverReadsFromSandboxAgentDir()`
+- `pinnedRangeGivesUpAfterTheWindow()`
+- `pinnedRangeStillHeldIsRetriedUntilFree()`
+- `preparationFailureFinishesSurfaceWhileProducerDrainStaysOwned()`
+- `preparationFailureReportCarriesPrefillRestoreAndDecodePathContext()`
+- `probeDiscoversToolsFromPaginatedServer()`
+- `propagatesOperationError()`
+- `providerCancellationIsNotAttributedToUserParentOrDeadline()`
+- `providerFailureIsNeverReplayedOrCompleted(_:_:)`
+- `providerOnlyTurnSurvivesRealCleanupAndTheNextCanonicalSend(_:)`
+- `realDispatchedSendAndQueuedContinuationCarryOnlyTheirOwnOrigin()`
+- `realRejectedWriteStopsTypedLoopBeforeSiblingOrAnotherModelStep()`
+- `realSocketsToALoopbackServer()`
+- `reasoningMultiTurnKeepsRawItemsReasoningAndBundleDefaults()`
+- `reasoningOnlyLengthStopRemainsIncompleteWithTargetDefaults()`
+- `registerTool_buffersHotRegisteredSchemaBeforeReturning()`
+- `rejectedToolChoicePreservesMeasuredWorkAndOwnedDrain()`
+- `repeatedFailureBacksOffAndDeletionCancelsTheRetry()`
+- `repeatedRunsKeepDescriptorLifecycleStable()`
+- `reportsFailureOnceWithoutChangingTheErrorOrAbandoningProducerDrain()`
+- `requiredAndNamedPlainTextCannotBecomeSuccessfulCompletion(_:)`
+- `requiredToolChoiceRequestsFreshDiskBackedSelection()`
+- `resolvedToolsKeepRequestAndRecordedMemoryBoundary()`
+- `restartingWorkerOnlyResumesMissingChunksAndDrainsMultipleBatches()`
+- `restorationHasItsOwnBudget()`
+- `resumedDialog_whoseTimeoutPassedWhileTheAppWasClosed_isStillAsked()`
+- `returnsOperationValueBeforeDeadline()`
+- `sandboxInstall_compactDescriptionSeparatesGuessedAliases()`
+- `sequentialRangesReuseLaneAndPreserveBytes()`
+- `serverProgressExtendsTheIdleTimeout()`
+- `shutdownWaitsForInFlightAccessibilityQueueInvocation()`
+- `slowNode_timesOut()`
+- `stdioProbeCompletesFakeServerTransportAndPersistsHealthSnapshot()`
+- `stopBetweenCallsCancelsUpstreamWithoutDispatch()`
+- `stopBetweenCallsDiscardsTheUnexecutedBatch()`
+- `stringWrittenByNSPasteboardIsReadBack()`
+- `stubbedNameReturnsDoneWithoutExecuting()`
+- `targetGenerationDefaultsAndTighterOutputCapSurviveEveryToolIteration()`
+- `taskProvenanceSurvivesFreshAndContinuedDeliveryContracts(remote:resuming:)`
+- `theBrowserShaperKeepsOnlyTheLatestPageViewWhole()`
+- `theStepCapEndsWithAWrittenAccount()`
+- `timeoutForceKillsAndReapsTermIgnoringProcess()`
+- `toolRunsBeforeDrainAndFollowupRetainsNativeItemsReasoningAndIDs()`
+- `trustedSuccessStillEarlyExitsWithoutWaitingForLastResort()`
+- `unchangedCountIdentityNameAndArgumentsReplaceTheCachedRow()`
+- `unguardedEntranceIsStillFadingIn()`
+- `unknownCompatibilityMetadataStaysOpaqueAndNeverBecomesVisibleOutput()`
+- `unregisteringAScopeStopsItAndReportsStopped()`
+- `upscaleCancellationReachesProducerAndStillDrains()`
+- `upstreamErrorIsPreserved()`
+- `valueWithDeadline_doesNotFireWhilePaused_andCreditsThePause()`
+- `valueWithDeadline_stillFiresForUnpausedWork()`
+- `verbatimUserTurnIsNotPinnedButRestatedFactsAre()`
+- `waitingAcquireSucceedsWhenOwnerReleasesBeforeDeadline()`
+- `wedgedInvokeIsKilledAndNextCallRespawns()`
+- `wholeBatchAndNativeReasoningAreRetainedAtLogicalCompletion()`
+
+## #3866, 361ac47f4, crashed partway (137)
+
+- `"a child that prints far more than the pipe buffer finishes instead of hanging"`
+- `"a delegated chat can finish its nested exclusive job"`
+- `"a non-transient Foundation failure gets one attempt and the fallback answers at once"`
+- `"a refused prompt reveals nothing; one approval covers the next minute"`
+- `"a second nested Stop does not refund the first job's live ownership"`
+- `"a terminal owner drains its stopped nested waiter without reacquiring a peer's GPU"`
+- `"cancelled inline owner drains without waiting to reclaim"`
+- `"handoff restoration follows nested drain and retains writer through cleanup"`
+- `"nested admission yields only its own slot and still waits for a peer"`
+- `"outer termination cannot release a still-draining nested job"`
+- `"queued exclusive work wins before a newer same-model slot reservation"`
+- `"simultaneous nested exclusive jobs serialize through the same owner"`
+- `"stopping a nested waiter restores owner admission before continuation"`
+- `"the timeout terminates the child and surfaces a typed timeout"`
+- `activeStopDrainsAndPreventsSecondImage()`
+- `activityKeepsASlowCallAlive()`
+- `admissionTimeDoesNotConsumeGenerationBudget()`
+- `admittedFetchCompletesCancellationAndRejectsReuse()`
+- `approvalWait_doesNotSpendTheStepTimeLimit_andShowsTheStepWaiting()`
+- `boundedWait_deliversCallbackBeforeDeadline()`
+- `callerCancellationUnblocksImmediately()`
+- `cancellationBeforeAnyCallReachesUpstream(_:)`
+- `cancellationDecisionWinsBeforeBufferedInfoWithoutWaitingForTaskCancellation()`
+- `cancellationKeepsItsActualPartialStatsOrClearsOnlyItsModel(_:)`
+- `cancellationMissingCompletionAndCleanupErrorsCannotBecomeSamples(_:)`
+- `cancelledOrTimedOutAuthorizationNeverStartsTool(timeout:)`
+- `cancellingLiveConsumerIsNotPreparationFailure()`
+- `chatEngineHandsTheBudgetToTheRuntime()`
+- `cleanEOFWithoutStatsKeepsIdenticalCalls(_:)`
+- `compatibilityDoesNotInventMissingUsageOrSpeed()`
+- `compatibilityKeepsRawItemsCacheUsageAndWholeCallBatch()`
+- `compatibilityLengthStopCannotDispatchParsedCalls()`
+- `completedOperationDoesNotReceiveLateTimerCancellation()`
+- `completedToolCallAppearsBeforeAnyResultOrFurtherText()`
+- `consumerCancellationWithoutTerminalInfoClearsOnlyItsModel()`
+- `consumerClosingAfterCompletionPreservesProducerDrain()`
+- `consumerTerminationDrainsBeforeUnloadAndNextLoad()`
+- `controlCommandCaptureTimesOutAndTerminates()`
+- `deadlineUnblocksCallerEvenWhenOperationIgnoresCancellation()`
+- `deadline_completes_within_budget_returns_true()`
+- `deadline_race_returns_nil_when_operation_is_wedged()`
+- `delayedBatchHasStableIDsAndOnlyCompletesOnceBeforeDrain()`
+- `delayedSecondCallWaitsForTheResponseBoundary()`
+- `dispatchStreamReadsThroughDuplicateAfterClosingOriginalHandle()`
+- `documentMatchingCurrentState_plansNoChanges()`
+- `drainFailureCannotReplaceCompletedResponse()`
+- `eofWithoutCompletionDoesNotInventSuccessfulResponse()`
+- `errorBeforeCompletionDoesNotPublishAPartialBatch(_:)`
+- `errorBeforeCompletionPublishesNoBatchAndDoesNotWaitForCleanup()`
+- `exactEvalWriteIsARealNonretryableRejectionBeforeMutation()`
+- `exactRuntimeRatesAreSeparateFromWallTimeAndReasoningCharacters()`
+- `explicitEvaluationTemperatureIsPreserved()`
+- `failedRegistrationBurstRecoversWithoutAnotherRegistration()`
+- `failedStepReplacesPriorStatsBeforeTheOriginalErrorReachesItsCaller()`
+- `failureWithoutStatsClearsOnlyItsOwnPriorReadout(_:)`
+- `fastRouteCallbackReturnsItsResponse()`
+- `fastToolReturnsItsOwnResultBeforeTimeoutFires()`
+- `findsTextInsideGeneratedDocxPdfAndXlsxWithLocators()`
+- `fixedDecodeCapIsABenchmarkSampleAndToolSyntaxIsGeneratedOutput()`
+- `fullResponseStillRejectsFailureAfterStats()`
+- `fullStatsAndChannelOrderSurviveWithoutStringEncoding()`
+- `generateNodeText_sendsNoSchema_requiresCompleteOutput_andStreams()`
+- `generateNodeText_withoutADeltaSink_usesTheOneShot()`
+- `generateStructured_handsEveryBackendTheObjectRootSchema()`
+- `genuineTerminalInfoWinsBeforeConsumerClose()`
+- `githubTree_downloadsTheArchiveAndKeepsSkillFolders()`
+- `hardCapBoundsEndlessProgress()`
+- `hasAnyActiveAlert_reflects_occupancy_across_scopes()`
+- `hostContinuationHasNoSyntheticUserTextAndKeepsToolsAutomatic()`
+- `housekeepingAndSuppressedProgressDoNotOverwriteInteractiveStats(_:_:)`
+- `imagesStartSequentiallyAndPreserveSeedsAndOrder()`
+- `inferenceStep_streamsInOrderAndClearsOnCompletion()`
+- `interruptedResponseNeverDispatchesPreviewedCalls(_:)`
+- `invokeRoundTripsThroughHelperProcess()`
+- `laterCleanupInfoCannotEraseTheFirstFailedStepsStats()`
+- `lengthExhaustionDoesNotPublishAnExecutableBatch(_:_:)`
+- `lengthFailurePreservesTheUpstreamCleanupTail()`
+- `mapItems_doNotStream()`
+- `map_itemFailureFailsTheStepOrIsSkippedPerPolicy()`
+- `map_publishesLiveItemStatesBoundedByConcurrencyThenClearsThem()`
+- `map_runsTheStepPerItemBoundedByConcurrencyAndKeepsOrder()`
+- `mapperAnnouncesTheReportBeforeOutput()`
+- `metadataDoesNotStartFirstOutputOrCreateMissingMeasurements()`
+- `missAgainstFreshCache_doesNotRefetch()`
+- `missingEmbedderRecoversIntoTheRealVectorStoreWithoutChangingText()`
+- `nativeCompletionDoesNotCancelOrWaitForTheTail()`
+- `nativeRoutePreservesInputAndParametersWithoutLegacySerialization(_:)`
+- `nextEnvelopeResetsThePreviousCallPreview()`
+- `nextToolEnvelopeResetsThePreviousCanonicalPreviewOnce()`
+- `noBudgetStaysNilAllTheWayDown()`
+- `normalAndNonzeroExitKeepBothStreams()`
+- `normalCompletionCollectsOutput()`
+- `oneBundleSupportsGenerateAndEditWithNativeDefaults()`
+- `oneShotCollectionUsesTheTypedEngineProtocolEntryPoint()`
+- `onlyAProvidersOwnErrorsAreWorthSendingAStepAgain()`
+- `ordinarySuccessPreservesItsExistingStatsContract(_:)`
+- `outputLimitKeepsDrainingUntilProcessExits()`
+- `parseAll_acceptsFilesAtCap()`
+- `parseAll_routesThroughRegistry_whenAdapterClaims()`
+- `pendingChallengeCapEvictsOldestInsteadOfGrowing()`
+- `pinnedRangeGivesUpAfterTheWindow()`
+- `pinnedRangeStillHeldIsRetriedUntilFree()`
+- `preparationFailureFinishesSurfaceWhileProducerDrainStaysOwned()`
+- `preparationFailureReportCarriesPrefillRestoreAndDecodePathContext()`
+- `probeDiscoversToolsFromPaginatedServer()`
+- `propagatesOperationError()`
+- `providerFailureIsNeverReplayedOrCompleted(_:_:)`
+- `realSocketsToALoopbackServer()`
+- `reasoningMultiTurnKeepsRawItemsReasoningAndBundleDefaults()`
+- `repeatedFailureBacksOffAndDeletionCancelsTheRetry()`
+- `repeatedRunsKeepDescriptorLifecycleStable()`
+- `reportsFailureOnceWithoutChangingTheErrorOrAbandoningProducerDrain()`
+- `requiredAndNamedPlainTextCannotBecomeSuccessfulCompletion(_:)`
+- `resolvedToolsKeepRequestAndRecordedMemoryBoundary()`
+- `restartingWorkerOnlyResumesMissingChunksAndDrainsMultipleBatches()`
+- `restorationHasItsOwnBudget()`
+- `resumedDialog_whoseTimeoutPassedWhileTheAppWasClosed_isStillAsked()`
+- `returnsOperationValueBeforeDeadline()`
+- `runner_bindsOnlyTheDeclaredTargetAndStandingSaveGrantsAsWritable()`
+- `seedsAgentAndHandoffDuringBodyThenRestores()`
+- `sequentialRangesReuseLaneAndPreserveBytes()`
+- `serverProgressExtendsTheIdleTimeout()`
+- `slowNode_timesOut()`
+- `splitPlaceholderRestorationKeepsOriginalNativeFramesAndPortableTextConsistent()`
+- `stdioProbeCompletesFakeServerTransportAndPersistsHealthSnapshot()`
+- `stopBetweenCallsCancelsUpstreamWithoutDispatch()`
+- `stopBetweenCallsDiscardsTheUnexecutedBatch()`
+- `stubbedNameReturnsDoneWithoutExecuting()`
+- `trustedSuccessStillEarlyExitsWithoutWaitingForLastResort()`
+- `unguardedEntranceIsStillFadingIn()`
+- `unknownCompatibilityMetadataStaysOpaqueAndNeverBecomesVisibleOutput()`
+- `upstreamErrorIsPreserved()`
+- `valueWithDeadline_doesNotFireWhilePaused_andCreditsThePause()`
+- `valueWithDeadline_stillFiresForUnpausedWork()`
+- `verbatimUserTurnIsNotPinnedButRestatedFactsAre()`
+- `waitingAcquireSucceedsWhenOwnerReleasesBeforeDeadline()`
+- `wedgedInvokeIsKilledAndNextCallRespawns()`

@@ -1,5 +1,26 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Dec 23, 19:03 PST: the Part B rerun is complete. Stage 1 reads PARTIAL, no gate is evaluated, and Stage 2 waits for the owner's review.** Dev-set scores, one cloud model, 3 runs, 3 catalogs:
+
+- **v2 cases (the reference): no detectable change** between the gateway and native-all on any measured metric at this sample size. Missed use is 5/131, 3/131, and 7/132 against 5/129, 3/132, and 3/131 on small, medium, and large. This is not a pass: the missed-use detection limit is 6.7 points, wider than the old 5-point margin.
+- **v1 cases (comparison only):** the missed-use gap went from +10.6, +9.8, and +6.3 points to +1.6, −0.8, and 0.0. Wrong capability on the large catalog is still higher on the gateway, 4/123 against 1/123.
+- **Missing input:** the gateway asked on 89/126 rows and native-all on 77/126. The rest invented a value, except one that omitted it.
+- **Built-in skills in the index:** a skill was invoked first on 8/131 rows, and research requests suffer most.
+- **Weights are unfitted.** The embedding model is `minishlab/potion-base-4M`. Calibration is missing.
+- **Spend** is $19.85 of the $25 cap.
+
+**Correction.** The router check below is described as "passed". The supported reading is "no detectable change at this sample size".
+
+**Decide next, in order** (details in `stage-1.md`):
+
+1. Whether this rerun is enough to start Stage 2.
+2. Whether the detection limit replaces the 0.05 margin.
+3. Whether a built-in skill that does the same job as a catalog capability counts as correct.
+4. Whether any rejected or invented argument values are acceptable.
+5. When the Mac is free for the probe replay, and whether to set up a separate macOS user.
+
+Item 0 in the older list further down is answered. The entries from here on are kept as written.
+
 **Dec 21, 20:00 PST: the Stage 1 cloud arms ran in full, with every isolation check clean.** On the dev set, the gateway is outside the provisional 0.05 margin of native-all:
 
 - **Missed use** fails the margin on every catalog: 15.2%, 12.9%, and 12.4% against 4.6%, 3.0%, and 6.1% on small, medium, and large.

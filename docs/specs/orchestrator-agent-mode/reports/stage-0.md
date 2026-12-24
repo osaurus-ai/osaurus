@@ -36,6 +36,8 @@ Four smoke rows fail only because of the sandbox, which the user chose to record
 
 ## Router-unchanged check, cloud (Dec 20, 17:46 to 22:30 PST): unchanged within tolerance
 
+> **Correction, Dec 23.** Read "passed" and "unchanged" in this report as "no detectable change at this sample size" (three suites, 3 trials each). The entry below is left as written.
+
 The owner chose the reference after the tenth stop: `main` e22745cc9 plus only the two harness commits eb34e4473 and 60084fd54, in the worktree `build/main-harness`, branch `agent-mode/main-harness-ref`, commit 3e06103e7. It changes no OsaurusCore file. Its strict-isolation files are byte-identical to the branch's. Both sides ran under today's wrapper and sandbox profile, with `nearai/Qwen/Qwen3.8-27B` and 3 trials per case. The branch side is 077904437, which matches source e6a58ee6b (the ninth and tenth stops). The check is `scripts/agent-mode/router_unchanged.py`, using `routerUnchanged.passRateToleranceAbsolute` (0.05, provisional). It compares pass rates over cases that ran on both sides and also flags any case that passes every trial on `main` but fails every trial on the branch.
 
 | Suite | Cases compared | Branch | `main` + harness | Change | z | Skipped (branch/main) | Verdict |
