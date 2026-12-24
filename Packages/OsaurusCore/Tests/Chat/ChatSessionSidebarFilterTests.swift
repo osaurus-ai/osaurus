@@ -100,6 +100,23 @@ struct ChatSessionSidebarFilterTests {
         #expect(ChatSessionSidebar.pinnedSessions(sessions, keepingArchived: live).map(\.title) == ["Old"])
     }
 
+    @Test("another device's agent lists its chats, a pinned one included, without idle archived ones")
+    func hostedAgentListsItsChats() {
+        let builder = UUID()
+        let now = Date()
+        let running = ChatSessionData(title: "Running", updatedAt: now, agentId: builder, archived: true)
+        let sessions = [
+            ChatSessionData(title: "Notes", updatedAt: now, agentId: builder),
+            ChatSessionData(title: "Pinned", updatedAt: now, agentId: builder, pinned: true),
+            ChatSessionData(title: "Old", updatedAt: now, agentId: builder, archived: true),
+            running,
+        ]
+
+        #expect(
+            ChatSessionSidebar.hostedAgentSessions(sessions, keepingArchived: [running.id]).map(\.title)
+                == ["Notes", "Pinned", "Running"])
+    }
+
     @Test("a chat in an existing project is listed under the project, not its agent")
     func projectChatsLeaveTheirAgentsList() {
         let dinoki = UUID()

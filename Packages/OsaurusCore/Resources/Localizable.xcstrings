@@ -297257,6 +297257,40 @@
         }
       }
     },
+    "This chat works in %1$@ on %2$@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Chat arbeitet in %1$@ auf %2$@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 채팅은 %2$@의 %1$@에서 작업합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот чат работает в папке %1$@ на %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此聊天在 %2$@ 上的 %1$@ 中工作。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此聊天在 %2$@ 上的 %1$@ 中工作。"
+          }
+        }
+      }
+    },
     "Runs on %@ on this Mac" : {
       "localizations" : {
         "de" : {
