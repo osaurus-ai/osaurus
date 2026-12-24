@@ -1,6 +1,6 @@
 # Run summary: Orchestrator agent mode, unattended run
 
-**Dec 23, 23:30 PST: the owner reviewed Stage 1 and started Stages 2 to 4.** Stage 1 stays PARTIAL and no gate is evaluated. The four questions asked before Stage 2 are answered at the top of `stage-1.md`, from existing rows and with no new spend. Spend is $19.85 of the new $75 cap. The run stops after the Stage 4 report.
+**Dec 23, 22:40 PST: the owner reviewed Stage 1 and started Stages 2 to 4.** Stage 1 stays PARTIAL and no gate is evaluated. The four questions asked before Stage 2 are answered at the top of `stage-1.md`, from existing rows and with no new spend. Spend is $19.85 of the new $75 cap. The run stops after the Stage 4 report.
 
 **What you must decide, new since the review:**
 
