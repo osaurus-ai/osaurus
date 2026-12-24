@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Agent-mode eval lanes, each under the isolation wrapper.
 #
-#   scripts/agent-mode/lane.sh dev|behavior|heldout|baselines local|cloud OUT_DIR
+#   scripts/agent-mode/lane.sh dev|behavior|folds|heldout|baselines local|cloud OUT_DIR
 #
 # dev        arm-run over the v2 and missing-input dev suites (router,
 #            native-all, and gateway arms, all catalogs), then arm_report.py.
@@ -18,6 +18,9 @@
 # behavior   the agent-behavior dev suite (OrchestratorAgentBehavior), with
 #            transcripts, then behavior_report.py. AGENT_MODE_RUNS and
 #            AGENT_MODE_FILTER apply.
+# folds      fold-run over Fixtures/FoldCases (or AGENT_MODE_FOLD_CASES), then
+#            fold_report.py. AGENT_MODE_RUNS, _FILTER, _CONCURRENCY, and
+#            _ARMS (folded,unfolded) apply.
 # heldout    arm-run --heldout over OSAURUS_EVALS_HELDOUT_DIR, which must sit
 #            under the repository (the only place besides the models folder
 #            the sandbox can read). Writes aggregate counts only.
@@ -39,12 +42,12 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
 EVALS_PKG="${REPO_ROOT}/Packages/OsaurusEvals"
 SUITES="${EVALS_PKG}/Suites"
 CONFIG="${EVALS_PKG}/Config/agent-mode.json"
-usage="usage: lane.sh dev|behavior|heldout|baselines local|cloud OUT_DIR"
+usage="usage: lane.sh dev|behavior|folds|heldout|baselines local|cloud OUT_DIR"
 
 lane="${1:?${usage}}"
 target="${2:?${usage}}"
 out="${3:?${usage}}"
-case "${lane}" in dev|behavior|heldout|baselines) ;; *) echo "lane: unknown lane ${lane}" >&2; exit 2 ;; esac
+case "${lane}" in dev|behavior|folds|heldout|baselines) ;; *) echo "lane: unknown lane ${lane}" >&2; exit 2 ;; esac
 
 config_value() {
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))
@@ -120,6 +123,17 @@ case "${lane}" in
     isolated "${out}/behavior" "${behavior_args[@]}" --out-dir "@RUN@/out" > "${out}/behavior.log" 2>&1 || status=$?
     if [[ "${status}" == "0" || "${status}" == "1" ]]; then
       python3 "${SCRIPT_DIR}/behavior_report.py" "${out}/behavior" --out "${out}/report" || status=$?
+    fi
+    ;;
+  folds)
+    fold_args=(fold-run --model "${model}" --runs "${runs}" --max-iterations "${max_iterations}"
+               --concurrency "${concurrency}" --unfolded-window "$(config_value folds.unfoldedContextWindow.value)")
+    if [[ -n "${AGENT_MODE_FOLD_CASES:-}" ]]; then fold_args+=(--cases "${AGENT_MODE_FOLD_CASES}"); fi
+    if [[ -n "${AGENT_MODE_ARMS:-}" ]]; then fold_args+=(--arms "${AGENT_MODE_ARMS}"); fi
+    if [[ -n "${AGENT_MODE_FILTER:-}" ]]; then fold_args+=(--filter "${AGENT_MODE_FILTER}"); fi
+    isolated "${out}/folds" "${fold_args[@]}" --out "@RUN@/out/folds.jsonl" > "${out}/folds.log" 2>&1 || status=$?
+    if [[ "${status}" == "0" ]]; then
+      python3 "${SCRIPT_DIR}/fold_report.py" "${out}/folds/folds.jsonl" --out "${out}/report" || status=$?
     fi
     ;;
   heldout)

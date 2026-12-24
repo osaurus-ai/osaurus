@@ -31,7 +31,10 @@ public final class OrchestratorEvalHome {
         public let handle: String
         public let topic: UUID
         public let title: String
+        /// What the prompt shows now; nil once out of context.
         public let stub: String?
+        /// What `read_fold` returns at the summary level.
+        public let details: String
         /// Everything `read_fold` can return for it.
         public let turns: String
         public let exchanges: [Int]
@@ -64,6 +67,7 @@ public final class OrchestratorEvalHome {
     let conversation: HomeConversation
     private let pass: FoldPass
     private let recall: any FoldRecallProvider
+    private let meter: FoldCallMeter?
     public private(set) var unpacks: [Unpack] = []
     /// Bumped whenever earlier bytes may have changed, so a byte-extension
     /// check knows where a new stretch begins.
@@ -72,16 +76,20 @@ public final class OrchestratorEvalHome {
     /// Nil when the bundled runtime config is missing.
     public convenience init?(model: String, contextWindow: Int) {
         guard let config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
+        let meter = FoldCallMeter(writer: ChatModelFoldWriter(model: model))
         self.init(
             conversation: HomeConversation(
                 budget: FoldBudget(config: config, contextWindow: contextWindow), store: FoldStore()),
             pass: FoldPass(
-                writer: ChatModelFoldWriter(model: model),
+                writer: meter,
                 episodes: MemoryFoldEpisodes(agentId: Agent.defaultId.uuidString, model: model)),
-            recall: EmbeddingFoldRecall())
+            recall: EmbeddingFoldRecall(), meter: meter)
     }
 
-    init(conversation: HomeConversation, pass: FoldPass, recall: any FoldRecallProvider) {
+    init(
+        conversation: HomeConversation, pass: FoldPass, recall: any FoldRecallProvider, meter: FoldCallMeter? = nil
+    ) {
+        self.meter = meter
         self.conversation = conversation
         self.pass = pass
         self.recall = recall
@@ -130,11 +138,20 @@ public final class OrchestratorEvalHome {
         if record != nil || rebuilt { generation += 1 }
     }
 
+    /// The user stays: a due fold pass runs between turns.
+    public func settle() async {
+        if await pass.runIfDue(conversation, trigger: .pressure) != nil { generation += 1 }
+    }
+
+    /// Estimated tokens the fold model read and wrote.
+    public var foldInputTokens: Int { meter?.input ?? 0 }
+    public var foldOutputTokens: Int { meter?.output ?? 0 }
+
     // MARK: Turns
 
     /// Runs a pressure fold if one is due and returns the block to attach.
     func prepareTurn(_ query: String) async -> String? {
-        if await pass.runIfDue(conversation, trigger: .pressure) != nil { generation += 1 }
+        await settle()
         let (block, scores) = await FoldUnpacker.block(for: query, in: conversation, recall: recall)
         if !scores.isEmpty { unpacks.append(Unpack(turn: conversation.exchanges.count, attached: block, scores: scores)) }
         return block
@@ -162,12 +179,32 @@ public final class OrchestratorEvalHome {
         return conversation.state.folds.map { fold in
             let covered = Set(fold.coveredTurnIDs)
             return FoldView(
-                handle: fold.handle, topic: fold.topicID, title: fold.title, stub: fold.stub,
+                handle: fold.handle, topic: fold.topicID, title: fold.title, stub: fold.stub, details: fold.details,
                 turns: FoldReader.parts(
                     conversation.turns.filter { covered.contains($0.id) }, limit: conversation.budget.config.readMaxCharacters
                 ).joined(),
                 exchanges: exchanges.indices.filter { exchanges[$0].ids.contains(where: covered.contains) },
                 decisions: fold.decisions, openItems: fold.openItems, pass: fold.createdInPass)
         }
+    }
+}
+
+/// Counts what fold calls cost; they don't pass the step observer.
+final class FoldCallMeter: FoldWriter, @unchecked Sendable {
+    private let writer: any FoldWriter
+    private let lock = NSLock()
+    private var counts = (input: 0, output: 0)
+
+    init(writer: any FoldWriter) { self.writer = writer }
+
+    var input: Int { lock.withLock { counts.input } }
+    var output: Int { lock.withLock { counts.output } }
+
+    func write(_ request: FoldRequest, config: FoldConfig) async throws -> String {
+        let sent = ContextBudgetManager.estimateTokens(for: FoldRequest.systemPrompt + request.prompt)
+        lock.withLock { counts.input += sent }
+        let reply = try await writer.write(request, config: config)
+        lock.withLock { counts.output += ContextBudgetManager.estimateTokens(for: reply) }
+        return reply
     }
 }

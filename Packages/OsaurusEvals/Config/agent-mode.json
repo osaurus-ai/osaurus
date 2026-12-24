@@ -59,6 +59,13 @@
       "note": "Cases of one run in flight at once, against a hosted model. 1 through Stage 1. It changes wall time and step latency, not what a case sends."
     }
   },
+  "folds": {
+    "unfoldedContextWindow": {
+      "value": 200000,
+      "provisional": true,
+      "note": "Context window of the unfolded arm of fold-run, large enough that no case reaches the high-water mark. The folded arm uses each case's own small window, so its passes are forced."
+    }
+  },
   "gateway": {
     "ranking": {
       "source": "localEmbeddings",
