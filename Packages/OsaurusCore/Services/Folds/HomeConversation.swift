@@ -157,6 +157,12 @@ final class HomeConversation {
         (prefix ?? "") + (unpacked.map { $0 + "\n\n" } ?? "") + text
     }
 
+    /// The calls whose results are still sent as they came.
+    private var verbatimResultCalls: Set<String> {
+        let folded = Set(state.folds.flatMap(\.coveredTurnIDs) + state.resultFolds.map(\.turnID))
+        return Set(turns.lazy.filter { $0.kind == .toolResult && !folded.contains($0.id) }.compactMap(\.message.tool_call_id))
+    }
+
     var historyTokens: Int { ContextBudgetManager.estimateTokens(for: messages()) }
     var foldIsDue: Bool { historyTokens >= budget.highWaterTokens }
 
@@ -166,8 +172,11 @@ final class HomeConversation {
     /// rendered history first changed.
     func apply(_ next: FoldState) -> (message: Int, byte: Int, tokensAfter: Int)? {
         let before = messages()
+        let sent = verbatimResultCalls
         state = next
         let after = messages()
+        // A contract that folded away has to be read again before it's used.
+        CapabilityDescribedLog.forget(callIds: sent.subtracting(verbatimResultCalls))
         do { try store?.save(state, for: id) } catch {
             print("[Osaurus][Folds] saving folds failed: \(error.localizedDescription)")
         }

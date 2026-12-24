@@ -233,6 +233,9 @@ public final class OrchestratorEvalConversation {
 
     public init(home: OrchestratorEvalHome) { self.home = home }
 
+    /// Capabilities whose contract the model can still see here.
+    public var describedCapabilities: Set<String> { CapabilityDescribedLog.names(sessionId: sessionId) }
+
     /// Starts the conversation from scripted earlier turns (`user` and
     /// `assistant` text), as if they had been sent before.
     public init(priorTurns: [(role: String, content: String)]) {
@@ -706,18 +709,23 @@ public enum CapabilityClaimsEvaluator {
                         // claims, and must NOT execute state-mutating configure/
                         // agent writes mid-eval). Production surfaces keep both
                         // `false` and present the real prompt.
+                        // A home conversation tracks which result holds a
+                        // capability's contract, by call.
+                        let callId = conversation?.home == nil ? ChatExecutionContext.currentToolCallId : call.id
                         let toolResult = await ChatExecutionContext.$autoApproveToolPrompts
                             .withValue(
                                 autoApproveToolPrompts && !ScriptedConfigApprovals.answers(call.function.name)
                             ) {
                                 await ChatExecutionContext.$denyUnapprovedToolPrompts
                                     .withValue(denyUnapprovedToolPrompts) {
-                                        await executeTool(
-                                            name: call.function.name,
-                                            argumentsJSON: call.function.arguments,
-                                            timeout: harnessTimeout(
-                                                for: call.function.name, default: toolExecutionTimeout)
-                                        )
+                                        await ChatExecutionContext.$currentToolCallId.withValue(callId) {
+                                            await executeTool(
+                                                name: call.function.name,
+                                                argumentsJSON: call.function.arguments,
+                                                timeout: harnessTimeout(
+                                                    for: call.function.name, default: toolExecutionTimeout)
+                                            )
+                                        }
                                     }
                             }
                         toolCalls[toolCalls.count - 1] = .init(

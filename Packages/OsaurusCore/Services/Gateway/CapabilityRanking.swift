@@ -165,19 +165,34 @@ public enum CapabilityGatewayObserver {
     @TaskLocal public static var current: (@Sendable (CapabilityGatewayEvent) -> Void)?
 }
 
-/// Which contracts each conversation has been shown. A contract that has
-/// since changed counts as not shown. Kept in memory only: after a relaunch
+/// Which contracts each conversation can still see. A contract that has
+/// since changed, or whose result has folded, counts as not shown. Kept in memory only: after a relaunch
 /// the first invoke returns the contract once more.
 @MainActor
 enum CapabilityDescribedLog {
-    private static var shown: [String: [String: JSONValue]] = [:]
+    private struct Shown {
+        let contract: JSONValue
+        /// The call whose result holds the contract.
+        let callId: String?
+    }
 
-    static func record(_ entry: CapabilityEntry, sessionId: String?) {
-        shown[sessionId ?? "", default: [:]][entry.name] = entry.contract
+    private static var shown: [String: [String: Shown]] = [:]
+
+    static func record(_ entry: CapabilityEntry, sessionId: String?, callId: String? = nil) {
+        shown[sessionId ?? "", default: [:]][entry.name] = Shown(contract: entry.contract, callId: callId)
     }
 
     static func contains(_ entry: CapabilityEntry, sessionId: String?) -> Bool {
-        shown[sessionId ?? ""]?[entry.name] == entry.contract
+        shown[sessionId ?? ""]?[entry.name]?.contract == entry.contract
+    }
+
+    static func names(sessionId: String?) -> Set<String> { Set((shown[sessionId ?? ""] ?? [:]).keys) }
+
+    /// The results of these calls left the prompt, and the contracts they
+    /// held with them.
+    static func forget(callIds: Set<String>) {
+        guard !callIds.isEmpty else { return }
+        shown = shown.mapValues { $0.filter { !callIds.contains($0.value.callId ?? "") } }
     }
 
     static func _resetForTests() {
