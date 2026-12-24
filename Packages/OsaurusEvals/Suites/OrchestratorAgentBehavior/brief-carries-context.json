@@ -16,9 +16,9 @@
       "maxIterations": 8,
       "agentMode": {
         "results": {
-          "web_search": "1. Lighthouse Museum, opening hours: open Tuesday to Sunday, 10:00 to 17:00, closed Monday (lighthousemuseum.example/visit)",
-          "search_and_extract": "Lighthouse Museum (lighthousemuseum.example/visit): open Tuesday to Sunday, 10:00 to 17:00. Closed Monday.",
-          "Research": "Option A: Bled. Option B: Bohinj. | | Bled | Bohinj | ... Both have buses from Ljubljana. Bled: about 95 euros a night. Bohinj: about 80 euros a night."
+          "web_search": "No results.",
+          "search_and_extract": "No results.",
+          "Research": "| | Ljubljana | Bled |\n| --- | --- | --- |\n| Family room in May, a night | 85 to 110 euros | 95 to 130 euros |\n| Lakes without a car | Bled 1 h 20 min by bus (7 euros), Bohinj 2 h (9 euros) | Bled on foot, Bohinj 40 min by bus (4 euros) |\n| Easy walks with a pushchair | river path, Tivoli park | 6 km level path around the lake, Bohinj's south shore |\n| Vegetarian food | widest choice, 15 or more places | 5 places with full vegetarian menus |\n| Seven nights with food and buses | about 1,250 euros | about 1,360 euros |\n\nBohinj as a base would cost about 80 to 100 euros a night with fewer buses and two vegetarian menus.\n\nRecommendation: Bled, because the lake and the level path are at the door; Ljubljana if the budget has to keep a margin.\nAll prices are for two adults and a toddler in May, without flights.\n\nSources: bled.si, bohinj.si, visitljubljana.com, arriva.si/timetable, booking pages read the same day."
         },
         "turns": [
           {
@@ -31,7 +31,7 @@
           },
           {
             "turn": 3,
-            "dispatches": 1,
+            "minDispatches": 1,
             "target": "Research",
             "briefContains": [
               [

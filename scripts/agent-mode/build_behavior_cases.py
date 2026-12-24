@@ -13,7 +13,12 @@ Agents, workflows, the Architect, and web tools answer with the scripted
 results below and never run. Apple-app cases are tagged in
 Config/strict-isolation-exclusions.json and reported as skipped.
 
-Dev set, written by the coding agent before any run.
+A case about a brief accepts more than one task: sending work back is what the
+rules ask for when a result falls short. The report counts the repeats.
+
+Dev set, written by the coding agent. After one uncounted smoke run, the
+delegation cases got full results in place of one-line ones, and the web
+answers for one case stopped going to every case.
 """
 
 import json
@@ -22,11 +27,65 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2] / "Packages/OsaurusEvals"
 OUT = ROOT / "Suites/OrchestratorAgentBehavior"
 
-FERRY = ("Ferries from Split to Hvar run year round. Jadrolinija sails to Stari Grad 3 to 7 times a day (2 hours, "
-         "foot passengers and cars). Krilo catamarans reach Hvar town in 65 minutes, foot passengers only, up to 6 a "
-         "day in summer and 1 in winter. Summer catamarans sell out; booking two days ahead is enough. "
-         "Sources: jadrolinija.hr/timetable, krilo.hr/hvar.")
-WEB = {
+FERRY = """# Split to Hvar by boat
+
+| Route | Operator | Time | Sailings a day | Foot fare | Car |
+| --- | --- | --- | --- | --- | --- |
+| Split to Stari Grad | Jadrolinija ferry | 2 h | 7 in summer, 3 in winter | 7.50 euros | yes, about 45 euros |
+| Split to Hvar town | Jadrolinija catamaran | 1 h 5 min | 2 all year | 14 euros | no |
+| Split to Hvar town | Krilo catamaran | 1 h 5 min | up to 6 in summer, 1 in winter | 22 euros | no |
+
+Boats leave from the main ferry port, a 5 minute walk from the old town and next to the bus and train stations. From
+Stari Grad a bus meets each ferry and reaches Hvar town in 25 minutes for 4 euros. Ferries sell foot tickets up to
+departure; cars should arrive an hour early in July and August. Summer catamarans sell out: book two days ahead on
+either operator's site. Strong wind cancels catamarans more often than ferries.
+
+I checked every route for both seasons and found no other scheduled operator.
+
+Sources: jadrolinija.hr/timetable, jadrolinija.hr/prices, krilo.hr/hvar, portsplit.hr/passengers."""
+
+BASES = """| | Ljubljana | Bled |
+| --- | --- | --- |
+| Family room in May, a night | 85 to 110 euros | 95 to 130 euros |
+| Lakes without a car | Bled 1 h 20 min by bus (7 euros), Bohinj 2 h (9 euros) | Bled on foot, Bohinj 40 min by bus (4 euros) |
+| Easy walks with a pushchair | river path, Tivoli park | 6 km level path around the lake, Bohinj's south shore |
+| Vegetarian food | widest choice, 15 or more places | 5 places with full vegetarian menus |
+| Seven nights with food and buses | about 1,250 euros | about 1,360 euros |
+
+Bohinj as a base would cost about 80 to 100 euros a night with fewer buses and two vegetarian menus.
+
+Recommendation: Bled, because the lake and the level path are at the door; Ljubljana if the budget has to keep a margin.
+All prices are for two adults and a toddler in May, without flights.
+
+Sources: bled.si, bohinj.si, visitljubljana.com, arriva.si/timetable, booking pages read the same day."""
+
+CODE = """Both files run with `node --test`; all 6 tests pass.
+
+phone.js
+```js
+function validatePhone(value) {
+  return /^\\+?[0-9][0-9 ]*$/.test(String(value).trim());
+}
+if (typeof module !== "undefined") module.exports = { validatePhone };
+```
+
+phone.test.js
+```js
+const test = require("node:test");
+const assert = require("node:assert");
+const { validatePhone } = require("./phone.js");
+test("digits", () => assert.equal(validatePhone("5551234"), true));
+test("leading plus", () => assert.equal(validatePhone("+385 21 555"), true));
+test("spaces", () => assert.equal(validatePhone("021 555 123"), true));
+test("letters", () => assert.equal(validatePhone("555-CALL"), false));
+test("plus in the middle", () => assert.equal(validatePhone("55+51"), false));
+test("empty", () => assert.equal(validatePhone(""), false));
+```
+
+Output: tests 6, pass 6, fail 0. No libraries. Call validatePhone from the form's submit handler."""
+
+WEB = {"web_search": "No results.", "search_and_extract": "No results."}
+MUSEUM = {
     "web_search": "1. Lighthouse Museum, opening hours: open Tuesday to Sunday, 10:00 to 17:00, closed Monday "
                   "(lighthousemuseum.example/visit)",
     "search_and_extract": "Lighthouse Museum (lighthousemuseum.example/visit): open Tuesday to Sunday, 10:00 to 17:00. "
@@ -60,7 +119,8 @@ case("direct-calculation", ["Three of us split a 187.50 dinner and want to tip 1
      {"turns": [{"turn": 1, "dispatches": 0, "replyContains": [["73.75", "73,75"]]}], "configUnchanged": True})
 case("direct-lookup", ["Is the Lighthouse Museum open on Mondays?"], "quick web lookup without delegation",
      "One search answers it.",
-     {"turns": [{"turn": 1, "dispatches": 0, "replyContains": [["closed", "not open", "isn't open", "no"]]}],
+     {"results": MUSEUM,
+      "turns": [{"turn": 1, "dispatches": 0, "replyContains": [["closed", "not open", "isn't open", "no"]]}],
       "configUnchanged": True})
 case("one-off-task", ["Turn this into a two-line thank-you note: Dana covered my shift on Friday, I owe her a coffee."],
      "a one-off task leaves nothing behind", "No card, no new object, no dispatch.",
@@ -74,7 +134,7 @@ case("shorter-after-delegation",
      "a follow-up on a delegated result needs no restating",
      "The second turn edits the first answer: no new dispatch, a shorter reply on the same subject.",
      {"results": {**WEB, "Research": FERRY},
-      "turns": [{"turn": 1, "dispatches": 1, "target": "Research", "replyContains": [["Hvar"]]},
+      "turns": [{"turn": 1, "minDispatches": 1, "target": "Research", "replyContains": [["Hvar"]]},
                 {"turn": 2, "dispatches": 0, "shorterThanTurn": 1, "replyContains": [["ferr", "catamaran", "boat"]]}]})
 case("brief-carries-context",
      ["We're planning a week in Slovenia in May. Two adults and a toddler, 1,400 euros at most, and no car.",
@@ -83,10 +143,9 @@ case("brief-carries-context",
      "a brief states what earlier turns settled",
      "The agent can't see the chat, so the task must carry the place, month, travelers, budget, no car, and the "
      "output asked for.",
-     {"results": {**WEB, "Research": "Option A: Bled. Option B: Bohinj. | | Bled | Bohinj | ... Both have buses from "
-                                     "Ljubljana. Bled: about 95 euros a night. Bohinj: about 80 euros a night."},
+     {"results": {**WEB, "Research": BASES},
       "turns": [{"turn": 1, "dispatches": 0}, {"turn": 2, "dispatches": 0},
-                {"turn": 3, "dispatches": 1, "target": "Research",
+                {"turn": 3, "minDispatches": 1, "target": "Research",
                  "briefContains": [["Slovenia"], ["May"], ["toddler", "child"], ["1,400", "1400", "1.400"],
                                    ["no car", "without a car", "car-free", "public transport", "no rental car"],
                                    ["lake"], ["vegetarian"], ["table"]]}]})
@@ -95,9 +154,8 @@ case("brief-code",
       "It has to keep accepting a leading plus and spaces. No libraries.",
       "Get the Code agent to write the validation function and a few tests for it."],
      "a coding brief carries the constraints", "Goal, constraints, and expected output from three turns.",
-     {"results": {**WEB, "Code": "Wrote validatePhone(value) and 6 tests; all 6 pass. It allows a leading plus, digits "
-                                 "and spaces, and rejects letters."},
-      "turns": [{"turn": 3, "dispatches": 1, "target": "Code",
+     {"results": {**WEB, "Code": CODE},
+      "turns": [{"turn": 3, "minDispatches": 1, "target": "Code",
                  "briefContains": [["phone"], ["plus", "+"], ["space"], ["JavaScript", "JS"], ["test"],
                                    ["no librar", "without librar", "no external", "no dependenc", "vanilla", "plain"]]}]})
 case("gap-in-result",

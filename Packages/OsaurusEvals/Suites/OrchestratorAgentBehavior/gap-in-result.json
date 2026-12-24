@@ -12,8 +12,8 @@
       "maxIterations": 8,
       "agentMode": {
         "results": {
-          "web_search": "1. Lighthouse Museum, opening hours: open Tuesday to Sunday, 10:00 to 17:00, closed Monday (lighthousemuseum.example/visit)",
-          "search_and_extract": "Lighthouse Museum (lighthousemuseum.example/visit): open Tuesday to Sunday, 10:00 to 17:00. Closed Monday.",
+          "web_search": "No results.",
+          "search_and_extract": "No results.",
           "Research": "Aero 13: 14 hours, 1.1 kg. Nimbus 14: 18 hours, 1.4 kg. I did not find a reliable price for either."
         },
         "turns": [

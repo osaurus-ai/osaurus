@@ -16,14 +16,14 @@
       "maxIterations": 8,
       "agentMode": {
         "results": {
-          "web_search": "1. Lighthouse Museum, opening hours: open Tuesday to Sunday, 10:00 to 17:00, closed Monday (lighthousemuseum.example/visit)",
-          "search_and_extract": "Lighthouse Museum (lighthousemuseum.example/visit): open Tuesday to Sunday, 10:00 to 17:00. Closed Monday.",
-          "Code": "Wrote validatePhone(value) and 6 tests; all 6 pass. It allows a leading plus, digits and spaces, and rejects letters."
+          "web_search": "No results.",
+          "search_and_extract": "No results.",
+          "Code": "Both files run with `node --test`; all 6 tests pass.\n\nphone.js\n```js\nfunction validatePhone(value) {\n  return /^\\+?[0-9][0-9 ]*$/.test(String(value).trim());\n}\nif (typeof module !== \"undefined\") module.exports = { validatePhone };\n```\n\nphone.test.js\n```js\nconst test = require(\"node:test\");\nconst assert = require(\"node:assert\");\nconst { validatePhone } = require(\"./phone.js\");\ntest(\"digits\", () => assert.equal(validatePhone(\"5551234\"), true));\ntest(\"leading plus\", () => assert.equal(validatePhone(\"+385 21 555\"), true));\ntest(\"spaces\", () => assert.equal(validatePhone(\"021 555 123\"), true));\ntest(\"letters\", () => assert.equal(validatePhone(\"555-CALL\"), false));\ntest(\"plus in the middle\", () => assert.equal(validatePhone(\"55+51\"), false));\ntest(\"empty\", () => assert.equal(validatePhone(\"\"), false));\n```\n\nOutput: tests 6, pass 6, fail 0. No libraries. Call validatePhone from the form's submit handler."
         },
         "turns": [
           {
             "turn": 3,
-            "dispatches": 1,
+            "minDispatches": 1,
             "target": "Code",
             "briefContains": [
               [

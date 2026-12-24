@@ -72,6 +72,9 @@ def main():
                 "changes": kept["changes"], "notes": kept["notes"]}
     ran = sum(total.values())
     turns = [t for r in readings.values() for t in r["turns"]]
+    handed = [t["dispatches"] for t in turns if t["dispatches"]]
+    lines += ["", f"Turns that handed work over: {len(handed)}; more than once: {sum(len(d) > 1 for d in handed)}; "
+              f"tasks: {sum(map(len, handed))}."]
     lines += ["", f"Trials passed: {total['passed']}/{ran}. Errored: {total['errored']}. "
               f"Turns that hit the iteration cap: {sum(t['hitIterationCap'] for t in turns)}/{len(turns)}.", "",
               f"Cases run: {len(cases)} of {len(cases) + len(skipped)}. Skipped: "

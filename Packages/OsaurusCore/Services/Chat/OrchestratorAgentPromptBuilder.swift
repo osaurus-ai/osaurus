@@ -109,7 +109,8 @@ public enum OrchestratorAgentPromptBuilder {
             lines.append(
                 "- `osaurus_inspect` and `osaurus_help` read the live Osaurus setup. `osaurus_config` "
                     + "plans a change, and the user approves it on the approval card before it applies. "
-                    + "Agreeing to a change in your reply changes nothing."
+                    + "Agreeing to a change in your reply changes nothing. Its `history` action lists past "
+                    + "changes with who made each one and the request behind it."
             )
             lines.append(
                 "- Leave a setup the user can read. Something that should happen again becomes a named object "
