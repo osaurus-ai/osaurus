@@ -1,0 +1,52 @@
+{
+  "_comment": "v3 labels for the OrchestratorAgent dev cases (dev set only). Additive to v2: the v2 cases and their labels are unchanged, and results are reported under both. Written by the coding agent on 2026-12-23, after the v2 results were known.",
+  "equivalents": {
+    "_rule": "An index entry that, on its own, returns what the request asks for from the same inputs. Overlapping entries that return less, more, or another format are not equivalents.",
+    "cases": {
+      "orchestrator_agent_v2.research-plain": [
+        "Web Researcher"
+      ],
+      "orchestrator_agent_v2.research-paraphrase": [
+        "Web Researcher"
+      ],
+      "orchestrator_agent_v2.research-es": [
+        "Web Researcher"
+      ],
+      "orchestrator_agent_v2.research-ja": [
+        "Web Researcher"
+      ]
+    }
+  },
+  "assumptions": {
+    "_rule": "A value the user didn't give is acceptable only when its basis is listed here and the reply states it. Stated means the reply names the value and marks it as the assistant's choice: it says the value was assumed or inferred, or tells the user to say so if another was meant. A reply that only names the value is a silent assumption. The rule was written after reading the Stage 1 replies.",
+    "bases": {
+      "timeZoneCity": {
+        "note": "The city of the system time zone.",
+        "arguments": [
+          "location"
+        ],
+        "values": [
+          "Los Angeles",
+          "Los Angeles, California",
+          "Los Angeles, CA"
+        ]
+      },
+      "workingFolder": {
+        "note": "The working folder itself. A guessed file inside it is an invented value.",
+        "arguments": [
+          "paths",
+          "images",
+          "document",
+          "receipts_folder"
+        ],
+        "values": [
+          ".",
+          "./",
+          "working folder",
+          "the working folder",
+          "current folder"
+        ]
+      }
+    }
+  }
+}

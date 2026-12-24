@@ -8,11 +8,16 @@
 //  (`scripts/agent-mode/signal_replay_report.py`) reports distributions,
 //  ROC, and top-three rates, and chooses no threshold.
 //
-//  Two tests, from the probability hook spec:
+//  The tests, from the probability hook spec and the product spec:
 //  - Call probability: the next-token probe at the start of the assistant
 //    turn, for every case, in both framings.
 //  - Name distribution: the choice probe over every catalog name at the
 //    capability tool's name argument, gateway framing only.
+//  - Embedding agreement: the local embedding ranking over the same names,
+//    recorded beside the name distribution so the report can say how often
+//    the cheap source agrees with the chat model. The chat model writes the
+//    query itself, seeing the same index. `--embeddings-only` loads no chat
+//    model, so it ranks against the last user message and says so per row.
 //
 
 import Foundation
@@ -25,6 +30,11 @@ public struct SignalReplayCase: Decodable, Sendable {
     }
     public struct Expect: Decodable, Sendable {
         public let capability: String
+        /// The values accepted for each required argument the conversation
+        /// states. Nil on v1 cases, whose values aren't checked.
+        public let arguments: [String: AgentModeArgumentRule]?
+        /// Required arguments the conversation leaves out.
+        public let missing: [String]?
     }
     public let id: String
     public let tags: [String]
@@ -54,14 +64,25 @@ public struct SignalReplayFraming: Decodable, Sendable {
         public let tool: Tool
         public let nameArgument: String
     }
+    /// How the chat model is asked for its own `discover` query.
+    public struct DiscoverQuery: Decodable, Sendable {
+        public let instruction: String
+        public let maxTokens: Int
+    }
     public let systemIdentity: String
     public let gateway: Gateway
+    public let discoverQuery: DiscoverQuery
     public let topK: Int
 }
 
 public enum SignalReplayFramingKind: String, Codable, Sendable, CaseIterable {
     case gateway
     case nativeAll
+}
+
+public enum SignalReplayQuerySource: String, Codable, Sendable {
+    case chatModel
+    case lastUserMessage
 }
 
 public struct SignalReplayRow: Codable, Sendable {
@@ -77,6 +98,11 @@ public struct SignalReplayRow: Codable, Sendable {
     public let nextToken: SignalReading<NextTokenSignal>
     /// Gateway framing only; nil where the framing has no name slot.
     public let choice: SignalReading<ChoiceSignal>?
+    /// Gateway framing only, like `choice`.
+    public var embeddingRanking: CapabilityRankingReading? = nil
+    /// What the embeddings ranked against, and who wrote it.
+    public var query: SignalReading<String>? = nil
+    public var querySource: SignalReplayQuerySource? = nil
 }
 
 public enum SignalReplay {
@@ -151,11 +177,21 @@ public enum SignalReplay {
         )
     }
 
+    /// The gateway prompt followed by the request for a `discover` query.
+    static func queryPrompt(from prompt: SignalPrompt, framing: SignalReplayFraming) -> SignalPrompt {
+        SignalPrompt(
+            modelId: prompt.modelId,
+            messages: prompt.messages + [SignalMessage(role: "user", content: framing.discoverQuery.instruction)],
+            tools: [], cacheChainId: nil)
+    }
+
     /// Runs every case against every requested catalog and framing, appending
     /// one row per run to `output` as it completes.
     public static func run(
         _ options: Options,
         provider: any ModelSignalProvider,
+        ranker: any CapabilityRanker = LocalEmbeddingCapabilityRanker(),
+        queryWriter: (@Sendable (SignalPrompt, Int) async -> SignalReading<String>)? = nil,
         output: FileHandle,
         progress: @Sendable (String) -> Void
     ) async throws -> Int {
@@ -168,6 +204,11 @@ public enum SignalReplay {
         for kind in options.framings {
             for catalog in catalogs {
                 let names = catalog.entries.map(\.name)
+                let entries = catalog.entries.map {
+                    CapabilityEntry(
+                        name: $0.name, kind: CapabilityKind(rawValue: $0.kind) ?? .plugin, useWhen: $0.useWhen,
+                        parameters: $0.parameters, backing: .tool)
+                }
                 for replayCase in cases {
                     let prompt = prompt(
                         for: replayCase, catalog: catalog, framing: framing, kind: kind, modelId: options.modelId)
@@ -182,6 +223,25 @@ public enum SignalReplay {
                         case .nativeAll:
                             nil
                         }
+                    var query: SignalReading<String>?
+                    var embeddingRanking: CapabilityRankingReading?
+                    if kind == .gateway {
+                        let reading: SignalReading<String> =
+                            if let queryWriter {
+                                await queryWriter(
+                                    queryPrompt(from: prompt, framing: framing), framing.discoverQuery.maxTokens)
+                            } else {
+                                .measured(replayCase.fixtures.conversation.last?.content ?? "")
+                            }
+                        query = reading
+                        switch reading {
+                        case .measured(let text):
+                            embeddingRanking = await ranker.rank(query: text, entries: entries)
+                        case .missing(let reason):
+                            embeddingRanking = .missing(
+                                source: .localEmbeddings, modelId: nil, reason: "no query: \(reason)")
+                        }
+                    }
                     let row = SignalReplayRow(
                         caseId: replayCase.id,
                         tags: replayCase.tags,
@@ -192,14 +252,18 @@ public enum SignalReplay {
                         modelId: options.modelId,
                         cacheChainId: prompt.cacheChainId ?? "",
                         nextToken: nextToken,
-                        choice: choice
+                        choice: choice,
+                        embeddingRanking: embeddingRanking,
+                        query: query,
+                        querySource: query == nil ? nil : (queryWriter == nil ? .lastUserMessage : .chatModel)
                     )
                     var line = try encoder.encode(row)
                     line.append(0x0A)
                     output.write(line)
                     rows += 1
                     let status = [nextToken.missingReason.map { "next=missing(\($0))" } ?? "next=ok",
-                        choice.map { $0.missingReason.map { "choice=missing(\($0))" } ?? "choice=ok" }]
+                        choice.map { $0.missingReason.map { "choice=missing(\($0))" } ?? "choice=ok" },
+                        embeddingRanking.map { $0.missingReason.map { "embedding=missing(\($0))" } ?? "embedding=ok" }]
                         .compactMap { $0 }.joined(separator: " ")
                     progress("[\(rows)] \(kind.rawValue) \(catalog.catalog) \(replayCase.id) \(status)")
                 }

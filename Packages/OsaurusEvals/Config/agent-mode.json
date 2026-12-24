@@ -14,9 +14,9 @@
       "retrieved": "2026-12-17"
     },
     "spendCapUSD": {
-      "value": 25.0,
+      "value": 75.0,
       "provisional": false,
-      "note": "Raised from 10 by the owner on 2026-12-20 when the run moved cloud-first. Applies to the whole run."
+      "note": "Raised from 25 by the owner on 2026-12-23 for Stages 2 to 4 (10 at first, then 25 on 2026-12-20). Applies to the whole run."
     },
     "unmeteredCaseChargeTokens": {
       "input": 60000,
@@ -25,9 +25,9 @@
       "note": "Charged for a cloud case whose report carries no token telemetry, so the ledger never undercounts."
     },
     "spendNoticeUSD": {
-      "value": 20.0,
+      "value": 60.0,
       "provisional": false,
-      "note": "The owner asked to be told when spend passes this amount (raised from 7 with the cap on 2026-12-20)."
+      "note": "The owner asked to be told when spend passes this amount (7 at first, 20 from 2026-12-20, 60 from 2026-12-23). summary.md also reports when spend passes 40."
     }
   },
   "routerUnchanged": {
@@ -49,9 +49,43 @@
       "note": "Spec gives no number. Maximum spread of any metric across the three runs of one arm."
     },
     "armMaxIterations": {
-      "value": 3,
+      "value": 4,
       "provisional": true,
-      "note": "Tool-call iterations per arm case. The scorer reads the first capability use, so a short budget is enough for the model to pick and then answer."
+      "note": "Tool-call iterations per arm case. 3 through Stage 0 (the native-all and router cloud baselines ran at 3); raised to 4 for both arms by the owner on 2026-12-21 so the gateway arm's describe step fits before invoke. The scorer reads the first capability use; iteration counts are reported per arm."
+    }
+  },
+  "gateway": {
+    "ranking": {
+      "source": "localEmbeddings",
+      "embeddingModel": "minishlab/potion-base-4M",
+      "weights": {
+        "value": {},
+        "status": "unfitted",
+        "provisional": true,
+        "note": "No fitting set is written (owner, 2026-12-21). `discover` orders by embedding similarity alone until weights are fitted on real outcome logs."
+      }
+    },
+    "detectionLimit": {
+      "method": "Per metric: d = gateway minus native-all in one run of one catalog. s^2 = sum of squared distances of d from its catalog's mean / sum(R - 1), pooled across catalogs. Limit for the mean gap over R runs = t(0.975, df) * s / sqrt(R), at least one case flipping in one run.",
+      "value": {
+        "argumentError": 0.0281,
+        "missedUse": 0.0668,
+        "unneededUse": 0.0135,
+        "wrongCapability": 0.0307
+      },
+      "sourceRows": "build/agent-mode/partb/{v2-small,v2-medium,v2-large-nativeAll,v2-large-gateway}/arms/arms.jsonl, suite OrchestratorAgentV2, 3 runs per arm and catalog, source 8fcc665fc, 2026-12-22 to 2026-12-23. Absolute rates; the largest catalog value per metric.",
+      "provisional": true,
+      "note": "The method was fixed before the v2 rerun; the values are filled in from it. Run-to-run noise only, not case sampling. Reported beside every gap. The owner decided on 2026-12-23 that it does not replace marginAbsolute."
+    },
+    "hotSet": {
+      "value": [],
+      "provisional": true,
+      "note": "Capability names promoted from the gateway to native tools. Empty until usage data exists to promote from; applied only at an idle rebuild."
+    },
+    "marginAbsolute": {
+      "value": 0.05,
+      "provisional": true,
+      "note": "Stage 1 gate: the gateway arm within this of the native-all arm on each of the five metrics. Kept as the target by the owner on 2026-12-23. Dev-set comparisons only; the held-out set decides the gate."
     }
   }
 }

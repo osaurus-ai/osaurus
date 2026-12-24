@@ -2781,13 +2781,19 @@ public struct SystemPromptComposer: Sendable {
         let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
 
         let isManual = snapshot.toolMode == .manual
-        // Native-all: in agent mode nothing loads tools mid-session, so every
-        // granted dynamic tool joins the first turn's schema as if loaded, and
-        // later turns keep only those the frozen baseline already holds.
+        // In agent mode nothing loads tools mid-session. Behind the gateway,
+        // only the hot set joins the schema as native tools; native-all puts
+        // every granted dynamic tool there. Either way later turns keep only
+        // what the frozen baseline already holds.
+        let gatewayExposed = snapshot.isOrchestratorAgent && !isManual
+            && OrchestratorCapabilityExposure.current == .gateway
         let additionalToolNames: LoadedTools = {
             guard snapshot.isOrchestratorAgent, !isManual else { return additionalToolNames }
-            var native = Set(ToolRegistry.shared.listDynamicTools().map(\.name))
-                .filter { ToolRegistry.shared.isDynamicToolGranted($0, agentId: snapshot.agentId) }
+            var native: Set<String> =
+                gatewayExposed
+                ? Set(CapabilityIndexStore.snapshot().hotSet)
+                : Set(ToolRegistry.shared.listDynamicTools().map(\.name))
+                    .filter { ToolRegistry.shared.isDynamicToolGranted($0, agentId: snapshot.agentId) }
             if let frozenToolSpecs { native.formIntersection(frozenToolSpecs.map(\.function.name)) }
             return additionalToolNames.union(native)
         }()
@@ -3211,8 +3217,14 @@ public struct SystemPromptComposer: Sendable {
             byName.removeValue(forKey: "capabilities_load")
         }
         // Agent mode's schema is fixed for the session: no loader grows it.
+        // Everything installed is reached through the one gateway instead.
         if snapshot.isOrchestratorAgent {
             byName.removeValue(forKey: "capabilities")
+            if gatewayExposed, !snapshot.toolsDisabled {
+                for spec in ToolRegistry.shared.specs(forTools: [CapabilityGatewayTool.toolName]) {
+                    byName[spec.function.name] = spec
+                }
+            }
         }
 
         // Freeze the exact first-compose payload for every baseline tool that
@@ -3311,6 +3323,7 @@ public struct SystemPromptComposer: Sendable {
                 additionalToolNames
                 .union(visibleSandboxControlPlane)
             if snapshot.isOrchestratorAgent { allowed.formUnion(ToolRegistry.orchestratorAgentConfigureToolNames) }
+            if gatewayExposed { allowed.insert(CapabilityGatewayTool.toolName) }
             if hasExecutionWorkspace {
                 add(
                     ToolRegistry.shared.specs(
@@ -3997,7 +4010,8 @@ public struct SystemPromptComposer: Sendable {
                 exposure: OrchestratorAgentPromptBuilder.Exposure(
                     configure: true,
                     delegate: false,
-                    clarify: snapshot.clarifyEnabled
+                    clarify: snapshot.clarifyEnabled,
+                    gateway: OrchestratorCapabilityExposure.current == .gateway
                 )
             )
         case .architect:
@@ -4059,7 +4073,8 @@ public struct SystemPromptComposer: Sendable {
             name: Agent.defaultAgentNameOverride ?? "Osaurus",
             persona: snapshot.systemPrompt,
             toolsAvailable: !toolsOff,
-            exposure: exposure
+            exposure: exposure,
+            capabilityIndex: exposure.gateway ? CapabilityIndexStore.snapshot().renderedLines : nil
         )
     }
 

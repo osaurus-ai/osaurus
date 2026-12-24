@@ -2,17 +2,23 @@
 //  ArmRunCLI.swift
 //  osaurus-evals
 //
-//  `arm-run` subcommand: runs the Stage 0 baseline arms (router and
-//  native-all) over the OrchestratorAgent dev cases and writes one JSON line
+//  `arm-run` subcommand: runs the agent-mode arms (router, native-all, and
+//  gateway) over the OrchestratorAgent dev cases and writes one JSON line
 //  per case, catalog, arm, and run.
 //
 //    osaurus-evals arm-run --model <id> --out rows.jsonl --runs N --max-iterations N
-//        [--suite Suites/OrchestratorAgent] [--catalogs Fixtures/Catalogs]
-//        [--catalog small,medium,large] [--arms router,nativeAll]
-//        [--filter <case id substring>] [--heldout]
+//        [--suite dir,dir] [--catalogs Fixtures/Catalogs]
+//        [--catalog small,medium,large] [--arms router,nativeAll,gateway]
+//        [--hot-set name,name] [--filter <case id substring>]
+//        [--with-builtin-skills] [--heldout]
 //
-//  `--runs` and `--max-iterations` come from Config/agent-mode.json; the
-//  lane scripts read them there. `--heldout` reads the cases from
+//  The default suites are the v2 dev cases and the missing-input cases. A
+//  suite without a slash is a folder under Suites. Skills that ship with the
+//  app stay out of the gateway's index unless `--with-builtin-skills` is
+//  given, so that every arm exposes the same capabilities.
+//
+//  `--runs`, `--max-iterations`, and `--hot-set` come from
+//  Config/agent-mode.json; the lane scripts read them there. `--heldout` reads the cases from
 //  OSAURUS_EVALS_HELDOUT_DIR and writes only `AgentModeAggregate` counts to
 //  --out: no rows, case ids, or text, and progress lines name no case.
 //
@@ -27,7 +33,8 @@ extension OsaurusEvalsCLI {
     static func runArmRun(_ args: [String]) async -> Int32 {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        var suite = packageRoot.appendingPathComponent("Suites/OrchestratorAgent")
+        let suitesRoot = packageRoot.appendingPathComponent("Suites")
+        var suites = ["OrchestratorAgentV2", "OrchestratorAgentMissingInput"].map { suitesRoot.appendingPathComponent($0) }
         var catalogsDir = packageRoot.appendingPathComponent("Fixtures/Catalogs")
         var catalogs = ["small", "medium", "large"]
         var arms = AgentModeArm.allCases
@@ -36,6 +43,7 @@ extension OsaurusEvalsCLI {
         var filter: String?
         var runs: Int?
         var maxIterations: Int?
+        var hotSet: [String] = []
 
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data("arm-run: \(message)\n".utf8))
@@ -43,6 +51,7 @@ extension OsaurusEvalsCLI {
         }
 
         var heldOut = false
+        var builtInSkills = false
         var index = 0
         while index < args.count {
             let flag = args[index]
@@ -51,15 +60,24 @@ extension OsaurusEvalsCLI {
                 index += 1
                 continue
             }
+            if flag == "--with-builtin-skills" {
+                builtInSkills = true
+                index += 1
+                continue
+            }
             guard index + 1 < args.count else { return fail("\(flag) needs a value") }
             let value = args[index + 1]
             switch flag {
             case "--model": model = value
             case "--out": out = value
-            case "--suite": suite = URL(fileURLWithPath: value)
+            case "--suite":
+                suites = value.split(separator: ",").map {
+                    $0.contains("/") ? URL(fileURLWithPath: String($0)) : suitesRoot.appendingPathComponent(String($0))
+                }
             case "--catalogs": catalogsDir = URL(fileURLWithPath: value)
             case "--catalog": catalogs = value.split(separator: ",").map(String.init)
             case "--filter": filter = value
+            case "--hot-set": hotSet = value.split(separator: ",").map(String.init)
             case "--runs":
                 guard let n = Int(value), n > 0 else { return fail("invalid --runs \(value)") }
                 runs = n
@@ -83,7 +101,7 @@ extension OsaurusEvalsCLI {
             guard let dir = ProcessInfo.processInfo.environment["OSAURUS_EVALS_HELDOUT_DIR"], !dir.isEmpty else {
                 return fail("--heldout needs OSAURUS_EVALS_HELDOUT_DIR")
             }
-            suite = URL(fileURLWithPath: dir)
+            suites = [URL(fileURLWithPath: dir)]
         }
 
         let bootstrapPlan = EvalBootstrapPlan(loadInstalledPlugins: false, searchIndexScope: .empty)
@@ -103,8 +121,9 @@ extension OsaurusEvalsCLI {
         defer { try? handle.close() }
 
         let options = AgentModeArms.Options(
-            suiteDir: suite, catalogsDir: catalogsDir, catalogs: catalogs, arms: arms, runs: runs,
-            maxIterations: maxIterations, modelId: model, filter: filter)
+            suiteDirs: suites, catalogsDir: catalogsDir, catalogs: catalogs, arms: arms, runs: runs,
+            maxIterations: maxIterations, modelId: model, filter: filter, hotSet: hotSet,
+            builtInSkills: builtInSkills)
         do {
             let rows = try await ModelOverride.withSelection(selection) {
                 try await AgentModeArms.run(options, heldOut: heldOut, output: handle) { line in

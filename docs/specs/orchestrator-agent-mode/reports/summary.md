@@ -1,8 +1,45 @@
 # Run summary: Orchestrator agent mode, unattended run
 
-**Dec 20, 22:30 PST: the cloud router-unchanged check passed within its provisional tolerance.** It compared the branch with `main` plus the harness, 3 trials each, with every isolation check clean. Orchestrator was 51/57 against 49/57, AgentLoop 202/216 against 202/216, and AgentLoopFrontier 113/129 against 116/129. No case went from passing every trial to failing every trial. These are existing harness suites scored on one cloud model with a self-judge, so they are not held-out scores. The result reads PARTIAL until the local lane confirms it. Stage 1 is built and committed locally on `agent-mode/stage-1`; its cloud arms are next. Details are in `stage-0.md`.
+**Dec 23, 22:40 PST: the owner reviewed Stage 1 and started Stages 2 to 4.** Stage 1 stays PARTIAL and no gate is evaluated. The four questions asked before Stage 2 are answered at the top of `stage-1.md`, from existing rows and with no new spend. Spend is $19.85 of the new $75 cap. The run stops after the Stage 4 report.
 
-Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 with vmlx-swift 58c9e2303 and is local only; nothing was pushed. Since Dec 20 the run is cloud-first (owner decision): local confirmations are deferred, and every gate reads PARTIAL until the local lane confirms it. The spend cap is $25, with the notice at $20; spend is $4.62.
+**What you must decide, new since the review:**
+
+1. Whether a reply that names an assumed value without marking it as an assumption counts as "stated". v3 says no. It affects 20 of the 252 missing-input rows (see `stage-1.md`).
+2. Whether research done with the native web tools counts as correct on the research cases. It doesn't under v2 or v3, and it is behind most of the remaining missed use.
+
+**Dec 23, 19:03 PST: the Part B rerun is complete. Stage 1 reads PARTIAL, no gate is evaluated, and Stage 2 waits for the owner's review.** Dev-set scores, one cloud model, 3 runs, 3 catalogs:
+
+- **v2 cases (the reference): no detectable change** between the gateway and native-all on any measured metric at this sample size. Missed use is 5/131, 3/131, and 7/132 against 5/129, 3/132, and 3/131 on small, medium, and large. This is not a pass: the missed-use detection limit is 6.7 points, wider than the old 5-point margin.
+- **v1 cases (comparison only):** the missed-use gap went from +10.6, +9.8, and +6.3 points to +1.6, −0.8, and 0.0. Wrong capability on the large catalog is still higher on the gateway, 4/123 against 1/123.
+- **Missing input:** the gateway asked on 89/126 rows and native-all on 77/126. The rest invented a value, except one that omitted it.
+- **Built-in skills in the index:** a skill was invoked first on 8/131 rows, and research requests suffer most.
+- **Weights are unfitted.** The embedding model is `minishlab/potion-base-4M`. Calibration is missing.
+- **Spend** is $19.85 of the $25 cap.
+
+**Correction.** The router check below is described as "passed". The supported reading is "no detectable change at this sample size".
+
+**Decide next, in order** (details in `stage-1.md`):
+
+1. Whether this rerun is enough to start Stage 2.
+2. Whether the detection limit replaces the 0.05 margin.
+3. Whether a built-in skill that does the same job as a catalog capability counts as correct.
+4. Whether any rejected or invented argument values are acceptable.
+5. When the Mac is free for the probe replay, and whether to set up a separate macOS user.
+
+Item 0 in the older list further down is answered. The entries from here on are kept as written.
+
+**Dec 21, 20:00 PST: the Stage 1 cloud arms ran in full, with every isolation check clean.** On the dev set, the gateway is outside the provisional 0.05 margin of native-all:
+
+- **Missed use** fails the margin on every catalog: 15.2%, 12.9%, and 12.4% against 4.6%, 3.0%, and 6.1% on small, medium, and large.
+- **Argument error** fails it on the large catalog: 7.3% against 0%.
+- **Unneeded use and wrong capability** are within the margin.
+- **Calibration** is missing on both arms.
+
+The traces show three causes: the model asked for missing inputs after reading the contract, it chose built-in skills instead of catalog entries, and it invoked without describing first. These are dev-set scores on one cloud model. No gate is evaluated, and everything reads PARTIAL until the local lane confirms it. Stage 0 and Stage 1 are open as draft PRs [#3866](https://github.com/osaurus-ai/osaurus/pull/3866) and [#3867](https://github.com/osaurus-ai/osaurus/pull/3867). Details are in `stage-1.md`.
+
+Earlier, on Dec 20 at 22:30, the cloud router-unchanged check passed within its provisional tolerance. It compared the branch with `main` plus the harness, 3 trials each, with every isolation check clean. Orchestrator was 51/57 against 49/57, AgentLoop 202/216 against 202/216, and AgentLoopFrontier 113/129 against 116/129. These are existing harness suites scored on one cloud model with a self-judge, so they are not held-out scores, and the result reads PARTIAL until the local lane confirms it.
+
+Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 with vmlx-swift 58c9e2303 and is local only; nothing was pushed. Since Dec 20 the run is cloud-first (owner decision): local confirmations are deferred, and every gate reads PARTIAL until the local lane confirms it. The spend cap is $25, with the notice at $20; spend is $8.72.
 
 **Done:**
 
@@ -27,6 +64,10 @@ Stage 0 is PARTIAL. The branch `agent-mode/stage-0` sits on `main` e22745cc9 wit
 
 ## What you must decide or supply, in order
 
+0. **Stage 1 questions** (`stage-1.md`):
+   - whether built-in skills stay in the gateway index for the arm comparison
+   - how dev cases should treat asking for a missing input
+   - when the default exposure may change
 1. **Machine quiet during local runs.** Osaurus must stay closed. So must Claude, while its `osaurus mcp` server can relaunch Osaurus. No Finder window may be open on Osaurus folders. Each of these has stopped a run.
 2. **Remaining local runs.** The replay rerun takes about 11 hours, and the local arm baselines about 60 hours at 3 runs (about 20 hours at 1 run). The evals binary has to be rebuilt first.
 3. **Router tolerance.** Decide whether the provisional router-unchanged tolerance (0.05) stands. The cloud check passed under it, and the local lane is still to be run.

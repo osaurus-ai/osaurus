@@ -100,7 +100,7 @@ for suite in "${suites[@]}"; do
   rc=$?
   set -e
   echo "smoke: ${suite} exit=${rc}"
-  if [[ "${rc}" == "90" || "${rc}" == "91" || "${rc}" == "92" ]]; then status="${rc}"; break; fi
+  if [[ "${rc}" == "90" || "${rc}" == "91" || "${rc}" == "92" || "${rc}" == "93" ]]; then status="${rc}"; break; fi
 done
 
 python3 - "${out}" <<'PY'

@@ -7,6 +7,7 @@ compares two snapshots.
 
     isolation_fingerprint.py snapshot OUT.json --run-root R [--models-dir M]
     isolation_fingerprint.py compare BEFORE.json AFTER.json --app-running 0|1
+    isolation_fingerprint.py leftovers
 
     isolation_fingerprint.py selftest
 
@@ -21,11 +22,20 @@ there). In those groups any created or removed entry fails the test, and so
 does any change to an entry whose path contains an eval name anywhere
 (`com.apple.WebKit.GPU+osaurus-evals-…`); a change to another app's
 existing entry is recorded under `recorded_other_apps` without failing.
+
+`leftovers` lists every eval-named entry already present where `snapshot`
+looks, and exits 1 if there is any. Other processes (system cache cleanup,
+other sessions) change such entries on their own, so the wrapper refuses to
+start while one exists instead of failing the run later. Entries the system
+flags no-unlink (WebKit helper folders under System Integrity Protection)
+cannot be removed by the user; they are listed on stderr and skipped, and
+`snapshot` still watches them.
 """
 
 import json
 import os
 import pwd
+import stat
 import subprocess
 import sys
 
@@ -65,26 +75,71 @@ def walk(root, exclude_top=()):
     return out
 
 
-def named_entries(directory, run_root, depth=1):
-    """Entries of `directory`, down to `depth` levels, whose name marks them
+def named_roots(directory, run_root, depth=1):
+    """Paths in `directory`, down to `depth` levels, whose name marks them
     as eval output. System services name per-client folders after the
     client process (`com.apple.WebKit.GPU+osaurus-evals-…`,
     `com.apple.metal/osaurus-evals`), so the search goes one level deeper in
     the per-user temp and cache folders."""
-    out = {}
+    out = []
     try:
         names = os.listdir(directory)
     except OSError:
         return out
-    for name in names:
+    for name in sorted(names):
         path = os.path.join(directory, name)
         if run_root and os.path.realpath(path) == os.path.realpath(run_root):
             continue
         if any(marker in name for marker in EVAL_NAME_MARKERS):
-            out.update(walk(path))
+            out.append(path)
         elif depth > 1 and os.path.isdir(path) and not os.path.islink(path):
-            out.update(named_entries(path, run_root, depth - 1))
+            out.extend(named_roots(path, run_root, depth - 1))
     return out
+
+
+def named_entries(directory, run_root, depth=1):
+    out = {}
+    for path in named_roots(directory, run_root, depth):
+        out.update(walk(path))
+    return out
+
+
+def named_search(library):
+    """(directory, depth) pairs searched for eval-named entries."""
+    pairs = [(os.path.join(library, name), 1) for name in (
+        "Preferences",
+        "Application Support",
+        "Caches",
+        "Containers",
+        "Group Containers",
+        "Saved Application State",
+        "Cookies",
+        "Logs",
+    )]
+    pairs += [(HOME, 1), ("/private/tmp", 1)]
+    for name in ("DARWIN_USER_TEMP_DIR", "DARWIN_USER_CACHE_DIR"):
+        directory = darwin_user_dir(name)
+        if directory:
+            pairs.append((directory, 2))
+    return pairs
+
+
+def system_protected(path):
+    try:
+        return bool(os.lstat(path).st_flags & stat.SF_NOUNLINK)
+    except (OSError, AttributeError):
+        return False
+
+
+def leftovers():
+    """(removable, system-protected) eval-named entries."""
+    library = os.path.join(HOME, "Library")
+    pairs = named_search(library) + [(os.path.join(library, "WebKit"), 1), (os.path.join(library, "HTTPStorages"), 1)]
+    found = []
+    for directory, depth in pairs:
+        found.extend(named_roots(directory, None, depth))
+    protected = [p for p in found if system_protected(p)]
+    return [p for p in found if p not in protected], protected
 
 
 def snapshot(run_root, models_dir=None):
@@ -99,23 +154,8 @@ def snapshot(run_root, models_dir=None):
     if models_dir:
         groups["models-dir"] = walk(os.path.realpath(models_dir))
     eval_paths = {}
-    for name in (
-        "Preferences",
-        "Application Support",
-        "Caches",
-        "Containers",
-        "Group Containers",
-        "Saved Application State",
-        "Cookies",
-        "Logs",
-    ):
-        eval_paths.update(named_entries(os.path.join(library, name), run_root))
-    for directory in (HOME, "/private/tmp"):
-        eval_paths.update(named_entries(directory, run_root))
-    for name in ("DARWIN_USER_TEMP_DIR", "DARWIN_USER_CACHE_DIR"):
-        directory = darwin_user_dir(name)
-        if directory:
-            eval_paths.update(named_entries(directory, run_root, depth=2))
+    for directory, depth in named_search(library):
+        eval_paths.update(named_entries(directory, run_root, depth))
     groups["eval-named-paths"] = eval_paths
     return groups
 
@@ -158,6 +198,17 @@ def selftest():
         ("named temp entry changed", "eval-named-paths", {other: [1]}, {other: [2]}, True),
     ]
     failures = []
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "com.apple.metal", "osaurus-evals"))
+        open(os.path.join(tmp, "osaurus-evals-prep.log"), "w").close()
+        os.makedirs(os.path.join(tmp, "unrelated", "deeper", "osaurus-evals"))
+        got = named_roots(tmp, None, depth=2)
+        want = [os.path.join(tmp, "com.apple.metal", "osaurus-evals"), os.path.join(tmp, "osaurus-evals-prep.log")]
+        ok = got == want
+        print(f"{'ok  ' if ok else 'FAIL'} named roots to depth 2: {len(got)} found, expected {len(want)}")
+        if not ok:
+            failures.append("named roots")
     for label, group, b, a, want in rows:
         got = compare({group: b}, {group: a}, app_running=False)["failed"]
         print(f"{'ok  ' if got == want else 'FAIL'} {label}: failed={got}, expected {want}")
@@ -179,6 +230,13 @@ def main(argv):
         with open(argv[2], "w") as fh:
             json.dump(snapshot(run_root, models_dir), fh)
         return 0
+    if len(argv) >= 2 and argv[1] == "leftovers":
+        found, protected = leftovers()
+        for path in protected:
+            sys.stderr.write(f"system-protected, skipped: {path}\n")
+        for path in found:
+            print(path)
+        return 1 if found else 0
     if len(argv) >= 4 and argv[1] == "compare":
         app_running = "--app-running" in argv and argv[argv.index("--app-running") + 1] == "1"
         with open(argv[2]) as fh:
