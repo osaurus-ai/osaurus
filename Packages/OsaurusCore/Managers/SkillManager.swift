@@ -68,9 +68,23 @@ public final class SkillManager {
 
     public private(set) var skills: [Skill] = []
     public private(set) var isRefreshing = false
+    /// False until the first load finishes. Until then `skills` is empty
+    /// because nothing was read, not because nothing is installed.
+    public private(set) var hasLoaded = false
 
     private init() {
         Task { await refresh() }
+    }
+
+    /// Returns once `skills` holds what is installed.
+    public func waitUntilLoaded() async {
+        if !hasLoaded { await refresh() }
+    }
+
+    /// Puts the manager back to how it is before its first load.
+    func _unloadForTests() {
+        skills = []
+        hasLoaded = false
     }
 
     // MARK: - CRUD
@@ -79,6 +93,8 @@ public final class SkillManager {
         isRefreshing = true
         defer { isRefreshing = false }
         skills = await SkillStore.loadAll()
+        hasLoaded = true
+        CapabilityIndexIdleRebuilder.shared.installedSetChanged()
     }
 
     // MARK: - Batch Updates

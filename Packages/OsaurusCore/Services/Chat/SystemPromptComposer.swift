@@ -133,6 +133,11 @@ public struct SystemPromptComposer: Sendable {
     static func composeChatContext(_ request: ComposeRequest) async -> ComposedContext {
         let trace = request.trace
         trace?.mark("compose_context_start")
+        if OrchestratorCapabilityExposure.current == .gateway,
+            AgentManager.shared.effectiveOrchestratorMode(for: request.agentId) == .agent
+        {
+            await CapabilityIndexStore.prepare()
+        }
         // One MainActor read services every downstream `effective*`
         // gate. Closes the race window the `PluginCreatorGate.Inputs`
         // comment used to apologise for.

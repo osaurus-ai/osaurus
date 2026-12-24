@@ -69,6 +69,7 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                 kind: .invalidArgs, message: "`action` must be discover, describe, or invoke.", field: "action",
                 expected: Action.allCases.map(\.rawValue).joined(separator: "|"), tool: name, retryable: true)
         }
+        await CapabilityIndexStore.prepare()
         let index = await MainActor.run { CapabilityIndexStore.snapshot() }
         switch action {
         case .discover:

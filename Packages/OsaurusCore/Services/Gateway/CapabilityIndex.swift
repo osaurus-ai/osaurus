@@ -109,29 +109,58 @@ enum CapabilityIndexBuilder {
 
 /// The Orchestrator's current index. Composition and the gateway read the
 /// same snapshot; only `idleRebuild` replaces it, and only then is the hot
-/// set re-read from the stored configuration.
+/// set re-read from the stored configuration. An index built before skills
+/// loaded is replaced by a complete one as soon as they have.
 @MainActor
 public enum CapabilityIndexStore {
     private static var current: CapabilityIndex?
+    /// The stored hot set as of the last rebuild.
+    private static var hotSet: [String] = []
+    private static var includesSkills = false
+    /// Whether something installed, granted, or configured may differ from
+    /// what `current` holds.
+    private(set) static var isStale = false
+
+    /// Await before a request reads the index, so the first one already
+    /// lists every skill.
+    public static func prepare() async {
+        await SkillManager.shared.waitUntilLoaded()
+    }
 
     /// The current index, built on first use.
     public static func snapshot() -> CapabilityIndex {
-        if let current { return current }
-        return idleRebuild()
+        guard let current else { return idleRebuild() }
+        if includesSkills || !SkillManager.shared.hasLoaded { return current }
+        return build()
     }
 
     /// Re-reads what is installed and the stored hot set. Call only while the
     /// user is away: the next request's prompt and schema change from here.
     @discardableResult
     public static func idleRebuild() -> CapabilityIndex {
-        let index = CapabilityIndexBuilder.build(
-            agentId: Agent.defaultId, hotSet: DefaultAgentConfigurationStore.load().capabilityHotSet)
+        hotSet = DefaultAgentConfigurationStore.load().capabilityHotSet
+        isStale = false
+        return build()
+    }
+
+    private static func build() -> CapabilityIndex {
+        let index = CapabilityIndexBuilder.build(agentId: Agent.defaultId, hotSet: hotSet)
         current = index
+        includesSkills = SkillManager.shared.hasLoaded
         return index
+    }
+
+    /// Nothing changes until the next idle rebuild. An index that was never
+    /// built has nothing to go stale.
+    static func markStale() {
+        if current != nil { isStale = true }
     }
 
     public static func _resetForTests() {
         current = nil
+        hotSet = []
+        includesSkills = false
+        isStale = false
     }
 }
 
