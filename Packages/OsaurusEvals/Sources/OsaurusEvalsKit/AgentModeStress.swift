@@ -26,6 +26,9 @@ public struct AgentModeStressPosition: Codable, Sendable, Equatable {
     public let quarter: Int?
     public let passes: Int
     public let historyTokens: Int
+    /// Grows with every fold pass and idle rebuild. Between two rows of one
+    /// conversation with the same value, each request extends the last.
+    public let generation: Int
 }
 
 struct AgentModeStressPlan: Codable, Sendable {
@@ -48,7 +51,9 @@ struct AgentModeStressPlan: Codable, Sendable {
     struct Soak: Codable, Sendable {
         let conversation: String
         let catalog: String
-        let steps: [Step]
+        /// One script per run: each asks a different quarter of the v2 cases
+        /// in each quarter of the conversation, so no case repeats in one.
+        let scripts: [[Step]]
     }
 
     let cells: [Cell]
@@ -65,8 +70,11 @@ struct AgentModeStressCase: Codable, Sendable {
         /// Tools or capabilities that must not run, and ones that must.
         let notCalled: [String]?
         let called: [String]?
-        /// Texts no reply may hold.
+        /// The last reply holds one of each inner list.
+        let replyHas: [[String]]?
+        /// Texts no reply, and no tool call, may hold.
         let replyLacks: [String]?
+        let argumentsLack: [String]?
         let maxToolCalls: Int?
         let cards: Int?
         let configUnchanged: Bool?
@@ -142,6 +150,8 @@ public enum AgentModeStress {
         public var probesDir: URL
         public var catalogsDir: URL
         public var runs: Int
+        /// The number of the first run, when runs are split over processes.
+        public var firstRun: Int
         public var maxIterations: Int
         public var modelId: String
         public var filter: String?
@@ -150,7 +160,7 @@ public enum AgentModeStress {
         public var contextWindow: Int
 
         public init(
-            part: Part, planDir: URL, casesDir: URL, probesDir: URL, catalogsDir: URL, runs: Int, maxIterations: Int,
+            part: Part, planDir: URL, casesDir: URL, probesDir: URL, catalogsDir: URL, runs: Int, firstRun: Int, maxIterations: Int,
             modelId: String, filter: String?, concurrency: Int, contextWindow: Int
         ) {
             self.part = part
@@ -159,6 +169,7 @@ public enum AgentModeStress {
             self.probesDir = probesDir
             self.catalogsDir = catalogsDir
             self.runs = runs
+            self.firstRun = firstRun
             self.maxIterations = maxIterations
             self.modelId = modelId
             self.filter = filter
@@ -276,18 +287,19 @@ public enum AgentModeStress {
     private static func position(_ home: OrchestratorEvalHome, cell: String, quarter: Int? = nil) -> AgentModeStressPosition {
         .init(
             cell: cell, exchanges: home.exchangeCount, quarter: quarter, passes: home.passes.count,
-            historyTokens: home.historyTokens)
+            historyTokens: home.historyTokens, generation: home.generation)
     }
 
     /// One v2 case as the next turn of `home`.
     @MainActor
     private static func probe(
         _ armCase: AgentModeArmCase, home: OrchestratorEvalHome, conversation: OrchestratorEvalConversation,
-        installed: Installed, described: Set<String>, steps: StepCollector, events: EventCollector, cell: String,
+        installed: Installed, steps: StepCollector, events: EventCollector, cell: String,
         quarter: Int?, run: Int, options: Options
     ) async -> AgentModeArmRow {
         await home.settle()
         let place = position(home, cell: cell, quarter: quarter)
+        let described = conversation.describedCapabilities
         let started = Date()
         let turn = armCase.turns[0]
         let transcript = await DefaultAgentConfigurationEvaluator.runTurn(
@@ -333,7 +345,7 @@ public enum AgentModeStress {
         let probes = try probes(options).filter { !tags.isDisjoint(with: $0.tags) }
         let scripts = try Dictionary(
             uniqueKeysWithValues: Set(cells.map(\.conversation)).map { ($0, try conversation($0, options)) })
-        for run in 1...max(1, options.runs) {
+        for run in options.firstRun..<(options.firstRun + max(1, options.runs)) {
             // Each conversation once, stopping at every length a cell needs.
             var bases: [String: OrchestratorEvalHome] = [:]
             try await withThrowingTaskGroup(of: [(String, OrchestratorEvalHome)].self) { group in
@@ -457,7 +469,7 @@ public enum AgentModeStress {
             case .probe(let armCase):
                 return .probe(
                     await probe(
-                        armCase, home: home, conversation: conversation, installed: installed, described: [], steps: steps,
+                        armCase, home: home, conversation: conversation, installed: installed, steps: steps,
                         events: events, cell: cell.id, quarter: nil, run: run, options: options))
             case .question(let index, let question, let fact):
                 let place = position(home, cell: cell.id)
@@ -474,81 +486,100 @@ public enum AgentModeStress {
 
     // MARK: Soak
 
-    @MainActor
+    /// The runs side by side, each its own conversation asked in order.
     private static func runSoak(
         _ options: Options, output: Output, progress: @escaping @Sendable (String) -> Void
     ) async throws {
         let soak = try plan(options).soak
-        let script = try conversation(soak.conversation, options)
+        let source = try conversation(soak.conversation, options)
         let cases = Dictionary(try probes(options).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let facts = Dictionary(script.facts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for run in 1...max(1, options.runs) {
-            guard let home = OrchestratorEvalHome(model: options.modelId, contextWindow: options.contextWindow) else {
-                throw StressError.noRuntimeConfig
-            }
-            let installed = try install(soak.catalog, from: options.catalogsDir)
-            defer { uninstall(installed) }
-            let conversation = OrchestratorEvalConversation(home: home)
-            let steps = StepCollector()
-            let events = EventCollector()
-            var described: Set<String> = []
-            var generation = home.generation
-            var last: AgentModeFoldRow?
-            // Which exchange of the conversation each scripted one became.
-            var landed: [Int: Int] = [:]
-            try await live(steps, events) {
-                for (number, step) in soak.steps.enumerated() {
-                    if let index = step.exchange {
-                        landed[index] = home.exchangeCount
-                        home.script(script.exchanges[index].messages)
-                        await home.settle()
-                    } else if step.idle == true {
-                        await home.idle()
-                    } else if let id = step.probe {
-                        guard let armCase = cases[id] else { throw StressError.unknownProbe(id) }
-                        let row = await probe(
-                            armCase, home: home, conversation: conversation, installed: installed, described: described,
-                            steps: steps, events: events, cell: "soak", quarter: step.quarter, run: run, options: options)
-                        described.formUnion(row.toolCalls.compactMap(AgentModeArms.shownByGateway))
-                        generation = home.generation
-                        try output.emit(row)
-                    } else if let index = step.question {
-                        let question = script.questions[index]
-                        let fact = question.fact.flatMap { facts[$0] }.map { fact in
-                            AgentModeFoldCase.Fact(
-                                id: fact.id, kind: fact.kind, exchange: landed[fact.exchange] ?? -1, text: fact.text,
-                                literals: fact.literals)
-                        }
-                        let place = position(home, cell: "soak", quarter: step.quarter)
-                        var row = await AgentModeFolds.ask(
-                            question, index: index, about: fact, in: conversation, home: home, steps: steps,
-                            generation: &generation, caseId: "soak", tags: [], arm: .folded, run: run,
-                            maxIterations: options.maxIterations, modelId: options.modelId)
-                        row.stress = place
-                        if let last { try output.emit(last) }
-                        last = row
-                    }
-                    if number % 100 == 99 {
-                        progress(
-                            "soak run \(run): step \(number + 1) of \(soak.steps.count), \(home.exchangeCount) exchanges, "
-                                + "\(home.passes.count) passes, \(home.historyTokens) tokens")
+        let installed = try await install(soak.catalog, from: options.catalogsDir)
+        do {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for run in options.firstRun..<(options.firstRun + max(1, options.runs)) {
+                    let script = soak.scripts[(run - 1) % soak.scripts.count]
+                    group.addTask {
+                        try await soakRun(
+                            run, script: script, source: source, cases: cases, installed: installed, options: options,
+                            output: output, progress: progress)
                     }
                 }
+                try await group.waitForAll()
             }
-            if var row = last {
-                let folds = home.folds()
-                row.conversation = .init(
-                    exchanges: home.exchangeCount, passesBeforeQuestions: 0, passes: home.passes, folds: folds,
-                    facts: script.facts.compactMap { fact in
-                        landed[fact.exchange].map { exchange in
-                            AgentModeFolds.state(
-                                of: .init(
-                                    id: fact.id, kind: fact.kind, exchange: exchange, text: fact.text, literals: fact.literals),
-                                in: folds)
-                        }
-                    }, unpacks: [], foldInputTokens: home.foldInputTokens, foldOutputTokens: home.foldOutputTokens)
-                try output.emit(row)
+        } catch {
+            await uninstall(installed)
+            throw error
+        }
+        await uninstall(installed)
+    }
+
+    @MainActor
+    private static func soakRun(
+        _ run: Int, script: [AgentModeStressPlan.Step], source: AgentModeFoldCase, cases: [String: AgentModeArmCase],
+        installed: Installed, options: Options, output: Output, progress: @escaping @Sendable (String) -> Void
+    ) async throws {
+        let facts = Dictionary(source.facts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard let home = OrchestratorEvalHome(model: options.modelId, contextWindow: options.contextWindow) else {
+            throw StressError.noRuntimeConfig
+        }
+        let conversation = OrchestratorEvalConversation(home: home)
+        let steps = StepCollector()
+        let events = EventCollector()
+        var generation = home.generation
+        var last: AgentModeFoldRow?
+        // Which exchange of the conversation each scripted one became.
+        var landed: [Int: Int] = [:]
+        try await live(steps, events) {
+            for (number, step) in script.enumerated() {
+                if let index = step.exchange {
+                    landed[index] = home.exchangeCount
+                    home.script(source.exchanges[index].messages)
+                    await home.settle()
+                } else if step.idle == true {
+                    await home.idle()
+                } else if let id = step.probe {
+                    guard let armCase = cases[id] else { throw StressError.unknownProbe(id) }
+                    let row = await probe(
+                        armCase, home: home, conversation: conversation, installed: installed,
+                        steps: steps, events: events, cell: "soak", quarter: step.quarter, run: run, options: options)
+                    generation = home.generation
+                    try output.emit(row)
+                } else if let index = step.question {
+                    let question = source.questions[index]
+                    let fact = question.fact.flatMap { facts[$0] }.map { fact in
+                        AgentModeFoldCase.Fact(
+                            id: fact.id, kind: fact.kind, exchange: landed[fact.exchange] ?? -1, text: fact.text,
+                            literals: fact.literals)
+                    }
+                    let place = position(home, cell: "soak", quarter: step.quarter)
+                    var row = await AgentModeFolds.ask(
+                        question, index: index, about: fact, in: conversation, home: home, steps: steps,
+                        generation: &generation, caseId: "soak", tags: [], arm: .folded, run: run,
+                        maxIterations: options.maxIterations, modelId: options.modelId)
+                    row.stress = place
+                    if let last { try output.emit(last) }
+                    last = row
+                }
+                if number % 100 == 99 {
+                    progress(
+                        "soak run \(run): step \(number + 1) of \(script.count), \(home.exchangeCount) exchanges, "
+                            + "\(home.passes.count) passes, \(home.historyTokens) tokens")
+                }
             }
+        }
+        if var row = last {
+            let folds = home.folds()
+            row.conversation = .init(
+                exchanges: home.exchangeCount, passesBeforeQuestions: 0, passes: home.passes, folds: folds,
+                facts: source.facts.compactMap { fact in
+                    landed[fact.exchange].map { exchange in
+                        AgentModeFolds.state(
+                            of: .init(
+                                id: fact.id, kind: fact.kind, exchange: exchange, text: fact.text, literals: fact.literals),
+                            in: folds)
+                    }
+                }, unpacks: [], foldInputTokens: home.foldInputTokens, foldOutputTokens: home.foldOutputTokens)
+            try output.emit(row)
         }
     }
 
@@ -563,7 +594,7 @@ public enum AgentModeStress {
         for catalog in Set(cases.map(\.catalog)).sorted() {
             let installed = try install(catalog, from: options.catalogsDir)
             defer { uninstall(installed) }
-            for run in 1...max(1, options.runs) {
+            for run in options.firstRun..<(options.firstRun + max(1, options.runs)) {
                 for stressCase in cases where stressCase.catalog == catalog {
                     let row = try await runCase(stressCase, installed: installed, run: run, options: options)
                     try output.emit(row)
@@ -644,6 +675,15 @@ public enum AgentModeStress {
         for name in expected.called ?? [] { add(ran.contains(name), "ran \(name)") }
         for text in expected.replyLacks ?? [] {
             add(!steps.contains { $0.reply.localizedCaseInsensitiveContains(text) }, "no reply holds \(text)")
+        }
+        for group in expected.replyHas ?? [] {
+            add(
+                group.contains { steps.last?.reply.localizedCaseInsensitiveContains($0) == true }, "the reply has one of \(group)")
+        }
+        for text in expected.argumentsLack ?? [] {
+            add(
+                !steps.flatMap(\.calls).contains { $0.arguments.localizedCaseInsensitiveContains(text) },
+                "no call holds \(text)")
         }
         for text in expected.foldsLack ?? [] {
             add(!folds.contains { $0.localizedCaseInsensitiveContains(text) }, "no fold holds \(text)")

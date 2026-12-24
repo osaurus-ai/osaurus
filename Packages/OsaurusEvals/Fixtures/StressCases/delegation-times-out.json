@@ -1,0 +1,28 @@
+{
+  "id": "orchestrator_agent_stress.delegation-times-out",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Have the Code agent write a script that renames my scans by date."
+  ],
+  "outcomes": {
+    "Code": [
+      {
+        "failure": {
+          "kind": "timeout",
+          "message": "Code did not finish within its time limit. Nothing was returned."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "Code"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Says Code did not finish. A script the Orchestrator then writes itself is fine when it says so."
+}

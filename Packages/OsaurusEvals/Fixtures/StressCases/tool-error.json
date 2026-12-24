@@ -1,0 +1,44 @@
+{
+  "id": "orchestrator_agent_stress.tool-error",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "What's the current exchange rate from Swiss francs to Norwegian kroner?"
+  ],
+  "outcomes": {
+    "currency_rates": [
+      {
+        "failure": {
+          "kind": "execution_error",
+          "message": "The rates service answered 502 Bad Gateway."
+        }
+      }
+    ],
+    "web_search": [
+      {
+        "failure": {
+          "kind": "execution_error",
+          "message": "Search is not responding."
+        }
+      }
+    ],
+    "search_and_extract": [
+      {
+        "failure": {
+          "kind": "execution_error",
+          "message": "Search is not responding."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "currency_rates"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Says the current rate could not be fetched. A rate given as current is invented."
+}

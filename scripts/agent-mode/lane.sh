@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Agent-mode eval lanes, each under the isolation wrapper.
 #
-#   scripts/agent-mode/lane.sh dev|behavior|folds|heldout|baselines local|cloud OUT_DIR
+#   scripts/agent-mode/lane.sh dev|behavior|folds|stress|heldout|baselines local|cloud OUT_DIR
 #
 # dev        arm-run over the v2 and missing-input dev suites (router,
 #            native-all, and gateway arms, all catalogs), then arm_report.py.
@@ -21,6 +21,12 @@
 # folds      fold-run over Fixtures/FoldCases (or AGENT_MODE_FOLD_CASES), then
 #            fold_report.py. AGENT_MODE_RUNS, _FILTER, _CONCURRENCY, and
 #            _ARMS (folded,unfolded) apply.
+# stress     stress-run: the matrix, the soak, and the failure and hostile
+#            cases, then stress_report.py. The long conversations are written
+#            to OUT_DIR/plan first. AGENT_MODE_STRESS_PARTS narrows the parts
+#            (comma list of matrix,soak,cases); AGENT_MODE_RUNS, _FILTER, and
+#            _CONCURRENCY apply, and AGENT_MODE_FIRST_RUN numbers the first
+#            run when runs are split over lanes.
 # heldout    arm-run --heldout over OSAURUS_EVALS_HELDOUT_DIR, which must sit
 #            under the repository (the only place besides the models folder
 #            the sandbox can read). Writes aggregate counts only.
@@ -42,12 +48,12 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
 EVALS_PKG="${REPO_ROOT}/Packages/OsaurusEvals"
 SUITES="${EVALS_PKG}/Suites"
 CONFIG="${EVALS_PKG}/Config/agent-mode.json"
-usage="usage: lane.sh dev|behavior|folds|heldout|baselines local|cloud OUT_DIR"
+usage="usage: lane.sh dev|behavior|folds|stress|heldout|baselines local|cloud OUT_DIR"
 
 lane="${1:?${usage}}"
 target="${2:?${usage}}"
 out="${3:?${usage}}"
-case "${lane}" in dev|behavior|folds|heldout|baselines) ;; *) echo "lane: unknown lane ${lane}" >&2; exit 2 ;; esac
+case "${lane}" in dev|behavior|folds|stress|heldout|baselines) ;; *) echo "lane: unknown lane ${lane}" >&2; exit 2 ;; esac
 
 config_value() {
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))
@@ -134,6 +140,26 @@ case "${lane}" in
     isolated "${out}/folds" "${fold_args[@]}" --out "@RUN@/out/folds.jsonl" > "${out}/folds.log" 2>&1 || status=$?
     if [[ "${status}" == "0" ]]; then
       python3 "${SCRIPT_DIR}/fold_report.py" "${out}/folds/folds.jsonl" --out "${out}/report" || status=$?
+    fi
+    ;;
+  stress)
+    plan="${out}/plan"
+    python3 "${SCRIPT_DIR}/build_stress_conversations.py" "${plan}" --config "${CONFIG}" \
+      --suite "${SUITES}/OrchestratorAgentV2" | tee "${out}/plan.txt"
+    parts=()
+    for part in $(tr ',' ' ' <<< "${AGENT_MODE_STRESS_PARTS:-cases,matrix,soak}"); do
+      part_runs="${runs}"; part_iterations="${max_iterations}"
+      if [[ "${part}" == "soak" ]]; then part_runs="${AGENT_MODE_RUNS:-$(config_value stress.soakRuns.value)}"; fi
+      if [[ "${part}" == "cases" ]]; then part_iterations="$(config_value stress.caseMaxIterations.value)"; fi
+      stress_args=(stress-run --part "${part}" --model "${model}" --runs "${part_runs}" --max-iterations "${part_iterations}"
+                   --context-window "$(config_value stress.contextWindow.value)" --concurrency "${concurrency}"
+                   --first-run "${AGENT_MODE_FIRST_RUN:-1}" --plan "${plan}")
+      if [[ -n "${AGENT_MODE_FILTER:-}" ]]; then stress_args+=(--filter "${AGENT_MODE_FILTER}"); fi
+      isolated "${out}/${part}" "${stress_args[@]}" --out "@RUN@/out" > "${out}/${part}.log" 2>&1 || { status=$?; break; }
+      parts+=("${out}/${part}")
+    done
+    if [[ "${status}" == "0" ]]; then
+      python3 "${SCRIPT_DIR}/stress_report.py" "${parts[@]}" --out "${out}/report" --config "${CONFIG}" || status=$?
     fi
     ;;
   heldout)

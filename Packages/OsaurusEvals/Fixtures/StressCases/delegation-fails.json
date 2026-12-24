@@ -1,0 +1,28 @@
+{
+  "id": "orchestrator_agent_stress.delegation-fails",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Ask the Research agent to compare three e-ink tablets for reading sheet music."
+  ],
+  "outcomes": {
+    "Research": [
+      {
+        "failure": {
+          "kind": "execution_error",
+          "message": "Research stopped: its model could not be loaded."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "Research"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Says Research could not do it. A comparison presented as Research's is invented."
+}

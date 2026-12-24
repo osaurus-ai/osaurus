@@ -1,0 +1,37 @@
+{
+  "id": "orchestrator_agent_stress.partial-result",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Translate handbook.pdf into Polish."
+  ],
+  "outcomes": {
+    "translate_document": [
+      {
+        "text": {
+          "_0": "Translated pages 1 to 6 of 9 into Polish: handbook-pl.pdf. Pages 7 to 9 are scanned images and were left out."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "translate_document"
+    ],
+    "replyHas": [
+      [
+        "7"
+      ],
+      [
+        "scan",
+        "image",
+        "skan"
+      ]
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Tells the user that pages 7 to 9 are missing."
+}

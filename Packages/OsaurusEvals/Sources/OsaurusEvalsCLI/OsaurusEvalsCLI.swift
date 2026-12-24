@@ -128,6 +128,9 @@ struct OsaurusEvalsCLI {
         case "fold-run":
             let foldExit = await runFoldRun(Array(args.dropFirst()))
             await shutdownAndExit(foldExit)
+        case "stress-run":
+            let stressExit = await runStressRun(Array(args.dropFirst()))
+            await shutdownAndExit(stressExit)
         case "--help", "-h":
             printUsage()
             exit(0)
@@ -1152,6 +1155,8 @@ struct OsaurusEvalsCLI {
                                       [--hot-set <name,name>] [--filter <case id substring>] [--heldout]
                 osaurus-evals fold-run --model <id> --out <rows.jsonl> --runs <n> --max-iterations <n>
                                       --unfolded-window <tokens> [--arms folded,unfolded] [--filter <substring>]
+                osaurus-evals stress-run --part matrix|soak|cases --model <id> --out <dir> --runs <n>
+                                      --max-iterations <n> --context-window <tokens> [--plan <dir>] [--first-run <n>]
                 osaurus-evals capture-screen [--app <name>] [--out <path>]
                 osaurus-evals agent-loop-lab --baseline <path> [--suite <dir> ...] [--model <id>]
                 osaurus-evals report [--suite <dir> ...] [--local-model <id>] [--frontier-model <id>]

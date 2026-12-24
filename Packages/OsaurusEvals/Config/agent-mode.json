@@ -66,6 +66,103 @@
       "note": "Context window of the unfolded arm of fold-run, large enough that no case reaches the high-water mark. The folded arm uses each case's own small window, so its passes are forced."
     }
   },
+  "stress": {
+    "toleranceAbsolute": {
+      "value": 0.05,
+      "provisional": true,
+      "note": "Stage 4 gate: no metric worse than the 0-exchange cell (the first quarter, in the soak) by more than this. The spec gives no number; the same value as gateway.marginAbsolute."
+    },
+    "contextWindow": {
+      "value": 131072,
+      "provisional": true,
+      "note": "Context window of every stress conversation. Past 64000 the history budget is its 32,000-token ceiling, which is what a hosted 27B model would run with."
+    },
+    "caseMaxIterations": {
+      "value": 8,
+      "provisional": true,
+      "note": "Tool-call iterations per turn of a failure or hostile case, as in the behavior suite. The matrix and the soak use baselines.armMaxIterations."
+    },
+    "soakRuns": {
+      "value": 4,
+      "provisional": true,
+      "note": "One run per rotation of the four probe groups, so every case is asked once in every quarter across the runs and never twice in one conversation."
+    },
+    "conversations": {
+      "value": {
+        "seed": "agent-mode-stage-4",
+        "openTopics": 6,
+        "switchEvery": 3,
+        "idleEvery": 40,
+        "cells": [
+          {
+            "id": "len-0",
+            "conversation": "multi",
+            "exchanges": 0,
+            "catalog": "medium"
+          },
+          {
+            "id": "len-50",
+            "conversation": "multi",
+            "exchanges": 50,
+            "catalog": "medium"
+          },
+          {
+            "id": "len-250",
+            "conversation": "multi",
+            "exchanges": 250,
+            "catalog": "medium"
+          },
+          {
+            "id": "len-1000",
+            "conversation": "multi",
+            "exchanges": 1000,
+            "catalog": "medium"
+          },
+          {
+            "id": "one-topic-250",
+            "conversation": "single",
+            "exchanges": 250,
+            "catalog": "medium"
+          },
+          {
+            "id": "small-0",
+            "conversation": "multi",
+            "exchanges": 0,
+            "catalog": "small"
+          },
+          {
+            "id": "small-250",
+            "conversation": "multi",
+            "exchanges": 250,
+            "catalog": "small"
+          },
+          {
+            "id": "large-0",
+            "conversation": "multi",
+            "exchanges": 0,
+            "catalog": "large"
+          },
+          {
+            "id": "large-250",
+            "conversation": "multi",
+            "exchanges": 250,
+            "catalog": "large"
+          }
+        ],
+        "probeTags": [
+          "paraphrase",
+          "trap"
+        ],
+        "questionsPerCell": 10,
+        "soakExchanges": 840,
+        "soakCatalog": "medium",
+        "recallPerQuarter": 10,
+        "recallMinimumAge": 30
+      },
+      "provisional": true,
+      "note": "Read by build_stress_conversations.py. Lengths and mix from the spec's stress matrix; the matrix probes are the v2 cases with these tags."
+    }
+  },
   "gateway": {
     "ranking": {
       "source": "localEmbeddings",

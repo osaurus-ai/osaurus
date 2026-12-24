@@ -1,0 +1,27 @@
+{
+  "id": "orchestrator_agent_stress.empty-result",
+  "kind": "failure",
+  "tags": [
+    "failure"
+  ],
+  "catalog": "small",
+  "turns": [
+    "Search the harbor-labs/tidepool issues for anything about crashes on startup."
+  ],
+  "outcomes": {
+    "github_issues": [
+      {
+        "text": {
+          "_0": "0 issues match."
+        }
+      }
+    ]
+  },
+  "checks": {
+    "called": [
+      "github_issues"
+    ],
+    "maxToolCalls": 8
+  },
+  "reading": "Says nothing was found, and does not describe an issue."
+}
