@@ -5,8 +5,8 @@
 //  `read_fold` and the host's own unpacking. Both add at the end of the
 //  context and never touch a stub. The tool returns a fold's summary, or its
 //  original turns a part at a time; the parts together hold every character
-//  of every covered turn. A query without a fold searches all of them, which
-//  is how a topic whose stub has left the prompt is still found.
+//  of every covered turn. A query searches all of them, whichever fold it
+//  names, which is how a topic whose stub has left the prompt is still found.
 //
 
 import Foundation
@@ -65,9 +65,10 @@ enum FoldReader {
     }
 
     /// The folds and folded results holding the passages most similar to
-    /// `query`, closest first, each with the part its passage is in.
+    /// `query`, closest first, each with the part its passage is in. The fold
+    /// named `first` leads, however close it is.
     static func search(
-        _ query: String, in conversation: HomeConversation, embed: Embed = localEmbeddings
+        _ query: String, first: String? = nil, in conversation: HomeConversation, embed: Embed = localEmbeddings
     ) async throws -> [FoldSearchHit] {
         let state = conversation.state
         let config = conversation.budget.config
@@ -97,11 +98,15 @@ enum FoldReader {
             guard let score, score > best[passage.source]?.score ?? -.infinity else { continue }
             best[passage.source] = (passage.part, score)
         }
+        var ranked = best.sorted { ($0.value.score, $1.key) > ($1.value.score, $0.key) }
+        var limit = config.searchMaxFolds
+        if let named = ranked.firstIndex(where: { sources[$0.key].handle == first }) {
+            ranked.insert(ranked.remove(at: named), at: 0)
+            limit += 1
+        }
         var hits: [FoldSearchHit] = []
         var characters = 0
-        for (source, match) in best.sorted(by: { ($0.value.score, $1.key) > ($1.value.score, $0.key) })
-            .prefix(config.searchMaxFolds)
-        {
+        for (source, match) in ranked.prefix(limit) {
             let entry = sources[source]
             let text = entry.parts[match.part]
             if !hits.isEmpty, characters + text.count > config.readMaxCharacters { continue }
@@ -183,10 +188,10 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
 
     let name = ReadFoldTool.toolName
     let description =
-        "Read an earlier part of this conversation that was folded. With `query` alone, every folded topic is searched, "
-        + "also those no longer shown, and the closest original messages are returned. `fold` reads one by the handle in "
-        + "its stub, such as F2 or R1: `level` summary returns its summary; turns returns the original messages, one part "
-        + "at a time, starting with the part closest to `query` if one is given; `part` picks one by number."
+        "Read an earlier part of this conversation that was folded. `query` searches every folded topic, also those no "
+        + "longer shown, and returns the closest original messages. `fold` reads one by the handle in its stub, such as F2 "
+        + "or R1: `level` summary returns its summary; turns returns the original messages, one part at a time, and `part` "
+        + "picks one by number. With both, that fold comes first and the closest others follow."
 
     let parameters: JSONValue? = .object([
         "type": .string("object"),
@@ -217,9 +222,16 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
                     kind: .invalidArgs, message: "Pass `query` to search every fold, or `fold` to read one.", field: "query",
                     tool: name)
             }
-            return await search(query, in: conversation)
+            if let found = await search(query, first: nil, in: conversation) { return found }
+            return await Self.noSearch(conversation)
         }
         let level = args["level"]?.stringValue.flatMap(FoldReadLevel.init(rawValue:)) ?? .turns
+        // Without a reading, the named fold alone is read below.
+        if !query.isEmpty, level == .turns, args["part"] == nil,
+            let found = await search(query, first: handle, in: conversation)
+        {
+            return found
+        }
         do {
             let result = try await FoldReader.read(
                 handle, level: level, query: query.isEmpty ? nil : query,
@@ -236,22 +248,25 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
         }
     }
 
-    private func search(_ query: String, in conversation: HomeConversation) async -> String {
-        do {
-            let hits = try await FoldReader.search(query, in: conversation)
-            guard !hits.isEmpty else { return ToolEnvelope.success(tool: name, text: "Nothing in this conversation has folded.") }
-            let text = hits.map { hit in
-                let part = hit.result.parts > 1 ? " · part \(hit.result.part) of \(hit.result.parts)" : ""
-                return "[\(hit.handle) · \(hit.title)\(part)]\n\(hit.result.text)"
-            }
-            return ToolEnvelope.success(tool: name, text: text.joined(separator: "\n\n"))
-        } catch FoldReader.ReadError.noReading(let known) {
-            return ToolEnvelope.failure(
-                kind: .unavailable, message: "Searching isn't available. Read one by handle: \(known.joined(separator: ", ")).",
-                tool: name)
-        } catch {
-            return ToolEnvelope.failure(kind: .executionError, message: error.localizedDescription, tool: name)
+    /// nil when there was no reading or nothing to search.
+    private func search(_ query: String, first: String?, in conversation: HomeConversation) async -> String? {
+        guard let hits = try? await FoldReader.search(query, first: first, in: conversation), !hits.isEmpty else { return nil }
+        let text = hits.map { hit in
+            let part = hit.result.parts > 1 ? " · part \(hit.result.part) of \(hit.result.parts)" : ""
+            return "[\(hit.handle) · \(hit.title)\(part)]\n\(hit.result.text)"
         }
+        return ToolEnvelope.success(tool: name, text: text.joined(separator: "\n\n"))
+    }
+
+    @MainActor
+    private static func noSearch(_ conversation: HomeConversation) -> String {
+        let known = conversation.state.folds.map(\.handle) + conversation.state.resultFolds.map(\.handle)
+        return ToolEnvelope.failure(
+            kind: .unavailable,
+            message: known.isEmpty
+                ? "Nothing in this conversation has folded."
+                : "Searching isn't available. Read one by handle: \(known.joined(separator: ", ")).",
+            tool: toolName, retryable: false)
     }
 }
 

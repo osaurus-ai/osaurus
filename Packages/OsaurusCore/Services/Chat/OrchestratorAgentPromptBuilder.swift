@@ -157,7 +157,7 @@ public enum OrchestratorAgentPromptBuilder {
             lines.append(
                 "- Older parts of this conversation are folded into short topics marked `[Folded topic …]`, and the "
                     + "oldest are no longer shown at all. When you don't see a detail you need, search the original "
-                    + "messages with `read_fold` and only a `query` before you answer or say you don't know."
+                    + "messages with `read_fold` and a `query` before you answer or say you don't know."
             )
         }
         lines.append("- Never type a tool call or its JSON into your reply.")

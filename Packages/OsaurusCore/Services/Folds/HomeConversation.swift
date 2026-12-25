@@ -126,14 +126,28 @@ final class HomeConversation {
         }
         let results = Dictionary(state.resultFolds.map { ($0.turnID, $0) }, uniquingKeysWith: { a, _ in a })
         var out: [ChatMessage] = []
+        // Before the first turn sent as it was. Changes only when a pass or an
+        // idle rebuild takes a stub out.
+        let hidden = state.folds.count { $0.depth == .outOfContext }
+        var saysHidden = hidden == 0
         for turn in turns {
             if let fold = stubAt[turn.id], let stub = fold.stub {
                 out.append(ChatMessage(role: "user", content: stub))
             }
             guard !covered.contains(turn.id) else { continue }
+            if !saysHidden {
+                out.append(ChatMessage(role: "user", content: hiddenLine(hidden)))
+                saysHidden = true
+            }
             out.append(message(for: turn, result: results[turn.id], dropsUnpacked: state.droppedUnpackTurnIDs.contains(turn.id)))
         }
+        if !saysHidden { out.append(ChatMessage(role: "user", content: hiddenLine(hidden))) }
         return out
+    }
+
+    /// Stands for the folds that no longer have a stub.
+    static func hiddenLine(_ count: Int) -> String {
+        "[Older folded topics not shown: \(count). Search them with \(ReadFoldTool.toolName) and a query.]"
     }
 
     private static func message(for turn: HomeTurn, result: ResultFold?, dropsUnpacked: Bool) -> ChatMessage {

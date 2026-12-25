@@ -39,6 +39,33 @@ struct FoldSearchTests {
     }
 
     @Test
+    func aQueryLooksBeyondTheFoldItNames() async throws {
+        let (conversation, plumber) = try await folded()
+        let other = try #require(conversation.state.folds.last { $0.number != plumber.number })
+        let hits = try await FoldReader.search("valve price", first: other.handle, in: conversation, embed: valve)
+        #expect(hits.prefix(2).map(\.handle) == [other.handle, plumber.handle])
+        #expect(hits.dropFirst().first?.result.text.contains("84 euros") == true)
+    }
+
+    @Test
+    func theHistorySaysHowManyTopicsItNoLongerShows() async throws {
+        let (conversation, _) = try await folded()
+        let line = HomeConversation.hiddenLine(conversation.state.folds.count)
+        let sent = conversation.messages().map(\.content)
+        #expect(sent.count { $0 == line } == 1)
+        let covered = Set(conversation.state.folds.flatMap(\.coveredTurnIDs))
+        let live = try #require(conversation.turns.first { !covered.contains($0.id) })
+        #expect(try #require(sent.firstIndex(of: line)) + 1 == sent.firstIndex(of: live.message.content))
+        let before = FoldFixture.bytes(conversation.messages())
+        FoldFixture.exchange(conversation, "next")
+        #expect(FoldFixture.bytes(conversation.messages()).starts(with: before), "the line stays as it was between passes")
+        var state = conversation.state
+        for index in state.folds.indices { state.folds[index].depth = .title }
+        _ = conversation.apply(state)
+        #expect(!conversation.messages().contains { $0.content?.hasPrefix("[Older folded topics") == true })
+    }
+
+    @Test
     func aSearchReturnsNoMoreThanOneRead() async throws {
         let (conversation, _) = try await folded()
         let hits = try await FoldReader.search("valve price", in: conversation, embed: valve)
