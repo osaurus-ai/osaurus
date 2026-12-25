@@ -1,21 +1,14 @@
 # Run summary: Orchestrator agent mode, unattended run
 
-**Dec 24, 15:31 PST: STOPPED in Stage 2. The live router check reads CHANGED.** The Orchestrator suite scored 52/57 on this branch against 49/57 on `main`, +5.26 points against the provisional 5-point tolerance. AgentLoop (202/216 on both) and AgentLoopFrontier (117/129 against 116/129) are inside it. Isolation was clean.
+**Dec 24, 18:15 PST: Stage 2 is PARTIAL and the router stop is cleared.** Work stopped at 15:31 because the live router check read CHANGED: Orchestrator was 52/57 on this branch against 49/57 on `main`. Five of `main`'s eight misses were NEAR AI outages (HTTP 503). You had me rerun that suite on `main`. It scored 51/57 with no errored trial, so the gap is +1.75 points: no detectable change at this sample size. AgentLoop (202/216 on both) and AgentLoopFrontier (117/129 against 116/129) were inside the tolerance both times. Both `main` results are in `stage-2.md`.
 
-Five of `main`'s eight misses are NEAR AI outages (HTTP 503) from the Dec 20 reference run, not model behavior. Without errored trials the gap is +0.3 points, but that reading came after the result, so the verdict stands. Details are in `stage-2.md`, "Router mode".
-
-**Where the stages stand:**
-
-- **Stage 2:** counted runs done, report written, PARTIAL. The full test suite hasn't run, and nothing is pushed.
-- **Stages 3 and 4:** code and harness are committed locally. No cloud run has started.
-- **Spend** is $27.60 of the $75 cap. Neither $40 nor $60 has been passed.
+**Spend** is $27.74 of the $75 cap. Neither $40 nor $60 has been passed.
 
 **What you must decide, in order:**
 
-1. **How to clear the router stop.** The reference needs a clean Orchestrator run, or you accept the evidence as it is.
-2. Whether the first version ships with a hot set. On single requests it cut missed use from 18/396 to 1/396, mostly through one entry, `research_agent`.
-3. How history should credit a change made from a template. Today the template gets the credit, and the Orchestrator and the thread are lost.
-4. Whether workflows join the configuration document and its history.
+1. Whether the first version ships with a hot set. On single requests it cut missed use from 18/396 to 1/396, mostly through one entry, `research_agent`.
+2. How history should credit a change made from a template. Today the template gets the credit, and the Orchestrator and the thread are lost.
+3. Whether workflows join the configuration document and its history.
 
 The two questions in the next entry are still open. The second one now decides most of the hot set's gain.
 

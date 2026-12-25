@@ -2,7 +2,7 @@
 
 **Status: PARTIAL, gate not evaluated.** There is no held-out set, no local lane, and no live app proof.
 
-**Work is stopped (Dec 24, 15:31 PST).** The live router check reads CHANGED on the Orchestrator suite, +5.26 points against a 5-point tolerance. Five of the reference's eight misses are provider outages. See "Router mode".
+**Router mode:** no detectable change at this sample size, after one stop. The first check read CHANGED against a `main` run that provider outages had damaged. The owner had me rerun it, and both results are under "Router mode".
 
 - **Hot set, single requests:** missed use is 1/396 with the hot set, against 18/396 for the gateway and 15/396 for native-all. Cap hits fall from 116/621 to 69/621. "Read the contract, never ran it" falls from 9/396 to 0/396.
 - **Most of the drop in misses is one entry.** On the research cases, misses go from 14/36 to 1/36, because `research_agent` is now a native tool. On every other case they go from 4/360 to 0/360.
@@ -20,7 +20,7 @@
 - **Counted rows:** 1,863 on the v2 cases, 378 missing-input, 729 multi-turn, 60 behavior trials. All 13 pieces passed their isolation check.
 - **Concurrency changed partway.** The three multi-turn pieces ran 4 cases at a time and the rest ran 8. This was to save time. It changes no request, but it makes latency not comparable between them.
 - **Not comparable with Stage 1.** Stage 2 changes the prompt and the tool schema, so every arm was run again on this source.
-- **Spend:** $19.85 to $27.09 of the $75 cap, smokes included, and $27.60 after the live router check. The $40 mark has not been passed.
+- **Spend:** $19.85 to $27.09 of the $75 cap, smokes included, and $27.74 after the live router check and the reference rerun. The $40 mark has not been passed.
 
 ## Single requests (v2 cases)
 
@@ -168,7 +168,18 @@ Every brief and reply is in [stage-2-behavior-replies.md](stage-2-behavior-repli
 
 ## Router mode
 
-**Stopped, Dec 24, 15:31 PST. The live router check reads CHANGED, which is a stop condition.** The Orchestrator suite moved up 5.26 points, past the provisional 5-point tolerance. The other two suites are inside it.
+**No detectable change at this sample size, against a clean `main` run. The first comparison read CHANGED and stopped work.** The owner then chose to rerun only the Orchestrator suite on `main` and compare again.
+
+| Orchestrator, 57 trials each | Passed | Failed | Errored | Change on this branch (52/57) | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `main` + harness, Dec 20 | 49 | 3 | 5 | +5.26 points | **CHANGED** |
+| `main` + harness, Dec 24 rerun | 51 | 6 | 0 | +1.75 points (z +0.32) | no detectable change at this sample size |
+
+The rerun used the same source (3e06103e7), rebuilt, with today's wrapper and a clean isolation check. From here on, the reference is the Dec 24 run for Orchestrator and the Dec 20 runs for the other two suites.
+
+### The first check, Dec 24, 15:31 PST: CHANGED, a stop condition
+
+The Orchestrator suite moved up 5.26 points, past the provisional 5-point tolerance. The other two suites are inside it.
 
 | Suite | This branch (f5e9be664) | `main` + harness (3e06103e7, Dec 20) | Change | z | Verdict |
 | --- | --- | --- | --- | --- | --- |
@@ -185,14 +196,13 @@ All three isolation checks were clean, the skipped cases match, and no case went
 | This branch | 52 | 3 | 2 (one stream cut off by the provider, one incomplete response) |
 | `main` + harness | 49 | 3 | 5 (all HTTP 503) |
 
-Leaving errored trials out gives 52/55 against 49/52, a gap of +0.3 points. **That is a reading made after seeing the result, not the check.** The check counts errored trials as not passed, and its verdict stands until the owner decides.
+Leaving errored trials out gives 52/55 against 49/52, a gap of +0.3 points. **That is a reading made after seeing the result, not the check.** The check counts errored trials as not passed, so it was not used to clear the stop.
 
 - **I should have reported the 503s in Stage 0.** The same reference was used there, and `stage-0.md` lists `route-import-mcp-json` as 0/3 on `main` without saying why.
-- **The same reference would probably trip Stage 3's check too.** Any Orchestrator score of 52/57 or more reads CHANGED against 49/57.
 - **Byte checks.** The router goldens (prompt, tool schema, messages) showed no router mismatch in 20 runs on 520be6245, and they passed on the Stage 4 tip, which contains this branch.
 - **A false golden failure, explained.** The goldens failed repeatedly on the Stage 4 tip because the shared test folder had `"orchestratorMode": "agent"` saved in it, most likely by a test run cut off midway. On a fresh folder all 454 tests in that filter passed. Tests now get a fresh folder each run. This may also explain the first single golden mismatch, but that isn't proven.
 
-Evidence: `build/agent-mode/router-cloud-stage2-f5e9/`, with the comparison in `compare/`.
+Evidence: `build/agent-mode/router-cloud-stage2-f5e9/`, with the first comparison in `compare/` and the second in `compare-rerun1/`. The rerun is in `build/agent-mode/router-cloud-mainh-3e06-rerun1/`.
 
 ## Tests
 
