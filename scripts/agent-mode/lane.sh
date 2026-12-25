@@ -26,7 +26,8 @@
 #            to OUT_DIR/plan first. AGENT_MODE_STRESS_PARTS narrows the parts
 #            (comma list of matrix,soak,cases); AGENT_MODE_RUNS, _FILTER, and
 #            _CONCURRENCY apply, and AGENT_MODE_FIRST_RUN numbers the first
-#            run when runs are split over lanes.
+#            run when runs are split over lanes. The kinds of case that run
+#            come from the config (stress.caseKinds).
 # heldout    arm-run --heldout over OSAURUS_EVALS_HELDOUT_DIR, which must sit
 #            under the repository (the only place besides the models folder
 #            the sandbox can read). Writes aggregate counts only.
@@ -155,6 +156,7 @@ case "${lane}" in
                    --context-window "$(config_value stress.contextWindow.value)" --concurrency "${concurrency}"
                    --first-run "${AGENT_MODE_FIRST_RUN:-1}" --plan "${plan}")
       if [[ -n "${AGENT_MODE_FILTER:-}" ]]; then stress_args+=(--filter "${AGENT_MODE_FILTER}"); fi
+      if [[ "${part}" == "cases" ]]; then stress_args+=(--kinds "$(config_value stress.caseKinds.value)"); fi
       isolated "${out}/${part}" "${stress_args[@]}" --out "@RUN@/out" > "${out}/${part}.log" 2>&1 || { status=$?; break; }
       parts+=("${out}/${part}")
     done

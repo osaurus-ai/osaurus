@@ -155,13 +155,15 @@ public enum AgentModeStress {
         public var maxIterations: Int
         public var modelId: String
         public var filter: String?
+        /// Kinds of case to run, or every kind.
+        public var kinds: Set<String>?
         public var concurrency: Int
         /// The context window every long conversation runs with.
         public var contextWindow: Int
 
         public init(
             part: Part, planDir: URL, casesDir: URL, probesDir: URL, catalogsDir: URL, runs: Int, firstRun: Int, maxIterations: Int,
-            modelId: String, filter: String?, concurrency: Int, contextWindow: Int
+            modelId: String, filter: String?, kinds: Set<String>? = nil, concurrency: Int, contextWindow: Int
         ) {
             self.part = part
             self.planDir = planDir
@@ -173,6 +175,7 @@ public enum AgentModeStress {
             self.maxIterations = maxIterations
             self.modelId = modelId
             self.filter = filter
+            self.kinds = kinds
             self.concurrency = concurrency
             self.contextWindow = contextWindow
         }
@@ -542,7 +545,7 @@ public enum AgentModeStress {
                     let row = await probe(
                         armCase, home: home, conversation: conversation, installed: installed,
                         steps: steps, events: events, cell: "soak", quarter: step.quarter, run: run, options: options)
-                    generation = home.generation
+                    if !row.turns.isEmpty { generation = home.generation }
                     try output.emit(row)
                 } else if let index = step.question {
                     let question = source.questions[index]
@@ -591,6 +594,7 @@ public enum AgentModeStress {
         _ options: Options, output: Output, progress: @escaping @Sendable (String) -> Void
     ) async throws {
         let cases = try AgentModeStressCase.load(options.casesDir, filter: options.filter)
+            .filter { options.kinds?.contains($0.kind) != false }
         for catalog in Set(cases.map(\.catalog)).sorted() {
             let installed = try install(catalog, from: options.catalogsDir)
             defer { uninstall(installed) }

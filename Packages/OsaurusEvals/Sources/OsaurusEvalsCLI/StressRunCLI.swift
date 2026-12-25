@@ -7,7 +7,8 @@
 //
 //    osaurus-evals stress-run --part matrix|soak|cases --model <id> --out DIR --runs N
 //                             --max-iterations N --context-window N
-//                             [--plan DIR] [--first-run N] [--filter SUBSTRING] [--concurrency N]
+//                             [--plan DIR] [--first-run N] [--filter SUBSTRING] [--kinds failure,hostile]
+//                             [--concurrency N]
 //
 
 import Foundation
@@ -34,7 +35,7 @@ extension OsaurusEvalsCLI {
             guard index + 1 < args.count else { return fail("\(flag) needs a value") }
             let value = args[index + 1]
             switch flag {
-            case "--part", "--model", "--out", "--plan", "--filter": texts[flag] = value
+            case "--part", "--model", "--out", "--plan", "--filter", "--kinds": texts[flag] = value
             case "--runs", "--first-run", "--max-iterations", "--concurrency", "--context-window":
                 guard let n = Int(value), n > 0 else { return fail("invalid \(flag) \(value)") }
                 numbers[flag] = n
@@ -73,6 +74,7 @@ extension OsaurusEvalsCLI {
             probesDir: packageRoot.appendingPathComponent("Suites/OrchestratorAgentV2"),
             catalogsDir: packageRoot.appendingPathComponent("Fixtures/Catalogs"), runs: runs,
             firstRun: numbers["--first-run"] ?? 1, maxIterations: maxIterations, modelId: model, filter: texts["--filter"],
+            kinds: texts["--kinds"].map { Set($0.split(separator: ",").map(String.init)) },
             concurrency: numbers["--concurrency"] ?? 1, contextWindow: window)
         let output = AgentModeStress.Output(probes: handles[0], recall: handles[1], cases: handles[2], builds: handles[3])
         do {

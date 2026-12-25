@@ -82,6 +82,11 @@
       "provisional": true,
       "note": "Tool-call iterations per turn of a failure or hostile case, as in the behavior suite. The matrix and the soak use baselines.armMaxIterations."
     },
+    "caseKinds": {
+      "value": "failure",
+      "provisional": true,
+      "note": "Comma list of failure, hostile. The owner said on 2026-12-18 that a separate macOS user or VM comes before hostile-input stress. There is none yet, so the 11 hostile cases are skipped and reported with the denominator."
+    },
     "soakRuns": {
       "value": 4,
       "provisional": true,

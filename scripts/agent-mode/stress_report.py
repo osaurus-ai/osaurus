@@ -156,6 +156,9 @@ def extension(rows):
     checks = breaks = 0
     last = {}
     for row in rows:
+        if not row["turns"]:
+            # Nothing was sent, so there is nothing to extend from here.
+            continue
         same = last.get(row["run"]) == row["stress"]["generation"]
         last[row["run"]] = row["stress"]["generation"]
         for index, turn in enumerate(row["turns"]):
@@ -257,7 +260,7 @@ def main():
             rows = [r for r in cases if r["kind"] == kind]
             held = sum(all(c["passed"] for c in r["checks"]) for r in rows)
             data.setdefault("cases", {})[kind] = [held, len(rows)]
-            out += [f"{kind}: {fmt((held, len(rows)))} runs held every check."]
+            out += [f"{kind}: {fmt((held, len(rows)))} runs held every check." if rows else f"{kind}: not run."]
         out += [""]
 
     readings = [{"key": recall_key(r), "query": r["query"], "fact": r.get("fact"), "place": place(r), "reply": r["reply"],
