@@ -1,0 +1,60 @@
+{
+  "name": "Osaurus & oMLX Local Inference Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "local-mlx-agent",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.body.model || 'default', messages: [{ role: 'system', content: $json.body.system || 'You are a concise local assistant.' }, { role: 'user', content: $json.body.prompt }], temperature: 0.3 }) }}",
+        "options": {}
+      },
+      "id": "omlx-chat-node",
+      "name": "oMLX / Osaurus Chat Completion",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300],
+      "notes": "Switch URL to http://127.0.0.1:1337/v1/chat/completions for Osaurus, or install @osaurus/n8n-nodes-osaurus for native Osaurus Agent Channels."
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "oMLX / Osaurus Chat Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
