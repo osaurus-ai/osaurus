@@ -1080,7 +1080,11 @@ struct MLXBatchAdapter {
     /// Covers DFlash 2 (including MiniCPM's DSpark drafter, which runs on the DFlash 2 path) and
     /// DeepSeek-V4.1's bundled dSpark head (`DraftStrategy.dspark`, a separate strategy).
     static func requiresSoloLease(maxBatchSize: Int, draftStrategy: MLXLMCommon.DraftStrategy?) -> Bool {
-        maxBatchSize == 1 || draftStrategy?.usesDFlash2 == true || draftStrategy?.usesDSpark == true
+        maxBatchSize == 1
+            || draftStrategy?.usesDFlash2 == true
+            || draftStrategy?.usesDSpark == true
+            || draftStrategy?.usesUno == true
+            || draftStrategy?.usesBlockDiffusion == true
     }
 
     /// DFlash 2 / DSpark: one short drafted generation right after load. The engine loads the
