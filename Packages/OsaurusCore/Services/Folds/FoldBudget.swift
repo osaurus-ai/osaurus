@@ -26,6 +26,9 @@ struct FoldConfig: Codable, Sendable, Equatable {
     var bulkyResultTokens: Int
     /// The most one `read_fold` call returns.
     var readMaxCharacters: Int
+    /// The most folds one `read_fold` search returns, within
+    /// `readMaxCharacters`.
+    var searchMaxFolds: Int
     /// What the fold model sees of each message and each tool result.
     var foldMessageCharacters: Int
     var foldResultCharacters: Int

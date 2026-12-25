@@ -5,7 +5,8 @@
 //  `read_fold` and the host's own unpacking. Both add at the end of the
 //  context and never touch a stub. The tool returns a fold's summary, or its
 //  original turns a part at a time; the parts together hold every character
-//  of every covered turn.
+//  of every covered turn. A query without a fold searches all of them, which
+//  is how a topic whose stub has left the prompt is still found.
 //
 
 import Foundation
@@ -21,11 +22,19 @@ struct FoldReadResult: Sendable, Equatable {
     let parts: Int
 }
 
+struct FoldSearchHit: Sendable, Equatable {
+    let handle: String
+    let title: String
+    let result: FoldReadResult
+}
+
 @MainActor
 enum FoldReader {
     enum ReadError: Error, Equatable {
         case unknown([String])
         case noSuchPart(Int)
+        /// The embedder gave no reading, so nothing could be ranked.
+        case noReading([String])
     }
 
     typealias Embed = @Sendable ([String]) async throws -> [[Float]]
@@ -53,6 +62,56 @@ enum FoldReader {
         if part == nil, let query, parts.count > 1 { index = await closest(parts, to: query, embed: embed) ?? 0 }
         guard parts.indices.contains(index) else { throw ReadError.noSuchPart(parts.count) }
         return FoldReadResult(text: parts[index], part: index + 1, parts: parts.count)
+    }
+
+    /// The folds and folded results holding the passages most similar to
+    /// `query`, closest first, each with the part its passage is in.
+    static func search(
+        _ query: String, in conversation: HomeConversation, embed: Embed = localEmbeddings
+    ) async throws -> [FoldSearchHit] {
+        let state = conversation.state
+        let config = conversation.budget.config
+        let covered = Set(state.folds.flatMap(\.coveredTurnIDs))
+        var sources: [(handle: String, title: String, parts: [String])] = state.folds.map { fold in
+            let ids = Set(fold.coveredTurnIDs)
+            return (
+                fold.handle, fold.title,
+                Self.parts(conversation.turns.filter { ids.contains($0.id) }, limit: config.readMaxCharacters)
+            )
+        }
+        sources += state.resultFolds.filter { !covered.contains($0.turnID) }.map { result in
+            (
+                result.handle, result.tool,
+                Self.parts(conversation.turns.filter { $0.id == result.turnID }, limit: config.readMaxCharacters)
+            )
+        }
+        var passages: [(source: Int, part: Int, text: String)] = []
+        for (source, entry) in sources.enumerated() {
+            passages += Self.passages(entry.parts).map { (source, $0.part, $0.text) }
+        }
+        guard let scores = await similarities(passages.map(\.text), to: query, embed: embed) else {
+            throw ReadError.noReading(sources.map(\.handle))
+        }
+        var best: [Int: (part: Int, score: Double)] = [:]
+        for (passage, score) in zip(passages, scores) {
+            guard let score, score > best[passage.source]?.score ?? -.infinity else { continue }
+            best[passage.source] = (passage.part, score)
+        }
+        var hits: [FoldSearchHit] = []
+        var characters = 0
+        for (source, match) in best.sorted(by: { ($0.value.score, $1.key) > ($1.value.score, $0.key) })
+            .prefix(config.searchMaxFolds)
+        {
+            let entry = sources[source]
+            let text = entry.parts[match.part]
+            if !hits.isEmpty, characters + text.count > config.readMaxCharacters { continue }
+            characters += text.count
+            hits.append(
+                FoldSearchHit(
+                    handle: entry.handle, title: entry.title,
+                    result: FoldReadResult(text: text, part: match.part + 1, parts: entry.parts.count)))
+        }
+        return hits
     }
 
     static func line(_ turn: HomeTurn) -> String? {
@@ -91,17 +150,26 @@ enum FoldReader {
     /// The part holding the passage most similar to `query`; nil when the
     /// embedder gave no reading.
     private static func closest(_ parts: [String], to query: String, embed: Embed) async -> Int? {
-        var passages: [(part: Int, text: String)] = []
-        for (index, part) in parts.enumerated() {
-            for passage in part.components(separatedBy: "\n") where !passage.isEmpty { passages.append((index, passage)) }
-        }
-        guard let vectors = try? await embed([query] + passages.map(\.text)), vectors.count == passages.count + 1 else { return nil }
+        let passages = passages(parts)
+        guard let scores = await similarities(passages.map(\.text), to: query, embed: embed) else { return nil }
         var best: (part: Int, score: Double)?
-        for (passage, vector) in zip(passages, vectors.dropFirst()) {
-            guard let score = LocalEmbeddingCapabilityRanker.cosine(vectors[0], vector) else { continue }
-            if score > best?.score ?? -.infinity { best = (passage.part, score) }
+        for (passage, score) in zip(passages, scores) {
+            guard let score, score > best?.score ?? -.infinity else { continue }
+            best = (passage.part, score)
         }
         return best?.part
+    }
+
+    private static func passages(_ parts: [String]) -> [(part: Int, text: String)] {
+        parts.enumerated().flatMap { index, part in
+            part.components(separatedBy: "\n").filter { !$0.isEmpty }.map { (index, $0) }
+        }
+    }
+
+    /// Per passage; nil when the embedder gave no reading.
+    private static func similarities(_ passages: [String], to query: String, embed: Embed) async -> [Double?]? {
+        guard let vectors = try? await embed([query] + passages), vectors.count == passages.count + 1 else { return nil }
+        return vectors.dropFirst().map { LocalEmbeddingCapabilityRanker.cosine(vectors[0], $0) }
     }
 }
 
@@ -115,15 +183,16 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
 
     let name = ReadFoldTool.toolName
     let description =
-        "Read an earlier part of this conversation that was folded. `fold` is the handle in its stub, such as F2 or R1. "
-        + "`level` summary returns its summary; turns returns the original messages, one part at a time. With `query`, the "
-        + "part closest to it is returned; `part` picks one by number."
+        "Read an earlier part of this conversation that was folded. With `query` alone, every folded topic is searched, "
+        + "also those no longer shown, and the closest original messages are returned. `fold` reads one by the handle in "
+        + "its stub, such as F2 or R1: `level` summary returns its summary; turns returns the original messages, one part "
+        + "at a time, starting with the part closest to `query` if one is given; `part` picks one by number."
 
     let parameters: JSONValue? = .object([
         "type": .string("object"),
         "additionalProperties": .bool(false),
         "properties": .object([
-            "fold": .object(["type": .string("string"), "description": .string("The handle, such as F2.")]),
+            "fold": .object(["type": .string("string"), "description": .string("The handle, such as F2. Leave out to search every fold.")]),
             "level": .object([
                 "type": .string("string"), "enum": .array(FoldReadLevel.allCases.map { .string($0.rawValue) }),
                 "description": .string("Default turns."),
@@ -131,7 +200,6 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
             "query": .object(["type": .string("string"), "description": .string("What you are looking for.")]),
             "part": .object(["type": .string("integer"), "description": .string("1 is the first.")]),
         ]),
-        "required": .array([.string("fold")]),
     ])
 
     var parameterOrder: [String]? { ["fold", "level", "query", "part"] }
@@ -142,13 +210,19 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
                 kind: .unavailable, message: "This conversation has no folds.", tool: name, retryable: false)
         }
         let args = JSONValue.parse(argumentsJSON)?.objectValue ?? [:]
+        let query = args["query"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard let handle = args["fold"]?.stringValue?.trimmingCharacters(in: .whitespaces), !handle.isEmpty else {
-            return ToolEnvelope.failure(kind: .invalidArgs, message: "`fold` is required.", field: "fold", tool: name)
+            guard !query.isEmpty else {
+                return ToolEnvelope.failure(
+                    kind: .invalidArgs, message: "Pass `query` to search every fold, or `fold` to read one.", field: "query",
+                    tool: name)
+            }
+            return await search(query, in: conversation)
         }
         let level = args["level"]?.stringValue.flatMap(FoldReadLevel.init(rawValue:)) ?? .turns
         do {
             let result = try await FoldReader.read(
-                handle, level: level, query: args["query"]?.stringValue,
+                handle, level: level, query: query.isEmpty ? nil : query,
                 part: args["part"].flatMap { Int($0.compactJSONString) }, in: conversation)
             let more = result.parts > 1 ? "\n\n[Part \(result.part) of \(result.parts). Pass `part` for another.]" : ""
             return ToolEnvelope.success(tool: name, text: result.text + more)
@@ -159,6 +233,24 @@ final class ReadFoldTool: OsaurusTool, @unchecked Sendable {
         } catch FoldReader.ReadError.noSuchPart(let count) {
             return ToolEnvelope.failure(
                 kind: .invalidArgs, message: "It has \(count) parts.", field: "part", tool: name)
+        }
+    }
+
+    private func search(_ query: String, in conversation: HomeConversation) async -> String {
+        do {
+            let hits = try await FoldReader.search(query, in: conversation)
+            guard !hits.isEmpty else { return ToolEnvelope.success(tool: name, text: "Nothing in this conversation has folded.") }
+            let text = hits.map { hit in
+                let part = hit.result.parts > 1 ? " · part \(hit.result.part) of \(hit.result.parts)" : ""
+                return "[\(hit.handle) · \(hit.title)\(part)]\n\(hit.result.text)"
+            }
+            return ToolEnvelope.success(tool: name, text: text.joined(separator: "\n\n"))
+        } catch FoldReader.ReadError.noReading(let known) {
+            return ToolEnvelope.failure(
+                kind: .unavailable, message: "Searching isn't available. Read one by handle: \(known.joined(separator: ", ")).",
+                tool: name)
+        } catch {
+            return ToolEnvelope.failure(kind: .executionError, message: error.localizedDescription, tool: name)
         }
     }
 }

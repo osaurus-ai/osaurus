@@ -21,6 +21,7 @@
     "liveTailFraction": 0.25,
     "bulkyResultTokens": 600,
     "readMaxCharacters": 6000,
+    "searchMaxFolds": 3,
     "foldMessageCharacters": 4000,
     "foldResultCharacters": 1200,
     "foldMaxTokens": 6000,

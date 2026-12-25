@@ -155,9 +155,9 @@ public enum OrchestratorAgentPromptBuilder {
         }
         if exposure.folds {
             lines.append(
-                "- Older parts of this conversation are folded into short topics marked `[Folded topic …]`. When "
-                    + "a stub doesn't hold a detail you need, read the original messages with `read_fold` before "
-                    + "you answer or say you don't know."
+                "- Older parts of this conversation are folded into short topics marked `[Folded topic …]`, and the "
+                    + "oldest are no longer shown at all. When you don't see a detail you need, search the original "
+                    + "messages with `read_fold` and only a `query` before you answer or say you don't know."
             )
         }
         lines.append("- Never type a tool call or its JSON into your reply.")
