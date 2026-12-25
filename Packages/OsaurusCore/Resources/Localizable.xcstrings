@@ -28006,6 +28006,12 @@
             "value" : "Das ist Osaurus 1.0."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 1.0 です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28608,6 +28614,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Willkommen zurück."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "おかえりなさい。"
           }
         },
         "ko" : {
@@ -73964,6 +73976,12 @@
             "value" : "API-Schlüssel (optional für lokale Server)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "APIキー（ローカルサーバーでは任意）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95609,6 +95627,12 @@
             "value" : "Chattet und versteht Bilder und Videos."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットに加え、画像と動画も理解できます。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -107951,6 +107975,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eigenen Endpunkt verbinden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムエンドポイントを接続"
           }
         },
         "ko" : {
@@ -121188,6 +121218,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eigener Anbieter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムプロバイダー"
           }
         },
         "ko" : {
@@ -183197,6 +183233,12 @@
             "value" : "Es bleibt auf diesem Mac und funktioniert deshalb offline."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMac上に残るため、オフラインでも動作します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -189684,6 +189726,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Leicht und schnell – läuft auf jedem Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "軽量で高速 — どのMacでも動作します。"
           }
         },
         "ko" : {
@@ -199545,6 +199593,12 @@
             "value" : "Kann deine anderen Apps verlangsamen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "他のアプリが遅くなる場合があります"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -200376,6 +200430,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das ist Osaurus."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus です。"
           }
         },
         "ko" : {
@@ -297747,6 +297807,12 @@
             "value" : "Läuft hier flüssig"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スムーズに動作します"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -346385,6 +346451,12 @@
             "value" : "Die leistungsfähigste Wahl – für besonders starke Macs."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最も高性能な選択肢 — 高性能なMac向けです。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362084,6 +362156,12 @@
             "value" : "Zu groß für diesen Mac"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacには大きすぎます"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -366251,6 +366329,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optimiert für das Schreiben und Korrigieren von Code."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コードの作成と修正に最適化されています。"
           }
         },
         "ko" : {
