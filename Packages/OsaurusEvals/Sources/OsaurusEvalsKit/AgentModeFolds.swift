@@ -243,7 +243,9 @@ public enum AgentModeFolds {
                                 model: options.modelId)
                             let turns = steps.takeTurns()
                             let checked = home.generation == generation ? turns : Array(turns.dropFirst())
-                            generation = home.generation
+                            // A turn that failed before any request leaves
+                            // the pass for the next request to answer for.
+                            if !turns.isEmpty { generation = home.generation }
                             rows.append(
                                 AgentModeFoldRow(
                                     caseId: foldCase.id, tags: foldCase.tags, arm: arm, run: run, modelId: options.modelId,
