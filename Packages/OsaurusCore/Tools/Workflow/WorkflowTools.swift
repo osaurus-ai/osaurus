@@ -822,6 +822,26 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
         + "`input.task` is the complete standalone task; `input.continue` is a `session_id` from an earlier "
         + "answer, to follow up in that agent's session."
 
+    /// What every agent and helper takes: a written task, and optionally an
+    /// earlier session to follow up in.
+    static let delegationInput: JSONValue = .object([
+        "type": .string("object"),
+        "additionalProperties": .bool(false),
+        "properties": .object([
+            AgentWrapperCatalog.taskInput: .object([
+                "type": .string("string"),
+                "description": .string(
+                    "The complete standalone task: goal, inputs, constraints, expected output. "
+                        + "The agent cannot see this chat."),
+            ]),
+            AgentWrapperCatalog.continueInput: .object([
+                "type": .string("string"),
+                "description": .string("Optional `session_id` from this agent's earlier answer."),
+            ]),
+        ]),
+        "required": .array([.string(AgentWrapperCatalog.taskInput)]),
+    ])
+
     /// The schema a custom agent sees: its agents' names as `workflow`, and
     /// the wrapper input (`task`, optional `continue`). Installed workflows
     /// stay on the agent's own `workflow_<slug>` tools.
@@ -829,23 +849,6 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
         var seen = Set<String>()
         let names = agentNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
-        let input: JSONValue = .object([
-            "type": .string("object"),
-            "additionalProperties": .bool(false),
-            "properties": .object([
-                AgentWrapperCatalog.taskInput: .object([
-                    "type": .string("string"),
-                    "description": .string(
-                        "The complete standalone task: goal, inputs, constraints, expected output. "
-                            + "The agent cannot see this chat."),
-                ]),
-                AgentWrapperCatalog.continueInput: .object([
-                    "type": .string("string"),
-                    "description": .string("Optional `session_id` from this agent's earlier answer."),
-                ]),
-            ]),
-            "required": .array([.string(AgentWrapperCatalog.taskInput)]),
-        ])
         var workflow: [String: JSONValue] = [
             "type": .string("string"), "description": .string("The agent's exact name."),
         ]
@@ -857,7 +860,7 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
                 parameters: .object([
                     "type": .string("object"),
                     "additionalProperties": .bool(false),
-                    "properties": .object(["workflow": .object(workflow), "input": input]),
+                    "properties": .object(["workflow": .object(workflow), "input": delegationInput]),
                     "required": .array([.string("workflow"), .string("input")]),
                 ])))
     }

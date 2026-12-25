@@ -59,6 +59,10 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
 
     var parameterOrder: [String]? { ["action", "name", "arguments", "query", "kind"] }
 
+    /// An invoked workflow or agent runs inside the call. Tools it invokes
+    /// keep their own timeouts.
+    var bypassRegistryTimeout: Bool { true }
+
     func execute(argumentsJSON: String) async throws -> String {
         guard let args = JSONValue.parse(argumentsJSON)?.objectValue else {
             return ToolEnvelope.failure(
@@ -69,6 +73,7 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                 kind: .invalidArgs, message: "`action` must be discover, describe, or invoke.", field: "action",
                 expected: Action.allCases.map(\.rawValue).joined(separator: "|"), tool: name, retryable: true)
         }
+        await CapabilityIndexStore.prepare()
         let index = await MainActor.run { CapabilityIndexStore.snapshot() }
         switch action {
         case .discover:
@@ -87,19 +92,19 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                     tool: name, retryable: false)
             }
             let sessionId = ChatExecutionContext.currentSessionId
-            let described = await MainActor.run {
+            let (described, contract) = await MainActor.run {
                 let before = CapabilityDescribedLog.contains(entry, sessionId: sessionId)
                 CapabilityDescribedLog.record(entry, sessionId: sessionId)
-                return before
+                return (before, entry.contract)
             }
             if action == .describe {
                 CapabilityGatewayObserver.current?(.init(.described, entry: entry))
-                return ToolEnvelope.success(tool: name, text: Self.encode(entry.contract))
+                return ToolEnvelope.success(tool: name, text: Self.encode(contract))
             }
             guard described else {
                 CapabilityGatewayObserver.current?(.init(.contractReturned, entry: entry))
                 return ToolEnvelope.success(
-                    tool: name, text: Self.encode(entry.contract),
+                    tool: name, text: Self.encode(contract),
                     warnings: ["\(entry.name) did not run. These are its arguments; invoke it again with them."])
             }
             return await invoke(entry, arguments: args["arguments"])
@@ -150,18 +155,25 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                 retryable: true)
         }
         CapabilityGatewayObserver.current?(.init(.ran, entry: entry))
+        let input = JSONValue.parse(argumentsJSON) ?? .object([:])
         switch entry.backing {
         case .tool:
-            let spec = await MainActor.run { ToolRegistry.shared.specs(forTools: [entry.name]) }
-            do {
-                return try await ChatExecutionContext.$toolExecutionScope.withValue(ToolExecutionScope(exposed: spec)) {
-                    try await ToolRegistry.shared.execute(name: entry.name, argumentsJSON: argumentsJSON)
-                }
-            } catch {
+            return await runTool(entry.name, argumentsJSON: argumentsJSON)
+        case .agent:
+            let call: JSONValue = .object(["workflow": .string(entry.name), "input": input])
+            return await runTool(RunWorkflowTool.toolName, argumentsJSON: Self.encode(call))
+        case .architect:
+            return await runTool(ArchitectHandoffTool.toolName, argumentsJSON: argumentsJSON)
+        case .workflow(let id):
+            let caller = await WorkflowToolCall.caller(kind: .orchestrator)
+            return await WorkflowToolCall.run(workflowID: id, input: input, caller: caller, tool: name, routed: true)
+        case .hostedWorkflow(let id):
+            guard let link = await MainActor.run(body: { HostedWorkflowLinkStore.shared.link(id: id) }) else {
                 return ToolEnvelope.failure(
-                    kind: .executionError, message: "\(entry.name) failed: \(error.localizedDescription)",
-                    tool: name)
+                    kind: .notFound, message: "\(entry.name) is no longer added on this Mac.", tool: name,
+                    retryable: false)
             }
+            return await WorkflowToolCall.runHosted(link: link, input: input, tool: name)
         case .skill:
             guard let skill = await MainActor.run(body: { Self.skill(named: entry.name) }) else {
                 return ToolEnvelope.failure(
@@ -170,6 +182,21 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
             }
             let instructions = await SkillManager.shared.buildFullInstructions(for: skill)
             return ToolEnvelope.success(tool: name, text: "## Skill: \(entry.name)\n\n" + instructions)
+        }
+    }
+
+    /// Runs a registered tool by name, though the request's schema doesn't
+    /// list it.
+    private func runTool(_ tool: String, argumentsJSON: String) async -> String {
+        if let stub = EvaluatorToolStubs.envelope(for: tool, argumentsJSON: argumentsJSON) { return stub }
+        let spec = await MainActor.run { ToolRegistry.shared.specs(forTools: [tool]) }
+        do {
+            return try await ChatExecutionContext.$toolExecutionScope.withValue(ToolExecutionScope(exposed: spec)) {
+                try await ToolRegistry.shared.execute(name: tool, argumentsJSON: argumentsJSON)
+            }
+        } catch {
+            return ToolEnvelope.failure(
+                kind: .executionError, message: "\(tool) failed: \(error.localizedDescription)", tool: name)
         }
     }
 

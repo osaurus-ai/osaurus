@@ -272,6 +272,15 @@ public enum EvaluatorToolStubs {
     /// records on the transcript but never executes; each call gets a
     /// `done` result instead.
     @TaskLocal public static var names: Set<String> = []
+    /// Answers a stubbed call with this text, given the tool name and its
+    /// arguments, instead of `done`.
+    @TaskLocal public static var respond: (@Sendable (String, String) -> String?)?
+
+    /// The result of a stubbed tool; nil when `tool` isn't stubbed.
+    static func envelope(for tool: String, argumentsJSON: String) -> String? {
+        guard names.contains(tool) else { return nil }
+        return ToolEnvelope.success(tool: tool, text: respond?(tool, argumentsJSON) ?? "done")
+    }
 }
 
 // MARK: - Evaluator
@@ -683,7 +692,9 @@ public enum CapabilityClaimsEvaluator {
                         // agent writes mid-eval). Production surfaces keep both
                         // `false` and present the real prompt.
                         let toolResult = await ChatExecutionContext.$autoApproveToolPrompts
-                            .withValue(autoApproveToolPrompts) {
+                            .withValue(
+                                autoApproveToolPrompts && !ScriptedConfigApprovals.answers(call.function.name)
+                            ) {
                                 await ChatExecutionContext.$denyUnapprovedToolPrompts
                                     .withValue(denyUnapprovedToolPrompts) {
                                         await executeTool(
@@ -916,9 +927,7 @@ public enum CapabilityClaimsEvaluator {
         argumentsJSON: String,
         timeout: TimeInterval?
     ) async -> String {
-        if EvaluatorToolStubs.names.contains(name) {
-            return ToolEnvelope.success(tool: name, text: "done")
-        }
+        if let stub = EvaluatorToolStubs.envelope(for: name, argumentsJSON: argumentsJSON) { return stub }
         func runOnce() async -> String {
             do {
                 return try await ToolRegistry.shared.execute(

@@ -215,7 +215,7 @@ extension OsaurusConfigTool {
         let scope = sections.map { " (" + $0.map(\.rawValue).sorted().joined(separator: ", ") + " only)" } ?? ""
         return await applyDocument(
             document, prune: prune, basedOn: nil, autoNamed: nil,
-            caller: .configurator(sessionId: ChatExecutionContext.currentSessionId ?? ""),
+            caller: Self.historyCaller(template: nil),
             requestText: "Revert to \(target)\(scope)",
             leadingNotes: ["Reverting to \(target)\(scope)."])
     }
@@ -290,6 +290,7 @@ extension ConfigChangeCaller {
     public var displayName: String {
         switch self {
         case .configurator: return L("Configurator (chat)")
+        case .orchestrator: return L("Osaurus (chat)")
         case .observed: return L("Changed in Settings")
         case .templateInstall(let templateId): return L("Template install: \(templateId)")
         case .fileImport: return L("File import")

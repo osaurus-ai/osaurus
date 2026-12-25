@@ -877,7 +877,13 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
             return .pairedPhone(
                 deviceKey: ChatExecutionContext.syncReviewerScope ?? ChatExecutionContext.currentSessionId ?? "")
         }
-        return .configurator(sessionId: ChatExecutionContext.currentSessionId ?? "")
+        let sessionId = ChatExecutionContext.currentSessionId ?? ""
+        if ChatExecutionContext.currentAgentId == Agent.defaultId,
+            DefaultAgentConfigurationStore.currentOrchestratorMode == .agent
+        {
+            return .orchestrator(sessionId: sessionId)
+        }
+        return .configurator(sessionId: sessionId)
     }
 
     /// Plan note so the approval card and the model both see the lineage.

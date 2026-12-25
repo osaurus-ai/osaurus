@@ -1,5 +1,19 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Dec 24, 18:15 PST: Stage 2 is PARTIAL and the router stop is cleared.** Work stopped at 15:31 because the live router check read CHANGED: Orchestrator was 52/57 on this branch against 49/57 on `main`. Five of `main`'s eight misses were NEAR AI outages (HTTP 503). You had me rerun that suite on `main`. It scored 51/57 with no errored trial, so the gap is +1.75 points: no detectable change at this sample size. AgentLoop (202/216 on both) and AgentLoopFrontier (117/129 against 116/129) were inside the tolerance both times. Both `main` results are in `stage-2.md`.
+
+**Tests:** 17,419 run one at a time, 2 failures, both also seen in Stage 1. The default parallel run hung and gave no result.
+
+**Spend** is $27.74 of the $75 cap. Neither $40 nor $60 has been passed.
+
+**What you must decide, in order:**
+
+1. Whether the first version ships with a hot set. On single requests it cut missed use from 18/396 to 1/396, mostly through one entry, `research_agent`.
+2. How history should credit a change made from a template. Today the template gets the credit, and the Orchestrator and the thread are lost.
+3. Whether workflows join the configuration document and its history.
+
+The two questions in the next entry are still open. The second one now decides most of the hot set's gain.
+
 **Dec 23, 22:40 PST: the owner reviewed Stage 1 and started Stages 2 to 4.** Stage 1 stays PARTIAL and no gate is evaluated. The four questions asked before Stage 2 are answered at the top of `stage-1.md`, from existing rows and with no new spend. Spend is $19.85 of the new $75 cap. The run stops after the Stage 4 report.
 
 **What you must decide, new since the review:**

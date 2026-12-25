@@ -26,6 +26,14 @@ public struct CapabilityEntry: Sendable, Equatable {
         case tool
         /// A skill, read for its instructions.
         case skill
+        /// An installed workflow, run by id.
+        case workflow(UUID)
+        /// A teammate's workflow, run on their Mac.
+        case hostedWorkflow(UUID)
+        /// An agent or built-in helper, handed a written task.
+        case agent
+        /// The Architect, which builds a workflow.
+        case architect
     }
 
     public let name: String
@@ -78,6 +86,11 @@ public enum CapabilityIndexScope {
     /// Whether skills that ship with the app join the index. Evals turn this
     /// off so that compared arms expose the same capabilities.
     @TaskLocal public static var includesBuiltInSkills = true
+    /// Whether agents, helpers, workflows, and the Architect can be reached.
+    /// Evals turn this off in every arm to compare arms on the catalog alone;
+    /// unset, it follows `includesBuiltInSkills`.
+    @TaskLocal public static var team: Bool?
+    static var includesTeam: Bool { team ?? includesBuiltInSkills }
 }
 
 /// Builds the index from what is installed and granted to the Orchestrator.
@@ -103,35 +116,77 @@ enum CapabilityIndexBuilder {
                     name: skillNames[skill.id] ?? skill.name, kind: .skill, useWhen: skill.description,
                     parameters: nil, backing: .skill))
         }
+        if CapabilityIndexScope.includesTeam { entries += OrchestratorTargets.entries() }
         return CapabilityIndex(entries: entries, hotSet: hotSet)
     }
 }
 
 /// The Orchestrator's current index. Composition and the gateway read the
-/// same snapshot; only `idleRebuild` replaces it, and only then is the hot
-/// set re-read from the stored configuration.
+/// same snapshot; only `idleRebuild` replaces it, and only then are the hot
+/// set and the notes file re-read. An index built before skills loaded is
+/// replaced by a complete one as soon as they have.
 @MainActor
 public enum CapabilityIndexStore {
     private static var current: CapabilityIndex?
+    /// The stored hot set as of the last rebuild.
+    private static var hotSet: [String] = []
+    /// The notes file as of the last rebuild.
+    private static var notesCopy: String?
+    private static var includesSkills = false
+    /// Whether something installed, granted, or configured may differ from
+    /// what `current` holds.
+    private(set) static var isStale = false
+
+    /// Await before a request reads the index, so the first one already
+    /// lists every skill.
+    public static func prepare() async {
+        await SkillManager.shared.waitUntilLoaded()
+    }
 
     /// The current index, built on first use.
     public static func snapshot() -> CapabilityIndex {
-        if let current { return current }
-        return idleRebuild()
+        guard let current else { return idleRebuild() }
+        if includesSkills || !SkillManager.shared.hasLoaded { return current }
+        return build()
     }
 
-    /// Re-reads what is installed and the stored hot set. Call only while the
-    /// user is away: the next request's prompt and schema change from here.
+    /// The Orchestrator's notes as the prompt shows them; nil when empty.
+    public static func notes() -> String? {
+        _ = snapshot()
+        return notesCopy
+    }
+
+    /// Re-reads what is installed, the stored hot set, and the notes. Call
+    /// only while the user is away: the next request's prompt and schema
+    /// change from here.
     @discardableResult
     public static func idleRebuild() -> CapabilityIndex {
-        let index = CapabilityIndexBuilder.build(
-            agentId: Agent.defaultId, hotSet: DefaultAgentConfigurationStore.load().capabilityHotSet)
+        hotSet = DefaultAgentConfigurationStore.load().capabilityHotSet
+        let notes = OrchestratorNotes.read()
+        notesCopy = notes.isEmpty ? nil : notes
+        isStale = false
+        return build()
+    }
+
+    private static func build() -> CapabilityIndex {
+        let index = CapabilityIndexBuilder.build(agentId: Agent.defaultId, hotSet: hotSet)
         current = index
+        includesSkills = SkillManager.shared.hasLoaded
         return index
+    }
+
+    /// Nothing changes until the next idle rebuild. An index that was never
+    /// built has nothing to go stale.
+    static func markStale() {
+        if current != nil { isStale = true }
     }
 
     public static func _resetForTests() {
         current = nil
+        hotSet = []
+        notesCopy = nil
+        includesSkills = false
+        isStale = false
     }
 }
 

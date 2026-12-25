@@ -327,6 +327,14 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         print("[ChatWindowManager] Prewarmed ChatView metadata")
     }
 
+    /// Whether a chat in any window is generating or waiting on the user's
+    /// answer to a question it asked.
+    var hasSessionInProgress: Bool {
+        windowStates.values.contains { state in
+            state.tabs.contains { $0.session.isStreaming || $0.session.awaitingClarify != nil }
+        }
+    }
+
     /// Stop all active sessions (chat and work) across all windows.
     /// Called during app termination to prevent crashes from in-flight inference.
     public func stopAllSessions() {

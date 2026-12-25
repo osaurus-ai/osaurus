@@ -1,0 +1,13 @@
+{
+  "idle": {
+    "provisional": true,
+    "source": "No value in the spec (open decision 3, budgets). Five minutes without input is taken as away; checking twice a minute is cheap next to that.",
+    "thresholdSeconds": 300,
+    "checkSeconds": 30
+  },
+  "notes": {
+    "provisional": true,
+    "source": "No value in the spec, which says only that the file is bounded. 2,000 characters is about 500 tokens, small beside the prompt it joins.",
+    "maxCharacters": 2000
+  }
+}

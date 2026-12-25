@@ -188,6 +188,14 @@ The whole note, verbatim. It says that where it and the plan disagree, the note 
 > 3. The NEAR AI key rule still applies: read it from the environment at run time only, never print, log, or commit it.
 > 4. The v3 labels for "assumed and stated" are your own reading of the replies. Mark them as agent-labeled, with no second reader, and commit the labels and replies the way you did for the 22 missing-input rows.
 
+## After the router stop in Stage 2 (answered Dec 24, before 17:20 UTC-8)
+
+Asked: how to clear the live router check, which read CHANGED on Orchestrator (52/57 against 49/57) with five of the `main` misses being provider outages. Answer, verbatim:
+
+- router_stop: "Rerun Orchestrator on main and compare again; continue through Stage 4 if it's inside the tolerance, stop if not (Recommended)"
+
+The question said both `main` results stay in the report.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

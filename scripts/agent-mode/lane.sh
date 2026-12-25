@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Agent-mode eval lanes, each under the isolation wrapper.
 #
-#   scripts/agent-mode/lane.sh dev|heldout|baselines local|cloud OUT_DIR
+#   scripts/agent-mode/lane.sh dev|behavior|heldout|baselines local|cloud OUT_DIR
 #
 # dev        arm-run over the v2 and missing-input dev suites (router,
 #            native-all, and gateway arms, all catalogs), then arm_report.py.
@@ -13,6 +13,11 @@
 #              AGENT_MODE_RUNS      runs per arm, instead of the config's
 #              AGENT_MODE_BUILTIN_SKILLS=1  keep the app's own skills in the
 #                                   gateway's index
+#              AGENT_MODE_CONCURRENCY  cases in flight, instead of the config's
+#            The gatewayHot arm runs only when AGENT_MODE_ARMS names it.
+# behavior   the agent-behavior dev suite (OrchestratorAgentBehavior), with
+#            transcripts, then behavior_report.py. AGENT_MODE_RUNS and
+#            AGENT_MODE_FILTER apply.
 # heldout    arm-run --heldout over OSAURUS_EVALS_HELDOUT_DIR, which must sit
 #            under the repository (the only place besides the models folder
 #            the sandbox can read). Writes aggregate counts only.
@@ -34,12 +39,12 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd -P)"
 EVALS_PKG="${REPO_ROOT}/Packages/OsaurusEvals"
 SUITES="${EVALS_PKG}/Suites"
 CONFIG="${EVALS_PKG}/Config/agent-mode.json"
-usage="usage: lane.sh dev|heldout|baselines local|cloud OUT_DIR"
+usage="usage: lane.sh dev|behavior|heldout|baselines local|cloud OUT_DIR"
 
 lane="${1:?${usage}}"
 target="${2:?${usage}}"
 out="${3:?${usage}}"
-case "${lane}" in dev|heldout|baselines) ;; *) echo "lane: unknown lane ${lane}" >&2; exit 2 ;; esac
+case "${lane}" in dev|behavior|heldout|baselines) ;; *) echo "lane: unknown lane ${lane}" >&2; exit 2 ;; esac
 
 config_value() {
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))
@@ -49,9 +54,11 @@ print(d)' "${CONFIG}" "$1"
 runs="${AGENT_MODE_RUNS:-$(config_value baselines.runsPerArm.value)}"
 max_iterations="$(config_value baselines.armMaxIterations.value)"
 hot_set="$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["gateway"]["hotSet"]["value"]))' "${CONFIG}")"
+hot_arm_set="$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["gateway"]["hotArmSet"]["value"]))' "${CONFIG}")"
 case "${target}" in
-  local) model="${AGENT_MODE_LOCAL_MODEL:-OsaurusAI/Qwen3.8-27B-JANGH2}"; wrapper_flags=() ;;
-  cloud) model="$(config_value cloud.model.value)"; wrapper_flags=(--cloud) ;;
+  local) model="${AGENT_MODE_LOCAL_MODEL:-OsaurusAI/Qwen3.8-27B-JANGH2}"; wrapper_flags=(); concurrency=1 ;;
+  cloud) model="$(config_value cloud.model.value)"; wrapper_flags=(--cloud)
+         concurrency="${AGENT_MODE_CONCURRENCY:-$(config_value baselines.armConcurrency.value)}" ;;
   *) echo "lane: unknown target ${target}" >&2; exit 2 ;;
 esac
 
@@ -85,7 +92,8 @@ isolated() {
   "${SCRIPT_DIR}/run-isolated.sh" ${wrapper_flags[@]+"${wrapper_flags[@]}"} --out "${dest}" -- "$@"
 }
 
-arm_args=(arm-run --model "${model}" --runs "${runs}" --max-iterations "${max_iterations}")
+arm_args=(arm-run --model "${model}" --runs "${runs}" --max-iterations "${max_iterations}" --concurrency "${concurrency}")
+if [[ -n "${hot_arm_set}" ]]; then arm_args+=(--hot-arm-set "${hot_arm_set}"); fi
 if [[ -n "${hot_set}" ]]; then arm_args+=(--hot-set "${hot_set}"); fi
 if [[ -n "${AGENT_MODE_ARMS:-}" ]]; then arm_args+=(--arms "${AGENT_MODE_ARMS}"); fi
 if [[ "${lane}" == "dev" ]]; then
@@ -105,6 +113,14 @@ status=0
 case "${lane}" in
   dev)
     run_dev || status=$?
+    ;;
+  behavior)
+    behavior_args=(run --suite "${SUITES}/OrchestratorAgentBehavior" --model "${model}" --repeat "${runs}")
+    if [[ -n "${AGENT_MODE_FILTER:-}" ]]; then behavior_args+=(--filter "${AGENT_MODE_FILTER}"); fi
+    isolated "${out}/behavior" "${behavior_args[@]}" --out-dir "@RUN@/out" > "${out}/behavior.log" 2>&1 || status=$?
+    if [[ "${status}" == "0" || "${status}" == "1" ]]; then
+      python3 "${SCRIPT_DIR}/behavior_report.py" "${out}/behavior" --out "${out}/report" || status=$?
+    fi
     ;;
   heldout)
     isolated "${out}/heldout" "${arm_args[@]}" --heldout --out "@RUN@/out/heldout-aggregate.json" \

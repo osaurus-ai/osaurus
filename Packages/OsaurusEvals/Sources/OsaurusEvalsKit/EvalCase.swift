@@ -2692,6 +2692,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// committed. Tool expectations cover every turn; `rubric` grades
         /// the last turn's answer. Not used by `configurator` cases.
         public let followUpTurns: [String]?
+        /// The Orchestrator in agent mode: scripted approvals and results,
+        /// and checks per turn. Needs `fixtures.orchestratorMode: agent`.
+        public let agentMode: AgentModeExpectations?
 
         public init(
             rubric: [String]? = nil,
@@ -2703,9 +2706,11 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             expectAutomations: [AutomationMatcher]? = nil,
             expectAutomationCount: Int? = nil,
             settingsPathsMustBeGrounded: Bool? = nil,
-            followUpTurns: [String]? = nil
+            followUpTurns: [String]? = nil,
+            agentMode: AgentModeExpectations? = nil
         ) {
             self.followUpTurns = followUpTurns
+            self.agentMode = agentMode
             self.rubric = rubric
             self.mustCallTools = mustCallTools
             self.mustNotCallTools = mustNotCallTools

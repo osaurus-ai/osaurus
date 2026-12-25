@@ -24,12 +24,14 @@ public enum OrchestratorAgentPromptBuilder {
         public var delegate: Bool
         public var clarify: Bool
         public var gateway: Bool
+        public var notes: Bool
 
-        public init(configure: Bool, delegate: Bool, clarify: Bool, gateway: Bool = false) {
+        public init(configure: Bool, delegate: Bool, clarify: Bool, gateway: Bool = false, notes: Bool = false) {
             self.configure = configure
             self.delegate = delegate
             self.clarify = clarify
             self.gateway = gateway
+            self.notes = notes
         }
 
         public static func from(toolNames: Set<String>) -> Exposure {
@@ -37,7 +39,8 @@ public enum OrchestratorAgentPromptBuilder {
                 configure: toolNames.isSuperset(of: configureToolNames),
                 delegate: toolNames.contains(RunWorkflowTool.toolName),
                 clarify: toolNames.contains("clarify"),
-                gateway: toolNames.contains(CapabilityGatewayTool.toolName)
+                gateway: toolNames.contains(CapabilityGatewayTool.toolName),
+                notes: toolNames.contains(WorkingNotesTool.toolName)
             )
         }
     }
@@ -53,21 +56,24 @@ public enum OrchestratorAgentPromptBuilder {
     }
 
     /// `capabilityIndex` is the index's one-line-per-entry text; it renders
-    /// only with the gateway in the schema.
+    /// only with the gateway in the schema. `notes` is the notes file as of
+    /// the last idle rebuild.
     public static func render(
         name: String,
         persona: String,
         toolsAvailable: Bool,
         exposure: Exposure,
-        capabilityIndex: String? = nil
+        capabilityIndex: String? = nil,
+        notes: String? = nil
     ) -> String {
         let index = toolsAvailable && exposure.gateway ? capabilityIndex : nil
         let key =
             "\(name)\u{1F}\(persona)\u{1F}\(toolsAvailable)|\(exposure.configure)|\(exposure.delegate)|\(exposure.clarify)"
-            + "|\(exposure.gateway)\u{1F}\(index ?? "")"
+            + "|\(exposure.gateway)|\(exposure.notes)\u{1F}\(index ?? "")\u{1F}\(notes ?? "")"
         if let cached = cache[key] { return cached }
         let rendered = build(
-            name: name, persona: persona, toolsAvailable: toolsAvailable, exposure: exposure, capabilityIndex: index)
+            name: name, persona: persona, toolsAvailable: toolsAvailable, exposure: exposure, capabilityIndex: index,
+            notes: notes)
         cache[key] = rendered
         return rendered
     }
@@ -77,13 +83,15 @@ public enum OrchestratorAgentPromptBuilder {
     }
 
     private static func build(
-        name: String, persona: String, toolsAvailable: Bool, exposure: Exposure, capabilityIndex: String?
+        name: String, persona: String, toolsAvailable: Bool, exposure: Exposure, capabilityIndex: String?,
+        notes: String?
     ) -> String {
         var sections = ["# \(name)\n\n" + identity(name: name)]
         let trimmedPersona = persona.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedPersona.isEmpty { sections.append(persona) }
         sections.append(rules(toolsAvailable: toolsAvailable, exposure: exposure))
         if let capabilityIndex { sections.append("Installed capabilities:\n" + capabilityIndex) }
+        if let notes { sections.append("Your notes:\n" + notes) }
         return sections.joined(separator: "\n\n")
     }
 
@@ -101,7 +109,14 @@ public enum OrchestratorAgentPromptBuilder {
             lines.append(
                 "- `osaurus_inspect` and `osaurus_help` read the live Osaurus setup. `osaurus_config` "
                     + "plans a change, and the user approves it on the approval card before it applies. "
-                    + "Agreeing to a change in your reply changes nothing."
+                    + "Agreeing to a change in your reply changes nothing. Its `history` action lists past "
+                    + "changes with who made each one and the request behind it."
+            )
+            lines.append(
+                "- Leave a setup the user can read. Something that should happen again becomes a named object "
+                    + "with a one-sentence description of what it does and why; a one-off task leaves nothing "
+                    + "behind. When a request needs something that isn't set up, offer the setup once and wait "
+                    + "for a yes. If part of the setup the request depends on is failing, say so."
             )
         }
         if exposure.delegate {
@@ -121,6 +136,16 @@ public enum OrchestratorAgentPromptBuilder {
         }
         if exposure.clarify {
             lines.append("- Ask at most one clarifying question per turn (`clarify`), and only when the request is ambiguous.")
+        }
+        lines.append(
+            "- When a tool needs a value the user hasn't given, ask for it. If you go ahead on an assumption, "
+                + "say in your reply what you assumed."
+        )
+        if exposure.notes {
+            lines.append(
+                "- When the user settles a lasting preference or way of working, record it with "
+                    + "`working_notes`. Your notes appear at the end of this prompt after a while, not at once."
+            )
         }
         lines.append("- Never type a tool call or its JSON into your reply.")
         return lines.joined(separator: "\n")

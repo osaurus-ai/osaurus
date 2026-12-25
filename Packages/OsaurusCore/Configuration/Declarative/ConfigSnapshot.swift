@@ -24,6 +24,8 @@ public enum ConfigChangeCaller: Sendable, Equatable {
 
     /// The Configurator, from a chat (`osaurus_config` apply or revert).
     case configurator(sessionId: String)
+    /// The Orchestrator itself, in agent mode.
+    case orchestrator(sessionId: String)
     /// The document no longer matched the latest snapshot: edited in
     /// Settings (or on disk) since. Never carries request text.
     case observed(noticedAt: NoticedAt)
@@ -39,6 +41,7 @@ public enum ConfigChangeCaller: Sendable, Equatable {
     public var kind: String {
         switch self {
         case .configurator: return "configurator"
+        case .orchestrator: return "orchestrator"
         case .observed: return "observed"
         case .templateInstall: return "template_install"
         case .fileImport: return "file_import"
@@ -50,7 +53,7 @@ public enum ConfigChangeCaller: Sendable, Equatable {
 
     public var detail: String? {
         switch self {
-        case .configurator(let sessionId): return sessionId
+        case .configurator(let sessionId), .orchestrator(let sessionId): return sessionId
         case .observed(let noticedAt): return noticedAt.rawValue
         case .templateInstall(let templateId): return templateId
         case .pairedPhone(let deviceKey): return deviceKey
@@ -62,6 +65,7 @@ public enum ConfigChangeCaller: Sendable, Equatable {
     public init(kind: String, detail: String?) {
         switch kind {
         case "configurator": self = .configurator(sessionId: detail ?? "")
+        case "orchestrator": self = .orchestrator(sessionId: detail ?? "")
         case "observed": self = .observed(noticedAt: detail.flatMap(NoticedAt.init(rawValue:)) ?? .launch)
         case "template_install": self = .templateInstall(templateId: detail ?? "")
         case "file_import": self = .fileImport

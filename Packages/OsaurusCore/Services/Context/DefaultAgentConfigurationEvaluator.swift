@@ -118,6 +118,27 @@ public enum DefaultAgentConfigurationEvaluator {
         return transcripts
     }
 
+    /// Run one turn of `conversation`; later calls with the same one continue
+    /// it. Nil runs `query` as a chat of its own.
+    public static func runTurn(
+        query: String,
+        conversation: OrchestratorEvalConversation?,
+        maxIterations: Int,
+        model: String? = nil,
+        toolExecutionTimeout: TimeInterval = toolExecutionTimeout
+    ) async -> CapabilityClaimsTranscript {
+        ConfigurationDomainBootstrap.registerBuiltIns()
+        return await CapabilityClaimsEvaluator.run(
+            query: query,
+            agentId: Agent.defaultId,
+            maxIterations: maxIterations,
+            model: model,
+            toolExecutionTimeout: toolExecutionTimeout,
+            autoApproveToolPrompts: true,
+            conversation: conversation
+        )
+    }
+
     /// Run one Orchestrator turn for `query` after scripted earlier turns
     /// (`user` and `assistant` text), as if they had been sent before.
     public static func run(

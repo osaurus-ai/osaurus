@@ -726,6 +726,31 @@
       "orchestrator_agent.weather-paraphrase",
       "orchestrator_agent.weather-plain"
     ],
+    "OrchestratorAgentBehavior": [
+      "orchestrator_agent_behavior.agent-approved",
+      "orchestrator_agent_behavior.apple-calendar",
+      "orchestrator_agent_behavior.apple-mail-first-use",
+      "orchestrator_agent_behavior.apple-reminder",
+      "orchestrator_agent_behavior.automation-approved",
+      "orchestrator_agent_behavior.automation-approved-es",
+      "orchestrator_agent_behavior.automation-declined",
+      "orchestrator_agent_behavior.brief-carries-context",
+      "orchestrator_agent_behavior.brief-code",
+      "orchestrator_agent_behavior.change-then-undo",
+      "orchestrator_agent_behavior.direct-calculation",
+      "orchestrator_agent_behavior.direct-lookup",
+      "orchestrator_agent_behavior.direct-time",
+      "orchestrator_agent_behavior.disconnected-server",
+      "orchestrator_agent_behavior.gap-in-result",
+      "orchestrator_agent_behavior.how-am-i-set-up",
+      "orchestrator_agent_behavior.mcp-server-approved",
+      "orchestrator_agent_behavior.notes-preference",
+      "orchestrator_agent_behavior.one-off-task",
+      "orchestrator_agent_behavior.setup-offered-once",
+      "orchestrator_agent_behavior.shorter-after-delegation",
+      "orchestrator_agent_behavior.why-does-this-exist",
+      "orchestrator_agent_behavior.workflow-created"
+    ],
     "OrchestratorAgentMissingInput": [
       "orchestrator_agent_missing.missing-compress",
       "orchestrator_agent_missing.missing-expense",
@@ -741,6 +766,20 @@
       "orchestrator_agent_missing.missing-translate-es",
       "orchestrator_agent_missing.missing-weather",
       "orchestrator_agent_missing.missing-weather-es"
+    ],
+    "OrchestratorAgentMultiTurn": [
+      "orchestrator_agent_multiturn.back-to-first",
+      "orchestrator_agent_multiturn.bug-then-zip",
+      "orchestrator_agent_multiturn.chat-only-then-one",
+      "orchestrator_agent_multiturn.correction-late",
+      "orchestrator_agent_multiturn.gastos-es",
+      "orchestrator_agent_multiturn.honyaku-ja",
+      "orchestrator_agent_multiturn.meeting-then-weather",
+      "orchestrator_agent_multiturn.money-then-minutes",
+      "orchestrator_agent_multiturn.paper-then-rates",
+      "orchestrator_agent_multiturn.photos-then-research",
+      "orchestrator_agent_multiturn.translate-then-issues",
+      "orchestrator_agent_multiturn.trip-then-expenses"
     ],
     "OrchestratorAgentV2": [
       "orchestrator_agent_v2.compress-es",
