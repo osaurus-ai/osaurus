@@ -195,6 +195,16 @@ struct MCPProviderTemplateTests {
         }
     }
 
+    @Test func thineUsesDocumentedOAuthEndpoint() throws {
+        let thine = try #require(MCPProviderTemplate.allTemplates.first { $0.id == "thine" })
+        #expect(thine.displayName == "Thine")
+        #expect(thine.url == "https://mcp.thine.com/mcp")
+        #expect(thine.category == .productivity)
+        #expect(thine.authType == .oauth)
+        #expect(thine.requiresManualOAuthCredentials == false)
+        #expect(thine.requiresClientMetadataDocument == false)
+    }
+
     @Test func hubspotIsConfidentialOAuthOnCanonicalHost() {
         // HubSpot is the canonical confidential-client OAuth template:
         //   - URL must point at mcp.hubspot.com (the documented endpoint).
