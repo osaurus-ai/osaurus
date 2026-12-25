@@ -206,7 +206,14 @@ Evidence: `build/agent-mode/router-cloud-stage2-f5e9/`, with the first compariso
 
 ## Tests
 
-**The full `make test` has not been run on this branch.** It was due after the router check, and work stopped there. No draft PR is open for Stage 2.
+| Run, on cbf07adee (source as f5e9be664) | Result |
+| --- | --- |
+| Full `make test`, default parallel mode | **Hung, no result.** About 17,145 tests had finished when output stopped, and I ended it over three hours later. A sample shows the main thread redrawing the chat input card, a file this branch doesn't change. The cause is not known |
+| Same command, one test at a time, fresh test folder | 17,419 tests in 2,024 suites: 2 failures, 150 skipped. XCTest: 598 run, 15 skipped, 0 failures |
+| Evals package | 487 tests, 0 failures |
+
+- **The two failures** are `privacyCancelDuringEditRegenerationRestoresEditedHistory` and `abortedRegenerationDoesNotPoisonLaterPrivacyCancel`, both on a wait that ran out. Run alone three times, the first failed twice and the second never did. Both also failed in Stage 1's full run. This branch doesn't change their test file. It does change two lines of `ChatView.swift` that check the mode, and I have not run these tests on `main`, so they are not shown to predate this work.
+- **Keychain access was off,** so keychain-gated tests were skipped or don't count.
 
 ## Runs that don't count
 

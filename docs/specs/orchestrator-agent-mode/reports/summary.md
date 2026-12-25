@@ -2,6 +2,8 @@
 
 **Dec 24, 18:15 PST: Stage 2 is PARTIAL and the router stop is cleared.** Work stopped at 15:31 because the live router check read CHANGED: Orchestrator was 52/57 on this branch against 49/57 on `main`. Five of `main`'s eight misses were NEAR AI outages (HTTP 503). You had me rerun that suite on `main`. It scored 51/57 with no errored trial, so the gap is +1.75 points: no detectable change at this sample size. AgentLoop (202/216 on both) and AgentLoopFrontier (117/129 against 116/129) were inside the tolerance both times. Both `main` results are in `stage-2.md`.
 
+**Tests:** 17,419 run one at a time, 2 failures, both also seen in Stage 1. The default parallel run hung and gave no result.
+
 **Spend** is $27.74 of the $75 cap. Neither $40 nor $60 has been passed.
 
 **What you must decide, in order:**
