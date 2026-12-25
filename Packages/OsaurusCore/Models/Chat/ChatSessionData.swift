@@ -262,6 +262,16 @@ extension ChatSessionData {
         (source == .http || source == .plugin) && dispatchTaskId == nil
     }
 
+    /// The user's other device that runs this chat's agent: the host the chat
+    /// names, else, for a chat started on that device, the one that has its
+    /// agent (`SyncAgentDirectory.ownChatHost`). Nil when this Mac runs it.
+    @MainActor
+    func hostElsewhere(me: String?) -> String? {
+        if let hostDevice, !hostDevice.isEmpty { return hostDevice == me ? nil : hostDevice }
+        guard workspace == nil, servedBy?.isEmpty != false else { return nil }
+        return SyncAgentDirectory.shared.ownChatHost(agentId: agentId)
+    }
+
     /// The Mac that served this chat when it isn't `me`.
     func servedElsewhere(me: String?) -> String? {
         guard let servedBy, !servedBy.isEmpty, servedBy != me else { return nil }

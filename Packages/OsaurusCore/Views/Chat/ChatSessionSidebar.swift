@@ -66,6 +66,7 @@ struct ChatSessionSidebar: View {
     /// Workspace agent rows folded open or closed, by `workspaceRowKey`.
     @State private var workspaceAgentExpansion: [String: Bool] = [:]
     @State private var visibleWorkspaceChatCounts: [String: Int] = [:]
+    @State private var visibleHostedChatCounts: [String: Int] = [:]
     /// Open the All chats page. Archived chats are listed there only.
     var onShowAllChats: ((AllChatsRequest) -> Void)? = nil
     /// The All chats page is on screen: its row is the highlighted one.
@@ -1067,7 +1068,12 @@ struct ChatSessionSidebar: View {
     private var visibleHostedAgents: [SyncAgentDirectory.Host] {
         guard onSelectHostedAgent != nil else { return [] }
         return agentDirectory.hosts.compactMap { host in
-            let agents = Self.filterByName(host.agents, query: navigatorQuery, name: \.name)
+            let agents = host.agents.filter { entry in
+                Self.navigatorShowsAgent(
+                    name: entry.name,
+                    chatTitles: isFilteringNavigator ? hostedChats(entry, on: host.device).map(\.title) : [],
+                    query: navigatorQuery)
+            }
             guard !agents.isEmpty else { return nil }
             return SyncAgentDirectory.Host(device: host.device, name: host.name, agents: agents)
         }
@@ -1089,19 +1095,64 @@ struct ChatSessionSidebar: View {
 
             if !collapsed { ForEach(host.agents, id: \.id) { entry in
                 let agentId = UUID(uuidString: entry.id)
+                let chats = hostedChats(entry, on: host.device)
                 HostedAgentSidebarRow(
                     entry: entry,
                     hostName: host.name,
                     isOnline: hostedRunMonitor.isConnected(host.device),
-                    isSelected: !isShowingAllChats
+                    // The chat on screen is the highlighted row once it is listed.
+                    isSelected: !isShowingAllChats && !chats.contains(where: \.isSelected)
                         && (activeHostedAgent.map { $0.device == host.device && $0.agentId == agentId } ?? false),
                     onSelect: {
                         guard let agentId else { return }
                         onSelectHostedAgent?(host.device, agentId)
                     }
                 )
+                hostedAgentChats(chats, key: "\(key)|\(entry.id)")
             } }
         }
+    }
+
+    /// The chats under another device's agent, newest first.
+    @ViewBuilder
+    private func hostedAgentChats(_ chats: [HistoryItem], key: String) -> some View {
+        let listed = Self.filterByName(chats, query: navigatorQuery, name: \.title)
+        let count = visibleHostedChatCounts[key] ?? Self.chatsPerAgent
+        let visible = Self.navigatorVisibleChats(listed, cap: count, activeIds: Set(activityMonitor.statuses.keys))
+        ForEach(visible) { chat in
+            navigatorConversationRow(chat, agent: nil)
+        }
+        if listed.count > visible.count {
+            Button { visibleHostedChatCounts[key] = count + Self.chatsPerAgent } label: {
+                Text("Show more", bundle: .module)
+                    .textStyle(.label)
+                    .foregroundStyle(theme.text.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, NavigatorRowMetrics.textLeading)
+                    .frame(height: NavigatorRowMetrics.rowHeight)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+    }
+
+    /// The user's chats with an agent another device runs, wherever they were started.
+    private func hostedChats(_ entry: SyncHostedRunContract.DirectoryEntry, on device: String) -> [HistoryItem] {
+        guard let agentId = UUID(uuidString: entry.id) else { return [] }
+        let saved = Self.hostedAgentSessions(
+            conversations.sessions(forHost: device, agentId: agentId),
+            keepingArchived: Set(activityMonitor.statuses.keys))
+        let live = openChats.filter {
+            $0.kind == .chat && ChatTabScope.of($0.session) == .hosted(device: device, agentId: agentId)
+        }
+        return mergedHistory(saved: saved, live: live, underAgent: true)
+    }
+
+    /// Saved chats listed under another device's agent: archived ones only when listed in `keepingArchived`
+    /// (live runs). Pinned ones stay, because the Pinned group lists only agents this Mac has.
+    nonisolated static func hostedAgentSessions(
+        _ sessions: [ChatSessionData], keepingArchived: Set<UUID> = []
+    ) -> [ChatSessionData] {
+        sessions.filter { !$0.archived || keepingArchived.contains($0.id) }
     }
 
     // MARK: Directly shared agents
