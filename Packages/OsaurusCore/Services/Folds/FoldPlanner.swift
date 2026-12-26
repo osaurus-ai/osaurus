@@ -45,6 +45,17 @@ enum FoldPlanner {
         }
     }
 
+    /// How many of these exchanges, oldest first, fit in one fold call. At
+    /// least one, however long it is.
+    static func requestCount(_ exchanges: [FoldRequest.Exchange], budget: FoldBudget) -> Int {
+        var tokens = 0
+        for (count, exchange) in exchanges.enumerated() {
+            tokens += exchange.lines.reduce(0) { $0 + ContextBudgetManager.estimateTokens(for: $1) }
+            if count > 0, tokens > budget.config.foldRequestTokens { return count }
+        }
+        return exchanges.count
+    }
+
     /// Turns that carry unpacked fold content, except in the newest exchange.
     static func unpacks(_ exchanges: [HomeConversation.Exchange], state: FoldState) -> Set<UUID> {
         var ids: Set<UUID> = []

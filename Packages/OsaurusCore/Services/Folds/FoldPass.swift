@@ -5,8 +5,9 @@
 //  One compaction run, between turns only: the caller starts it after the
 //  model stream and every tool result have drained. Everything it folds is
 //  applied together, so the cache is invalidated once, from the earliest
-//  changed position. A pass that can't get a usable fold leaves those turns
-//  as they are and says so in its record.
+//  changed position. The model is asked in pieces short enough to finish. When
+//  one can't be used, the pass keeps what the earlier ones gave, leaves the
+//  other turns as they are, and says so in its record.
 //
 
 import Foundation
@@ -19,10 +20,18 @@ struct FoldPass {
     let writer: any FoldWriter
     let episodes: (any FoldEpisodeSink)?
 
-    /// Runs a pass if the history has reached the high-water mark.
+    /// Runs a pass if the history has reached the high-water mark. When the
+    /// last pass left it there, another would likely end the same way, so the
+    /// user isn't made to wait for one until the history has grown.
     @discardableResult
     func runIfDue(_ conversation: HomeConversation, trigger: FoldPassRecord.Trigger, now: Date = Date()) async -> FoldPassRecord? {
         guard conversation.foldIsDue else { return nil }
+        if trigger == .pressure, let last = conversation.state.passes.last,
+            last.tokensAfter >= conversation.budget.highWaterTokens,
+            conversation.historyTokens < last.tokensAfter + conversation.budget.retryGrowthTokens
+        {
+            return nil
+        }
         return await run(conversation, trigger: trigger, now: now)
     }
 
@@ -55,18 +64,34 @@ struct FoldPass {
             if foldable.isEmpty {
                 record.problem = "nothing left to fold"
             } else {
-                do {
-                    let draft = try await draft(foldable, of: exchanges, state: next, budget: budget)
-                    for group in FoldPlanner.order(draft.groups) {
+                func fold(_ groups: [FoldDraft.Group]) {
+                    for group in FoldPlanner.order(groups) {
                         if tokens() <= budget.lowWaterTokens { break }
                         let fold = Self.fold(group, exchanges: exchanges, state: next, pass: record.number)
                         next.folds.append(fold)
                         record.folds.append(fold.number)
                         written.append((fold, exchanges[group.exchanges[0]].turns[0].at))
                     }
-                } catch {
-                    record.problem = "no usable fold: \(error)"
                 }
+                // Settled topics fold as they come; the others wait until
+                // every piece has been asked for.
+                var waiting = foldable.map {
+                    FoldRequest.Exchange(index: $0, lines: FoldRequest.lines(exchanges[$0].turns, config: budget.config))
+                }
+                var unsettled: [FoldDraft.Group] = []
+                while tokens() > budget.lowWaterTokens, !waiting.isEmpty {
+                    let piece = Array(waiting.prefix(FoldPlanner.requestCount(waiting, budget: budget)))
+                    waiting.removeFirst(piece.count)
+                    do {
+                        let groups = try await draft(piece, of: exchanges, state: next, budget: budget).groups
+                        fold(groups.filter(\.isSettled))
+                        unsettled += groups.filter { !$0.isSettled }
+                    } catch {
+                        record.problem = "no usable fold: \(error)"
+                        break
+                    }
+                }
+                fold(unsettled)
             }
         }
 
@@ -99,21 +124,21 @@ struct FoldPass {
 
     /// One call, and a second only if the first reply couldn't be used.
     private func draft(
-        _ foldable: [Int], of exchanges: [HomeConversation.Exchange], state: FoldState, budget: FoldBudget
+        _ piece: [FoldRequest.Exchange], of exchanges: [HomeConversation.Exchange], state: FoldState, budget: FoldBudget
     ) async throws -> FoldDraft {
         let tail = FoldPlanner.liveTailStart(exchanges, budget: budget)
         let topics = state.topics
         let request = FoldRequest(
-            exchanges: foldable.map { .init(index: $0, lines: FoldRequest.lines(exchanges[$0].turns, config: budget.config)) },
-            topics: topics,
+            exchanges: piece, topics: topics,
             recent: exchanges[tail...].compactMap { $0.turns.first?.message.content }.map {
                 FoldRequest.clip($0, to: budget.config.foldResultCharacters)
             })
         let numbers = Set(topics.map(\.number))
+        let candidates = piece.map(\.index)
         do {
-            return try FoldDraft.parse(try await writer.write(request, config: budget.config), candidates: foldable, topics: numbers)
+            return try FoldDraft.parse(try await writer.write(request, config: budget.config), candidates: candidates, topics: numbers)
         } catch is FoldDraft.ParseError {
-            return try FoldDraft.parse(try await writer.write(request, config: budget.config), candidates: foldable, topics: numbers)
+            return try FoldDraft.parse(try await writer.write(request, config: budget.config), candidates: candidates, topics: numbers)
         }
     }
 

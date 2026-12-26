@@ -33,6 +33,12 @@ struct FoldConfig: Codable, Sendable, Equatable {
     var foldMessageCharacters: Int
     var foldResultCharacters: Int
     var foldMaxTokens: Int
+    /// The most history one fold call is offered. A pass that needs more asks
+    /// again, so a call stays short enough to finish.
+    var foldRequestTokens: Int
+    /// After a pass that left the history above the high mark, the share of
+    /// the history budget it must grow by before a pressure pass tries again.
+    var retryGrowthFraction: Double
     var foldTimeoutSeconds: Double
     /// Passes after which a settled fold shrinks to its title line, and then
     /// leaves the prompt.
@@ -55,5 +61,6 @@ struct FoldBudget: Sendable, Equatable {
 
     var highWaterTokens: Int { Int(Double(historyTokens) * config.highWater) }
     var lowWaterTokens: Int { Int(Double(historyTokens) * config.lowWater) }
+    var retryGrowthTokens: Int { Int(Double(historyTokens) * config.retryGrowthFraction) }
     var liveTailTokens: Int { Int(Double(historyTokens) * config.liveTailFraction) }
 }

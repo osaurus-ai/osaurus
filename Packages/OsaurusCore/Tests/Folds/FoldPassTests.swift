@@ -144,6 +144,78 @@ struct FoldPassTests {
         #expect(await pass(second).run(conversation, trigger: .pressure).folds.isEmpty == false)
     }
 
+    /// The whole history of a large budget in one call never finished.
+    @Test
+    func aPassAsksInPiecesAndAppliesThemTogether() async throws {
+        let conversation = HomeConversation(budget: FoldFixture.budget(32000))
+        while !conversation.foldIsDue { FoldFixture.exchange(conversation, "\(conversation.exchanges.count)") }
+        let writer = ScriptedFoldWriter()
+        let record = try #require(await pass(writer).runIfDue(conversation, trigger: .pressure))
+        let requests = await writer.requests
+        #expect(requests.count > 1)
+        for request in requests {
+            let offered = request.exchanges.flatMap(\.lines).reduce(0) { $0 + ContextBudgetManager.estimateTokens(for: $1) }
+            #expect(offered <= conversation.budget.config.foldRequestTokens)
+        }
+        #expect(requests.flatMap { $0.exchanges.map(\.index) } == Array(0..<requests.reduce(0) { $0 + $1.exchanges.count }))
+        // A later piece can continue a topic an earlier one began.
+        #expect(requests[1].topics.count == requests[0].exchanges.count)
+        #expect(record.problem == nil)
+        #expect(record.tokensAfter <= conversation.budget.lowWaterTokens)
+        #expect(conversation.state.passes.count == 1)
+    }
+
+    @Test
+    func settledTopicsOfALaterPieceFoldBeforeOpenOnesOfAnEarlierOne() async {
+        let conversation = HomeConversation(budget: FoldFixture.budget(3000) { $0.foldRequestTokens = 500 })
+        for index in 0..<12 { FoldFixture.exchange(conversation, "\(index)") }
+        let writer = ScriptedFoldWriter { request, _ in
+            let topics = request.exchanges.map { exchange in
+                let open = exchange.index < 2 ? #"["still to do"]"# : "[]"
+                return #"{"exchanges":[\#(exchange.index)],"title":"T\#(exchange.index)","summary":"S.","open_items":\#(open)}"#
+            }
+            return #"{"topics":[\#(topics.joined(separator: ","))]}"#
+        }
+        _ = await pass(writer).run(conversation, trigger: .idle)
+        #expect(await writer.requests.count > 1)
+        #expect(conversation.state.folds.first?.title == "T2")
+        #expect(!conversation.state.folds.contains { $0.title == "T0" })
+    }
+
+    @Test
+    func aPieceThatFailsKeepsTheFoldsBeforeIt() async {
+        let conversation = HomeConversation(budget: FoldFixture.budget(4000) { $0.foldRequestTokens = 500 })
+        while !conversation.foldIsDue { FoldFixture.exchange(conversation, "\(conversation.exchanges.count)") }
+        let writer = ScriptedFoldWriter { request, call in
+            if call > 1 { throw CoreModelError.timedOut }
+            return ScriptedFoldWriter.onePerExchange(request)
+        }
+        let record = await pass(writer).run(conversation, trigger: .pressure)
+        #expect(await writer.requests.count == 2)
+        #expect(record.problem?.contains("timedOut") == true)
+        #expect(!record.folds.isEmpty)
+        #expect(record.tokensAfter < record.tokensBefore)
+    }
+
+    @Test
+    func aFailedPassIsNotRetriedUntilTheHistoryGrowsOrTheUserIsAway() async {
+        let conversation = HomeConversation(budget: FoldFixture.budget(8000))
+        while !conversation.foldIsDue { FoldFixture.exchange(conversation, "\(conversation.exchanges.count)") }
+        let writer = ScriptedFoldWriter { _, _ in throw CoreModelError.timedOut }
+        #expect(await pass(writer).runIfDue(conversation, trigger: .pressure)?.problem != nil)
+        #expect(await pass(writer).runIfDue(conversation, trigger: .pressure) == nil)
+        #expect(await writer.requests.count == 1)
+        #expect(await pass(writer).runIfDue(conversation, trigger: .idle) != nil)
+
+        let failedAt = conversation.historyTokens
+        while conversation.historyTokens < failedAt + conversation.budget.retryGrowthTokens {
+            #expect(await pass(writer).runIfDue(conversation, trigger: .pressure) == nil)
+            FoldFixture.exchange(conversation, "\(conversation.exchanges.count)")
+        }
+        #expect(await pass().runIfDue(conversation, trigger: .pressure)?.problem == nil)
+        #expect(!conversation.foldIsDue)
+    }
+
     @Test
     func aLaterFoldJoinsItsTopicAndTheOlderStubShrinksOnlyWhenIdle() async throws {
         let conversation = HomeConversation(budget: FoldFixture.budget(2000))
