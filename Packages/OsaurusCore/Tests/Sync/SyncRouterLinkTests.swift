@@ -36,7 +36,6 @@ struct SyncRouterLinkTests {
             role: role,
             addedBy: nil,
             addedMs: nil,
-            wipe: revoked ? .unconfirmed : .notRemoved,
             pending: pending
         )
     }
@@ -653,7 +652,7 @@ struct SyncRouterLinkTests {
             keyStore: SyncKeyStores.make(dataDirectory: directory)
         )
         defer { Task { try? await core.close() } }
-        _ = try core.upgradeAccount(rootEntropy: Data((0 ..< 32).map { UInt8($0) }))
+        _ = try core.upgradeAccount(rootEntropy: Data((0 ..< 32).map { UInt8($0) }), devices: [])
 
         let body = Data(#"{"root":"r"}"#.utf8)
         let value = try SyncRouterDeviceAuth.value(

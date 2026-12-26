@@ -23,14 +23,15 @@ struct SyncLiveAnswerTests {
     private func device(_ id: String, revoked: Bool = false) -> Device {
         Device(
             id: id, user: "u", name: id, platform: "ios", lastSeenMs: nil, revoked: revoked, isSelf: false,
-            role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false)
+            role: nil, addedBy: nil, addedMs: nil, pending: false)
     }
 
     private func conversation(_ entries: [AppDataEntry]) -> Conversation {
         Conversation(
             scope: "scope", kind: .conversation, title: "t", pinned: false, sortOrder: nil, archived: false,
             lastActivityHlc: 0, lastPreview: nil, unread: 0, myRole: nil, members: [], replication: .synced,
-            createdMs: 0, messageCount: 0, tags: [], appData: entries)
+            createdMs: 0, messageCount: 0, tags: [], appData: entries, readOnly: false,
+            fromLeftAccount: false)
     }
 
     private func entry<T: Encodable>(_ namespace: String, _ value: T, signedBy signer: String?) throws -> AppDataEntry {
@@ -303,13 +304,13 @@ extension ToolPermissionPromptQueueTests {
         let devices = [
             Device(
                 id: "active", user: "u", name: "active", platform: "ios", lastSeenMs: nil, revoked: false, isSelf: false,
-                role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false),
+                role: nil, addedBy: nil, addedMs: nil, pending: false),
             Device(
                 id: "removed", user: "u", name: "removed", platform: "ios", lastSeenMs: nil, revoked: true,
-                isSelf: false, role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false),
+                isSelf: false, role: nil, addedBy: nil, addedMs: nil, pending: false),
             Device(
                 id: "offList", user: "u", name: "offList", platform: "ios", lastSeenMs: nil, revoked: false,
-                isSelf: false, role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false),
+                isSelf: false, role: nil, addedBy: nil, addedMs: nil, pending: false),
         ]
         let allowed = SyncControlList(allowed: ["active", "removed"])
         func ask() async throws -> (String, Task<ToolPermissionPromptService.ApprovalOutcome, Never>) {
@@ -336,7 +337,8 @@ extension ToolPermissionPromptQueueTests {
             return Conversation(
                 scope: scope, kind: .conversation, title: "t", pinned: false, sortOrder: nil, archived: false,
                 lastActivityHlc: 0, lastPreview: nil, unread: 0, myRole: nil, members: [], replication: .synced,
-                createdMs: 0, messageCount: 0, tags: [], appData: [entry])
+                createdMs: 0, messageCount: 0, tags: [], appData: [entry], readOnly: false,
+                fromLeftAccount: false)
         }
         func apply(_ conversation: Conversation) {
             SyncHostRunner.applyAnswers(

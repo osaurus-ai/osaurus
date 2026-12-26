@@ -27,8 +27,6 @@ struct SyncAdvancedView: View {
     @State private var phrase: [String]?
     @State private var restoreText = ""
     @State private var isRestoring = false
-    @State private var isChangingPhrase = false
-    @State private var oldPhraseText = ""
     @State private var isSigningOut = false
     @State private var actionError: String?
 
@@ -391,7 +389,7 @@ struct SyncAdvancedView: View {
         }
     }
 
-    /// Version 2: no device keeps the phrase once it's saved; an admin device can replace it.
+    /// Version 2: no device keeps the phrase once it's saved, and the core can't change it yet.
     @ViewBuilder
     private var version2Recovery: some View {
         SettingsRow(
@@ -402,38 +400,6 @@ struct SyncAdvancedView: View {
             anchorId: "settings.sync.recoveryPhrase"
         ) {
             EmptyView()
-        }
-        if account.isAdmin {
-            SettingsRow(
-                title: "Change Recovery Phrase",
-                description: "If someone else has your phrase, replace it. Enter the current phrase, then write down the new one. The old phrase stops working.",
-                anchorId: "settings.sync.changePhrase"
-            ) {
-                SettingsButton(.secondary, isChangingPhrase ? "Cancel" : "Change…") {
-                    isChangingPhrase.toggle()
-                    oldPhraseText = ""
-                }
-                .disabled(!model.isOpen)
-            }
-            if isChangingPhrase {
-                SyncRestoreForm(text: $oldPhraseText) { changePhrase() }
-            }
-        }
-    }
-
-    private func changePhrase() {
-        let old = oldPhraseText
-        SyncAccountActions.asOwner(L("change your sync recovery phrase")) {
-            Task { @MainActor in
-                do {
-                    try await account.changePhrase(oldPhrase: old)
-                    isChangingPhrase = false
-                    oldPhraseText = ""
-                    AppDelegate.shared?.showManagementWindow(initialTab: .devices)
-                } catch {
-                    actionError = error.syncUserMessage
-                }
-            }
         }
     }
 
@@ -504,7 +470,7 @@ struct SyncAdvancedView: View {
         SettingsDestructiveZone(title: "Sign Out") {
             SettingsDestructiveRow(
                 title: "Sign Out and Keep Chats",
-                description: model.revoked
+                description: cannotKeepChats
                     ? "A Mac that was removed from your devices can't sign out and keep its chats. They stay here to read until you choose Sign Out and Remove Chats."
                     : "This Mac stops syncing. Its chats stay here, on this Mac only, and you can pair it again later.",
                 actionTitle: "Sign Out…",
@@ -513,8 +479,7 @@ struct SyncAdvancedView: View {
             ) {
                 confirmSignOut(keepConversations: true)
             }
-            // The core refuses it once this Mac was removed.
-            .disabled(!model.isOpen || isSigningOut || model.revoked)
+            .disabled(!model.isOpen || isSigningOut || cannotKeepChats)
             SettingsDestructiveRow(
                 title: "Sign Out and Remove Chats",
                 description: "Deletes this Mac's copy of every chat and its sync keys. Your other devices keep theirs.",
@@ -526,6 +491,9 @@ struct SyncAdvancedView: View {
             .disabled(!model.isOpen || isSigningOut)
         }
     }
+
+    /// The core won't sign a Mac out with its chats once it was removed from a version 1 account.
+    private var cannotKeepChats: Bool { model.revoked && !account.isVersion2 }
 
     private func confirmSignOut(keepConversations: Bool) {
         let confirmed =

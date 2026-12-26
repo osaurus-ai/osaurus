@@ -110,7 +110,7 @@ enum SyncAccountActions {
     static func grantAlert(for device: Device, checklist: SyncRemovalChecklist) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = String(format: L("Remove %@?"), device.name)
-        var message = L("It stops receiving your chats and erases its copy the next time it connects.")
+        var message = L("It stops receiving your chats. It keeps the chats it already has.")
         if !checklist.devices.isEmpty {
             message += "\n\n" + L("If you no longer control this device, also remove anything it added that you don't recognise.")
             alert.accessoryView = SyncRemovalChecklistView.hosted(checklist)

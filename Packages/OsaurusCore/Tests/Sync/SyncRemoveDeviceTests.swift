@@ -5,8 +5,8 @@
 //  Remove Device by account version, against real cores over loopback. On
 //  version 2 removal revokes the grant and rotates the conversations' keys,
 //  and the user key, the phrase and the wallet link stay; an admin's added
-//  devices go only when ticked; a removed device reads as wiped only once
-//  its receipt arrives. On version 1 the old dialog and its rotation stay.
+//  devices go only when ticked; a removed device keeps its chats. On version
+//  1 the old dialog and its rotation stay.
 //
 
 import AppKit
@@ -59,15 +59,15 @@ struct SyncRemoveDeviceTests {
             )
         }
 
-        /// Closes and opens the core again, as the app does after a wipe or a relaunch.
+        /// Closes and opens the core again, as the app does after a relaunch.
         func restart() async throws {
             try await core.close()
             core = try Self.open(name, platform: platform, directory: directory)
             core.setListener { [events] in events.append($0) }
         }
 
-        var wiped: Bool {
-            events.all.contains { if case .wiped = $0 { return true } else { return false } }
+        var heardItsRemoval: Bool {
+            events.all.contains { if case .selfRevoked = $0 { return true } else { return false } }
         }
     }
 
@@ -134,7 +134,9 @@ struct SyncRemoveDeviceTests {
             try link(all())
             for core in all() { core.syncNow() }
         }
-        _ = try mac.upgradeAccount(rootEntropy: Self.rootEntropy)
+        let candidates = try mac.upgradeCandidates().map(\.device)
+        #expect(Set(candidates) == Set(peers.map { $0.core.deviceKey() }))
+        _ = try mac.upgradeAccount(rootEntropy: Self.rootEntropy, devices: candidates)
         #expect(try mac.accountVersion() == 2)
         for peer in peers {
             if !(try await settles(within: 20) { try peer.core.accountVersion() == 2 }) {
@@ -161,10 +163,10 @@ struct SyncRemoveDeviceTests {
         return (epochs, revoked)
     }
 
-    private func stubDevice(_ name: String, platform: String = "iOS", wipe: WipeStatus = .notRemoved, pending: Bool = false, addedMs: UInt64? = nil) -> Device {
+    private func stubDevice(_ name: String, platform: String = "iOS", revoked: Bool = false, pending: Bool = false, addedMs: UInt64? = nil) -> Device {
         Device(
-            id: name, user: "u", name: name, platform: platform, lastSeenMs: nil, revoked: wipe != .notRemoved,
-            isSelf: false, role: .member, addedBy: nil, addedMs: addedMs, wipe: wipe, pending: pending)
+            id: name, user: "u", name: name, platform: platform, lastSeenMs: nil, revoked: revoked,
+            isSelf: false, role: .member, addedBy: nil, addedMs: addedMs, pending: pending)
     }
 
     // MARK: - Dialogs
@@ -180,7 +182,7 @@ struct SyncRemoveDeviceTests {
         let phone = stubDevice("Kitchen iPad")
         let alert = SyncAccountActions.grantAlert(for: phone, checklist: SyncRemovalChecklist(devices: []))
         #expect(alert.messageText == "Remove Kitchen iPad?")
-        #expect(alert.informativeText == "It stops receiving your chats and erases its copy the next time it connects.")
+        #expect(alert.informativeText == "It stops receiving your chats. It keeps the chats it already has.")
         #expect(alert.buttons.map(\.title) == ["Remove", "Cancel"])
         #expect(alert.buttons[0].hasDestructiveAction)
         #expect(alert.buttons.map(\.keyEquivalent) == ["", "\u{1b}"])
@@ -192,7 +194,7 @@ struct SyncRemoveDeviceTests {
     func anAdminsAddedDevicesAreListedUntickedWithTheExtraLine() {
         let pc = Device(
             id: "pc", user: "u", name: "Studio PC", platform: "Windows", lastSeenMs: nil, revoked: false, isSelf: false,
-            role: .admin, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false)
+            role: .admin, addedBy: nil, addedMs: nil, pending: false)
         let newer = stubDevice("Phone B", addedMs: 1_765_000_000_000)
         let older = stubDevice("Phone A", addedMs: 1_764_000_000_000)
         let checklist = SyncRemovalChecklist(devices: [newer, older])
@@ -220,10 +222,9 @@ struct SyncRemoveDeviceTests {
     }
 
     @Test
-    func theDevicesPageShowsTheWipeStatusAndPendingDevices() {
+    func theDevicesPageShowsPendingDevices() {
         #expect(DevicesPage.grantDetail(for: stubDevice("A")) == nil)
-        #expect(DevicesPage.grantDetail(for: stubDevice("A", wipe: .unconfirmed)) == "iPhone · Removed, wipe not confirmed")
-        #expect(DevicesPage.grantDetail(for: stubDevice("A", wipe: .confirmed(atMs: 1))) == "iPhone · Removed, wipe confirmed")
+        #expect(DevicesPage.grantDetail(for: stubDevice("A", revoked: true)) == nil)
         #expect(DevicesPage.grantDetail(for: stubDevice("A", pending: true)) == "iPhone · Waiting for approval")
     }
 
@@ -267,7 +268,6 @@ struct SyncRemoveDeviceTests {
 
             let removed = try device(pc.core, on: mac)
             #expect(removed.revoked)
-            #expect(removed.wipe != .notRemoved)
             let after = try access(mac, scope: scope, device: pcKey)
             #expect(after.revoked)
             #expect(after.epochs == before.epochs + 1)
@@ -286,52 +286,7 @@ struct SyncRemoveDeviceTests {
     }
 
     @Test
-    func removingAnAdminTakesOnlyTheTickedDeviceItAdded() async throws {
-        try await ChatHistoryTestStorage.run {
-            let mac = try SyncService.shared.open()
-            try await mac.resume()
-            let pc = try Peer("pc", platform: .windows)
-            try await pair(pc.core, into: mac)
-            try await upgrade(mac, peers: [pc])
-
-            let phoneA = try Peer("phone-a", platform: .ios)
-            let phoneB = try Peer("phone-b", platform: .ios)
-            try await pair(phoneA.core, into: pc.core)
-            try await Task.sleep(for: .milliseconds(20))
-            try await pair(phoneB.core, into: pc.core)
-            try link([mac, pc.core, phoneA.core, phoneB.core])
-            let pcKey = pc.core.deviceKey()
-            let (aKey, bKey) = (phoneA.core.deviceKey(), phoneB.core.deviceKey())
-            try await waitUntil("the Mac lists the phones the PC added") {
-                try mac.devicesAddedBy(admin: pcKey).map(\.id) == [bKey, aKey]
-            }
-            let pcDevice = try device(pc.core, on: mac)
-            #expect(pcDevice.role == .admin)
-            #expect(try device(phoneA.core, on: mac).addedBy == pcKey)
-
-            let model = SyncStatusModel.shared
-            let checklist = SyncRemovalChecklist(devices: try await model.devicesAdded(by: pcDevice))
-            #expect(checklist.devices.map(\.id) == [bKey, aKey])
-            #expect(checklist.devices.allSatisfy { $0.addedMs != nil })
-            let phoneBDevice = try #require(checklist.devices.first { $0.id == bKey })
-            checklist.setTicked(true, phoneBDevice)
-            try await model.remove(checklist.removing(pcDevice))
-
-            let devices = try mac.devices()
-            let revoked = Set(devices.filter(\.revoked).map(\.id))
-            #expect(revoked == [pcKey, bKey])
-            let kept = try #require(devices.first { $0.id == aKey })
-            #expect(!kept.revoked)
-            #expect(kept.addedBy == mac.deviceKey())
-            #expect(try mac.devicesAddedBy(admin: pcKey).isEmpty)
-            // Re-granted, so the Devices page has nothing to warn about.
-            #expect(SyncVersion2.notRegranted(devices).isEmpty)
-            for peer in [pc, phoneA, phoneB] { try await peer.core.close() }
-        }
-    }
-
-    @Test
-    func theWipeReadsConfirmedOnlyOnceTheRemovedDevicesReceiptArrives() async throws {
+    func aRemovedDeviceStopsSyncingAndKeepsItsChats() async throws {
         try await ChatHistoryTestStorage.run {
             let mac = try SyncService.shared.open()
             try await mac.resume()
@@ -339,30 +294,18 @@ struct SyncRemoveDeviceTests {
             try await pair(pc.core, into: mac)
             try await upgrade(mac, peers: [pc])
             let pcKey = pc.core.deviceKey()
+            let scope = try mac.createConversation(title: "Trip", replication: .synced)
+            try await waitUntil("the conversation on the PC") { try pc.core.conversations().contains { $0.scope == scope } }
 
-            try await pc.core.suspend()
             try await SyncStatusModel.shared.remove([device(pc.core, on: mac)])
-            let unconfirmed = try device(pc.core, on: mac)
-            #expect(unconfirmed.wipe == .unconfirmed)
-            #expect(DevicesPage.grantDetail(for: unconfirmed) == "Windows PC · Removed, wipe not confirmed")
-            try await Task.sleep(for: .seconds(2))
-            #expect(try device(pc.core, on: mac).wipe == .unconfirmed)
-
-            try await pc.core.resume()
+            #expect(try device(pc.core, on: mac).revoked)
             try link([mac, pc.core])
             pc.core.syncNow()
-            try await waitUntil("the PC wipes itself", timeout: 60) { pc.wiped }
-            #expect(pc.wiped)
-            try await pc.restart()
-            try link([mac, pc.core])
-            pc.core.syncNow()
-            try await waitUntil("the Mac takes the PC's receipt", timeout: 60) {
-                let wipe = try mac.devices().first { $0.id == pcKey }?.wipe
-                if case .confirmed = wipe { return true }
-                return false
-            }
-            let confirmed = try #require(try mac.devices().first { $0.id == pcKey })
-            #expect(DevicesPage.grantDetail(for: confirmed) == "Windows PC · Removed, wipe confirmed")
+            try await waitUntil("the PC hears it was removed", timeout: 60) { pc.heardItsRemoval }
+            #expect(pc.core.deviceKey() == pcKey)
+            #expect(try pc.core.accountVersion() == 2)
+            #expect(try pc.core.conversations().contains { $0.scope == scope })
+            #expect(throws: (any Error).self) { _ = try pc.core.createConversation(title: "After", replication: .deviceLocal) }
             try await pc.core.close()
         }
     }

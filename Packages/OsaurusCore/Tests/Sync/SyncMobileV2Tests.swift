@@ -20,7 +20,7 @@ struct SyncMobileV2Tests {
     private func device(_ id: String, _ name: String, _ platform: String = "ios", revoked: Bool = false) -> Device {
         Device(
             id: id, user: "u", name: name, platform: platform, lastSeenMs: nil, revoked: revoked, isSelf: false,
-            role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false)
+            role: nil, addedBy: nil, addedMs: nil, pending: false)
     }
 
     private func appData<T: Encodable>(_ namespace: String, _ value: T) throws -> AppDataEntry {
@@ -31,7 +31,8 @@ struct SyncMobileV2Tests {
         Conversation(
             scope: "scope", kind: .conversation, title: "t", pinned: false, sortOrder: nil, archived: false,
             lastActivityHlc: 0, lastPreview: nil, unread: 0, myRole: nil, members: [], replication: .synced,
-            createdMs: 0, messageCount: 0, tags: [], appData: entries)
+            createdMs: 0, messageCount: 0, tags: [], appData: entries, readOnly: false,
+            fromLeftAccount: false)
     }
 
     // MARK: - Answers per iPhone

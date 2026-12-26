@@ -167,7 +167,7 @@ struct SyncVersion2Tests {
     // MARK: - Add Device
 
     private static let qr = PairingOffer(
-        payload: "osaurus-pair:3:host:secret", code: "secret", device: "host", typedCode: "482913")
+        payload: "osaurus-pair:4:host:secret", code: "secret", device: "host", typedCode: "482913")
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func offering() -> SyncAddDevice {
@@ -471,7 +471,7 @@ struct SyncVersion2Tests {
 
     @Test @MainActor
     func aVersion2CodeIsTypedOnTheOtherDevice() {
-        #expect(SyncStatusModel.isGrantPairing("osaurus-pair:3:abc:def"))
+        #expect(SyncStatusModel.isGrantPairing("osaurus-pair:4:abc:def"))
         #expect(!SyncStatusModel.isGrantPairing("osaurus-pair:2:abc:def"))
         #expect(
             SyncStatusModel.pairingFailureMessage("the digits typed don't match the new device's")
@@ -493,7 +493,7 @@ struct SyncVersion2Tests {
     {
         Device(
             id: id, user: "u", name: id, platform: "iOS", lastSeenMs: nil, revoked: revoked, isSelf: isSelf,
-            role: .member, addedBy: addedBy, addedMs: nil, wipe: revoked ? .unconfirmed : .notRemoved, pending: pending)
+            role: .member, addedBy: addedBy, addedMs: nil, pending: pending)
     }
 
     @Test
@@ -526,7 +526,7 @@ struct SyncVersion2Tests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let device = Device(
             id: "p", user: "u", name: "Unknown iPad", platform: "iOS", lastSeenMs: nil, revoked: false, isSelf: false,
-            role: .member, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: true)
+            role: .member, addedBy: nil, addedMs: nil, pending: true)
         let pending = PendingDevice(
             device: "p", name: "Unknown iPad", platform: .ios, role: .member, recovery: true,
             firstSeenMs: UInt64(now.timeIntervalSince1970 * 1000),
