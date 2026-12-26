@@ -2,7 +2,7 @@
 
 **Status: PARTIAL, gate not evaluated.** The spec gives no recall target, there is no held-out set and no local lane, and folds are not in the app yet.
 
-**Router mode: CHANGED, a stop condition. Work stopped on Dec 25 at 07:08 PST.** Orchestrator passed 57/57 on this branch against 51/57 on `main`. The deterministic byte checks show no change. See "Router mode".
+**Router mode: no detectable change at this sample size, after a rerun.** The first check read CHANGED on Dec 25 and stopped work: Orchestrator passed 57/57 here against 51/57 on `main`. The owner had both sides rerun back to back, and that pair is 50/57 against 51/57. The byte checks show no change. See "Router mode".
 
 - **Recall after folding:** 403/432 (93.3%) with folds against 432/432 with the whole conversation in the prompt. The gap is −6.7 points, against a detection limit of 2.0.
 - **Answers that sit only inside a fold:** 352/381 (92.4%). Everything the prompt still showed was answered, 51/51.
@@ -18,7 +18,7 @@
 - **Cases:** 6 conversations of many topics, 25 questions each, 3 runs, two arms, 900 rows. Two conversations mix English questions with German or Spanish history.
 - **The windows are very small on purpose.** The folded arm gets 4,000 to 5,500 tokens, so passes are forced. Every conversation had at least 4 passes before its first question, and at least 15 in all. The unfolded arm has room for everything and never folded. Recall at a realistic budget is Stage 4's matrix.
 - **Stand-ins:** the web tools, `search_memory`, `remember`, and `working_notes` return fixed text, so a fact can only come from the conversation.
-- **Spend:** $30.01 of the $75 cap after the counted run, and $30.53 after the live router check. Neither $40 nor $60 has been passed.
+- **Spend:** $30.01 of the $75 cap after the counted run, $30.53 after the first live router check, and $30.94 after the rerun. Neither $40 nor $60 has been passed.
 
 ## Recall
 
@@ -127,7 +127,28 @@ One run each, uncounted, scored by exact words. All three had clean isolation ch
 
 ## Router mode
 
-### The check, Dec 25: CHANGED, a stop condition
+### The back-to-back pair, Dec 25 to 26: inside the tolerance
+
+The owner chose this rerun to clear the stop: "Rerun Orchestrator on main and on Stage 3, back to back. Continue if that pair is inside the tolerance, stop if not".
+
+| Suite | This branch (0236400bd) | `main` + harness (3e06103e7) | Change | z | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| Orchestrator | 50/57 | 51/57 | −1.75 points | −0.29 | no detectable change at this sample size |
+
+- **Setup:** `main` ran from 21:21 to 23:40 and the branch from 23:40 to 01:37, with the same wrapper, model, and suite files. Both isolation checks are clean and no trial errored. 0236400bd differs from 778457b17, the source of the first check, only in docs.
+- **What it says about the 57/57:** the rise did not repeat. Every Orchestrator result is listed here, and none replaces another:
+
+| Run | Source | Passed | Counted |
+| --- | --- | --- | --- |
+| Dec 24 | `main` + harness | 51/57 | yes |
+| Dec 25, first check | this branch | 57/57 | yes |
+| Dec 25, 19:03 | `main` + harness | 50/57 | no: the host process running the job restarted before the closing isolation check |
+| Dec 25, 21:21 | `main` + harness | 51/57 | yes |
+| Dec 25, 23:40 | this branch | 50/57 | yes |
+
+- **The rule from here on** (owner, Dec 25): stop if the byte-level tests fail or a live suite drops by more than the tolerance; report a rise without stopping. `router_unchanged.py` now does this.
+
+### The first check, Dec 25: CHANGED under the rule at the time, and work stopped
 
 | Suite | This branch (778457b17) | `main` + harness (3e06103e7) | Change | z | Verdict |
 | --- | --- | --- | --- | --- | --- |
@@ -149,8 +170,16 @@ All three isolation checks were clean, and the skipped cases match. Three trials
 
 ## Tests
 
-- **Focused:** 452 tests on folds and the router goldens passed on 778457b17.
-- **Full suite and evals package:** not run yet. Work stopped first.
+| Run, on 605a95319 | Result |
+| --- | --- |
+| Full suite, one test at a time, fresh test folder | 17,446 tests in 2,028 suites: 3 failures, 150 skipped. XCTest: 598 run, 15 skipped, 0 failures |
+| Evals package | 489 tests, 0 failures |
+| Focused: folds and the router goldens (on 778457b17) | 452 tests, 0 failures |
+| Localization check | OK |
+
+- **The three failures also happen on `main`.** They are `privacyCancelOnExistingSessionKeepsPersistedHistory`, `privacyCancelDuringRegenerationRestoresHistoricalTurns`, and `abortedRegenerationDoesNotPoisonLaterPrivacyCancel`, each on a 2-second wait that ran out. I ran their suite (28 tests) alone, 3 times here and 4 times on plain `main` (e22745cc9). It failed 5, 2, and 0 tests here and 4, 5, 4, and 4 on `main`, and all three names failed on `main` at least twice.
+- **This answers an open point from Stages 1 and 2:** their two failures, `privacyCancelDuringEditRegenerationRestoresEditedHistory` and `abortedRegenerationDoesNotPoisonLaterPrivacyCancel`, failed in all four `main` runs too.
+- **Keychain access was off,** so keychain-gated tests were skipped or don't count.
 
 ## Provisional
 
