@@ -65,9 +65,11 @@ struct ModelOptionsSnapshot: Encodable, Equatable {
     /// refuses MTP.
     struct NativeMTP: Equatable, Sendable {
         let blocked: Bool
-        /// The bundle is in the family the default turns on (Qwen3.8 Flash-Next): under
-        /// `mtp.mode == .familyDefault` it runs Adaptive without a user choice.
+        /// The bundle is in the family the default turns on (Qwen3.8 Flash-Next, Hy4.1 DFly2, etc.):
+        /// under `mtp.mode == .familyDefault` it runs Adaptive without a user choice.
         var familyDefaultOn: Bool = false
+        /// Method badge (`"DFly 2"`, `"DFlash 2"`, `"DSpark"`, `"Native MTP"`, etc.) shown in picker rows.
+        var methodBadge: String? = nil
 
         /// File-only bundle inspection; run it off the main thread.
         static func inspect(model: String) -> NativeMTP? {
@@ -75,7 +77,9 @@ struct ModelOptionsSnapshot: Encodable, Equatable {
                 status.speculationAvailable
             else { return nil }
             return NativeMTP(
-                blocked: status.speculationBlocked, familyDefaultOn: status.familyDefaultOn)
+                blocked: status.speculationBlocked,
+                familyDefaultOn: status.familyDefaultOn,
+                methodBadge: status.speculationMethodBadge)
         }
     }
 
@@ -176,9 +180,12 @@ struct ModelOptionsSnapshot: Encodable, Equatable {
         // `.familyDefault` shows what the engine will actually run for THIS bundle.
         let effectiveOn = mode == .familyDefault ? nativeMTP.familyDefaultOn : mode != .off
         let selected = nativeMTP.blocked || !effectiveOn ? "off" : "auto"
+        let label = nativeMTP.methodBadge.map {
+            "\(L("Speculative Decoding")) (\($0))"
+        } ?? L("Speculative Decoding")
         return Option(
             id: nativeMTPOptionId,
-            label: L("Speculative Decoding"),
+            label: label,
             icon: "hare",
             // The phone shows the choice alone, without the composer's copy.
             help: nil,
@@ -275,9 +282,16 @@ struct ModelOptionsSnapshot: Encodable, Equatable {
                 levels += segments.map(\.id)
             }
             guard !levels.isEmpty else { throw ApplyError.unknownOption }
-            guard levels.contains(effort) else { throw ApplyError.invalidValue }
+            let resolvedEffort: String
+            if levels.contains(effort) {
+                resolvedEffort = effort
+            } else if AgentGenerationReasoningChoices.isOffEffort(effort), levels.contains("none") {
+                resolvedEffort = "none"
+            } else {
+                throw ApplyError.invalidValue
+            }
             for key in ChatTurnGenerationControls.reasoningOptionKeys { updated.removeValue(forKey: key) }
-            updated["reasoningEffort"] = .string(effort)
+            updated["reasoningEffort"] = .string(resolvedEffort)
         } else {
             throw ApplyError.invalidValue
         }

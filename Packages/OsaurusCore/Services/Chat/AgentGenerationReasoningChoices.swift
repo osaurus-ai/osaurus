@@ -187,7 +187,7 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
     private func accepts(effort: String) -> Bool {
         let normalized = effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return efforts?.levels.contains(where: { $0.id == effort || $0.id == normalized }) == true
-            || (normalized == "off" && efforts?.levels.contains(where: { $0.id == "none" }) == true)
+            || (Self.isOffEffort(normalized) && efforts?.levels.contains(where: { $0.id == "none" }) == true)
             || (allowsUnadvertisedEffort && Self.standardOpenWorldEffortIds.contains(normalized))
     }
 
