@@ -8,10 +8,11 @@ Each DIR holds one folder per suite (Orchestrator, AgentLoop,
 AgentLoopFrontier) with that suite's `osaurus-evals run --repeat N` report,
 `<Suite>/<Suite>.json`. Per suite, the pass rate is trials passed over trials
 run, across cases that ran on both sides. A suite counts as changed when
-that rate moves more than `routerUnchanged.passRateToleranceAbsolute` from
+that rate drops more than `routerUnchanged.passRateToleranceAbsolute` below
 the reference, when any case passes every trial on main and fails every
 trial on the branch, or when the two sides skip different cases. Any
-change is a stop condition. All scores are dev-set scores.
+change is a stop condition. A rise beyond the tolerance is reported and is
+not a stop (owner, Dec 25). All scores are dev-set scores.
 """
 
 from __future__ import annotations
@@ -69,8 +70,9 @@ def compare(branch: pathlib.Path, main: pathlib.Path, tolerance: float, names: l
             if m[i]["trialsPassed"] * b[i]["trials"] != b[i]["trialsPassed"] * m[i]["trials"]
         ]
         reasons = []
-        if delta is not None and abs(delta) > tolerance:
-            reasons.append(f"pass rate moved {delta:+.4f}, beyond the {tolerance} tolerance")
+        if delta is not None and delta < -tolerance:
+            reasons.append(f"pass rate dropped {delta:+.4f}, beyond the {tolerance} tolerance")
+        rose = delta is not None and delta > tolerance
         if flips:
             reasons.append(f"{len(flips)} case(s) pass every trial on main and fail every trial here")
         if skipped_b != skipped_m:
@@ -89,6 +91,7 @@ def compare(branch: pathlib.Path, main: pathlib.Path, tolerance: float, names: l
             "ranOnOneSideOnly": only_one,
             "allPassToAllFail": flips,
             "casesThatMoved": moved,
+            "roseBeyondTolerance": rose,
             "changed": bool(reasons),
             "reasons": reasons,
         })
@@ -104,6 +107,11 @@ def markdown(result: dict, branch: pathlib.Path, main: pathlib.Path) -> str:
         "| Suite | Cases compared | Branch passed/trials | Main passed/trials | Delta | z | Skipped (branch/main) | Verdict |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
+    def verdict(s: dict) -> str:
+        if s["changed"]:
+            return "CHANGED: " + "; ".join(s["reasons"])
+        return "ROSE beyond the tolerance (reported, not a stop)" if s["roseBeyondTolerance"] else "unchanged"
+
     for s in result["suites"]:
         def rate(side):
             r = s[side]
@@ -112,16 +120,18 @@ def markdown(result: dict, branch: pathlib.Path, main: pathlib.Path) -> str:
         lines.append(
             f'| {s["suite"]} | {s["casesCompared"]} | {rate("branch")} | {rate("main")} | '
             f'{s["delta"]:+.4f} | {"n/a" if z is None else f"{z:+.2f}"} | {s["skippedBranch"]}/{s["skippedMain"]} | '
-            f'{"CHANGED: " + "; ".join(s["reasons"]) if s["changed"] else "unchanged"} |'
+            f'{verdict(s)} |'
             if s["delta"] is not None else
             f'| {s["suite"]} | {s["casesCompared"]} | n/a | n/a | n/a | n/a | {s["skippedBranch"]}/{s["skippedMain"]} | '
-            f'{"CHANGED: " + "; ".join(s["reasons"]) if s["changed"] else "unchanged"} |')
+            f'{verdict(s)} |')
     for s in result["suites"]:
         if s["casesThatMoved"]:
             lines += ["", f'## {s["suite"]}: cases whose pass fraction moved', "",
                       "| Case | Main | Branch |", "| --- | --- | --- |"]
             lines += [f'| `{c["case"]}` | {c["main"]} | {c["branch"]} |' for c in s["casesThatMoved"]]
-    lines += ["", f'Overall: {"CHANGED (stop condition)" if result["changed"] else "unchanged within tolerance"}.']
+    rose = [s["suite"] for s in result["suites"] if s["roseBeyondTolerance"]]
+    overall = "CHANGED (stop condition)" if result["changed"] else "no drop beyond the tolerance"
+    lines += ["", f'Overall: {overall}{"; rose beyond it: " + ", ".join(rose) if rose else ""}.']
     return "\n".join(lines) + "\n"
 
 
