@@ -234,6 +234,19 @@ extension PrivacyRulePresets {
         tier: .anchored
     )
 
+    public static let nanoAddress = Preset(
+        id: "nanoAddress",
+        name: "Nano (XNO) address",
+        summary: "nano_ (or legacy xrb_) followed by 60 base32 characters.",
+        pattern: #"\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\b"#,
+        category: .secret,
+        sample: "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3",
+        counterexample: "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr",
+        regionCode: nil,
+        kind: .crypto,
+        tier: .anchored
+    )
+
     // MARK: Secrets
 
     /// AWS access key id — `AKIA` (long-lived) or `ASIA` (session
@@ -484,6 +497,7 @@ extension PrivacyRulePresets {
         macAddress,
         bitcoinAddress,
         ethereumAddress,
+        nanoAddress,
         awsKey,
         githubToken,
         slackToken,
