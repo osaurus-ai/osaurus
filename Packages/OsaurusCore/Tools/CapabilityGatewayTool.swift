@@ -92,9 +92,13 @@ final class CapabilityGatewayTool: OsaurusTool, @unchecked Sendable {
                     tool: name, retryable: false)
             }
             let sessionId = ChatExecutionContext.currentSessionId
+            let callId = ChatExecutionContext.currentToolCallId
             let (described, contract) = await MainActor.run {
                 let before = CapabilityDescribedLog.contains(entry, sessionId: sessionId)
-                CapabilityDescribedLog.record(entry, sessionId: sessionId)
+                // An invoke that runs answers with a result, not the contract.
+                if action == .describe || !before {
+                    CapabilityDescribedLog.record(entry, sessionId: sessionId, callId: callId)
+                }
                 return (before, entry.contract)
             }
             if action == .describe {

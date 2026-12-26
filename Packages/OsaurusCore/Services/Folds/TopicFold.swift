@@ -1,0 +1,154 @@
+//
+//  TopicFold.swift
+//  osaurus
+//
+//  What a fold pass leaves behind in an agent-mode conversation. A fold
+//  points at the turns it covers and never holds their text; the transcript
+//  is not edited. The same fold always renders to the same stub.
+//
+
+import Foundation
+
+struct FoldReference: Codable, Sendable, Equatable {
+    enum Kind: String, Codable, Sendable, CaseIterable {
+        case file, artifact, run, config, link
+    }
+
+    let kind: Kind
+    let label: String
+}
+
+/// How much of a fold is in the prompt. Shrinks at an idle rebuild, or in a
+/// pass that has nothing else left to fold.
+enum FoldDepth: Int, Codable, Sendable, Comparable {
+    case summary, title, outOfContext
+
+    static func < (a: FoldDepth, b: FoldDepth) -> Bool { a.rawValue < b.rawValue }
+}
+
+struct TopicFold: Codable, Sendable, Equatable, Identifiable {
+    let id: UUID
+    /// The short handle the Orchestrator reads and names, counted per
+    /// conversation: `F1`, `F2`.
+    let number: Int
+    /// Several folds can share a topic.
+    let topicID: UUID
+    let title: String
+    /// One line, for the title depth.
+    let line: String
+    let summary: String
+    let decisions: [String]
+    let openItems: [String]
+    let references: [FoldReference]
+    /// In transcript order, whole exchanges only. Topics interleave, so these
+    /// need not be next to each other; the stub stands where the first one was.
+    let coveredTurnIDs: [UUID]
+    let createdInPass: Int
+    var depth: FoldDepth = .summary
+
+    var handle: String { "F\(number)" }
+
+    /// What stands in for the covered turns; nil once out of context.
+    var stub: String? {
+        let head = "[Folded topic \(handle) · \(title) · \(coveredTurnIDs.count) messages]"
+        switch depth {
+        case .summary: return head + "\n" + details
+        case .title: return head + " " + line
+        case .outOfContext: return nil
+        }
+    }
+
+    /// Summary, decisions, open items, and references.
+    var details: String {
+        func list(_ heading: String, _ items: [String]) -> String {
+            items.isEmpty ? "" : "\n\(heading):\n" + items.map { "- " + $0 }.joined(separator: "\n")
+        }
+        return summary + list("Decided", decisions) + list("Open", openItems)
+            + list("Refers to", references.map { "\($0.kind.rawValue): \($0.label)" })
+    }
+}
+
+/// One line that stands in for a long tool result while its turn stays.
+struct ResultFold: Codable, Sendable, Equatable {
+    let number: Int
+    let turnID: UUID
+    let tool: String
+    let characters: Int
+
+    var handle: String { "R\(number)" }
+    var stub: String { "[Folded result \(handle) · \(tool) · \(characters) characters]" }
+}
+
+/// One fold pass, for the log.
+struct FoldPassRecord: Codable, Sendable, Equatable {
+    enum Trigger: String, Codable, Sendable {
+        case idle, pressure
+    }
+
+    let number: Int
+    let trigger: Trigger
+    let at: Date
+    let tokensBefore: Int
+    var tokensAfter: Int
+    var folds: [Int] = []
+    var resultFolds: [Int] = []
+    var droppedUnpacks = 0
+    /// Older stubs this pass had to shorten.
+    var shortenedStubs = 0
+    /// Where the rendered history first differs from the one before; nil when
+    /// nothing changed.
+    var earliestChangedMessage: Int?
+    var earliestChangedByte: Int?
+    /// Tokens after that point, which the next request evaluates again.
+    var tokensReevaluated = 0
+    var seconds = 0.0
+    /// Why the pass stopped above its low-water mark.
+    var problem: String?
+}
+
+/// Everything folding knows about one conversation.
+struct FoldState: Codable, Sendable, Equatable {
+    var folds: [TopicFold] = []
+    var resultFolds: [ResultFold] = []
+    /// Turns whose unpacked fold content is no longer sent.
+    var droppedUnpackTurnIDs: Set<UUID> = []
+    var passes: [FoldPassRecord] = []
+
+    func fold(number: Int) -> TopicFold? { folds.first { $0.number == number } }
+
+    /// The newest fold of each topic, oldest topic first.
+    var topics: [TopicFold] {
+        var order: [UUID] = []
+        var newest: [UUID: TopicFold] = [:]
+        for fold in folds {
+            if newest[fold.topicID] == nil { order.append(fold.topicID) }
+            newest[fold.topicID] = fold
+        }
+        return order.compactMap { newest[$0] }
+    }
+}
+
+/// Keeps `FoldState` on disk, one file per conversation.
+struct FoldStore: Sendable {
+    let directory: URL
+
+    init(directory: URL = OsaurusPaths.orchestratorFoldsDirectory()) {
+        self.directory = directory
+    }
+
+    private func file(_ conversation: UUID) -> URL {
+        directory.appendingPathComponent("\(conversation.uuidString).json")
+    }
+
+    func load(_ conversation: UUID) -> FoldState {
+        guard let data = try? Data(contentsOf: file(conversation)) else { return FoldState() }
+        return (try? JSONDecoder().decode(FoldState.self, from: data)) ?? FoldState()
+    }
+
+    func save(_ state: FoldState, for conversation: UUID) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(state).write(to: file(conversation), options: .atomic)
+    }
+}

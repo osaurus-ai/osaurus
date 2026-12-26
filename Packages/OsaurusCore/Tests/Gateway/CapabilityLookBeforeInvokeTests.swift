@@ -67,6 +67,19 @@ struct CapabilityLookBeforeInvokeTests {
         return try #require(try JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any])
     }
 
+    /// A call whose result joins `conversation`, as the tool loop leaves it.
+    private func call(_ json: String, id: String, in conversation: HomeConversation) async throws -> String {
+        let envelope = try await ChatExecutionContext.$currentToolCallId.withValue(id) { try await call(json) }
+        conversation.appendUser("Request \(id).")
+        let made = ToolCall(id: id, type: "function", function: ToolCallFunction(name: "capability", arguments: json))
+        conversation.append([
+            ChatMessage(role: "assistant", content: nil, tool_calls: [made], tool_call_id: nil),
+            ChatMessage(role: "tool", content: text(envelope), tool_calls: nil, tool_call_id: id),
+            ChatMessage(role: "assistant", content: "Answer \(id)."),
+        ])
+        return text(envelope)
+    }
+
     private func text(_ envelope: [String: Any]) -> String {
         (envelope["result"] as? [String: Any])?["text"] as? String ?? ""
     }
@@ -91,6 +104,26 @@ struct CapabilityLookBeforeInvokeTests {
                 }
                 #expect(log.events.map(\.outcome) == [.contractReturned, .ran, .described])
                 #expect(log.events.map(\.name) == Array(repeating: "lbi_stub_weather", count: 3))
+            }
+        }
+    }
+
+    @Test
+    func aContractThatFoldedAwayIsReadAgain() async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            try await withStubs {
+                let conversation = HomeConversation(budget: FoldFixture.budget(2000))
+                let contract = try await call(describe, id: "c1", in: conversation)
+                #expect(try await call(invoke, id: "c2", in: conversation) == "done")
+                for index in 0..<12 { FoldFixture.exchange(conversation, "\(index)") }
+                #expect(CapabilityDescribedLog.names(sessionId: "s1") == ["lbi_stub_weather"])
+
+                let pass = FoldPass(writer: ScriptedFoldWriter(), episodes: nil)
+                _ = await pass.run(conversation, trigger: .pressure)
+                #expect(conversation.state.folds.contains { $0.coveredTurnIDs.contains(conversation.turns[2].id) })
+                #expect(CapabilityDescribedLog.names(sessionId: "s1").isEmpty)
+                #expect(try await call(invoke, id: "c3", in: conversation) == contract)
+                #expect(try await call(invoke, id: "c4", in: conversation) == "done")
             }
         }
     }

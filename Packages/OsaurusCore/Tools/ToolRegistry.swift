@@ -351,6 +351,8 @@ public final class ToolRegistry: ObservableObject {
             CapabilityGatewayTool(),
             // Its notes file. Added by the composer the same way.
             WorkingNotesTool(),
+            // Reads a folded part of its conversation. Offered only while one is bound.
+            ReadFoldTool(),
             // Persistent memory recall — one tool, dispatched by `scope`.
             SearchMemoryTool(),
             // Its write side: one fact into the agent's own memory. Gated
@@ -4030,6 +4032,11 @@ public final class ToolRegistry: ObservableObject {
     // with Mail off only sent the model into the same dead loop.
     .union(AppleApp.allToolNames)
 
+    /// Tools only the agent-mode Orchestrator is offered; its composer adds them.
+    static let orchestratorOwnToolNames: Set<String> = [
+        CapabilityGatewayTool.toolName, WorkingNotesTool.toolName, ReadFoldTool.toolName,
+    ]
+
     /// Always-loaded tool specs: built-in + runtime-managed tools.
     /// These are always included when registered — mode exclusions handle
     /// which runtime tools are relevant. Plugin/MCP/sandbox-plugin tools
@@ -4050,7 +4057,7 @@ public final class ToolRegistry: ObservableObject {
             }
             .filter { !excluded.contains($0.name) }
             .filter { !SyncAgentCalls.toolNames.contains($0.name) }
-            .filter { $0.name != CapabilityGatewayTool.toolName && $0.name != WorkingNotesTool.toolName }
+            .filter { !Self.orchestratorOwnToolNames.contains($0.name) }
             .filter { !excludeCapabilityTools || !Self.capabilityToolNames.contains($0.name) }
             .sorted { $0.name < $1.name }
             .map { $0.asOpenAITool() }

@@ -454,6 +454,7 @@ enum ToolDisplayName {
         "capabilities_load": ToolLabel(L("Loading capabilities"), L("Loaded capabilities")),
         "search_memory": ToolLabel(L("Searching memory"), L("Searched memory")),
         "remember": ToolLabel(L("Saving to memory"), L("Saved to memory")),
+        "read_fold": ToolLabel(L("Rereading an earlier topic"), L("Reread an earlier topic")),
         "working_notes": ToolLabel(L("Using its notes"), L("Used its notes")),
         "render_chart": ToolLabel(L("Rendering a chart"), L("Rendered a chart")),
         "calculate": ToolLabel(L("Calculating"), L("Calculated")),

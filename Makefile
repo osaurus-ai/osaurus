@@ -43,6 +43,7 @@ help:
 	@echo "  evals-coding        Run the coding set (Config/coding-set.json); CODING_BASELINE= fails on any pass->fail"
 	@echo "  evals-agent-mode-dev       Agent-mode arms on the dev set, isolated (AGENT_MODE_TARGET=local|cloud, AGENT_MODE_OUT=)"
 	@echo "  evals-agent-mode-behavior  Agent-behavior dev suite in agent mode, isolated"
+	@echo "  evals-agent-mode-folds     Long agent-mode conversations that fold, then recall questions, isolated"
 	@echo "  evals-agent-mode-heldout   Agent-mode arms on OSAURUS_EVALS_HELDOUT_DIR; aggregate counts only"
 	@echo "  evals-agent-mode-baselines Router reference suites plus the dev arms, with a pin manifest"
 	@echo "  evals-capture-screen Capture a real app's screen context into a (gitignored) fixture (APP=, OUT=)"
@@ -352,8 +353,8 @@ evals: evals-prep
 AGENT_MODE_TARGET ?= local
 AGENT_MODE_OUT ?= build/agent-mode/lanes/$(shell date -u +%Y%m%dT%H%M%SZ)
 AGENT_MODE_OUT := $(AGENT_MODE_OUT)
-.PHONY: evals-agent-mode-dev evals-agent-mode-behavior evals-agent-mode-heldout evals-agent-mode-baselines
-evals-agent-mode-dev evals-agent-mode-behavior evals-agent-mode-heldout evals-agent-mode-baselines:
+.PHONY: evals-agent-mode-dev evals-agent-mode-behavior evals-agent-mode-folds evals-agent-mode-heldout evals-agent-mode-baselines
+evals-agent-mode-dev evals-agent-mode-behavior evals-agent-mode-folds evals-agent-mode-heldout evals-agent-mode-baselines:
 	swift build --package-path Packages/OsaurusEvals
 	bash scripts/agent-mode/lane.sh $(patsubst evals-agent-mode-%,%,$@) $(AGENT_MODE_TARGET) $(AGENT_MODE_OUT)/$(patsubst evals-agent-mode-%,%,$@)
 

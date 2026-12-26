@@ -196,6 +196,16 @@ Asked: how to clear the live router check, which read CHANGED on Orchestrator (5
 
 The question said both `main` results stay in the report.
 
+## After the router stop in Stage 3 (answered Dec 25, after 07:20 UTC-8)
+
+Asked: how to clear the live router check, which read CHANGED on Orchestrator (57/57 against 51/57); what should count as a router change from here on; and whether the 11 hostile-input cases may run without a separate macOS user or VM. Answers, verbatim:
+
+- router_stop: "Rerun Orchestrator on main and on Stage 3, back to back. Continue if that pair is inside the tolerance, stop if not (Recommended)"
+- router_rule: "Stop if the byte-level tests fail, or if a live suite drops by more than the tolerance. Report a rise without stopping (Recommended)"
+- hostile: "No, skip them and report them as skipped, 11 of 23 cases (Recommended)"
+
+The first question said every result stays in the report.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.

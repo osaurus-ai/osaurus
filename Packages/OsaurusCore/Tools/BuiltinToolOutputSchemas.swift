@@ -308,6 +308,7 @@ extension CapabilityGatewayTool {
 // Tools that answer in prose publish `{text}`.
 extension SearchMemoryTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The matching memories.") } }
 extension WorkingNotesTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The notes file.") } }
+extension ReadFoldTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The fold's summary or original messages.") } }
 extension RememberTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("Whether the fact was saved.") } }
 extension SearchKnowledgeTool {
     public var outputSchema: JSONValue? { ToolOutputSchema.text("The matching passages, with their documents.") }

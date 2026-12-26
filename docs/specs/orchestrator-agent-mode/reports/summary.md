@@ -1,5 +1,33 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Dec 26, 03:00 PST: Stage 3 is PARTIAL and the router stop is cleared.** You had me rerun Orchestrator on `main` and on Stage 3 back to back. The pair is 50/57 on Stage 3 against 51/57 on `main`: no detectable change at this sample size. The 57/57 that stopped work did not repeat. All results are in `stage-3.md`, including one uncounted `main` run (50/57) that ended before its isolation check because the process hosting it restarted.
+
+**Tests:** 17,446 run one at a time, 3 failures. The same three fail on plain `main`, and so do the two failures reported in Stages 1 and 2.
+
+**The router rule changed** as you chose: work stops on a failed byte-level test or a drop beyond the tolerance, and a rise is only reported.
+
+**Stage 4's 11 hostile-input cases are skipped** as you chose, out of 23.
+
+**Spend** is $30.94 of the $75 cap. Neither $40 nor $60 has been passed.
+
+**What you must decide:** items 4 and 5 of the next entry (the recall target and the history budgets), and the open questions further down. Items 1 to 3 are answered.
+
+**Dec 25, 07:20 PST: stopped. The live router check on Stage 3 read CHANGED.** Orchestrator passed 57/57 on the Stage 3 branch against 51/57 on `main` (+10.5 points, tolerance 5). AgentLoop (202/216 on both) and AgentLoopFrontier (117/129 against 116/129) did not move. The byte-level router tests pass, so the prompt, tools, and messages are the same as on `main`. The cause is not known. Details are in `stage-3.md`.
+
+**Stage 3 so far, PARTIAL:** recall after folding is 403/432 (93.3%), against 432/432 without folds. No folded fact is lost: `read_fold` still returns every one. The counted run is not independent, because I changed the fold search after two smokes on the same cases. The full test suite has not been run, and nothing from Stage 3 is pushed.
+
+**Spend** is $30.53 of the $75 cap. Neither $40 nor $60 has been passed.
+
+**What you must decide, in order:**
+
+1. How to clear the router stop.
+2. Whether the live router check should keep its 5-point tolerance. With nothing changed, Orchestrator alone would trip it about 28% of the time.
+3. Whether the 11 hostile-input cases in Stage 4 may run. You said on Dec 18 that a separate macOS user or VM comes first, and there is none, so they are off.
+4. What the recall target after folding is. The spec names one but gives no number.
+5. What the history budgets are per window size (spec open decision 3).
+
+The questions in the entries below are still open.
+
 **Dec 24, 18:15 PST: Stage 2 is PARTIAL and the router stop is cleared.** Work stopped at 15:31 because the live router check read CHANGED: Orchestrator was 52/57 on this branch against 49/57 on `main`. Five of `main`'s eight misses were NEAR AI outages (HTTP 503). You had me rerun that suite on `main`. It scored 51/57 with no errored trial, so the gap is +1.75 points: no detectable change at this sample size. AgentLoop (202/216 on both) and AgentLoopFrontier (117/129 against 116/129) were inside the tolerance both times. Both `main` results are in `stage-2.md`.
 
 **Tests:** 17,419 run one at a time, 2 failures, both also seen in Stage 1. The default parallel run hung and gave no result.

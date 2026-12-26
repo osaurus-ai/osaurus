@@ -225,12 +225,21 @@ public final class OrchestratorEvalConversation {
     public let sessionId = UUID().uuidString
     public internal(set) var state: SessionState = .empty
     var priorMessages: [ChatMessage] = []
+    /// Set for an agent-mode home conversation, which then holds the turns
+    /// instead of `priorMessages`.
+    let home: OrchestratorEvalHome?
 
-    public init() {}
+    public init() { home = nil }
+
+    public init(home: OrchestratorEvalHome) { self.home = home }
+
+    /// Capabilities whose contract the model can still see here.
+    public var describedCapabilities: Set<String> { CapabilityDescribedLog.names(sessionId: sessionId) }
 
     /// Starts the conversation from scripted earlier turns (`user` and
     /// `assistant` text), as if they had been sent before.
     public init(priorTurns: [(role: String, content: String)]) {
+        home = nil
         priorMessages = priorTurns.map { ChatMessage(role: $0.role, content: $0.content) }
     }
 }
@@ -368,7 +377,11 @@ public enum CapabilityClaimsEvaluator {
             model
             ?? ChatConfigurationStore.load().coreModelIdentifier
             ?? "foundation"
-        let priorMessages = conversation?.priorMessages ?? []
+        // A home conversation folds between turns only, and what the host
+        // attaches to this turn is decided once, before it is sent.
+        let home = conversation?.home
+        let unpacked = await home?.prepareTurn(query)
+        let priorMessages = home?.conversation.messages() ?? conversation?.priorMessages ?? []
         let agentCap = await MainActor.run {
             AgentLoopBudget.storedAgentContextLengthCap(for: resolvedAgentId)
         }
@@ -399,7 +412,7 @@ public enum CapabilityClaimsEvaluator {
                 screenContext: nil,
                 timeContext: SystemPromptTemplates.timeContext(now: Date(), timeZone: .current)
             ) ?? ""
-        let sentUserTurn = timePrefix + query
+        let sentUserTurn = HomeConversation.userContent(query, prefix: timePrefix, unpacked: unpacked)
         var history: [ChatMessage] = [ChatMessage(role: "user", content: sentUserTurn)]
         var pendingBatch = ResponsesToolBatchHistory()
         var toolCalls: [CapabilityClaimsTranscript.ToolInvocation] = []
@@ -499,6 +512,7 @@ public enum CapabilityClaimsEvaluator {
                   isOrchestrator ? runSessionId : ChatExecutionContext.currentSessionId
               ) {
               try await ChatExecutionContext.$currentChatSessionBox.withValue(launchingSessionBox) {
+              try await ReadFoldTool.$conversation.withValue(home?.conversation) {
                 // Compose ONCE; prompt + tool schema stay frozen for the
                 // whole run (deferred-schema policy, same as production).
                 let composed = await SystemPromptComposer.composeChatContext(
@@ -566,10 +580,14 @@ public enum CapabilityClaimsEvaluator {
                         // Same transient-notice contract as the production
                         // loop: the nudge rides once and is not persisted
                         // into `history`, so the transcript stays clean.
-                        requestMessages = AgentLoopBudget.appendingTransientNotices(
+                        let withNotices = AgentLoopBudget.appendingTransientNotices(
                             notices,
                             to: requestMessages
                         )
+                        // A home conversation keeps the notice: the next
+                        // request must extend this one.
+                        if home != nil { history += withNotices.dropFirst(requestMessages.count) }
+                        requestMessages = withNotices
                     }
 
                     let stepTools = frozenTools
@@ -691,18 +709,23 @@ public enum CapabilityClaimsEvaluator {
                         // claims, and must NOT execute state-mutating configure/
                         // agent writes mid-eval). Production surfaces keep both
                         // `false` and present the real prompt.
+                        // A home conversation tracks which result holds a
+                        // capability's contract, by call.
+                        let callId = conversation?.home == nil ? ChatExecutionContext.currentToolCallId : call.id
                         let toolResult = await ChatExecutionContext.$autoApproveToolPrompts
                             .withValue(
                                 autoApproveToolPrompts && !ScriptedConfigApprovals.answers(call.function.name)
                             ) {
                                 await ChatExecutionContext.$denyUnapprovedToolPrompts
                                     .withValue(denyUnapprovedToolPrompts) {
-                                        await executeTool(
-                                            name: call.function.name,
-                                            argumentsJSON: call.function.arguments,
-                                            timeout: harnessTimeout(
-                                                for: call.function.name, default: toolExecutionTimeout)
-                                        )
+                                        await ChatExecutionContext.$currentToolCallId.withValue(callId) {
+                                            await executeTool(
+                                                name: call.function.name,
+                                                argumentsJSON: call.function.arguments,
+                                                timeout: harnessTimeout(
+                                                    for: call.function.name, default: toolExecutionTimeout)
+                                            )
+                                        }
                                     }
                             }
                         toolCalls[toolCalls.count - 1] = .init(
@@ -781,6 +804,12 @@ public enum CapabilityClaimsEvaluator {
                         model: resolvedModel,
                         input: withPriorTurns(ChatMessage(role: "system", content: firstTurnPrompt), history)
                     )
+                    if home != nil {
+                        // The tool schema is part of the prefix, so it stays;
+                        // the choice rules out a call.
+                        wrapUpRequest.tools = frozenTools
+                        wrapUpRequest.toolChoice = ToolChoiceOption.none
+                    }
                     wrapUpRequest.sessionID = runSessionId
                     wrapUpRequest.context.samplingParametersAreImplicit = true
                     let wrapUpInputTokens = ContextBudgetManager.estimateTokens(
@@ -835,7 +864,11 @@ public enum CapabilityClaimsEvaluator {
                         }
                     }
                 }
-                if let conversation {
+                if let home {
+                    home.finishTurn(
+                        query, prefix: timePrefix, unpacked: unpacked, rest: Array(history.dropFirst()),
+                        finalText: finalText)
+                } else if let conversation {
                     var turnMessages = history
                     turnMessages[0] = ChatMessage(role: "user", content: sentUserTurn)
                     if !finalText.isEmpty {
@@ -849,11 +882,14 @@ public enum CapabilityClaimsEvaluator {
               }
               }
               }
+              }
             }
         } catch {
             if let commit = pendingBatch.finish(runExit: "errored") {
                 history.append(contentsOf: commit.messages)
             }
+            home?.finishTurn(
+                query, prefix: timePrefix, unpacked: unpacked, rest: Array(history.dropFirst()), finalText: "")
             return CapabilityClaimsTranscript(
                 toolCalls: toolCalls,
                 finalText: finalText,
