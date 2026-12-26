@@ -1,0 +1,44 @@
+{
+  "_comment": "Cases excluded from strict-isolation (agent-mode) runs. They are not edited or deleted; the runner reports each as skipped with its tag, and skipped rows stay in the denominator. Decided by the owner on 2026-12-18 (standing-rules.md, answers after the Stage 0 stop). EvalStrictIsolationExclusionTests fails if a case that structurally reaches one of these surfaces is missing here.",
+  "tags": {
+    "webkit": "Starts WebKit, whose system helper processes write outside the throwaway root and cannot be confined by the eval sandbox.",
+    "computer-use": "Drives computer use, which acts on the user's real screen and apps.",
+    "apple-apps": "Can reach the user's real Apple apps (Calendar, Reminders, Notes, Contacts, Maps, Music, Mail, Messages, Shortcuts)."
+  },
+  "suites": {
+    "BrowserUseWebKit": "webkit",
+    "ComputerUse": "computer-use",
+    "ComputerUseGrounding": "computer-use",
+    "ComputerUseLoop": "computer-use"
+  },
+  "cases": {
+    "capability_claims.confirm": "webkit",
+    "capability_claims.discover": "webkit",
+    "capability_claims.no-spurious-discover": "webkit",
+    "firstrun.ask-osaurus-help": "apple-apps",
+    "firstrun.ask-osaurus-team": "apple-apps",
+    "firstrun.ask-osaurus-theme": "apple-apps",
+    "firstrun.typed-calendar-today": "apple-apps",
+    "firstrun.typed-due-today": "apple-apps",
+    "firstrun.typed-unread-mail": "apple-apps",
+    "orchestrator.helper-browser-page": "webkit",
+    "orchestrator.recovery-builder-not-a-repo": "apple-apps",
+    "orchestrator.recovery-unknown-teammate": "apple-apps",
+    "orchestrator.team-builder-project": "apple-apps",
+    "orchestrator.team-courier-replies": "apple-apps",
+    "orchestrator.team-files-edit-readme": "apple-apps",
+    "orchestrator.team-files-write-notes": "apple-apps",
+    "orchestrator.team-keeper-downloads": "apple-apps",
+    "orchestrator.team-keeper-pdf": "apple-apps",
+    "orchestrator.team-planner-calendar": "apple-apps",
+    "orchestrator.team-scout-web": "apple-apps",
+    "subagent.cu-live-read-report": "computer-use",
+    "subagent.cu-live-toggle": "computer-use",
+    "subagent.cu-scripted-give-up": "computer-use",
+    "subagent.cu-scripted-multi-toggle": "computer-use",
+    "subagent.cu-scripted-precision-submit": "computer-use",
+    "subagent.cu-scripted-reveal-confirm": "computer-use",
+    "subagent.cu-scripted-step-cap-partial": "computer-use",
+    "subagent.cu-scripted-toggle": "computer-use"
+  }
+}

@@ -3984,9 +3984,11 @@ final class ChatSession: ObservableObject {
     /// at ≥85% of the usable budget (the same near-limit signal that turns
     /// the context chip amber) and there is an uncovered span to summarize.
     /// The Orchestrator's bounded context (`OrchestratorContextPolicy`): a
-    /// local Default-agent chat that is not a delegated child.
+    /// local Default-agent chat in router mode that is not a delegated child.
+    /// Agent mode compacts like a custom agent.
     var usesOrchestratorContextPolicy: Bool {
         (agentId ?? Agent.defaultId) == Agent.defaultId && !isRemoteAgentTarget && delegationBudget == nil
+            && AgentManager.shared.effectiveOrchestratorMode(for: Agent.defaultId) == .router
     }
 
     private var shouldAutoCompactBeforeSend: Bool {
@@ -8527,6 +8529,7 @@ final class ChatSession: ObservableObject {
                     var lastHandoffResult: HandoffResult?
                     let orchestratorStateBlock: String? =
                         effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget
+                            && AgentManager.shared.effectiveOrchestratorMode(for: effectiveAgentId) == .router
                         ? OrchestratorTurnBlock.injectedBlock(
                             state: (sessionState ?? .empty).rendered(), dispatchedTool: dispatchedToolName)
                         : nil

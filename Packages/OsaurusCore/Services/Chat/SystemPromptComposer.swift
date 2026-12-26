@@ -921,7 +921,7 @@ public struct SystemPromptComposer: Sendable {
         // calendar ask needs the model to guess a teammate exists. Listing
         // the captured catalog (like the knowledge grants below) names them.
         // Static: the team is session-constant; an edit re-renders it.
-        if snapshot.agentId == Agent.defaultId, !effectiveToolsOff,
+        if snapshot.isRouterOrchestrator, !effectiveToolsOff,
             resolvedNames.contains(RunWorkflowTool.toolName),
             let team = SystemPromptTemplates.orchestratorTeam(snapshot.orchestratorTeam)
         {
@@ -932,7 +932,7 @@ public struct SystemPromptComposer: Sendable {
         // enforced by path validation, Seatbelt, and the VM boundary rather
         // than repeated prompt policy. Rich feature guidance remains
         // schema-gated on non-workspace/configuration surfaces.
-        if snapshot.agentId != Agent.defaultId
+        if !snapshot.isRouterOrchestrator
             || executionMode.usesHostFolderTools
             || executionMode.usesSandboxTools
         {
@@ -1039,7 +1039,7 @@ public struct SystemPromptComposer: Sendable {
             // prompt stays lean, but a folder-attached agent still needs to
             // be told its MCP/plugin/skill capabilities exist (see the guard
             // rationale in `resolveEnabledManifest`).
-            if snapshot.agentId != Agent.defaultId,
+            if !snapshot.isRouterOrchestrator,
                 !effectiveToolsOff,
                 let capabilityNames,
                 let manifestSection = toolset.enabledManifest,
@@ -1077,7 +1077,7 @@ public struct SystemPromptComposer: Sendable {
             // other config-driven sections). HTTP parity is automatic: both
             // surfaces compose through here. The Orchestrator's roster is its
             // Team section.
-            if snapshot.agentId != Agent.defaultId, !effectiveToolsOff,
+            if !snapshot.isRouterOrchestrator, !effectiveToolsOff,
                 resolvedNames.contains(RunWorkflowTool.toolName)
             {
                 composer.append(
@@ -2781,6 +2781,16 @@ public struct SystemPromptComposer: Sendable {
         let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
 
         let isManual = snapshot.toolMode == .manual
+        // Native-all: in agent mode nothing loads tools mid-session, so every
+        // granted dynamic tool joins the first turn's schema as if loaded, and
+        // later turns keep only those the frozen baseline already holds.
+        let additionalToolNames: LoadedTools = {
+            guard snapshot.isOrchestratorAgent, !isManual else { return additionalToolNames }
+            var native = Set(ToolRegistry.shared.listDynamicTools().map(\.name))
+                .filter { ToolRegistry.shared.isDynamicToolGranted($0, agentId: snapshot.agentId) }
+            if let frozenToolSpecs { native.formIntersection(frozenToolSpecs.map(\.function.name)) }
+            return additionalToolNames.union(native)
+        }()
         let visibleSandboxControlPlane = visibleSandboxControlPlaneToolNames(
             snapshot: snapshot,
             executionMode: executionMode
@@ -2835,7 +2845,7 @@ public struct SystemPromptComposer: Sendable {
         // examples and argument rules a larger model can afford and uses. The
         // Default agent's turn-1 schema has a fixed budget at every size.
         let compactBaseline =
-            snapshot.agentId == Agent.defaultId
+            snapshot.isRouterOrchestrator
             || ContextSizeResolver.resolve(modelId: snapshot.model).prefersCompactPrompt
         let compactBaselineSpec: (Tool) -> Tool = { compactBaseline ? compactBootstrapSpec($0) : $0 }
         let baseline = filtered(ToolRegistry.shared.alwaysLoadedSpecs(mode: executionMode))
@@ -2973,8 +2983,8 @@ public struct SystemPromptComposer: Sendable {
                     byName.removeValue(forKey: name)
                 }
             }
-            // The Default agent's surface is its own allowlist below.
-            if snapshot.agentId != Agent.defaultId {
+            // The router Orchestrator's surface is its own allowlist below.
+            if !snapshot.isRouterOrchestrator {
                 for name in disabledOptionalToolNames(snapshot) where !keep.contains(name) {
                     byName.removeValue(forKey: name)
                 }
@@ -3085,8 +3095,9 @@ public struct SystemPromptComposer: Sendable {
         //     `additionalToolNames` still unions in so a custom-agent-style
         //     mid-session load never gets stripped here.
         //   * For every other agent, strip the configure and Orchestrator
-        //     tools wholesale.
-        if snapshot.agentId == Agent.defaultId {
+        //     tools wholesale. The Orchestrator in agent mode takes this
+        //     path too but keeps the configure tools.
+        if snapshot.isRouterOrchestrator {
             var allowed = ToolRegistry.orchestratorAllowedToolNames
                 .union(additionalToolNames)
             if !snapshot.hasOrchestratorWorkflows { allowed.remove(RunWorkflowTool.toolName) }
@@ -3129,9 +3140,15 @@ public struct SystemPromptComposer: Sendable {
             // inspect, and `clarify`. Nothing that writes settings.
             byName = byName.filter { ToolRegistry.configuratorCreationToolNames.contains($0.key) }
         } else {
-            for name in ToolRegistry.configureToolNames.union(ToolRegistry.architectToolNames)
+            var stripped = ToolRegistry.configureToolNames.union(ToolRegistry.architectToolNames)
                 .union(ToolRegistry.agentCreationToolNames)
-            {
+            if snapshot.isOrchestratorAgent {
+                stripped.subtract(ToolRegistry.orchestratorAgentConfigureToolNames)
+                for spec in ToolRegistry.shared.specs(forTools: Array(ToolRegistry.orchestratorAgentConfigureToolNames)) {
+                    byName[spec.function.name] = spec
+                }
+            }
+            for name in stripped {
                 byName.removeValue(forKey: name)
             }
             for name in ToolRegistry.orchestratorRoutingToolNames where name != "clarify" {
@@ -3189,9 +3206,13 @@ public struct SystemPromptComposer: Sendable {
         // The chat contract exposes one compact capability gateway. Keep the
         // legacy discover/load registrations executable for non-chat callers,
         // but never publish both concepts to a custom agent.
-        if snapshot.agentId != Agent.defaultId {
+        if !snapshot.isRouterOrchestrator {
             byName.removeValue(forKey: "capabilities_discover")
             byName.removeValue(forKey: "capabilities_load")
+        }
+        // Agent mode's schema is fixed for the session: no loader grows it.
+        if snapshot.isOrchestratorAgent {
+            byName.removeValue(forKey: "capabilities")
         }
 
         // Freeze the exact first-compose payload for every baseline tool that
@@ -3268,7 +3289,7 @@ public struct SystemPromptComposer: Sendable {
         // durable roster name, never by presence or provider state — see
         // `SpawnDescriptors` and the prefix-cache invariant in
         // `WorkspaceAgentLiveness`.
-        if !isDefault, let runWorkflow = byName[RunWorkflowTool.toolName] {
+        if !snapshot.isRouterOrchestrator, let runWorkflow = byName[RunWorkflowTool.toolName] {
             let names =
                 currentTargets.agents.filter { allowedAgentIDs.contains($0.id) }.map(\.name)
                 + currentTargets.workspaceAgents.map(\.qualifiedName)
@@ -3285,10 +3306,11 @@ public struct SystemPromptComposer: Sendable {
         // selection plus those required execution primitives.
         let hasExecutionWorkspace =
             executionMode.usesHostFolderTools || executionMode.usesSandboxTools
-        if snapshot.agentId != Agent.defaultId || hasExecutionWorkspace {
+        if !snapshot.isRouterOrchestrator || hasExecutionWorkspace {
             var allowed =
                 additionalToolNames
                 .union(visibleSandboxControlPlane)
+            if snapshot.isOrchestratorAgent { allowed.formUnion(ToolRegistry.orchestratorAgentConfigureToolNames) }
             if hasExecutionWorkspace {
                 add(
                     ToolRegistry.shared.specs(
@@ -3377,7 +3399,7 @@ public struct SystemPromptComposer: Sendable {
             // a working folder attached the Default agent keeps its routing
             // surface and hands every folder task to workers
             // (`orchestratorExcludedToolNames`).
-            if snapshot.agentId == Agent.defaultId {
+            if snapshot.isRouterOrchestrator {
                 allowed.formUnion(ToolRegistry.orchestratorAllowedToolNames)
                 allowed.subtract(ToolRegistry.orchestratorExcludedToolNames)
                 allowed.subtract(ToolRegistry.configureToolNames)
@@ -3909,6 +3931,9 @@ public struct SystemPromptComposer: Sendable {
         /// The Default agent: the standalone Osaurus assistant —
         /// the addendum IS the identity.
         case osaurusAssistant
+        /// The Default agent in agent mode: identity and voice, the user's
+        /// persona, then the rules (`OrchestratorAgentPromptBuilder`).
+        case orchestratorAgent
         /// Any custom agent: its own persona.
         case customAgent
 
@@ -3921,7 +3946,7 @@ public struct SystemPromptComposer: Sendable {
         @MainActor
         static func resolve(snapshot: AgentConfigSnapshot) -> PromptProfile {
             switch snapshot.agentId {
-            case Agent.defaultId: return .osaurusAssistant
+            case Agent.defaultId: return snapshot.isOrchestratorAgent ? .orchestratorAgent : .osaurusAssistant
             case Agent.architectId: return .architect
             case Agent.configuratorId: return .agentCreator
             default: return .customAgent
@@ -3965,6 +3990,16 @@ public struct SystemPromptComposer: Sendable {
                     executionMode: executionMode
                 )
             )
+        case .orchestratorAgent:
+            basePrompt = orchestratorAgentBasePrompt(
+                snapshot: snapshot,
+                executionMode: executionMode,
+                exposure: OrchestratorAgentPromptBuilder.Exposure(
+                    configure: true,
+                    delegate: false,
+                    clarify: snapshot.clarifyEnabled
+                )
+            )
         case .architect:
             basePrompt = ArchitectSystemPromptBuilder.render(
                 displayName: Agent.architectNameOverride,
@@ -4006,6 +4041,28 @@ public struct SystemPromptComposer: Sendable {
         return userPersona.isEmpty ? addendum : addendum + "\n\n" + snapshot.systemPrompt
     }
 
+    /// The Default agent's whole base prompt in agent mode.
+    @MainActor
+    static func orchestratorAgentBasePrompt(
+        snapshot: AgentConfigSnapshot,
+        executionMode: ExecutionMode,
+        exposure: OrchestratorAgentPromptBuilder.Exposure
+    ) -> String {
+        let window = ContextSizeResolver.resolve(modelId: snapshot.model)
+        let toolsOff = resolveEffectiveToolsOff(
+            toolsDisabled: snapshot.toolsDisabled,
+            globalToolsDisabled: snapshot.globalToolsDisabled,
+            sizeClassDisablesTools: window.sizeClass.disablesTools,
+            executionMode: executionMode
+        )
+        return OrchestratorAgentPromptBuilder.render(
+            name: Agent.defaultAgentNameOverride ?? "Osaurus",
+            persona: snapshot.systemPrompt,
+            toolsAvailable: !toolsOff,
+            exposure: exposure
+        )
+    }
+
     /// Synchronous exposure estimate for the Default agent, from the same
     /// inputs `resolveTools` uses and the execution-mode folder gate.
     /// `reconcileOrchestratorAddendum` closes any gap with the schema.
@@ -4038,7 +4095,17 @@ public struct SystemPromptComposer: Sendable {
         executionMode: ExecutionMode,
         toolset: ResolvedToolset
     ) {
-        guard PromptProfile.resolve(snapshot: snapshot) == .osaurusAssistant else { return }
+        let profile = PromptProfile.resolve(snapshot: snapshot)
+        if profile == .orchestratorAgent {
+            let basePrompt = orchestratorAgentBasePrompt(
+                snapshot: snapshot,
+                executionMode: executionMode,
+                exposure: .from(toolNames: Set(toolset.tools.map(\.function.name)))
+            )
+            composer.replacePersona(systemPrompt: basePrompt)
+            return
+        }
+        guard profile == .osaurusAssistant else { return }
         let names = Set(toolset.tools.map(\.function.name))
         let actual = DefaultAgentSystemPromptBuilder.Exposure.from(
             toolNames: names,

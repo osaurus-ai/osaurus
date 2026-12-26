@@ -108,7 +108,7 @@ public enum ContextOptimizerSearch {
         minSavings: Int = 25,
         maxCandidates: Int = 10
     ) async -> ContextOptimizerPlan {
-        let workspace = FileManager.default.temporaryDirectory
+        let workspace = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-ctxopt-census-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: workspace) }

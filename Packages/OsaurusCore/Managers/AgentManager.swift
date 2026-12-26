@@ -2023,6 +2023,13 @@ extension AgentManager {
         return agent.manualToolNames
     }
 
+    /// How the Orchestrator runs. Every other agent is `.router`, which no
+    /// code path reads for them: only the Orchestrator has a mode.
+    public func effectiveOrchestratorMode(for agentId: UUID) -> OrchestratorMode {
+        guard agentId == Agent.defaultId else { return .router }
+        return DefaultAgentConfigurationStore.load().orchestratorMode
+    }
+
     /// Tool names this agent has enabled (as a unified allow-list) regardless of mode.
     /// In Auto mode this scopes the pre-flight catalog; in Manual mode this is the strict
     /// allowlist. Returns `nil` for legacy / un-seeded agents — callers should treat that

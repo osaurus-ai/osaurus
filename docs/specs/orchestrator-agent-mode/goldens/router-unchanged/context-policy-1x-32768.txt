@@ -1,0 +1,11 @@
+[system]
+System prompt fixture.
+---
+[user]
+Question 0: detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail 
+---
+[assistant]
+Answer 0: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word 
+---
+[user]
+Current question.

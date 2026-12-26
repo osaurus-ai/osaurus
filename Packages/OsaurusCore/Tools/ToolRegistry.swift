@@ -3118,6 +3118,26 @@ public final class ToolRegistry: ObservableObject {
         }
     }
 
+    /// Registers eval stub tools as enabled dynamic tools, without indexing
+    /// them for capability search. Names that collide with any registered
+    /// tool are skipped and not returned.
+    func registerEvalStubTools(_ tools: [OsaurusTool]) -> [String] {
+        var registered: [String] = []
+        for tool in tools where toolsByName[tool.name] == nil {
+            toolsByName[tool.name] = tool
+            configuration.setEnabled(true, for: tool.name)
+            registered.append(tool.name)
+        }
+        ToolConfigurationStore.save(configuration)
+        return registered
+    }
+
+    func unregisterEvalStubTools(_ names: [String]) {
+        for name in names where toolsByName[name] is EvalStubTool {
+            toolsByName.removeValue(forKey: name)
+        }
+    }
+
     /// Register a tool from a native dylib plugin.
     /// Auto-enables the tool on first registration so it is immediately usable;
     /// subsequent registrations (e.g. hot-reload) preserve the user's choice.
@@ -4236,6 +4256,12 @@ extension ToolRegistry {
     nonisolated static let orchestratorRoutingToolNames: Set<String> = [
         StatusTool.toolName, ConfiguratorHandoffTool.toolName,
         ArchitectHandoffTool.toolName, RunWorkflowTool.toolName, "clarify",
+    ]
+
+    /// The configure tools the Orchestrator holds itself in agent mode.
+    /// Writes still go through the approval card.
+    nonisolated static let orchestratorAgentConfigureToolNames: Set<String> = [
+        "osaurus_inspect", "osaurus_help", "osaurus_config", OsaurusImportTool.toolName,
     ]
 
     /// Quick tools the Orchestrator does not hold: the agent-loop pair, time,

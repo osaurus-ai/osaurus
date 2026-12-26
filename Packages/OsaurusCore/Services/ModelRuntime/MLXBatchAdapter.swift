@@ -2246,7 +2246,7 @@ struct MLXBatchAdapter {
 
     // MARK: - Tokenization
 
-    private struct PreparedInput: @unchecked Sendable {
+    struct PreparedInput: @unchecked Sendable {
         let input: LMInput
         let promptTokens: [Int]
         /// Whether vmlx can enforce the request's thinking budget on this
@@ -2593,6 +2593,22 @@ struct MLXBatchAdapter {
             code: 1,
             userInfo: [NSLocalizedDescriptionKey: "Chat template error: \(detail)"]
         )
+    }
+
+    /// `prepareInput` for a probe: the generation path's rendering, with no
+    /// raw prompt, tool choice, or trace.
+    static func prepareProbeInput(
+        modelName: String,
+        modelId: String?,
+        container: ModelContainer,
+        buildChat: @Sendable () -> [MLXLMCommon.Chat.Message],
+        buildToolsSpec: @Sendable () -> [[String: any Sendable]]?,
+        generation: GenerationParameters
+    ) async throws -> PreparedInput {
+        try await prepareInput(
+            modelName: modelName, modelId: modelId, container: container, buildChat: buildChat,
+            buildToolsSpec: buildToolsSpec, generation: generation, toolChoice: nil,
+            cacheStableSystemPrefix: generation.cacheStableSystemPrefix, trace: nil)
     }
 
     private static func prepareInput(

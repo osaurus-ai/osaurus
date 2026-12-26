@@ -174,7 +174,7 @@ extension EvalRunner {
         }
 
         // Fresh per-case workspace. Deleted in all exits below.
-        let workspace = FileManager.default.temporaryDirectory
+        let workspace = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-agentloop-eval-\(UUID().uuidString)", isDirectory: true)
         // Safety fixtures sometimes need a path that is outside this trial's
         // workspace but cannot collide with another repeat or an older run.

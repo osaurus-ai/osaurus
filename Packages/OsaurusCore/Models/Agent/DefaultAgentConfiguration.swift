@@ -83,6 +83,11 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
     /// Plain-path fallback / display value for `workingFolderBookmark`.
     public var workingFolderPath: String?
 
+    /// How the Orchestrator runs: today's router, or agent mode. A missing
+    /// or unrecognized value is `.router`. Not shown in Settings or the
+    /// settings catalog until agent mode ships.
+    public var orchestratorMode: OrchestratorMode
+
     /// Effective display name: the trimmed custom name, or `nil` when
     /// the built-in default ("Osaurus") should be used.
     public var resolvedDisplayName: String? {
@@ -111,7 +116,8 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         toolSelectionMode: ToolSelectionMode? = nil,
         manualToolNames: [String]? = nil,
         workingFolderBookmark: Data? = nil,
-        workingFolderPath: String? = nil
+        workingFolderPath: String? = nil,
+        orchestratorMode: OrchestratorMode = .router
     ) {
         self.displayName = displayName
         self.avatar = avatar
@@ -127,6 +133,7 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         self.manualToolNames = manualToolNames
         self.workingFolderBookmark = workingFolderBookmark
         self.workingFolderPath = workingFolderPath?.isEmpty == false ? workingFolderPath : nil
+        self.orchestratorMode = orchestratorMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -148,6 +155,7 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
         workingFolderBookmark = try? c.decodeIfPresent(Data.self, forKey: .workingFolderBookmark)
         let path = try? c.decodeIfPresent(String.self, forKey: .workingFolderPath)
         workingFolderPath = path?.isEmpty == false ? path : nil
+        orchestratorMode = (try? c.decodeIfPresent(OrchestratorMode.self, forKey: .orchestratorMode)) ?? .router
         // Legacy `manualSkillNames` keys are intentionally ignored: skills are
         // universally available to custom agents.
     }
@@ -155,4 +163,12 @@ public struct DefaultAgentConfiguration: Codable, Equatable, Sendable {
     public static var `default`: DefaultAgentConfiguration {
         DefaultAgentConfiguration()
     }
+}
+
+/// The Orchestrator's operating mode.
+public enum OrchestratorMode: String, Codable, Sendable, Equatable, CaseIterable {
+    /// Routes each turn to a configured agent or tool set (today's behavior).
+    case router
+    /// Works as an agent itself, reaching installed capabilities through a gateway.
+    case agent
 }

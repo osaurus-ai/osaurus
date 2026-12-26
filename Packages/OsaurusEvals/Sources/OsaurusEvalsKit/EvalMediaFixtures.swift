@@ -96,7 +96,7 @@ enum EvalMediaFixtures {
         size: Int = 64,
         fps: Int32 = 2
     ) async -> String? {
-        let tempURL = FileManager.default.temporaryDirectory
+        let tempURL = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-evals-video-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: tempURL) }
 

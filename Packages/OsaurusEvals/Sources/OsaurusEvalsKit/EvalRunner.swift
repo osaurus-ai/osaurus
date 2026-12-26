@@ -145,6 +145,28 @@ public enum EvalRunner {
             var caseIndex = 0
             for testCase in scoredCases {
                 caseIndex += 1
+                if let excluded = EvalStrictIsolationExclusions.active?.exclusion(
+                    caseID: testCase.id, suiteDirectory: suite.directory)
+                {
+                    let row = EvalCaseReport.terminal(
+                        id: testCase.id,
+                        label: testCase.label ?? testCase.id,
+                        domain: testCase.domain,
+                        outcome: .skipped,
+                        notes: ["strict isolation exclusion [\(excluded.tag)]: \(excluded.reason)"],
+                        modelId: modelLabel
+                    )
+                    FileHandle.standardError.write(
+                        Data(
+                            ("[evals] (\(caseIndex)/\(scoredCases.count)) \(testCase.id) "
+                                + "— skipped, strict isolation [\(excluded.tag)]\n").utf8
+                        )
+                    )
+                    rows.append(row)
+                    rowSink.append(row)
+                    onCaseCompleted?(row)
+                    continue
+                }
                 // A completed row from a prior interrupted run is carried
                 // over verbatim — no tokens burned, no fixtures touched.
                 if let resumed = resumeById[testCase.id] {
@@ -730,6 +752,18 @@ public enum EvalRunner {
             return await runAgentCreationCase(testCase, modelId: modelId)
         case "chat_import_reader":
             return await runChatImportReaderCase(testCase, modelId: modelId)
+        case "orchestrator_agent":
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: [
+                    "orchestrator_agent cases are scored by the agent-mode arm runner (Stage 0.6, not built yet); "
+                        + "`osaurus-evals signal-replay` reads them for the probability replay."
+                ],
+                modelId: modelId
+            )
         case "tools", "streaming", "contract":
             // Retired scaffolds: the live HTTP lane (`http_api`) covers
             // what these placeholders were reserved for. Kept as an
@@ -1880,6 +1914,14 @@ public enum EvalRunner {
         // A memory-disable apply would otherwise start the case's next
         // trial with memory already off, where "nothing to change" is right.
         let memoryConfigBeforeCase = MemoryConfigurationStore.load()
+        let defaultAgentConfigBeforeCase = await MainActor.run { DefaultAgentConfigurationStore.load() }
+        if let mode = testCase.fixtures.orchestratorMode {
+            await MainActor.run {
+                var pinned = defaultAgentConfigBeforeCase
+                pinned.orchestratorMode = mode
+                DefaultAgentConfigurationStore.save(pinned)
+            }
+        }
         // `modelId` is the run label: a routable id for explicit/foundation
         // selections, or the pre-run binding for keep-current ("(unset)"
         // when nothing was configured — fall back to the store for that).
@@ -1928,6 +1970,9 @@ public enum EvalRunner {
         }
         await MainActor.run { ToastManager.shared.updateConfiguration(toastConfigBeforeCase) }
         MemoryConfigurationStore.save(memoryConfigBeforeCase)
+        if testCase.fixtures.orchestratorMode != nil {
+            await MainActor.run { DefaultAgentConfigurationStore.save(defaultAgentConfigBeforeCase) }
+        }
         // Normalized latency: loop-only (judge timed separately below).
         let elapsed = Date().timeIntervalSince(started) * 1000
         let createdAutomations = await MainActor.run {
@@ -2195,7 +2240,7 @@ public enum EvalRunner {
     /// when the case attaches none. The caller removes the folder.
     static func seedChatWorkingFolder(_ files: [EvalCase.WorkspaceFile]?) throws -> URL? {
         guard let files else { return nil }
-        let folder = FileManager.default.temporaryDirectory
+        let folder = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-evals-chat-folder-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -2217,7 +2262,7 @@ public enum EvalRunner {
     private static func seedTeammateFixtures(_ names: [String]?) async -> URL? {
         let teammates = (names ?? []).compactMap(Teammate.init(rawValue:))
         guard !teammates.isEmpty else { return nil }
-        let folder = FileManager.default.temporaryDirectory
+        let folder = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-evals-team-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let created = await TeamSeeder.create(teammates, workingFolder: folder.path)

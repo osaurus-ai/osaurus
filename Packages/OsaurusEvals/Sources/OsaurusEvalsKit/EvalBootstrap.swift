@@ -198,15 +198,20 @@ public enum EvalBootstrap {
     public static func configureIsolatedRunStorage(for plan: EvalBootstrapPlan) -> URL? {
         guard OsaurusPaths.overrideRoot == nil else { return nil }
 
+        // A strict run (agent-mode evals) never resolves, reads, or seeds
+        // from the real root, and refuses to start outside the sandbox.
+        let strict = EvalStrictIsolation.isRequested
+        if strict { EvalStrictIsolation.enforceOrExit() }
+
         // Collect roots leaked by dead eval processes BEFORE adding our own.
         // Best-effort: a sweep failure must never block bootstrap.
         sweepOrphanedIsolatedRoots()
 
         // Resolve the REAL root before overriding it — every seeded path is
         // derived from it while `root()` still points at `~/.osaurus`.
-        let realRoot = OsaurusPaths.root()
+        let realRoot: URL? = strict ? nil : OsaurusPaths.root()
 
-        let root = FileManager.default.temporaryDirectory
+        let root = EvalStrictIsolation.temporaryDirectory
             .appendingPathComponent("osaurus-evals-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(
             at: root,
@@ -228,11 +233,13 @@ public enum EvalBootstrap {
             EvalBootstrap.cleanupIsolatedRootForExit()
         }
 
-        seedHostSnapshots(
-            realRoot: realRoot,
-            isolatedRoot: root,
-            symlinkTools: plan.loadInstalledPlugins
-        )
+        if let realRoot {
+            seedHostSnapshots(
+                realRoot: realRoot,
+                isolatedRoot: root,
+                symlinkTools: plan.loadInstalledPlugins
+            )
+        }
 
         // Isolate the MODELS store too. `OsaurusPaths.overrideRoot` only
         // covers `~/.osaurus`; the models directory (`~/MLXModels` or the
@@ -249,7 +256,7 @@ public enum EvalBootstrap {
         // skip the work when the caller already isolated the store.
         let modelsEnv = ProcessInfo.processInfo.environment["OSU_MODELS_DIR"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if modelsEnv?.isEmpty ?? true {
+        if !strict, modelsEnv?.isEmpty ?? true {
             let realModels = DirectoryPickerService.effectiveModelsDirectory()
             let isolatedModels = seedIsolatedModelsDirectory(
                 realModelsDirectory: realModels,
@@ -519,7 +526,7 @@ public enum EvalBootstrap {
     /// Covers the two exits that skip `atexit`: the case-watchdog's
     /// deliberate `_exit` and outright kills/crashes.
     static func sweepOrphanedIsolatedRoots(
-        in directory: URL = FileManager.default.temporaryDirectory,
+        in directory: URL = EvalStrictIsolation.temporaryDirectory,
         now: Date = Date()
     ) {
         let fm = FileManager.default

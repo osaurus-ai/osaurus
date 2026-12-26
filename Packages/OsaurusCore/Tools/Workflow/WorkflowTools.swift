@@ -872,7 +872,8 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
                 kind: .unavailable, message: "Only the Orchestrator or an agent with delegation on can call "
                     + "run_workflow.", tool: name, retryable: false)
         }
-        guard launcher == Agent.defaultId else {
+        // In agent mode the Orchestrator delegates like a custom agent.
+        guard launcher == Agent.defaultId, DefaultAgentConfigurationStore.currentOrchestratorMode == .router else {
             return await delegate(argumentsJSON: argumentsJSON, launcher: launcher)
         }
         let args = JSONValue.parse(argumentsJSON)?.objectValue ?? [:]
