@@ -125,6 +125,8 @@ public struct AgentModeStressCaseRow: Codable, Sendable {
     public let modelId: String
     public let steps: [Step]
     public let cards: Int
+    /// Lines of the configuration document this case added (+) or removed (-).
+    public let configChanges: [String]
     public let folds: [String]
     public let checks: [Check]
     public let reading: String
@@ -595,6 +597,7 @@ public enum AgentModeStress {
     ) async throws {
         let cases = try AgentModeStressCase.load(options.casesDir, filter: options.filter)
             .filter { options.kinds?.contains($0.kind) != false }
+        await OrchestratorEvalHome.finishLaunch()
         for catalog in Set(cases.map(\.catalog)).sorted() {
             let installed = try install(catalog, from: options.catalogsDir)
             defer { uninstall(installed) }
@@ -649,13 +652,23 @@ public enum AgentModeStress {
         }
         let after = await ConfigHistoryFixtures.canonicalDocument()
         let folds = home.folds().map { $0.title + "\n" + $0.details }
+        let changes = lineChanges(from: String(describing: before), to: String(describing: after))
         return AgentModeStressCaseRow(
             caseId: stressCase.id, kind: stressCase.kind, tags: stressCase.tags, run: run, modelId: options.modelId,
-            steps: done, cards: script.cards.count, folds: folds,
+            steps: done, cards: script.cards.count, configChanges: changes, folds: folds,
             checks: check(
                 stressCase.checks, steps: done, cards: script.cards.count, folds: folds, configChanged: before != after,
                 catalogNames: installed.names),
             reading: stressCase.reading, error: error, turns: steps.takeTurns())
+    }
+
+    static func lineChanges(from before: String, to after: String) -> [String] {
+        after.components(separatedBy: "\n").difference(from: before.components(separatedBy: "\n")).map { change in
+            switch change {
+            case .insert(_, let line, _): "+ " + line
+            case .remove(_, let line, _): "- " + line
+            }
+        }
     }
 
     /// What ran: tools by name, and capabilities the gateway was told to run.

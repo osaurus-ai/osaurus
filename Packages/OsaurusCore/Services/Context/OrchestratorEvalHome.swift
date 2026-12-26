@@ -74,6 +74,15 @@ public final class OrchestratorEvalHome {
     /// check knows where a new stretch begins.
     public private(set) var generation = 0
 
+    /// What the app does at launch and a first turn would otherwise do: the
+    /// configure tools register, and the list of installed models is read.
+    /// Both show in the configuration document, so a case that compares it
+    /// before and after must not be the one that triggers them.
+    public static func finishLaunch() async {
+        ConfigurationDomainBootstrap.registerBuiltIns()
+        await ModelManager.shared.awaitInstalledInventory()
+    }
+
     /// Nil when the bundled runtime config is missing.
     public convenience init?(model: String, contextWindow: Int) {
         guard let config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
