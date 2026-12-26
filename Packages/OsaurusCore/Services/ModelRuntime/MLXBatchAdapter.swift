@@ -243,7 +243,14 @@ struct MLXBatchAdapter {
             repetitionPenalty: repetitionPenalty,
             presencePenalty: generation.presencePenalty ?? modelDefaults.presencePenalty,
             frequencyPenalty: generation.frequencyPenalty ?? modelDefaults.frequencyPenalty,
-            draftStrategy: draftStrategy?.kindName,
+            draftStrategy: draftStrategy.flatMap {
+                if case .dspark(let path) = $0,
+                    VMLXServerRuntimeSettings.declaresHyV4FlashInlineDFly2Drafter(path)
+                {
+                    return "dfly2"
+                }
+                return $0.kindName
+            },
             mtpFallbackReason: nativeMTPFallbackReason,
             compiledBatchDecode: nativeMTPRequestFallback
                 ? false
@@ -1556,6 +1563,20 @@ struct MLXBatchAdapter {
             return context
         }
 
+        if Hy4ReasoningProfile.matches(modelId: modelName) {
+            if disableThinking == true {
+                context["reasoning_effort"] = "no_think"
+            } else if let normalizedReasoningEffort {
+                context["reasoning_effort"] = Hy4ReasoningProfile.normalizedEffort(
+                    normalizedReasoningEffort
+                )
+            } else if let disableThinking {
+                context["reasoning_effort"] = disableThinking ? "no_think" : "high"
+            }
+            context.removeValue(forKey: "enable_thinking")
+            return context
+        }
+
         if Hy3ReasoningProfile.matches(modelId: modelName) {
             if let normalizedReasoningEffort {
                 context["reasoning_effort"] = Hy3ReasoningProfile.normalizedEffort(
@@ -1705,6 +1726,7 @@ struct MLXBatchAdapter {
         }
         return maxBatchSize == 1
             && !ModelFamilyNames.isDSV4Family(modelName)
+            && !Hy4ReasoningProfile.matches(modelId: modelName)
             && !Hy3ReasoningProfile.matches(modelId: modelName)
             && !ModelFamilyNames.isMiniMaxFamily(modelName)
             && !ModelFamilyNames.isStepFamily(modelName)
@@ -2231,7 +2253,7 @@ struct MLXBatchAdapter {
         }
 
         batchAdapterLog.info(
-            "submit: model=\(modelName, privacy: .public) promptTokens=\(prepared.promptTokens.count, privacy: .public) temperature=\(effective.temperature, privacy: .public) topP=\(effective.topP, privacy: .public) topK=\(effective.topK, privacy: .public) minP=\(effective.minP, privacy: .public) maxTokens=\(effective.maxTokens, privacy: .public) draftStrategy=\(effectiveDraftStrategy?.kindName ?? "none", privacy: .public) nativeMTPFallback=\(nativeMTPFallbackReason ?? "none", privacy: .public) compiledBatchDecodeRequested=\(effective.compiledBatchDecode, privacy: .public) reasoningBudget=\(generation.reasoningBudgetTokens.map(String.init) ?? "none", privacy: .public) reasoningBudgetArmed=\(reasoningBudgetArmed, privacy: .public)"
+            "submit: model=\(modelName, privacy: .public) promptTokens=\(prepared.promptTokens.count, privacy: .public) temperature=\(effective.temperature, privacy: .public) topP=\(effective.topP, privacy: .public) topK=\(effective.topK, privacy: .public) minP=\(effective.minP, privacy: .public) maxTokens=\(effective.maxTokens, privacy: .public) draftStrategy=\(effectiveDraftStrategy.map(ModelRuntime.describeDraftStrategy) ?? "none", privacy: .public) nativeMTPFallback=\(nativeMTPFallbackReason ?? "none", privacy: .public) compiledBatchDecodeRequested=\(effective.compiledBatchDecode, privacy: .public) reasoningBudget=\(generation.reasoningBudgetTokens.map(String.init) ?? "none", privacy: .public) reasoningBudgetArmed=\(reasoningBudgetArmed, privacy: .public)"
         )
 
         return PreparedStream(

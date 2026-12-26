@@ -1049,7 +1049,11 @@ struct ModelRuntimeFindDirectoryTests {
             modelDirectory: dir,
             kvRetentionCap: 65_536
         )
-        let expected = Int64(Double(6 * 65_536 * (16 * (128 + 64 + 128)) * 2) * 1.25)
+        let mlaKV = Int64(6) * 65_536 * Int64(16 * (128 + 64 + 128)) * 2
+        // 18 KDA layers carry FP32 recurrent state plus BF16 short-conv tails.
+        let kdaState = Int64(18) * Int64(16 * 128 * 128) * 4
+        let convState = Int64(18) * Int64(3 * 3 * 16 * 128) * 2
+        let expected = Int64(Double(mlaKV + kdaState + convState) * 1.25)
         #expect(headroom == expected)
         // The old MHA-every-layer count priced this at ~16 GiB — enough to
         // false-refuse a 16 GB Mac that actually runs Raptor fine.

@@ -446,9 +446,13 @@ let package = Package(
         // wired-RAM spike fixes + QSA Q8 KV (with load-time Q8 prewarm) + lazy vision-tower
         // offload via Module.update(modules:), M1-M4 Metal 3 q6MultiRow fix, 16/32 GB prefill
         // throughput preservation, SpecDec consolidation, and M1-M5 diffusion/video speedups.
+        // vmlx-swift#911: Hy4.1 JANGH2/JANG_4M & Ling-3.3 JANGT1.5 NAX/M1-M4 kernels
+        // (NAXPrefillAttention, HyV4SparseMLANAX, AffineMoEPrefillNAX, JANGHDedupVerify,
+        // Q8MultirowGEMV, upgraded JANGTFastDecode, zero-copy packed-5C KDA, Ling33 CSA Q8
+        // KV + DSpark zero-copy KV), and warm-turn TokenIterator stable-boundary re-derive guard.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "c1f93b87af3b0714e48b469fc2a3b8f8242e8c1c"
+            revision: "ad3fa222fd7341b7d2deaec953749d12cf5963f0"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

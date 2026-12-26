@@ -1573,11 +1573,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     baseline: summary.cacheTopology,
                     turboQuantTransition: turboQuantTransition
                 )
-                row["effective_kv_mode"] = ModelRuntime.cacheKVModeTag(
-                    for: ServerRuntimeSettingsStore.snapshot().cache,
-                    modelName: summary.name,
-                    cacheTopology: effectiveCacheTopology
-                )
+                row["effective_kv_mode"] = summary.activeCachePolicy?.liveKVModeTag
+                    ?? ModelRuntime.cacheKVModeTag(
+                        for: ServerRuntimeSettingsStore.snapshot().cache,
+                        modelName: summary.name,
+                        cacheTopology: effectiveCacheTopology
+                    )
                 if let topology = effectiveCacheTopology {
                     row["cache_topology"] = Self.cacheTopologyJSONObject(topology)
                 }
@@ -1624,6 +1625,15 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     aggregate["disk_l2_stores", default: 0] += diskStats.stores
                 }
                 row["block_disk_store"] = disk
+                if let resident = summary.residentRAMStats {
+                    row["resident_ram_cache"] =
+                        [
+                            "entries": resident.entries,
+                            "bytes": resident.bytes,
+                            "hits": resident.hits,
+                            "budget_bytes": resident.budgetBytes,
+                        ] as [String: Any]
+                }
 
                 let ssm = stats.ssmStats
                 let companionKinds =
@@ -7823,7 +7833,11 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 let modelId = effectiveModels[agent.id] ?? agent.defaultModel
                 let supportsVision = modelId.map { ChatSession.modelSupportsImages(modelId: $0, pickerItems: pickerItems) } ?? false
                 let supportsThinking =
-                    modelId.flatMap { ModelProfileRegistry.profile(for: $0)?.thinkingOption } != nil
+                    modelId.map {
+                        ModelProfileRegistry.profile(for: $0)?.thinkingOption != nil
+                            || ModelProfileRegistry.reasoningCapabilities(for: $0) != nil
+                            || LocalReasoningCapability.capability(forModelId: $0).supportsThinking
+                    } ?? false
                 return AgentListItem(
                     id: agent.id.uuidString,
                     name: agent.name,
@@ -7975,7 +7989,11 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             let pickerItems = await ModelPickerItemCache.shared.currentItems()
             let supportsVision = effectiveModelId.map { ChatSession.modelSupportsImages(modelId: $0, pickerItems: pickerItems) } ?? false
             let supportsThinking =
-                effectiveModelId.flatMap { ModelProfileRegistry.profile(for: $0)?.thinkingOption } != nil
+                effectiveModelId.map {
+                    ModelProfileRegistry.profile(for: $0)?.thinkingOption != nil
+                        || ModelProfileRegistry.reasoningCapabilities(for: $0) != nil
+                        || LocalReasoningCapability.capability(forModelId: $0).supportsThinking
+                } ?? false
             // Same stored-memory count as the `/agents` listing (episodes +
             // pinned facts) instead of the pre-fix hardcoded 0 (issue #1632 U3).
             let memoryEntryCount: Int = {

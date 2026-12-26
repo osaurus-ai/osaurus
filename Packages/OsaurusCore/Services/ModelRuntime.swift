@@ -311,6 +311,7 @@ public actor ModelRuntime {
         let pagedRAMEnabled: Bool
         let diskL2Enabled: Bool
         let diskL2MaxGB: Double
+        var liveKVModeTag: String? = nil
     }
 
     /// By-WEIGHT MTP capability for a model that is still loading, so the MTP
@@ -400,9 +401,65 @@ public actor ModelRuntime {
     nonisolated static func inspectLoadingModelMTP(
         name: String, directory: URL
     ) -> LoadingModelMTPStatus? {
+        let config = try? Data(contentsOf: directory.appendingPathComponent("config.json"))
+        // Fast path for Hy4-flash inline DFly2/DFly2.1 bundles: check `model.safetensors.index.json`
+        // before `MTPBundleInspector.inspect`, avoiding opening/parsing all 49 shard headers (~208 GB)
+        // on the picker/settings background queue.
+        var availabilitySettings = VMLXServerRuntimeSettings()
+        availabilitySettings.mtp.mode = .familyDefault
+        let bundledDSparkURL = availabilitySettings.bundledDSparkDrafter(
+            configData: config, bundleDirectory: directory)
+        let bundledDFly2 = bundledDSparkURL != nil
+            && VMLXServerRuntimeSettings.declaresHyV4FlashInlineDFly2Drafter(directory)
+        if bundledDFly2 {
+            var selectedSettings = ServerRuntimeSettingsStore.snapshot()
+            selectedSettings.mtp.mode = .familyDefault
+            let selectedDFlash2 = selectedSettings.resolvedDFlash2Selection(configData: config) != nil
+            return LoadingModelMTPStatus(
+                name: name,
+                bundleHasMTP: false,
+                isTargetMTPFamily: false,
+                isBlocked: false,
+                measuredFamilyAutoDepth: nil,
+                bundledDFlash2: false,
+                bundledDedicatedDFlash2: false,
+                selectedDFlash2: selectedDFlash2,
+                bundledUno: false,
+                bundledDSpark: false,
+                bundledDFly2: true,
+                statusLine: "Inline DFly2 speculative drafter detected"
+            )
+        }
+        // Fast path for bundled DSpark drafters (DeepSeek-V4.1, Ling-3.3, MiniMax-M3.1):
+        // check `dspark/` before `MTPBundleInspector.inspect`, avoiding scanning dozens of
+        // main-model safetensors shard headers (~100–200 GB) on the picker/settings queue.
+        if bundledDSparkURL != nil {
+            let bundledDedicatedDFlash2 = VMLXServerRuntimeSettings().bundledDedicatedDFlash2Drafter(
+                configData: config, bundleDirectory: directory) != nil
+            let bundledDFlash2 = bundledDedicatedDFlash2 || VMLXServerRuntimeSettings().bundledDFlash2Drafter(
+                configData: config, bundleDirectory: directory) != nil
+            let bundledUno = VMLXServerRuntimeSettings().bundledUnoAdapter(
+                configData: config, bundleDirectory: directory) != nil
+            var selectedSettings = ServerRuntimeSettingsStore.snapshot()
+            selectedSettings.mtp.mode = .familyDefault
+            let selectedDFlash2 = selectedSettings.resolvedDFlash2Selection(configData: config) != nil
+            return LoadingModelMTPStatus(
+                name: name,
+                bundleHasMTP: false,
+                isTargetMTPFamily: false,
+                isBlocked: false,
+                measuredFamilyAutoDepth: nil,
+                bundledDFlash2: bundledDFlash2,
+                bundledDedicatedDFlash2: bundledDedicatedDFlash2,
+                selectedDFlash2: selectedDFlash2,
+                bundledUno: bundledUno,
+                bundledDSpark: true,
+                bundledDFly2: false,
+                statusLine: "Bundled DSpark drafter detected"
+            )
+        }
         guard let status = try? MTPBundleInspector.inspect(modelDirectory: directory)
         else { return nil }
-        let config = try? Data(contentsOf: directory.appendingPathComponent("config.json"))
         let bundledDedicatedDFlash2 = VMLXServerRuntimeSettings().bundledDedicatedDFlash2Drafter(
             configData: config, bundleDirectory: directory) != nil
         let bundledDFlash2 = bundledDedicatedDFlash2 || VMLXServerRuntimeSettings().bundledDFlash2Drafter(
@@ -411,12 +468,6 @@ public actor ModelRuntime {
             configData: config, bundleDirectory: directory) != nil
         // Use the runtime's bundle resolver, not a second architecture/name list.
         // Capability stays visible under Off; execution still follows the saved mode.
-        var availabilitySettings = VMLXServerRuntimeSettings()
-        availabilitySettings.mtp.mode = .familyDefault
-        let bundledDSparkURL = availabilitySettings.bundledDSparkDrafter(
-            configData: config, bundleDirectory: directory)
-        let bundledDFly2 = bundledDSparkURL != nil
-            && VMLXServerRuntimeSettings.declaresHyV4FlashInlineDFly2Drafter(directory)
         let bundledDSpark = bundledDSparkURL != nil && !bundledDFly2
         // Availability remains discoverable under Off, so re-enabling never
         // requires loading weights. The selected mode controls execution/display.
@@ -1821,7 +1872,8 @@ public actor ModelRuntime {
                         longPromptMultiplier: $0.longPromptMultiplier,
                         pagedRAMEnabled: $0.usePagedCache || $0.residentEntryBytes > 0,
                         diskL2Enabled: $0.enableDiskCache,
-                        diskL2MaxGB: Double($0.diskCacheMaxGB)
+                        diskL2MaxGB: Double($0.diskCacheMaxGB),
+                        liveKVModeTag: Self.kvModeTag($0.defaultKVMode)
                     )
                 },
                 generationDefaults: holder.generationDefaults,
@@ -3995,12 +4047,27 @@ public actor ModelRuntime {
         }
 
         let dtypeBytes = cacheElementByteWidth(config: config)
+        let modelType = stringValue(config["model_type"])?.lowercased() ?? ""
+        let isBailingFamily = ["bailing_hybrid", "bailing_moe_v3", "bailing_moe_v3_vl"].contains(modelType)
+        let kvLoraRank = intValue(config["kv_lora_rank"]) ?? 0
+        // Absorbed/compressed-latent sparse MLA families (Hy4.1, DeepSeek-V4.1,
+        // Ling-3.3 CSA) cache compressed `(kv_lora_rank + qk_rope_head_dim)` latents
+        // plus sparse indexer keys instead of materialized `[H, nope + rope + v]` KV.
+        let isCompressedLatentMLA = kvLoraRank > 0 && (
+            modelType == "hy_v4_flash"
+            || modelType == "deepseek_v41"
+            || modelType == "deepseek_v41_text"
+            || (isBailingFamily && (intValue(config["index_compress_ratio"]) ?? 1) > 1)
+        )
         // Per-token cache dims for one attention layer. MLA families
-        // (DeepSeek/Bailing) materialize per-head keys of (nope + rope) dims
-        // and values of `v_head_dim` — pricing them as symmetric K/V of
-        // `head_dim` misses the 192-dim keys Raptor actually caches.
+        // (DeepSeek/Bailing) that materialize per-head keys cache (nope + rope + v)
+        // per head; absorbed/compressed sparse MLA families cache only the shared
+        // compressed latent + RoPE key per token.
         let perTokenCacheDims: Int64
-        if let nope = intValue(config["qk_nope_head_dim"]),
+        if isCompressedLatentMLA {
+            let rope = intValue(config["qk_rope_head_dim"]) ?? 64
+            perTokenCacheDims = Int64(kvLoraRank + rope)
+        } else if let nope = intValue(config["qk_nope_head_dim"]),
             let rope = intValue(config["qk_rope_head_dim"]),
             let vDim = intValue(config["v_head_dim"]),
             let heads = intValue(config["num_attention_heads"]),
@@ -4054,7 +4121,6 @@ public actor ModelRuntime {
         // GDN/GLA linear-attention layers (qwen3_5, Bailing KDA) keep a
         // per-head (keyDim x valueDim) matmul state instead of mamba-style
         // SSM state; their config speaks `linear_*`, not `mamba_*`.
-        let modelType = stringValue(config["model_type"])?.lowercased() ?? ""
         let qwenHybrid = Self.isQwenHybridDecoder(modelType)
         // Qwen35Configuration supplies these defaults; Qwen3Next requires
         // the dimensions explicitly and rejects incomplete configurations.
@@ -4072,6 +4138,26 @@ public actor ModelRuntime {
             * Int64(dtypeBytes)
 
         var companionBytes: Int64 = 0
+        if isCompressedLatentMLA {
+            let indexDim = max(1, intValue(config["index_head_dim"])
+                ?? intValue(config["compressed_indexer_head_dim"])
+                ?? 128)
+            let ratio = max(1, intValue(config["index_compress_ratio"])
+                ?? intValue(config["compressed_indexer_compress_ratio"])
+                ?? 1)
+            companionBytes += Int64(layerMix.fullAttention)
+                * Int64(indexDim)
+                * Int64(max(1, maxPositions / ratio))
+                * Int64(dtypeBytes)
+        }
+        if isBailingFamily && mambaLayers > 0 {
+            let kdaHeads = max(0, intValue(config["num_attention_heads"]) ?? kvHeads)
+            let kdaDim = max(0, intValue(config["head_dim"]) ?? headDim)
+            let convRows = max(0, (intValue(config["short_conv_kernel_size"]) ?? 4) - 1)
+            let kdaRecurrentBytes = Int64(kdaHeads) * Int64(kdaDim) * Int64(kdaDim) * 4
+            let kdaConvBytes = Int64(convRows) * 3 * Int64(kdaHeads) * Int64(kdaDim) * Int64(dtypeBytes)
+            ssmBytes = Int64(mambaLayers) * (kdaRecurrentBytes + kdaConvBytes)
+        }
         if qwenHybrid {
             // GDN recurrence is float32 even when weights/KV are BF16. Its
             // convolution tail is stored in the activation dtype separately.
@@ -4227,18 +4313,28 @@ public actor ModelRuntime {
             }
         }
 
-        // Bailing hybrids (Ling 3.0 / Raptor) declare no per-layer list; the
-        // rule lives in code: every `layer_group_size`-th layer is global
-        // MLA attention, trailing partial-group layers are global too, and
-        // everything else is KDA linear state. Counting all 24 layers as MHA
-        // priced Raptor's KV 3.2x over what its 6 MLA layers can ever hold.
+        // Bailing hybrids (Ling 3.0 / 3.2 / 3.3 / Raptor): Ling-3.3 encodes
+        // `layer_group_size` as an explicit per-layer `[Int]` array (`0` = CSA
+        // MLA global attention, `1` = KDA linear state); Ling 3.0 / 3.2 use a
+        // scalar interval where every `layer_group_size`-th layer (plus any
+        // trailing partial group) is MLA and the rest are KDA linear state.
         if ["bailing_hybrid", "bailing_moe_v3", "bailing_moe_v3_vl"].contains(modelType),
-            let groupSize = intValue(config["layer_group_size"]), groupSize > 1,
             hiddenLayers > 0
         {
-            mix.fullAttention = hiddenLayers / groupSize + hiddenLayers % groupSize
-            mix.linearState = hiddenLayers - mix.fullAttention
-            return mix
+            if let rawPattern = config["layer_group_size"] as? [Any] {
+                let pattern = rawPattern.compactMap { intValue($0) }
+                if !pattern.isEmpty {
+                    mix.declaredPerLayer = true
+                    mix.fullAttention = pattern.filter { $0 == 0 }.count
+                    mix.linearState = pattern.count - mix.fullAttention
+                    return mix
+                }
+            }
+            if let groupSize = intValue(config["layer_group_size"]), groupSize > 1 {
+                mix.fullAttention = hiddenLayers / groupSize + hiddenLayers % groupSize
+                mix.linearState = hiddenLayers - mix.fullAttention
+                return mix
+            }
         }
 
         var physicalLayers = hiddenLayers
@@ -6219,12 +6315,8 @@ public actor ModelRuntime {
         }
     }
 
-    nonisolated static func cacheKVModeTag(
-        for cache: VMLXServerCacheSettings,
-        modelName: String,
-        cacheTopology: ModelCacheTopologySnapshot? = nil
-    ) -> String {
-        switch defaultKVMode(for: cache, modelName: modelName, cacheTopology: cacheTopology) {
+    nonisolated static func kvModeTag(_ mode: KVQuantizationMode) -> String {
+        switch mode {
         case .none:
             return "fp16"
         case .affine(let bits, let groupSize):
@@ -6234,6 +6326,14 @@ public actor ModelRuntime {
         case .turboQuant(let keyBits, let valueBits):
             return "turbo(\(keyBits),\(valueBits))"
         }
+    }
+
+    nonisolated static func cacheKVModeTag(
+        for cache: VMLXServerCacheSettings,
+        modelName: String,
+        cacheTopology: ModelCacheTopologySnapshot? = nil
+    ) -> String {
+        kvModeTag(defaultKVMode(for: cache, modelName: modelName, cacheTopology: cacheTopology))
     }
 
     nonisolated static func shouldUseTurboQuantByDefault(
@@ -7928,7 +8028,7 @@ public actor ModelRuntime {
         )
     }
 
-    private nonisolated static func describeDraftStrategy(
+    nonisolated static func describeDraftStrategy(
         _ strategy: MLXLMCommon.DraftStrategy?
     ) -> String {
         switch strategy {

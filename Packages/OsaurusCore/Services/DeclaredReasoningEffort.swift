@@ -210,6 +210,18 @@ enum DeclaredReasoningEffort {
                     kwargs: kwargs),
                 preserveThinking: nil)
         }
+        if LocalReasoningCapability.hy4FlashReasoningCapability(at: dir) != nil {
+            let kwargs: [String: [String: ReasoningModeValue]] = [
+                "none": [Hy4FlashEffortPolicy.templateKey: .string("no_think")],
+                "high": [Hy4FlashEffortPolicy.templateKey: .string("high")],
+            ]
+            return Declaration(
+                control: .modeKwargs(
+                    Hy4FlashEffortPolicy.efforts,
+                    defaultLevel: Hy4FlashEffortPolicy.defaultEffort,
+                    kwargs: kwargs),
+                preserveThinking: nil)
+        }
         if let data = LocalReasoningCapability.readSmallConfigFile(
             dir.appendingPathComponent("jang_config.json")),
             let declared = parseJangDeclaration(data: data)
@@ -617,6 +629,12 @@ enum DeclaredReasoningEffort {
         if let defaultRegex = try? NSRegularExpression(
             pattern: #"reasoning_effort\s*\|\s*default\(\s*['"]([A-Za-z_]+)['"]"#),
             let dm = defaultRegex.firstMatch(in: template, range: full),
+            dm.numberOfRanges > 1
+        {
+            defaultLevel = ns.substring(with: dm.range(at: 1)).lowercased()
+        } else if let ifDefDefaultRegex = try? NSRegularExpression(
+            pattern: #"(?:not\s+reasoning_effort\s+is\s+defined|reasoning_effort\s+is\s+not\s+defined)[\s\S]{0,120}?set\s+reasoning_effort\s*=\s*['"]([A-Za-z_]+)['"]"#),
+            let dm = ifDefDefaultRegex.firstMatch(in: template, range: full),
             dm.numberOfRanges > 1
         {
             defaultLevel = ns.substring(with: dm.range(at: 1)).lowercased()

@@ -2277,7 +2277,7 @@ public enum SettingsSearchIndex {
                 // The drafter picker lives in this card. Someone who has
                 // just downloaded a DFlash 2 checkpoint searches for its
                 // name, not for "speculative decoding".
-                "dflash", "dflash 2", "drafter", "block diffusion",
+                "dflash", "dflash 2", "dfly", "dfly2", "dfly 2", "dfly2.1", "dspark", "uno", "drafter", "block diffusion",
             ],
             subTab: "speculative"
         ),
@@ -4511,7 +4511,7 @@ public enum SettingsSearchIndex {
             tab: .agents,
             section: "Generation Overrides",
             title: "Speculative Decoding",
-            keywords: ["agent native mtp", "adaptive on off ar", "dspark", "dflash", "drafter", "per-agent speculation"],
+            keywords: ["agent native mtp", "adaptive on off ar", "dspark", "dflash", "dfly", "dfly2", "dfly 2", "dfly2.1", "uno", "drafter", "per-agent speculation"],
             disambiguation: "Custom agent → Advanced → Generation Overrides. Eligible local bundles only. Inherit uses Server settings; Off uses AR; On requests adaptive drafting for this agent without changing shared defaults.",
             declarativeSection: "agents"
         ),
