@@ -43,7 +43,7 @@ How this plan applies it, and the decisions that came with it. Where an older se
 - **Margin.** `marginAbsolute` stays at 0.05 as the target. The detection limit is reported beside every gap and does not replace it.
 - **Labels v3.** Additive to v2. They accept equivalent capabilities per case, and they accept two assumptions (the city from the system time zone, and the working folder) only when the reply states them. v2 and v3 are reported side by side. Missing-input rows get four outcomes: asked, assumed and stated, assumed silently, invented.
 - **Spend.** The cap is $75 and the notice $60. `summary.md` says when spend passes $40 and $60. Runs are cut from 3 to 2 before any case is cut.
-- **Router mode.** A change in router results still stops all work (confirmed Dec 23).
+- **Router mode.** Changed Dec 25: work stops if the byte-level tests fail, or if a live suite drops by more than the tolerance. A rise is reported and does not stop work.
 
 ## Run rules (summary of standing-rules.md)
 
@@ -63,7 +63,7 @@ The verbatim text is in [standing-rules.md](standing-rules.md). This is how the 
 - **No real usage data.** The user's usage logs are never read, and no real conversation is ever sent to a cloud model. The dev set contains only cases written by the coding agent. The script that builds cases from logged usage is skipped, and that skip is recorded.
 - **Stop conditions.**
   - The isolation test, or its write-outside-root test, fails: stop all work and write down why.
-  - Router-mode results for `Orchestrator`, `AgentLoop`, or `AgentLoopFrontier` change: stop and report.
+  - Router-mode results for `Orchestrator`, `AgentLoop`, or `AgentLoopFrontier` drop by more than the tolerance, or a byte-level router test fails: stop and report. Report a rise without stopping (owner, Dec 25).
   - `NEARAI_API_KEY` is missing: skip the cloud lane.
   - The cloud spend cap is reached: stop cloud runs and continue locally.
   - A step needs the user's real config, Apple apps, credentials, or a decision: skip it, record it, and continue.
@@ -126,7 +126,7 @@ Today's eval isolation isn't enough for this rule. `EvalBootstrap` (`Packages/Os
 
 ### Router-unchanged check (separate from isolation)
 
-This check enforces the stop condition "If the existing Orchestrator, AgentLoop, or AgentLoopFrontier results change in router mode, stop and report."
+This check enforces the stop condition "If the existing Orchestrator, AgentLoop, or AgentLoopFrontier results change in router mode, stop and report." Since Dec 25 the owner reads that as a failed byte-level test or a drop beyond the tolerance; a rise is reported without stopping.
 
 1. **Router byte identity.** With the mode unset or `.router`, a fixed set of fixtures produces the same bytes as `origin/main` for:
    - the composed system prompt
