@@ -72162,6 +72162,12 @@
             "value" : "Ein anderer Space verwendet diesen Namen bereits."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その名前は別のスペースで既に使われています。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -97779,6 +97785,12 @@
             "value" : "Wähle einen neuen Namen für diesen Space."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このスペースの新しい名前を入力してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -116937,6 +116949,12 @@
             "value" : "Spaces konnten nicht aktualisiert werden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースを更新できませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -118362,6 +118380,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Erstellen und neu starten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作成して再起動"
           }
         },
         "ko" : {
@@ -124224,6 +124248,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Standard-Space"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デフォルトのスペース"
           }
         },
         "ko" : {
@@ -143312,6 +143342,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Gib einen Namen für den Space ein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースの名前を入力してください。"
           }
         },
         "ko" : {
@@ -213162,6 +213198,12 @@
             "value" : "Neuer Space"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新規スペース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -280995,6 +281037,12 @@
             "value" : "Space umbenennen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースの名前を変更"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -286335,6 +286383,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zurücksetzen und neu starten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リセットして再起動"
           }
         },
         "ko" : {
@@ -326050,6 +326104,12 @@
             "value" : "Name des Space"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペース名"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -326160,6 +326220,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Spaces konnten nicht gelesen werden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースを読み込めませんでした"
           }
         },
         "ko" : {
@@ -334434,6 +334500,12 @@
             "value" : "Wechseln und neu starten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "切り替えて再起動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -340580,6 +340652,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dieser Space existiert nicht mehr."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "そのスペースはもう存在しません。"
           }
         },
         "ko" : {
