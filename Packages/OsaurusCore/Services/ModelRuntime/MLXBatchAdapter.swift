@@ -244,8 +244,12 @@ struct MLXBatchAdapter {
             presencePenalty: generation.presencePenalty ?? modelDefaults.presencePenalty,
             frequencyPenalty: generation.frequencyPenalty ?? modelDefaults.frequencyPenalty,
             draftStrategy: draftStrategy.flatMap {
-                let d = ModelRuntime.describeDraftStrategy($0)
-                return d == "none" ? nil : d
+                if case .dspark(let path) = $0,
+                    VMLXServerRuntimeSettings.declaresHyV4FlashInlineDFly2Drafter(path)
+                {
+                    return "dfly2"
+                }
+                return $0.kindName
             },
             mtpFallbackReason: nativeMTPFallbackReason,
             compiledBatchDecode: nativeMTPRequestFallback
