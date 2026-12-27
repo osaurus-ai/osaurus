@@ -731,10 +731,13 @@ public enum CapabilityClaimsEvaluator {
                         // A home conversation tracks which result holds a
                         // capability's contract, by call.
                         let callId = conversation?.home == nil ? ChatExecutionContext.currentToolCallId : call.id
+                        #if DEBUG
+                            let answeredByScript = ScriptedConfigApprovals.answers(call.function.name)
+                        #else
+                            let answeredByScript = false
+                        #endif
                         let toolResult = await ChatExecutionContext.$autoApproveToolPrompts
-                            .withValue(
-                                autoApproveToolPrompts && !ScriptedConfigApprovals.answers(call.function.name)
-                            ) {
+                            .withValue(autoApproveToolPrompts && !answeredByScript) {
                                 await ChatExecutionContext.$denyUnapprovedToolPrompts
                                     .withValue(denyUnapprovedToolPrompts) {
                                         await ChatExecutionContext.$currentToolCallId.withValue(callId) {
