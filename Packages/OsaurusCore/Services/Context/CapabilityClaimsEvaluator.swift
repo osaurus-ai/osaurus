@@ -691,10 +691,13 @@ public enum CapabilityClaimsEvaluator {
                         // claims, and must NOT execute state-mutating configure/
                         // agent writes mid-eval). Production surfaces keep both
                         // `false` and present the real prompt.
+                        #if DEBUG
+                            let answeredByScript = ScriptedConfigApprovals.answers(call.function.name)
+                        #else
+                            let answeredByScript = false
+                        #endif
                         let toolResult = await ChatExecutionContext.$autoApproveToolPrompts
-                            .withValue(
-                                autoApproveToolPrompts && !ScriptedConfigApprovals.answers(call.function.name)
-                            ) {
+                            .withValue(autoApproveToolPrompts && !answeredByScript) {
                                 await ChatExecutionContext.$denyUnapprovedToolPrompts
                                     .withValue(denyUnapprovedToolPrompts) {
                                         await executeTool(
