@@ -452,7 +452,7 @@ let package = Package(
         // KV + DSpark zero-copy KV), and warm-turn TokenIterator stable-boundary re-derive guard.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "ad3fa222fd7341b7d2deaec953749d12cf5963f0"
+            revision: "c570dba8c7dc1e3f3c9f2b01f7f0089b8886b0ff"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
