@@ -1,6 +1,6 @@
 # Run summary: Orchestrator agent mode, unattended run
 
-**Dec 27: Stage 4 is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
+**Dec 26, 23:20 PST: Stage 4 is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
 
 - **Capability choice holds up:** no detectable change at this sample size, from an empty conversation to 1,000 exchanges, or over a soak of about 945.
 - **Recall drops late in a long conversation:** 34/34 in the first quarter of the soak and 32/40 in the last. The model gets everything the prompt still shows (104/104) and 37/50 of what sits only inside a fold. Nothing is lost from storage.
