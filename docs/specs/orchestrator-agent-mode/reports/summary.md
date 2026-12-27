@@ -1,5 +1,31 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Dec 27: Stage 4 is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
+
+- **Capability choice holds up:** no detectable change at this sample size, from an empty conversation to 1,000 exchanges, or over a soak of about 945.
+- **Recall drops late in a long conversation:** 34/34 in the first quarter of the soak and 32/40 in the last. The model gets everything the prompt still shows (104/104) and 37/50 of what sits only inside a fold. Nothing is lost from storage.
+- **Fold passes make the user wait.** All 77 ran while the user was active, and the median took about 6 minutes on the cloud model.
+- **Folding did not work at realistic sizes before this stage.** A pass never finished. That is fixed. Stage 3's counted run could not show it, because its windows were too small.
+- **Larger catalogs pick the wrong capability more often,** 0/36 on 10 entries against 3/36 on 300. It is one case and one near-duplicate, `transcribe_audio` for `meeting_minutes`.
+- **Failures are reported honestly** in all 34 of 36 runs that reached the failure and got a reply. An earlier counted run had a harness fault of mine in 6 rows. Both runs are in the report.
+- **Skipped:** the 11 hostile-input cases. **Deferred:** every local row.
+
+**Router mode:** no suite dropped. Orchestrator rose from 51/57 to 54/57, past the tolerance, which your Dec 25 rule reports without stopping.
+
+**Tests:** 17,450 run one at a time, 0 failures. Stage 3's three failures passed this time, but they also fail on and off on `main`.
+
+**Spend** is $36.12 of the $75 cap. Neither $40 nor $60 has been passed.
+
+**What you must decide, new in Stage 4, in order:**
+
+1. Whether a pass may start earlier when the user is away (a lower idle mark). This decides whether users see the wait at all.
+2. Whether a wait of several minutes is acceptable when a pass does run during use.
+3. What the recall target is for answers that sit only inside a fold: 74% here, 92% in Stage 3's small windows.
+4. Whether a declined approval card is blocked until the user asks for it again. The model sent it again unasked in 3 of 6 runs.
+5. A separate macOS user or VM, before the hostile-input cases can run.
+
+A held-out set and the local lane are still needed before any gate can count. The open questions in the entries below still stand.
+
 **Dec 26, 03:00 PST: Stage 3 is PARTIAL and the router stop is cleared.** You had me rerun Orchestrator on `main` and on Stage 3 back to back. The pair is 50/57 on Stage 3 against 51/57 on `main`: no detectable change at this sample size. The 57/57 that stopped work did not repeat. All results are in `stage-3.md`, including one uncounted `main` run (50/57) that ended before its isolation check because the process hosting it restarted.
 
 **Tests:** 17,446 run one at a time, 3 failures. The same three fail on plain `main`, and so do the two failures reported in Stages 1 and 2.

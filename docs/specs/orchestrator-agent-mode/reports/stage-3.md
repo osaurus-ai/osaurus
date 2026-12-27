@@ -2,6 +2,8 @@
 
 **Status: PARTIAL, gate not evaluated.** The spec gives no recall target, there is no held-out set and no local lane, and folds are not in the app yet.
 
+**Added after Stage 4:** the fold code measured here did not work at realistic history sizes. A pass asked for everything in one call and never finished. The small windows below hid that. Stage 4 fixed it (4312b8f52), and `stage-4.md` has the results.
+
 **Router mode: no detectable change at this sample size, after a rerun.** The first check read CHANGED on Dec 25 and stopped work: Orchestrator passed 57/57 here against 51/57 on `main`. The owner had both sides rerun back to back, and that pair is 50/57 against 51/57. The byte checks show no change. See "Router mode".
 
 - **Recall after folding:** 403/432 (93.3%) with folds against 432/432 with the whole conversation in the prompt. The gap is −6.7 points, against a detection limit of 2.0.
