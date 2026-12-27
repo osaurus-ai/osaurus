@@ -65,3 +65,24 @@ Build the first. Take only the smaller *pieces* from the second, which already e
 - **Exported documents** would list workflows that another Mac doesn't have. An import has to say so and carry on.
 
 **To decide:** whether a workflow's switches belong in the history, or only creating, updating, and deleting it.
+
+## Item c: fold recall, the fix
+
+Chosen on Dec 27 from the Stage 4 soak, before either new recall set was run. It is applied after Set 1 has run and measured once, on Set 2.
+
+**What the soak shows.** Of the 13 wrong answers that sat only inside a fold, 9 came with no `read_fold` call. In 7 of those 9 the host had attached the topic's summary to the question. The prompt already says to search before answering, but that rule is far from the question. The attached block sits right beside it and reads as if it were complete.
+
+**The fix.** The attached block ends by saying what it is:
+
+```text
+[End of earlier topic. This is a summary and leaves details out. If it doesn't state the answer, search the original messages with `read_fold` and a `query` before you answer or say it isn't there.]
+```
+
+- It is the same text every time, so nothing branches on what the user wrote.
+- The block is still frozen with its turn, so the byte check is unchanged.
+- It still attaches a summary only, as the spec says.
+- It costs about 45 tokens on a turn that has a block.
+
+**What it can't fix.** 2 of the 9 had no attached block, and in 4 of the 13 the model searched and still answered wrong.
+
+**Not chosen.** Attaching original turns: the spec rules it out. Attaching more summaries: more tokens on every turn, and a summary still leaves details out. Running the search for the model on every turn: it would put original turns in the context without the Orchestrator asking.
