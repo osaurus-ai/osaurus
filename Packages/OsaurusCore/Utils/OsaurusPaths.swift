@@ -98,6 +98,11 @@ public enum OsaurusPaths {
         config().appendingPathComponent("orchestrator-notes.md")
     }
 
+    /// How often the agent-mode Orchestrator runs each installed tool.
+    public static func capabilityUseFile() -> URL {
+        config().appendingPathComponent("capability-use.json")
+    }
+
     /// Fold records of the agent-mode conversation, one file each.
     public static func orchestratorFoldsDirectory() -> URL {
         config().appendingPathComponent("orchestrator-folds", isDirectory: true)

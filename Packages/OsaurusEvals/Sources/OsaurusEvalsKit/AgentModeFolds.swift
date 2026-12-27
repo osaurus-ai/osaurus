@@ -216,7 +216,8 @@ public enum AgentModeFolds {
         guard
             let home = OrchestratorEvalHome(
                 model: options.modelId,
-                contextWindow: arm == .folded ? foldCase.contextWindow : options.unfoldedContextWindow)
+                contextWindow: arm == .folded ? foldCase.contextWindow : options.unfoldedContextWindow,
+                unfolded: arm == .unfolded)
         else { throw FoldRunError.noRuntimeConfig }
         for exchange in foldCase.exchanges {
             home.script(exchange.messages)

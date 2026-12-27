@@ -134,6 +134,7 @@ struct ConfigHistorySection: View {
 
     private func rowDetail(_ row: ConfigSnapshot) -> String {
         var parts = [row.caller.displayName]
+        if let askedBy = row.askedBy { parts.append(askedBy.displayName) }
         if row.sequence == 0 {
             parts.append(L("Configuration as first found"))
         } else if !row.sectionsChanged.isEmpty {

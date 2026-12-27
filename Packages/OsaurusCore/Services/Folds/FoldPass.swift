@@ -20,14 +20,17 @@ struct FoldPass {
     let writer: any FoldWriter
     let episodes: (any FoldEpisodeSink)?
 
-    /// Runs a pass if the history has reached the high-water mark. When the
-    /// last pass left it there, another would likely end the same way, so the
-    /// user isn't made to wait for one until the history has grown.
+    /// Runs a pass if the history has reached the high-water mark, or the
+    /// lower idle mark while the user is away. When the last pass left it at
+    /// the mark, another would likely end the same way, so there is none until
+    /// the history has grown; above the high-water mark an idle pass still
+    /// tries, since nobody waits for it.
     @discardableResult
     func runIfDue(_ conversation: HomeConversation, trigger: FoldPassRecord.Trigger, now: Date = Date()) async -> FoldPassRecord? {
-        guard conversation.foldIsDue else { return nil }
-        if trigger == .pressure, let last = conversation.state.passes.last,
-            last.tokensAfter >= conversation.budget.highWaterTokens,
+        let mark = trigger == .idle ? conversation.budget.idleWaterTokens : conversation.budget.highWaterTokens
+        guard conversation.historyTokens >= mark else { return nil }
+        if trigger == .pressure || !conversation.foldIsDue, let last = conversation.state.passes.last,
+            last.tokensAfter >= mark,
             conversation.historyTokens < last.tokensAfter + conversation.budget.retryGrowthTokens
         {
             return nil

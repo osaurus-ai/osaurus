@@ -83,7 +83,8 @@ enum ConfigApplier {
         options: ConfigApplyOptions = .default,
         caller: ConfigChangeCaller? = nil,
         approvalId: UUID? = nil,
-        requestText: String? = nil
+        requestText: String? = nil,
+        askedBy: ConfigChangeCaller? = nil
     ) async -> [ConfigApplyResult] {
         await ConfigApplySerialQueue.shared.acquire()
         if caller != nil { await ConfigHistoryRecorder.noticeDrift(.beforeApply) }
@@ -94,7 +95,7 @@ enum ConfigApplier {
         }
         if let caller {
             await ConfigHistoryRecorder.recordApply(
-                results, caller: caller, approvalId: approvalId, requestText: requestText)
+                results, caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy)
         }
         await ConfigApplySerialQueue.shared.release()
         return results

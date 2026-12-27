@@ -83,9 +83,15 @@ public final class OrchestratorEvalHome {
         await ModelManager.shared.awaitInstalledInventory()
     }
 
-    /// Nil when the bundled runtime config is missing.
-    public convenience init?(model: String, contextWindow: Int) {
-        guard let config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
+    /// Nil when the bundled runtime config is missing. `unfolded` gives the
+    /// history the whole window, past the ceiling in the config, so a long
+    /// conversation is asked about with every turn still in the prompt.
+    public convenience init?(model: String, contextWindow: Int, unfolded: Bool = false) {
+        guard var config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
+        if unfolded {
+            config.historyMaxTokens = contextWindow
+            config.historyWindowFraction = 1
+        }
         let meter = FoldCallMeter(writer: ChatModelFoldWriter(model: model))
         self.init(
             conversation: HomeConversation(

@@ -35,6 +35,7 @@ final class CapabilityIndexIdleRebuilder {
     /// Watches for changes. The app calls this once at launch.
     func start() {
         guard observers.isEmpty else { return }
+        CapabilityUseLog.isOn = true
         for name in [Notification.Name.toolsListChanged, .agentUpdated, .appConfigurationChanged] {
             observers.append(
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in

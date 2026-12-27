@@ -134,6 +134,9 @@ public enum ConfigHistoryFixtures {
         public let approved: Bool
         public let requestText: String?
         public let sections: [String]
+        /// Who asked, when `caller` is a template.
+        public var askedBy: String?
+        public var askedBySession: String?
     }
 
     /// The recorded changes that weren't only noticed, oldest first.
@@ -142,7 +145,8 @@ public enum ConfigHistoryFixtures {
             Change(
                 sequence: Int64($0.sequence), caller: $0.caller.kind, sessionId: $0.caller.detail,
                 approved: $0.approvalId != nil, requestText: $0.requestText,
-                sections: $0.sectionsChanged.map(\.rawValue).sorted())
+                sections: $0.sectionsChanged.map(\.rawValue).sorted(), askedBy: $0.askedBy?.kind,
+                askedBySession: $0.askedBy?.detail)
         }.sorted { $0.sequence < $1.sequence }
     }
 

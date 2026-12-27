@@ -10,13 +10,21 @@
     "source": "No value in the spec, which says only that the file is bounded. 2,000 characters is about 500 tokens, small beside the prompt it joins.",
     "maxCharacters": 2000
   },
+  "hotSet": {
+    "provisional": true,
+    "source": "Owner, 2026-12-27: the first version ships with a hot set, promoted by use and only at an idle rebuild. No numbers in the spec. Six entries is the size of the fixed set Stage 2 tested; three runs in 30 days is a starting point, not fitted.",
+    "maxEntries": 6,
+    "minUses": 3,
+    "windowDays": 30
+  },
   "folds": {
     "provisional": true,
-    "source": "highWater and lowWater are the spec's illustrative 80% and 50%. The rest has no value in the spec (open decision 3, budgets) and is a starting point, not fitted: a history budget of half the window, at most 32,000 tokens, so a cloud model's large window doesn't leave history unfolded; two exchanges and a quarter of the budget kept verbatim; a result of about a page counts as bulky; unpackMinSimilarity is a cosine under the discover embedding model. foldRequestTokens and retryGrowthFraction came from Stage 4: one call for the whole 32,000-token budget never finished on the cloud model, while calls of about 1,600 tokens did in Stage 3.",
+    "source": "highWater and lowWater are the spec's illustrative 80% and 50%. idleWater is the owner's provisional 60% (2026-12-27). The rest has no value in the spec (open decision 3, budgets) and is a starting point, not fitted: a history budget of half the window, at most 32,000 tokens, so a cloud model's large window doesn't leave history unfolded; two exchanges and a quarter of the budget kept verbatim; a result of about a page counts as bulky; unpackMinSimilarity is a cosine under the discover embedding model. foldRequestTokens and retryGrowthFraction came from Stage 4: one call for the whole 32,000-token budget never finished on the cloud model, while calls of about 1,600 tokens did in Stage 3.",
     "historyWindowFraction": 0.5,
     "historyMaxTokens": 32000,
     "highWater": 0.8,
     "lowWater": 0.5,
+    "idleWater": 0.6,
     "liveTailMinExchanges": 2,
     "liveTailFraction": 0.25,
     "bulkyResultTokens": 600,

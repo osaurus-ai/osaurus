@@ -18,6 +18,8 @@ struct FoldConfig: Codable, Sendable, Equatable {
     /// A pass starts at the high mark and folds down to the low one.
     var highWater: Double
     var lowWater: Double
+    /// Where a pass may start while the user is away.
+    var idleWater: Double
     /// The newest exchanges that never fold: at least this many, and as many
     /// as fit in this share of the history budget.
     var liveTailMinExchanges: Int
@@ -60,6 +62,7 @@ struct FoldBudget: Sendable, Equatable {
     }
 
     var highWaterTokens: Int { Int(Double(historyTokens) * config.highWater) }
+    var idleWaterTokens: Int { Int(Double(historyTokens) * config.idleWater) }
     var lowWaterTokens: Int { Int(Double(historyTokens) * config.lowWater) }
     var retryGrowthTokens: Int { Int(Double(historyTokens) * config.retryGrowthFraction) }
     var liveTailTokens: Int { Int(Double(historyTokens) * config.liveTailFraction) }

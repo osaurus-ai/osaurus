@@ -96,10 +96,15 @@ public enum CapabilityIndexScope {
 /// Builds the index from what is installed and granted to the Orchestrator.
 @MainActor
 enum CapabilityIndexBuilder {
+    static func grantedTools(agentId: UUID) -> [ToolRegistry.ToolEntry] {
+        let registry = ToolRegistry.shared
+        return registry.listDynamicTools().filter { registry.isDynamicToolGranted($0.name, agentId: agentId) }
+    }
+
     static func build(agentId: UUID, hotSet: [String]) -> CapabilityIndex {
         var entries: [CapabilityEntry] = []
         let registry = ToolRegistry.shared
-        for tool in registry.listDynamicTools() where registry.isDynamicToolGranted(tool.name, agentId: agentId) {
+        for tool in grantedTools(agentId: agentId) {
             entries.append(
                 CapabilityEntry(
                     name: tool.name, kind: registry.capabilityKind(forTool: tool.name), useWhen: tool.description,
@@ -128,7 +133,8 @@ enum CapabilityIndexBuilder {
 @MainActor
 public enum CapabilityIndexStore {
     private static var current: CapabilityIndex?
-    /// The stored hot set as of the last rebuild.
+    /// The hot set as of the last rebuild: the stored list, then what use
+    /// promotes.
     private static var hotSet: [String] = []
     /// The notes file as of the last rebuild.
     private static var notesCopy: String?
@@ -161,12 +167,22 @@ public enum CapabilityIndexStore {
     /// change from here.
     @discardableResult
     public static func idleRebuild() -> CapabilityIndex {
-        hotSet = DefaultAgentConfigurationStore.load().capabilityHotSet
+        hotSet = nextHotSet(now: Date())
         let notes = OrchestratorNotes.read()
         notesCopy = notes.isEmpty ? nil : notes
         isStale = false
         return build()
     }
+
+    private static func nextHotSet(now: Date) -> [String] {
+        let stored = DefaultAgentConfigurationStore.load().capabilityHotSet
+        let eligible = Set(CapabilityIndexBuilder.grantedTools(agentId: Agent.defaultId).map(\.name))
+        return stored
+            + CapabilityUseLog.promoted(eligible: eligible.subtracting(stored), current: Set(hotSet), now: now)
+    }
+
+    /// Whether a rebuild now would promote or demote something.
+    static func hotSetWouldChange(now: Date) -> Bool { Set(nextHotSet(now: now)) != Set(hotSet) }
 
     private static func build() -> CapabilityIndex {
         let index = CapabilityIndexBuilder.build(agentId: Agent.defaultId, hotSet: hotSet)

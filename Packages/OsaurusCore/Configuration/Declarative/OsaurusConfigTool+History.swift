@@ -95,6 +95,7 @@ extension OsaurusConfigTool {
             "changed_by": snapshot.caller.displayName,
             "sections_changed": snapshot.sectionsChanged.map(\.rawValue),
         ]
+        if let askedBy = snapshot.askedBy { row["asked_by"] = askedBy.displayName }
         if let previous { row["previous_version"] = previous }
         if let request = snapshot.requestText { row["request"] = request }
         if let label = snapshot.label { row["label"] = label }

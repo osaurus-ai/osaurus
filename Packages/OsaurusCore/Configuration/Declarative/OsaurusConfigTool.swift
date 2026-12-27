@@ -494,6 +494,11 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
             )
         }
 
+        let change = DeclinedConfigChanges.Change(plan, prune: prune)
+        if ChatExecutionContext.declinedConfigChanges?.contains(change) == true {
+            return DeclinedConfigChanges.refusal(tool: name)
+        }
+
         // EVERY apply gets the dedicated plan-review approval — the in-chat
         // card renders the structured diff (with risks highlighted and a
         // prune warning) and its answer resolves this await. This is the
@@ -543,6 +548,7 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
         case .approved:
             break
         case .denied:
+            ChatExecutionContext.declinedConfigChanges?.record(change)
             return ToolEnvelope.failure(
                 kind: .userDenied,
                 message: "User declined the configuration changes. Nothing was applied.",
@@ -566,7 +572,8 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
         }
 
         let results = await ConfigApplier.apply(
-            document: document, prune: prune, caller: caller, approvalId: approvalId, requestText: requestText)
+            document: document, prune: prune, caller: caller, approvalId: approvalId, requestText: requestText,
+            askedBy: Self.historyAskedBy(template: basedOn))
         if let template = basedOn, let actions = template.quickActions,
             let name = document.agents?.first?.name,
             plan.actions.contains(where: { $0.section == "agents" && $0.target == name && $0.kind == .create })
@@ -868,6 +875,15 @@ public final class OsaurusConfigTool: OsaurusTool, PermissionedTool, @unchecked 
                 + "start it."
         result["usage"] = rows.isEmpty && hosted.isEmpty ? emptyUsage : runUsage + " " + triggerUsage + hostedUsage
         return ToolEnvelope.success(tool: name, result: result)
+    }
+
+    /// The Orchestrator and its thread, when history credits a template it
+    /// installed in agent mode; nil when the caller already says who asked.
+    static func historyAskedBy(template: AgentTemplate?) -> ConfigChangeCaller? {
+        guard template != nil else { return nil }
+        let caller = historyCaller(template: nil)
+        if case .orchestrator = caller { return caller }
+        return nil
     }
 
     /// Who configuration history credits with an apply from this tool.

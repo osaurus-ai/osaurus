@@ -531,6 +531,9 @@ public enum CapabilityClaimsEvaluator {
                   isOrchestrator ? runSessionId : ChatExecutionContext.currentSessionId
               ) {
               try await ChatExecutionContext.$currentChatSessionBox.withValue(launchingSessionBox) {
+              try await ChatExecutionContext.$declinedConfigChanges.withValue(
+                  isOrchestrator && !isRouterOrchestrator ? DeclinedConfigChanges() : nil
+              ) {
               try await ReadFoldTool.$conversation.withValue(home?.conversation) {
                 // Compose ONCE; prompt + tool schema stay frozen for the
                 // whole run (deferred-schema policy, same as production).
@@ -819,18 +822,29 @@ public enum CapabilityClaimsEvaluator {
                 if iterations >= maxIterations { hitCap = true }
                 if hitCap {
                     // Production parity (ChatView): a cap-hit run gets ONE
-                    // final tool-free request so the user still sees a
-                    // wrap-up answer. Score what production shows, not the
-                    // empty string the loop was cut off with.
-                    var wrapUpRequest = ResponsesInferenceRequest(
-                        model: resolvedModel,
-                        input: withPriorTurns(ChatMessage(role: "system", content: firstTurnPrompt), history)
-                    )
-                    if home != nil {
-                        // The tool schema is part of the prefix, so it stays;
-                        // the choice rules out a call.
+                    // final request so the user still sees a wrap-up answer.
+                    // Score what production shows, not the empty string the
+                    // loop was cut off with.
+                    //
+                    // Agent mode gets the app's notice. A home conversation
+                    // also keeps the tool schema and leaves calls allowed:
+                    // without either, a model that wants one more call writes
+                    // it out as text; with them it arrives as a call, which
+                    // is dropped. Outside a home conversation the request
+                    // stays schema-free (`GatewayRequestBytesTests`).
+                    let keepsTools = home != nil
+                    var wrapUpMessages = withPriorTurns(
+                        ChatMessage(role: "system", content: firstTurnPrompt), history)
+                    if isOrchestrator, !isRouterOrchestrator {
+                        let withNotice = AgentLoopBudget.appendingTransientNotices(
+                            [AgentToolLoop.iterationCapWrapUpNotice], to: wrapUpMessages)
+                        if home != nil { history += withNotice.dropFirst(wrapUpMessages.count) }
+                        wrapUpMessages = withNotice
+                    }
+                    var wrapUpRequest = ResponsesInferenceRequest(model: resolvedModel, input: wrapUpMessages)
+                    if keepsTools {
                         wrapUpRequest.tools = frozenTools
-                        wrapUpRequest.toolChoice = ToolChoiceOption.none
+                        wrapUpRequest.toolChoice = .auto
                     }
                     wrapUpRequest.sessionID = runSessionId
                     wrapUpRequest.context.samplingParametersAreImplicit = true
@@ -855,7 +869,15 @@ public enum CapabilityClaimsEvaluator {
                             }
                         } else { completionUsageComplete = false }
                         finalText = response.text
-                        try ResponsesEvaluationStep.requireNaturalFinal(response)
+                        let blank = finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if keepsTools, response.completion.status == .completed,
+                            blank || !response.completion.functionCalls.isEmpty
+                        {
+                            // What the app shows when only a call came back.
+                            if blank { finalText = AgentToolLoop.iterationCapEmptyWrapUpText }
+                        } else {
+                            try ResponsesEvaluationStep.requireNaturalFinal(response)
+                        }
                     } catch {
                         completionUsageComplete = false
                         return (finalText, toolCalls, loadedToolNames, iterations, hitCap, firstTurnPrompt,
@@ -900,6 +922,7 @@ public enum CapabilityClaimsEvaluator {
                     conversation.state = committed
                 }
                 return (finalText, toolCalls, loadedToolNames, iterations, hitCap, firstTurnPrompt, nil)
+              }
               }
               }
               }

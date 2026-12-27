@@ -92,6 +92,9 @@ public struct ConfigSnapshot: Sendable, Identifiable, Equatable {
     public let documentHash: String
     public let sectionsChanged: [ConfigSectionID]
     public let caller: ConfigChangeCaller
+    /// Who asked, when `caller` names what the change came from instead: the
+    /// Orchestrator and its thread behind a template it installed.
+    public let askedBy: ConfigChangeCaller?
     /// The approval card that gated the change, when one did.
     public let approvalId: UUID?
     /// The user's verbatim message when a chat asked; nil on observed rows.
@@ -101,7 +104,7 @@ public struct ConfigSnapshot: Sendable, Identifiable, Equatable {
     public init(
         id: UUID = UUID(), sequence: Int, takenAt: Date = Date(), yaml: String,
         sectionsChanged: [ConfigSectionID], caller: ConfigChangeCaller, approvalId: UUID? = nil,
-        requestText: String? = nil, label: String? = nil
+        requestText: String? = nil, label: String? = nil, askedBy: ConfigChangeCaller? = nil
     ) {
         self.id = id
         self.sequence = sequence
@@ -110,6 +113,7 @@ public struct ConfigSnapshot: Sendable, Identifiable, Equatable {
         self.documentHash = Self.hash(yaml)
         self.sectionsChanged = sectionsChanged
         self.caller = caller
+        self.askedBy = askedBy
         self.approvalId = approvalId
         self.requestText = caller.isObserved ? nil : requestText
         self.label = label

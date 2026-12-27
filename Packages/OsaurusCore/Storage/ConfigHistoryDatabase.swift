@@ -37,7 +37,7 @@ public enum ConfigHistoryDatabaseError: Error, LocalizedError, Equatable {
 public final class ConfigHistoryDatabase: @unchecked Sendable {
     public static let shared = ConfigHistoryDatabase()
 
-    private static let latestSchemaVersion = 1
+    private static let latestSchemaVersion = 2
     /// Newest unlabeled snapshots kept; labeled rows and sequence 0 are
     /// kept on top of these.
     public static let retainedUnlabeled = 200
@@ -175,6 +175,18 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                 throw ConfigHistoryDatabaseError.migrationFailed("v1: \(error.localizedDescription)")
             }
         }
+        if version < 2 {
+            try executeRaw("BEGIN TRANSACTION")
+            do {
+                try executeRaw("ALTER TABLE config_snapshots ADD COLUMN asked_by_kind TEXT")
+                try executeRaw("ALTER TABLE config_snapshots ADD COLUMN asked_by_detail TEXT")
+                try executeRaw("PRAGMA user_version = 2")
+                try executeRaw("COMMIT")
+            } catch {
+                try? executeRaw("ROLLBACK")
+                throw ConfigHistoryDatabaseError.migrationFailed("v2: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - Writes
@@ -184,7 +196,7 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
     @discardableResult
     public func append(
         yaml: String, caller: ConfigChangeCaller, approvalId: UUID? = nil, requestText: String? = nil,
-        takenAt: Date = Date()
+        takenAt: Date = Date(), askedBy: ConfigChangeCaller? = nil
     ) throws -> ConfigSnapshot? {
         dispatchPrecondition(condition: .notOnQueue(queue))
         ensureOpen()
@@ -194,7 +206,7 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
             let snapshot = ConfigSnapshot(
                 sequence: (latest?.sequence ?? -1) + 1, takenAt: takenAt, yaml: yaml,
                 sectionsChanged: ConfigSnapshot.sectionsChanged(from: latest?.yaml, to: yaml),
-                caller: caller, approvalId: approvalId, requestText: requestText)
+                caller: caller, approvalId: approvalId, requestText: requestText, askedBy: askedBy)
             try insertLocked(snapshot)
             try pruneLocked()
             return snapshot
@@ -330,8 +342,8 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
         try statementLocked(
             """
             INSERT INTO config_snapshots (id, sequence, taken_at, document, document_hash, sections_changed,
-                caller_kind, caller_detail, approval_id, request_text, label)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                caller_kind, caller_detail, approval_id, request_text, label, asked_by_kind, asked_by_detail)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
             """,
             bind: { stmt in
                 Self.bindText(stmt, 1, snapshot.id.uuidString)
@@ -346,6 +358,8 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
                 Self.bindOptionalText(stmt, 9, snapshot.approvalId?.uuidString)
                 Self.bindOptionalText(stmt, 10, snapshot.requestText)
                 Self.bindOptionalText(stmt, 11, snapshot.label)
+                Self.bindOptionalText(stmt, 12, snapshot.askedBy?.kind)
+                Self.bindOptionalText(stmt, 13, snapshot.askedBy?.detail)
             },
             process: { stmt in
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
@@ -374,7 +388,7 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
         try statementLocked(
             """
             SELECT id, sequence, taken_at, document, sections_changed, caller_kind, caller_detail,
-                approval_id, request_text, label
+                approval_id, request_text, label, asked_by_kind, asked_by_detail
             FROM config_snapshots WHERE \(clause) ORDER BY \(order)\(limitClause)
             """,
             bind: bind,
@@ -405,7 +419,8 @@ public final class ConfigHistoryDatabase: @unchecked Sendable {
             caller: ConfigChangeCaller(kind: text(stmt, 5) ?? "other", detail: text(stmt, 6)),
             approvalId: text(stmt, 7).flatMap(UUID.init(uuidString:)),
             requestText: text(stmt, 8),
-            label: text(stmt, 9))
+            label: text(stmt, 9),
+            askedBy: text(stmt, 10).map { ConfigChangeCaller(kind: $0, detail: text(stmt, 11)) })
     }
 
     private static func text(_ stmt: OpaquePointer, _ index: Int32) -> String? {

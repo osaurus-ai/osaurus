@@ -1906,6 +1906,7 @@ public final class ToolRegistry: ObservableObject {
             }
             // Approval can suspend while the user revokes the capability.
             if let refusal = dynamicGrantRefusal(for: name, requireRegistered: true) { return refusal }
+            CapabilityUseLog.noteRun(name)
 
             // Prefill diagnostics: time the actual tool body (sandbox boot,
             // embedding search, shell, network) so the /tmp log can separate

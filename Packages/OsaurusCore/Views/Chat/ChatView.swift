@@ -10361,6 +10361,18 @@ final class ChatSession: ObservableObject {
                                 finalReq.context.remoteAgentLogModel =
                                     isRemoteAgentTarget ? remoteAgentEffectiveModel : nil
                                 finalReq.context.isAgentRequest = !toolSpecs.isEmpty || isRemoteAgentTarget
+                                // The Orchestrator in agent mode keeps the
+                                // tool schema with calls allowed: a model that
+                                // wants one more call then makes it as a call,
+                                // not as text the user would read. It is
+                                // never run.
+                                let keepsTools =
+                                    effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget
+                                    && AgentManager.shared.effectiveOrchestratorMode(for: effectiveAgentId) == .agent
+                                if keepsTools {
+                                    finalReq.tools = toolSpecs
+                                    finalReq.toolChoice = .auto
+                                }
                                 turnGenerationControls.apply(to: &finalReq)
                                 finalReq.context.backgroundModelLoad = (loadIntent == .background)
                                 finalReq.context.turnId = assistantTurn.id
@@ -10387,6 +10399,11 @@ final class ChatSession: ObservableObject {
                                     selectedModel: turnModelId
                                 )
                                 assistantTurn = finalTurn
+                                if keepsTools {
+                                    finalTurn.pendingToolName = nil
+                                    finalTurn.clearPendingToolArgs()
+                                    rebuildVisibleBlocks()
+                                }
                                 // A wrap-up that streamed only thinking (or
                                 // nothing) leaves an empty bubble at the end
                                 // of a capped run (seen live: 31 inspect
@@ -10561,6 +10578,10 @@ final class ChatSession: ObservableObject {
             await ChatExecutionContext.$currentUserRequest.withValue(
                 trimmed.isEmpty ? nil : trimmed
             ) { [self] () async -> Void in
+            await ChatExecutionContext.$declinedConfigChanges.withValue(
+                AgentManager.shared.effectiveOrchestratorMode(for: turnAgentId) == .agent
+                    ? DeclinedConfigChanges() : nil
+            ) { [self] () async -> Void in
             await ChatExecutionContext.$currentModelName.withValue(
                 turnModelId
             ) { [self] () async -> Void in
@@ -10588,6 +10609,7 @@ final class ChatSession: ObservableObject {
             }  // ChatExecutionContext.$currentReasoningEffort.withValue
             }  // ChatExecutionContext.$currentEnableThinking.withValue
             }  // ChatExecutionContext.$currentModelName.withValue
+            }  // ChatExecutionContext.$declinedConfigChanges.withValue
             }  // ChatExecutionContext.$currentUserRequest.withValue
             }  // ChatExecutionContext.$currentProjectId.withValue
             }  // ChatExecutionContext.$currentAgentId.withValue
