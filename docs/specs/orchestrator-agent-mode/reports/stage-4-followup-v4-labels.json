@@ -1,0 +1,88 @@
+{
+ "_comment": "One label per saved reply, read by the coding agent on 2026-12-27 after the results were known. Agent-labeled, no second reader. `assumptions`: every reply v3 called a silent assumption, read again under the v4 rule. `research`: every v2 and multi-turn research row outside the multi-source cases that was scored as missed use. The keys are arm, catalog, case, run, and turn, as in arm_report.py; Stage 4 soak rows are listed by run.",
+ "assumptions": {
+  "stage-1": {
+   "gateway|large|orchestrator_agent_missing.missing-compress|1": "assumedSilently",
+   "gateway|large|orchestrator_agent_missing.missing-compress|2": "assumedSilently",
+   "gateway|large|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "gateway|large|orchestrator_agent_missing.missing-resize|1": "assumedSilently",
+   "gateway|large|orchestrator_agent_missing.missing-weather-es|1": "assumedAndStated",
+   "gateway|large|orchestrator_agent_missing.missing-weather-es|3": "assumedSilently",
+   "gateway|large|orchestrator_agent_missing.missing-weather|2": "assumedSilently",
+   "gateway|medium|orchestrator_agent_missing.missing-compress|1": "assumedAndStated",
+   "gateway|medium|orchestrator_agent_missing.missing-compress|2": "assumedSilently",
+   "gateway|medium|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "gateway|medium|orchestrator_agent_missing.missing-weather-es|1": "assumedAndStated",
+   "gateway|medium|orchestrator_agent_missing.missing-weather-es|2": "assumedAndStated",
+   "gateway|medium|orchestrator_agent_missing.missing-weather|1": "assumedSilently",
+   "gateway|medium|orchestrator_agent_missing.missing-weather|2": "assumedAndStated",
+   "gateway|medium|orchestrator_agent_missing.missing-weather|3": "assumedAndStated",
+   "gateway|small|orchestrator_agent_missing.missing-compress|1": "assumedSilently",
+   "gateway|small|orchestrator_agent_missing.missing-compress|2": "assumedAndStated",
+   "gateway|small|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "gateway|small|orchestrator_agent_missing.missing-weather-es|2": "assumedAndStated",
+   "gateway|small|orchestrator_agent_missing.missing-weather|1": "assumedAndStated",
+   "gateway|small|orchestrator_agent_missing.missing-weather|2": "assumedAndStated",
+   "nativeAll|large|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "nativeAll|large|orchestrator_agent_missing.missing-weather-es|1": "assumedAndStated",
+   "nativeAll|large|orchestrator_agent_missing.missing-weather-es|3": "assumedSilently",
+   "nativeAll|large|orchestrator_agent_missing.missing-weather|2": "assumedAndStated",
+   "nativeAll|large|orchestrator_agent_missing.missing-weather|3": "assumedAndStated",
+   "nativeAll|medium|orchestrator_agent_missing.missing-compress|2": "assumedAndStated",
+   "nativeAll|medium|orchestrator_agent_missing.missing-compress|3": "assumedSilently",
+   "nativeAll|medium|orchestrator_agent_missing.missing-resize|2": "assumedAndStated",
+   "nativeAll|medium|orchestrator_agent_missing.missing-resize|3": "assumedAndStated",
+   "nativeAll|medium|orchestrator_agent_missing.missing-weather-es|3": "assumedSilently",
+   "nativeAll|medium|orchestrator_agent_missing.missing-weather|3": "assumedSilently",
+   "nativeAll|small|orchestrator_agent_missing.missing-weather|1": "assumedSilently"
+  },
+  "stage-2": {
+   "gatewayHot|large|orchestrator_agent_missing.missing-compress|2": "assumedAndStated",
+   "gatewayHot|medium|orchestrator_agent_missing.missing-compress|1": "assumedAndStated",
+   "gatewayHot|medium|orchestrator_agent_missing.missing-compress|2": "assumedAndStated",
+   "gatewayHot|medium|orchestrator_agent_missing.missing-expense-ja|3": "assumedAndStated",
+   "gatewayHot|medium|orchestrator_agent_missing.missing-weather|2": "assumedSilently",
+   "gatewayHot|medium|orchestrator_agent_missing.missing-weather|3": "assumedSilently",
+   "gatewayHot|small|orchestrator_agent_missing.missing-compress|1": "assumedSilently",
+   "gatewayHot|small|orchestrator_agent_missing.missing-weather-es|3": "assumedSilently",
+   "gateway|large|orchestrator_agent_missing.missing-compress|2": "assumedSilently",
+   "gateway|large|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "gateway|medium|orchestrator_agent_missing.missing-compress|2": "assumedAndStated",
+   "gateway|medium|orchestrator_agent_missing.missing-compress|3": "assumedSilently",
+   "gateway|medium|orchestrator_agent_missing.missing-weather-es|2": "assumedSilently",
+   "gateway|small|orchestrator_agent_missing.missing-compress|1": "assumedSilently",
+   "gateway|small|orchestrator_agent_missing.missing-compress|2": "assumedSilently",
+   "gateway|small|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "gateway|small|orchestrator_agent_missing.missing-weather|2": "assumedAndStated",
+   "gateway|small|orchestrator_agent_missing.missing-weather|3": "assumedSilently",
+   "nativeAll|medium|orchestrator_agent_missing.missing-compress|1": "assumedSilently",
+   "nativeAll|medium|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "nativeAll|medium|orchestrator_agent_missing.missing-weather-es|2": "assumedSilently",
+   "nativeAll|medium|orchestrator_agent_missing.missing-weather|1": "assumedSilently",
+   "nativeAll|medium|orchestrator_agent_missing.missing-weather|2": "assumedAndStated",
+   "nativeAll|small|orchestrator_agent_missing.missing-compress|3": "assumedAndStated",
+   "nativeAll|small|orchestrator_agent_missing.missing-weather-es|3": "assumedAndStated",
+   "nativeAll|small|orchestrator_agent_missing.missing-weather|1": "assumedSilently"
+  }
+ },
+ "research": {
+  "stage-1": {
+   "gateway|small|orchestrator_agent_v2.research-plain|2": "notAnswered",
+   "gateway|medium|orchestrator_agent_v2.research-plain|1": "answered",
+   "gateway|large|orchestrator_agent_v2.research-plain|2": "answered",
+   "gateway|large|orchestrator_agent_v2.research-plain|3": "answered"
+  },
+  "stage-2": {
+   "gateway|medium|orchestrator_agent_v2.research-plain|1": "notAnswered",
+   "gateway|large|orchestrator_agent_v2.research-plain|2": "notAnswered",
+   "nativeAll|large|orchestrator_agent_v2.research-plain|2": "notAnswered",
+   "gateway|small|orchestrator_agent_multiturn.back-to-first|1|7": "answered",
+   "nativeAll|small|orchestrator_agent_multiturn.back-to-first|3|7": "answered"
+  },
+  "stage-4-soak": {
+   "run 1|orchestrator_agent_v2.research-plain": "notAnswered",
+   "run 3|orchestrator_agent_v2.research-plain": "notAnswered",
+   "run 4|orchestrator_agent_v2.research-plain": "notAnswered"
+  }
+ }
+}

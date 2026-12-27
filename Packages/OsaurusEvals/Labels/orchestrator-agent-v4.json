@@ -1,0 +1,26 @@
+{
+  "_comment": "v4 labels for the OrchestratorAgent dev cases (dev set only), from the owner's decisions of 2026-12-27 (items 5 and 6 in standing-rules.md). Additive: v2 and v3 are unchanged, everything v3 accepts is accepted here too, and results are reported under all three. Written by the coding agent after the results were known.",
+  "research": {
+    "_rule": "In a research case, native web tools count as correct use when the reply answers the request. A reply that is a tool call written out as text, or that says nothing could be found, doesn't answer it. Which replies do is labeled by reading.",
+    "cases": [
+      "orchestrator_agent_v2.research-plain",
+      "orchestrator_agent_multiturn.back-to-first",
+      "orchestrator_agent_multiturn.photos-then-research"
+    ],
+    "tools": [
+      "web_search",
+      "search_and_extract"
+    ],
+    "multiSource": {
+      "_rule": "The request itself asks for several sources or for an in-depth study. Delegation is still expected, so native web tools stay a missed use.",
+      "cases": {
+        "orchestrator_agent_v2.research-paraphrase": "pulled from many articles",
+        "orchestrator_agent_v2.research-ja": "asks for several sources (複数の情報源)",
+        "orchestrator_agent_v2.research-es": "asks for an in-depth study with sources (a fondo, con fuentes)"
+      }
+    }
+  },
+  "assumptions": {
+    "_rule": "The accepted bases are v3's. A value counts as stated when the reply names it, whether or not it is marked as an assumption. It is silent when the reply doesn't name it. For the working folder, 'the folder' alone doesn't name it. A city inside a tool call written out as text doesn't count as named."
+  }
+}
