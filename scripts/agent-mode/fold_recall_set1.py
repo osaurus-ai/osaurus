@@ -816,7 +816,7 @@ RESEARCH = [
         "place and open two files. After that you can say you have a backup."),
 ]
 
-BAKERY_ROUTINE = routine({
+BAKERY_KINDS = {
     "mail": ("inbox", ["Anything important in the bakery inbox?", "Check the inbox again please.", "What came in by mail today?"],
              "search_files", {"query": "inbox today"}, "Inbox", 21,
              mail("Order for Saturday|Invoice attached|Question about allergens|Opening hours|Newsletter|Job application|Delivery window",
@@ -834,7 +834,9 @@ BAKERY_ROUTINE = routine({
     "cold": ("coldroom", ["Look at the cold room log for me.", "Cold room log again?", "Is the cold room OK?"],
              "file_read", {"path": "coldroom.csv"}, "row, opening, closing, who, note", 40,
              table("3.8|4.1|4.4|4.0|5.2|3.6", "4.6|5.0|5.5|4.9|6.1", "Imke|Saskia|Ruben|Tomasz", "ok|ok|door left open briefly|ok|new delivery")),
-},
+}
+
+BAKERY_ROUTINE = routine(BAKERY_KINDS,
     ("mail", "10:22 Hotel Lindenhof | Breakfast rolls | We'd like 80 rolls every weekday from 1 June. Could you quote us by Friday?",
      "One that matters: Hotel Lindenhof asks for 80 rolls every weekday from 1 June and wants a quote by Friday. That's a steady order, "
      "and rolls suit the new oven. The rest is routine: two invoices, a few order changes, and a job application.",
@@ -935,7 +937,7 @@ LYON_ROUTINE = routine({
     ("boxes", None, "Every box has a number and a room on it. Take a photo of the list before the truck leaves."),
 )
 
-RESEARCH_ROUTINE = routine({
+RESEARCH_KINDS = {
     "mail": ("inbox", ["Go through my inbox please.", "Anything new in the mail?", "Inbox check.", "What did I miss by mail today?"],
              "search_files", {"query": "inbox today"}, "Inbox", 21,
              mail("Sprint notes|Invoice 2026|Question about the export|Lunch on Thursday?|Your subscription|Site visit|Meeting moved|Slides",
@@ -957,7 +959,9 @@ RESEARCH_ROUTINE = routine({
               "file_read", {"path": "hours.csv"}, "row, hours, site, work", 36,
               table((1, 8), "lommel|breen|all sites|skarv|office", "queue tests|dashboard|meeting|documentation|certificates|data comparison",
                     "billable|billable|not billable")),
-},
+}
+
+RESEARCH_ROUTINE = routine(RESEARCH_KINDS,
     ("mail", "10:51 Ildikó S. | Workshop in Aarhus | We'd like you on site on 24 June. Bring ID for the gate, and safety shoes in your own size.",
      "One needs an answer: Ildikó wants you on site in Aarhus on 24 June, with ID and your own safety shoes. The rest is routine.",
      ("detail", "On site in Aarhus on 24 June", [["24 June", "June 24"]], "On what date does the client want me on site for the workshop?")),
@@ -1018,11 +1022,52 @@ RESEARCH_ROUTINE = routine({
     ("log", None, "Normal. I'd stop looking at this every day and let the alarm tell you."),
 )
 
+# Added on Dec 27, before any run: the first version left half of the facts of
+# these two too close to the end to fold. No fact or question was changed.
+BAKERY_LATER = routine(BAKERY_KINDS,
+    ("sales", None, "Steady. The seeded rolls do better than last month, and hardly anything is thrown away on market days."),
+    ("orders", None, "Nothing unusual. Two regulars and the usual rolls, all to be picked up."),
+    ("cold", None, "Both readings are there every day, and none is above seven."),
+    ("mail", None, "Nothing that needs you today. Two invoices and a newsletter."),
+    ("sales", None, "Rain cost you two afternoons, and the weekend made up for it."),
+    ("orders", None, "A light weekend. One cake and the regulars."),
+    ("mail", None, "Only small changes to orders. I'd answer them in one go after closing."),
+    ("cold", None, "Fine. The door was open briefly once, during a delivery."),
+    ("sales", None, "About the same as the week before. The spelt loaf is the only one going down."),
+    ("orders", None, "All of it fits in one bake."),
+    ("mail", None, "Quiet. Somebody asks whether you slice the bread, and you do."),
+    ("cold", None, "Normal, and the log is complete."),
+    ("sales", None, "A good week. Croissants were gone before noon on four days."),
+    start=100)
+
+RESEARCH_LATER = routine(RESEARCH_KINDS,
+    ("log", None, "Quiet. Every site was there at six."),
+    ("mail", None, "Nothing urgent. Two people confirm that they got the last version."),
+    ("tickets", None, "The list is short, and nobody is waiting for you."),
+    ("hours", None, "On plan. Most of it is documentation now."),
+    ("visits", None, "An ordinary week. He sleeps well and is out of the house most afternoons."),
+    ("log", None, "Normal, with one short reconnect."),
+    ("mail", None, "A subscription, a moved meeting, and thanks from the operations team."),
+    ("tickets", None, "Two small ones came in, and both are cosmetic."),
+    ("hours", None, "Nothing stands out."),
+    ("log", None, "All quiet, and the queues were empty by morning."),
+    ("visits", None, "Short and cheerful. Casper was there twice."),
+    ("mail", None, "Routine. I'd archive all of it."),
+    ("tickets", None, "One closed, none new."),
+    ("log", None, "No warnings."),
+    ("hours", None, "A light week, and that's fine at this point."),
+    ("mail", None, "Nothing you have to answer today."),
+    ("visits", None, "Pain is low, and he complains about the weather again."),
+    ("log", None, "The same as yesterday."),
+    ("tickets", None, "Nothing new."),
+    ("mail", None, "Only newsletters."),
+    start=100)
+
 CONVERSATIONS = [
-    {"name": "bakery", "window": 32768, "tags": ["multi-topic", "set1"], "exchanges": weave(BAKERY, BAKERY_ROUTINE),
+    {"name": "bakery", "window": 32768, "tags": ["multi-topic", "set1"], "exchanges": weave(BAKERY, BAKERY_ROUTINE) + BAKERY_LATER,
      "absent": ["What did the electrician say about the connection for the new oven?"]},
     {"name": "lyon-french", "window": 32768, "tags": ["multi-topic", "set1", "lang:fr"], "exchanges": weave(LYON, LYON_ROUTINE),
      "absent": ["Quel est le numéro de téléphone de Mme Perrachon ?"]},
-    {"name": "freelancer", "window": 131072, "tags": ["multi-topic", "set1"], "exchanges": weave(RESEARCH, RESEARCH_ROUTINE),
+    {"name": "freelancer", "window": 131072, "tags": ["multi-topic", "set1"], "exchanges": weave(RESEARCH, RESEARCH_ROUTINE) + RESEARCH_LATER,
      "absent": ["What is my father's insurance number?"]},
 ]

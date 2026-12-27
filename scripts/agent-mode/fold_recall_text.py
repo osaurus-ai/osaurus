@@ -34,13 +34,13 @@ PEOPLE = ("Aino|Bram|Celia|Dario|Edda|Farid|Greta|Ines|Jonas|Katya|Leif|Maren|Na
           "Wendel|Yusuf|Zita|Anselm|Corin|Delia|Fiona|Gustav|Ivo|Ludmila|Matteo|Nerys|Otmar|Petra")
 
 
-def routine(kinds, *visits):
+def routine(kinds, *visits, start=0):
     """The lookups that come back every few days. A kind is (topic, what the
     user says each time, tool, arguments, title, fewest rows, line maker); a visit is
     (kind, the line that matters or None, reply, facts...). Results stay just
     under the size that folds as a bulky result."""
     seen, out = {}, []
-    for number, (kind, special, reply, *facts) in enumerate(visits):
+    for number, (kind, special, reply, *facts) in enumerate(visits, start):
         topic, asks, tool, arguments, title, count, make = kinds[kind]
         nth = seen[kind] = seen.get(kind, -1) + 1
         at = {(number * 7 + 4) % (count - 2): special} if special else None
