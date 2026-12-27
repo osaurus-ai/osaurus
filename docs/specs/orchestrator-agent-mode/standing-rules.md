@@ -206,6 +206,39 @@ Asked: how to clear the live router check, which read CHANGED on Orchestrator (5
 
 The first question said every result stays in the report.
 
+## After the Stage 4 report (sent Dec 27, 8:19 AM UTC-8)
+
+The whole note, verbatim. It answers whether to fix the CI compile error, then sets the follow-up work.
+
+> Yes, make the isBound fix on Stage 2 and merge it forward. No force-push. Standing rules unchanged.
+>
+> CI
+> 1. Named exception to AGENTS.md: do not rerun the cloud matrix for this fix. Run the targeted tests, wait for CI on all three PRs, and report every failure it shows. Fix what is yours. Correct the reports to say CI was red from Dec 25.
+> 2. From now on, check CI after every push and put its state in every report.
+> 3. ScriptedConfigApprovals is an eval helper in OsaurusCore that answers approval cards without the user. Move it to the evals package, or compile it out of release builds, and add a test that a release build cannot auto-answer a card. Tell me if neither is possible.
+>
+> Decisions
+> 4. Hot set: yes, the first version ships with one. Keep the fixed rule for evals. In the product, entries are promoted by use and only at an idle rebuild.
+> 5. Research with native web tools counts as correct when the reply answers the request. Do not edit v2 or v3. Add a new additive label set and report all three side by side. Tag separately any research case that needs several sources, where delegation is still expected.
+> 6. An assumed value that is named in the reply counts as stated, even if not marked as an assumption. Silent means the value does not appear in the reply. Same label set as item 5.
+> 7. Recall target, provisional: zero unrecoverable facts as a hard requirement, and recall within 3 points of the unfolded arm at realistic window sizes. Stage 4 does not meet it. That is the finding, not a reason to move the target.
+> 8. History budgets: keep the 32,000 ceiling as provisional. Stage 4 ran one window size, so I have nothing to choose from yet.
+> 9. Idle passes: yes, a pass may start earlier when the user is away. Add a lower idle mark in config, provisional at 60%.
+> 10. A wait of minutes during use is not acceptable. Build nothing yet. Propose a fix: preparing the pass in the background and applying it at a turn boundary, and smaller passes. Say what each does to the byte check.
+> 11. Declined cards: the host refuses the same change again within the same turn. Across turns, report the rate and change nothing. No rule that reads the user's words.
+> 12. Template credit: history keeps the template as the source and also records the Orchestrator as the caller and the thread. Add a field. Do not edit the existing Configurator test. If that is not possible, record it and move on.
+> 13. Workflows in the configuration history: yes in principle. Write a short proposal. Build nothing.
+> 14. The hostile-input cases stay skipped.
+>
+> Follow-up work, in this order
+> a. Raw tool-call text at the step cap: fix it in agent mode only, so the user never sees it. Do not change router mode. Report the router-mode version as a separate bug, with a count.
+> b. Fold recall, independent number: freeze the fold search, write 3 new conversations at realistic window sizes, at least one mixing languages, and run them once.
+> c. Fold recall, the fix: the model often does not search. Propose a fix, apply it, and measure it once on a second set of 3 new conversations. Do not tune on either set.
+> d. Rerun one soak with the idle mark and report how many passes become idle.
+> e. In the behavior suite, read every reply that follows a delegation and count the ones that contradict the worker's result without evidence. Agent-labeled is fine. Say so.
+>
+> Put all of this in a new report, stage-4-followup.md, on a new stacked draft PR. Then stop. Do not start Stage 5.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
