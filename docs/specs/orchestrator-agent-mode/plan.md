@@ -45,6 +45,23 @@ How this plan applies it, and the decisions that came with it. Where an older se
 - **Spend.** The cap is $75 and the notice $60. `summary.md` says when spend passes $40 and $60. Runs are cut from 3 to 2 before any case is cut.
 - **Router mode.** Changed Dec 25: work stops if the byte-level tests fail, or if a live suite drops by more than the tolerance. A rise is reported and does not stop work.
 
+## Decisions, Dec 27
+
+The owner's note after the Stage 4 report is verbatim in [standing-rules.md](standing-rules.md). Where an older section of this plan disagrees, this section is current:
+
+- **CI.** Its state is checked after every push and goes into every report. The compile fix on Stage 2 is a named exception to rerunning the cloud matrix.
+- **Hot set.** The first version ships with one. Evals keep the fixed rule. In the product, entries are promoted by use, and only at an idle rebuild. The numbers are provisional.
+- **Labels v4.** Additive to v2 and v3, and all three are reported side by side. Research done with native web tools counts when the reply answers the request. Cases that need several sources are tagged, and delegation is still expected there. An assumed value named in the reply counts as stated.
+- **Recall target, provisional.** No unrecoverable fact, as a hard requirement, and recall within 3 points of the unfolded arm at realistic window sizes. Stage 4 does not meet it.
+- **History budgets.** The 32,000-token ceiling stays provisional. Only one window size had been run, so there was nothing to choose from.
+- **Idle passes** start at a lower mark, provisionally 60% of the budget.
+- **Waits during use.** A wait of minutes is not acceptable. The fix is a proposal only ([proposals.md](proposals.md)), and nothing is built.
+- **Declined cards.** The host refuses the same change again within a turn. Across turns the rate is reported and nothing changes.
+- **Template credit.** History keeps the template as the source and also records who asked and in which thread.
+- **Workflows in the configuration history:** yes in principle, as a proposal only ([proposals.md](proposals.md)).
+- **The hostile-input cases stay skipped.**
+- **Stage 5 is not started.** The run stops after `reports/stage-4-followup.md`.
+
 ## Run rules (summary of standing-rules.md)
 
 The verbatim text is in [standing-rules.md](standing-rules.md). This is how the plan applies it.

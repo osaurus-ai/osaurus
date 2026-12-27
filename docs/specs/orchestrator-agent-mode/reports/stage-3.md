@@ -1,5 +1,7 @@
 # Stage 3 report: PARTIAL. Nothing folded is lost, but the model fails to recall it 7% of the time
 
+**Correction, Dec 27: CI was red, and this report didn't say so.** From Dec 25 the CI jobs `build-core-tests`, `test-core`, `test-evals`, and `test-statspack` failed on Stages 2, 3, and 4, because one line doesn't compile with CI's Xcode 26.4.1. It compiles with the Xcode 27.2 on this Mac, and I hadn't checked CI. The Core and evals tests had therefore never run on CI for this stage. The test counts in this report are from this Mac only. The fix and what CI shows since are in `stage-4-followup.md`.
+
 **Status: PARTIAL, gate not evaluated.** The spec gives no recall target, there is no held-out set and no local lane, and folds are not in the app yet.
 
 **Added after Stage 4:** the fold code measured here did not work at realistic history sizes. A pass asked for everything in one call and never finished. The small windows below hid that. Stage 4 fixed it (4312b8f52), and `stage-4.md` has the results.

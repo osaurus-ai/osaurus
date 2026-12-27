@@ -1,5 +1,7 @@
 # Run summary: Orchestrator agent mode, unattended run
 
+**Correction, Dec 27: CI was red on Stages 2, 3, and 4 from Dec 25, and none of the entries below say so.** One line doesn't compile with CI's Xcode, so the Core and evals tests never ran there for those stages. Every test count below is from this Mac. Details are in `stage-4-followup.md`.
+
 **Dec 26, 23:20 PST: Stage 4 is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
 
 - **Capability choice holds up:** no detectable change at this sample size, from an empty conversation to 1,000 exchanges, or over a soak of about 945.

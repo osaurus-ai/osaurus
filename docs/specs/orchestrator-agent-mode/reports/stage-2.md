@@ -1,5 +1,7 @@
 # Stage 2 report: PARTIAL. On single requests the hot set lowers missed use and cap hits; most of the drop in misses comes from one entry
 
+**Correction, Dec 27: CI was red, and this report didn't say so.** From Dec 25 the CI jobs `build-core-tests`, `test-core`, `test-evals`, and `test-statspack` failed on Stages 2, 3, and 4, because one line doesn't compile with CI's Xcode 26.4.1. It compiles with the Xcode 27.2 on this Mac, and I hadn't checked CI. The Core and evals tests had therefore never run on CI for this stage. The test counts in this report are from this Mac only. The fix and what CI shows since are in `stage-4-followup.md`.
+
 **Status: PARTIAL, gate not evaluated.** There is no held-out set, no local lane, and no live app proof.
 
 **Router mode:** no detectable change at this sample size, after one stop. The first check read CHANGED against a `main` run that provider outages had damaged. The owner had me rerun it, and both results are under "Router mode".
@@ -74,6 +76,8 @@ The limit covers run-to-run noise only. It says nothing about how well 69 agent-
 - No detection limit is worked out for cap hits, so those rows are counts, not a tested difference.
 
 **At the cap, the reply is often raw tool-call text.** The request after the cap has no tools, so the model writes `<tool_call>` as its answer. It happened on 41, 71, and 36 of the 621 rows (native-all, gateway, hot set), and every one was a cap hit. A user would see that text. It comes from the shared tool loop.
+
+**Correction, Dec 27:** those two sentences go further than the measurement. The app adds a notice to the request after the cap, and this harness did not, so the rate a user would see was not measured. The fix, for agent mode only, is in `stage-4-followup.md`.
 
 ### Cache share
 

@@ -1,5 +1,7 @@
 # Stage 4 report: PARTIAL. Capability choice holds up over a long conversation, recall does not, and fold passes make the user wait
 
+**Correction, Dec 27: CI was red, and this report didn't say so.** From Dec 25 the CI jobs `build-core-tests`, `test-core`, `test-evals`, and `test-statspack` failed on Stages 2, 3, and 4, because one line doesn't compile with CI's Xcode 26.4.1. It compiles with the Xcode 27.2 on this Mac, and I hadn't checked CI. The Core and evals tests had therefore never run on CI for this stage. The test counts in this report are from this Mac only. The fix and what CI shows since are in `stage-4-followup.md`.
+
 **Status: PARTIAL, gate not evaluated.** The gate says that no metric may degrade past its tolerance anywhere in the matrix. On the dev set, two points do. There is also no held-out set and no local lane.
 
 - **Capability choice:** no detectable change at this sample size on any of the four measured metrics, from an empty conversation to 1,000 exchanges, or across the four quarters of a soak of about 945 exchanges.
