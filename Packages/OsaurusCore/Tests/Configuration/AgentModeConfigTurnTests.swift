@@ -65,7 +65,8 @@ struct AgentModeConfigTurnTests {
             #expect(results[1].contains("already declined"))
             #expect(!results[2].contains("already declined"), "a different change is shown")
             #expect(!results[3].contains("already declined"), "a later turn is asked again")
-            #expect(try ConfigHistoryLiveLock.latestApply(database) == nil)
+            let applied = try ConfigHistoryLiveLock.latestApply(database)
+            #expect(applied == nil)
         }
     }
 

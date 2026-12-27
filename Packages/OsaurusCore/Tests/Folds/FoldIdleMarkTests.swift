@@ -25,21 +25,21 @@ struct FoldIdleMarkTests {
         try #require(!conversation.foldIsDue)
         let pass = FoldPass(writer: ScriptedFoldWriter(), episodes: nil)
         #expect(await pass.runIfDue(conversation, trigger: .pressure) == nil)
-        let record = try #require(await pass.runIfDue(conversation, trigger: .idle))
+        let record = try #require(await pass.runWhileAway(conversation))
         #expect(record.trigger == .idle && record.tokensAfter <= conversation.budget.lowWaterTokens)
-        #expect(await pass.runIfDue(conversation, trigger: .idle) == nil)
+        #expect(await pass.runWhileAway(conversation) == nil)
     }
 
     @Test
     func anIdlePassThatFailedBelowTheHighMarkWaitsForGrowth() async {
         let conversation = between()
         let failing = FoldPass(writer: ScriptedFoldWriter { _, _ in throw CoreModelError.timedOut }, episodes: nil)
-        #expect(await failing.runIfDue(conversation, trigger: .idle)?.problem != nil)
-        #expect(await failing.runIfDue(conversation, trigger: .idle) == nil)
+        #expect(await failing.runWhileAway(conversation)?.problem != nil)
+        #expect(await failing.runWhileAway(conversation) == nil)
         let failedAt = conversation.historyTokens
         while conversation.historyTokens < failedAt + conversation.budget.retryGrowthTokens {
             FoldFixture.exchange(conversation, "\(conversation.exchanges.count)")
         }
-        #expect(await failing.runIfDue(conversation, trigger: .idle) != nil)
+        #expect(await failing.runWhileAway(conversation) != nil)
     }
 }

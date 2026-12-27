@@ -156,7 +156,7 @@ public final class OrchestratorEvalHome {
 
     /// The user goes away: a due fold pass runs, then the idle rebuild.
     public func idle() async {
-        let record = await pass.runIfDue(conversation, trigger: .idle)
+        let record = await pass.runWhileAway(conversation)
         let rebuilt = FoldPass.idleRebuild(conversation)
         CapabilityIndexStore.idleRebuild()
         if record != nil || rebuilt { generation += 1 }
