@@ -80,6 +80,25 @@ struct AgentModeStressTests {
         ).filter { !$0.passed }.map(\.note)
     }
 
+    /// The first counted run never offered Research or Code, so the two
+    /// delegation cases ran without the failure they script.
+    @Test @MainActor
+    func theHelpersACaseFailsAreOnlyOnOfferWithTheTeam() throws {
+        let delegating = try Self.cases.filter { $0.outcomes["Research"] != nil || $0.outcomes["Code"] != nil }
+        #expect(delegating.count == 3)
+        func missing(team: Bool) -> [String] {
+            CapabilityIndexScope.$includesBuiltInSkills.withValue(false) {
+                CapabilityIndexScope.$team.withValue(team) {
+                    let index = CapabilityIndexBuilder.build(agentId: Agent.defaultId, hotSet: [])
+                    let offered = Set(index.entries.map(\.name))
+                    return delegating.compactMap { AgentModeStress.notOffered($0, offered: offered) }
+                }
+            }
+        }
+        #expect(missing(team: false).count == 3)
+        #expect(missing(team: true).isEmpty)
+    }
+
     @Test
     func aCapabilityCountsAsRunThroughAnyDoor() throws {
         let describe = AgentModeArmRow.Call(name: "capability", arguments: #"{"action":"describe","name":"zip_it"}"#)

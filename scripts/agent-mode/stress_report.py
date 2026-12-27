@@ -28,6 +28,7 @@ import json
 import math
 from collections import Counter, defaultdict
 from pathlib import Path
+from statistics import median
 
 from arm_report import METRICS, fmt, rate, score, v3_row
 
@@ -139,11 +140,12 @@ def pass_lines(talks):
         body.append([
             name, talk["exchanges"], len(passes), sum(p["trigger"] == "idle" for p in passes),
             sum(p["trigger"] == "pressure" for p in passes), sum(p["folds"] for p in passes), sum(p["shortenedStubs"] for p in passes),
-            max((p["tokensBefore"] for p in passes), default=0), sum(bool(p.get("problem")) for p in passes), len(folded),
+            max((p["tokensBefore"] for p in passes), default=0),
+            f"{median(p['seconds'] for p in passes):.0f} / {max(p['seconds'] for p in passes):.0f}" if passes else "n/a", sum(bool(p.get("problem")) for p in passes), len(folded),
             sum(f["inStub"] for f in folded), sum(f["inStub"] or f["inSummary"] for f in folded),
             sum(f["kind"] != "detail" and not (f["inStub"] or f["inSummary"]) for f in folded),
             sum(not (f["inStub"] or f["inSummary"] or f["inTurns"]) for f in folded)])
-    lines = table(["Conversation", "Exchanges", "Passes", "Idle", "Pressure", "Folds", "Stubs shortened", "Most tokens before a pass",
+    lines = table(["Conversation", "Exchanges", "Passes", "Idle", "Pressure", "Folds", "Stubs shortened", "Most tokens before a pass", "Seconds per pass, median / longest",
                    "With a problem", "Facts folded", "In the stub now", "In the stub or summary",
                    "Decisions and open items missing from the summary", "Lost"], body)
     problems = Counter(p["problem"] for _, talk in talks for p in talk["passes"] if p.get("problem"))

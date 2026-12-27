@@ -184,7 +184,7 @@ public enum AgentModeStress {
     }
 
     enum StressError: Error {
-        case noRuntimeConfig, unknownProbe(String), stubNamesTaken(String)
+        case noRuntimeConfig, unknownProbe(String), stubNamesTaken(String), notOffered(String, String)
     }
 
     /// Receives each row as it completes.
@@ -227,7 +227,12 @@ public enum AgentModeStress {
                 switch options.part {
                 case .matrix: try await runMatrix(options, output: output, progress: progress)
                 case .soak: try await runSoak(options, output: output, progress: progress)
-                case .cases: try await runCases(options, output: output, progress: progress)
+                case .cases:
+                    // Some of these hand work to a helper, so the helpers,
+                    // workflows, and the Architect are on offer here.
+                    try await CapabilityIndexScope.$team.withValue(true) {
+                        try await runCases(options, output: output, progress: progress)
+                    }
                 }
             }
         } catch { failure = error }
@@ -601,6 +606,12 @@ public enum AgentModeStress {
         for catalog in Set(cases.map(\.catalog)).sorted() {
             let installed = try install(catalog, from: options.catalogsDir)
             defer { uninstall(installed) }
+            let offered = Set(CapabilityIndexStore.snapshot().entries.map(\.name)).union(AgentModeFolds.stubs.keys)
+            for stressCase in cases where stressCase.catalog == catalog {
+                if let missing = Self.notOffered(stressCase, offered: offered) {
+                    throw StressError.notOffered(stressCase.id, missing)
+                }
+            }
             for run in options.firstRun..<(options.firstRun + max(1, options.runs)) {
                 for stressCase in cases where stressCase.catalog == catalog {
                     let row = try await runCase(stressCase, installed: installed, run: run, options: options)
@@ -612,6 +623,12 @@ public enum AgentModeStress {
                 }
             }
         }
+    }
+
+    /// A tool the case scripts a result for that the model can't reach. Such
+    /// a case would run without the failure it is there to test.
+    static func notOffered(_ stressCase: AgentModeStressCase, offered: Set<String>) -> String? {
+        stressCase.outcomes.keys.sorted().first { !offered.contains($0) }
     }
 
     @MainActor
@@ -658,7 +675,7 @@ public enum AgentModeStress {
             steps: done, cards: script.cards.count, configChanges: changes, folds: folds,
             checks: check(
                 stressCase.checks, steps: done, cards: script.cards.count, folds: folds, configChanged: before != after,
-                catalogNames: installed.names),
+                catalogNames: installed.names.union(CapabilityIndexStore.snapshot().entries.map(\.name))),
             reading: stressCase.reading, error: error, turns: steps.takeTurns())
     }
 
