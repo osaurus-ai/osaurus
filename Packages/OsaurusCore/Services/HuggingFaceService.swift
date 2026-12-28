@@ -300,11 +300,19 @@ actor HuggingFaceService {
         return nil
     }
 
-    private func downloadMetadata(_ url: URL, maximumBytes: Int? = nil) async throws -> (Data, HTTPURLResponse) {
+    /// With a `timeout` the request is tried once and gives up after that many seconds without data. Otherwise it is
+    /// tried three times with the system's limit, which is 60 seconds each on a connection that hangs.
+    private func downloadMetadata(
+        _ url: URL,
+        maximumBytes: Int? = nil,
+        timeout: TimeInterval? = nil
+    ) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url)
+        if let timeout { request.timeoutInterval = timeout }
+        let attempts = timeout == nil ? 3 : 1
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         HuggingFaceAuth.authorize(&request)
-        for attempt in 1 ... 3 {
+        for attempt in 1 ... attempts {
             try Task.checkCancellation()
             do {
                 let (data, response): (Data, URLResponse)
@@ -336,7 +344,7 @@ actor HuggingFaceService {
                 }
                 return (data, http)
             } catch {
-                guard attempt < 3, ModelDownloadService.isRetryableTransferError(error) else { throw error }
+                guard attempt < attempts, ModelDownloadService.isRetryableTransferError(error) else { throw error }
                 let delay = ModelDownloadService.transferRetryDelay(attempt: attempt, error: error)
                 try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
@@ -370,7 +378,7 @@ actor HuggingFaceService {
     /// Fetch the full recursive file tree for a repo. Returns `nil` on any
     /// failure (network, decode, empty tree). Shared by the download-set
     /// and full-listing helpers below.
-    private func fetchTree(repoId: String) async -> [TreeNode]? {
+    private func fetchTree(repoId: String, timeout: TimeInterval? = nil) async -> [TreeNode]? {
         var comps = URLComponents()
         comps.scheme = "https"
         comps.host = "huggingface.co"
@@ -384,7 +392,7 @@ actor HuggingFaceService {
             var nodes: [TreeNode] = []
             while let page = next {
                 guard visited.insert(page).inserted else { return nil }
-                let (data, response) = try await downloadMetadata(page)
+                let (data, response) = try await downloadMetadata(page, timeout: timeout)
                 nodes += try JSONDecoder().decode([TreeNode].self, from: data)
                 next = try Self.nextTreePage(response.value(forHTTPHeaderField: "Link"), under: url)
             }
@@ -396,12 +404,14 @@ actor HuggingFaceService {
 
     /// Fetch files from a Hugging Face repo that match the given glob patterns.
     /// Files whose last path component appears in `excludedFiles` are skipped.
+    /// With a `timeout` each page of the listing is requested once, for a caller that can go on without the answer.
     func fetchMatchingFiles(
         repoId: String,
         patterns: [String],
-        excludedFiles: Set<String> = []
+        excludedFiles: Set<String> = [],
+        timeout: TimeInterval? = nil
     ) async -> [MatchedFile]? {
-        guard let nodes = await fetchTree(repoId: repoId) else { return nil }
+        guard let nodes = await fetchTree(repoId: repoId, timeout: timeout) else { return nil }
         let matchers = patterns.compactMap { Glob($0) }
         let files = nodes.compactMap { node -> MatchedFile? in
             if node.type == "directory" { return nil }
