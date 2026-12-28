@@ -29,6 +29,8 @@ struct SyncAdvancedView: View {
     @State private var isRestoring = false
     @State private var isSigningOut = false
     @State private var isMoving = false
+    @ObservedObject private var move = SyncMoveModel.shared
+    @State private var isReviewingChats = false
     @State private var actionError: String?
 
     var body: some View {
@@ -54,10 +56,15 @@ struct SyncAdvancedView: View {
         .sheet(isPresented: $isMoving) {
             SyncMoveSheet(account: account, status: model) { isMoving = false }
         }
+        .sheet(isPresented: $isReviewingChats) {
+            SyncMoveChatsSheet(move: move) { isReviewingChats = false }
+        }
         .onAppear {
             model.start()
             account.start()
             account.refresh()
+            move.start()
+            move.refresh()
             model.beginWatching()
         }
         .onDisappear {
@@ -323,6 +330,19 @@ struct SyncAdvancedView: View {
         }
     }
 
+    /// Kept here once the Devices page's notice is dismissed.
+    @ViewBuilder
+    private var oldAccountRow: some View {
+        if !move.chats.isEmpty || !move.oldDevices.isEmpty {
+            SettingsRow(
+                title: "Chats From Your Old Account",
+                description: "Move the chats this Mac kept into the account it is in now, and see which devices may still be in the old one."
+            ) {
+                SettingsButton(.secondary, "Review…") { isReviewingChats = true }
+            }
+        }
+    }
+
     // MARK: - Recovery
 
     private var recoverySection: some View {
@@ -494,6 +514,7 @@ struct SyncAdvancedView: View {
                 }
             }
             .disabled(!model.isOpen || isSigningOut || account.isLeaving || cannotKeepChats)
+            oldAccountRow
             // Nothing erases this Mac's chats on version 2.
             if account.isVersion2 {
                 SettingsDestructiveRow(

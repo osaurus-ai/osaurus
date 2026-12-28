@@ -393,6 +393,8 @@ final class ChatTurn: ObservableObject, Identifiable {
     /// Id of the host's `osaurus_participant_message` this turn shows, so a
     /// replayed stream doesn't show it twice. Not persisted.
     var remoteParticipantMessageId: String? = nil
+    /// See `ChatTurnData.movedFrom`.
+    var movedFrom: String? = nil
     /// On a user turn sent to an agent hosted on another device: the run
     /// request. See `ChatTurnData.hostRun`.
     var hostRun: HostRunRequest? = nil

@@ -408276,6 +408276,108 @@
         }
       }
     },
+    "Another device moved it already. This Mac adds what it has." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein anderes Gerät hat ihn schon verschoben. Dieser Mac ergänzt, was er hat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 이미 옮겼습니다. 이 Mac은 가지고 있는 내용을 더합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Другое устройство уже перенесло его. Этот Mac добавит то, что есть у него."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台设备已移动它。这台 Mac 会补上自己拥有的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一部裝置已移動它。這部 Mac 會補上自己擁有的內容。"
+          }
+        }
+      }
+    },
+    "Another device moved it, and you deleted that chat since." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein anderes Gerät hat ihn verschoben, und du hast diesen Chat seitdem gelöscht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 옮겼고, 그 후 그 채팅을 삭제했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Другое устройство перенесло его, а затем вы удалили этот чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台设备移动了它，之后你删除了该聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一部裝置移動了它，之後你刪除了該聊天。"
+          }
+        }
+      }
+    },
+    "Another device moved it, and you deleted that chat since. This makes a new chat from this Mac's copy." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein anderes Gerät hat ihn verschoben, und du hast diesen Chat seitdem gelöscht. So entsteht aus der Kopie dieses Mac ein neuer Chat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 옮겼고, 그 후 그 채팅을 삭제했습니다. 이 Mac의 사본으로 새 채팅을 만듭니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Другое устройство перенесло его, а затем вы удалили этот чат. Из копии на этом Mac будет создан новый чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台设备移动了它，之后你删除了该聊天。这会用这台 Mac 的副本创建一个新聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一部裝置移動了它，之後你刪除了該聊天。這會用這部 Mac 的副本建立一個新聊天。"
+          }
+        }
+      }
+    },
     "Another of your devices removed it, so it no longer syncs. Its chats are still here to read. To write chats or pair this Mac again, leave the account first." : {
       "localizations" : {
         "de" : {
@@ -408334,6 +408436,380 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "卡片和字段周围的边框。焦点环随之变化。"
+          }
+        }
+      }
+    },
+    "Changes to who is in it that were never sent: %lld. Make them again if you still want them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nie gesendete Änderungen an den Beteiligten: %lld. Nimm sie erneut vor, wenn du sie noch willst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내지 않은 참여자 변경: %lld개. 여전히 원하면 다시 변경하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Неотправленные изменения состава участников: %lld. Внесите их снова, если они ещё нужны."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "从未发送的成员更改：%lld 项。如果仍然需要，请重新更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "從未傳送的成員變更：%lld 項。如果仍然需要，請重新變更。"
+          }
+        }
+      }
+    },
+    "Chat actions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chat-Aktionen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 동작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Действия с чатом"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天操作"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天動作"
+          }
+        }
+      }
+    },
+    "Chat details" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chat-Details"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅 세부 정보"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сведения о чате"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天详情"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天詳細資料"
+          }
+        }
+      }
+    },
+    "Chats From Your Old Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chats aus deinem alten Account"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 계정의 채팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чаты из старого аккаунта"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "旧账户中的聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "舊帳號中的聊天"
+          }
+        }
+      }
+    },
+    "Continue Here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hier fortsetzen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "여기서 계속하기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Продолжить здесь"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在此继续"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在此繼續"
+          }
+        }
+      }
+    },
+    "Delete this copy?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Kopie löschen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 사본을 삭제할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удалить эту копию?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "删除此副本？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "刪除此副本？"
+          }
+        }
+      }
+    },
+    "Delete This Copy…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Kopie löschen…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 사본 삭제…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удалить эту копию…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "删除此副本…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "刪除此副本⋯"
+          }
+        }
+      }
+    },
+    "Deleted message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gelöschte Nachricht"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "삭제한 메시지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удалённое сообщение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已删除的消息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已刪除的訊息"
+          }
+        }
+      }
+    },
+    "Don't Send" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht senden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내지 않기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не отправлять"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不发送"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不傳送"
+          }
+        }
+      }
+    },
+    "Don't send any of it?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nichts davon senden?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아무것도 보내지 않을까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ничего не отправлять?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全部不发送？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全部不傳送？"
+          }
+        }
+      }
+    },
+    "Don't Send…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht senden…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내지 않기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не отправлять…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不发送…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不傳送⋯"
           }
         }
       }
@@ -408406,6 +408882,40 @@
         }
       }
     },
+    "Edited message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bearbeitete Nachricht"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수정한 메시지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Изменённое сообщение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已编辑的消息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已編輯的訊息"
+          }
+        }
+      }
+    },
     "Enter Your Recovery Phrase First" : {
       "localizations" : {
         "de" : {
@@ -408468,6 +408978,40 @@
         }
       }
     },
+    "Files that aren't on this Mac and stay out: %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dateien, die nicht auf diesem Mac sind und fehlen werden: %lld."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에 없어서 빠지는 파일: %lld개."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Файлы, которых нет на этом Mac и которые не перенесутся: %lld."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不在这台 Mac 上、不会被移动的文件：%lld 个。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不在這部 Mac 上、不會被移動的檔案：%lld 個。"
+          }
+        }
+      }
+    },
     "For when somebody else may have your recovery phrase, or your account can't be put right. This Mac leaves with its chats." : {
       "localizations" : {
         "de" : {
@@ -408526,6 +409070,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "将指针悬停在行上进行测试"
+          }
+        }
+      }
+    },
+    "It didn't move, and nothing changed. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er wurde nicht verschoben, und nichts hat sich geändert. Versuche es erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮겨지지 않았고 바뀐 것은 없습니다. 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чат не перенесён, ничего не изменилось. Повторите попытку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未能移动，也没有任何更改。请重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未能移動，也沒有任何變更。請再試一次。"
           }
         }
       }
@@ -408594,40 +409172,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "它的聊天仍可在此閱讀。開啟「裝置」以離開該帳號。"
-          }
-        }
-      }
-    },
-    "Kept from the account this Mac left. You can read it here, but not continue it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aus dem Konto behalten, das dieser Mac verlassen hat. Du kannst ihn hier lesen, aber nicht fortsetzen."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "이 Mac이 나간 계정에서 보관된 채팅입니다. 여기서 읽을 수 있지만 이어서 쓸 수는 없습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Сохранён из учётной записи, которую покинул этот Mac. Его можно читать, но нельзя продолжить."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "保留自此 Mac 已退出的账户。你可以在此阅读，但无法继续。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "保留自此 Mac 已離開的帳號。你可以在此閱讀，但無法繼續。"
           }
         }
       }
@@ -409040,6 +409584,74 @@
         }
       }
     },
+    "It's still in this account, where you can continue it. Moving it makes a second copy." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er ist noch in diesem Account, wo du ihn fortsetzen kannst. Beim Verschieben entsteht eine zweite Kopie."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 이 계정에 있어서 계속할 수 있습니다. 옮기면 두 번째 사본이 생깁니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он всё ещё в этом аккаунте, и его можно продолжить. При переносе появится вторая копия."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它仍在此账户中，你可以继续该聊天。移动会产生第二份副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它仍在此帳號中，你可以繼續該聊天。移動會產生第二份副本。"
+          }
+        }
+      }
+    },
+    "It's still in this account. You can continue it here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er ist noch in diesem Account. Du kannst ihn hier fortsetzen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 이 계정에 있습니다. 여기서 계속할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он всё ещё в этом аккаунте. Его можно продолжить здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它仍在此账户中。你可以在此继续。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它仍在此帳號中。你可以在此繼續。"
+          }
+        }
+      }
+    },
     "Its devices aren't known: there are too many lists." : {
       "localizations" : {
         "de" : {
@@ -409244,6 +409856,40 @@
         }
       }
     },
+    "Kept from the account this Mac left. Move it into your account to continue it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aus dem Account behalten, den dieser Mac verlassen hat. Verschiebe ihn in deinen Account, um ihn fortzusetzen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 나온 계정에서 보관한 채팅입니다. 계속하려면 내 계정으로 옮기세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сохранён из аккаунта, который покинул этот Mac. Перенесите его в свой аккаунт, чтобы продолжить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留自这台 Mac 已退出的账户。将它移到你的账户中即可继续。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留自這部 Mac 已離開的帳號。將它移到你的帳號中即可繼續。"
+          }
+        }
+      }
+    },
     "Leave Account…" : {
       "localizations" : {
         "de" : {
@@ -409312,6 +409958,244 @@
         }
       }
     },
+    "May Still Be in the Old Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vielleicht noch im alten Account"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 이전 계정에 있을 수 있음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Возможно, ещё в старом аккаунте"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能仍在旧账户中"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能仍在舊帳號中"
+          }
+        }
+      }
+    },
+    "May still be in the old account: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vielleicht noch im alten Account: %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 이전 계정에 있을 수 있는 기기: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Возможно, ещё в старом аккаунте: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能仍在旧账户中：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能仍在舊帳號中：%@。"
+          }
+        }
+      }
+    },
+    "Messages and settings that differ from what another device moved: %lld. The ones there stay, and this Mac's are gone for good." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten und Einstellungen, die von dem abweichen, was ein anderes Gerät verschoben hat: %lld. Die dortigen bleiben, die von diesem Mac sind endgültig weg."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 옮긴 것과 다른 메시지 및 설정: %lld개. 그쪽 내용은 남고 이 Mac의 내용은 영구히 사라집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сообщения и настройки, отличающиеся от перенесённых другим устройством: %lld. Останутся те, что там, а версии с этого Mac пропадут навсегда."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "与另一台设备所移动内容不同的消息和设置：%lld 项。那边的会保留，这台 Mac 上的将永久消失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "與另一部裝置所移動內容不同的訊息和設定：%lld 項。那邊的會保留，這部 Mac 上的將永久消失。"
+          }
+        }
+      }
+    },
+    "Messages this Mac can't read: %lld. They're gone for good once the chat has moved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten, die dieser Mac nicht lesen kann: %lld. Sie sind endgültig weg, sobald der Chat verschoben ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 읽을 수 없는 메시지: %lld개. 채팅을 옮기면 영구히 사라집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сообщения, которые этот Mac не может прочитать: %lld. После переноса чата они пропадут навсегда."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 无法读取的消息：%lld 条。聊天移动后，它们将永久消失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 無法讀取的訊息：%lld 則。聊天移動後，它們將永久消失。"
+          }
+        }
+      }
+    },
+    "Move" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verschieben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮기기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенести"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移動"
+          }
+        }
+      }
+    },
+    "Move a Copy Instead…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stattdessen eine Kopie verschieben…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "대신 사본 옮기기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенести копию…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "改为移动副本…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "改為移動副本⋯"
+          }
+        }
+      }
+    },
+    "Move All" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Alle verschieben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모두 옮기기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенести все"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全部移动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "全部移動"
+          }
+        }
+      }
+    },
     "Move Anyway" : {
       "localizations" : {
         "de" : {
@@ -409376,6 +410260,142 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "請以同樣方式遷移你仍持有的每部裝置。其中一部建立新帳號，其他裝置加入。"
+          }
+        }
+      }
+    },
+    "Move Into a New Chat…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In einen neuen Chat verschieben…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 채팅으로 옮기기…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенести в новый чат…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移到新聊天…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移到新聊天⋯"
+          }
+        }
+      }
+    },
+    "Move it as you moved this Mac, then add it here. Take it off this list if you no longer have it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verschiebe es wie diesen Mac und füge es dann hier hinzu. Nimm es von der Liste, wenn du es nicht mehr hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac처럼 옮긴 다음 여기에 추가하세요. 더 이상 없는 기기라면 목록에서 빼세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенесите его так же, как этот Mac, затем добавьте здесь. Уберите из списка, если его у вас больше нет."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "像移动这台 Mac 一样移动它，然后在此添加。如果你已没有该设备，请将它从列表中移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "像移動這部 Mac 一樣移動它，然後在此加入。如果你已沒有該裝置，請將它從列表中移除。"
+          }
+        }
+      }
+    },
+    "Move it into a new chat?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In einen neuen Chat verschieben?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 채팅으로 옮길까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенести в новый чат?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移到新聊天？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移到新聊天？"
+          }
+        }
+      }
+    },
+    "Move the chats this Mac kept into the account it is in now, and see which devices may still be in the old one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verschiebe die Chats, die dieser Mac behalten hat, in seinen jetzigen Account und sieh, welche Geräte vielleicht noch im alten sind."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 보관한 채팅을 현재 계정으로 옮기고, 아직 이전 계정에 있을 수 있는 기기를 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенесите сохранённые на этом Mac чаты в его текущий аккаунт и посмотрите, какие устройства могли остаться в старом."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "将这台 Mac 保留的聊天移到它当前所在的账户，并查看哪些设备可能仍在旧账户中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "將這部 Mac 保留的聊天移到它目前所在的帳號，並查看哪些裝置可能仍在舊帳號中。"
           }
         }
       }
@@ -409482,6 +410502,244 @@
         }
       }
     },
+    "Move Without Them" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ohne sie verschieben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "제외하고 옮기기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенести без них"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不带它们移动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "不帶它們移動"
+          }
+        }
+      }
+    },
+    "Move “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„%@“ verschieben?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” 채팅을 옮길까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенести «%@»?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移动“%@”？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移動「%@」？"
+          }
+        }
+      }
+    },
+    "Moved. Originally from %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verschoben. Ursprünglich von %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮겨짐. 원래 작성자: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенесено. Первоначальный автор: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移动。原作者：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移動。原作者：%@。"
+          }
+        }
+      }
+    },
+    "Moved. Originally from someone else." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verschoben. Ursprünglich von jemand anderem."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮겨짐. 원래 다른 사람이 작성했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенесено. Первоначально написано кем-то другим."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移动。原作者是其他人。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移動。原作者是其他人。"
+          }
+        }
+      }
+    },
+    "Moving a chat puts it into the account this Mac is in now, where all its devices can read and continue it. The copy from the old account goes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein verschobener Chat kommt in den jetzigen Account dieses Mac, wo alle Geräte ihn lesen und fortsetzen können. Die Kopie aus dem alten Account entfällt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅을 옮기면 이 Mac의 현재 계정에 들어가며, 그 계정의 모든 기기에서 읽고 계속할 수 있습니다. 이전 계정의 사본은 없어집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Перенесённый чат попадает в текущий аккаунт этого Mac, где его смогут читать и продолжать все устройства. Копия из старого аккаунта исчезнет."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移动聊天会将它放入这台 Mac 当前所在的账户，该账户的所有设备都能阅读并继续。来自旧账户的副本会消失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "移動聊天會將它放入這部 Mac 目前所在的帳號，該帳號的所有裝置都能閱讀並繼續。來自舊帳號的副本會消失。"
+          }
+        }
+      }
+    },
+    "Nothing is left to move." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es gibt nichts mehr zu verschieben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮길 것이 더 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Переносить больше нечего."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有需要移动的内容了。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有需要移動的內容了。"
+          }
+        }
+      }
+    },
+    "Only on this Mac, to read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur auf diesem Mac, zum Lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에만 있으며 읽기만 가능합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Только на этом Mac, для чтения."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅在这台 Mac 上，只能阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "僅在這部 Mac 上，只能閱讀。"
+          }
+        }
+      }
+    },
     "Only the main device adds and removes devices. If this Mac moves, the devices that stay behind can't do either." : {
       "localizations" : {
         "de" : {
@@ -409512,6 +410770,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "只有主裝置可以新增和移除裝置。如果這部 Mac 遷移，留下的裝置將無法進行這兩項操作。"
+          }
+        }
+      }
+    },
+    "Others are in the chat it goes to and will read it: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Im Ziel-Chat sind andere, die ihn lesen werden: %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮겨 갈 채팅에 다른 사람이 있으며 내용을 읽게 됩니다: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В чате, куда он переносится, есть другие, и они его прочитают: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目标聊天中有其他人，他们将能阅读它：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目標聊天中有其他人，他們將能閱讀它：%@。"
           }
         }
       }
@@ -409656,6 +410948,40 @@
         }
       }
     },
+    "Reaction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reaktion"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "반응"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Реакция"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回应"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回應"
+          }
+        }
+      }
+    },
     "Readability" : {
       "localizations" : {
         "de" : {
@@ -409680,6 +411006,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "可读性"
+          }
+        }
+      }
+    },
+    "Removed reaction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entfernte Reaktion"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "제거한 반응"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удалённая реакция"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移除的回应"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已移除的回應"
           }
         }
       }
@@ -409714,6 +411074,108 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "這部 Mac 上的部分聊天正在等待復原短語，遷移會將其鎖定。請先在「裝置」頁面輸入短語，再遷移。"
+          }
+        }
+      }
+    },
+    "Some Devices May Still Be in Your Old Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einige Geräte sind vielleicht noch in deinem alten Account"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "일부 기기가 아직 이전 계정에 있을 수 있음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Некоторые устройства могли остаться в старом аккаунте"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "部分设备可能仍在你的旧账户中"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "部分裝置可能仍在你的舊帳號中"
+          }
+        }
+      }
+    },
+    "Some of it can't be sent from this Mac: it's by an agent that no longer runs here, or changes a message this account didn't write. You can leave it, or not send any of it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Teil davon kann von diesem Mac nicht gesendet werden: Er stammt von einem Agenten, der hier nicht mehr läuft, oder ändert eine Nachricht, die dieser Account nicht geschrieben hat. Du kannst es so lassen oder nichts davon senden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "일부는 이 Mac에서 보낼 수 없습니다. 여기서 더 이상 실행되지 않는 에이전트가 작성했거나, 이 계정이 작성하지 않은 메시지를 변경하는 내용입니다. 그대로 두거나 모두 보내지 않을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Часть нельзя отправить с этого Mac: её написал агент, который здесь больше не работает, или она меняет сообщение, написанное не этим аккаунтом. Можно оставить всё как есть или ничего не отправлять."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其中一部分无法从这台 Mac 发送：它来自不再在此运行的智能体，或更改了并非由此账户撰写的消息。你可以保持原样，或全部不发送。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其中一部分無法從這部 Mac 傳送：它來自不再在此執行的代理程式，或變更了並非由此帳號撰寫的訊息。你可以保持原樣，或全部不傳送。"
+          }
+        }
+      }
+    },
+    "someone else (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "jemand anderes (%@)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 사람(%@)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "кто-то другой (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其他人（%@）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其他人（%@）"
           }
         }
       }
@@ -410020,6 +411482,176 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "建立新帳號…"
+          }
+        }
+      }
+    },
+    "Start or join an account first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Starte zuerst einen Account oder tritt einem bei."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "먼저 계정을 시작하거나 참여하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сначала создайте аккаунт или присоединитесь к нему."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请先创建或加入一个账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請先建立或加入一個帳號。"
+          }
+        }
+      }
+    },
+    "Take Off List" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Von der Liste nehmen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "목록에서 빼기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Убрать из списка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "从列表中移除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "從列表中移除"
+          }
+        }
+      }
+    },
+    "The chat it goes to hasn't arrived. If the device that has it is lost, it never will. If it does arrive later, you have both." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Ziel-Chat ist nicht angekommen. Wenn das Gerät, das ihn hat, verloren ist, kommt er nie an. Falls er später doch ankommt, hast du beide."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮겨 갈 채팅이 아직 도착하지 않았습니다. 그 채팅이 있는 기기를 잃어버렸다면 도착하지 않습니다. 나중에 도착하면 둘 다 남습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чат, куда он переносится, ещё не пришёл. Если устройство с ним потеряно, он не придёт никогда. Если придёт позже, у вас будут оба."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目标聊天尚未到达。如果拥有它的设备已丢失，它将永远不会到达。如果之后到达，你会同时拥有两个聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目標聊天尚未送達。如果擁有它的裝置已遺失，它將永遠不會送達。如果之後送達，你會同時擁有兩個聊天。"
+          }
+        }
+      }
+    },
+    "The chat it goes to is still on its way here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Ziel-Chat ist noch auf dem Weg hierher."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮겨 갈 채팅이 아직 오는 중입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чат, куда он переносится, ещё в пути."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目标聊天仍在传来的途中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目標聊天仍在傳來的途中。"
+          }
+        }
+      }
+    },
+    "The chat it goes to is still on its way here. Try again when it's in your chats." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Ziel-Chat ist noch auf dem Weg hierher. Versuche es erneut, wenn er bei deinen Chats ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "옮겨 갈 채팅이 아직 오는 중입니다. 채팅 목록에 나타나면 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чат, куда он переносится, ещё в пути. Повторите попытку, когда он появится среди ваших чатов."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目标聊天仍在传来的途中。等它出现在你的聊天中后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目標聊天仍在傳來的途中。等它出現在你的聊天中後再試。"
           }
         }
       }
@@ -410528,6 +412160,40 @@
         }
       }
     },
+    "This Mac kept chats to read: %lld. Move them into your account to continue them on every device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac hat Chats zum Lesen behalten: %lld. Verschiebe sie in deinen Account, um sie auf jedem Gerät fortzusetzen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 읽기용으로 보관한 채팅: %lld개. 모든 기기에서 계속하려면 내 계정으로 옮기세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac сохранил чаты для чтения: %lld. Перенесите их в свой аккаунт, чтобы продолжать на всех устройствах."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 保留了可阅读的聊天：%lld 个。将它们移到你的账户，即可在每台设备上继续。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 保留了可閱讀的聊天：%lld 個。將它們移到你的帳號，即可在每部裝置上繼續。"
+          }
+        }
+      }
+    },
     "This Mac leaves the account and keeps its chats to read. Some chats that never synced can still be continued. Kept chats don't sync again, even if you pair this Mac with the same account. This Mac gets its own recovery phrase to write down. This can't be undone." : {
       "localizations" : {
         "de" : {
@@ -410834,6 +412500,40 @@
         }
       }
     },
+    "This Mac's copy of the chat is gone for good." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Kopie des Chats auf diesem Mac ist dann endgültig weg."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에 있는 채팅 사본이 영구히 사라집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Копия чата на этом Mac пропадёт навсегда."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 上的聊天副本将永久消失。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 上的聊天副本將永久消失。"
+          }
+        }
+      }
+    },
     "This phrase belongs to an account on version 2. It can open that account's old chats on this Mac, but it can't put this Mac back in the account." : {
       "localizations" : {
         "de" : {
@@ -410960,6 +412660,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "色调"
+          }
+        }
+      }
+    },
+    "Waiting for one of your devices to bring this account's keys. You can read it meanwhile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wartet darauf, dass eines deiner Geräte die Schlüssel dieses Accounts bringt. Bis dahin kannst du ihn lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "내 기기 중 하나가 이 계정의 키를 가져오기를 기다리는 중입니다. 그동안 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ожидание, пока одно из ваших устройств передаст ключи этого аккаунта. Пока чат можно читать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在等待你的某台设备带来此账户的密钥。在此期间你可以阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在等待你的某部裝置帶來此帳號的密鑰。在此期間你可以閱讀。"
+          }
+        }
+      }
+    },
+    "What you wrote here while this Mac was out of the account is gone for good. Messages you deleted then show again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Was du hier geschrieben hast, während dieser Mac nicht im Account war, ist dann endgültig weg. Damals gelöschte Nachrichten erscheinen wieder."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 계정에서 나와 있는 동안 여기서 작성한 내용이 영구히 사라집니다. 그때 삭제한 메시지는 다시 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Всё, что вы написали здесь, пока этот Mac был вне аккаунта, пропадёт навсегда. Удалённые тогда сообщения появятся снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 不在账户期间你在此撰写的内容将永久消失。当时删除的消息会重新显示。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 不在帳號期間你在此撰寫的內容將永久消失。當時刪除的訊息會重新顯示。"
           }
         }
       }
@@ -411328,6 +413096,142 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你的其他裝置會留下"
+          }
+        }
+      }
+    },
+    "Written here and never sent: %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hier geschrieben und nie gesendet: %lld."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "여기서 작성했지만 보내지 않음: %lld개."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Написано здесь и не отправлено: %lld."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在此撰写但从未发送：%lld 条。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在此撰寫但從未傳送：%lld 則。"
+          }
+        }
+      }
+    },
+    "You wrote this on this Mac while it was out of the account, so no one got it. Send all of it to everyone in the chat, or drop it for good. Until you choose, it stays here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Du hast das auf diesem Mac geschrieben, während er nicht im Account war, daher hat es niemand erhalten. Sende alles an alle im Chat oder verwirf es endgültig. Bis du dich entscheidest, bleibt es hier."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 계정에서 나와 있는 동안 작성해서 아무도 받지 못했습니다. 채팅의 모든 사람에게 전부 보내거나 영구히 버리세요. 선택할 때까지 여기에 남아 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вы написали это на этом Mac, пока он был вне аккаунта, поэтому никто этого не получил. Отправьте всё всем участникам чата или удалите навсегда. Пока вы не выберете, всё останется здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这是你在这台 Mac 不在账户期间撰写的，因此没有人收到。将全部内容发送给聊天中的所有人，或永久放弃。在你选择之前，它会留在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這是你在這部 Mac 不在帳號期間撰寫的，因此沒有人收到。將全部內容傳送給聊天中的所有人，或永久捨棄。在你選擇之前，它會留在這裡。"
+          }
+        }
+      }
+    },
+    "Your account's main device has to say where it goes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Hauptgerät deines Accounts muss sagen, wohin er kommt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정의 주 기기가 옮길 위치를 정해야 합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Главное устройство аккаунта должно указать, куда его перенести."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你账户的主设备需要决定它的去处。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你帳號的主要裝置需要決定它的去處。"
+          }
+        }
+      }
+    },
+    "Your account's main device was asked where it goes. Open Osaurus there, then move it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Hauptgerät deines Accounts wurde gefragt, wohin er kommt. Öffne dort Osaurus und verschiebe ihn dann erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정의 주 기기에 옮길 위치를 물었습니다. 그 기기에서 Osaurus를 연 다음 다시 옮기세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Главному устройству аккаунта отправлен запрос, куда его перенести. Откройте там Osaurus и повторите перенос."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已询问你账户的主设备它的去处。请在那台设备上打开 Osaurus，然后再次移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已詢問你帳號的主要裝置它的去處。請在那部裝置上開啟 Osaurus，然後再次移動。"
           }
         }
       }

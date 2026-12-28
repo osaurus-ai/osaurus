@@ -18,11 +18,11 @@ import Foundation
         result["messagesFinishingUsesActualIndicator"] = example("Finishing a reply").blocks.contains { if case .typingIndicator(.finishing) = $0.kind { return true }; return false }
         result["messagesInterruptedUsesActualNoticeText"] = example("Interrupted before a reply").blocks.contains { if case .paragraph(_, let text, false, .assistant) = $0.kind { return !text.isEmpty }; return false }
         result["messagesChargedEmptyUsesActualRetryNotice"] = example("Charged empty response").blocks.contains { if case .emptyResponseNotice = $0.kind { return true }; return false }
-        result["messagesLongUserContentExists"] = example("Long message", assistant: false).blocks.contains { if case .userMessage(let text, _, _, _, _, _) = $0.kind { return text.count > 1000 }; return false }
-        result["messagesFileAttachmentExists"] = example("With a file", assistant: false).blocks.contains { if case .userMessage(_, let items, _, _, _, _) = $0.kind { return items.contains(where: \.isDocument) }; return false }
-        result["messagesImageAttachmentExists"] = example("With an image", assistant: false).blocks.contains { if case .userMessage(_, let items, _, _, _, _) = $0.kind { return items.contains(where: \.isImage) }; return false }
-        result["messagesAttachmentsOnlyExists"] = example("Attachments without text", assistant: false).blocks.contains { if case .userMessage(let text, let items, _, _, _, _) = $0.kind { return text.isEmpty && !items.isEmpty }; return false }
-        result["messagesDispatchUsesActualEnvelope"] = example("Channel message and warning", assistant: false).blocks.contains { if case .userMessage(_, _, _, _, let envelope, _) = $0.kind { return envelope != nil }; return false }
+        result["messagesLongUserContentExists"] = example("Long message", assistant: false).blocks.contains { if case .userMessage(let text, _, _, _, _, _, _) = $0.kind { return text.count > 1000 }; return false }
+        result["messagesFileAttachmentExists"] = example("With a file", assistant: false).blocks.contains { if case .userMessage(_, let items, _, _, _, _, _) = $0.kind { return items.contains(where: \.isDocument) }; return false }
+        result["messagesImageAttachmentExists"] = example("With an image", assistant: false).blocks.contains { if case .userMessage(_, let items, _, _, _, _, _) = $0.kind { return items.contains(where: \.isImage) }; return false }
+        result["messagesAttachmentsOnlyExists"] = example("Attachments without text", assistant: false).blocks.contains { if case .userMessage(let text, let items, _, _, _, _, _) = $0.kind { return text.isEmpty && !items.isEmpty }; return false }
+        result["messagesDispatchUsesActualEnvelope"] = example("Channel message and warning", assistant: false).blocks.contains { if case .userMessage(_, _, _, _, let envelope, _, _) = $0.kind { return envelope != nil }; return false }
         for family in [28, 29] {
             let width = MessageBubbleInspectionStyle.key(family, "borderWidth")
             let color = MessageBubbleInspectionStyle.key(family, "border")

@@ -11196,11 +11196,16 @@ struct ChatView: View {
                 Image(systemName: "archivebox")
                     .glyphSize(.caption, weight: .semibold)
                     .foregroundColor(theme.status.info.foreground)
-                Text(L("Kept from the account this Mac left. You can read it here, but not continue it."))
+                Text(L("Kept from the account this Mac left. Move it into your account to continue it."))
                     .textStyle(.caption, weight: 500)
                     .foregroundColor(theme.text.primary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: theme.space.s8)
+                Button(action: { AppDelegate.shared?.showManagementWindow(initialTab: .devices) }) {
+                    Text(L("Open Devices"))
+                }
+                .assignedSettingsButtonStyle(.primary, size: .compact)
             }
         } else if let lock = composerLock, let status = windowState.sharedAgentStatus,
             let identity = windowState.sharedAgentIdentity,
@@ -13885,7 +13890,7 @@ extension ChatView {
         var markers: [ChatMinimap.Marker] = []
         markers.reserveCapacity(8)
         for block in blocks {
-            if case let .userMessage(text, _, _, _, envelope, _) = block.kind {
+            if case let .userMessage(text, _, _, _, envelope, _, _) = block.kind {
                 markers.append(ChatMinimap.Marker(id: block.turnId, preview: envelope?.displayText ?? text))
             }
         }

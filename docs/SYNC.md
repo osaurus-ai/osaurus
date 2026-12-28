@@ -456,6 +456,33 @@ have the old one's phrase. The wallet link is cleared, and the phrase step says 
 
 While a recovery phrase would unlock chats on this Mac, the sheet asks for that first: the core refuses the move.
 
+### Moving chats into the new account
+
+Chats kept from a left account can only be read (`fromLeftAccount`). `SyncMoveModel` reads `moveStatus()` at launch,
+on `moveStatusChanged` and when the devices change, and the Devices page shows `SyncMoveChatsNotice` once this Mac is
+in an account again, or while devices may still be in the old one. `SyncMoveChatsSheet` lists each chat with its state
+and what can be done with it. Nothing moves by itself, and one chat moves at a time, off the main thread.
+
+- `moveChat` is first called with nothing agreed to. What the core answers with becomes a question
+  (`SyncMoveQuestion`) with its counts: files that stay out, messages this Mac can't read, copies that differ, who
+  else would read it. Only the options that question names are added to the next call, and each answer can bring
+  another question.
+- **Move All** takes only the chats that are ready with nobody else in them, and leaves the ones with a question.
+- A chat waiting for the main device or for the other copy to arrive says so. Neither is a failure.
+- A chat still in this account is taken up again with **Continue Here** (`resumeChat`). What was written here meanwhile
+  is listed (`unsent`) and either all sent or dropped for good.
+- **Take Off List** calls `dismissOldDevice`.
+
+A moved chat keeps its `session` tag, so it stays the same chat in the sidebar and in open windows:
+`SyncConversationStore.forget(scope:)` returns nil when the chat goes on in another conversation, and
+`SyncInboundApplier` subscribes an open one again. When another device moved it, this Mac has both conversations for a
+while. The one in the account is shown, and this Mac's copy stays in the list of chats to move. A message somebody else
+wrote says "Moved. Originally from …" (`ChatTurnData.movedFrom`), which is a label and never its author.
+
+Leaving gives this Mac another device key, and `hostDevice` and `servedBy` name Macs by theirs. `SyncDeviceKeys` knows
+the keys this Mac had (`leftAccounts()`), so its own chats don't look like another Mac's, and once a chat has moved it
+writes the present key on it, so that this Mac runs it again and iPhones list it under this Mac.
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps

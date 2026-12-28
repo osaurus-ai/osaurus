@@ -90,7 +90,8 @@ enum ContentBlockKind: Equatable {
         timestamp: Date,
         responseTurnId: UUID?,
         envelope: DispatchEnvelope?,
-        author: ParticipantRef? = nil
+        author: ParticipantRef? = nil,
+        movedFrom: String? = nil
     )
     case sharedArtifact(artifact: SharedArtifact)
     case pendingToolCall(toolName: String, argPreview: String?, argSize: Int)
@@ -195,10 +196,10 @@ enum ContentBlockKind: Equatable {
             return lText == rText
 
         case let (
-            .userMessage(lText, lAttach, lTime, lResp, lEnv, lAuthor),
-            .userMessage(rText, rAttach, rTime, rResp, rEnv, rAuthor)
+            .userMessage(lText, lAttach, lTime, lResp, lEnv, lAuthor, lMoved),
+            .userMessage(rText, rAttach, rTime, rResp, rEnv, rAuthor, rMoved)
         ):
-            guard lTime == rTime && lResp == rResp && lAuthor == rAuthor else { return false }
+            guard lTime == rTime && lResp == rResp && lAuthor == rAuthor && lMoved == rMoved else { return false }
             guard lAttach.count == rAttach.count else { return false }
             return lText == rText && lAttach == rAttach && lEnv == rEnv
 
@@ -326,7 +327,7 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
         switch kind {
         case let .paragraph(_, text, _, role) where role == .user || role == .assistant:
             return text
-        case let .userMessage(text, _, _, _, envelope, _):
+        case let .userMessage(text, _, _, _, envelope, _, _):
             // The displayed text, not the raw envelope, so find-bar
             // occurrence indices line up with what the bubble paints.
             return envelope?.displayText ?? text
@@ -456,6 +457,7 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
         responseTurnId: UUID?,
         envelope: DispatchEnvelope? = nil,
         author: ParticipantRef? = nil,
+        movedFrom: String? = nil,
         position: BlockPosition
     ) -> ContentBlock {
         ContentBlock(
@@ -467,7 +469,8 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
                 timestamp: timestamp,
                 responseTurnId: responseTurnId,
                 envelope: envelope,
-                author: author
+                author: author,
+                movedFrom: movedFrom
             ),
             position: position
         )
@@ -792,6 +795,7 @@ extension ContentBlock {
                         // Memoized on the turn: one parse per turn, not per tick.
                         envelope: turn.dispatchEnvelope(sessionSource: sessionSource),
                         author: turn.author,
+                        movedFrom: turn.movedFrom,
                         position: .only
                     )
                 )
