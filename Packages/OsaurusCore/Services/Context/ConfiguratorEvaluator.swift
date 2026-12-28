@@ -33,7 +33,7 @@ public enum ConfiguratorEvaluator {
         let log = HandoffToolLog()
         let dispatch: @Sendable (ServiceToolInvocation) async -> String = { invocation in
             let ownsBudget = await MainActor.run { ToolRegistry.shared.bypassesTimeout(invocation.toolName) }
-            let result = await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+            let result = await ChatExecutionContext.withAutoApprovedToolPrompts {
                 await CapabilityClaimsEvaluator.executeTool(
                     name: invocation.toolName,
                     argumentsJSON: invocation.jsonArguments,

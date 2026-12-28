@@ -1159,7 +1159,7 @@ public enum AgentLoopEvaluator {
                     try await ChatExecutionContext.$currentFolderRoot.withValue(evalFolderRoot) {
                         try await ChatExecutionContext.$currentSessionId.withValue(sessionId) {
                             try await ChatExecutionContext.$currentUserRequest.withValue(turnText.value) {
-                                try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                                try await ChatExecutionContext.withAutoApprovedToolPrompts {
                                     // Headless idle ceiling for `shell_run` when the model
                                     // passed no `timeout`: there is no [Terminate] button
                                     // here, so a hung command would wedge the eval run.
@@ -1454,7 +1454,7 @@ public enum AgentLoopEvaluator {
                 // runs are headless, an approval panel would hang the run.
                 let results = await ChatExecutionContext.$currentFolderRoot.withValue(evalFolderRoot) {
                     await ChatExecutionContext.$currentUserRequest.withValue(turnText.value) {
-                        await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                        await ChatExecutionContext.withAutoApprovedToolPrompts {
                             await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
                                 await AgentToolLoop.runBatchInParallel(
                                     calls,

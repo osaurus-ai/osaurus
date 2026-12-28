@@ -483,7 +483,7 @@ public enum SubagentJobEvaluator {
             "subagent-eval-\(UUID().uuidString)"
         ) {
             await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
-                await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                await ChatExecutionContext.withAutoApprovedToolPrompts {
                     await SpawnPermissionGate.$policyOverrideForTests.withValue(.alwaysAllow) {
                         await SpawnFanOutPolicy.$limitsOverrideForTests.withValue(limits) {
                             await withTaskGroup(of: (Int, String).self) { group in
@@ -1044,7 +1044,7 @@ public enum SubagentJobEvaluator {
         await ChatExecutionContext.$currentSessionId.withValue("subagent-eval-\(UUID().uuidString)") {
             await ChatExecutionContext.$currentToolCallId.withValue(toolCallId) {
                 await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
-                    await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                    await ChatExecutionContext.withAutoApprovedToolPrompts {
                         await body()
                     }
                 }
