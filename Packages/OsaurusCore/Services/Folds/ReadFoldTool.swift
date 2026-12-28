@@ -308,6 +308,12 @@ enum FoldUnpacker {
             best.value >= conversation.budget.config.unpackMinSimilarity,
             let fold = conversation.state.fold(number: best.key)
         else { return (nil, scores) }
-        return ("[Earlier topic \(fold.handle) · \(fold.title)]\n\(fold.details)\n[End of earlier topic]", scores)
+        return ("[Earlier topic \(fold.handle) · \(fold.title)]\n\(fold.details)\n\(end)", scores)
     }
+
+    /// The same text every time. Without the reminder the model took the
+    /// summary for all there is and answered without searching.
+    static let end =
+        "[End of earlier topic. This is a summary and leaves details out. If it doesn't state the answer, search the "
+        + "original messages with `read_fold` and a `query` before you answer or say it isn't there.]"
 }
