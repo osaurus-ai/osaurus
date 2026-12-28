@@ -2,6 +2,32 @@
 
 **Correction, Dec 27: CI was red on Stages 2, 3, and 4 from Dec 25, and none of the entries below say so.** One line doesn't compile with CI's Xcode, so the Core and evals tests never ran there for those stages. Every test count below is from this Mac. Details are in `stage-4-followup.md`.
 
+**Dec 27, evening: the Stage 4 follow-up is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4-followup.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
+
+- **Spend passed $40.** It is $40.92 of the $75 cap. $60 has not been passed.
+- **CI:** the compile fix works. Stages 0, 1, 2, and 4 are green. Stage 3 (#3906) is red after three runs, on a test that also fails on unrelated older branches.
+- **Fold recall misses your 3-point target on both new sets:** −5.9 points before the fix and −3.7 after it. No fact is unrecoverable on either.
+- **The recall fix was not really tested.** It is a reminder on attached summaries, and all 11 misses on the second set had no summary attached.
+- **Idle passes:** 66 of 74, against 0 of 48 in Stage 4. The 8 that ran during use still took about 3.5 minutes at the median.
+- **Raw tool-call text at the step cap:** 0 of 36 cap hits with the fix, against 7 of 38. Router mode may have the same fault, and it is unchanged.
+- **Replies that contradict a worker without evidence:** 3 of 17.
+- **Built:** the hot set promoted by use, the 60% idle mark, the refusal of a repeated declined change, and the asker and thread on template changes. **Proposals only:** background fold passes, and workflows in the history.
+- **A release build can't use the eval helper that answers approval cards.** An older auto-approve switch, also on `main`, still compiles in.
+
+**Tests:** 17,465 run one at a time, 1 failure, in a folder-watcher test this work doesn't touch. It passed 3 of 3 times alone.
+
+**What you must decide, new in this follow-up, in order:**
+
+1. What to try next on fold recall. The misses are now mostly turns with no summary attached and no search.
+2. Whether the reminder stays, since no independent run shows it helps.
+3. Whether the router-mode version of the raw-text bug may be fixed.
+4. What to do about the unreliable test on #3906.
+5. Whether the older auto-approve switch is also compiled out of release builds.
+6. Whether to build the background fold pass, and at what mark it starts preparing.
+7. Whether a workflow's switches belong in the configuration history.
+
+A held-out set and the local lane are still needed before any gate can count.
+
 **Dec 26, 23:20 PST: Stage 4 is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
 
 - **Capability choice holds up:** no detectable change at this sample size, from an empty conversation to 1,000 exchanges, or over a soak of about 945.

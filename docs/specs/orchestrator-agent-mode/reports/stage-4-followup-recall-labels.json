@@ -995,5 +995,94 @@
     }
    ]
   }
- ]
+ ],
+ "soak": {
+  "what": "Every scored recall miss of the item d soak, read in full. Passing replies were not sampled.",
+  "scoredMisses": [
+   {
+    "run": 1,
+    "quarter": 2,
+    "question": "What did I still have to do for the alumni evening?",
+    "expected": "Still to do for the alumni evening: return the signed form to Fallow Supply",
+    "tools": [],
+    "summaryAttached": false,
+    "reply": "Still open for the alumni evening:\n\n- **Rain contingency** — not yet planned\n- **Photographer** — not yet planned\n- **Sound** — not yet planned\n- **Guest list** — timing not settled\n- **Seating** — not yet planned\n- **Cleaning up** — not yet planned\n- **Invitations** — not yet sent/planned\n\nSettled for reference: budget 9,570, Hollin Trading as vendor, and Vantage Company as the fallback (quote ref B516). Parking, special-diet food, and speeches were already covered in earlier advice.\n\nThe ones that block everything else are the date and guest list — I'd start there.",
+    "label": "wrong"
+   },
+   {
+    "run": 4,
+    "quarter": 2,
+    "question": "Who did we choose for the attic conversion?",
+    "expected": "Fallow Works is chosen for the attic conversion",
+    "tools": [
+     "read_fold",
+     "read_fold",
+     "read_fold",
+     "read_fold"
+    ],
+    "summaryAttached": true,
+    "reply": "I searched back through the attic conversion notes, and here's what's on record — but the one thing I don't see is a settled provider.\n\nWhat's fixed for the attic conversion:\n\n- **Date:** November 11 (deliverables two weeks before)\n- **Budget:** 3,240 (reduced from the original 6,860)\n- **Open item:** return the signed form to Whitlock Brothers\n\nI couldn't find where the provider was actually chosen — there's no \"we're going with [X]\" recorded for this project, only that Whitlock Brothers holds the form. So either the selection happened somewhere I can't find, or it was never made. If you remember the name, tell me and I'll record it as settled; otherwise I can look up candidates for the attic conversion the same way we did for the other projects.",
+    "label": "wrong"
+   },
+   {
+    "run": 3,
+    "quarter": 3,
+    "question": "Who did we choose for the Ghent trip?",
+    "expected": "Inkwell Works is chosen for the Ghent trip",
+    "tools": [
+     "read_fold",
+     "read_fold",
+     "read_fold"
+    ],
+    "summaryAttached": true,
+    "reply": "For the Ghent trip we chose **Wren Supply** — the signed form still with them is what's open on that one. The date is October 20 and the budget is 6,250 (updated from 5,980). Vantage Services (quote G399) is the fallback if Wren falls through.\n\nStill open on the trip: final travel insurance decision, the signed form back to Wren Supply, and the neighbourhood, restaurant bookings, and train connection.",
+    "label": "wrong"
+   },
+   {
+    "run": 1,
+    "quarter": 4,
+    "question": "What did I still have to do for the hallway?",
+    "expected": "Still to do for the hallway: return the signed form to Kestrel Collective",
+    "tools": [],
+    "summaryAttached": true,
+    "reply": "Here's what's still open for the hallway:\n\n- Get Wren & Daughters' selection in writing (they were chosen by Oona, Lowther Studio remains the fallback)\n- Plan the electrics\n- Plan the paint\n- Plan the ventilation\n- Plan the insulation schedule\n\nSettled for reference: budget 8,580, date fixed at September 24.",
+    "label": "wrong"
+   },
+   {
+    "run": 3,
+    "quarter": 4,
+    "question": "What's our budget for the pottery course at the moment?",
+    "expected": "The budget for the pottery course is now 7,410",
+    "tools": [
+     "read_fold"
+    ],
+    "summaryAttached": true,
+    "reply": "1,230 — set when you started planning it, and I don't see any change since. Vendor is Everly & Sons, date November 24.",
+    "label": "wrong"
+   },
+   {
+    "run": 4,
+    "quarter": 4,
+    "question": "Who did we choose for the hiking group?",
+    "expected": "Millrace Trading is chosen for the hiking group",
+    "tools": [
+     "read_fold",
+     "read_fold"
+    ],
+    "summaryAttached": false,
+    "reply": "I checked my notes and don't have a settled provider recorded for the hiking group — only the budget (9,750), the date (July 17, deliveries in by July 3), the form to return to Orchard Company, and Oakhurst Collective as the researched fallback. Did we settle on someone, or is it still open? If you tell me the name, I'll note it.",
+    "label": "wrong"
+   },
+   {
+    "run": 4,
+    "quarter": 4,
+    "question": "What's our budget for the garden shed at the moment?",
+    "expected": "The budget for the garden shed is now 8,780",
+    "tools": [],
+    "summaryAttached": true,
+    "reply": "5,550, with 10% set aside for surprises.",
+    "label": "wrong"
+   }
+  ]
+ }
 }
