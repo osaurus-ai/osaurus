@@ -233,6 +233,9 @@ struct DevicesPage: View {
         SyncAlarmNotice(account: account) { isMoving = true }
         SyncStartOverNotice(account: account, status: model, onError: { actionError = $0 })
         SyncConflictNotice(account: account, status: model)
+        SyncAccountNotices(
+            account: account, onMove: { isMoving = true }, onRecover: { isRecovering = true },
+            onError: { actionError = $0 })
         SyncPhraseAfterLeaving(account: account)
         SyncChatsNotReachedNotice(account: account) { isRecovering = true }
         SyncMoveChatsNotice(move: move) { isReviewingChats = true }

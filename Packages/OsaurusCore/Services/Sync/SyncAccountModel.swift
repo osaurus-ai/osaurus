@@ -334,6 +334,28 @@ final class SyncAccountModel: ObservableObject {
 
     func dismissChatsNotReached() { chatsNotReached = [] }
 
+    /// Takes a device out by its key: one the account's list doesn't have, or has again (`accountStatus`).
+    func remove(key: String) async throws {
+        guard let core = SyncService.shared.core else { return }
+        let left = try await Task.detached(priority: .userInitiated) { () -> [String] in
+            let left = try core.removeDevices(devices: [key])
+            core.syncNow()
+            return left
+        }.value
+        removalLeft(left)
+        SyncStatusModel.shared.refresh()
+        refresh()
+    }
+
+    /// Takes a removal the account's list never saw off the notices, on this Mac and for good.
+    func dismiss(_ removal: UnseenRemoval) {
+        guard let core = SyncService.shared.core else { return }
+        Task {
+            try? await Task.detached(priority: .userInitiated) { try core.dismissUnseenRemoval(id: removal.id) }.value
+            refresh()
+        }
+    }
+
     // MARK: - Leaving, and starting over
 
     /// How long leaving waits for another of the account's devices to hear of it.
