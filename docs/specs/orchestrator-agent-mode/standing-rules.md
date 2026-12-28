@@ -239,6 +239,24 @@ The whole note, verbatim. It answers whether to fix the CI compile error, then s
 >
 > Put all of this in a new report, stage-4-followup.md, on a new stacked draft PR. Then stop. Do not start Stage 5.
 
+## After the Stage 4 follow-up report (sent Dec 28, 9:16 AM UTC-8)
+
+The whole note, verbatim.
+
+> Answers. Standing rules unchanged.
+>
+> 1. Fold recall, next try: attach summaries more readily. One change only. Write 3 new conversations and run them once, with the unfolded arm beside them.
+> 2. The reminder: test it, do not assume it. In the run for item 1, add an arm with the reminder off. If it shows no gain, remove it.
+> 3. Router raw-text bug: do not fix it in this stack. Router mode stays byte-identical here. Write it up as a separate issue with the evidence.
+> 4. The unreliable test on #3906: accept it red. Do not look for the cause. List the four unreliable tests you found, with the branches they fail on, in one issue for me.
+> 5. The older auto-approve switch: yes, compile it out of release builds. Do it as its own small draft PR against main, not in this stack, with a test that a release build cannot set it. The router byte tests must still pass.
+> 6. Background fold pass: yes, build it. Start preparing at 70%, provisional. Apply only between turns. It must pause when the user sends a message, because on a local model it shares the machine with the chat. Rerun one soak and report waits during use.
+> 7. Workflow switches: yes, they belong in the configuration history. Turning something on or off is the change a user most needs to see. Add it to the proposal. Still build nothing.
+>
+> Also: wrap every run in caffeinate so the Mac cannot sleep mid-run. Rerun nothing from Set 1.
+>
+> Put this in stage-4-followup-2.md on a new stacked draft PR. Then stop. Do not start Stage 5.
+
 ## Run instructions (sent 10:40 PM UTC-8)
 
 I will be away for many hours. Proceed through Stage 4 without waiting for me, under these rules.
