@@ -866,18 +866,6 @@ public enum SettingsSearchIndex {
             keywords: ["pairing link", "join account", "join another device", "paste pairing link", "another mac"]
         ),
         .init(
-            id: "settings.sync.pending",
-            tab: .devices,
-            section: "Waiting for Approval",
-            title: "Waiting for Approval",
-            keywords: [
-                "pending device", "approve device", "allow device", "recovered device", "used my recovery phrase",
-                "unknown device", "72 hours",
-            ],
-            disambiguation:
-                "Shown on account version 2 when a device recovered with the recovery phrase, or was added without an admin device, and waits before it gets your chats. An admin Mac can Allow it or Remove Device…."
-        ),
-        .init(
             id: "settings.devices.iPhoneApp",
             tab: .devices,
             section: "Add Device",

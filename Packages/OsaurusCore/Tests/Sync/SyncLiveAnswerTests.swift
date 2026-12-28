@@ -23,7 +23,7 @@ struct SyncLiveAnswerTests {
     private func device(_ id: String, revoked: Bool = false) -> Device {
         Device(
             id: id, user: "u", name: id, platform: "ios", lastSeenMs: nil, revoked: revoked, isSelf: false,
-            role: nil, addedBy: nil, addedMs: nil, pending: false)
+            role: nil, addedBy: nil, addedMs: nil)
     }
 
     private func conversation(_ entries: [AppDataEntry]) -> Conversation {
@@ -304,13 +304,13 @@ extension ToolPermissionPromptQueueTests {
         let devices = [
             Device(
                 id: "active", user: "u", name: "active", platform: "ios", lastSeenMs: nil, revoked: false, isSelf: false,
-                role: nil, addedBy: nil, addedMs: nil, pending: false),
+                role: nil, addedBy: nil, addedMs: nil),
             Device(
                 id: "removed", user: "u", name: "removed", platform: "ios", lastSeenMs: nil, revoked: true,
-                isSelf: false, role: nil, addedBy: nil, addedMs: nil, pending: false),
+                isSelf: false, role: nil, addedBy: nil, addedMs: nil),
             Device(
                 id: "offList", user: "u", name: "offList", platform: "ios", lastSeenMs: nil, revoked: false,
-                isSelf: false, role: nil, addedBy: nil, addedMs: nil, pending: false),
+                isSelf: false, role: nil, addedBy: nil, addedMs: nil),
         ]
         let allowed = SyncControlList(allowed: ["active", "removed"])
         func ask() async throws -> (String, Task<ToolPermissionPromptService.ApprovalOutcome, Never>) {

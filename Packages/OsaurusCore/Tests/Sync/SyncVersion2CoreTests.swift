@@ -4,9 +4,8 @@
 //
 //  Account version 2 against real cores over loopback: the upgrade from the
 //  wallet's root and its phrase step across a relaunch, Add Device on both
-//  routes through `SyncAccountModel` with a wrong code and both roles, a
-//  recovered device approved from the Mac, and this Mac keeping its chats
-//  after an admin removed it.
+//  routes through `SyncAccountModel` with a wrong code and both roles, and
+//  this Mac keeping its chats after an admin removed it.
 //
 
 import Foundation
@@ -246,46 +245,6 @@ struct SyncVersion2CoreTests {
             let padKey = pad.deviceKey()
             #expect(try mac.devices().first { $0.id == padKey }?.role == .member)
             try await pad.close()
-        }
-    }
-
-    // MARK: - Pending devices
-
-    /// A recovered device knows no device to dial: it's found by its mDNS beacon, which the
-    /// Mac under test can't hear (its network is off), so a PC answers it and tells the Mac.
-    /// Multicast may be blocked on CI runners, so this runs only with OSAURUS_SYNC_MDNS_TESTS=1.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["OSAURUS_SYNC_MDNS_TESTS"] == "1"))
-    func aDeviceRecoveredWithThePhraseWaitsUntilTheMacApprovesIt() async throws {
-        try await ChatHistoryTestStorage.run {
-            let mac = try await upgradedMac()
-            let phrase = try mac.recoveryPhrase().joined(separator: " ")
-            let account = SyncAccountModel.shared
-            let pc = try Self.open("pc", platform: .windows, events: Events(), mdns: true)
-            try link([mac, pc])
-            try await SyncTestPairing.pair(pc, into: mac)
-            try await waitUntil("the PC joined") { try pc.userKey() == mac.userKey() }
-
-            let stranger = try Self.open("stranger", platform: .ios, events: Events(), mdns: true)
-            try stranger.recoverAccount(phrase: phrase)
-            let key = stranger.deviceKey()
-            try await waitUntil("the PC holds it back", timeout: 60) { try pc.pendingDevices().contains { $0.device == key } }
-            try link([mac, pc])
-            pc.syncNow()
-            try await waitUntil("the Mac holds it back", timeout: 60) { try mac.devices().first { $0.id == key }?.pending == true }
-            account.refresh()
-            try await waitUntil("the model lists it") { account.pendingDevices.contains { $0.device == key } }
-            let pending = try #require(account.pendingDevices.first { $0.device == key })
-            #expect(pending.recovery)
-            #expect(pending.untilMs > pending.firstSeenMs)
-            let status = SyncStatusModel.shared
-            status.refresh(includeStorage: false)
-            try await waitUntil("the status model lists it") { status.devices.contains { $0.id == key && $0.pending } }
-            #expect(status.otherDeviceCount == 1)
-
-            try await account.approveDevice(key)
-            try await waitUntil("approved") { try mac.devices().first { $0.id == key }?.pending == false }
-            try await stranger.close()
-            try await pc.close()
         }
     }
 

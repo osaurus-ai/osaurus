@@ -163,10 +163,10 @@ struct SyncRemoveDeviceTests {
         return (epochs, revoked)
     }
 
-    private func stubDevice(_ name: String, platform: String = "iOS", revoked: Bool = false, pending: Bool = false, addedMs: UInt64? = nil) -> Device {
+    private func stubDevice(_ name: String, platform: String = "iOS", revoked: Bool = false, addedMs: UInt64? = nil) -> Device {
         Device(
             id: name, user: "u", name: name, platform: platform, lastSeenMs: nil, revoked: revoked,
-            isSelf: false, role: .member, addedBy: nil, addedMs: addedMs, pending: pending)
+            isSelf: false, role: .member, addedBy: nil, addedMs: addedMs)
     }
 
     // MARK: - Dialogs
@@ -194,7 +194,7 @@ struct SyncRemoveDeviceTests {
     func anAdminsAddedDevicesAreListedUntickedWithTheExtraLine() {
         let pc = Device(
             id: "pc", user: "u", name: "Studio PC", platform: "Windows", lastSeenMs: nil, revoked: false, isSelf: false,
-            role: .admin, addedBy: nil, addedMs: nil, pending: false)
+            role: .admin, addedBy: nil, addedMs: nil)
         let newer = stubDevice("Phone B", addedMs: 1_765_000_000_000)
         let older = stubDevice("Phone A", addedMs: 1_764_000_000_000)
         let checklist = SyncRemovalChecklist(devices: [newer, older])
@@ -219,13 +219,6 @@ struct SyncRemoveDeviceTests {
         #expect(alert.messageText == "Remove Old iPad?")
         #expect(alert.buttons.map(\.title) == ["Remove and Change Phrase", "Cancel", "Remove Only"])
         #expect(alert.buttons.map(\.keyEquivalent) == ["", "\u{1b}", ""])
-    }
-
-    @Test
-    func theDevicesPageShowsPendingDevices() {
-        #expect(DevicesPage.grantDetail(for: stubDevice("A")) == nil)
-        #expect(DevicesPage.grantDetail(for: stubDevice("A", revoked: true)) == nil)
-        #expect(DevicesPage.grantDetail(for: stubDevice("A", pending: true)) == "iPhone · Waiting for approval")
     }
 
     @Test

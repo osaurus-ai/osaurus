@@ -217,8 +217,6 @@ version 2.
   by this Mac. With nothing added, there is no list.
 - **The removed device keeps what it has.** It stops syncing when it hears of the removal and
   nothing on it is deleted. A device on an earlier 0.2.0 beta core still deletes its synced chats.
-- A device waiting for an admin's approval or the recovery delay (`Device.pending`) shows
-  **Waiting for Approval**.
 - **This Mac removed.** See [Account version 2 → This Mac removed](#this-mac-removed).
 
 **Account version 1.** The confirmation offers two choices, unchanged until the version 1 path
@@ -386,22 +384,10 @@ account"):
   since the other device shows no number, and keeps the digits up after joining. This Mac can't
   yet pick a device nearby and type its code (route B as the new device).
 
-### Pending devices and root resets
+### Devices a removed device added
 
-- **Waiting for approval.** A device that recovered with the phrase, or holds a grant from the
-  root alone, waits 72 hours before it gets any keys (`Device.pending`, `pendingDevices()`). The
-  Devices page lists it in its own **Waiting for Approval** section, not with the user's
-  devices, with how it came and when it gets the chats. An admin Mac shows **Allow**
-  (`approveDevice`) and **Remove Device…**. A recovered one adds "A Device Used Your Recovery
-  Phrase": if the user doesn't recognise it, remove it. `devicePending`
-  also raises a toast.
-- **Root resets.** A phrase-signed reset that removes devices, held back because a waiting device
-  sent it (`rootResetPending`, `pendingRootResets()`), shows a callout naming the devices it
-  would remove, who sent it and when it takes effect. **Confirm** (`confirmRootReset`, after a
-  second confirm) publishes it now; **Ignore** hides it until the page reloads. The app never
-  confirms one by itself.
 - **Devices a removed device still vouches for.** `removeDevices` re-grants, as this Mac, only the
-  devices a removed admin added that have no other chain; a root reset re-grants none. A device
+  devices a removed admin added that have no other chain. A device
   still in the account whose `addedBy` is a removed device (`SyncVersion2.notRegranted`) kept
   another chain's role, which may be lower than its row shows, or may miss new chats. On an admin
   Mac the Devices page names these devices in **Check Devices Added by a Removed Device**, with
@@ -563,7 +549,7 @@ From osaurus-sync 0.2.0-beta.1:
   pairing without the confirmation number. Anyone who saw such a link could have answered in
   that Mac's place.
 - **Account version 2 is in the core, switched off.** No account moves to it until the app calls
-  `upgradeAccount` or `recoverAccount`. The app offers that behind a switch (see Account version
+  `upgradeAccount`. The app offers that behind a switch (see Account version
   2 → The switch). Every version 2 screen is picked by `accountVersion()`, so version 1 accounts
   keep the old ones.
 - **Going back to an older build.** The core's store version is now 8. An older Osaurus refuses
@@ -588,7 +574,7 @@ From osaurus-sync 0.2.0-beta.2:
   The switch.
 - **Removed devices.** Until the core on `main`, a removed Mac erased its synced chats (`wiped`), and
   devices a removed admin added may not be re-granted; see Account version 2 → This Mac removed
-  and Pending devices and root resets.
+  and Devices a removed device added.
 
 From osaurus-sync 0.2.0-beta.3:
 
@@ -881,6 +867,6 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
 | `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
-| `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code and both roles, approving a recovered device (found by its mDNS beacon, so it runs only with `OSAURUS_SYNC_MDNS_TESTS=1`), this Mac reopening after an admin removed it. |
+| `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code and both roles, this Mac reopening after an admin removed it. |
 
 Run them with the targeted filter from `.cursor/rules/testing-workflow.mdc`.

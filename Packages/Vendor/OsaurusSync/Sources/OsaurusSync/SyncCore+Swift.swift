@@ -19,6 +19,8 @@ public enum SyncErrorCode {
     public static let corrupt: UInt32 = 114
     public static let newerDatabase: UInt32 = 115
     public static let noAccountLog: UInt32 = 116
+    public static let mainDeviceCantLeave: UInt32 = 117
+    public static let optionsChanged: UInt32 = 118
     public static let internalError: UInt32 = 199
 }
 
@@ -30,7 +32,9 @@ extension SyncError {
              let .AlreadyOpen(code, _), let .DeviceRevoked(code, _), let .NoKey(code, _),
              let .Network(code, _), let .IncompatibleVersion(code, _), let .Pairing(code, _),
              let .Closed(code, _), let .KeyStore(code, _), let .Internal(code, _),
-             let .Corrupt(code, _), let .NewerDatabase(code, _), let .NoAccountLog(code, _):
+             let .Corrupt(code, _), let .NewerDatabase(code, _), let .NoAccountLog(code, _),
+             let .MainDeviceCantLeave(code, _), let .OptionsChanged(code, _),
+             let .DeviceBehind(code, _), let .StartOverFromPhrase(code, _):
             return code
         }
     }

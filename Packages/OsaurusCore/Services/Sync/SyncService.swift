@@ -362,6 +362,8 @@ final class SyncService: @unchecked Sendable {
         }
         if case .failure(let error)? = result {
             Self.log.error("sign out failed: \((error as? SyncError)?.logDetail ?? "\(error)", privacy: .public)")
+            // A refusal can leave the core open, and an open one locks its folder.
+            _ = Self.blocking { try await core.close() }
             _ = try? openLocked()
             throw error
         }

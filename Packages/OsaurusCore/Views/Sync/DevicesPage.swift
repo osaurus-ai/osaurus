@@ -80,8 +80,6 @@ struct DevicesPage: View {
         } content: {
             statusLine
             notices
-            SyncPendingSection(
-                account: account, status: model, onRemove: remove, onError: { actionError = $0 })
             if !listedDevices.isEmpty || showsLegacyPhone { devicesSection }
         }
         .sheet(isPresented: $isAdding, onDismiss: stopAdding) { addSheet }
@@ -211,7 +209,6 @@ struct DevicesPage: View {
             }
         }
         if model.recoveryAvailable { recoveryNotice }
-        SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
         SyncUpgradeCard(account: account, status: model, onRemove: remove)
         if account.isVersion2, account.role == .member {
@@ -338,10 +335,9 @@ struct DevicesPage: View {
 
     // MARK: - Devices
 
-    /// Devices that sync. This Mac stays here even when removed (its own notice says so). Devices
-    /// waiting for approval have their own section (`SyncPendingSection`).
+    /// Devices that sync. This Mac stays here even when removed (its own notice says so).
     private var activeDevices: [Device] {
-        model.devices.filter { ($0.isSelf || !$0.revoked) && !($0.pending && !$0.isSelf) }
+        model.devices.filter { $0.isSelf || !$0.revoked }
     }
 
     /// Devices removed from the account: Sync keeps them for good so it can keep turning them away.
@@ -385,8 +381,7 @@ struct DevicesPage: View {
     private func deviceRow(_ device: Device) -> some View {
         SettingsRow(
             title: device.name,
-            description: Self.grantDetail(for: device)
-                ?? Self.detail(for: device, model: model, showsRole: account.isVersion2),
+            description: Self.detail(for: device, model: model, showsRole: account.isVersion2),
             verbatimTitle: true,
             verbatimDescription: true,
             leading: { SettingsIconTile(icon: device.devicePlatform.symbol) }
@@ -424,8 +419,6 @@ struct DevicesPage: View {
             StatusChip(L("This Mac"), tone: .neutral)
         } else if device.revoked {
             StatusChip(L("Removed"), tone: .neutral)
-        } else if device.pending {
-            StatusChip(L("Waiting for Approval"), tone: .warning)
         } else if model.isSyncing(device) {
             StatusChip(L("Syncing"), tone: .accent, showsDot: true, pulses: true)
         } else if model.isConnected(device) {
@@ -475,13 +468,6 @@ struct DevicesPage: View {
                 actionError = error.syncUserMessage
             }
         }
-    }
-
-    /// Account version 2, in place of `detail`: that a device is waiting to be let in.
-    static func grantDetail(for device: Device) -> String? {
-        guard !device.isSelf else { return nil }
-        return device.pending
-            ? String(format: L("%@ · Waiting for approval"), device.devicePlatform.kindLabel) : nil
     }
 
     // MARK: - An iPhone paired the old way

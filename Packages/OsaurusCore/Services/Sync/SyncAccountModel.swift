@@ -31,8 +31,6 @@ final class SyncAccountModel: ObservableObject {
     /// Where this launch's upgrade took its root from, for the phrase step's wording. After a
     /// relaunch it's nil and the stored wallet link decides.
     @Published private(set) var rootSource: SyncVersion2.RootSource?
-    @Published private(set) var pendingDevices: [PendingDevice] = []
-    @Published private(set) var pendingRootResets: [PendingRootReset] = []
     @Published private(set) var addDevice: SyncAddDevice?
     @Published private(set) var isApproving = false
 
@@ -69,8 +67,6 @@ final class SyncAccountModel: ObservableObject {
         var role: DeviceRole?
         var blockers: [UpgradeBlocker] = []
         var holdsPhrase = false
-        var pending: [PendingDevice] = []
-        var resets: [PendingRootReset] = []
     }
 
     var isOffered: Bool { SyncVersion2.isOffered(SyncConfigurationStore.load()) }
@@ -92,8 +88,6 @@ final class SyncAccountModel: ObservableObject {
             role = nil
             blockers = []
             holdsUnsavedPhrase = false
-            pendingDevices = []
-            pendingRootResets = []
             return
         }
         let offered = isOffered
@@ -105,8 +99,6 @@ final class SyncAccountModel: ObservableObject {
             self.blockers = snapshot.blockers
             self.holdsUnsavedPhrase = snapshot.holdsPhrase
             if !snapshot.holdsPhrase { self.revealedPhrase = [] }
-            self.pendingDevices = snapshot.pending
-            self.pendingRootResets = snapshot.resets
         }
     }
 
@@ -118,8 +110,6 @@ final class SyncAccountModel: ObservableObject {
             snapshot.role = (try? core.devices())?.first(where: \.isSelf)?.role
             // On version 2 the phrase is there only while this Mac holds the root unconfirmed.
             snapshot.holdsPhrase = !((try? core.recoveryPhrase()) ?? []).isEmpty
-            snapshot.pending = (try? core.pendingDevices()) ?? []
-            snapshot.resets = (try? core.pendingRootResets()) ?? []
         } else if offered {
             snapshot.blockers = (try? core.upgradeBlockers()) ?? []
         }
@@ -133,20 +123,6 @@ final class SyncAccountModel: ObservableObject {
             flow.apply(event) { SyncService.shared.deviceName(forKey: $0) }
             addDevice = flow
             if !flow.isOfferOpen { offerExpiry?.cancel() }
-        case let .devicePending(_, name, _, recovery, untilMs):
-            let until = Date(timeIntervalSince1970: Double(untilMs) / 1000)
-            let when = until.formatted(date: .abbreviated, time: .shortened)
-            ToastManager.shared.warning(
-                recovery ? L("A device recovered your account") : L("A device is waiting for approval"),
-                message: String(
-                    format: L("%@ gets your chats on %@ unless you remove it. If it's yours, allow it on the Devices page."),
-                    name, when))
-        case let .rootResetPending(_, revoke, _, _):
-            ToastManager.shared.warning(
-                L("Someone used your recovery phrase"),
-                message: String(
-                    format: L("A device asked to remove %lld of your devices with your recovery phrase. Check the Devices page."),
-                    revoke.count))
         case .selfRevoked:
             // Either version: the core stops syncing and keeps every chat, read-only.
             ToastManager.shared.warning(
@@ -156,7 +132,7 @@ final class SyncAccountModel: ObservableObject {
             break
         }
         switch event {
-        case .identityChanged, .devicesChanged, .devicePending, .rootResetPending, .deviceAdded, .peerRevoked, .selfRevoked:
+        case .identityChanged, .devicesChanged, .deviceAdded, .peerRevoked, .selfRevoked:
             refresh()
         default:
             break
@@ -332,27 +308,5 @@ final class SyncAccountModel: ObservableObject {
         offerExpiry?.cancel()
         addDevice?.declined()
         Task.detached(priority: .userInitiated) { try? core.rejectPairing(device: approval.device) }
-    }
-
-    // MARK: - Pending devices and root resets
-
-    /// Lets a waiting device in now instead of at its `untilMs`.
-    func approveDevice(_ device: String) async throws {
-        guard let core = SyncService.shared.core else { return }
-        _ = try await Task.detached(priority: .userInitiated) { try core.approveDevice(device: device) }.value
-        refresh()
-        SyncStatusModel.shared.refresh()
-    }
-
-    /// Publishes a held-back root reset now. Only on the user's say-so: it removes devices.
-    func confirmRootReset(_ hash: String) async throws {
-        guard let core = SyncService.shared.core else { return }
-        try await Task.detached(priority: .userInitiated) { try core.confirmRootReset(hash: hash) }.value
-        refresh()
-        SyncStatusModel.shared.refresh()
-    }
-
-    func pendingDevice(for device: Device) -> PendingDevice? {
-        pendingDevices.first { $0.device == device.id }
     }
 }

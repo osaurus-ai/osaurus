@@ -22,8 +22,7 @@ struct SyncRouterLinkTests {
         _ id: String,
         isSelf: Bool = false,
         role: DeviceRole = .member,
-        revoked: Bool = false,
-        pending: Bool = false
+        revoked: Bool = false
     ) -> Device {
         Device(
             id: id,
@@ -35,8 +34,7 @@ struct SyncRouterLinkTests {
             isSelf: isSelf,
             role: role,
             addedBy: nil,
-            addedMs: nil,
-            pending: pending
+            addedMs: nil
         )
     }
 
@@ -73,10 +71,9 @@ struct SyncRouterLinkTests {
     }
 
     @Test
-    func removedAndPendingDevicesAreNotListed() {
+    func removedDevicesAreNotListed() {
         let devices = [
             Self.device("b-phone"), Self.mac, Self.device("a-removed", revoked: true),
-            Self.device("c-waiting", pending: true),
         ]
         let target = SyncRouterLink.target(accountVersion: 2, root: "r", devices: devices, identityExists: true)
         #expect(target?.devices == ["b-phone", "mac"])

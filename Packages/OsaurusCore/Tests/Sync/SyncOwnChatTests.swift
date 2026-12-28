@@ -37,7 +37,7 @@ struct SyncOwnChatTests {
         return SyncMessage(
             id: "m", scope: "scope", hlc: 0, timestampMs: 0, authorDevice: author, author: "u:me",
             isAgent: isAgent, role: role, content: "Hi", blobs: [], replyTo: nil, toolCallId: nil, toolName: nil,
-            edited: false, delivery: .delivered, reactions: [], appData: appData ?? [])
+            edited: false, carried: nil, delivery: .delivered, reactions: [], appData: appData ?? [])
     }
 
     // MARK: - Which conversations

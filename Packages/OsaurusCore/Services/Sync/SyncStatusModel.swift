@@ -335,11 +335,11 @@ final class SyncStatusModel: ObservableObject {
 
     /// Devices waiting for approval don't sync yet, so neither count includes them.
     var connectedDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending && isConnected($0) }.count
+        devices.filter { !$0.isSelf && !$0.revoked && isConnected($0) }.count
     }
 
     var otherDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending }.count
+        devices.filter { !$0.isSelf && !$0.revoked }.count
     }
 
     /// Whether chats are crossing to `device` right now.
@@ -752,11 +752,14 @@ final class SyncStatusModel: ObservableObject {
     /// Version 2: removes `devices` in one action. Each is revoked everywhere and the conversations'
     /// keys rotate once; the recovery phrase, the user key and the wallet link stay as they are. A
     /// removed device stops syncing when it hears of it and keeps what it already holds.
-    func remove(_ devices: [Device]) async throws {
-        guard let core = SyncService.shared.core, let first = devices.first else { return }
+    /// Returns the chats a removed device is still in, because it took this Mac's say there: normally none.
+    @discardableResult
+    func remove(_ devices: [Device]) async throws -> [String] {
+        guard let core = SyncService.shared.core, let first = devices.first else { return [] }
         let ids = devices.map(\.id)
+        let left: [String]
         do {
-            try await Task.detached(priority: .userInitiated) { try core.removeDevices(devices: ids) }.value
+            left = try await Task.detached(priority: .userInitiated) { try core.removeDevices(devices: ids) }.value
         } catch {
             Self.logRemoveFailure(error, device: first)
             throw error
@@ -766,6 +769,7 @@ final class SyncStatusModel: ObservableObject {
         refresh()
         // The router refuses a removed device once its list no longer has it.
         SyncRouterLink.shared.refresh()
+        return left
     }
 
     /// Removing a device shows only "That Didn't Work" and a short message; the full error goes to

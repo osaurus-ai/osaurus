@@ -1519,40 +1519,6 @@
     "A study buddy that quizzes me on what I'm learning" : {
 
     },
-    "%@ gets your chats on %@ unless you remove it. If it's yours, allow it on the Devices page." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ erhält deine Chats am %2$@, sofern du es nicht entfernst. Wenn es dein Gerät ist, erlaube es auf der Seite „Geräte“."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "제거하지 않으면 %1$@이(가) %2$@에 채팅을 받게 됩니다. 본인 기기라면 기기 페이지에서 허용하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ получит ваши чаты %2$@, если вы его не удалите. Если это ваше устройство, разрешите ему доступ на странице «Устройства»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "除非你移除，%1$@ 将在 %2$@ 收到你的聊天。如果是你的设备，请在“设备”页面允许它。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "除非你移除，%1$@ 將在 %2$@ 收到你的聊天。如果是你的裝置，請在「裝置」頁面允許它。"
-          }
-        }
-      }
-    },
     "%@ is already a Member of your account. Pairing again keeps its role; change it after it's added." : {
       "localizations" : {
         "de" : {
@@ -1583,74 +1549,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@ 已是你帳號的成員。重新配對會保留其角色；新增後再更改。"
-          }
-        }
-      }
-    },
-    "%@ will be removed from your account. Do this only if you asked for it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ wird aus deinem Konto entfernt. Tu das nur, wenn du es verlangt hast."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@이(가) 계정에서 제거됩니다. 본인이 요청한 경우에만 진행하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ будет удалено из вашей учётной записи. Делайте это, только если вы это запросили."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ 将从你的账户中移除。仅在你本人请求时执行。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ 將從你的帳號中移除。僅在你本人要求時執行。"
-          }
-        }
-      }
-    },
-    "%@ · %@ · Gets your chats %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ · %2$@ · Erhält deine Chats %3$@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ · %2$@ · %3$@ 채팅을 받음"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ · %2$@ · Получит ваши чаты %3$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ · %2$@ · 将于%3$@收到你的聊天"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ · %2$@ · 將於%3$@收到你的聊天"
           }
         }
       }
@@ -1927,108 +1825,6 @@
         }
       }
     },
-    "A device asked to remove %lld of your devices with your recovery phrase. Check the Devices page." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ein Gerät hat mit deiner Wiederherstellungsphrase verlangt, %lld deiner Geräte zu entfernen. Sieh auf der Seite „Geräte“ nach."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "한 기기가 복구 문구로 내 기기 %lld대의 제거를 요청했습니다. 기기 페이지를 확인하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Устройство с помощью вашей фразы восстановления запросило удаление ваших устройств: %lld. Проверьте страницу «Устройства»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有设备使用你的恢复短语请求移除你的 %lld 台设备。请查看“设备”页面。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有裝置使用你的復原短語要求移除你的 %lld 台裝置。請查看「裝置」頁面。"
-          }
-        }
-      }
-    },
-    "A device is waiting for approval" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ein Gerät wartet auf Genehmigung"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "기기가 승인을 기다리고 있습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Устройство ожидает одобрения"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有设备正在等待批准"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有裝置正在等待核准"
-          }
-        }
-      }
-    },
-    "A device recovered your account" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ein Gerät hat dein Konto wiederhergestellt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "한 기기가 계정을 복구했습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Устройство восстановило вашу учётную запись"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有设备恢复了你的账户"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有裝置復原了你的帳號"
-          }
-        }
-      }
-    },
     "A device still needs the latest Osaurus. Update it and let it connect, or remove it, then try again." : {
       "localizations" : {
         "de" : {
@@ -2195,40 +1991,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@後過期"
-          }
-        }
-      }
-    },
-    "It gets your chats and agents now instead of after the wait. Only allow a device you recognise." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Es erhält deine Chats und Agenten sofort statt nach der Wartezeit. Erlaube nur ein Gerät, das du kennst."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "대기 시간 없이 지금 바로 채팅과 에이전트를 받게 됩니다. 알아볼 수 있는 기기만 허용하세요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Оно получит ваши чаты и агентов сейчас, а не после ожидания. Разрешайте только знакомое устройство."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它将立即获取你的聊天和智能体，无需等待。请只允许你认识的设备。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "它將立即收到你的聊天和代理，而無需等待。只允許你認得的裝置。"
           }
         }
       }
@@ -2471,108 +2233,6 @@
         }
       }
     },
-    "Recovered with your recovery phrase" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Mit deiner Wiederherstellungsphrase wiederhergestellt"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "복구 문구로 복구됨"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Восстановлено с помощью вашей фразы восстановления"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已用你的恢复短语恢复"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "已用你的復原短語復原"
-          }
-        }
-      }
-    },
-    "Remove Now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Jetzt entfernen"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "지금 제거"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Удалить сейчас"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "立即移除"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "立即移除"
-          }
-        }
-      }
-    },
-    "Remove these devices now?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Diese Geräte jetzt entfernen?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "지금 이 기기들을 제거할까요?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Удалить эти устройства сейчас?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "立即移除这些设备？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "立即移除這些裝置？"
-          }
-        }
-      }
-    },
     "Scan this code with the new device. Or, on the same network, choose %@ on it and type these digits." : {
       "localizations" : {
         "de" : {
@@ -2705,40 +2365,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@ 是由你移除的裝置新增的。它們可能已失去該裝置授予的角色，或收不到新的聊天。為保險起見，請移除它們，在其上重新安裝 Osaurus 後再重新新增。"
-          }
-        }
-      }
-    },
-    "Someone used your recovery phrase" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Jemand hat deine Wiederherstellungsphrase verwendet"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "누군가 복구 문구를 사용했습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Кто-то использовал вашу фразу восстановления"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有人使用了你的恢复短语"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有人使用了你的復原短語"
           }
         }
       }
@@ -3349,40 +2975,6 @@
         }
       }
     },
-    "an unknown device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ein unbekanntes Gerät"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "알 수 없는 기기"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "неизвестное устройство"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "未知设备"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "未知裝置"
-          }
-        }
-      }
-    },
     "show your new recovery phrase" : {
       "localizations" : {
         "de" : {
@@ -3926,108 +3518,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "我已儲存"
-          }
-        }
-      }
-    },
-    "A Device Used Your Recovery Phrase" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ein Gerät hat deine Wiederherstellungsphrase verwendet"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "한 기기가 복구 문구를 사용했습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Устройство использовало вашу фразу восстановления"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有设备使用了你的恢复短语"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "有裝置使用了你的復原短語"
-          }
-        }
-      }
-    },
-    "Your Recovery Phrase Was Used to Remove Devices" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Deine Wiederherstellungsphrase wurde zum Entfernen von Geräten verwendet"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "복구 문구가 기기 제거에 사용되었습니다"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ваша фраза восстановления использована для удаления устройств"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的恢复短语被用于移除设备"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "你的復原短語被用於移除裝置"
-          }
-        }
-      }
-    },
-    "Ignore" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ignorieren"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "무시"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Игнорировать"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "忽略"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "忽略"
           }
         }
       }
@@ -4606,40 +4096,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@ · 新增於 %@"
-          }
-        }
-      }
-    },
-    "%@ · Waiting for approval" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · Wartet auf Freigabe"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 승인 대기 중"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · Ожидает одобрения"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 等待批准"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ · 等待核准"
           }
         }
       }
@@ -5806,40 +5262,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "語音輸出在「能力 → 語音」中設定；問候語和個性在「一般 → 空狀態」中。"
-          }
-        }
-      }
-    },
-    "Waiting for Approval" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Wartet auf Freigabe"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "승인 대기 중"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ожидает одобрения"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "等待批准"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "等待核准"
           }
         }
       }
@@ -66898,35 +66320,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "允許 %1$@ 在 %2$@ 中儲存？"
-          }
-        }
-      }
-    },
-    "Allow %@?" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ erlauben?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 허용?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разрешить %@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许 %@？"
           }
         }
       }
@@ -408709,40 +408102,6 @@
         }
       }
     },
-    "%@ asked to remove %@. It takes effect %@. Confirm only if you did this. If you didn't, someone has your recovery phrase. The phrase can't be changed yet." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ hat verlangt, %2$@ zu entfernen. Das wird %3$@ wirksam. Bestätige nur, wenn du das warst. Falls nicht, kennt jemand deine Wiederherstellungsphrase. Die Phrase lässt sich noch nicht ändern."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@에서 %2$@ 제거를 요청했습니다. %3$@ 적용됩니다. 본인이 요청한 경우에만 확인하세요. 아니라면 누군가 복구 문구를 알고 있는 것입니다. 문구는 아직 변경할 수 없습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ запросило удаление: %2$@. Это вступит в силу %3$@. Подтверждайте, только если это сделали вы. Если нет, кто-то знает вашу фразу восстановления. Сменить фразу пока нельзя."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ 请求移除 %2$@。将于%3$@生效。仅在是你本人操作时确认。如果不是，说明有人知道你的恢复短语。目前还无法更改恢复短语。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$@ 要求移除 %2$@。將於%3$@生效。僅在是你本人操作時確認。如果不是，表示有人知道你的復原短語。目前還無法更改復原短語。"
-          }
-        }
-      }
-    },
     "%@ only" : {
       "localizations" : {
         "de" : {
@@ -409001,74 +408360,6 @@
         }
       }
     },
-    "If it's yours, allow it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device. The phrase can't be changed yet." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Wenn es dein Gerät ist, erlaube es auf einem Admin-Gerät. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne es auf einem Admin-Gerät. Die Phrase lässt sich noch nicht ändern."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "본인 기기라면 관리자 기기에서 허용하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 관리자 기기에서 제거하세요. 문구는 아직 변경할 수 없습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Если это ваше устройство, разрешите ему доступ на устройстве-администраторе. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите его с устройства-администратора. Сменить фразу пока нельзя."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "如果是你的设备，请在管理员设备上允许。如果不认识该设备，说明有人知道你的恢复短语：请在管理员设备上将其移除。目前还无法更改恢复短语。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "如果是你的裝置，請在管理員裝置上允許它。如果你不認得它，表示有人知道你的復原短語：請從管理員裝置將其移除。目前還無法更改復原短語。"
-          }
-        }
-      }
-    },
-    "If it's yours, allow it. If you don't recognise it, someone has your recovery phrase: remove the device. The phrase can't be changed yet." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Wenn es dein Gerät ist, erlaube es. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne das Gerät. Die Phrase lässt sich noch nicht ändern."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "본인 기기라면 허용하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 기기를 제거하세요. 문구는 아직 변경할 수 없습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Если это ваше устройство, разрешите ему доступ. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите устройство. Сменить фразу пока нельзя."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "如果是你的设备，请允许。如果不认识该设备，说明有人知道你的恢复短语：请移除该设备。目前还无法更改恢复短语。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "如果是你的裝置，請允許它。如果你不認得它，表示有人知道你的復原短語：請移除該裝置。目前還無法更改復原短語。"
-          }
-        }
-      }
-    },
     "Its chats stay here to read, but they no longer sync. To pair this Mac again, choose Sign Out and Remove Chats below, which deletes its copy of them." : {
       "localizations" : {
         "de" : {
@@ -409305,6 +408596,40 @@
         }
       }
     },
+    "Something changed in your account while this was open. Check it again before you go on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In deinem Account hat sich etwas geändert, während dies offen war. Prüfe es noch einmal, bevor du weitermachst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 화면이 열려 있는 동안 계정에 변경 사항이 생겼습니다. 계속하기 전에 다시 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пока это окно было открыто, в аккаунте что-то изменилось. Проверьте всё ещё раз, прежде чем продолжить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此界面打开期间，你的账户发生了变化。请重新检查后再继续。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此畫面開啟期間，你的帳號發生了變化。請重新檢查後再繼續。"
+          }
+        }
+      }
+    },
     "The Working group, tool calls and thoughts in a chat while the pointer is over them" : {
       "localizations" : {
         "de" : {
@@ -409329,6 +408654,108 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "指针悬停在聊天中的工作组、工具调用和思考上时"
+          }
+        }
+      }
+    },
+    "This Mac is your account's main device, so it can't leave while other devices are in the account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist das Hauptgerät deines Accounts. Er kann ihn nicht verlassen, solange andere Geräte im Account sind."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 계정의 주 기기이므로 계정에 다른 기기가 있는 동안에는 나갈 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac — главное устройство аккаунта, поэтому он не может выйти, пока в аккаунте есть другие устройства."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 是你账户的主设备，账户中还有其他设备时无法退出。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 是你帳號的主裝置，帳號中還有其他裝置時無法退出。"
+          }
+        }
+      }
+    },
+    "This Mac was restored from an older copy. It can change your account's devices again once another of your devices has connected to it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac wurde aus einer älteren Kopie wiederhergestellt. Er kann die Geräte deines Accounts wieder ändern, sobald sich ein anderes deiner Geräte mit ihm verbunden hat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 이전 사본에서 복원되었습니다. 다른 기기가 이 Mac에 연결되면 계정의 기기를 다시 변경할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac восстановлен из более старой копии. Он снова сможет менять устройства аккаунта, когда к нему подключится другое ваше устройство."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这台 Mac 是从较早的副本恢复的。你的另一台设备连接到它之后，它才能再次更改账户中的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這部 Mac 是從較早的副本回復的。你的另一部裝置連接到它之後，它才能再次更改帳號中的裝置。"
+          }
+        }
+      }
+    },
+    "This phrase belongs to an account on version 2. It can open that account's old chats on this Mac, but it can't put this Mac back in the account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Phrase gehört zu einem Account der Version 2. Sie kann die alten Chats dieses Accounts auf diesem Mac öffnen, den Mac aber nicht wieder in den Account aufnehmen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 문구는 버전 2 계정의 것입니다. 이 Mac에서 해당 계정의 이전 채팅을 열 수는 있지만 이 Mac을 계정에 다시 추가할 수는 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Эта фраза принадлежит аккаунту версии 2. С ней можно открыть на этом Mac старые чаты аккаунта, но нельзя вернуть этот Mac в аккаунт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此短语属于版本 2 的账户。它可以在这台 Mac 上打开该账户的旧聊天，但无法让这台 Mac 重新加入该账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此短語屬於版本 2 的帳號。它可以在這部 Mac 上開啟該帳號的舊聊天，但無法讓這部 Mac 重新加入該帳號。"
           }
         }
       }

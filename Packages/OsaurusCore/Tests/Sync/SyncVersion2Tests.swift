@@ -488,12 +488,12 @@ struct SyncVersion2Tests {
 
     // MARK: - After a removal
 
-    private func device(_ id: String, addedBy: String? = nil, revoked: Bool = false, pending: Bool = false, isSelf: Bool = false)
+    private func device(_ id: String, addedBy: String? = nil, revoked: Bool = false, isSelf: Bool = false)
         -> Device
     {
         Device(
             id: id, user: "u", name: id, platform: "iOS", lastSeenMs: nil, revoked: revoked, isSelf: isSelf,
-            role: .member, addedBy: addedBy, addedMs: nil, pending: pending)
+            role: .member, addedBy: addedBy, addedMs: nil)
     }
 
     @Test
@@ -504,7 +504,6 @@ struct SyncVersion2Tests {
             device("phone", addedBy: "pc"),
             device("pad", addedBy: "mac"),
             device("watch", addedBy: "pc", revoked: true),
-            device("waiting", addedBy: "pc", pending: true),
             device("legacy"),
         ]
         #expect(SyncVersion2.notRegranted(devices).map(\.id) == ["phone"])
@@ -517,22 +516,5 @@ struct SyncVersion2Tests {
         #expect(
             SyncVersion2.notRegrantedMessage(["Tom's iPhone", "iPad"])
                 .hasPrefix("Tom's iPhone and iPad were added by a device you removed."))
-    }
-
-    // MARK: - Pending devices
-
-    @Test
-    func aRecoveredDeviceSaysWhenItGetsTheChats() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let device = Device(
-            id: "p", user: "u", name: "Unknown iPad", platform: "iOS", lastSeenMs: nil, revoked: false, isSelf: false,
-            role: .member, addedBy: nil, addedMs: nil, pending: true)
-        let pending = PendingDevice(
-            device: "p", name: "Unknown iPad", platform: .ios, role: .member, recovery: true,
-            firstSeenMs: UInt64(now.timeIntervalSince1970 * 1000),
-            untilMs: UInt64((now.timeIntervalSince1970 + 72 * 3600) * 1000))
-        let detail = SyncPendingSection.detail(device, pending: pending, now: now)
-        #expect(detail.hasPrefix("iPhone · Recovered with your recovery phrase · Gets your chats "))
-        #expect(SyncPendingSection.detail(device, pending: nil, now: now).hasSuffix("Waiting for approval"))
     }
 }

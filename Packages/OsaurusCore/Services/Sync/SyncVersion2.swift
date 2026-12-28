@@ -124,7 +124,7 @@ enum SyncVersion2 {
     static func notRegranted(_ devices: [Device]) -> [Device] {
         let removed = Set(devices.filter(\.revoked).map(\.id))
         return devices.filter { device in
-            !device.isSelf && !device.revoked && !device.pending && device.addedBy.map(removed.contains) == true
+            !device.isSelf && !device.revoked && device.addedBy.map(removed.contains) == true
         }
     }
 

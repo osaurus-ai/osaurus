@@ -20,7 +20,7 @@ struct SyncMobileV2Tests {
     private func device(_ id: String, _ name: String, _ platform: String = "ios", revoked: Bool = false) -> Device {
         Device(
             id: id, user: "u", name: name, platform: platform, lastSeenMs: nil, revoked: revoked, isSelf: false,
-            role: nil, addedBy: nil, addedMs: nil, pending: false)
+            role: nil, addedBy: nil, addedMs: nil)
     }
 
     private func appData<T: Encodable>(_ namespace: String, _ value: T) throws -> AppDataEntry {
