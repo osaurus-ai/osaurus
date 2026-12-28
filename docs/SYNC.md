@@ -511,6 +511,13 @@ otherwise it is a notice to dismiss. A device that a removed one may have let in
 device the list doesn't have, and this Mac running from an older copy of the account, are notices without a button
 that changes anything.
 
+### The recovery phrase, asked again
+
+`SyncOldPhrase` handles a phrase for an account this Mac was signed out of. A version 1 Mac that was removed asks **Did
+You Remove This Mac?**: the phrase brings it back with `recoverFromPhrase`, and only the phrase of its own account is
+taken. The same field opens chats that the core set aside (`lockedDatabases()`). When the phrase turns out to be the
+root of a version 2 account (`startOverFromPhrase`), nothing is changed: the sheet says what it opens and asks.
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
@@ -1001,6 +1008,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncMoveAccountTests` | Over loopback: the main device moving only when asked twice, the chats it keeps, a new account whose phrase differs with the same wallet, and joining another account after a move. |
 | `SyncMainDeviceRecoveryTests` | Over loopback: making another device the main one with the phrase, a wrong phrase changing nothing, choices for the devices and people, and the alarm on the others. |
 | `SyncAccountNoticesTests` | Over loopback: a removal made while this Mac was away, dismissed or done again, and which notices offer an action. |
+| `SyncOldPhraseTests` | A version 1 Mac back in its account with the phrase, another account's phrase refused, and chats set aside opened again. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code, every device joining as a member, a Mac that isn't the main device turned down, this Mac reopening after an admin removed it. |
 

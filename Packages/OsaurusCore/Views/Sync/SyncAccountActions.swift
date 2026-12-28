@@ -211,19 +211,97 @@ enum SyncAccountActions {
         else { return }
         asOwner(L("move this Mac to another sync account")) {
             do {
-                try model.recover(phrase: phrase)
-                onDone()
+                switch try model.recover(phrase: phrase) {
+                case .restored: onDone()
+                case .stillRemoved: onError(stillRemoved)
+                case .opensOldChats: openOldChats(onDone: onDone, onError: onError) { phrase }
+                }
             } catch {
                 onError(error.syncUserMessage)
             }
         }
     }
 
+    private static var stillRemoved: String {
+        L("One of your own devices removed this Mac, so the phrase can't bring it back. Its chats are still here to read.")
+    }
+
+    /// Says what the phrase of a version 2 account can't do and what opening its old chats costs.
+    private static func agreesToOldChats() -> Bool {
+        confirm(
+            L("Open the Old Chats?"),
+            SyncOldPhrase.warning(inAccount: SyncStatusModel.shared.otherDeviceCount > 0),
+            action: L("Open the Old Chats"))
+    }
+
+    private static func openOldChats(
+        onDone: @escaping @MainActor () -> Void, onError: @escaping @MainActor (String) -> Void,
+        phrase: () throws -> String
+    ) {
+        guard agreesToOldChats() else { return }
+        do {
+            let phrase = try phrase()
+            Task { @MainActor in
+                do {
+                    try await SyncAccountModel.shared.openOldChats(phrase: phrase)
+                    onDone()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        } catch {
+            onError(error.syncUserMessage)
+        }
+    }
+
+    /// For a Mac its version 1 account signed out, which an older version could do by mistake.
+    static func bringBack(onPhrase: @escaping (SyncPhraseRequest) -> Void) {
+        asOwner(L("enter your recovery phrase")) {
+            onPhrase(
+                SyncPhraseRequest(
+                    title: "Bring This Mac Back",
+                    note: "Enter your account's recovery phrase. It works on each device that was signed out by mistake.",
+                    action: "Bring Back"
+                ) { typed in
+                    do {
+                        switch try SyncStatusModel.shared.recover(phrase: typed) {
+                        case .restored:
+                            return .done(
+                                title: L("This Mac Is Back"), message: L("It syncs with your account again. If it doesn't with one of your devices, update Osaurus there."), isGood: true)
+                        case .stillRemoved:
+                            return .done(
+                                title: L("Your Account Removed This Mac"), message: stillRemoved, isGood: false)
+                        case .opensOldChats:
+                            guard agreesToOldChats() else { return .failed(L("Nothing was changed.")) }
+                            try await SyncAccountModel.shared.openOldChats(phrase: typed)
+                            return .done(
+                                title: L("The Old Chats Are Open"),
+                                message: L("This Mac is in no account now. You can read the chats here."), isGood: true)
+                        }
+                    } catch let error as SyncError where error.code == SyncErrorCode.invalidInput {
+                        return .failed(SyncAccountPhrase.wrong)
+                    } catch {
+                        return .failed(error.syncUserMessage)
+                    }
+                })
+        }
+    }
+
     /// Sync takes the Osaurus recovery phrase: no confirmation, for a notice
     /// that already asked.
-    static func useWalletPhrase(model: SyncStatusModel) throws {
-        try SyncWalletLink.useWalletPhrase()
-        model.refresh()
+    static func useWalletPhrase(
+        model: SyncStatusModel, onDone: @escaping @MainActor () -> Void,
+        onError: @escaping @MainActor (String) -> Void
+    ) {
+        do {
+            try SyncWalletLink.useWalletPhrase()
+            model.refresh()
+            onDone()
+        } catch let error as SyncError where error.code == SyncErrorCode.startOverFromPhrase {
+            openOldChats(onDone: onDone, onError: onError) { try SyncWalletLink.rootPhrase() }
+        } catch {
+            onError(error.syncUserMessage)
+        }
     }
 }
 

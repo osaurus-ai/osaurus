@@ -226,12 +226,17 @@ struct DevicesPage: View {
         } else if model.revoked, !account.isVersion2 {
             SettingsCallout(
                 icon: "iphone.slash",
-                title: "This Mac Was Removed",
-                message: "Its chats stay here to read, but they no longer sync. To pair this Mac again, sign out in Developer Tools → Sync, which deletes its copy of them.",
+                title: "Did You Remove This Mac?",
+                message: "It was taken out of your account and no longer syncs. An older version of Osaurus could do that by mistake. Its chats are still here to read. If you didn't remove it, your recovery phrase brings it back. If you did, sign out in Developer Tools → Sync to pair it again, which deletes its copy of them.",
                 tone: .warning
             ) {
-                SettingsButton(.secondary, "Open Sync Settings") {
-                    AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced)
+                HStack(spacing: theme.space.s8) {
+                    SettingsButton(.primary, "I Didn't: Enter Phrase…") {
+                        SyncAccountActions.bringBack { phraseRequest = $0 }
+                    }
+                    SettingsButton(.secondary, "Open Sync Settings") {
+                        AppDelegate.shared?.showManagementWindow(initialTab: .syncAdvanced)
+                    }
                 }
             }
         }
@@ -677,12 +682,8 @@ struct DevicesPage: View {
     }
 
     private func useWalletPhrase() {
-        do {
-            try SyncAccountActions.useWalletPhrase(model: model)
-            isRestoring = false
-        } catch {
-            actionError = error.syncUserMessage
-        }
+        SyncAccountActions.useWalletPhrase(
+            model: model, onDone: { isRestoring = false }, onError: { actionError = $0 })
     }
 }
 

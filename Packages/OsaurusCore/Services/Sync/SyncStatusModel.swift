@@ -790,11 +790,25 @@ final class SyncStatusModel: ObservableObject {
         return try core.recoveryPhrase()
     }
 
-    func recover(phrase: String) throws {
-        guard let core = SyncService.shared.core else { return }
-        let words = phrase.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-        try core.recoverFromPhrase(phrase: words)
-        recoveryAvailable = false
+    /// The user's phrase, tried on this Mac (`SyncOldPhrase`). Nothing is deleted.
+    func recover(phrase: String) throws -> SyncOldPhrase.Outcome {
+        guard let core = SyncService.shared.core else { throw SyncConversationStoreError.notOpen }
+        let signedOut = try core.accountVersion() < 2 && core.devices().first(where: \.isSelf)?.revoked == true
+        let outcome = try SyncOldPhrase.recover(
+            phrase, signedOut: signedOut, linked: SyncConfigurationStore.load().walletUserKey, core: core)
+        if outcome != .opensOldChats { recoveryAvailable = false }
+        if outcome == .restored { revoked = false }
+        refresh()
+        return outcome
+    }
+
+    /// Opens the old chats of the version 2 account whose phrase this is, once the user agreed: this Mac is then a new
+    /// device in no account, with the chats to read.
+    func openOldChats(phrase: String) async throws {
+        cancelPairing()
+        let words = SyncOldPhrase.phrase(phrase, account: SyncConfigurationStore.load().walletUserKey)
+        try await SyncService.shared.openOldChats(phrase: words.joined(separator: " "))
+        revoked = false
         refresh()
     }
 
