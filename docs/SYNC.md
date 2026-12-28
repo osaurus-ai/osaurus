@@ -518,6 +518,13 @@ You Remove This Mac?**: the phrase brings it back with `recoverFromPhrase`, and 
 taken. The same field opens chats that the core set aside (`lockedDatabases()`). When the phrase turns out to be the
 root of a version 2 account (`startOverFromPhrase`), nothing is changed: the sheet says what it opens and asks.
 
+### Chats to finish after a recovery
+
+A chat that reaches the main device only after a recovery can still have a device that was left out, or miss one that
+stayed. `SyncFinishChats` reads `conversationsToFinish()` with the account and a few seconds after a new chat comes in, on
+the main device only. The Devices page names the chats and who is in them, and **Enter Recovery Phrase…** calls
+`finishConversations`. What comes back stays as it was, and is named.
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
@@ -1009,6 +1016,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncMainDeviceRecoveryTests` | Over loopback: making another device the main one with the phrase, a wrong phrase changing nothing, choices for the devices and people, and the alarm on the others. |
 | `SyncAccountNoticesTests` | Over loopback: a removal made while this Mac was away, dismissed or done again, and which notices offer an action. |
 | `SyncOldPhraseTests` | A version 1 Mac back in its account with the phrase, another account's phrase refused, and chats set aside opened again. |
+| `SyncFinishChatsTests` | Over loopback: a chat that comes in after a recovery is listed, a wrong phrase changes nothing, the right one finishes it. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code, every device joining as a member, a Mac that isn't the main device turned down, this Mac reopening after an admin removed it. |
 

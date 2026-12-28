@@ -249,6 +249,7 @@ struct DevicesPage: View {
             onError: { actionError = $0 })
         SyncPhraseAfterLeaving(account: account)
         SyncChatsNotReachedNotice(account: account) { isRecovering = true }
+        SyncFinishChatsNotice(account: account) { phraseRequest = $0 }
         SyncMoveChatsNotice(move: move) { isReviewingChats = true }
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)

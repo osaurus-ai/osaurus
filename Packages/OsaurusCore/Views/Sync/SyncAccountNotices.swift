@@ -167,3 +167,61 @@ extension SyncAccountActions {
         }
     }
 }
+
+// MARK: - Chats to finish after a recovery
+
+struct SyncFinishChatsNotice: View {
+    @ObservedObject private var finish = SyncFinishChats.shared
+    @ObservedObject var account: SyncAccountModel
+    let onPhrase: (SyncPhraseRequest) -> Void
+
+    var body: some View {
+        if account.isMainDevice, !finish.chats.isEmpty {
+            SettingsCallout(
+                icon: "key.horizontal.fill",
+                title: "Some Chats Need Your Recovery Phrase Again",
+                message: String(
+                    format: L("They reached this Mac after it became the main device: a device you left out has been in them, or one you kept isn't. %@. Somebody may have to be invited again, and whoever the lost device brought in stays until you remove them."),
+                    SyncFinishChats.names(finish.chats)),
+                verbatimMessage: true,
+                tone: .warning
+            ) {
+                SettingsButton(.primary, "Enter Recovery Phrase…") {
+                    SyncAccountActions.finishChats(account: account, onPhrase: onPhrase)
+                }
+            }
+        }
+    }
+}
+
+extension SyncAccountActions {
+    static func finishChats(account: SyncAccountModel, onPhrase: @escaping (SyncPhraseRequest) -> Void) {
+        asOwner(L("enter your recovery phrase")) {
+            onPhrase(
+                SyncPhraseRequest(
+                    title: "Finish These Chats",
+                    note: "Enter your account's recovery phrase to put these chats right.",
+                    action: "Finish"
+                ) { typed in
+                    guard let core = SyncService.shared.core else {
+                        return .failed(L("Nothing was changed. Sync isn't running."))
+                    }
+                    let outcome = await SyncFinishChats.finish(phrase: typed, core: core)
+                    account.refresh()
+                    switch outcome {
+                    case let .failed(message): return .failed(message)
+                    case let .done(left) where left.isEmpty:
+                        return .done(
+                            title: L("The Chats Are Finished"),
+                            message: L("They have the devices of your account, and no others of yours."), isGood: true)
+                    case let .done(left):
+                        return .done(
+                            title: L("Some Chats Stay as They Were"),
+                            message: String(
+                                format: L("The devices you left out are still in these chats, because taking them out would cost somebody else their place, or it didn't work yet: %@."),
+                                left.formatted(.list(type: .and))), isGood: false)
+                    }
+                })
+        }
+    }
+}
