@@ -55,6 +55,9 @@ public final class OrchestratorEvalHome {
         public let earliestChangedByte: Int?
         public let tokensReevaluated: Int
         public let seconds: Double
+        public let waitedSeconds: Double?
+        public let isPrepared: Bool?
+        public let cancelledCalls: Int?
         public let problem: String?
     }
 
@@ -69,7 +72,7 @@ public final class OrchestratorEvalHome {
     private let pass: FoldPass
     private let recall: any FoldRecallProvider
     private let meter: FoldCallMeter?
-    private let reminds: Bool
+    private let background: BackgroundFold?
     public private(set) var unpacks: [Unpack] = []
     /// Bumped whenever earlier bytes may have changed, so a byte-extension
     /// check knows where a new stretch begins.
@@ -87,8 +90,8 @@ public final class OrchestratorEvalHome {
     /// Nil when the bundled runtime config is missing. `unfolded` gives the
     /// history the whole window, past the ceiling in the config, so a long
     /// conversation is asked about with every turn still in the prompt.
-    /// Without `reminds`, an attached summary doesn't say to search further.
-    public convenience init?(model: String, contextWindow: Int, unfolded: Bool = false, reminds: Bool = true) {
+    /// With `inBackground`, passes are prepared between turns.
+    public convenience init?(model: String, contextWindow: Int, unfolded: Bool = false, inBackground: Bool = false) {
         guard var config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
         if unfolded {
             config.historyMaxTokens = contextWindow
@@ -101,14 +104,14 @@ public final class OrchestratorEvalHome {
             pass: FoldPass(
                 writer: meter,
                 episodes: MemoryFoldEpisodes(agentId: Agent.defaultId.uuidString, model: model)),
-            recall: EmbeddingFoldRecall(), meter: meter, reminds: reminds)
+            recall: EmbeddingFoldRecall(), meter: meter, inBackground: inBackground)
     }
 
     init(
         conversation: HomeConversation, pass: FoldPass, recall: any FoldRecallProvider, meter: FoldCallMeter? = nil,
-        reminds: Bool = true
+        inBackground: Bool = false
     ) {
-        self.reminds = reminds
+        background = inBackground ? BackgroundFold(conversation: conversation, pass: pass) : nil
         self.meter = meter
         self.conversation = conversation
         self.pass = pass
@@ -118,8 +121,7 @@ public final class OrchestratorEvalHome {
     /// This conversation at this point, to continue separately, so several
     /// questions can be asked of the same history. Its fold calls count here.
     public func fork() -> OrchestratorEvalHome {
-        let fork = OrchestratorEvalHome(
-            conversation: conversation.copy(), pass: pass, recall: recall, meter: meter, reminds: reminds)
+        let fork = OrchestratorEvalHome(conversation: conversation.copy(), pass: pass, recall: recall, meter: meter)
         fork.generation = generation
         return fork
     }
@@ -161,15 +163,43 @@ public final class OrchestratorEvalHome {
 
     /// The user goes away: a due fold pass runs, then the idle rebuild.
     public func idle() async {
+        if let background {
+            if await background.userAway() { generation += 1 }
+            CapabilityIndexStore.idleRebuild()
+            return
+        }
         let record = await pass.runWhileAway(conversation)
         let rebuilt = FoldPass.idleRebuild(conversation)
         CapabilityIndexStore.idleRebuild()
         if record != nil || rebuilt { generation += 1 }
     }
 
-    /// The user stays: a due fold pass runs between turns.
+    /// The user stays: a due fold pass runs between turns. In the background
+    /// mode this is a message arriving, and only a prepared pass is applied.
     public func settle() async {
+        if let background {
+            if await !background.messageArrived().isEmpty { generation += 1 }
+            return
+        }
         if await pass.runIfDue(conversation, trigger: .pressure) != nil { generation += 1 }
+    }
+
+    /// One scripted exchange as a live turn: its message arrives, its reply
+    /// is in, and the user takes up to `pause` seconds before the next one.
+    public func play(_ messages: [ScriptedMessage], pause: Double) async {
+        await settle()
+        script(messages)
+        background?.turnEnded()
+        await wait(pause)
+    }
+
+    /// The user reads and types. Time is only spent while a pass is being
+    /// prepared, because nothing else happens in it.
+    public func wait(_ seconds: Double) async {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while background?.isPreparing == true, ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     /// Estimated tokens the fold model read and wrote.
@@ -181,8 +211,7 @@ public final class OrchestratorEvalHome {
     /// Runs a pressure fold if one is due and returns the block to attach.
     func prepareTurn(_ query: String) async -> String? {
         await settle()
-        let (block, scores) = await FoldUnpacker.block(
-            for: query, in: conversation, recall: recall, reminds: reminds)
+        let (block, scores) = await FoldUnpacker.block(for: query, in: conversation, recall: recall)
         if !scores.isEmpty { unpacks.append(Unpack(turn: conversation.exchanges.count, attached: block, scores: scores)) }
         return block
     }
@@ -190,6 +219,7 @@ public final class OrchestratorEvalHome {
     func finishTurn(_ query: String, prefix: String, unpacked: String?, rest: [ChatMessage], finalText: String) {
         conversation.appendUser(query, prefix: prefix, unpacked: unpacked)
         conversation.append(rest + (finalText.isEmpty ? [] : [ChatMessage(role: "assistant", content: finalText)]))
+        background?.turnEnded()
     }
 
     // MARK: What folding did
@@ -201,6 +231,7 @@ public final class OrchestratorEvalHome {
                 folds: $0.folds.count, resultFolds: $0.resultFolds.count, droppedUnpacks: $0.droppedUnpacks,
                 shortenedStubs: $0.shortenedStubs,
                 earliestChangedByte: $0.earliestChangedByte, tokensReevaluated: $0.tokensReevaluated, seconds: $0.seconds,
+                waitedSeconds: $0.waitedSeconds, isPrepared: $0.isPrepared, cancelledCalls: $0.cancelledCalls,
                 problem: $0.problem)
         }
     }

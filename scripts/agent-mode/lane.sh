@@ -20,7 +20,7 @@
 #            AGENT_MODE_FILTER apply.
 # folds      fold-run over Fixtures/FoldCases (or AGENT_MODE_FOLD_CASES), then
 #            fold_report.py. AGENT_MODE_RUNS, _FILTER, _CONCURRENCY, and
-#            _ARMS (folded,foldedPlain,unfolded) apply.
+#            _ARMS (folded,unfolded) apply.
 # stress     stress-run: the matrix, the soak, and the failure and hostile
 #            cases, then stress_report.py. The long conversations are written
 #            to OUT_DIR/plan first. AGENT_MODE_STRESS_PARTS narrows the parts
@@ -163,6 +163,7 @@ case "${lane}" in
                    --context-window "$(config_value stress.contextWindow.value)" --concurrency "${concurrency}"
                    --first-run "${AGENT_MODE_FIRST_RUN:-1}" --plan "${plan}")
       if [[ -n "${AGENT_MODE_FILTER:-}" ]]; then stress_args+=(--filter "${AGENT_MODE_FILTER}"); fi
+      if [[ "${part}" == "soak" ]]; then stress_args+=(--soak-pauses "$(config_value stress.soakPauseSeconds.value)"); fi
       if [[ "${part}" == "cases" ]]; then stress_args+=(--kinds "$(config_value stress.caseKinds.value)"); fi
       isolated "${out}/${part}" "${stress_args[@]}" --out "@RUN@/out" > "${out}/${part}.log" 2>&1 || { status=$?; break; }
       parts+=("${out}/${part}")

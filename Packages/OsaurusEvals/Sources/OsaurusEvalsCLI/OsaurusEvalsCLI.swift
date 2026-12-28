@@ -1154,7 +1154,7 @@ struct OsaurusEvalsCLI {
                                       [--catalog small,medium,large] [--arms router,nativeAll,gateway]
                                       [--hot-set <name,name>] [--filter <case id substring>] [--heldout]
                 osaurus-evals fold-run --model <id> --out <rows.jsonl> --runs <n> --max-iterations <n>
-                                      --unfolded-window <tokens> [--arms folded,foldedPlain,unfolded] [--filter <substring>]
+                                      --unfolded-window <tokens> [--arms folded,unfolded] [--filter <substring>]
                 osaurus-evals stress-run --part matrix|soak|cases --model <id> --out <dir> --runs <n>
                                       --max-iterations <n> --context-window <tokens> [--plan <dir>] [--first-run <n>]
                 osaurus-evals capture-screen [--app <name>] [--out <path>]

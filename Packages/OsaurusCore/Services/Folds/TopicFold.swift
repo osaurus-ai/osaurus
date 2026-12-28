@@ -101,7 +101,14 @@ struct FoldPassRecord: Codable, Sendable, Equatable {
     var earliestChangedByte: Int?
     /// Tokens after that point, which the next request evaluates again.
     var tokensReevaluated = 0
+    /// Spent writing and applying it.
     var seconds = 0.0
+    /// How much of that the user waited for.
+    var waitedSeconds: Double?
+    /// Its folds were written ahead of it, and how many calls a message
+    /// stopped meanwhile.
+    var isPrepared: Bool?
+    var cancelledCalls: Int?
     /// Why the pass stopped above its low-water mark.
     var problem: String?
 }

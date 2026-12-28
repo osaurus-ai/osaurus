@@ -162,11 +162,15 @@ public enum AgentModeStress {
         public var concurrency: Int
         /// The context window every long conversation runs with.
         public var contextWindow: Int
+        /// Seconds between two messages of the soak, in turn.
+        public var soakPauses: [Double]
 
         public init(
             part: Part, planDir: URL, casesDir: URL, probesDir: URL, catalogsDir: URL, runs: Int, firstRun: Int, maxIterations: Int,
-            modelId: String, filter: String?, kinds: Set<String>? = nil, concurrency: Int, contextWindow: Int
+            modelId: String, filter: String?, kinds: Set<String>? = nil, concurrency: Int, contextWindow: Int,
+            soakPauses: [Double] = []
         ) {
+            self.soakPauses = soakPauses
             self.part = part
             self.planDir = planDir
             self.casesDir = casesDir
@@ -529,9 +533,11 @@ public enum AgentModeStress {
         installed: Installed, options: Options, output: Output, progress: @escaping @Sendable (String) -> Void
     ) async throws {
         let facts = Dictionary(source.facts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        guard let home = OrchestratorEvalHome(model: options.modelId, contextWindow: options.contextWindow) else {
-            throw StressError.noRuntimeConfig
-        }
+        guard
+            let home = OrchestratorEvalHome(
+                model: options.modelId, contextWindow: options.contextWindow, inBackground: true)
+        else { throw StressError.noRuntimeConfig }
+        let pauses = options.soakPauses
         let conversation = OrchestratorEvalConversation(home: home)
         let steps = StepCollector()
         let events = EventCollector()
@@ -541,10 +547,10 @@ public enum AgentModeStress {
         var landed: [Int: Int] = [:]
         try await live(steps, events) {
             for (number, step) in script.enumerated() {
+                let pause = pauses.isEmpty ? 0 : pauses[number % pauses.count]
                 if let index = step.exchange {
                     landed[index] = home.exchangeCount
-                    home.script(source.exchanges[index].messages)
-                    await home.settle()
+                    await home.play(source.exchanges[index].messages, pause: pause)
                 } else if step.idle == true {
                     await home.idle()
                 } else if let id = step.probe {
@@ -554,6 +560,7 @@ public enum AgentModeStress {
                         steps: steps, events: events, cell: "soak", quarter: step.quarter, run: run, options: options)
                     if !row.turns.isEmpty { generation = home.generation }
                     try output.emit(row)
+                    await home.wait(pause)
                 } else if let index = step.question {
                     let question = source.questions[index]
                     let fact = question.fact.flatMap { facts[$0] }.map { fact in
@@ -569,6 +576,7 @@ public enum AgentModeStress {
                     row.stress = place
                     if let last { try output.emit(last) }
                     last = row
+                    await home.wait(pause)
                 }
                 if number % 100 == 99 {
                     progress(

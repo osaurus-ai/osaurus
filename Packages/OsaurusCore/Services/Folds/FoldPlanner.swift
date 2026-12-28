@@ -45,13 +45,13 @@ enum FoldPlanner {
         }
     }
 
-    /// How many of these exchanges, oldest first, fit in one fold call. At
-    /// least one, however long it is.
-    static func requestCount(_ exchanges: [FoldRequest.Exchange], budget: FoldBudget) -> Int {
+    /// How many of these exchanges, oldest first, fit in one fold call of
+    /// `limit` tokens. At least one, however long it is.
+    static func requestCount(_ exchanges: [FoldRequest.Exchange], limit: Int) -> Int {
         var tokens = 0
         for (count, exchange) in exchanges.enumerated() {
             tokens += exchange.lines.reduce(0) { $0 + ContextBudgetManager.estimateTokens(for: $1) }
-            if count > 0, tokens > budget.config.foldRequestTokens { return count }
+            if count > 0, tokens > limit { return count }
         }
         return exchanges.count
     }

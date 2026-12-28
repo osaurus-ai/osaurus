@@ -131,6 +131,19 @@ def place(row):
     return "in the stub" if state["inStub"] else "only inside the fold" if state["inTurns"] else "lost"
 
 
+def wait_lines(talks):
+    """Passes applied while the user stayed, and how long they waited."""
+    body = []
+    for name, talk in talks:
+        used = [p for p in talk["passes"] if p["trigger"] == "pressure"]
+        waits = [p.get("waitedSeconds") or 0 for p in used]
+        body.append([name, len(used), sum(bool(p.get("isPrepared")) for p in used), sum(w >= 1 for w in waits),
+                     f"{median(waits):.2f} / {max(waits):.2f}" if waits else "n/a", f"{sum(waits):.1f}",
+                     sum(p.get("cancelledCalls") or 0 for p in talk["passes"])])
+    return ["Waits during use:", "", *table(["Conversation", "Passes during use", "Prepared ahead", "Waits of 1 s or more",
+                                             "Seconds waited, median / longest", "Seconds waited in all", "Calls stopped by a message"], body)]
+
+
 def pass_lines(talks):
     """`talks`: (name, conversation) pairs."""
     body = []
@@ -148,6 +161,8 @@ def pass_lines(talks):
     lines = table(["Conversation", "Exchanges", "Passes", "Idle", "Pressure", "Folds", "Stubs shortened", "Most tokens before a pass", "Seconds per pass, median / longest",
                    "With a problem", "Facts folded", "In the stub now", "In the stub or summary",
                    "Decisions and open items missing from the summary", "Lost"], body)
+    if any(p.get("isPrepared") is not None for _, talk in talks for p in talk["passes"]):
+        lines += wait_lines(talks)
     problems = Counter(p["problem"] for _, talk in talks for p in talk["passes"] if p.get("problem"))
     return lines + [f"- {n} x {text}" for text, n in problems.most_common()] + ([""] if problems else [])
 

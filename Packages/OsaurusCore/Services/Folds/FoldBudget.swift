@@ -18,6 +18,8 @@ struct FoldConfig: Codable, Sendable, Equatable {
     /// A pass starts at the high mark and folds down to the low one.
     var highWater: Double
     var lowWater: Double
+    /// Where the next pass starts being prepared while the user stays.
+    var prepareWater: Double
     /// Where a pass may start while the user is away.
     var idleWater: Double
     /// The newest exchanges that never fold: at least this many, and as many
@@ -38,6 +40,9 @@ struct FoldConfig: Codable, Sendable, Equatable {
     /// The most history one fold call is offered. A pass that needs more asks
     /// again, so a call stays short enough to finish.
     var foldRequestTokens: Int
+    /// The same for a call made while the user stays. A message stops it, so
+    /// it is shorter.
+    var backgroundRequestTokens: Int
     /// After a pass that left the history above the high mark, the share of
     /// the history budget it must grow by before a pressure pass tries again.
     var retryGrowthFraction: Double
@@ -62,6 +67,7 @@ struct FoldBudget: Sendable, Equatable {
     }
 
     var highWaterTokens: Int { Int(Double(historyTokens) * config.highWater) }
+    var prepareWaterTokens: Int { Int(Double(historyTokens) * config.prepareWater) }
     var idleWaterTokens: Int { Int(Double(historyTokens) * config.idleWater) }
     var lowWaterTokens: Int { Int(Double(historyTokens) * config.lowWater) }
     var retryGrowthTokens: Int { Int(Double(historyTokens) * config.retryGrowthFraction) }

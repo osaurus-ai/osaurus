@@ -92,6 +92,11 @@
       "provisional": true,
       "note": "One run per rotation of the four probe groups, so every case is asked once in every quarter across the runs and never twice in one conversation."
     },
+    "soakPauseSeconds": {
+      "value": "15,30,60,120",
+      "provisional": true,
+      "note": "How long the user takes between two messages of the soak, in turn. Time is only spent while a fold pass is being prepared. No measured basis: what the soak reports about waits depends on it."
+    },
     "conversations": {
       "value": {
         "seed": "agent-mode-stage-4",

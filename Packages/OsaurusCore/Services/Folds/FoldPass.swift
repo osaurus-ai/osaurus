@@ -53,42 +53,60 @@ struct FoldPass {
         return await run(conversation, trigger: .idle, now: now)
     }
 
-    func run(_ conversation: HomeConversation, trigger: FoldPassRecord.Trigger, now: Date = Date()) async -> FoldPassRecord {
+    /// A fold and when its first turn was sent.
+    typealias Written = (fold: TopicFold, at: Date)
+
+    /// A pass under way, on a copy of the fold state.
+    struct Progress {
+        var next: FoldState
+        var record: FoldPassRecord
+        var written: [Written] = []
         let started = ContinuousClock.now
-        let budget = conversation.budget
-        let turns = conversation.turns
-        let exchanges = conversation.exchanges
+
+        mutating func add(_ fold: TopicFold, exchanges: [HomeConversation.Exchange]) {
+            next.folds.append(fold)
+            record.folds.append(fold.number)
+            let first = fold.coveredTurnIDs.first
+            if let turn = exchanges.lazy.flatMap(\.turns).first(where: { $0.id == first }) { written.append((fold, turn.at)) }
+        }
+    }
+
+    /// Starts a pass by dropping unpacked content.
+    func begin(_ conversation: HomeConversation, trigger: FoldPassRecord.Trigger, now: Date) -> Progress {
         var next = conversation.state
         var record = FoldPassRecord(
             number: next.passes.count + 1, trigger: trigger, at: now, tokensBefore: conversation.historyTokens, tokensAfter: 0)
-        func tokens() -> Int { ContextBudgetManager.estimateTokens(for: HomeConversation.render(turns, state: next)) }
-
-        let unpacks = FoldPlanner.unpacks(exchanges, state: next)
+        let unpacks = FoldPlanner.unpacks(conversation.exchanges, state: next)
         next.droppedUnpackTurnIDs.formUnion(unpacks)
         record.droppedUnpacks = unpacks.count
+        return Progress(next: next, record: record)
+    }
 
-        let foldable = FoldPlanner.foldable(exchanges, state: next, holds: conversation.holds, budget: budget)
-        for turn in FoldPlanner.bulkyResults(exchanges, in: foldable, state: next, budget: budget) {
+    func run(_ conversation: HomeConversation, trigger: FoldPassRecord.Trigger, now: Date = Date()) async -> FoldPassRecord {
+        let budget = conversation.budget
+        let turns = conversation.turns
+        let exchanges = conversation.exchanges
+        var progress = begin(conversation, trigger: trigger, now: now)
+        func tokens() -> Int { ContextBudgetManager.estimateTokens(for: HomeConversation.render(turns, state: progress.next)) }
+
+        let foldable = FoldPlanner.foldable(exchanges, state: progress.next, holds: conversation.holds, budget: budget)
+        for turn in FoldPlanner.bulkyResults(exchanges, in: foldable, state: progress.next, budget: budget) {
             if tokens() <= budget.lowWaterTokens { break }
-            let fold = ResultFold(
-                number: (next.resultFolds.last?.number ?? 0) + 1, turnID: turn.id, tool: turn.tool ?? "tool",
-                characters: turn.message.content?.count ?? 0)
-            next.resultFolds.append(fold)
-            record.resultFolds.append(fold.number)
+            let fold = Self.resultFold(turn, state: progress.next)
+            progress.next.resultFolds.append(fold)
+            progress.record.resultFolds.append(fold.number)
         }
 
-        var written: [(fold: TopicFold, at: Date)] = []
         if tokens() > budget.lowWaterTokens {
             if foldable.isEmpty {
-                record.problem = "nothing left to fold"
+                progress.record.problem = "nothing left to fold"
             } else {
                 func fold(_ groups: [FoldDraft.Group]) {
                     for group in FoldPlanner.order(groups) {
                         if tokens() <= budget.lowWaterTokens { break }
-                        let fold = Self.fold(group, exchanges: exchanges, state: next, pass: record.number)
-                        next.folds.append(fold)
-                        record.folds.append(fold.number)
-                        written.append((fold, exchanges[group.exchanges[0]].turns[0].at))
+                        progress.add(
+                            Self.fold(group, exchanges: exchanges, state: progress.next, pass: progress.record.number),
+                            exchanges: exchanges)
                     }
                 }
                 // Settled topics fold as they come; the others wait until
@@ -98,14 +116,14 @@ struct FoldPass {
                 }
                 var unsettled: [FoldDraft.Group] = []
                 while tokens() > budget.lowWaterTokens, !waiting.isEmpty {
-                    let piece = Array(waiting.prefix(FoldPlanner.requestCount(waiting, budget: budget)))
+                    let piece = Array(waiting.prefix(FoldPlanner.requestCount(waiting, limit: budget.config.foldRequestTokens)))
                     waiting.removeFirst(piece.count)
                     do {
-                        let groups = try await draft(piece, of: exchanges, state: next, budget: budget).groups
+                        let groups = try await draft(piece, of: exchanges, state: progress.next, budget: budget).groups
                         fold(groups.filter(\.isSettled))
                         unsettled += groups.filter { !$0.isSettled }
                     } catch {
-                        record.problem = "no usable fold: \(error)"
+                        progress.record.problem = "no usable fold: \(error)"
                         break
                     }
                 }
@@ -113,10 +131,24 @@ struct FoldPass {
             }
         }
 
+        let record = conclude(
+            progress, on: conversation, mayShorten: progress.record.problem == nil || foldable.isEmpty)
+        await remember(progress.written, of: conversation.id)
+        return record
+    }
+
+    /// Applies the pass and logs what it did.
+    func conclude(_ progress: Progress, on conversation: HomeConversation, mayShorten: Bool) -> FoldPassRecord {
+        var next = progress.next
+        var record = progress.record
+        let budget = conversation.budget
+        let turns = conversation.turns
+        func tokens() -> Int { ContextBudgetManager.estimateTokens(for: HomeConversation.render(turns, state: next)) }
+
         // Shortening stubs waits for an idle rebuild unless there is nothing
         // else left: stubs alone would otherwise outgrow the budget while the
         // user stays, and start a pass every turn.
-        if record.problem == nil || foldable.isEmpty {
+        if mayShorten {
             while tokens() > budget.lowWaterTokens, let (index, depth) = FoldPlanner.nextToShorten(next) {
                 next.folds[index].depth = depth
                 record.shortenedStubs += 1
@@ -131,17 +163,22 @@ struct FoldPass {
             record.earliestChangedByte = change.byte
             record.tokensReevaluated = change.tokensAfter
         }
-        record.seconds = (ContinuousClock.now - started) / .seconds(1)
+        record.seconds = (ContinuousClock.now - progress.started) / .seconds(1)
+        record.waitedSeconds = record.trigger == .pressure ? record.seconds : 0
         conversation.updateLastPass(record)
         foldLogger.info(
             "fold pass \(record.number) \(record.trigger.rawValue, privacy: .public): \(record.tokensBefore) to \(record.tokensAfter) tokens, folds \(record.folds.count), results \(record.resultFolds.count), shortened \(record.shortenedStubs), first change at byte \(record.earliestChangedByte ?? -1), re-evaluated \(record.tokensReevaluated), problem \(record.problem ?? "none", privacy: .public)"
         )
-        for (fold, at) in written { await episodes?.record(fold, conversation: conversation.id, at: at) }
         return record
     }
 
+    /// Writes the memory episode of each fold.
+    func remember(_ written: [Written], of conversation: UUID) async {
+        for (fold, at) in written { await episodes?.record(fold, conversation: conversation, at: at) }
+    }
+
     /// One call, and a second only if the first reply couldn't be used.
-    private func draft(
+    func draft(
         _ piece: [FoldRequest.Exchange], of exchanges: [HomeConversation.Exchange], state: FoldState, budget: FoldBudget
     ) async throws -> FoldDraft {
         let tail = FoldPlanner.liveTailStart(exchanges, budget: budget)
@@ -160,7 +197,13 @@ struct FoldPass {
         }
     }
 
-    private static func fold(
+    static func resultFold(_ turn: HomeTurn, state: FoldState) -> ResultFold {
+        ResultFold(
+            number: (state.resultFolds.last?.number ?? 0) + 1, turnID: turn.id, tool: turn.tool ?? "tool",
+            characters: turn.message.content?.count ?? 0)
+    }
+
+    static func fold(
         _ group: FoldDraft.Group, exchanges: [HomeConversation.Exchange], state: FoldState, pass: Int
     ) -> TopicFold {
         TopicFold(

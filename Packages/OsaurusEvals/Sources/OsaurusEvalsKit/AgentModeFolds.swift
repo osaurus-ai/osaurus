@@ -16,10 +16,7 @@ import Foundation
 import OsaurusCore
 
 public enum AgentModeFoldArm: String, Codable, Sendable, CaseIterable {
-    case folded
-    /// As `folded`, without the reminder after an attached summary.
-    case foldedPlain
-    case unfolded
+    case folded, unfolded
 }
 
 struct AgentModeFoldCase: Codable, Sendable {
@@ -220,7 +217,7 @@ public enum AgentModeFolds {
             let home = OrchestratorEvalHome(
                 model: options.modelId,
                 contextWindow: arm == .unfolded ? options.unfoldedContextWindow : foldCase.contextWindow,
-                unfolded: arm == .unfolded, reminds: arm != .foldedPlain)
+                unfolded: arm == .unfolded)
         else { throw FoldRunError.noRuntimeConfig }
         for exchange in foldCase.exchanges {
             home.script(exchange.messages)
