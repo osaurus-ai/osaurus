@@ -34,7 +34,8 @@ All scores are dev-set scores on agent-written cases, from one cloud model. Ever
 | [#3902](https://github.com/osaurus-ai/osaurus/pull/3902), Stage 2 | 64dde8e39 | green |
 | [#3906](https://github.com/osaurus-ai/osaurus/pull/3906), Stage 3 | 825afb899 | **`test-core` red after three runs**, everything else green |
 | [#3910](https://github.com/osaurus-ai/osaurus/pull/3910), Stage 4 | 8811387b5 | green, on the second run of `test-core` |
-| [#3919](https://github.com/osaurus-ai/osaurus/pull/3919), this follow-up | 5d5c72dda | green, on the first run. Only this row and one line in `summary.md` changed after it |
+| [#3919](https://github.com/osaurus-ai/osaurus/pull/3919), this follow-up | 5d5c72dda | green, on the first run |
+| | 6534928e1, two report lines later | **`test-core` red**, everything else green. The state after this row was written is in the PR description |
 
 - **The cause was one line** that CI's Xcode 26.4.1 refuses and this Mac's Xcode 27.2 accepts. It is fixed on Stage 2 and merged forward, with no force-push. By the owner's exception, the cloud matrix was not rerun for it.
 - **The Stage 2, 3, and 4 reports, `summary.md`, and the three PR descriptions** now say CI was red.
@@ -46,8 +47,10 @@ All scores are dev-set scores on agent-written cases, from one cloud model. Ever
 | #3910, run 1 | `ExternalCatalogResidencyTests.completedExternalCatalogInvalidatesProvisionalNameMiss`: registry generation 41, expected 40 | `feature/macos-menu-icons`, Dec 15 |
 | #3906, runs 1 and 3 | `ChatThreadSmoothnessTests.preparingAnOffscreenRowWhoseHeightHoldsNotesNothing` | `i18n/ja-batch23`, Dec 17, and `i18n/positional-localized-params`, Dec 16 |
 | #3906, run 2 | A `CodeNodeExecutorTests` test ran out its 180-second limit, then the job hit its 45-minute limit | not found in the last 40 failed CI runs |
+| #3919, second push | `SyncInboundTests.aChatWithUnsavedEditsWaits`: 2 turns in the chat, expected 3. The same source passed an hour earlier | `main`, Dec 20, and `sync/pairing-one-admin`, Dec 22 |
 
-- **None of them is in code these stages touch,** and the two named tests fail on unrelated older branches too. I read that as unreliable tests. I haven't found their cause, and I changed nothing.
+- **The three named tests fail on unrelated branches too,** one of them on `main`. I read that as unreliable tests. I haven't found their cause, and I changed nothing.
+- **These stages don't change what those tests check.** The nearest case is the last one: this follow-up edits `ChatView.swift`, which holds the chat session that test uses, but only the final request at the step cap. The test passed 3 of 3 times alone on this Mac.
 - **I stopped at three runs on #3906,** by the rule against retrying more than three times.
 
 ## Item 3: a release build can't answer its own approval cards
@@ -226,6 +229,7 @@ The replies are in [stage-4-followup-delegation-labels.json](stage-4-followup-de
 - **The router byte tests and the byte-extension test** are in the full suite, and both pass.
 - **Only documents changed after 698dd9393.**
 - **Keychain access was off,** so keychain-gated tests were skipped or don't count.
+- **This Mac can't build the package at the moment.** After the full suite, Xcode went from 27.2 to 27.3, and the new version has no Metal toolchain. `xcodebuild -downloadComponent MetalToolchain` installs it. I left that to the owner. Every result in this report is from before the change, except the 3 reruns of the sync test, which used the existing build. Their tests passed, but the test command itself ended with a toolchain error.
 
 ## Provisional
 

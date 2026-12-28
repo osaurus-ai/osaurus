@@ -5,7 +5,7 @@
 **Dec 27, evening: the Stage 4 follow-up is done and reads PARTIAL. The run stops here, as you asked. Stage 5 is not started.** Details are in `stage-4-followup.md`. All scores are dev-set scores from one cloud model, and no gate is evaluated.
 
 - **Spend passed $40.** It is $40.92 of the $75 cap. $60 has not been passed.
-- **CI:** the compile fix works. Stages 0, 1, 2, and 4 are green, and so is the follow-up (#3919). Stage 3 (#3906) is red after three runs, on a test that also fails on unrelated older branches.
+- **CI:** the compile fix works. Stages 0, 1, 2, and 4 are green. The follow-up (#3919) was green on its first run and red on its second, with only report lines changed between them, on a test that also fails on `main`. Stage 3 (#3906) is red after three runs, on a test that also fails on unrelated older branches.
 - **Fold recall misses your 3-point target on both new sets:** −5.9 points before the fix and −3.7 after it. No fact is unrecoverable on either.
 - **The recall fix was not really tested.** It is a reminder on attached summaries, and all 11 misses on the second set had no summary attached.
 - **Idle passes:** 66 of 74, against 0 of 48 in Stage 4. The 8 that ran during use still took about 3.5 minutes at the median.
