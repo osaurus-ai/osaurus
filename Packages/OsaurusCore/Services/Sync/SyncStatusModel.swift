@@ -46,6 +46,11 @@ final class SyncStatusModel: ObservableObject {
 
     @Published private(set) var isOpen = false
     @Published private(set) var openError: String?
+    /// `openError` goes away with an update of Osaurus.
+    @Published private(set) var openNeedsUpdate = false
+    /// Devices that don't fully sync with this version, or it with them, since the app started (`SyncUpdateNotice`).
+    @Published private(set) var mismatchedDevices: [String] = []
+    private var mismatchNotice: Task<Void, Never>?
     @Published private(set) var configuration = SyncConfigurationStore.load()
     /// Who may steer this Mac (`SyncControlList`).
     @Published private(set) var controlList = SyncControlStore.load() ?? SyncControlList()
@@ -238,6 +243,7 @@ final class SyncStatusModel: ObservableObject {
         guard let core = service.core else {
             isOpen = false
             openError = service.lastOpenErrorMessage
+            openNeedsUpdate = service.openNeedsUpdate
             devices = []
             peers = []
             relays = []
@@ -261,6 +267,7 @@ final class SyncStatusModel: ObservableObject {
             guard SyncService.shared.core === core else { return }
             self.isOpen = true
             self.openError = nil
+            self.openNeedsUpdate = false
             self.devices = Self.ordered(snapshot.devices)
             self.peers = snapshot.diagnostics?.peers ?? []
             self.relays = snapshot.diagnostics?.homeRelays ?? []
@@ -444,12 +451,16 @@ final class SyncStatusModel: ObservableObject {
                 break
             }
         case let .incompatiblePeer(device, _):
-            let message =
-                SyncService.shared.deviceName(forKey: device).map {
-                    String(format: L("%@ runs a version of Osaurus that can't sync with this one. Update both to the latest version."), $0)
-                }
-                ?? L("One of your devices runs a version of Osaurus that can't sync with this one. Update both to the latest version.")
-            ToastManager.shared.warning(L("A device needs an update"), message: message)
+            guard !mismatchedDevices.contains(device) else { break }
+            mismatchedDevices.append(device)
+            // Several turn up together as the devices connect: one toast for all of them.
+            mismatchNotice?.cancel()
+            mismatchNotice = Task {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                ToastManager.shared.warning(
+                    L("Osaurus needs an update"), message: SyncUpdateNotice.message(mismatchedNames))
+            }
         case .selfRevoked:
             // `SyncAccountModel` says so, in version 1's words or version 2's.
             revoked = true
@@ -463,6 +474,11 @@ final class SyncStatusModel: ObservableObject {
             break
         }
         refresh()
+    }
+
+    /// The devices of `mismatchedDevices` by name.
+    var mismatchedNames: [String] {
+        SyncUpdateNotice.names(mismatchedDevices) { SyncService.shared.deviceName(forKey: $0) }
     }
 
     // MARK: - Settings

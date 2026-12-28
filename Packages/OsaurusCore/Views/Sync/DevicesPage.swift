@@ -217,9 +217,7 @@ struct DevicesPage: View {
     @ViewBuilder
     private var notices: some View {
         if let error = model.openError {
-            SettingsCallout(icon: "exclamationmark.triangle.fill", title: "Sync Isn't Running", message: error, tone: .error) {
-                SettingsButton(.secondary, "Try again") { model.retryOpen() }
-            }
+            SyncNotRunningNotice(error: error, needsUpdate: model.openNeedsUpdate) { model.retryOpen() }
         }
         if account.isRemoved {
             SyncRemovedNotice(account: account, onRecover: { isRecovering = true }, onError: { actionError = $0 })
