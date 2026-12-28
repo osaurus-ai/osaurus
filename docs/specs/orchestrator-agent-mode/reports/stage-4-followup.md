@@ -34,7 +34,7 @@ All scores are dev-set scores on agent-written cases, from one cloud model. Ever
 | [#3902](https://github.com/osaurus-ai/osaurus/pull/3902), Stage 2 | 64dde8e39 | green |
 | [#3906](https://github.com/osaurus-ai/osaurus/pull/3906), Stage 3 | 825afb899 | **`test-core` red after three runs**, everything else green |
 | [#3910](https://github.com/osaurus-ai/osaurus/pull/3910), Stage 4 | 8811387b5 | green, on the second run of `test-core` |
-| This PR | CI_SHA | CI_STATE |
+| [#3919](https://github.com/osaurus-ai/osaurus/pull/3919), this follow-up | 5d5c72dda | green, on the first run. Only this row and one line in `summary.md` changed after it |
 
 - **The cause was one line** that CI's Xcode 26.4.1 refuses and this Mac's Xcode 27.2 accepts. It is fixed on Stage 2 and merged forward, with no force-push. By the owner's exception, the cloud matrix was not rerun for it.
 - **The Stage 2, 3, and 4 reports, `summary.md`, and the three PR descriptions** now say CI was red.
