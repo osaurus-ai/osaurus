@@ -53,6 +53,27 @@ enum SyncAccountActions {
         }
     }
 
+    /// Leaving a version 2 account this Mac is in: says what it does, checks the owner, tells the account's
+    /// other devices, then leaves. The new phrase shows on the page (`SyncPhraseAfterLeaving`).
+    static func leaveAccount(account: SyncAccountModel, onError: @escaping @MainActor (String) -> Void) {
+        guard
+            confirm(
+                L("Leave your sync account?"),
+                L("This Mac stops syncing and keeps its chats. The ones that synced can be read but not continued. Your other devices keep theirs. This Mac gets its own recovery phrase to write down. To sync again, add it from your account's main device."),
+                action: L("Leave and Keep Chats")
+            )
+        else { return }
+        asOwner(L("leave your sync account")) {
+            Task { @MainActor in
+                do {
+                    try await account.leaveAccount()
+                } catch {
+                    onError(error.syncUserMessage)
+                }
+            }
+        }
+    }
+
     /// Starting over: says what it does for `reason`, checks the owner, then does it. The new phrase shows
     /// on the page (`SyncPhraseAfterLeaving`).
     static func startOver(
@@ -148,7 +169,7 @@ enum SyncAccountActions {
         guard await CredentialReveal.confirmOwner(reason: L("remove a device from your sync account")) else {
             return nil
         }
-        try await model.remove(checklist.removing(device))
+        SyncAccountModel.shared.removalLeft(try await model.remove(checklist.removing(device)))
         return .removed
     }
 

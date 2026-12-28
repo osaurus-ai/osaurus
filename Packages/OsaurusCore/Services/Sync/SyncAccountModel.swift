@@ -40,6 +40,10 @@ final class SyncAccountModel: ObservableObject {
     /// read-only until it leaves.
     @Published private(set) var isRemoved = false
     @Published private(set) var isLeaving = false
+    /// This Mac left while none of its other devices could hear it: they list it until one does.
+    @Published private(set) var leftUnheard = false
+    /// The chats a removed device is still in, by name, after a removal that couldn't take it out of them.
+    @Published private(set) var chatsNotReached: [String] = []
     /// This Mac's own recovery phrase after it left an account, until the user wrote it down.
     @Published private(set) var phraseAfterLeaving: [String] = []
 
@@ -87,6 +91,10 @@ final class SyncAccountModel: ObservableObject {
     /// The account's main device as the core reports it; never worked out from `Device.role`, which
     /// more than one device can hold as an admin.
     var mainDevice: String? { accountStatus?.admin }
+    /// The core reports this Mac as the account's main device.
+    var isMainDevice: Bool { accountStatus?.members.contains { $0.isSelf && $0.isAdmin } == true }
+    /// This Mac left its version 2 account but hasn't signed out yet: it was cut off in between.
+    var hasLeft: Bool { accountStatus?.standing == .left }
     /// The core reports more than one device list for the account and can't tell which is right. No
     /// device can be added or removed until that ends.
     var inConflict: Bool { accountStatus?.inConflict == true }
@@ -121,7 +129,8 @@ final class SyncAccountModel: ObservableObject {
             self.accountVersion = snapshot.version
             if self.accountStatus != snapshot.status { self.accountStatus = snapshot.status }
             self.role = snapshot.role
-            if self.isRemoved != snapshot.removed { self.isRemoved = snapshot.removed }
+            let removed = snapshot.removed && !self.isLeaving
+            if self.isRemoved != removed { self.isRemoved = removed }
             self.blockers = snapshot.blockers
             self.holdsUnsavedPhrase = snapshot.holdsPhrase
             if !snapshot.holdsPhrase { self.revealedPhrase = [] }
@@ -156,7 +165,8 @@ final class SyncAccountModel: ObservableObject {
             ToastManager.shared.warning(
                 L("Your devices don't agree on your account"),
                 message: L("There is more than one list of the devices in it. Your chats are safe. Open Devices to see the lists."))
-        case .selfRevoked:
+        // Leaving revokes this Mac itself, which is no removal.
+        case .selfRevoked where !isLeaving:
             // Either version: the core stops syncing and keeps every chat, read-only.
             ToastManager.shared.warning(
                 L("This Mac was removed from your devices"),
@@ -270,7 +280,47 @@ final class SyncAccountModel: ObservableObject {
 
     func dismissUpgradeError() { upgradeError = nil }
 
-    // MARK: - Leaving after a removal, and starting over
+    // MARK: - Removing
+
+    /// Names the chats `remove` came back with, which a removed device is still in.
+    func removalLeft(_ scopes: [String]) {
+        chatsNotReached = scopes.map { SyncVersion2.chatName($0, core: SyncService.shared.core) }
+    }
+
+    func dismissChatsNotReached() { chatsNotReached = [] }
+
+    // MARK: - Leaving, and starting over
+
+    /// How long leaving waits for another of the account's devices to hear of it.
+    nonisolated static let leaveWait: Duration = .seconds(10)
+
+    /// Leaves the version 2 account on the user's say-so and keeps the chats. The account is told first,
+    /// and gets `wait` to hear it; if no device was in reach, this Mac goes on telling it afterwards.
+    /// The core refuses it on the main device of an account with other devices.
+    func leaveAccount(wait: Duration = SyncAccountModel.leaveWait) async throws {
+        guard let core = SyncService.shared.core else { return }
+        var heard = true
+        try await leave {
+            heard = try await Self.tellTheOthers(core, wait: wait)
+            try await SyncStatusModel.shared.signOut(keepConversations: true)
+        }
+        leftUnheard = !heard
+    }
+
+    /// Whether another device has the leave before `wait` is over.
+    nonisolated private static func tellTheOthers(_ core: SyncCore, wait: Duration) async throws -> Bool {
+        try await Task.detached(priority: .userInitiated) {
+            let left = try core.leaveAccount()
+            log.notice("left the account in \(left, privacy: .public) conversations")
+            core.syncNow()
+            let deadline = ContinuousClock.now + wait
+            while try core.leavePending() > 0 {
+                guard ContinuousClock.now < deadline else { return false }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            return true
+        }.value
+    }
 
     /// Leaves the account this Mac was removed from and keeps its chats, read-only except some
     /// that never synced (docs/SYNC.md). This Mac is then a new device in no account, with
@@ -288,7 +338,10 @@ final class SyncAccountModel: ObservableObject {
     private func leave(_ action: @MainActor () async throws -> Void) async throws {
         guard !isLeaving else { return }
         isLeaving = true
-        defer { isLeaving = false }
+        defer {
+            isLeaving = false
+            refresh()
+        }
         try await action()
         SyncWalletLink.clear()
         isRemoved = false
@@ -297,10 +350,13 @@ final class SyncAccountModel: ObservableObject {
             phraseAfterLeaving =
                 await Task.detached(priority: .userInitiated) { (try? core.recoveryPhrase()) ?? [] }.value
         }
-        refresh()
+        chatsNotReached = []
     }
 
-    func dismissPhraseAfterLeaving() { phraseAfterLeaving = [] }
+    func dismissPhraseAfterLeaving() {
+        phraseAfterLeaving = []
+        leftUnheard = false
+    }
 
     // MARK: - Add a Device
 

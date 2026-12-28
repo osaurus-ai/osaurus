@@ -48,7 +48,7 @@ extension SyncError {
         case SyncErrorCode.noAccountLog:
             return String(localized: "This sync account is from an earlier beta of account version 2, so Osaurus can't do that with it.", bundle: .module)
         case SyncErrorCode.mainDeviceCantLeave:
-            return String(localized: "This Mac is your account's main device, so it can't leave while other devices are in the account.", bundle: .module)
+            return String(localized: "This Mac is your account's main device, so it can't leave while other devices are in the account. Make another device the main one first.", bundle: .module)
         case SyncErrorCode.optionsChanged:
             return String(localized: "Something changed in your account while this was open. Check it again before you go on.", bundle: .module)
         case SyncErrorCode.deviceBehind:
