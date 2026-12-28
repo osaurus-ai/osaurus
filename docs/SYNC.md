@@ -483,6 +483,23 @@ Leaving gives this Mac another device key, and `hostDevice` and `servedBy` name 
 the keys this Mac had (`leftAccounts()`), so its own chats don't look like another Mac's, and once a chat has moved it
 writes the present key on it, so that this Mac runs it again and iPhones list it under this Mac.
 
+### Making this Mac the main device
+
+**Make This Mac the Main Device…** (this Mac's ⋯ menu, and wherever only that helps) is for a lost main device, or an
+account whose devices aren't all the user's. `SyncRecoverySheet` works on `SyncRecovery`, a copy of
+`checkpointOptions()`:
+
+1. What happened: the main device is lost, or it's a change of main device. After a loss only this Mac is ticked among
+   the devices, and the user ticks the others one by one.
+2. What the devices left out did in the chats: people they let in or took out, chats they took the account out of.
+   Nobody is ticked. **Choose Everyone From …** ticks what one device let in.
+3. The owner check and the recovery phrase, for the one `makeMainDevice` call. A wrong phrase changes nothing.
+4. The chats that stay as they were, by name.
+
+`optionsChanged` starts the sheet over with what is new; the app never repeats the call by itself. On every other device
+`SyncAccountModel.alarm` shows who became the main device, as a dialog at once and at each start, until **It Was Me**
+(`acknowledgeCheckpoint`). **It Wasn't Me…** opens the move to a new account.
+
 ### This Mac removed
 
 When another device removes this Mac, the core delivers `selfRevoked`, stops syncing and keeps
@@ -971,6 +988,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncRemoveDeviceTests` | Remove Device by account version, the admin's added-devices list, and a removed device keeping its chats. |
 | `SyncLeaveAccountTests` | Over loopback: leaving a version 2 account with another device in reach and with none, the main device refused while it has others, and naming the chats a removal couldn't reach. |
 | `SyncMoveAccountTests` | Over loopback: the main device moving only when asked twice, the chats it keeps, a new account whose phrase differs with the same wallet, and joining another account after a move. |
+| `SyncMainDeviceRecoveryTests` | Over loopback: making another device the main one with the phrase, a wrong phrase changing nothing, choices for the devices and people, and the alarm on the others. |
 | `SyncVersion2Tests` | The switch and its build defaults, the upgrade card (blockers, 30 days, the phrase step), the root's HKDF vector, every Add Device screen and error on both routes, the push path. |
 | `SyncVersion2CoreTests` | Over loopback: the upgrade from the wallet's root and its phrase across a relaunch, Add Device on both routes with a wrong code, every device joining as a member, a Mac that isn't the main device turned down, this Mac reopening after an admin removed it. |
 
