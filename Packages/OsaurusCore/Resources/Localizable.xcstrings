@@ -407796,6 +407796,40 @@
         }
       }
     },
+    "%@ becomes your account's main device, the only one that adds and removes devices. Keep this list only if you have it yourself: a stolen device can have written one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ wird das Hauptgerät deines Accounts, das einzige, das Geräte hinzufügt und entfernt. Behalte diese Liste nur, wenn du das Gerät selbst hast: Auch ein gestohlenes Gerät kann eine geschrieben haben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@이(가) 계정의 주 기기가 되어 기기를 추가하고 제거하는 유일한 기기가 됩니다. 그 기기를 직접 가지고 있을 때만 이 목록을 유지하세요. 도난당한 기기가 목록을 만들었을 수도 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ станет главным устройством аккаунта, единственным, которое добавляет и удаляет устройства. Оставляйте этот список, только если устройство у вас: список могло создать и украденное устройство."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 将成为你账户的主设备，即唯一能添加和移除设备的设备。仅当该设备在你手中时才保留此列表：被盗的设备也可能写入列表。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 將成為你帳號的主要裝置，即唯一能加入和移除裝置的裝置。僅當該裝置在你手中時才保留此列表：遭竊的裝置也可能寫入列表。"
+          }
+        }
+      }
+    },
     "%@ changed what %@ may do" : {
       "localizations" : {
         "de" : {
@@ -409828,6 +409862,40 @@
         }
       }
     },
+    "First open Osaurus on the devices you keep, near this Mac and online. Then enter your account's recovery phrase." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffne zuerst Osaurus auf den Geräten, die du behältst, in der Nähe dieses Mac und online. Gib dann die Wiederherstellungsphrase deines Accounts ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "먼저 유지할 기기에서 Osaurus를 이 Mac 가까이에서 온라인 상태로 여세요. 그런 다음 계정의 복구 문구를 입력하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сначала откройте Osaurus на устройствах, которые оставляете, рядом с этим Mac и в сети. Затем введите фразу восстановления аккаунта."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请先在你要保留的设备上打开 Osaurus，并让它们靠近此 Mac 且在线。然后输入你账户的恢复短语。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請先在你要保留的裝置上打開 Osaurus，並讓它們靠近此 Mac 且連線。然後輸入你帳號的復原片語。"
+          }
+        }
+      }
+    },
     "First open Osaurus on the devices you keep, near this Mac and online: a chat this Mac doesn't have yet can't be put right now. Then enter your account's recovery phrase." : {
       "localizations" : {
         "de" : {
@@ -411148,6 +411216,142 @@
         }
       }
     },
+    "Keep List" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Liste behalten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "목록 유지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оставить список"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留列表"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留列表"
+          }
+        }
+      }
+    },
+    "Keep This List" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Liste behalten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 목록 유지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оставить этот список"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留此列表"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留此列表"
+          }
+        }
+      }
+    },
+    "Keep This List?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Liste behalten?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 목록을 유지할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оставить этот список?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留此列表？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留此列表？"
+          }
+        }
+      }
+    },
+    "Keep This List…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Liste behalten …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 목록 유지…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оставить этот список…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留此列表…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保留此列表…"
+          }
+        }
+      }
+    },
     "Kept from the account this Mac left. Move it into your account to continue it." : {
       "localizations" : {
         "de" : {
@@ -411348,6 +411552,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "先前的主要裝置"
+          }
+        }
+      }
+    },
+    "Make %@ the Main Device?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ zum Hauptgerät machen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@을(를) 주 기기로 설정할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сделать %@ главным устройством?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "将 %@ 设为主设备？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "將 %@ 設為主要裝置？"
           }
         }
       }
@@ -412202,6 +412440,74 @@
         }
       }
     },
+    "None of These Lists Can Be Kept" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine dieser Listen kann behalten werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 목록 중 어느 것도 유지할 수 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ни один из этих списков нельзя оставить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "这些列表都无法保留"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "這些列表都無法保留"
+          }
+        }
+      }
+    },
+    "Not every device on the other lists is known. Those are out too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nicht jedes Gerät auf den anderen Listen ist bekannt. Auch diese sind nicht mehr dabei."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 목록의 모든 기기를 알 수 있는 것은 아닙니다. 그 기기들도 빠집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Известны не все устройства из других списков. Они тоже не войдут в аккаунт."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其他列表中的设备并非全部已知。它们也会离开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其他列表中的裝置並非全部已知。它們也會離開。"
+          }
+        }
+      }
+    },
     "Not on your account's list" : {
       "localizations" : {
         "de" : {
@@ -412270,6 +412576,74 @@
         }
       }
     },
+    "Nothing was changed. Look at the lists again before you choose." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es wurde nichts geändert. Sieh dir die Listen noch einmal an, bevor du wählst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "변경된 내용이 없습니다. 선택하기 전에 목록을 다시 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ничего не изменено. Просмотрите списки ещё раз, прежде чем выбирать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未做任何更改。选择前请再次查看列表。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未做任何更改。選擇前請再次查看列表。"
+          }
+        }
+      }
+    },
+    "Nothing was changed. Sync isn't running." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es wurde nichts geändert. Die Synchronisierung läuft nicht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "변경된 내용이 없습니다. 동기화가 실행 중이 아닙니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ничего не изменено. Синхронизация не запущена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未做任何更改。同步未在运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未做任何更改。同步未在執行。"
+          }
+        }
+      }
+    },
     "Nothing was changed: one of the people or chats you chose can't be settled from this Mac, for example the owner of a chat. Choose again." : {
       "localizations" : {
         "de" : {
@@ -412334,6 +412708,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "未作任何更改：在此期間你的帳號發生了變化。請再次檢查列表。"
+          }
+        }
+      }
+    },
+    "Only on the other lists, so out of your account: %@. So is any device they added that this Mac hasn't heard of." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur auf den anderen Listen und damit nicht mehr in deinem Account: %@. Das gilt auch für jedes Gerät, das sie hinzugefügt haben und von dem dieser Mac nichts weiß."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 목록에만 있어 계정에서 빠지는 기기: %@. 이 기기들이 추가했지만 이 Mac이 알지 못하는 기기도 빠집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Есть только в других списках и поэтому не войдут в аккаунт: %@. Как и любые добавленные ими устройства, о которых этот Mac не знает."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅在其他列表中，因此会离开你的账户：%@。它们添加的、此 Mac 不知道的设备也会离开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "僅在其他列表中，因此會離開你的帳號：%@。它們加入的、此 Mac 不知道的裝置也會離開。"
           }
         }
       }
@@ -413764,6 +414172,74 @@
         }
       }
     },
+    "The List Was Kept" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Liste wurde behalten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "목록이 유지되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Список оставлен"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "列表已保留"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "列表已保留"
+          }
+        }
+      }
+    },
+    "The Lists Changed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Listen haben sich geändert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "목록이 변경되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Списки изменились"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "列表已更改"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "列表已更改"
+          }
+        }
+      }
+    },
     "The old account isn't told" : {
       "localizations" : {
         "de" : {
@@ -413866,6 +414342,40 @@
         }
       }
     },
+    "The way out is a new account. This Mac's chats stay." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Ausweg ist ein neuer Account. Die Chats auf diesem Mac bleiben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 계정으로 옮기는 것이 해결 방법입니다. 이 Mac의 채팅은 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выход — новый аккаунт. Чаты на этом Mac останутся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "解决办法是使用新账户。此 Mac 上的聊天会保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "解決辦法是使用新帳號。此 Mac 上的聊天會保留。"
+          }
+        }
+      }
+    },
     "The Working group, tool calls and thoughts in a chat while the pointer is over them" : {
       "localizations" : {
         "de" : {
@@ -413928,36 +414438,36 @@
         }
       }
     },
-    "There is more than one list of the devices in your account. Until one is chosen, only devices on every list sync, and no device can be added or removed. Your chats are safe. This version of Osaurus can't choose a list yet." : {
+    "There is more than one list of the devices in your account. Until one is chosen, only devices on every list sync, and no device can be added or removed. Your chats are safe." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Es gibt mehr als eine Liste der Geräte in deinem Konto. Bis eine gewählt ist, synchronisieren nur Geräte, die auf jeder Liste stehen, und es kann kein Gerät hinzugefügt oder entfernt werden. Deine Chats sind sicher. Diese Version von Osaurus kann noch keine Liste auswählen."
+            "value" : "Es gibt mehr als eine Liste der Geräte in deinem Account. Bis eine gewählt ist, synchronisieren nur Geräte, die auf jeder Liste stehen, und es kann kein Gerät hinzugefügt oder entfernt werden. Deine Chats sind sicher."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "계정에 속한 기기 목록이 두 개 이상 있습니다. 하나가 선택될 때까지 모든 목록에 있는 기기만 동기화되며 기기를 추가하거나 제거할 수 없습니다. 채팅은 안전합니다. 이 버전의 Osaurus에서는 아직 목록을 선택할 수 없습니다."
+            "value" : "계정의 기기 목록이 둘 이상 있습니다. 하나를 선택할 때까지는 모든 목록에 있는 기기만 동기화되고, 기기를 추가하거나 제거할 수 없습니다. 채팅은 안전합니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Списков устройств в вашей учётной записи больше одного. Пока не выбран один из них, синхронизируются только устройства, которые есть в каждом списке, а добавлять и удалять устройства нельзя. Ваши чаты в безопасности. Эта версия Osaurus пока не может выбрать список."
+            "value" : "Список устройств в аккаунте существует в нескольких вариантах. Пока не выбран один, синхронизируются только устройства, которые есть во всех списках, а добавлять и удалять устройства нельзя. Ваши чаты в безопасности."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的账户中的设备列表不止一份。在选定其中一份之前，只有出现在每份列表中的设备才会同步，也无法添加或移除设备。你的聊天是安全的。此版本的 Osaurus 还无法选择列表。"
+            "value" : "你的账户有多份设备列表。在选定一份之前，只有出现在每份列表中的设备会同步，且无法添加或移除设备。你的聊天是安全的。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的帳號中的裝置清單不只一份。在選定其中一份之前，只有出現在每份清單中的裝置才會同步，也無法新增或移除裝置。你的聊天是安全的。此版本的 Osaurus 還無法選擇清單。"
+            "value" : "你的帳號有多份裝置列表。在選定一份之前，只有出現在每份列表中的裝置會同步，且無法加入或移除裝置。你的聊天是安全的。"
           }
         }
       }
@@ -414298,6 +414808,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "這部 Mac 是你帳號的主裝置，帳號中還有其他裝置時無法退出。請先將另一部裝置設為主裝置。"
+          }
+        }
+      }
+    },
+    "This Mac isn't on this list. To keep it, open Osaurus on a device that is." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac steht nicht auf dieser Liste. Um sie zu behalten, öffne Osaurus auf einem Gerät, das darauf steht."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 이 목록에 없습니다. 이 목록을 유지하려면 목록에 있는 기기에서 Osaurus를 여세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этого Mac нет в этом списке. Чтобы оставить его, откройте Osaurus на устройстве из списка."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 不在此列表中。要保留它，请在列表中的设备上打开 Osaurus。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 不在此列表中。若要保留它，請在列表中的裝置上打開 Osaurus。"
           }
         }
       }
@@ -415714,6 +416258,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你的其他裝置會保留。"
+          }
+        }
+      }
+    },
+    "Your devices follow one list again. If another list turns up later, Osaurus asks again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Geräte folgen wieder einer Liste. Wenn später eine weitere auftaucht, fragt Osaurus erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기들이 다시 하나의 목록을 따릅니다. 나중에 다른 목록이 나타나면 Osaurus가 다시 묻습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши устройства снова следуют одному списку. Если позже появится другой, Osaurus спросит снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的设备重新遵循同一份列表。如果以后出现其他列表，Osaurus 会再次询问。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的裝置重新遵循同一份列表。如果以後出現其他列表，Osaurus 會再次詢問。"
           }
         }
       }

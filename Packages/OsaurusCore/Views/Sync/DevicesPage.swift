@@ -65,6 +65,8 @@ struct DevicesPage: View {
     @ObservedObject private var move = SyncMoveModel.shared
     @State private var isReviewingChats = false
     @State private var isRecovering = false
+    /// The recovery phrase being asked for one action on the account.
+    @State private var phraseRequest: SyncPhraseRequest?
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
@@ -95,6 +97,9 @@ struct DevicesPage: View {
         }
         .sheet(isPresented: $isRecovering) {
             SyncRecoverySheet(account: account) { isRecovering = false }
+        }
+        .sheet(item: $phraseRequest) { request in
+            SyncPhraseSheet(request: request) { phraseRequest = nil }
         }
         .onChange(of: account.asksToMove, initial: true) { _, asks in
             guard asks else { return }
@@ -232,7 +237,8 @@ struct DevicesPage: View {
         }
         SyncAlarmNotice(account: account) { isMoving = true }
         SyncStartOverNotice(account: account, status: model, onError: { actionError = $0 })
-        SyncConflictNotice(account: account, status: model)
+        SyncConflictNotice(
+            account: account, status: model, onMove: { isMoving = true }, onPhrase: { phraseRequest = $0 })
         SyncAccountNotices(
             account: account, onMove: { isMoving = true }, onRecover: { isRecovering = true },
             onError: { actionError = $0 })

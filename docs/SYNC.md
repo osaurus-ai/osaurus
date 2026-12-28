@@ -256,8 +256,11 @@ a Member" (`SyncVersion2.isMember`). Rows don't show a role.
 **Conflict.** While `accountStatus().inConflict`, the page says the devices don't agree on the account
 and shows each list in `branches` (`SyncVersion2.conflictLists`): its devices, its main device and the
 device that wrote it. No device is marked **Main Device**, and Add Device and Remove Device are off. A
-toast says so when a conflict starts (`accountConflictChanged`). The core has no call that settles a
-conflict and doesn't say yet whether one can end, so the page offers neither.
+toast says so when a conflict starts (`accountConflictChanged`). **Keep This List…** ends it
+(`SyncConflictEnd`, the core's `keepList`): the page says which device becomes the main one and which are
+out, checks the owner, then asks for the recovery phrase. The core says which lists this Mac can keep
+(`canKeep`) and whether any can be (`conflictCanEnd`). Nothing is tried again by itself: when the lists
+changed since they were shown, the user looks again. Moving to a new account is offered in every case.
 
 **Starting over** (`SyncStartOverNotice`, `SyncAccountModel.startOver`). An account made with an
 earlier beta of version 2 has no account log (`accountStatus().needsReset`): nothing syncs, no device
