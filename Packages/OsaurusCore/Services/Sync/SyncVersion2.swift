@@ -59,6 +59,8 @@ enum SyncVersion2 {
         /// after a phrase change, or after a relaunch that interrupted either. No words until
         /// the owner asks to see them again.
         case savePhrase([String])
+        /// This Mac left an account and is in none: it can join one, and start one where that's offered.
+        case newAccount(canStart: Bool)
     }
 
     /// The phrase step outranks the switch: once this Mac holds a root, it shows it until the user
@@ -72,10 +74,13 @@ enum SyncVersion2 {
         accountVersion: UInt32?,
         blockers: [UpgradeBlocker],
         holdsUnsavedPhrase: Bool,
-        revealed: [String]
+        revealed: [String],
+        leftAccount: Bool = false,
+        isAlone: Bool = false
     ) -> Card {
         guard isOpen, !revoked, !needsReset, let accountVersion else { return .hidden }
         if accountVersion >= 2 { return holdsUnsavedPhrase ? .savePhrase(revealed) : .hidden }
+        if leftAccount, isAlone { return .newAccount(canStart: offered && blockers.isEmpty) }
         guard offered else { return .hidden }
         return blockers.isEmpty ? .ready : .blocked(blockers)
     }
@@ -100,8 +105,20 @@ enum SyncVersion2 {
     enum RootSource: Equatable {
         /// The wallet master key: the Osaurus recovery phrase restores sync too.
         case wallet
-        /// No wallet on this Mac: fresh random entropy, so only the new phrase restores it.
+        /// No wallet on this Mac, or an account it left: fresh random entropy, so only the new phrase restores it.
         case random
+    }
+
+    /// The root for the account `core` is about to start. Random once this Mac left a version 2 account, whoever
+    /// has a wallet: the wallet derives the same root every time, so the new account would have the old one's
+    /// phrase, which may be why the user left. `masterKey` isn't asked for then.
+    static func rootEntropy(
+        for core: SyncCore, masterKey: @Sendable () async throws -> Data?
+    ) async throws -> (entropy: Data, source: RootSource) {
+        guard try core.leftAccounts().isEmpty else { return try rootEntropy(masterKey: nil) }
+        var key = try await masterKey()
+        defer { key?.zeroOut() }
+        return try rootEntropy(masterKey: key)
     }
 
     /// The root entropy for `upgradeAccount(rootEntropy:)`: from the wallet master key when there

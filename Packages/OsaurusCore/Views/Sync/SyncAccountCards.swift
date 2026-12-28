@@ -17,6 +17,8 @@ struct SyncUpgradeCard: View {
     @ObservedObject var status: SyncStatusModel
     /// Removes a device that blocks the upgrade, through the page's usual Remove flow.
     let onRemove: (Device) -> Void
+    /// Opens Add Device, whose sheet also joins this Mac to another account.
+    let onJoin: () -> Void
     @State private var savedTicked = false
 
     private var isEmpty: Bool {
@@ -39,6 +41,8 @@ struct SyncUpgradeCard: View {
                 blocked(blockers)
             case let .savePhrase(words):
                 savePhrase(words)
+            case let .newAccount(canStart):
+                newAccount(canStart: canStart)
             }
             if let error = account.upgradeError {
                 SettingsCallout(
@@ -55,7 +59,7 @@ struct SyncUpgradeCard: View {
         SettingsCallout(
             icon: "lock.shield.fill",
             title: "Upgrade Account Security (Beta)",
-            message: OsaurusIdentity.existsCached()
+            message: OsaurusIdentity.existsCached() && account.leftAccounts.isEmpty
                 ? "Each device gets its own key instead of sharing one, and this Mac becomes your account's main device, the only one that adds devices. You get a new sync recovery phrase to write down; your Osaurus recovery phrase restores sync too. Nothing is paired again and no chat moves."
                 : "Each device gets its own key instead of sharing one, and this Mac becomes your account's main device, the only one that adds devices. You get a new sync recovery phrase to write down, and the old one stops working. Nothing is paired again and no chat moves.",
             tone: .info
@@ -63,6 +67,38 @@ struct SyncUpgradeCard: View {
             SettingsButton(.primary, "Upgrade…", isLoading: account.isUpgrading) { confirmUpgrade() }
                 .disabled(account.isUpgrading)
         }
+    }
+
+    private func newAccount(canStart: Bool) -> some View {
+        SettingsCallout(
+            icon: "person.crop.circle.badge.plus",
+            title: "This Mac Is in No Account",
+            message: canStart
+                ? "Start a new account on this Mac, or add this Mac to one that another of your devices has. A new account has its own recovery phrase, never the old account's."
+                : "Add it to an account that another of your devices has. This version of Osaurus can't start a new account.",
+            tone: .info
+        ) {
+            HStack(spacing: theme.space.s8) {
+                if canStart {
+                    SettingsButton(.primary, "Start New Account…", isLoading: account.isUpgrading) { confirmStart() }
+                        .disabled(account.isUpgrading)
+                }
+                SettingsButton(.secondary, "Add This Mac…") { onJoin() }
+                    .disabled(account.isUpgrading)
+            }
+        }
+    }
+
+    private func confirmStart() {
+        guard
+            SyncAccountActions.confirm(
+                L("Start a new account on this Mac?"),
+                L("This Mac becomes its main device, the only one that adds and removes devices. You get a new recovery phrase to write down. The account is on version 2, which is in beta, so your other devices need an Osaurus that supports it."),
+                action: L("Start New Account")
+            )
+        else { return }
+        savedTicked = false
+        account.upgrade()
     }
 
     private func confirmUpgrade() {
@@ -130,7 +166,9 @@ struct SyncUpgradeCard: View {
             title: "Write Down Your New Recovery Phrase",
             message: (account.rootSource.map { $0 == .wallet } ?? status.configuration.walletLinked)
                 ? "Your sync account is upgraded. These 24 words restore it, and so does your Osaurus recovery phrase. Your old sync phrase no longer works. This Mac keeps the new phrase only until you say you saved it."
-                : "Your sync account is upgraded. These 24 words restore it, and your old sync phrase no longer works. This Mac keeps the new phrase only until you say you saved it.",
+                : account.leftAccounts.isEmpty
+                    ? "Your sync account is upgraded. These 24 words restore it, and your old sync phrase no longer works. This Mac keeps the new phrase only until you say you saved it."
+                    : "Your account is on version 2. Only these 24 words restore it: the phrase of an account you left doesn't, and neither does your Osaurus recovery phrase. This Mac keeps the new phrase only until you say you saved it.",
             tone: .warning
         ) {
             if words.isEmpty {

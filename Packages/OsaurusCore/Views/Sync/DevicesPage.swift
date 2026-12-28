@@ -61,6 +61,7 @@ struct DevicesPage: View {
     @State private var actionError: String?
     @State private var isRestoring = false
     @State private var restoreText = ""
+    @State private var isMoving = false
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
@@ -85,6 +86,9 @@ struct DevicesPage: View {
         .sheet(isPresented: $isAdding, onDismiss: stopAdding) { addSheet }
         .sheet(isPresented: $isAddingByGrant, onDismiss: account.endAddDevice) {
             SyncAddDeviceSheet(account: account, thisDeviceName: model.deviceName) { isAddingByGrant = false }
+        }
+        .sheet(isPresented: $isMoving) {
+            SyncMoveSheet(account: account, status: model) { isMoving = false }
         }
         .onChange(of: listTab) { _, tab in
             var instant = Transaction()
@@ -216,7 +220,7 @@ struct DevicesPage: View {
         SyncChatsNotReachedNotice(account: account)
         if model.recoveryAvailable { recoveryNotice }
         SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
-        SyncUpgradeCard(account: account, status: model, onRemove: remove)
+        SyncUpgradeCard(account: account, status: model, onRemove: remove, onJoin: startAdding)
         if account.isMember {
             SettingsCallout(
                 icon: "person.badge.shield.checkmark",
@@ -419,15 +423,21 @@ struct DevicesPage: View {
                         }
                     }
                 }
-                if device.isSelf, account.accountStatus?.standing == .active, !account.inConflict {
+                if device.isSelf, account.isVersion2 {
                     if account.isLeaving {
                         SettingsSpinner(size: .small)
                     } else {
                         SettingsOverflowMenu(help: "Device actions") {
-                            Button(role: .destructive) {
-                                SyncAccountActions.leaveAccount(account: account, onError: { actionError = $0 })
-                            } label: {
-                                Label(L("Leave Account…"), systemImage: "rectangle.portrait.and.arrow.right")
+                            Button { isMoving = true } label: {
+                                Label(L("Move to a New Account…"), systemImage: "arrow.right.circle")
+                            }
+                            if account.accountStatus?.standing == .active, !account.inConflict {
+                                Divider()
+                                Button(role: .destructive) {
+                                    SyncAccountActions.leaveAccount(account: account, onError: { actionError = $0 })
+                                } label: {
+                                    Label(L("Leave Account…"), systemImage: "rectangle.portrait.and.arrow.right")
+                                }
                             }
                         }
                     }

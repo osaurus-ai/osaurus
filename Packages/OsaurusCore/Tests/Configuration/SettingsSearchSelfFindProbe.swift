@@ -985,6 +985,7 @@ struct SettingsSearchSelfFindProbe {
             ("Support Report", "settings.sync.supportReport"),
             ("Sign Out and Keep Chats", "settings.sync.signOutKeep"),
             ("Sign Out and Remove Chats", "settings.sync.signOutRemove"),
+            ("Move to a New Account", "settings.sync.moveAccount"),
             ("Keep Mac Awake for iPhone", "settings.devices.keepAwake"),
             ("Continue iPhone Chats on This Mac", "settings.devices.continuePhoneChats"),
             ("unpair", "settings.devices.legacyPhone"),
