@@ -20,7 +20,7 @@
 #            AGENT_MODE_FILTER apply.
 # folds      fold-run over Fixtures/FoldCases (or AGENT_MODE_FOLD_CASES), then
 #            fold_report.py. AGENT_MODE_RUNS, _FILTER, _CONCURRENCY, and
-#            _ARMS (folded,unfolded) apply.
+#            _ARMS (folded,foldedPlain,unfolded) apply.
 # stress     stress-run: the matrix, the soak, and the failure and hostile
 #            cases, then stress_report.py. The long conversations are written
 #            to OUT_DIR/plan first. AGENT_MODE_STRESS_PARTS narrows the parts
@@ -41,7 +41,8 @@
 # model comes from the same config. Only one lane runs at a time: a second
 # lane refuses to start while build/agent-mode/lane.lock exists. Exit status
 # is the first failing wrapper's (90 isolation, 91 spend cap, 92 app running, 93 eval-named leftovers)
-# or 3 when another lane holds the lock.
+# 3 when another lane holds the lock, or 4 on battery. A lane keeps the Mac
+# awake while it runs, which macOS only guarantees on power.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -82,6 +83,12 @@ if [[ "${lane}" == "heldout" ]]; then
   esac
   export OSAURUS_EVALS_HELDOUT_DIR="${heldout_dir}"
 fi
+
+if [[ "$(pmset -g batt)" != *"AC Power"* ]]; then
+  echo "lane: on battery, where the Mac can sleep mid-run; plug it in first" >&2
+  exit 4
+fi
+caffeinate -dims -w $$ &
 
 mkdir -p "${REPO_ROOT}/build/agent-mode"
 lock="${REPO_ROOT}/build/agent-mode/lane.lock"

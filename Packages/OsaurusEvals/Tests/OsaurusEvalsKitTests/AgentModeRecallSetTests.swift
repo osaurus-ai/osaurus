@@ -29,7 +29,7 @@ struct AgentModeRecallSetTests {
         try AgentModeFoldCase.load(fixtures.appendingPathComponent(set), filter: nil)
     }
 
-    @Test(arguments: ["FoldRecallSet1", "FoldRecallSet2"])
+    @Test(arguments: ["FoldRecallSet1", "FoldRecallSet2", "FoldRecallSet3"])
     func everyFactIsInItsExchangeAndOneConversationMixesLanguages(set: String) throws {
         let cases = try Self.load(set)
         #expect(cases.count == 3)
@@ -46,7 +46,7 @@ struct AgentModeRecallSetTests {
         }
     }
 
-    @Test(arguments: ["FoldRecallSet1", "FoldRecallSet2"])
+    @Test(arguments: ["FoldRecallSet1", "FoldRecallSet2", "FoldRecallSet3"])
     func everyConversationFoldsAtLeastTwiceBeforeItsQuestions(set: String) async throws {
         let config = try #require(AgentModeRuntimeConfig.bundled?.folds)
         for foldCase in try Self.load(set) {
@@ -64,7 +64,7 @@ struct AgentModeRecallSetTests {
         }
     }
 
-    @Test(arguments: ["FoldRecallSet1", "FoldRecallSet2"])
+    @Test(arguments: ["FoldRecallSet1", "FoldRecallSet2", "FoldRecallSet3"])
     func theUnfoldedArmNeverFolds(set: String) async throws {
         for foldCase in try Self.load(set) {
             let home = try #require(OrchestratorEvalHome(model: "none", contextWindow: 200_000, unfolded: true))

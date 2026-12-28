@@ -47,7 +47,7 @@ def main():
     args = parser.parse_args()
     rows = [json.loads(line) for path in args.rows for line in path.read_text().splitlines() if line.strip()]
     labels = json.loads(args.labels.read_text())["labels"] if args.labels else {}
-    arms = [a for a in ("folded", "unfolded") if any(r["arm"] == a for r in rows)]
+    arms = [a for a in ("folded", "foldedPlain", "unfolded") if any(r["arm"] == a for r in rows)]
     out, data = ["# Fold report (dev set)", ""], {"rows": len(rows), "arms": {}}
 
     def right(row):

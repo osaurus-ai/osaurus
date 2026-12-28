@@ -69,6 +69,7 @@ public final class OrchestratorEvalHome {
     private let pass: FoldPass
     private let recall: any FoldRecallProvider
     private let meter: FoldCallMeter?
+    private let reminds: Bool
     public private(set) var unpacks: [Unpack] = []
     /// Bumped whenever earlier bytes may have changed, so a byte-extension
     /// check knows where a new stretch begins.
@@ -86,7 +87,8 @@ public final class OrchestratorEvalHome {
     /// Nil when the bundled runtime config is missing. `unfolded` gives the
     /// history the whole window, past the ceiling in the config, so a long
     /// conversation is asked about with every turn still in the prompt.
-    public convenience init?(model: String, contextWindow: Int, unfolded: Bool = false) {
+    /// Without `reminds`, an attached summary doesn't say to search further.
+    public convenience init?(model: String, contextWindow: Int, unfolded: Bool = false, reminds: Bool = true) {
         guard var config = AgentModeRuntimeConfig.bundled?.folds else { return nil }
         if unfolded {
             config.historyMaxTokens = contextWindow
@@ -99,12 +101,14 @@ public final class OrchestratorEvalHome {
             pass: FoldPass(
                 writer: meter,
                 episodes: MemoryFoldEpisodes(agentId: Agent.defaultId.uuidString, model: model)),
-            recall: EmbeddingFoldRecall(), meter: meter)
+            recall: EmbeddingFoldRecall(), meter: meter, reminds: reminds)
     }
 
     init(
-        conversation: HomeConversation, pass: FoldPass, recall: any FoldRecallProvider, meter: FoldCallMeter? = nil
+        conversation: HomeConversation, pass: FoldPass, recall: any FoldRecallProvider, meter: FoldCallMeter? = nil,
+        reminds: Bool = true
     ) {
+        self.reminds = reminds
         self.meter = meter
         self.conversation = conversation
         self.pass = pass
@@ -114,7 +118,8 @@ public final class OrchestratorEvalHome {
     /// This conversation at this point, to continue separately, so several
     /// questions can be asked of the same history. Its fold calls count here.
     public func fork() -> OrchestratorEvalHome {
-        let fork = OrchestratorEvalHome(conversation: conversation.copy(), pass: pass, recall: recall, meter: meter)
+        let fork = OrchestratorEvalHome(
+            conversation: conversation.copy(), pass: pass, recall: recall, meter: meter, reminds: reminds)
         fork.generation = generation
         return fork
     }
@@ -176,7 +181,8 @@ public final class OrchestratorEvalHome {
     /// Runs a pressure fold if one is due and returns the block to attach.
     func prepareTurn(_ query: String) async -> String? {
         await settle()
-        let (block, scores) = await FoldUnpacker.block(for: query, in: conversation, recall: recall)
+        let (block, scores) = await FoldUnpacker.block(
+            for: query, in: conversation, recall: recall, reminds: reminds)
         if !scores.isEmpty { unpacks.append(Unpack(turn: conversation.exchanges.count, attached: block, scores: scores)) }
         return block
     }

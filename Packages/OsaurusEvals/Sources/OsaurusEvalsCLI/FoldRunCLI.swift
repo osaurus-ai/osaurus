@@ -6,7 +6,7 @@
 //  questions about what was said in them (`AgentModeFolds`).
 //
 //    osaurus-evals fold-run --model <id> --out rows.jsonl --runs N --max-iterations N
-//                           --unfolded-window N [--cases DIR] [--arms folded,unfolded]
+//                           --unfolded-window N [--cases DIR] [--arms folded,foldedPlain,unfolded]
 //                           [--filter SUBSTRING] [--concurrency N]
 //
 
@@ -21,7 +21,7 @@ extension OsaurusEvalsCLI {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         var casesDir = packageRoot.appendingPathComponent("Fixtures/FoldCases")
-        var arms = AgentModeFoldArm.allCases
+        var arms: [AgentModeFoldArm] = [.folded, .unfolded]
         var texts: [String: String] = [:]
         var numbers: [String: Int] = [:]
 

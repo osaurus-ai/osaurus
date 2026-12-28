@@ -300,7 +300,7 @@ enum FoldUnpacker {
     /// The block to freeze into a user turn: the closest fold's summary, if
     /// it is close enough and not already in the prompt in full.
     static func block(
-        for message: String, in conversation: HomeConversation, recall: any FoldRecallProvider
+        for message: String, in conversation: HomeConversation, recall: any FoldRecallProvider, reminds: Bool = true
     ) async -> (block: String?, scores: [Int: Double]) {
         let hidden = conversation.state.folds.filter { $0.depth > .summary }
         let scores = await recall.score(message, folds: hidden)
@@ -308,7 +308,7 @@ enum FoldUnpacker {
             best.value >= conversation.budget.config.unpackMinSimilarity,
             let fold = conversation.state.fold(number: best.key)
         else { return (nil, scores) }
-        return ("[Earlier topic \(fold.handle) · \(fold.title)]\n\(fold.details)\n\(end)", scores)
+        return ("[Earlier topic \(fold.handle) · \(fold.title)]\n\(fold.details)\n\(reminds ? end : plainEnd)", scores)
     }
 
     /// The same text every time. Without the reminder the model took the
@@ -316,4 +316,7 @@ enum FoldUnpacker {
     static let end =
         "[End of earlier topic. This is a summary and leaves details out. If it doesn't state the answer, search the "
         + "original messages with `read_fold` and a `query` before you answer or say it isn't there.]"
+
+    /// What an eval arm sends to measure the reminder.
+    static let plainEnd = "[End of earlier topic]"
 }
